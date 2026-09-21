@@ -47,3 +47,34 @@ directly on `SYS_DEVICE_CFG` — they bypass the shadow and are not
 `DropClass` events. T column therefore reads **0 across all classes by
 construction** — the histogram's guest-traffic counts are a K leg (the
 32-K1/32-K2 payload drives real config writes).
+
+## Amendments at Phase-33 (33.5 sweep — bookkeeping appends, table above unchanged)
+
+### n-32-2 — the straddling-write flag convention (32-rev note, recorded verbatim)
+
+The 32-rev noted that a write *straddling* a region boundary (e.g. a
+dword at `0xFE` past the 256 B image, or a write spanning a BAR slot
+edge) commits its in-region bytes and drops the rest **uncounted** —
+the returned verdict is the acting class (`CommandForwarded`,
+`MsixShadowed`, `BarProgram`, …), not a `DropClass`, so the histogram
+shows a partially-applied write as fully applied. Convention adopted
+(here and in `kernel/logs/r33-k/NOTES.md`): **flag-not-miss** — a
+straddling write observed on a K leg is recorded verbatim as a flagged
+observation (in-region bytes committed, out-of-region bytes silently
+dropped), not scored as a histogram miss and not hardened this phase;
+the model is mechanism, the authored writers don't straddle.
+
+### The 8th class — `DropClass::Excised` = 7 (33.3 curated-excision)
+
+The table above snapshots `DROP_CLASSES = 7` at 32.7. At 33.3 the
+curated-excision leg added the eighth class `Excised` (id 7): guest
+writes landing on cap-chain dwords the model spliced out (MSI `0xd0`,
+MSI-X `0xa0` on the e1000 record — `hidden=2 excised@0xd0
+excised@0xa0` journaled as `CapHidden`) or on curated-unassigned BAR
+slots (BAR1/BAR3 zeroed unimplemented) drop here rather than under a
+verdict — the guest sees a real device *without* those capabilities.
+`DROP_CLASSES = 8` now; every prior class and pinned count above is
+unchanged (the new class is additive). The T legs under
+`tools/run-r33-pt-tcg.sh` print `hidden=2` at shadow build; guest-side
+`Excised` counts remain a K leg (33-K1's stock `e1000e` probe is the
+first real writer against the curated chain).

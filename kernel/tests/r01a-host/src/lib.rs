@@ -7248,6 +7248,12 @@ pub mod r33_4;
 // Provisioned/Bound/Active arm is verbatim.
 pub mod r33_4b;
 
+// ─── Phase 33.5 (p33/5-sweep): the r33-k record + carries + doc-tails
+// sweep — doc-only + structural pins (the 32.7 analog): r33-k final
+// form, carries re-dispositioned, ring0 status tails, the histogram
+// amendment, and the claim-aware issuance admit shape.
+pub mod r33_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

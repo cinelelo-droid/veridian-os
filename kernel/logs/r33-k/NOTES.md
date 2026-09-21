@@ -1,0 +1,1252 @@
+# r33-k — the parked K legs (Phase 33): exact invocations for the AMD nested-KVM box
+
+**Class: K-pending (AMD box provisioning — user-owned).** Nothing in
+this file is evidence. It is the run-ready record the plan requires:
+when the box exists, these legs execute as the phase's `r33-k`
+evidence step without re-planning (P33-R1 — the P32-R8 shape carried).
+Serial logs + `.cmd.txt` sidecars land in `kernel/logs/r33-k/`
+(force-add — `*.log` is gitignored). Final form at lane **33.5**:
+`kernel/logs/r32-k/NOTES.md` legs **K-1..K-5** (+ the A-29-1 full
+traversal `Cpuid→Io→Msr→Msr→Npf→Halt`, the §9.5 currency pin, and the
+F-22-9 wrapper table), **31-K1..31-K6**, and **32-K1..32-K5** —
+promoted into this phase's exit-criteria set verbatim — are carried
+below, deltas noted per leg where Phase-33 landings touch context, and
+the Phase-33 driver-grade legs **33-K1..33-K3** are recorded
+run-ready. Phase-33 exit = H legs green + T legs green + K legs
+recorded + the 33-rev review signed; K legs pending never block close
+(P33-R1/P33-R7).
+
+## Why these legs are K-only (the DQ-29-1 bound) — carried verbatim
+
+QEMU TCG on this box (6.2.0; consistent with the roadmap lane's probes
+on 6.2 and 9.2) advertises `svm`+`npt` to guests but **not**
+`nrip-save` on the pinned profile CPU (`qemu64,+svm,+npt`; also `max`)
+— `kernel/logs/r29-dq/` has the verbatim QMP transcript. The kernel's
+standing ruling refuses SVM guests without NRIPS
+(`svm.rs` → `MissingCapability("nrips")`, no byte-advance/shadow-paging
+fallback — P29-R5). Every Devin box is Intel (`vmx` host flag,
+`/dev/kvm` Intel-only; no `svm` in `/proc/cpuinfo`), so TCG *cannot*
+fill `next_rip` and KVM-on-Intel has no SVM at all — **the runtime legs
+cannot run on Devin boxes.** K requires an AMD host with:
+
+```text
+test -e /dev/kvm
+grep -m1 '^flags' /proc/cpuinfo | grep -qw svm
+grep -m1 '^flags' /proc/cpuinfo | grep -qw npt
+grep -m1 '^flags' /proc/cpuinfo | grep -qw nrip_save
+cat /sys/module/kvm_amd/parameters/nested   # must print 1 (or Y)
+```
+
+(VeridianOS runs as the outer guest; nested SVM is what exposes the
+SVM/NPT/NRIPS the run arm probes.)
+
+## The runner shape
+
+The carried legs keep their r31-k carriers: the `linux-guest-smoke`
+profile of `tools/run-qemu-linux-kvm.sh` for 31-K1..31-K6, and the
+r30-k launch block (carried verbatim below) for K-1..K-5. The Phase-33
+legs ride the **same carrier with the phase's runner delta**: the TCG
+runner this delta parallels is `tools/run-r33-pt-tcg.sh` (the r32
+runner copied with the phase's marker set — per-posture `P33-CHAIN`
+chains, both `intremap` postures, N per convention); the
+`run-qemu-linux-kvm.sh` KVM posture (which defaults `-machine pc` —
+no DMAR → no endpoint records → no claim surface — and carries no
+intel-iommu device and no pt initramfs) gains, verbatim:
+
+```text
+-machine q35                                     # the DMAR-capable chipset (stock default `pc` has none)
+-device intel-iommu,intremap={on|off}            # the DMAR the endpoint records come from; per the
+                                                 # 25.11 rule `dma-translation` exists only on QEMU
+                                                 # ≥7.x — probe `-device intel-iommu,help` on the box
+                                                 # and prepend `dma-translation=on,` only if listed
+                                                 # (this box's 6.2 lacks it; the TCG leg passed
+                                                 # intremap only). Run both postures; label each log
+                                                 # (IR-absent)/(IR-on) per P32-R8.
+-netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0
+                                                 # the e1000 pinned at 00:02.0 — DMAR-joined record
+                                                 # id 0x1000, the claim target (P32-R2/DQ-32-3)
+-drive file=<blk.img>,if=none,id=testdrv,format=raw
+-device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0
+                                                 # NEW at 33.4 — rides in BOTH profiles: the virtio-blk
+                                                 # endpoint gives the DMAR its type-1 scope and authors
+                                                 # the 0x1800 record the ptvblk variant claims
+initramfs.tar: vmm_smoke.elf + e1000_claim_stub.elf (+ virtio_blk_driver.elf under ptvblk)
+                                                 # the stub rides so the second claim resolves
+                                                 # DEVICE_CLAIMED verbatim (P32-R7 — the 32.4 lane
+                                                 # call, kept); under ptvblk the staged
+                                                 # virtio_blk_driver's identical 0x1800 request
+                                                 # resolves DEVICE_CLAIMED verbatim — blk evidence
+                                                 # absent in that profile only (DQ-33-5(b))
+init: --features pt | --features ptvblk          # DQ-32-9 — `pt` arms the vmm spec's e1000 request
+                                                 # (id=0x1000, EXCLUSIVE — the grown claim window is
+                                                 # slots 40..110: 68 per-page IoMem caps + irq@108 +
+                                                 # dma@109 + handle@110; the pt spec band relocated
+                                                 # to 112..119 at 33.4); `ptvblk` (= ["pt"]) adds the
+                                                 # vmm's third request (id=0x1800, base_slot 120) and
+                                                 # stages virtio_blk_driver.elf — every non-pt
+                                                 # profile stays byte-identical
+kernel features: r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+                                                 # the TCG leg's set verbatim
+```
+
+The `run-qemu-linux-kvm.sh` `[GATE]` np/nrips probe (its
+linux-guest-smoke precondition: `hypervisor`-feature boot →
+`[HYP] probe complete` → `np=true`/`nrips=true` greps) rides first —
+the same bound that makes these legs K-only. (The r30-k block below
+derives from `tools/run-r30-6-tcg.sh` with the accel/cpu/smp swap —
+the TCG runner this phase's delta parallels is
+`tools/run-r33-pt-tcg.sh`.) `-smp 4` stays the stock
+KVM posture (K-3 wants host ticks in flight; the TCG pt runner's
+`-smp 1` pin is a TCG limit, not a K limit). `-D <log>.qemu -d
+int,cpu_reset` stays — the QEMU-side trace the stock script carries.
+
+Exact build + launch block for the pt legs — executable-shaped, "not
+evidence":
+
+```bash
+set -euo pipefail
+cd <repo>                       # this tree, lane branch or its merge
+
+cargo build -p veridian-bootloader --target x86_64-unknown-uefi --release
+cargo build -p veridian-kernel --target x86_64-unknown-none --release \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+
+RUSTFLAGS_INIT='-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_INIT" cargo build -p init --target x86_64-unknown-none --release \
+    --features pt          # or: --features ptvblk — the DQ-33-5(b) variant
+                           # (vmm claims 0x1800 too; virtio_blk_driver staged,
+                           # its identical request resolves DEVICE_CLAIMED)
+
+RUSTFLAGS_AGENT='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_AGENT" cargo build -p vmm_smoke --target x86_64-unknown-none --release
+RUSTFLAGS="$RUSTFLAGS_AGENT" cargo build -p e1000_claim_stub --target x86_64-unknown-none --release
+RUSTFLAGS="$RUSTFLAGS_AGENT" cargo build -p virtio-blk-driver --target x86_64-unknown-none --release   # ptvblk only
+
+# Stage the ESP + initramfs (r30-k layout; the pt pair in initramfs):
+esp=target/esp-k
+mkdir -p "$esp/EFI/BOOT" "$esp/EFI/veridian" target/r33-k-stage
+objcopy="$(find "$(rustc --print sysroot)/lib/rustlib" -type f -name 'llvm-objcopy*' | head -n 1)"
+"$objcopy" -O binary \
+    target/x86_64-unknown-none/release/veridian-kernel \
+    target/x86_64-unknown-none/release/veridian-kernel.bin
+cp target/x86_64-unknown-uefi/release/veridian-bootloader.efi "$esp/EFI/BOOT/BOOTX64.EFI"
+cp target/x86_64-unknown-none/release/veridian-kernel.bin    "$esp/EFI/veridian/kernel.bin"
+cp target/x86_64-unknown-none/release/init                   "$esp/EFI/veridian/init.elf"
+cp target/x86_64-unknown-none/release/vmm_smoke              target/r33-k-stage/vmm_smoke.elf
+cp target/x86_64-unknown-none/release/e1000_claim_stub       target/r33-k-stage/e1000_claim_stub.elf
+cp target/x86_64-unknown-none/release/virtio-blk-driver      target/r33-k-stage/virtio_blk_driver.elf   # ptvblk only
+(cd target/r33-k-stage && tar --format=ustar -cf ../esp-k/EFI/veridian/initramfs.tar \
+    vmm_smoke.elf e1000_claim_stub.elf virtio_blk_driver.elf)   # drop the last entry under `pt`
+
+# Probe the box's QEMU for the intel-iommu dma-translation property
+# (the 25.11 rule — pass it only if the help output lists it):
+iommu_props="intremap=on"   # or intremap=off — run both postures
+if qemu-system-x86_64 -device intel-iommu,help 2>&1 | grep -q "dma-translation"; then
+    iommu_props="dma-translation=on,$iommu_props"
+fi
+
+mkdir -p kernel/logs/r33-k
+cp /usr/share/OVMF/OVMF_VARS_4M.fd kernel/logs/r33-k/OVMF_VARS.fd   # 4M pair preferred
+qemu-system-x86_64 \
+    -accel kvm -cpu host,+nx,+xsave,+svm,+npt,+nrip-save \
+    -machine q35 -m 256 -smp 4 \
+    -device "intel-iommu,$iommu_props" \
+    -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 \
+    -drive file=<blk.img>,if=none,id=testdrv,format=raw \
+    -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 \
+    -serial stdio -no-reboot -no-shutdown -display none \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file=kernel/logs/r33-k/OVMF_VARS.fd \
+    -drive format=raw,file=fat:rw:target/esp-k \
+    -D kernel/logs/r33-k/r33-k-kvm.log.qemu -d int,cpu_reset \
+    2>&1 | tee kernel/logs/r33-k/r33-k-kvm.log
+```
+
+One boot produces the leg evidence below in order (the pt claim lands
+at domain spawn; the extended payload's program carries the 32-K legs
+inside the run loop; `pt_leg`'s door legs + the GCP-6 choreo close the
+boot). The carried legs' invocations reference the r30-k launch block;
+it is carried verbatim here so the record stays self-contained. The
+r30-k/r31-k log destinations stay as written — under the phase-33
+evidence step a copy also lands in `kernel/logs/r33-k/`; record
+whichever the box produces.
+
+<details><summary><b>r30-k runner block (verbatim carry)</b></summary>
+
+```bash
+set -euo pipefail
+cd <repo>                       # this tree, lane branch or its merge
+
+cargo build -p veridian-bootloader --target x86_64-unknown-uefi --release
+cargo build -p veridian-kernel --target x86_64-unknown-none --release \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+
+RUSTFLAGS_INIT='-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_INIT" cargo build -p init --target x86_64-unknown-none --release
+
+RUSTFLAGS_AGENT='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_AGENT" cargo build -p vmm_smoke --target x86_64-unknown-none --release
+
+# Stage the ESP + initramfs (r30-6 layout):
+esp=target/esp-k
+mkdir -p "$esp/EFI/BOOT" "$esp/EFI/veridian" target/r30-k-stage
+objcopy="$(find "$(rustc --print sysroot)/lib/rustlib" -type f -name 'llvm-objcopy*' | head -n 1)"
+"$objcopy" -O binary \
+    target/x86_64-unknown-none/release/veridian-kernel \
+    target/x86_64-unknown-none/release/veridian-kernel.bin
+cp target/x86_64-unknown-uefi/release/veridian-bootloader.efi "$esp/EFI/BOOT/BOOTX64.EFI"
+cp target/x86_64-unknown-none/release/veridian-kernel.bin    "$esp/EFI/veridian/kernel.bin"
+cp target/x86_64-unknown-none/release/init                   "$esp/EFI/veridian/init.elf"
+cp target/x86_64-unknown-none/release/vmm_smoke              target/r30-k-stage/vmm_smoke.elf
+(cd target/r30-k-stage && tar --format=ustar -cf ../esp-k/EFI/veridian/initramfs.tar vmm_smoke.elf)
+
+mkdir -p kernel/logs/r30-k
+cp /usr/share/OVMF/OVMF_VARS_4M.fd kernel/logs/r30-k/OVMF_VARS.fd   # 4M pair preferred
+qemu-system-x86_64 \
+    -accel kvm -cpu host,+nx,+xsave,+svm,+npt,+nrip-save \
+    -machine q35 -m 256 -smp 4 \
+    -serial stdio -no-reboot -no-shutdown -display none \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file=kernel/logs/r30-k/OVMF_VARS.fd \
+    -drive format=raw,file=fat:rw:target/esp-k \
+    2>&1 | tee kernel/logs/r30-k/r30-k-kvm.log
+```
+
+</details>
+
+## The carried r30-k/r31-k legs (verbatim carries — deltas noted per leg)
+
+### K-1 — the refusal leg re-run under KVM (gate must NOT fire) — carried verbatim
+
+**K-pending (AMD box provisioning — user-owned).** On an NRIPS-capable
+guest CPU the P29-R5 precondition must pass: `SYS_VCPU_RUN` returns
+`Ok`, not `SYS_ERR_VM_UNSUPPORTED`. Expected serial delta vs the TCG
+leg (`kernel/logs/r30-6/`): the marker pair `[VM] SYS_VCPU_RUN: nrips`
+/ `[VMM] VCPU_RUN refused: nrips` is **absent**, replaced by real
+`[vmm_smoke] vcpu_run[i] exit=...` records. This leg proves the gate
+refuses on missing NRIPS only — no over-refusal. Invocation: the
+runner block above; evidence line = the first `vcpu_run[0] exit=` row
+lands (any kind), following `intercepts armed`. **30.6 delta:** on the
+merged tree the door chain (7b) and the sweep legs (7c/8/8b) now sit
+between the refusal site and exit — under KVM they run AFTER the live
+run loop instead: `vcpu_regs` writes survive first entry (30.1's
+host pin), inject lands on a vcpu that has run, pause latches on a
+previously-entered vcpu, and the teardown masks read non-zero
+(`ever_entered=true`, `run_cpu_mask != 0x0`) — record whichever set
+the box produces; the TCG-valued assertions are the refusal-leg
+substitute, not K claims.
+
+**31.9 delta:** none — carried verbatim. (31.8's
+`MAX_IO_INTERCEPTS` 16→64 only widens headroom; K-1 arms the same
+small intercept set.)
+
+**32.5 delta:** under the `pt` profile the claim lands at spawn and
+the pt door legs run after the run loop — the gate expectation is
+unchanged (NRIPS present → `vcpu_run[0] exit=` lands). The pt-armed
+intercept set (below, 32-K1) is additive to the run's armed program;
+`MAX_IO_INTERCEPTS=64` stands as already recorded (31.8).
+
+**33.5 delta:** none — carried verbatim. (The grown claim set +
+the optional ptvblk second claim change what the vmm owns, not the
+NRIPS gate; under `ptvblk` the vmm additionally holds the vblk claim
+— the refusal-leg expectation is unchanged.)
+
+### K-2 — real `vmrun` exit matrix (the closed table exercised live) — carried verbatim
+
+**K-pending (AMD box provisioning — user-owned).**
+`svm_exitcode_to_vmexit` (`kernel/src/vm.rs`) is total and closed —
+the r29_4 host enumeration test covers it abstractly; the K run
+exercises it live. The checked-in 4 KiB blob
+(`vmm_smoke/payload/blob.bin`, listing `blob.asm`) executes
+`CPUID → OUT 0xE9 → RDMSR 0xC0010114 → WRMSR → mov ax,[0x2000] → HLT`,
+one #VMEXIT per instruction under the armed intercepts.
+
+**30.6 update — the A-29-1 full-traversal variant is now answerable.**
+Row 71 (`SYS_VCPU_REGS`) is allocated and TCG-evidenced (30.1): the
+door can write CPUID/IN/RDMSR results back and advance guest RIP
+(`SET_RIP`/write ops) between exits, so the leg's expectation upgrades
+from the repeated-`exit=CPUID` outcome to the full traversal
+`Cpuid→Io→Msr→Msr→Npf→Halt` — each exit a real hardware
+`VMRUN`→`#VMEXIT` through `svm_vmrun_stub` → `svm_exitcode_to_vmexit`
+→ the RDX/R8/R9 wire, closing on `[vmm_smoke] guest exit matrix
+observed (K-class)`. A repeated-CPUID stream on the box would now be a
+finding (the door exists to progress the program), not the expected
+outcome — record whichever the box produces and promote neither way
+(P29-R8). The 30.1 vmm_smoke leg already programs RAX/RIP through the
+door on the parked vcpu; the traversal variant drives the same door
+between exits.
+
+**F-29-06 gate (pinned at 30.6):** `guest exit matrix observed`
+requires **at least one NAMED exit kind** — `vmm_smoke` only prints
+the matrix marker when `named_exit` (`exit != VCPU_RUN_EXIT_UNKNOWN`)
+is true; an all-UNKNOWN stream prints `guest exits all-UNKNOWN —
+consistency check?` and does not satisfy the gate (tightened by 29.7d;
+verified in `vmm_smoke/src/main.rs` — no further change needed this
+phase).
+
+**31.9 delta:** none — carried verbatim.
+
+**32.5 delta:** the pt-armed profile adds the 32-K intercept program
+(`0xCF8`/`0xCFC`, the logged port, the EOI MSR `0x80B`) to the armed
+set — exits on those ports are the pt legs below, not matrix noise.
+The extended payload keeps the Phase-29 exit program as its prefix
+(32-K1 names it), so the traversal stays observable on the same boot;
+`blob.bin` itself stays byte-pinned by `r29_4` — the pt variant is a
+second checked-in file, never an in-place mutation.
+
+**33.5 delta:** none — carried verbatim. (The curated cfg shadow
+changes what the guest *reads* at `0xCF8`/`0xCFC` — the excised cap
+chain — not the exit program's shape; the traversal prefix stands.)
+
+### K-3 — host-tick `ExternalInterrupt` preemption pin (DQ-29-8) — carried verbatim
+
+**K-pending (AMD box provisioning — user-owned).** `svm_vcpu_run` arms
+`set_intr_intercepts` (MISC2 INTR|NMI) and runs the entry under masked
+host interrupts; a host scheduler tick landing inside the guest window
+must surface as `VmExit::ExternalInterrupt{vector}` with the physical
+LAPIC vector — `Timer` stays reserved for a guest-visible timer
+intercept (Phase 36). **Pin:** any host-interrupt exit in the log must
+decode to `EXTERNAL_INTERRUPT` carrying the LAPIC vector (kernel-side
+`[SVM] #VMEXIT` record with EXIT_INTR `0x60`/EXIT_NMI `0x61`, or
+EXIT_VINTR `0x64` reporting the *delivered virtual* vector);
+`exit=TIMER` anywhere is a failure. Zero observations is a timing
+non-observation, not a failure — re-run or raise `-smp`. Invocation:
+the runner block above (same boot as K-1/K-2).
+
+**31.9 delta:** none — carried verbatim.
+
+**32.5 delta:** none — carried verbatim. (The bound e1000 line's
+hardware IRQs are guest-directed deliveries through the bound
+notification, not this leg's host-tick class — a stray
+`EXTERNAL_INTERRUPT` carrying the e1000's host-side vector is still
+recorded verbatim per the pin, not promoted.)
+
+**33.5 delta:** none — carried verbatim. (The vblk line under
+`ptvblk` is the same class note — a stray `EXTERNAL_INTERRUPT`
+carrying its host-side vector is recorded verbatim, not promoted.)
+
+### K-4 — live pause/teardown on a Vm that actually ran — carried verbatim
+
+**K-pending (AMD box provisioning — user-owned).** After the exit
+records, `SYS_VCPU_PAUSE` on the run-latched vcpu (pause lands at the
+next interceptable point — HLT intercept armed at set time, §9.4),
+then the unmaps and `SYS_PROCESS_EXIT` run the §9 teardown pass
+against a Vm/Vcpu that executed real `vmrun`s: quarantine → dissolve
+ordering, CSpace destruction, ASID release — with no kernel fault or
+panic inside the evidence window. Pinned tail markers:
+`[vmm_smoke] vcpu paused` → `[vmm_smoke] exiting; teardown via
+SYS_PROCESS_EXIT`. Invocation: the runner block above (same boot).
+
+**30.6 delta:** the never-entered variant is now T-evidenced —
+`kernel/logs/r30-6/r30-6-tcg.log` carries `[TEARDOWN] vCPU 1 freed
+ever_entered=false` → `Vm 1 freed run_cpu_mask=0x0` → `GuestMemory 1
+flush_cpu_mask=0x0` → the host-gated SVM quarantine → `[A3] process
+exit` in rank order, and the runner fails on a non-zero mask
+(§9.5: refused RUN + refused lifecycle ops write NO records —
+extends the P29-R5 pin). The K leg is the live counterpart: same
+markers on a Vm whose `ever_entered=true` and masks are non-zero —
+the flush mask then carries the real run-CPU set into the (still
+host-gated) gmem teardown.
+
+**31.9 delta:** carried verbatim; the §9 teardown internals changed
+under it (31.8 — N6/F-30-06-1): `destroy_cspace` Phase-2 sweeps into
+the shared `DESTROY_CANDIDATES` static (`MAX_DESTROY_CANDIDATES=16384`,
+so the 256-candidate preflight overflow the 30.6 record flagged is
+discharged; the revoke-before-exit workaround stays as
+belt-and-suspenders), and `unmap_4k`'s refuse-on-full is
+contract-explicit transient with the orphan-sweep drain named. The
+serial teardown text itself is unchanged (31.8 re-ran the r30-6 sweep
+byte-identical modulo one serial-interleave artifact) — the markers
+above stand.
+
+**32.5 delta:** the §9 order gained "IoMem guest-unmaps precede
+claim-anchor revoke" (A-32-1's text; R0_8 §9 — 32.5's 32-K5 names the
+live case). Under the pt profile the gmem teardown also covers the UC
+IoMem leaves the mirror installed; the `GuestMemory` flush now tears
+down UC leaves too. The marker set above stands.
+
+**33.5 delta:** the UC-leaf set the flush tears down is now the real
+program — the mirror installs BAR0's full 32 pages (`leaves=32`, not
+the Phase-32 4-page declared extent). The marker set stands; the leaf
+count in the flush line grows accordingly — record the box's verbatim
+line.
+
+### K-5 — bulk-map live-map sanity (new at 30.6)
+
+**K-pending (AMD box provisioning — user-owned).** The A-30-2
+`SYS_GMEM_MAP_RANGE` window is TCG-evidenced as door mechanics
+(window cnode → intervals → overlap refusal → shrink/split); the live
+leg checks the bulk-mapped range under real `vmrun`: a bulk-mapped GPA
+serves reads/writes/executions identically to a single-mapped page (no
+NPF on a covered GPA; an NPF on an uncovered interior GPA after the
+head/tail/interior unmaps is the expected hole). Invocation: the
+runner block above (same boot) — the 30.2 window stays mapped through
+the run loop under KVM since `vcpu_run` precedes the revoke leg; record
+the first access through a bulk-mapped GPA and the hole behaviour.
+
+**31.9 delta:** carried verbatim; 31.8's `map_range` coalescing means
+adjacent contiguous same-perms commits merge into the live interval —
+the window may consume fewer tracker slots than the r30-6-era
+accounting, with no change to the leg's expectation.
+
+**32.5 delta:** the interval tracker now also carries UC IoMem leaves
+(A-32-1 `gmem_map_iomem` shares it — the `GMAP`-vs-`IOMEM`
+overlap/interior rules pinned in `r32_1`; IoMem leaves never coalesce
+with WB RAM — `GmemMapping.uc` is in the merge predicate). The leg's
+hole expectations are RAM-frame behaviour, unchanged; IoMem-leaf
+coverage is 32-K1's own surface.
+
+**33.5 delta:** none — carried verbatim. (The tracker now carries the
+32-page BAR0 mirror's UC leaves; the merge predicate's `uc` rule is
+unchanged — IoMem leaves still never coalesce with WB RAM.)
+
+### §9.5 currency cleanliness (30.6 extension of the P29-R5 pin) — carried verbatim
+
+**T-evidenced at 30.6; K leg records the live counterpart.** Refused
+RUN (`MissingCapability("nrips")`) + refused lifecycle ops
+(`vm_inject_interrupt`/`vcpu_pause` on wrong-typed caps) write NO
+currency records: `run_cpu_mask`/`flush_cpu_mask` read `0x0` at
+teardown and `ever_entered=false` — the `result.is_ok()`-gated
+`record_run_cpu` is the only writer (host pin: r30_6). On the K box
+the masks are expected non-zero (real runs) — the pin is that they
+carry exactly the CPUs the vcpu ran on.
+
+**31.9 delta:** none — carried verbatim.
+
+**32.5 delta:** none — carried verbatim. (32.4's T record re-confirmed
+the rule on the pt legs' refused doors — `gmem_map_iomem` refused
+exec/non-iomem/exclusive wrote no records.)
+
+**33.5 delta:** none — carried verbatim. (33.4/33.4b's T record
+re-confirmed it again: the refused attaches — e1000's `VirtioDevice
+entry not found` and the vblk's pre-Phase-34 `re-point … refused
+(not quiesced)` chain — wrote no currency records; the vblk claim
+itself mints cleanly and re-claim lands `gen=4` under ptvblk.)
+
+## The parked Phase-31 legs — carried verbatim
+
+### 31-K1 — hvc0 console path: `console=hvc0` cmdline, `/init` arrival via hvc0 (lane 31.3)
+
+**K-pending (AMD box provisioning — user-owned).** The 31.3
+`vmm_smoke/src/virtio/console.rs` model is H-evidenced end to end on
+host (cfg bounds, RX/TX packet shapes, feature set, reset, hostile
+matrix — `r31_3`). The live leg boots the Linux payload through
+`vmm_smoke` with the virtio-console device presented on the modeled
+PCI slot (id `0x1043`, class `0x07_80_00`, BAR layout exactly the
+31.1 transport's) and the model's `ConsoleSink` bound to the host-log
+door that emits `[VMM][hvc0]`-prefixed lines. The guest's Linux
+cmdline carries `console=hvc0` (the `LINUX_CMDLINE` const's
+`console=ttyS0,115200` field swapped for the hvc0 device — the
+payload validator's shape gates stay: NUL-terminated, ≤1 page,
+UTF-8).
+
+**Expected evidence** (serial log `kernel/logs/r31-k/r31-k-console.log`):
+
+- the driver's probe line — the pci/virtio identification of the
+  device (e.g. `virtio-pci`/`virtio_console` bind records) —
+  following the 31.1-style enumeration the kernel already logs;
+- `/init` console output arriving **via hvc0**, mirrored through the
+  sink as `[VMM][hvc0]`-prefixed host-log lines — the arrival marker
+  is `/init`'s banner line, byte-equal to the guest's own stream;
+- an RX leg too where the recipe injects input: host bytes staged via
+  `push_rx` land in the guest (e.g. an `init=` shell read echo), each
+  leg's `used.len`/IRQ decision matching the host pin's shape;
+- `Npf` dispatch stays page-local: every doorbell hits inside the
+  queue's notify page (the P31-R2 check — no notification intercept
+  outside BAR1's window; the histogram row 31.9 pins).
+
+**Invocation (run-ready):**
+
+```bash
+set -euo pipefail
+cd <repo>                       # this tree, the phase-31 merge or later
+
+# 1. The outer-guest kernel carrying hypervisor-linux-smoke +
+#    linux-guest-embedded-payload, the virtio-console model live in
+#    vmm_smoke, and the Linux cmdline's console= field set to hvc0.
+cargo build -p veridian-bootloader --target x86_64-unknown-uefi --release
+cargo build -p veridian-kernel --target x86_64-unknown-none --release \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-linux-smoke,linux-guest-embedded-payload
+# init + vmm_smoke use the phase-30 link flags (see r30-k NOTES.md
+# "Exact build + launch block" — identical here, verbatim):
+RUSTFLAGS_INIT='-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_INIT" cargo build -p init --target x86_64-unknown-none --release
+RUSTFLAGS_AGENT='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker'
+RUSTFLAGS="$RUSTFLAGS_AGENT" cargo build -p vmm_smoke --target x86_64-unknown-none --release
+
+# 2. The Linux payload (tools/linux-guest recipe — DQ-31-8 carries it
+#    to this first K-capable phase; produced at that phase, paths are
+#    the runner's defaults):
+#      target/linux-guest/bzImage      — guest kernel, cmdline carrying
+#                                       console=hvc0
+#      target/linux-guest/initramfs.cpio — /init payload
+
+# 3. Stage + launch (the runner's [GATE] block np/nrips-probes first):
+mkdir -p kernel/logs/r31-k
+tools/run-qemu-linux-kvm.sh --linux-guest-smoke \
+    --linux-kernel-path target/linux-guest/bzImage \
+    --linux-initramfs-path target/linux-guest/initramfs.cpio \
+    2>&1 | tee kernel/logs/r31-k/r31-k-console.log
+```
+
+**Verdict rule:** PASS = the device binds, `/init` output arrives via
+hvc0 into `[VMM][hvc0]` host-log lines, and every doorbell GPA lands
+inside the queue's notify page. Any `NEEDS_RESET` latch, a stuck
+ring, or a byte that bypasses the sink is a finding — record verbatim,
+promote nothing (P31-R6).
+
+**32.5 delta:** none — carried verbatim. (The `pt` init feature is a
+separate profile; the linux-guest-smoke invocation above is unchanged.
+On the pt boot the same vmm additionally claims the e1000 — the two
+device sets do not share a spec.)
+
+**33.5 delta:** none — carried verbatim. (The ptvblk variant is a
+third profile, not a change to this one; on it the same vmm also
+claims the vblk record — still disjoint from the virtio-model spec.)
+
+### 31-K2 — AF_VSOCK stream connect CID 3 → 2:1024 (lane 31.4)
+
+**K-pending (AMD box provisioning — user-owned).** The 31.4
+`vmm_smoke/src/virtio/vsock.rs` model is H-evidenced end to end on
+host (`r31_4` — identity, connect/refuse, credit accounting, teardown
+races, the malformed-input battery). The live leg boots the same
+Linux payload with the virtio-vsock device presented on the modeled
+PCI slot (id `0x1053`, class `0x00_ff_00`, BAR layout exactly the
+31.1 transport's). The guest's `virtio_vsock` module auto-assigns
+CID 3 (the devcfg `guest_cid` leg pinned in r31_4) and userspace
+opens `AF_VSOCK`/`SOCK_STREAM` to `(2, 1024)` — host CID
+`VB_VSOCK_HOST_CID`, the VB1 bind port `VB_VSOCK_PORT` — where the
+vmm endpoint accepts.
+
+**Expected evidence** (serial log `kernel/logs/r31-k/r31-k-vsock.log`):
+
+- the `virtio_vsock`/`virtio-pci` bind records for `0x1053` (the same
+  enumeration leg as 31-K1's device — both can ride one boot);
+- `connect(2, 1024)` returns success — the emitted packet is
+  `op=RESPONSE` with `src_cid=2, src_port=1024` (never `RST` on the
+  accept path — the host pin `connect_accept_path` is the table);
+- a guest `write()` lands as an `RW` packet inside the advertised
+  `buf_alloc` window — no `CreditExceeded`, no `NEEDS_RESET` latch;
+- the conn's credit accounting on the wire matches the host pins:
+  every emitted packet carries `buf_alloc = VSOCK_RX_CAP`, `fwd_cnt`
+  advances exactly with consumed inbound bytes;
+- `Npf` dispatch stays page-local on the notify doorbells (the
+  P31-R2 check, same as 31-K1).
+
+**Invocation (run-ready):** the 31-K1 launch block verbatim, with the
+guest initramfs's tool set including the vsock probe
+(`target/linux-guest/initramfs.cpio` carries it per the DQ-31-8
+recipe) — e.g. `vsock-test --peer-cid 2 --peer-port 1024
+--expect-connect` then a fixed-pattern write. The vmm-side serial
+lines are authored with the runner; the pinned outcome is state-level
+(RESPONSE on the wire, conn live, credit counters exact).
+
+**Verdict rule:** PASS = connect succeeds with `RESPONSE`, the data
+leg lands within the window, and teardown packets behave per the
+host pins (duplicate `RST` absorbed; post-close packets answered
+`RST`). Any `NEEDS_RESET` latch, `RST` on a fresh connect, or a
+credit-violation acceptance is a finding — record verbatim, promote
+nothing (P31-R6).
+
+**32.5 delta:** none — carried verbatim.
+
+**33.5 delta:** none — carried verbatim. (This conn is what 33-K2's
+`vbridge` export rides — the blk-provider chain consumes an already-
+established CID 3→2 stream; the leg itself is unchanged.)
+
+### 31-K3 — VB1 HELLO → OPEN → PING/PONG over the vsock conn (lanes 31.4 + 31.5)
+
+**K-pending.** The `vbridge` guest agent (the DQ-31-8-carried
+`tools/linux-guest` recipe's connector — the 31.5 connector-double's
+real counterpart) dials `(2, 1024)` as in 31-K2 and speaks the frozen
+`shared/src/vbridge_contract.rs` wire over the established
+`VsockConn`: `HELLO` → `HELLO_ACK` carrying the epoch (§3), then
+`PING(nonce)` → `PONG(nonce)` echo. This is the in-process
+`VsockEndpoint` binding the lanes defined — the VB1 accepter session
+machine mounted behind the vsock conn — exercised over a real
+stream.
+
+**Expected evidence** (same log, later lines):
+
+- the session reaches `OPEN` (HELLO_ACK carries the epoch base+1 —
+  the `r31_5` epoch rule on the wire);
+- the PONG nonce echoes the PING's verbatim
+  (`pong_nonce_mismatch_is_malformed` is the host pin);
+- a deliberately malformed guest frame draws the contract's typed
+  ERR then close — the r31_5 legality matrix as the expectation
+  table.
+
+**Verdict rule:** PASS = OPEN reached + PONG echoes + malformed
+input is answered ERR-then-close. Anything else is a finding —
+record verbatim.
+
+**32.5 delta:** none — carried verbatim.
+
+**33.5 delta:** none — carried verbatim. (33-K2's `vbridge` export
+speaks the same frozen wire over this session; the HELLO/PING-PONG
+expectations stand.)
+
+### 31-K4 — transport reset recovery (lane 31.4)
+
+**K-pending.** A driver-issued reset (status-0 write — e.g. module
+reload or a fault-inject reset on the guest side) drops every conn
+and arms `VIRTIO_VSOCK_EVENT_TRANSPORT_RESET` (id 0): the next posted
+event buffer is filled `{id = 0}` (4 bytes), and a fresh connect
+re-opens. The host pin `event_queue_semantics` is the expectation
+table.
+
+**Verdict rule:** PASS = the reset event lands exactly once,
+`{id=0}`, and the post-reset re-negotiation + re-connect completes.
+`NEEDS_RESET` latching on a clean reset, or a stale conn surviving
+it, is a finding.
+
+**32.5 delta:** none — carried verbatim.
+
+**33.5 delta:** none — carried verbatim.
+
+### 31-K5 — virtio-pci enumeration at CF8/CFC (lane 31.9 — the P31-R2 intercept program)
+
+**K-pending (AMD box provisioning — user-owned).** The guest's PCI
+enumeration drives config mechanism #1 at ports `0xCF8`/`0xCFC`, and
+per P31-R2 every virtio configuration structure lives in an I/O BAR —
+so the whole enumeration + config surface arrives as fully-decoded
+`Io` exits (port|size|write in R8, value in R9), never as instruction
+decodes. The intercept program the vmm arms via
+`SYS_VM_SET_IO_INTERCEPT` (row 58) is:
+
+```text
+0xCF8 (4 B) + 0xCFC (4 B)                          — config addr/data
+per virtio device, armed when the guest writes BAR0's base:
+    common-cfg window  (56 B → ≤14 ×4B entries)
+    ISR data port      (≤2 ×1/2B entries)
+    device-cfg fields  (console 8 B / vsock 8 B → ≤2 entries each)
+```
+
+Two devices ⇒ ≲ 40 entries — inside the DQ-31-1(a) disposition
+(`MAX_IO_INTERCEPTS=64`; a 65th call is still refused fail-closed).
+Any undecoded config access or a missing intercept in that list means
+the guest either stalls or silently reads wrong values — both show on
+the serial record.
+
+**Expected evidence** (same boots as 31-K1/31-K2, the early lines):
+
+- `Io` exits at `0xCF8`/`0xCFC` carrying the guest's bus/device
+  selects, then per-device BAR0 windows armed at BAR-write time;
+- `virtio-pci`/`virtio_console`/`virtio_vsock` probe + bind records
+  for `0x1043` and `0x1053` — enumeration completed through decoded
+  exits alone;
+- device-cfg reads returning the modeled values (`cols`/`rows` /
+  `guest_cid=3`) with `size`/`write` fields byte-exact on the wire;
+- zero `Npf` exits during the enumeration window (the notify BAR is
+  never mapped; the MSI-X table lives in the RAM-backed BAR — writes
+  land silently, observed lazily per P31-R3/DQ-31-5).
+
+**Invocation (run-ready):** the 31-K1 launch block verbatim — the
+enumeration window precedes every device leg in the same boot; the
+serial record is `kernel/logs/r31-k/r31-k-enum.log` (a copy of the
+boot log, or the boot log itself annotated).
+
+**Verdict rule:** PASS = both devices bind with every config access
+arriving as a decoded `Io` exit inside the armed program, and the
+intercept count stays ≤ 64. An `Io` exit on an unarmed virtio window,
+a guest-visible wrong value, or a 65th intercept demand is a finding
+— record verbatim, promote nothing (P31-R6).
+
+**32.5 delta:** the intercept budget note stands — `MAX_IO_INTERCEPTS=64`
+is unchanged at 32. On the pt boot the armed set additionally carries
+the pt program (0xCF8/0xCFC shared mechanism + the logged port +
+MSR `0x80B` — the MSR is a separate intercept class, not an
+`Io` entry). The virtio-side accounting is unchanged.
+
+**33.5 delta:** none — carried verbatim. (The grown claim window
+mints more IoMem caps but arms no new intercepts — the pt program is
+unchanged; `MAX_IO_INTERCEPTS=64` still stands.)
+
+### 31-K6 — `Npf`-only-on-notify-pages histogram gate (lane 31.9 — the P31-R2 check)
+
+**K-pending (AMD box provisioning — user-owned).** P31-R2 makes the
+notify doorbell the *only* guest MMIO the vmm accepts: notify pages
+are never `GMEM_MAP`ped, so a doorbell write is an `Npf` exit whose
+GPA identifies the queue (`notify_off_multiplier` = one page per
+queue). Everything else — descriptor/avail/used rings, the MSI-X
+table/PBA — lives in guest RAM the vmm mapped itself, so a `Npf` on
+any of it cannot occur by construction; any other `Npf` stays fatal.
+This leg is the honesty gate on that claim: the K log must carry an
+exit-kind histogram proving every `Npf` GPA lands inside a queue's
+notify page (BAR1's window), and nothing else intercepts MMIO.
+
+**Expected evidence** (histogram over the same boots' serial logs —
+`r31-k-enum.log`/`r31-k-console.log`/`r31-k-vsock.log`):
+
+- every `Npf` record's GPA satisfies `notify_base ≤ gpa <
+  notify_base + queues·0x1000`, i.e. it decodes to a live queue's
+  doorbell;
+- zero `Npf` exits on data-page GPAs (descriptor/avail/used rings,
+  MSI-X table/PBA, devcfg — none of those can intercept);
+- the histogram closes on the boot's totals (Σ `Npf` = doorbell
+  count recorded by the legs above).
+
+**Invocation (run-ready):** post-pass over each serial log, e.g.
+
+```bash
+grep -o 'exit=Npf[^]]*' kernel/logs/r31-k/r31-k-console.log \
+    | grep -o 'gpa=0x[0-9a-f]*' | sort | uniq -c
+# every bucket must fall inside BAR1's notify window
+```
+
+**Verdict rule:** PASS = the `Npf` histogram is empty outside the
+notify pages. A single `Npf` anywhere else — or an `Npf` whose GPA
+decodes to no configured queue — is a P31-R2 violation: record
+verbatim, promote nothing.
+
+**32.5 delta:** on the pt boot the histogram's *other* allowed bucket
+is the pt model's deliberate set: the guest's MMIO BAR GPAs are IoMem
+leaves (mapped, not Npf); the RAM-backed IOAPIC page at
+`0xFEC0_0000` is mapped guest RAM (writes land silently — the
+select/window open item below). An `Npf` on an unmapped pt GPA
+pre-mirror is the hole behaviour, not a violation. The virtio-leg
+verdict is unchanged.
+
+**33.5 delta:** the pt model's deliberate set is now the grown mirror
+— BAR0's 32 installed UC leaves (the excised BAR1/BAR3 install no
+leaves — a guest write to a curated-unassigned BAR window is an
+`Excised` drop at the cfg shadow, not an `Npf` — see the n-32-2
+convention in `kernel/logs/r32-7/config-write-histogram.md`). The
+verdict rule is unchanged.
+
+## F-22-9 — `libveridian` wrapper coverage (carried from r31-k, current at 33.5)
+
+The Vm-family ABI block is R0_E1 rows 50–59 plus the 30.1/30.2
+allocations at rows 71/73. `vmm_smoke/src/main.rs` exercises EVERY
+allocated row — unchanged this phase (A-31-0 verified: no new ABI
+row was allocated, and the DQ-31-1 `MAX_IO_INTERCEPTS` bump is an
+internal bound, not a row):
+
+| ABI row | Syscall | `libveridian` wrapper | Used by vmm_smoke |
+|---|---|---|---|
+| 50 | `SYS_VM_CREATE` | `vm_create` | yes |
+| 51 | `SYS_VCPU_CREATE` | `vcpu_create` | yes |
+| 52 | `SYS_VCPU_RUN` | `vcpu_run` | yes |
+| 53 | `SYS_VCPU_PAUSE` | `vcpu_pause` | yes (never-entered leg) |
+| 54 | `SYS_GMEM_MAP` | `gmem_map` | yes |
+| 55 | `SYS_GMEM_UNMAP` | `gmem_unmap` | yes (ordered + re-unmap refusal) |
+| 56 | `SYS_VM_INJECT_INTERRUPT` | `vm_inject_interrupt` | **yes — landed at 30.6** |
+| 57 | `SYS_VM_SET_MSR_INTERCEPT` | `vm_set_msr_intercept` | yes |
+| 58 | `SYS_VM_SET_IO_INTERCEPT` | `vm_set_io_intercept` | yes |
+| 59 | `SYS_VM_DERIVE_GMEM` | `vm_derive_gmem` | yes |
+| 71 | `SYS_VCPU_REGS` | `vcpu_regs`/`vcpu_reg_read`/`vcpu_reg_write`/`vcpu_set_rip`/`vcpu_read_nrip` | yes (30.1) |
+| 73 | `SYS_GMEM_MAP_RANGE` | `gmem_map_range` | yes (30.2) |
+
+**Missing wrappers: none.**
+
+**32.5 delta:** Phase 32 allocated rows 74/75 (A-32-1/A-32-4) —
+`gmem_map_iomem` (74) and `device_cfg`/`device_cfg_read`/
+`device_cfg_write_command` (75) exist in `libveridian` and are
+exercised by `pt_leg`'s `RealDoor` over the live claim caps under T
+(32.4). The Vm-family table above is unchanged; the row-74/75
+wrappers ride the same K boot under the pt profile.
+
+**33.5 delta:** Phase 33 allocated **no** ABI row (A-33-x stayed
+conditional and unconsumed — the per-page IoMem mint landed without a
+contract change). Rows 74/75 are exercised under the grown claim set
+(68 per-page IoMem caps, slots 40..107) and, under `ptvblk`, the
+vblk claim set at base 120. Row 72 stays parked (DQ-31-3's trigger
+unmet — this phase is K-parked too). The Vm-family table above is
+unchanged.
+
+## The promoted Phase-32 legs — this phase's exit-criteria set
+
+These are the Phase-32 guest legs (plan row 32.5), **promoted at
+33.5 into this phase's exit-criteria set verbatim** (plan row 33.5 —
+the bare-payload STATUS read at the guest BAR GPA, the INTx chain
+end-to-end, the attach-under-K typed verdict, the UC-leaf read-back,
+and the live-guest teardown/re-claim are what the driver-grade
+surface is *for*): each recorded run-ready, self-labeled "not
+evidence", K-pending, with the Phase-33 landings noted as promotion
+deltas. The carrier is the pt-delta runner block above; the guest is
+the **Phase-29 bare payload, extended** — still data: a second
+checked-in blob (`vmm_smoke/payload/blob_pt.{asm,bin}` — `blob.bin`
+stays byte-pinned by `r29_4`). Its program = the Phase-29 exit
+sequence verbatim as prefix (CPUID → OUT 0xE9 → RDMSR → WRMSR →
+`mov ax,[0x2000]` — so K-2's traversal stays observable on the same
+boot), then the pt sequence, then HLT:
+
+```text
+out  0xCF8 (dword select → e1000 cfg window)          ; Io exits, fully decoded (P31-R2 shape)
+in/out 0xCFC (dword data)                             ; BAR0 write → guest-chosen GPA;
+                                                     ; PCI_COMMAND MEM-enable bit via the
+                                                     ; whitelisted masked write (P32-R4)
+wr   flat IOAPIC page @0xFEC0_0000                    ; RTE pin-11 pair at offsets 0x98/0x9C:
+                                                     ; vector 0x50, fixed, level, dest APIC0
+wr   e1000 ICS via guest BAR (32-K2's self-assert)    ; optional trigger — see 32-K2
+mov  eax, [bar_gpa + 0x08]                            ; STATUS read through the UC IoMem leaf —
+                                                     ; no exit; the leaf IS the device
+out  <logged port>, eax                               ; Io exit carries the value in R9 → the
+                                                     ; vmm prints it
+wrmsr 0x80B (x2APIC EOI)                              ; inside the vector-0x50 IVT stub the
+                                                     ; payload installs at K-run time
+hlt                                                   ; closes the program
+```
+
+(The IVT stub and the exact port/intercept set are authored at
+K-run time per this recipe — the payload is hand-assembled data like
+its twin; the vmm arms `0xCF8`/`0xCFC` + the logged port via
+`SYS_VM_SET_IO_INTERCEPT` and `0x80B` via `SYS_VM_SET_MSR_INTERCEPT`,
+and the run loop dispatches pt-model verbs through `RealDoor` on each
+exit — the same `PtDoor` surface `r32_3` pins and `pt_leg` drives
+under T.)
+
+### 32-K1 — the bare payload reads the passed-through e1000 `STATUS` at the guest-chosen BAR GPA — **the phase's exit criterion**
+
+**K-pending (AMD box provisioning — user-owned).** The guest programs
+BAR0 through the shadowed config space (its `0xCFC` write lands the
+guest-chosen GPA inside the model's aperture — `0x0800_4000..0x0801_0000`
+per `pt_leg`'s `PT_APERTURE_*`), the cfg shadow returns
+`BarProgram`, and the mirror installs the ≤4 declared IoMem windows
+(`40@0xc10a0000..43@0xc10a3000` per the 32.4 DDENV) at that GPA via
+`GMEM_MAP_IOMEM`. The payload then reads `STATUS` (BAR0+0x08) at the
+guest GPA — the instruction completes against the real device with no
+exit — and writes the value to a logged port, where the `Io` exit's
+value field hands it to the vmm for the serial record.
+
+**Expected evidence** (`kernel/logs/r32-k/r32-k-status.log`, or the
+boot log annotated):
+
+- the `Io` exits at `0xCF8`/`0xCFC` carrying the guest's config
+  traffic — including the dword0 read returning the shadow's real
+  `0x10d38086` (vendor `0x8086`, device `0x10d3` — the e1000's actual
+  id, byte-equal to the host-side `dword0` the T leg logged) — then
+  `[vmm_smoke] pt shadow bar0 write verdict=BarProgram` and
+  `[vmm_smoke] pt mirror bar0 mapped leaves=4 gpa=<guest-chosen>`;
+- the kernel's leaf-install read-back — `[SVM] NPT map range
+  gpa=<guest-chosen> hpa=0xc10a0000 len=0x1000
+  perms=0x800000000000001f` per page (the UC leaf bits — 32-K4);
+- the logged-port `Io` exit whose value field IS the guest-observed
+  `STATUS` — matching the vmm's own host-side read (`STATUS=0x80283`
+  under TCG at 32.4; the box's live value is recorded verbatim, not
+  pinned to that number);
+- zero `Npf` on the mirrored GPA band (the leaves are installed), zero
+  guest-visible wrong value.
+
+**Verdict rule:** PASS = a guest instruction read the real e1000
+`STATUS` through the guest BAR and the logged port carries the same
+value the device returns to the host. Any refusal chain, an `Npf` on
+the mirrored band, or a guest value ≠ the device value is a finding —
+record verbatim, promote nothing (P32-R8).
+
+**33.5 promotion delta:** the mirror now installs BAR0's real full
+extent — 32 UC leaves (`pt mirror bar0 mapped leaves=32`, aperture
+grown to `0x0800_4000..0x0802_4000` — the claim set is the grown
+68 per-page IoMem caps at slots 40..107 + irq@108 + dma@109 +
+handle@110). The guest-visible cfg chain is the 33.3-curated one:
+MSI(`0x05`)/MSI-X(`0x11`) spliced out (`hidden=2 excised@0xd0
+excised@0xa0`), `PCI_EXP` real-and-read-only, BAR1/BAR3
+unassigned-zeroed (guest writes drop `Excised`), BAR2 `BarIo`
+recorded un-mirrored with the real dword served read-only. The leg's
+expectation is unchanged — it is now an exit criterion.
+
+### 32-K2 — the INTx chain end-to-end (e1000 asserts → Interrupt notification → RTE decode → `VM_INJECT_INTERRUPT` → guest EOI → `IRQ_ACK`)
+
+**K-pending (AMD box provisioning — user-owned).** The claim-minted
+Interrupt singleton (line 11 — `Authored{11}` after the DQ-32-7
+relocation freed it) binds to the domain's Notification
+(`INTERRUPT_BIND`, badge `0x32` — the 32.4 T leg bound it; delivery
+is what K adds). The e1000 asserts its line — the self-contained
+trigger is the payload's `ICS` write through its own BAR window (a
+real device register write through the IoMem leaf; needs no network
+traffic — device traffic observed on the box is also a valid trigger,
+record which fired) → kernel vector-43 dispatch →
+`trigger_hardware_interrupt(11)` masks the line + `signal_and_consume`
+on the bound notification → the vmm's `wait` returns the badge →
+`IoApic::notify` re-decodes the RTE the guest wrote into the flat
+page (P32-R6 — nothing cached) → `VM_INJECT_INTERRUPT(0x50)` → the
+guest takes vector 0x50 → its IVT stub `wrmsr 0x80B` → the armed MSR
+intercept surfaces `VmExit::Msr{index:0x80B, write:true}` → the vmm
+calls `eoi(pin=11)` → `IRQ_ACK` re-arms the line.
+
+**Expected evidence** (same boot's log):
+
+- `[vmm_smoke] pt irq bound line=11 pin=11` + the kernel's
+  `[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification` —
+  the pre-assert arm;
+- the assertion's delivery: the bound notification's bits carry the
+  badge when `wait` returns (the happy-path dispatch is silent — the
+  wake + the model's own records are the signal);
+- `[vmm_smoke] pt ioapic injected pin=11 vector=0x50` — the RTE the
+  *guest* programmed was decoded (vector/mode/level from the page,
+  not the model's word for it);
+- the `IRQ_ACK` marker pair: the guest-side `Msr{index:0x80B,
+  write:true}` exit record + `[vmm_smoke] pt ioapic eoi acked pins=`
+  — with `SYS_IRQ_ACK` returning 0 (success is silent; any
+  `[SYSCALL] SYS_IRQ_ACK:` line is a failure form);
+- level-triggered behaviour: a second assertion before EOI coalesces
+  (`pt ioapic second notify coalesced`); post-ACK re-assert re-injects
+  (`pt ioapic re-inject ok`);
+- no `exit=TIMER`, no unexpected `[SVM] #VMEXIT` storm.
+
+**Verdict rule:** PASS = the full chain lands with real device
+assertion → guest-observed vector → guest EOI → line re-armed. A
+notification never delivered, an inject on a stale/absent RTE, a
+missing EOI exit, or an `IRQ_ACK` refusal is a finding — record
+verbatim, promote nothing.
+
+**33.5 promotion delta:** the n-32-1 convention (K-leg conventions
+section below) now binds this leg — `eoi` matches in-flight on the
+*current* RTE vector and masked asserts don't latch `irr`; the guest
+reprogramming the RTE between notify and eoi, or an edge assert
+arriving masked, is a recorded-verbatim observation, not a fix target
+this phase.
+
+### 32-K3 — the attach attempt under K + the §6.5 status question
+
+**K-pending (AMD box provisioning — user-owned).** The leg issues
+`SYS_DMA_ATTACH_DEVICE` on the claim-minted e1000 handle for real
+under KVM — the same call the T leg drove at 32.4. Expected verdict,
+verbatim: `[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found`
++ `rc=0xfffffffffffffff8` — the tagged-inert handle resolution
+(`InvalidState` at `with_entry`, upstream of every documented gate —
+P32-R9). **The §6.5 status question** (named at plan): does the claim
+path's broker-policy posture change under K? Expected: **no** — the
+gap is kernel evidence-gathering (no PCIe capability-chain walk /
+downstream-port topology, so the §6.5 honest-unknowns fail-closed
+`Blocked(DownstreamPortNoP2pTranslation)` before `attach_gate_
+program_irte` is ever reached — and the e1000's tagged-inert handle
+refuses earlier still), not emulation. The refusal is identical under
+TCG and K because it lives in the kernel, not the accelerator.
+**DQ-32-5 names the owner:** the cap-chain/topology evidence work is
+the recorded Phase-33-or-37 candidate; the G3
+`attach_and_program_device` bypass stays kernel-internal (no §5.2
+widening this phase).
+
+**Expected evidence:** the refusal pair verbatim under each IR
+posture (`intremap=on`/`intremap=off` — two runs); `DMA_DOMAIN_GETFAULT`
+= none throughout (P32-R5's T leg under K).
+
+**Verdict rule:** PASS = the same typed refusal under both postures,
+recorded with its real gate named. An attach that *succeeds*, or a
+refusal at a different gate, is a finding either way — record
+verbatim; a success is not a promotion (the plan's honest record is
+`attach=never gate=<the real gate>`).
+
+**33.5 promotion delta — the question moved, and the leg is now
+two-armed.** The §6.5 status question is **answered**: 33.1's
+cap-chain walk retired the honest-unknowns, and on the q35 fixture
+both endpoints verdict `RootComplexIntegrated` (`P33-CHAIN` journal
+— the TCG legs `kernel/logs/r33-4{,v}/` carried it verbatim). The
+e1000 attach's expectation is UNCHANGED — `VirtioDevice entry not
+found` at `with_entry`, upstream of §6.5 (the tagged-inert handle is
+the contract's row-64 shape, not an emulation gap). Under `ptvblk`
+the working-handle vblk attach is the leg that now reaches the real
+gates: post-33.4b the claim→broker issuance bridge admits the
+claim-bound domain → IR-on programs the device-sid IRTE → then the
+**honest frontier** fires: `re-point 00:03.0 2→3 refused (not
+quiesced)` → `VT-d unit failed its enable guards` → `pt vblk attach
+refused rc=0xfffffffffffffff8` — PHASE4's boot-transport provision
+holds `00:03.0` in kernel DMA domain 2, and the boot-attachment
+quiesce/detach protocol is Phase-34 scope (the prerequisite note
+below is binding: no `attach=Ok` before that leg lands; under IR-off
+the IRTE gate still refuses first — `rc=0xfffffffffffffff9`). Record
+the verbatim chain under each posture; an `attach=Ok` before Phase 34
+is a finding, not a success.
+
+### 32-K4 — the UC-leaf read-back (32-rev's check that PWT|PCD landed)
+
+**K-pending (AMD box provisioning — user-owned).** A-32-1's contract
+is that `gmem_map_iomem` installs a **UC** leaf — `NptPerms::uc()`
+emits PWT|PCD on the NPT PTE (the DQ-32-2 fix inside A-32-1 scope:
+`pte_bits` had no memory-type parameter). The read-back is the
+kernel's own leaf-install record — the same `[SVM] NPT map range`
+line the T run already printed — captured against the *KVM-walked*
+NPT: under K the hardware walks these tables for real, so a missing
+PWT|PCD would make the guest's `STATUS` read go through a WB-cached
+leaf (wrong memory type to a device — the failure surfaces as a
+stale/wrong read at 32-K1, but the leaf bits are the direct check).
+
+**Expected evidence:** every IoMem install prints
+`perms=0x800000000000001f` — decode: `P|W|U|PWT|PCD|NX` (bit3 PWT +
+bit4 PCD set; bit63 NX; the WB-RAM installs beside them read
+`perms=0x8000000000000007` — `P|W|U|NX`, no PWT/PCD — the contrast is
+the check). Pins: the per-page IoMem lines show `hpa=0xc10a0000..`
+(the real BAR0 pages) AND the `0x18` bits set; any IoMem leaf without
+them is a finding — DQ-32-2's gap would have regressed.
+
+**Invocation (run-ready):** the runner block verbatim; the check is
+the grep over the boot log — `grep 'NPT map range' ... | grep hpa=0xc10a`
+must show `perms=0x800000000000001f` on every line. Post-pass only —
+no door exists to walk the NPT; the install-time print IS the
+read-back (recorded at 32-rev as the named check).
+
+**Verdict rule:** PASS = every guest-mapped IoMem leaf shows PWT|PCD
+in the kernel's install record. A missing bit — or a leaf installed
+with WB semantics — is a DQ-32-2 regression: record verbatim.
+
+**33.5 promotion delta:** the leaf set is the grown mirror — expect
+`hpa=0xc10a0000..0xc10bf000` (BAR0's 32 real pages) each at
+`perms=0x800000000000001f`. BAR1/BAR3 are curated-absent guest-side
+(unassigned-zeroed — no mirror leaves installed for them; the claim
+set still holds their pages' IoMem caps at slots 72..107, and the
+vblk claim's own `mmio=2` window rides at base 120 under ptvblk).
+Any installed IoMem leaf without PWT|PCD is the same DQ-32-2
+regression — the grep just names more pages now.
+
+### 32-K5 — teardown/re-claim under a live guest
+
+**K-pending (AMD box provisioning — user-owned).** The 32.4 teardown
+ran on a never-entered Vm (its masks read `0x0`). The K counterpart
+runs the pt teardown orderer — `QUIESCE → DETACH → DMA_UNMAP →
+GMEM_UNMAP` (IoMem leaves first) → Frame free → anchor revoke — while
+the Vm has `ever_entered=true` and non-zero run/flush masks: the
+`GuestMemory` teardown then carries real run-CPU bits into the SVM
+NPT flush (which under K executes for real instead of printing the
+host-gated quarantine line), followed by the GCP-6 re-claim
+handshake: `LEGS_DONE` → anchor revoked → caps-dead probes → init
+re-claims at `gen+1` → `pt gen2 caps live gen=N` → a live `STATUS`
+read on the gen-2 caps proves the device is claimable twice with the
+guest's BAR contents torn down between claims.
+
+**Expected evidence:** the pt markers in order — `pt teardown plan
+steps=12` → `pt teardown run ok` → `pt caps dead (cfg+irq+iomem
+refused)` → `[init-pt] re-claim gen=` → `pt gen2 caps live gen=N
+STATUS=0x...`; teardown-side `[TEARDOWN]` records now carry
+`ever_entered=true` and `run_cpu_mask != 0x0`, and the gmem flush line
+shows the real NPT flush outcome (not the A4 host-gated quarantine —
+record whichever the box produces); the `0x0`-mask variant remains a
+finding, not an accepted outcome, on a Vm that ran.
+
+**Verdict rule:** PASS = the full order lands with a live-guest
+currency set, no `RevokeIndeterminate`, gen-2 caps live. Any
+out-of-order step, a surviving cap, or a lost mask is a finding —
+record verbatim, promote nothing.
+
+**33.5 promotion delta:** the teardown orderer is byte-identical-
+pinned over the grown set under T (steps=12, both postures, both
+profiles); under `ptvblk` the re-claim generation reads `gen=4`
+(e1000 claim, vblk claim, choreo re-claim — the pt-only profile keeps
+`gen=3`). The live-guest mask expectation is unchanged; 33-K3 below
+extends the same leg to the driver-grade model.
+
+## The parked Phase-33 legs — the driver-grade surface (plan row 33.5)
+
+### 33-K1 — stock-Linux `e1000e` probe under the curated model
+
+**K-pending (AMD box provisioning — user-owned).** The 33.3 surface
+work buys exactly this leg: a *stock* driver probing the
+passed-through e1000. The guest is the DQ-31-8-carried
+`tools/linux-guest/` Linux payload (same recipe as 31-K1 — produced
+at this first K-capable phase); the vmm holds the pt claim and the
+guest sees only the curated shadow: an **INTx-only function** —
+MSI(`0x05`)/MSI-X(`0x11`) spliced out of the cap chain
+(`hidden=2 excised@0xd0 excised@0xa0`, verified under TCG at 33.4),
+`PCI_EXP` real-and-read-only, BAR0's real full 128 KiB extent (the
+mirror installs all 32 UC leaves at the guest-chosen GPA), BAR1/BAR3
+unassigned-zeroed (guest writes drop `Excised`), and BAR2's I/O-port
+window `BarIo`-recorded — the shadow serves the real dword read-only
+and e1000e never enables it (`pci_enable_device_mem` /
+`IORESOURCE_MEM` only — the DQ-33-2 probe evidence).
+
+**Expected evidence** (`kernel/logs/r33-k/r33-k-e1000e.log`):
+
+- the guest's enumeration of `00:02.0` reading the real
+  `0x8086:0x10d3` dword0 through the shadow's CF8/CFC-served chain —
+  cap list terminating clean, no MSI/MSI-X cap reachable;
+- `modprobe e1000e` → probe → **link up** — the driver binds on INTx
+  alone and never requests MSI/MSI-X (they are absent — a request
+  would be a model bug, not a driver choice);
+- register I/O against BAR0's real pages — zero `Npf` on the mirrored
+  band, zero `Excised`-wedge in the vmm's records (a BAR1/BAR3 probe
+  write dropping `Excised` is expected, not a violation);
+- the INTx chain end-to-end is 32-K2's — it rides the same boot under
+  the real driver's RTE programming (the first unauthored writer —
+  the n-32-1 convention below applies).
+
+**Invocation (run-ready):** the pt-delta runner block above with the
+Linux payload staged per the 31-K1 recipe; `modprobe e1000e` from the
+guest's `/init` (or the initramfs tool set) after boot.
+
+**Verdict rule:** PASS = the stock driver binds and brings the link
+up against the real device with MSI/MSI-X never requested. A wedged
+probe, a fallback caused by a capability the model excised, or an
+`Npf` on the mirrored band is a finding — record verbatim, promote
+nothing.
+
+### 33-K2 — the roadmap's blk-provider chain (the literal milestone, K-gated verbatim)
+
+**K-pending (AMD box provisioning — user-owned).** The roadmap's
+Phase-33 text verbatim — on the merged tree's devices: the `vmm`
+claims the virtio-blk endpoint `0000:00:03.0` (record `0x1800` —
+under `ptvblk` the vmm spec's third request at base_slot 120;
+`virtio_blk_driver`'s identical request resolves `DEVICE_CLAIMED`
+verbatim, blk evidence absent in that profile only) →
+`SYS_DMA_ATTACH_DEVICE` → DMA-identity domain → Linux's stock
+`virtio_blk` drives it as `/dev/vda` → `vbridge` exports it over the
+vsock conn (the 31-K2/31-K3 wire) → the D3↔vsock thread serves it →
+`vfs` mounts it.
+
+**Expected evidence** (`kernel/logs/r33-k/r33-k-blk.log`): the chain
+in order — `[loader] claim delivered … base=120` for the vblk record,
+the attach verdict line verbatim, `virtio_blk` probe/bind +
+`/dev/vda` appearing in the guest, a known-pattern block read
+round-tripping through `vbridge` export → D3 → `vfs` mount.
+
+**Verdict rule:** PASS = the whole chain lands. **The attach step is
+bound by the prerequisite note below** — until Phase 34's
+boot-attachment quiesce/detach lands, the leg is expected to halt
+verbatim at `re-point 00:03.0 2→3 refused (not quiesced)` and the
+downstream steps stay unobserved: record where the chain stops,
+promote nothing.
+
+### 33-K3 — teardown/re-claim under the driver-grade model
+
+**K-pending (AMD box provisioning — user-owned).** The 32-K5 sequence
+re-run with the guest having run the driver-grade program (33-K1's
+bound e1000e and/or 33-K2's vblk chain): the pt teardown orderer —
+`QUIESCE → DETACH → DMA_UNMAP → GMEM_UNMAP` (IoMem leaves first) →
+Frame free → anchor revoke — executes against a Vm whose driver had
+real device state, then the GCP-6 re-claim at gen+1 and a fresh
+probe re-binding the stock driver on the gen-2 caps.
+
+**Expected evidence:** the 32-K5 marker set verbatim — `pt teardown
+plan steps=12` → `pt teardown run ok` → `pt caps dead` → `[init-pt]
+re-claim gen=` → `pt gen2 caps live gen=N` — plus the driver-grade
+edges: the guest's unbind/rmmod ordering observed (record verbatim —
+Linux's e1000e `remove` path is the first unauthored teardown
+writer), no `RevokeIndeterminate`, and the re-claimed device serving
+a second `modprobe` cleanly.
+
+**Verdict rule:** PASS = the full order lands over a live
+driver-loaded guest, gen-2 caps live, no indeterminate revokes. Any
+out-of-order step, surviving cap, or wedged re-probe is a finding —
+record verbatim, promote nothing.
+
+## The attach-under-K prerequisite — the honest frontier at Phase-33 end
+
+**Recorded verbatim (binding on every attach leg above).** The phase
+ended at —
+
+```text
+[IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18 index=24 table=0xbf0b000
+[IOMMU] authorized guest-candidate domain id=3 root=deferred
+[IOMMU] re-point bdf=0000:00:03.0 2→3 refused (not quiesced)
+[IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+[DMA] SYS_DMA_ATTACH_DEVICE: VT-d unit failed its enable guards
+→ pt vblk attach refused rc=0xfffffffffffffff8
+```
+
+(`kernel/logs/r33-4b/ir1/` ×3 — deterministic across boots.) PHASE4's
+boot-time virtio-transport provision already holds `00:03.0` in
+kernel DMA domain 2 ("broker provisioned virtio-blk" via the §5.2
+boot-fixed private broker); re-pointing the device context to the
+vmm's claim-minted domain requires the device quiesced, and the
+claim-side detach/quiesce protocol for the boot attachment is
+**Phase-34 scope**. Until that leg lands, no attach — TCG or K — can
+return `attach=Ok`: the K legs above record the verbatim refusal
+chain under each IR posture (IR-off still refuses one gate earlier —
+the device-sid IRTE precondition, `rc=0xfffffffffffffff9`) and
+promote nothing; an `attach=Ok` observed before Phase 34 is a
+finding, not a success.
+
+## K-leg conventions (32-rev notes recorded at 33.5)
+
+### n-32-1 — IOAPIC `eoi` matches in-flight on the *current* RTE vector; masked asserts don't latch `irr`
+
+Carried verbatim from `REVIEW-INTERNAL-PHASE32-2026-09-21.md`:
+`vmm_smoke/src/pt/ioapic.rs` — `eoi` clears in-flight entries whose
+recorded vector equals the vector decoded from the *current* RTE; a
+guest that reprograms the RTE (vector, or a masked→unmasked+revector
+sequence) between `notify` and `eoi` strands the in-flight entry —
+every later `notify` hits the coalesce gate and the pin wedges until
+`unbind`. Relatedly, `notify` returns `Masked` *before* latching
+`irr`, so an edge-triggered assert arriving while masked is dropped
+rather than pended (level-triggered self-heals on re-assert).
+**Convention for the K legs:** both are model-semantics gaps on
+guest-shaped writers the K legs exercise for the first time — record
+the observed verdicts verbatim there before hardening; the flat-file
+open item below is the landing place if a literal select/window
+surface ever materializes. Applies to 32-K2's EOI leg and to 33-K1 —
+the stock driver's IOAPIC programming is the first unauthored writer.
+
+## Open items the K phase settles at first boot
+
+### The IOAPIC access-shape question — flat register file vs literal select/window
+
+The model interprets the `0xFEC0_0000` page as the **indirect register
+file laid flat** (index `i` at offset `i*4`; RTE pin n at `0x40+8n`/
+`0x44+8n`) — a literal `IOREGSEL`/`IOWIN` select+window model is
+*unexpressible* today: `Npf` exits deliver GPA+access-kind only (R0_8
+§7.1), never the write value, and on the RAM-backed page the writes
+land silently with only the last transaction surviving — a lo-then-hi
+RTE burst would lose the lo half (the mod.rs note; flagged at 32.3).
+The bare payload programs the flat layout because we author it — the
+open question is what the *first real guest-shaped writer* does:
+record at the first K boot whether the observed programming pattern
+(the payload's flat writes are the authored baseline; any
+select+window-shaped access observed — e.g. a future Linux driver's
+`io_apic_write` pair — lands at offsets `0x00`/`0x10` as inert
+scratch) matches the flat interpretation. **Candidate resolutions if
+a literal select/window surface is ever needed:** (a) instruction
+decode on the write-trap — the `Npf` lacks the value but the
+faulting instruction's decode could recover it (heavier machinery;
+the write must then fault — an unmapped shadow page, not the RAM page);
+(b) authored-route bypass — the vmm authors the RTE itself (the pin
+is already known: the authored line's vector policy is domain-side
+state), making guest IOAPIC writes observational-only. **Decision
+rule:** observed guest behaviour at first K boot decides; until then
+the flat file is the contract (P32-R6 read through `mod.rs`).
+
+### The R-LDD-5 order clarification (bookkeeping note — not a doc edit)
+
+Recorded for K-run readers (flagged at 32.3, carried here): AD-3
+R-LDD-5's prose orders the unmap leg "IoMem/GMEM→DMA→Frame free",
+while **P32-R5's binding order governs** — `DMA_UNMAP` *before*
+`GMEM_UNMAP` *before* Frame free (the order `teardown.rs` implements
+and `r32_3` pins; IoMem guest-unmaps still precede the claim-anchor
+revoke per A-32-1's §9 text). The AD-3 prose is descriptive; the
+normative order is the ratified ruling's. **33.5 note:** the
+status-tail append landed at 32.7 — AD-3 R-LDD-5's `*Status
+(bookkeeping — Phase-32 32.7 sweep)*` block states the same order
+clarification verbatim; the note here stays as the K-run reader's
+pointer.
+
+## Carries re-affirmed at 33.5 (see PLAN-PHASE33.md's carries table)
+
+- The carried legs' invocations keep their r30-k/r31-k/r32-k
+  destinations — under the phase-33 evidence step a copy also lands
+  in `kernel/logs/r33-k/`; record whichever the box produces.
+- `DECLARED_TEST_DEVICE_IRQ` 11→5 (32.2) is already recorded — the
+  freed GSI-11 is what minted the e1000's `Authored{11}` Interrupt cap
+  the 32-K legs consume; no carried leg's text referenced the old
+  record.
+- Row 72 (`SYS_VCPU_SREGS`, A-30-1) stays parked — DQ-31-3's trigger
+  is "first K-capable phase opens"; this phase IS K-parked too, so
+  the trigger is met only when the box lands — the allocation
+  question re-opens at the K run, not before.
+- F-13/F-15 (IRQ fault drain / bind-ack leg unexecuted) — F-15's
+  substance IS 32-K2's end-to-end leg: still K-pending, carried
+  unchanged, now promoted into this phase's exit-criteria set.
+- **32.7 absorb** — the 31-rev attention item n-31-1(i) is recorded
+  into this record (ruled accept-as-documented at 31-rev; the note
+  was never carried): virtio doorbell writes are **not
+  status-gated** — a post-`NEEDS_RESET` doorbell still services live
+  queues. The model is pure mechanism; **the VMM dispatcher owns
+  gating.** The dispatcher-side expectation applies to the
+  virtio-model legs on the K boot (31-K1/31-K2/31-K5 — and 31-K6's
+  histogram stays the honesty gate on *where* doorbells land): the
+  vmm's dispatch loop, not the model, is expected to stop feeding
+  doorbells to a `NEEDS_RESET` device — observe and record that
+  behaviour verbatim, promote nothing.
+- **Phase-33 closes its own residuals:** e1000 BAR0 full coverage +
+  the I/O BAR port-I/O door (the DQ-32-6/DQ-32-10 residuals named
+  here at 32.5) **landed at 33.3** — the mirror installs BAR0's full
+  32-page extent and the I/O BAR is deny-and-documented (`BarIo`
+  recorded, cfg dword served read-only, never mirrored). Open
+  carries now: **the boot-attachment quiesce/detach leg → Phase 34**
+  (the attach-under-K prerequisite above — named in PLAN-PHASE33's
+  carries table); MSI/MSI-X-authored IRQs, trigger/polarity,
+  `SYS_VCPU_KICK`, async VMM channel → Phase 36 (unchanged);
+  `containment_confirmed` stays `false` (Phase 37).
+- **33-rev conventions recorded** — n-32-1 (IOAPIC `eoi`
+  current-vector match + masked-edge drops) is carried above as a
+  K-leg convention; n-32-2 (straddling cfg writes commit in-region
+  bytes, drop the rest uncounted — flag-not-miss) is recorded at
+  `kernel/logs/r32-7/config-write-histogram.md` next to the new 8th
+  `Excised` class from 33.3.

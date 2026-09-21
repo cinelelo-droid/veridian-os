@@ -223,3 +223,32 @@ are K-pending on the AMD nested-KVM box, recorded run-ready in
 `kernel/logs/r32-k/NOTES.md` with the r31-k legs carried verbatim
 (user-owned provisioning). VMX rows unchanged (Phase-41 Intel
 matrix).
+
+## Phase-33 status note (2026-09-21, PLAN-PHASE33 33.5 — status text only)
+
+Phase 33 is the driver-grade surface phase — the K-gated
+reconciliation of the roadmap's real-driver text over the Phase-32
+passthrough mechanism. Landed host-side (evidence class H + the
+`tools/run-r33-pt-tcg.sh` TCG legs under both IR postures and both
+`pt`/`ptvblk` profiles): the PCIe cap-chain walk authoring typed
+`ChainVerdict` broker evidence onto `DeviceResources.sec65` at join
+(the §6.5 honest-unknown literals become the unprobed fallback —
+33.1); the e1000 driver-coherence surface — per-page IoMem mint over
+BAR0's real 128 KiB extent (32 UC mirror leaves), the curated
+cfg-shadow excision (MSI/MSI-X `hidden=2`, `DropClass::Excised` as
+the 8th class, BAR1/BAR3 unassigned-zeroed, `PCI_EXP` real-RO), the
+BAR2 I/O BAR `BarIo` deny-and-document (33.3); the grown claim window
+(40..110) with relocated pt spec bands and the `ptvblk` vblk-claim
+variant at base_slot 120 (33.4); and the claim→broker-issuance
+bridge admitting `Unprovisioned`/`Revoked` when a live claim binds
+device → same owner root → recorded generation (33.4b). The honest
+attach frontier: `re-point 00:03.0 2→3 refused (not quiesced)` —
+PHASE4's boot-transport provision holds `00:03.0` in kernel DMA
+domain 2; the boot-attachment quiesce/detach protocol is Phase-34
+scope (named carry). All SVM runtime rows stay **host-gated (K)**
+verbatim — the promoted 32-K1..K5 set plus 33-K1..K3 (stock `e1000e`
+probe under the curated model, the literal blk-provider chain,
+driver-grade teardown/re-claim) are K-pending on the AMD nested-KVM
+box, recorded run-ready in `kernel/logs/r33-k/NOTES.md` with the
+r32-k legs carried verbatim (user-owned provisioning). VMX rows
+unchanged (Phase-41 Intel matrix).
