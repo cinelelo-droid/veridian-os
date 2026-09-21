@@ -147,9 +147,9 @@ pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
 /// per-class sharing row is amended in (R0.8 §1.5).
 pub const CLAIM_ACCESS_SHARED: u64 = 1;
 /// 72–79 reserved for the device/broker block; never allocate without a
-/// design-doc amendment. Row 71 is consumed by A-29-1 (`SYS_VCPU_REGS`,
-/// Phase 30.1 — architect allocation ratified in PLAN-PHASE30); the
-/// `SYS_DEVICE_RESERVED_71` name stays pinned.
+/// design-doc amendment. Rows 71, 73, 74, 75 are consumed (A-29-1 /
+/// A-30-2 ratified in PLAN-PHASE30, A-32-1 / A-32-4 in PLAN-PHASE32);
+/// the `SYS_DEVICE_RESERVED_*` names stay pinned.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 /// `SYS_VCPU_REGS` (A-29-1, row 71 — the VMM register door, Phase 30.1):
 /// read/write the guest register image the kernel already holds
@@ -180,7 +180,54 @@ pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 /// DQ-30-5(a) interval-compact tracker — ≤ one entry per call).
 pub const SYS_GMEM_MAP_RANGE: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
+/// `SYS_GMEM_MAP_IOMEM` (A-32-1, row 74 — the passthrough device-page
+/// guest map, Phase 32.1 — architect allocation ratified in
+/// PLAN-PHASE32). The `SYS_DEVICE_RESERVED_74` name stays pinned.
+///
+/// Maps ONE claim-minted `IoMem` page (`size_bits == 12` — the only
+/// claimable shape, 26.5) into the guest NPT as a **UC leaf**
+/// (PWT|PCD; `DEFAULT_PAT` already makes the guest's PAT index 3 UC):
+///   RDI = gmem CPtr (WRITE), RSI = iomem CPtr (WRITE), RDX = gpa
+///   (4 KiB aligned), R10 = perms (`GMAP_PERM_READ|WRITE` — EXEC
+///   refused), RAX = 0 / typed `SYS_ERR_VM_*`.
+/// Gates: GuestMemory+WRITE and IoMem+WRITE with valid CDT nodes; the
+/// IoMem object's `owner_cspace_root` must equal the caller's CSpace
+/// root (live claim generation = CDT liveness); P32-R7 exclusivity —
+/// any live tracker interval covering the page's hpa (under ANY
+/// GuestMemory, including an alias inside the same one) is a typed
+/// refusal; `SYS_GMEM_UNMAP(gpa)` (row 55, GPA-keyed) removes the leaf
+/// uniformly; the §9 teardown consult unmaps it before the claim
+/// anchor's revoke frees the object.
+pub const SYS_GMEM_MAP_IOMEM: u64 = 74;
 pub const SYS_DEVICE_RESERVED_75: u64 = 75;
+/// `SYS_DEVICE_CFG` (A-32-4, row 75 — the claimed-function config-space
+/// door, Phase 32.1 — ratified in PLAN-PHASE32). The
+/// `SYS_DEVICE_RESERVED_75` name stays pinned.
+///
+///   RDI = device CPtr (the claim-minted `VirtioDevice` handle — BOTH
+///   mints resolve: a working handle → `VIRTIO_DEVICES` entry BDF, a
+///   tagged-inert handle → packed-target decode, PCI namespace only),
+///   RSI = offset (dword-aligned, `< 0x1000`), RDX = dir
+///   (`DEVICE_CFG_DIR_*`), R10 = value (writes), RAX = 0 / err,
+///   RDX(out) = the dword read (dir 0).
+/// Reads reach any offset of the claimed function's config space over
+/// `pci::ecam`; writes are refused unless `offset` is
+/// `PCI_COMMAND_CFG_OFFSET` and `value & !PCI_COMMAND_DOOR_MASK == 0`
+/// — the write is a read-modify-write of the PCI_COMMAND word so the
+/// upper status half never sees a write-1-to-clear. Ownership: the
+/// caller's root must own the handle's claim generation (CDT liveness
+/// + `ownership::owner_of` match) — the same gate shape as A-32-1.
+pub const SYS_DEVICE_CFG: u64 = 75;
+/// `SYS_DEVICE_CFG` direction encodings (RDX).
+pub const DEVICE_CFG_DIR_READ: u64 = 0;
+pub const DEVICE_CFG_DIR_WRITE: u64 = 1;
+/// The PCI config dword offset the write leg serves (PCI_COMMAND +
+/// PCI_STATUS pair).
+pub const PCI_COMMAND_CFG_OFFSET: u64 = 0x04;
+/// The write-leg mask on `PCI_COMMAND`: IO | MEM | BME |
+/// INTX_DISABLE — every other offset and bit is a typed refusal
+/// (P32-R4 / DQ-32-4).
+pub const PCI_COMMAND_DOOR_MASK: u64 = 0x0407;
 pub const SYS_DEVICE_RESERVED_76: u64 = 76;
 pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;

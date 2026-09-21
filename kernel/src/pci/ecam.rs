@@ -1,5 +1,7 @@
 use crate::acpi::mcfg::{McfgEntry, McfgTable};
+#[cfg(not(test))]
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+#[cfg(not(test))]
 use crate::mm::vmm::{PageFlags, VMM};
 
 use super::PciError;
@@ -175,11 +177,56 @@ fn classify_bar(raw: u32) -> BarKind {
 
 fn read_config_u32(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32, PciError> {
     let phys = config_phys(entry, bdf, offset)?;
+    read_dword_phys(phys)
+}
+
+#[cfg(not(test))]
+fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
     map_ecam_page(phys);
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
     Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })
+}
+
+#[cfg(not(test))]
+fn write_dword_phys(phys: u64, value: u32) -> Result<(), PciError> {
+    map_ecam_page(phys);
+    let virt = phys
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or(PciError::EcamOverflow)?;
+    unsafe { core::ptr::write_volatile(virt as *mut u32, value) };
+    Ok(())
+}
+
+/// Host-suite ECAM backing (`cfg(test)`): a phys→dword shadow the read/
+/// write legs hit instead of the direct map. Unseeded addresses read
+/// back `u32::MAX` — the PCI-absent all-ones convention; tests seed
+/// via `ECAM_TEST_SHADOW` or any write leg.
+#[cfg(test)]
+pub static ECAM_TEST_SHADOW: spin::Mutex<heapless::Vec<(u64, u32), 256>> =
+    spin::Mutex::new(heapless::Vec::new());
+
+#[cfg(test)]
+fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
+    let shadow = ECAM_TEST_SHADOW.lock();
+    Ok(shadow
+        .iter()
+        .find(|entry| entry.0 == phys)
+        .map(|entry| entry.1)
+        .unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+fn write_dword_phys(phys: u64, value: u32) -> Result<(), PciError> {
+    let mut shadow = ECAM_TEST_SHADOW.lock();
+    if let Some(entry) = shadow.iter_mut().find(|entry| entry.0 == phys) {
+        entry.1 = value;
+    } else {
+        // A full shadow is a test-fixture bug, not a door failure.
+        let _ = shadow.push((phys, value));
+    }
+    Ok(())
 }
 
 fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError> {
@@ -196,6 +243,7 @@ fn config_phys(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u64, PciError
         .ok_or(PciError::EcamOverflow)
 }
 
+#[cfg(not(test))]
 fn map_ecam_page(phys: u64) {
     let page_phys = phys & !(PAGE_SIZE - 1);
     let virt = page_phys + DIRECT_MAP_OFFSET;
@@ -267,12 +315,63 @@ pub fn write_config_u32(
     value: u32,
 ) -> Result<(), PciError> {
     let phys = config_phys(entry, bdf, offset)?;
-    map_ecam_page(phys);
-    let virt = phys
-        .checked_add(DIRECT_MAP_OFFSET)
-        .ok_or(PciError::EcamOverflow)?;
-    unsafe { core::ptr::write_volatile(virt as *mut u32, value) };
-    Ok(())
+    write_dword_phys(phys, value)
+}
+
+/// A-32-4 (row 75): the `SYS_DEVICE_CFG` door's own copy of the parsed
+/// MCFG — `tables.mcfg` is boot-local and never persists, so
+/// `r02bi1_freeze_topology` installs it here before the claim door can
+/// resolve a BDF to an ECAM window.
+static DOOR_MCFG: spin::Mutex<Option<McfgTable>> = spin::Mutex::new(None);
+
+/// Install the door's MCFG copy. Boot path only
+/// (`main::r02bi1_freeze_topology`); under the host suite the tests
+/// call it directly.
+pub fn install_door_mcfg(mcfg: &McfgTable) {
+    *DOOR_MCFG.lock() = Some(mcfg.clone());
+}
+
+/// Host-suite fixture hygiene: drop the installed door table.
+#[cfg(test)]
+pub fn reset_door_mcfg() {
+    *DOOR_MCFG.lock() = None;
+}
+
+/// Pick the installed entry covering `bdf` — bus range AND segment
+/// (unlike `mcfg_entry_for_bus`, which is bus-only for the probe path).
+fn door_entry_for_bdf(bdf: Bdf) -> Result<McfgEntry, PciError> {
+    let guard = DOOR_MCFG.lock();
+    let table = guard.as_ref().ok_or(PciError::MissingMcfg)?;
+    table
+        .entries
+        .iter()
+        .find(|e| {
+            e.segment_group == bdf.segment && bdf.bus >= e.start_bus && bdf.bus <= e.end_bus
+        })
+        .copied()
+        .ok_or(PciError::MissingMcfg)
+}
+
+/// A-32-4 read leg: one dword of the claimed function's config space.
+/// The caller (`cap::space::device_cfg`) owns cap/ownership validation
+/// and the offset/shape gates; `config_phys` re-checks alignment anyway.
+pub fn door_cfg_read(bdf: Bdf, offset: u16) -> Result<u32, PciError> {
+    let entry = door_entry_for_bdf(bdf)?;
+    read_config_u32(&entry, bdf, offset)
+}
+
+/// A-32-4 write leg: the PCI_COMMAND word only — every other offset is
+/// refused in `cap::space::device_cfg` before reaching ECAM. `value`
+/// arrives already AND-masked to `PCI_COMMAND_DOOR_MASK`; this is a
+/// read-modify-write that preserves off-mask command bits and writes
+/// the upper PCI_STATUS half as 0, so the door never clears a RW1C
+/// status bit.
+pub fn door_cfg_write_command(bdf: Bdf, value: u32) -> Result<(), PciError> {
+    let entry = door_entry_for_bdf(bdf)?;
+    let current = read_config_u32(&entry, bdf, COMMAND_STATUS_OFFSET)?;
+    let mask = crate::syscall::PCI_COMMAND_DOOR_MASK as u32;
+    let new = ((current & 0xffff) & !mask) | (value & mask);
+    write_config_u32(&entry, bdf, COMMAND_STATUS_OFFSET, new)
 }
 
 fn log_device(device: &PciDevice) {

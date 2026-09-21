@@ -1,0 +1,139 @@
+# r32-1-doors — phase 32, step 32.1: the amendment texts + kernel
+# doors — A-32-1 SYS_GMEM_MAP_IOMEM (ABI row 74) + A-32-4
+# SYS_DEVICE_CFG (row 75), per PLAN-PHASE32.md §Amendments lines
+# 203–204 verbatim. Evidence class H.
+#
+# Tasking: Devin Bot lane message — implement the ratified texts
+# exactly; pins per plan row 32.1 (ownership / exclusivity / perms /
+# write-mask / tagged-inert decode / GMAP-vs-IOMEM tracker rules);
+# P32-R10 disjoint file ownership; one commit `phase32 32.1:`; ledger
+# row appended at END of PLAN-PHASE32.md; rebase before push; push
+# only p32/1-doors; no PR.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 5046b57 (plan RATIFIED).
+# Branch p32/1-doors.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 5046b57
+git checkout -b p32/1-doors
+
+## Normative inputs read
+
+- PLAN-PHASE32.md — rulings P32-R1/R7/R9/R10, amendments table
+  (A-32-1 row 74, A-32-4 row 75), row 32.1 scope/pins, DQ
+  dispositions (DQ-32-2: UC-leaf gap is this lane's; DQ-32-8:
+  tagged-inert packed-target decode, PCI namespace only).
+- kernel/src/vm.rs — GuestMemory interval tracker (gpa-keyed
+  intervals, adjacency coalescing, MAX_GMEM_MAPPINGS), gmem_map arm
+  shape.
+- kernel/src/cap/space.rs — claim mint (install_claim_slot IoMem
+  FrameObject{phys,size_bits=12,owner_cspace_root}), require_valid_cdt
+  / cap_names_live_object gates, dma_domain_attach_device gate shape,
+  decode_claim_target.
+- kernel/src/arch/x86_64/{svm,vmx}.rs — NptPerms/EptPerms leaf-bit
+  models; DEFAULT_PAT index-3 UC route.
+- shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs +
+  syscall/mod.rs — row registration and 71/73 arm precedent.
+- kernel/src/pci/ecam.rs + acpi/mcfg.rs — ECAM read/write machinery.
+
+## What landed
+
+- ABI rows: SYS_GMEM_MAP_IOMEM=74, SYS_DEVICE_CFG=75 in both abi
+  files (+ DEVICE_CFG_DIR_{READ,WRITE}, PCI_COMMAND_CFG_OFFSET=0x04,
+  PCI_COMMAND_DOOR_MASK=0x0407); dispatch arms in syscall/mod.rs —
+  row 74 returns 0/VM_* band; row 75 returns 0+RDX=dword on read,
+  claim-band errors otherwise.
+- vm.rs: GmemMapping.uc flag in the coalesce predicate (a UC commit
+  never merges with WB — pinned); map_iomem_4k refuses EXEC then
+  delegates to map_range_typed; backend_map_range carries `uc`;
+  GmemBackendMapRecord + GMEM_BACKEND_TRACE expose the committed leaf
+  to host pins.
+- svm.rs: NPT_PWT|NPT_PCD + abstract NPT_PERM_MEM_UC selector;
+  NptPerms::uc() combinator — pte_bits emits PWT|PCD on the leaf
+  (guest-PAT index 3 = UC under DEFAULT_PAT).
+- vmx.rs: EPT_PERM_MEM_UC carrier (bit 63 — bits 5:3 hold MT);
+  EptPerms::uc(); map_4k selects memory-type UC(0) vs WB(6).
+- space.rs: gmem_map_iomem (root live → GuestMemory+WRITE+CDT →
+  IoMem+WRITE+live-object+CDT → size_bits==12 → owner_cspace_root ==
+  caller root → P32-R7 hpa-exclusive scan across ALL gmems →
+  map_iomem_4k); device_cfg (offset/dir/>32-bit-value shape → root
+  live → VirtioDevice type → direction right → CDT liveness → claim
+  binding + pack_owner_root match → BDF via CLAIM_HANDLE_TAG packed
+  decode (PCI only) or live VIRTIO_DEVICES entry → door_cfg_read /
+  door_cfg_write_command). Non-virtio non-test stub returns
+  CapPlumbing, matching the existing split.
+- ecam.rs: read/write_dword_phys split — not(test) volatile path
+  unchanged; cfg(test) legs hit ECAM_TEST_SHADOW (phys→dword, absent
+  reads u32::MAX). DOOR_MCFG static + install_door_mcfg;
+  door_entry_for_bdf (segment+bus); door_cfg_read;
+  door_cfg_write_command (RMW: (cmd & !mask) | (value & mask), status
+  half written 0 — RW1C never cleared).
+- main.rs: install_door_mcfg called inside r02bi1_freeze_topology —
+  the only site holding the boot McfgTable post-freeze (disclosed
+  scope addition; without it the door can never resolve a BDF on
+  hardware).
+- mcfg.rs: McfgTable derives Clone (door table is a copy).
+- libveridian: gmem_map_iomem / device_cfg / device_cfg_read /
+  device_cfg_write_command wrappers (row-71/73 pattern; init consumes
+  libveridian — no init-side change needed).
+- tests: kernel/tests/r01a-host/src/r32_1.rs — 14 pins; mod decl +
+  src/pci/.gitkeep (phantom dir-stack convention, as src/{acpi,cap,
+  ipc}/) + #[cfg(test)]-mounted pci::topology/ecam paths; R0_E1 rows
+  74/75 status-tail appends; r30_6 contract pin needle updated
+  (74–79 → 76–79 reserved, rows 74/75 ALLOCATED lines).
+- Pins (r32_1): UC-leaf commit (interval.uc + backend trace uc +
+  svm.rs PWT|PCD source pin); EXEC/zero-perms refusal; foreign-root
+  (copied caps under a second cnode) + dead-generation refusal;
+  P32-R7 exclusivity (second gmem + same-gmem alias refused;
+  GMEM_UNMAP releases and re-map lands); WB↔UC overlap/interior
+  refusals + no coalescing across the memory-type boundary + tracker
+  drain on unmap; wrong-cap-type refusals + size_bits==12 source pin;
+  working-handle read (seeded dwords + absent→u32::MAX);
+  tagged-inert packed-target read; masked RMW write (0xDEAD_0040 +
+  write 0x407 → 0x447, status half zeroed); write refusals (BAR
+  offset / off-mask bit / status-half bits / >u32 value / unaligned /
+  ≥0x1000 offset / bad dir — each typed Invalid, shadow untouched);
+  foreign-root + unbound-handle + dead-generation refusals; non-PCI
+  tagged target refusal; missing door MCFG → SYS_ERR_DEVICE_UNKNOWN;
+  revoked entry behind a working handle → Unknown.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none:
+  EXIT 0.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm: EXIT 0.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1966/0/19 + 19
+  doctests — baseline 1952 → +14 r32_1 pins; never decreased.
+
+## Evidence class
+
+H — host pins only. TCG exists but no KVM on this box; the K-class
+NPT read-back of PWT|PCD on real hardware stays for the sweep.
+
+## Contract ambiguities surfaced (resolved conservatively)
+
+- A-32-4 R10=value is a u64 register; text bounds writes to the
+  PCI_COMMAND mask but is silent on >u32 values — refused Invalid
+  rather than truncated.
+- Door write on PCI_COMMAND is an RMW over the low command half; the
+  upper status half is written 0 on every door write (RW1C bits never
+  cleared by software write — PCI semantics). If the architect wanted
+  status preserved verbatim instead, say so.
+- dir outside {0,1} and offset ≥0x1000 / non-dword-aligned refuse
+  Invalid (MAX-15 band); an inactive VIRTIO_DEVICES entry behind a
+  minted working handle reports Unknown (MAX-11 band), not Invalid.
+- main.rs (freeze-topology install callsite) and vmx.rs (EPT UC
+  leaf) are outside the listed scope files but are the only places
+  the texts can be made true on hardware/VMX — flagged, not silent.
+
+## Noted for the architect
+
+- Rows 76–79 untouched; row 72 parked per plan.
+- r30_6's reserved-span pin needle updated in place (74–79 → 76–79 +
+  the two ALLOCATED rows) — same test, new span; r31_8's coalesce
+  pin satisfied by keeping its needle substring contiguous in the
+  amended predicate.

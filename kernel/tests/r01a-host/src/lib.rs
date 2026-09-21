@@ -923,6 +923,8 @@ pub mod acpi {
     }
     #[path = "../../../../src/acpi/sdt.rs"]
     pub mod sdt;
+    #[path = "../../../../src/acpi/mcfg.rs"]
+    pub mod mcfg;
     #[path = "../../../../src/acpi/dmar.rs"]
     pub mod dmar;
     #[path = "../../../../src/acpi/ivrs.rs"]
@@ -6477,7 +6479,26 @@ pub mod iommu_tables;
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
 pub mod pci {
+    /// Mirror of `kernel/src/pci/mod.rs::PciError` — the ECAM/door
+    /// error band the r32_1 pins assert on.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PciError {
+        MissingMcfg,
+        EcamOverflow,
+        TopologyFull,
+    }
     pub use crate::pci_device as device;
+    // Phase 32.1 (A-32-4): topology/ecam mount only under cfg(test) —
+    // the non-test legs take `crate::mm::vmm::{PageFlags, VMM}` which
+    // the host `mm` shim deliberately does not model; the claim door
+    // itself is `cfg(any(feature = "virtio", test))` in production so
+    // nothing outside test builds ever resolves these.
+    #[cfg(test)]
+    #[path = "../../../../src/pci/topology.rs"]
+    pub mod topology;
+    #[cfg(test)]
+    #[path = "../../../../src/pci/ecam.rs"]
+    pub mod ecam;
 }
 
 // Phase 4 S1: transport-neutral VirtIO core/queue/device-model port by #[path]
@@ -7132,6 +7153,13 @@ pub mod r31_9;
 // data-desc bound. Self-contained pin file on the r31_2::host
 // builder surface.
 pub mod r31_10;
+
+// ─── Phase 32.1 (p32/1-doors): A-32-1 `SYS_GMEM_MAP_IOMEM` (row 74)
+// + A-32-4 `SYS_DEVICE_CFG` (row 75) — the claim-minted passthrough
+// doors: UC-leaf commit + P32-R7 exclusivity on the interval tracker,
+// ownership/CDT-liveness gates, dual handle resolution, the
+// PCI_COMMAND masked-write door over the host ECAM shadow.
+pub mod r32_1;
 
 // ─── Phase 32.2 (p32/2-bar): the join-time BAR-window authoring leg —
 // `author_endpoint_bars`/`apply_dmar_inventory_with_probes` per-BAR gate

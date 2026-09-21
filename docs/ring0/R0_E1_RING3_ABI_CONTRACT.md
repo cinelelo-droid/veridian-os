@@ -248,7 +248,9 @@ unknown-syscall arm.
 | 71 | `SYS_VCPU_REGS` (**ALLOCATED** — A-29-1, Phase 30.1) | RDI=vcpu_cptr, RSI=op (`VCPU_REGS_OP_*`: 0=read, 1=write, 2=set-RIP, 3=read-NRIP — ops 2/3 ignore reg_id), RDX=reg_id (`VCPU_REG_*`, 0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | `0` + **RDX=value** (ops 0/3); typed `SYS_ERR_VM_*`; `u64::MAX` for malformed cptr plumbing | Vcpu+WRITE; scalars in/out — no user pointer (DQ-30-2, P30-R4); parked, non-dying vcpu only (`Entered`→VcpuNotParked, dying→VcpuDying, unallocated op/reg-id & NRIP write→`SYS_ERR_VM_INVALID`); `VCPU_REG_END`=19 is the closed-extensible append point for A-30-1; §9.5 currency untouched by door ops |
 | 72 | reserved — named for A-30-1 `SYS_VCPU_SREGS` | — | `u64::MAX` | named, not consumed — never allocate without an amendment |
 | 73 | `SYS_GMEM_MAP_RANGE` (**ALLOCATED** — A-30-2, Phase 30.2) | RDI=gmem_cptr, RSI=window CNode cptr, RDX=gpa_base in / committed pages out, R10=perms (`GMAP_PERM_*`), R8=page_count, R9=slot_base | `0` + **RDX=pages committed** (the maximal contiguous-phys prefix of the window, ≤ page_count — the caller re-issues at `slot_base+=ret`, `gpa+=ret*4K`); typed `SYS_ERR_VM_*`; `u64::MAX` for malformed cptr plumbing | GuestMemory+WRITE; window CNode+WRITE holding live 4 KiB `Frame` caps; perms validated once up front; at most one tracker interval per call; partial failure unwinds the committed prefix in map-reverse order |
-| 74–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
+| 74 | `SYS_GMEM_MAP_IOMEM` (**ALLOCATED** — A-32-1, Phase 32.1) | — | — | allocated by A-32-1 at Phase 32 — normative text lives in `PLAN-PHASE32.md` §Amendments |
+| 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1) | — | — | allocated by A-32-4 at Phase 32 — normative text lives in `PLAN-PHASE32.md` §Amendments |
+| 76–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
 
 Semantics are normative in `docs/ring0/R0_8_DRIVER_DOMAINS.md` §2 — this
 row fixes only the encoding. Generation-exact issuance, the re-claim

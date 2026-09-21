@@ -225,11 +225,17 @@ const SVM_V_INTR_MASKING: u32 = 1 << 24;
 const NPT_PRESENT: u64 = 1 << 0;
 const NPT_WRITE: u64 = 1 << 1;
 const NPT_USER: u64 = 1 << 2;
+const NPT_PWT: u64 = 1 << 3;
+const NPT_PCD: u64 = 1 << 4;
 const NPT_NX: u64 = 1 << 63;
 const NPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
 const NPT_PERM_READ: u64 = 1 << 0;
 const NPT_PERM_WRITE: u64 = 1 << 1;
 const NPT_PERM_EXEC: u64 = 1 << 2;
+// A-32-1 (row 74): abstract leaf memory-type selector — NOT an NPT
+// encoding bit. `NptPerms::uc()` sets it and `pte_bits` emits the real
+// PWT|PCD leaf bits (the guest then rides `DEFAULT_PAT` index-3 = UC).
+const NPT_PERM_MEM_UC: u64 = 1 << 3;
 const MAX_NPT_TABLE_PAGES: usize = 192;
 
 const IOPM_ORDER: usize = 2; // 16 KiB covers the 12 KiB SVM I/O permission map.
@@ -519,6 +525,13 @@ impl NptPerms {
         Self::READ.union(Self::WRITE).union(Self::EXEC)
     }
 
+    /// A-32-1 (row 74): postfix memory-type combinator — mark the leaf
+    /// uncacheable. `pte_bits` then emits PWT|PCD (guest PAT index 3,
+    /// `DEFAULT_PAT` UC).
+    pub const fn uc(self) -> Self {
+        self.union(Self(NPT_PERM_MEM_UC))
+    }
+
     const fn pte_bits(self) -> u64 {
         let mut bits = NPT_USER;
         if (self.bits() & NPT_PERM_READ) == 0 {
@@ -529,6 +542,9 @@ impl NptPerms {
         }
         if (self.bits() & NPT_PERM_WRITE) != 0 {
             bits |= NPT_WRITE;
+        }
+        if (self.bits() & NPT_PERM_MEM_UC) != 0 {
+            bits |= NPT_PWT | NPT_PCD;
         }
         if (self.bits() & NPT_PERM_EXEC) == 0 {
             bits |= NPT_NX;
