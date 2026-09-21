@@ -10,7 +10,10 @@
 //! other than `llama`, a layer count above `MAX_LAYERS`, a row wider
 //! than the dequant arena, or a ggml type without a dequant path.
 
-use assistant_model::{f16_to_f32, GgmlType, GgufFile, Q4_0Block, Q8_0Block, TensorInfo};
+use assistant_model::{
+    f16_to_f32, GgmlType, GgufFile, Q4_0Block, Q4_1Block, Q5_0Block, Q5_1Block, Q8_0Block,
+    TensorInfo,
+};
 use microtensor_kv_cache::ring::RingKvCache;
 
 use crate::error::DecodeError;
@@ -123,8 +126,9 @@ fn meta_u32_any(g: &GgufFile<'_>, key: &[u8]) -> Result<u32, DecodeError> {
 
 /// Row `r` of a 2-d weight tensor dequantized into `dst` (`k` f32s —
 /// the innermost dim). F32 rows copy straight through; the legacy
-/// quants decode block-wise.
-fn dequant_row(
+/// quants decode block-wise. Public so callers/pins can probe a single
+/// row without binding a whole `GgufModel`.
+pub fn dequant_row(
     file: &[u8],
     t: &TensorInfo<'_>,
     r: usize,
@@ -163,6 +167,51 @@ fn dequant_row(
             }
             for b in 0..blocks {
                 Q4_0Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                    .dequantize(&mut dst[b * 32..b * 32 + 32])?;
+            }
+        }
+        GgmlType::Q4_1 => {
+            const BS: usize = GgmlType::Q4_1.block_bytes(); // f16 d + f16 m + 16B
+            let blocks = k / 32;
+            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
+                return Err(DecodeError::BadModel("q4_1 row shape"));
+            }
+            let off = r * blocks * BS;
+            if off + blocks * BS > data.len() {
+                return Err(DecodeError::BadModel("row out of bounds"));
+            }
+            for b in 0..blocks {
+                Q4_1Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                    .dequantize(&mut dst[b * 32..b * 32 + 32])?;
+            }
+        }
+        GgmlType::Q5_0 => {
+            const BS: usize = GgmlType::Q5_0.block_bytes(); // f16 d + u32 hi-bits + 16B
+            let blocks = k / 32;
+            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
+                return Err(DecodeError::BadModel("q5_0 row shape"));
+            }
+            let off = r * blocks * BS;
+            if off + blocks * BS > data.len() {
+                return Err(DecodeError::BadModel("row out of bounds"));
+            }
+            for b in 0..blocks {
+                Q5_0Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                    .dequantize(&mut dst[b * 32..b * 32 + 32])?;
+            }
+        }
+        GgmlType::Q5_1 => {
+            const BS: usize = GgmlType::Q5_1.block_bytes(); // d + m + u32 hi-bits + 16B
+            let blocks = k / 32;
+            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
+                return Err(DecodeError::BadModel("q5_1 row shape"));
+            }
+            let off = r * blocks * BS;
+            if off + blocks * BS > data.len() {
+                return Err(DecodeError::BadModel("row out of bounds"));
+            }
+            for b in 0..blocks {
+                Q5_1Block::parse(&data[off + b * BS..off + b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }

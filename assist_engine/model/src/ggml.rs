@@ -150,6 +150,127 @@ impl Q4_0Block {
     }
 }
 
+/// One Q4_1 block: 32 int4 weights + an f16 scale and f16 offset.
+/// Element values are unsigned quanta: `y = q * scale + min`.
+#[derive(Clone, Copy, Debug)]
+pub struct Q4_1Block {
+    pub scale: f32,
+    pub min: f32,
+    /// Same packing as Q4_0: element `i` is the low nibble of
+    /// `quads[i]` (i<16), element `i+16` the high nibble.
+    pub quads: [u8; 16],
+}
+
+impl Q4_1Block {
+    pub fn parse(buf: &[u8]) -> Result<Self, GgufError> {
+        if buf.len() < GgmlType::Q4_1.block_bytes() {
+            return Err(GgufError::Truncated);
+        }
+        let scale = f16_to_f32(u16::from_le_bytes([buf[0], buf[1]]));
+        let min = f16_to_f32(u16::from_le_bytes([buf[2], buf[3]]));
+        let mut quads = [0u8; 16];
+        quads.copy_from_slice(&buf[4..20]);
+        Ok(Self {
+            scale,
+            min,
+            quads,
+        })
+    }
+
+    pub fn dequantize(&self, out: &mut [f32]) -> Result<(), GgufError> {
+        if out.len() < QK4_0 {
+            return Err(GgufError::Truncated);
+        }
+        for i in 0..16 {
+            let lo = (self.quads[i] & 0x0f) as f32;
+            let hi = (self.quads[i] >> 4) as f32;
+            out[i] = lo * self.scale + self.min;
+            out[i + 16] = hi * self.scale + self.min;
+        }
+        Ok(())
+    }
+}
+
+/// One Q5_0 block: 32 int5 weights + an f16 scale. The fifth bit of
+/// element `i` is `qh` bit `i` (i<16) / bit `i+16` (i≥16); quanta are
+/// offset by −16 like Q4_0.
+#[derive(Clone, Copy, Debug)]
+pub struct Q5_0Block {
+    pub scale: f32,
+    /// High bits, little-endian u32: bit j → element j, bit j+16 → j+16.
+    pub qh: u32,
+    pub quads: [u8; 16],
+}
+
+impl Q5_0Block {
+    pub fn parse(buf: &[u8]) -> Result<Self, GgufError> {
+        if buf.len() < GgmlType::Q5_0.block_bytes() {
+            return Err(GgufError::Truncated);
+        }
+        let scale = f16_to_f32(u16::from_le_bytes([buf[0], buf[1]]));
+        let qh = u32::from_le_bytes([buf[2], buf[3], buf[4], buf[5]]);
+        let mut quads = [0u8; 16];
+        quads.copy_from_slice(&buf[6..22]);
+        Ok(Self { scale, qh, quads })
+    }
+
+    pub fn dequantize(&self, out: &mut [f32]) -> Result<(), GgufError> {
+        if out.len() < QK4_0 {
+            return Err(GgufError::Truncated);
+        }
+        for i in 0..16 {
+            let lo = ((self.quads[i] & 0x0f) as u32 | (((self.qh >> i) & 1) << 4)) as i32 - 16;
+            let hi =
+                ((self.quads[i] >> 4) as u32 | (((self.qh >> (i + 16)) & 1) << 4)) as i32 - 16;
+            out[i] = lo as f32 * self.scale;
+            out[i + 16] = hi as f32 * self.scale;
+        }
+        Ok(())
+    }
+}
+
+/// One Q5_1 block: 32 int5 weights + an f16 scale and f16 offset —
+/// Q5_0's bit layout with Q4_1's `y = q * scale + min` semantics.
+#[derive(Clone, Copy, Debug)]
+pub struct Q5_1Block {
+    pub scale: f32,
+    pub min: f32,
+    pub qh: u32,
+    pub quads: [u8; 16],
+}
+
+impl Q5_1Block {
+    pub fn parse(buf: &[u8]) -> Result<Self, GgufError> {
+        if buf.len() < GgmlType::Q5_1.block_bytes() {
+            return Err(GgufError::Truncated);
+        }
+        let scale = f16_to_f32(u16::from_le_bytes([buf[0], buf[1]]));
+        let min = f16_to_f32(u16::from_le_bytes([buf[2], buf[3]]));
+        let qh = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
+        let mut quads = [0u8; 16];
+        quads.copy_from_slice(&buf[8..24]);
+        Ok(Self {
+            scale,
+            min,
+            qh,
+            quads,
+        })
+    }
+
+    pub fn dequantize(&self, out: &mut [f32]) -> Result<(), GgufError> {
+        if out.len() < QK4_0 {
+            return Err(GgufError::Truncated);
+        }
+        for i in 0..16 {
+            let lo = (self.quads[i] & 0x0f) as u32 | (((self.qh >> i) & 1) << 4);
+            let hi = (self.quads[i] >> 4) as u32 | (((self.qh >> (i + 16)) & 1) << 4);
+            out[i] = lo as f32 * self.scale + self.min;
+            out[i + 16] = hi as f32 * self.scale + self.min;
+        }
+        Ok(())
+    }
+}
+
 /// One Q8_0 block: 32 int8 weights + an f16 scale.
 #[derive(Clone, Copy, Debug)]
 pub struct Q8_0Block {

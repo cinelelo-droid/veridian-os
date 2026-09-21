@@ -15,6 +15,8 @@ pub mod reader;
 pub mod value;
 
 pub use error::GgufError;
-pub use ggml::{f16_to_f32, GgmlType, Q4_0Block, Q8_0Block, QK4_0, QK8_0};
+pub use ggml::{
+    f16_to_f32, GgmlType, Q4_0Block, Q4_1Block, Q5_0Block, Q5_1Block, Q8_0Block, QK4_0, QK8_0,
+};
 pub use reader::{GgufFile, TensorInfo, TensorIter};
 pub use value::{GgufArray, GgufScalar, GgufValue, GgufValueType, MetadataIter};
