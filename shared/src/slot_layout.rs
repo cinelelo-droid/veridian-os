@@ -156,3 +156,47 @@ pub const CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10;
 /// The vfs-side virtual address of the bridge mailbox page —
 /// agent-profile transport (28.5); the domain path maps no mailbox.
 pub const VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000;
+
+// ── Phase 36.2 (P36-R4 / DQ-36-6(a)): the claim-span contract ──────
+//
+// A spec's declared slots are inviolable: the loader's resolve-time
+// preflight checks every computed claim window against every declared
+// non-claim slot AND against the spec's declared span — a bound, never
+// a slot list. The half-open interval below is the contract's shape:
+// `DriverDomainSpec` declares its claim territory (child CNode) and
+// its staging territory (init root) as spans so a grown window refuses
+// the spawn instead of silently swallowing a neighbor's slot.
+
+/// A half-open slot interval `[base, limit)` — `base` the first slot
+/// in the span, `limit` one past the last (`base == limit` is the
+/// empty span; `limit - base` the count). 36.2: the declared-bound
+/// shape for `DriverDomainSpec.claim_span` (child-CNode claim
+/// territory) and `DriverDomainSpec.stage_span` (init-root staging
+/// territory). Pure geometry — the value is a bound, not a slot list.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SlotSpan {
+    /// First slot in the span.
+    pub base: u64,
+    /// Exclusive upper bound — one past the last covered slot.
+    pub limit: u64,
+}
+
+impl SlotSpan {
+    /// The empty span — a spec declaring no claim territory.
+    pub const EMPTY: Self = Self { base: 0, limit: 0 };
+
+    /// `slot` lies in `[base, limit)`.
+    pub const fn contains(&self, slot: u64) -> bool {
+        self.base <= slot && slot < self.limit
+    }
+
+    /// `inner` lies wholly inside this span.
+    pub const fn contains_span(&self, inner: SlotSpan) -> bool {
+        self.base <= inner.base && inner.limit <= self.limit
+    }
+
+    /// This span and `other` share at least one slot.
+    pub const fn intersects(&self, other: SlotSpan) -> bool {
+        other.base < self.limit && self.base < other.limit
+    }
+}

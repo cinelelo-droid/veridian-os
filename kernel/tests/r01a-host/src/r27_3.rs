@@ -51,8 +51,9 @@ mod tests {
             .rfind("DriverDomainSpec {")
             .expect("spec literal opens before its elf_name");
         // Byte-sliced — non-ASCII spec comments shift the byte count,
-        // keep slack well past the service block's last field.
-        src[start..elf_idx + 2200].to_string()
+        // keep slack well past the service block's last field (36.2:
+        // the contract fields grew the block past +2900).
+        src[start..elf_idx + 3400].to_string()
     }
 
     /// The `spec.service` mint block inside `spawn_driver_domain`.
@@ -374,10 +375,10 @@ mod tests {
             (300, 342, "agent endpoint/scratch band"),
             (342, 400, "virtio_blk staging band"),
             (400, 420, "anchor band (vmm/tcg/vblk)"),
-            (420, 445, "vmm_smoke staging band"),
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
+            (833, 890, "vmm_smoke staging band (36.2 relocation)"),
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {

@@ -55,6 +55,12 @@ pub mod d3_contract;
 #[path = "../../../src/loader/inventory_fill.rs"]
 pub mod inventory_fill;
 
+/// Phase 36.2 (P36-R4): the claim-span contract checker — mounted so
+/// the r36_2 pins drive the exact preflight geometry
+/// `spawn_driver_domain` runs, not a copy.
+#[path = "../../../../init/src/loader/claim_span.rs"]
+pub mod claim_span;
+
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
@@ -7398,6 +7404,17 @@ pub mod g4_staging;
 // real detokenized text on the ASSIST pull. Source pins for the
 // wiring; the byte-exact pins live in decode/tests/gguf_stories.rs.
 pub mod g5_realmodel;
+
+// ─── Phase 36.2 (p36/2-claimspan): the claim-span contract (P36-R4 /
+// DQ-36-6(a)) — the mounted `claim_span` module driven against the
+// three recorded collision shapes (e1000 40..110 over 48..55, vblk
+// 64..70 over 67..73, vfs stage demand 600..642 over declared 600..639)
+// plus the disjoint-OK control on today's declared spec geometry, the
+// conditional-defense posture (service band / sync pair / reserved
+// slot defended only for the declaring spec), the migrated span
+// bounds, and the loader wiring (resolve-time preflight + the staging
+// demand bound before any minted object).
+pub mod r36_2;
 
 // ─── fix/provision-zeroed: the provision_zeroed_region first-touch
 // corrective — the cap now outlives the mapping (parked in a per-call

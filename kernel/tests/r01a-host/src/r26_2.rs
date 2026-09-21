@@ -68,8 +68,9 @@ mod tests {
             .rfind("DriverDomainSpec {")
             .expect("spec literal opens before its elf_name");
         // The spec closes at the first `},\n    }` … no — field order is
-        // fixed: slice past the marker, bounded generously.
-        src[start..elf_idx + 1800].to_string()
+        // fixed: slice past the marker, bounded generously (36.2: the
+        // contract fields grew the block past +2900).
+        src[start..elf_idx + 3400].to_string()
     }
 
     // ── Behavioral: the exact record the spec targets ────────────────
@@ -242,7 +243,7 @@ mod tests {
             "cnode_slot:270",
             "tcb_slot:271",
             "anchor_base:416",
-            "stage_slot:342",
+            "stage_span:SlotSpan{base:342,limit:400,}",
             "grant_untyped:true",
             "namespace:DEVICE_NS_PCI_BDFasu8",
             "record_id:0x1800",
@@ -337,7 +338,7 @@ mod tests {
         let spec_ranges: [(u64, u64); 4] = [
             (270, 271), // cnode
             (271, 272), // tcb
-            (416, 420), // anchor headroom — 1 request declared, band tail ends at staging start 420
+            (416, 420), // anchor headroom — 1 request declared, band tail bounded at 420
             (342, 400), // staging band — bounded by the anchor band start
         ];
         // Occupied init-root ranges the audit must clear.
@@ -351,11 +352,11 @@ mod tests {
             (261, 262, "tcg_driver tcb"),
             (400, 408, "vmm_smoke anchor window"),
             (408, 416, "tcg_driver anchor window"),
-            (420, 444, "vmm_smoke staging band"),
             (450, 453, "24.6b choreography + uart slots"),
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
+            (833, 890, "vmm_smoke staging band (36.2 relocation)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -367,7 +368,7 @@ mod tests {
         }
         // And the numbers the audit ran on are the numbers in the table.
         let block = flat(&virtio_blk_spec_block());
-        for token in ["cnode_slot:270", "tcb_slot:271", "anchor_base:416", "stage_slot:342"] {
+        for token in ["cnode_slot:270", "tcb_slot:271", "anchor_base:416", "stage_span:SlotSpan{base:342,limit:400,}"] {
             assert!(block.contains(token), "audited value missing from spec: {token}");
         }
     }
@@ -391,7 +392,9 @@ mod tests {
         }
         for token in [
             "anchor_base:400", "anchor_base:408", "anchor_base:416",
-            "stage_slot:342", "stage_slot:420", "stage_slot:465",
+            "stage_span:SlotSpan{base:342,limit:400,}",
+            "stage_span:SlotSpan{base:833,limit:890,}",
+            "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");
         }

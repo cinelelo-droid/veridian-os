@@ -3,6 +3,7 @@ use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use veridian_shared::ddenv::*;
 use veridian_shared::inventory::*;
+use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::syscall_abi::{
     AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
@@ -17,6 +18,13 @@ use veridian_shared::syscall_abi::{
     SYS_ERR_DEVICE_INDETERMINATE, SYS_ERR_DEVICE_UNKNOWN, SYS_ERR_OBJECT_DESTROYED,
     SYS_ERR_RECLAIM_RETAINED,
 };
+
+/// 36.2 (P36-R4 / DQ-36-6(a)): the claim-span contract — the pure
+/// resolve-time preflight checking every computed claim window against
+/// the spec's declared span and every declared non-claim slot. Kept in
+/// its own module so the host harness mounts it by `#[path]` (the
+/// `kernel/src/loader/inventory_fill.rs` precedent).
+mod claim_span;
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -601,8 +609,10 @@ fn agent_frame_budget(agent_idx: u64, agent_kind: AgentKind) -> u64 {
         }
     }
     for spec in DRIVER_DOMAINS {
-        if spec.stage_slot >= base {
-            limit = limit.min(spec.stage_slot);
+        // 36.2: a spec's stage band is a declared span — the budget
+        // bound is its base (the first slot it may consume).
+        if spec.stage_span.base >= base {
+            limit = limit.min(spec.stage_span.base);
         }
     }
     if VIRTIO_DRIVER_FRAME_BASE >= base {
@@ -1197,17 +1207,32 @@ pub struct DriverDomainSpec {
     /// First of 8 init-root slots reserved for claim anchors (one per
     /// request, `anchor_base + request_index`).
     pub anchor_base: u64,
-    /// First init-root slot of the domain's staging window: every
-    /// staged child page (ELF/stack/DDENV) consumes one slot — the
-    /// frame cap must outlive the mapping, since revoking it reclaims
-    /// the frame object and tears the child's PTE down (same rule as
-    /// `spawn_agent`'s `current_frame_slot` bump).
-    pub stage_slot: u64,
+    /// The domain's declared init-root staging span (36.2 — was the
+    /// open-ended `stage_slot` floor): every staged child page
+    /// (ELF/stack/DDENV) consumes one slot starting at `base`, and the
+    /// consume count is refused at `limit` — a declared bound, not a
+    /// hint. The frame cap must outlive the mapping, since revoking it
+    /// reclaims the frame object and tears the child's PTE down (same
+    /// rule as `spawn_agent`'s `current_frame_slot` bump).
+    pub stage_span: SlotSpan,
     /// Mint the bootstrap Untyped at child slot 1 (Minimal-root shape —
     /// the domain retypes its own objects: notifications, frames).
     pub grant_untyped: bool,
     /// Declared device requests (≤ `DDENV_MAX_DEVICES`).
     pub requests: &'static [DomainDeviceRequest],
+    /// 36.2 (P36-R4): the spec's declared child-CNode claim span — a
+    /// bound, not a slot list. At resolve time every computed claim
+    /// window must land inside it; a window that escapes refuses the
+    /// spawn. Declared non-claim slots (sync pair, DOMAIN_SERVICE band,
+    /// `reserved_slot`) may sit inside the span as interior gaps.
+    /// `SlotSpan::EMPTY` for a claims-free spec (`requests = &[]`).
+    pub claim_span: SlotSpan,
+    /// 36.2 (P36-R4): a further declared non-claim child-CNode slot the
+    /// domain occupies outside its claim windows — the blk driver's
+    /// evidence DmaDomain at `DOMAIN_DMA_EVIDENCE_SLOT`, tcg_driver's
+    /// self-retyped IRQ notification at 40. Defended by the same
+    /// inviolability preflight; `None` when the spec pins none.
+    pub reserved_slot: Option<u64>,
     /// Sync channel minted into the child before start when the spec
     /// carries a post-spawn choreography (see `start_domain_choreo`).
     pub sync: Option<DomainSyncNotifs>,
@@ -1271,6 +1296,34 @@ fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
             .is_some_and(|end| end <= DDENV_MAP_VADDR)
 }
 
+/// Stack pages every driver domain's spawn provisions (36.2: named so
+/// the stage-demand preflight and the staging loop share the constant).
+const DOMAIN_STACK_PAGES: u64 = 4;
+
+/// A domain ELF's staged-page demand — one init-root slot per PT_LOAD
+/// page, the staging loop's own consumption shape. `None` on a
+/// malformed program-header run — the same refusal the staging loop
+/// would hit mid-stream, moved left so it lands before any mint.
+fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
+    let phoff = ehdr.e_phoff as usize;
+    let phnum = ehdr.e_phnum as usize;
+    let mut pages = 0u64;
+    for i in 0..phnum {
+        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
+        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+            return None;
+        }
+        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
+        if phdr.p_type != 1 {
+            continue;
+        }
+        let start_page = phdr.p_vaddr & !0xFFF;
+        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+        pages += (end_page - start_page) / 4096;
+    }
+    Some(pages)
+}
+
 /// The vmm spec's second request — present only under `pt` (32.4 /
 /// DQ-32-9): the DMAR-joined PCI endpoint record for the e1000 at
 /// 00:02.0 (PCI-BDF packed id `0x1000`, `class_tag` `0x30`) claimed
@@ -1312,14 +1365,39 @@ const VMM_SYNC: Option<DomainSyncNotifs> = Some(DomainSyncNotifs {
 #[cfg(not(feature = "pt"))]
 const VMM_SYNC: Option<DomainSyncNotifs> = None;
 
+/// 36.2 (P36-R4): the vmm spec's declared claim span — the child-CNode
+/// bound every resolved request window must land inside. Sized to the
+/// profile's real requests: under `ptvblk` the three windows are the
+/// VM_HOSTING authority `[32,33)`, the e1000 claim `40..111`, and the
+/// vblk claim `120..127` — the span `32..127` covers all three while
+/// the sync pair `112/113` sits inside it as defended interior slots
+/// (a span bounds windows; it does not assert every covered slot is
+/// claim territory). Under `pt` the vblk request is absent → `32..111`;
+/// non-pt is the authority alone → `32..33`.
+#[cfg(feature = "ptvblk")]
+const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
+    base: 32,
+    limit: 127,
+};
+#[cfg(all(feature = "pt", not(feature = "ptvblk")))]
+const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
+    base: 32,
+    limit: 111,
+};
+#[cfg(not(feature = "pt"))]
+const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
+    base: 32,
+    limit: 33,
+};
+
 /// The declarative driver-domain table.
 ///
 /// Slot budget (init root CNode, radix 12): the `agent_idx`-style
 /// cnode/tcb pair continues from the existing spawns (idx 5, 6, 7, 8 →
 /// 250/251, 260/261, 270/271, 280/281); anchors live at 400..420 (with a
-/// second band at 445..449 between the vmm_smoke staging tail and the
-/// choreography slots) and the per-page staging windows at 282..299 /
-/// 342..399 / 420..444 / 465..489 — all inside the free bands around the
+/// second band at 445..449 below the choreography slots) and the
+/// per-page staging windows at 282..299 / 342..399 / 465..489 — all
+/// inside the free bands around the
 /// agent self-endpoint/scratch range (300..341) and
 /// `AGENT_MEM_GRANT_SLOT` (490), and clear of the domain choreography
 /// slots (450..453 = 24.6b tcg; 454..457 = 27.5 service) and the
@@ -1334,11 +1412,24 @@ const VMM_SYNC: Option<DomainSyncNotifs> = None;
 /// 28.1 (P28-R5): the claims-free `vfs_server.elf` service domain takes
 /// the skipped idx-4 stride — pair 240/241, service staging tail
 /// 242..247, anchor base 248 declared but never minted (zero requests).
-/// Its staging window is the fresh band 600..639 (above the agent
-/// frame-staging floor 500 + idx*1000, below the console objects at
-/// 1000..) — though its real demand is 38 ELF pages + 4 stack =
-/// 600..641, two slots past the declared bound (G4 found the
-/// collision when the assistant band first occupied 640+).
+/// Its staging window sits in the fresh band above the agent
+/// frame-staging floor 500 + idx*1000 and below the console objects at
+/// 1000.. — declared `600..639` was a comment, never enforced, while
+/// the real demand ran 600..642 (G4 found the collision when the
+/// assistant band first occupied 640+). 36.2 makes the bound a
+/// contract field: the spec's `stage_span` is the demand's own edge
+/// `600..643`, bounded above by the assistant pair at 643/644.
+///
+/// 36.2 (P33-R4 class): the vmm_smoke staging window had likewise
+/// silently outgrown its `420..444` comment — the real demand is 48 ELF
+/// pages + 4 stack + DDENV = 53 slots, i.e. 420..473, already covering
+/// the e1000 anchor band (445..449), the tcg choreo/validate bands
+/// (450..464) and tcg's own staging window (465..489) — live slots that
+/// only fail-closed mint occupancy protected, and only for co-staged
+/// profiles none of the runners exercise. The grown band relocates to
+/// the free range above the assistant stage tail: declared
+/// `stage_span` 833..890 (demand edge 886), bounded by the console
+/// objects at 1000..
 ///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
@@ -1358,8 +1449,19 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 250,
         tcb_slot: 251,
         anchor_base: 400,
-        stage_slot: 420,
+        // stage 833 + real demand (48 ELF pages + 4 stack + DDENV =
+        // 53 slots → 833..886); relocated from the 420..444 comment —
+        // the live extent 420..473 already swallowed the e1000 anchors
+        // (445..449), the tcg choreo/validate bands (450..464) and
+        // tcg's staging window (465..489). Bound parks above the
+        // assistant stage tail (832), below the console objects (1000).
+        stage_span: SlotSpan {
+            base: 833,
+            limit: 890,
+        },
         grant_untyped: true,
+        claim_span: VMM_CLAIM_SPAN,
+        reserved_slot: None,
         requests: &[
             DomainDeviceRequest {
                 namespace: DEVICE_NS_AUTHORITY as u8,
@@ -1405,8 +1507,23 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 260,
         tcb_slot: 261,
         anchor_base: 408,
-        stage_slot: 465,
+        // stage 465 + real demand (4 ELF pages + 4 stack + DDENV = 9
+        // slots → 465..474); bound is the free band below
+        // AGENT_MEM_GRANT_SLOT (490).
+        stage_span: SlotSpan {
+            base: 465,
+            limit: 490,
+        },
         grant_untyped: true,
+        // The TCG test-device claim window is IoMem@32 + Interrupt@33
+        // + handle@34 → [32,35). The driver additionally retypes its
+        // own IRQ notification at 40 — declared so a grown window can
+        // never swallow it.
+        claim_span: SlotSpan {
+            base: 32,
+            limit: 35,
+        },
+        reserved_slot: Some(40),
         requests: &[DomainDeviceRequest {
             namespace: DEVICE_NS_PLATFORM as u8,
             record_id: 0,
@@ -1453,8 +1570,25 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 270,
         tcb_slot: 271,
         anchor_base: 416,
-        stage_slot: 342,
+        // stage 342 + real demand (37 ELF pages + 4 stack + DDENV = 42
+        // slots → 342..384); bound is the free band below the vmm
+        // anchor band at 400.
+        stage_span: SlotSpan {
+            base: 342,
+            limit: 400,
+        },
         grant_untyped: true,
+        // The grown 0x1800 claim window under P33's per-page mint is
+        // 64..70 (5 IoMem pages + DEVICE_DMA authority + handle — no
+        // ISA line: the record's line collides with the e1000's);
+        // 64..71 defended. The sync pair sits at 71/72 and the
+        // driver's evidence DmaDomain at 73 — both declared, never
+        // swallowed again.
+        claim_span: SlotSpan {
+            base: 64,
+            limit: 71,
+        },
+        reserved_slot: Some(veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT),
         requests: &[DomainDeviceRequest {
             namespace: DEVICE_NS_PCI_BDF as u8,
             record_id: 0x1800,
@@ -1470,7 +1604,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // the grown claim window (64..70 under P33's per-page IoMem
         // mint — the 64..66 shape the pair was authored against) and
         // below the DOMAIN_SERVICE_* band
-        // (96..102); the driver's evidence DmaDomain lands at 69
+        // (96..102); the driver's evidence DmaDomain lands at 73
         // (DOMAIN_DMA_EVIDENCE_SLOT — 27.8/F-4).
         sync: Some(DomainSyncNotifs {
             init_i2d_slot: SVC_I2D_SLOT,
@@ -1547,8 +1681,25 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 280,
         tcb_slot: 281,
         anchor_base: 445,
-        stage_slot: 282,
+        // stage 282 + real demand (3 ELF pages + 4 stack + DDENV = 8
+        // slots → 282..290); bound is the free band below the agent
+        // endpoint/scratch band at 300.
+        stage_span: SlotSpan {
+            base: 282,
+            limit: 300,
+        },
         grant_untyped: true,
+        // The stub claims the same e1000 record the vmm does → its
+        // resolved window is the record's full extent at base 32
+        // (68 IoMem pages + Interrupt + DEVICE_DMA + handle →
+        // [32,103)). The span must admit it: under pt the preflight
+        // passes so the claim door itself returns DEVICE_CLAIMED
+        // verbatim — the evidence chain is preserved.
+        claim_span: SlotSpan {
+            base: 32,
+            limit: 103,
+        },
+        reserved_slot: None,
         requests: &[DomainDeviceRequest {
             namespace: DEVICE_NS_PCI_BDF as u8,
             record_id: 0x1000,
@@ -1588,8 +1739,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 643,
         tcb_slot: 644,
         anchor_base: 651,
-        stage_slot: 704,
+        // stage 704 + real demand (67 ELF pages + 4 stack + DDENV =
+        // 72 slots → 704..776); the declared band holds its historical
+        // 128-slot headroom (the fabricated-weight arenas make this
+        // the largest domain image).
+        stage_span: SlotSpan {
+            base: 704,
+            limit: 832,
+        },
         grant_untyped: true,
+        // Claims-free (`requests = &[]`) — no claim territory declared.
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
         requests: &[],
         sync: None,
         service: Some(DomainServiceSpec {
@@ -1630,8 +1791,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 240,
         tcb_slot: 241,
         anchor_base: 248,
-        stage_slot: 600,
+        // THE SPAN THAT HAD TO MOVE (36.2, P33-R4): the declared bound
+        // was 600..639 — a comment, never enforced — while the real
+        // staging demand is 600..642 (38 ELF pages + 4 stack + DDENV =
+        // 43 slots). The contract bound is now the real demand's own
+        // edge: [600,643) — exact, zero headroom, bounded above by the
+        // assistant pair at 643/644. A grown vfs ELF refuses the spawn
+        // instead of silently overrunning a neighbor's slot.
+        stage_span: SlotSpan {
+            base: 600,
+            limit: 643,
+        },
         grant_untyped: true,
+        // Claims-free (`requests = &[]`) — no claim territory declared.
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
         requests: &[],
         sync: None,
         service: Some(DomainServiceSpec {
@@ -1675,7 +1849,7 @@ pub fn spec_claims_elf(elf_name: &str) -> bool {
 ///   - the child root CNode cap (`cnode_slot`) — CDT cascade kills the
 ///     whole child cspace (self cap, untyped grant, delivered claim
 ///     window, sync mints); reclaim frees the CNode object;
-///   - stage frames (`stage_slot..stage_hi`) — reclaim's unmap-then-free
+///   - stage frames (`stage_span.base..stage_hi`) — reclaim's unmap-then-free
 ///     clears their child-VSpace translations before the slot clears;
 ///   - the sync notification pair (`init_i2d_slot`/`init_d2i_slot`);
 ///   - the service mint set (`endpoint_slot`/`provider_tcb_slot`/
@@ -1713,7 +1887,7 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
         let _ = cnode_revoke(svc.rsp_notif_slot);
         let _ = cnode_revoke(svc.irq_notif_slot);
     }
-    for slot in spec.stage_slot..stage_hi {
+    for slot in spec.stage_span.base..stage_hi {
         let _ = cnode_revoke(slot);
     }
     if tcb_created {
@@ -1751,7 +1925,18 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         print("[loader] inventory page absent or unknown version; spawn denied\n");
         return false;
     }
+    // 36.2 (P36-R4): the spec's declared non-claim child slots — the
+    // inviolable set every computed window is checked against. The
+    // bootstrap pair always; the sync pair when `sync` is declared; the
+    // DOMAIN_SERVICE band when `service` is declared; the spec's
+    // `reserved_slot` when declared.
+    let reserved = claim_span::ReservedSpans::build(
+        spec.sync.map(|s| (s.child_i2d_slot, s.child_d2i_slot)),
+        spec.service.is_some(),
+        spec.reserved_slot,
+    );
     let mut resolved = [None; DDENV_MAX_DEVICES];
+    let mut windows = [SlotSpan::EMPTY; DDENV_MAX_DEVICES];
     for (i, req) in spec.requests.iter().enumerate() {
         let Some(res) = inventory.resolve(
             req.namespace,
@@ -1763,30 +1948,57 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             return false;
         };
         let len = match res {
-            ResolvedClaim::Device { window_len, .. } => window_len,
+            ResolvedClaim::Device { window_len, .. } => u64::from(window_len),
             ResolvedClaim::Authority { .. } => 1,
         };
-        let base = req.base_slot as usize;
-        let end = base + len as usize;
-        // Slots 0 (self CNode) and 1 (bootstrap Untyped) are provisioned
-        // bootstrap state — a claim window may never cover them.
-        if base < 2 || end > 4096 {
-            print("[loader] request window out of child CNode range; denied\n");
-            return false;
-        }
-        for (j, other) in spec.requests.iter().enumerate().take(i) {
-            let ob = other.base_slot as usize;
-            let olen = match resolved[j] {
-                Some(ResolvedClaim::Device { window_len, .. }) => window_len,
-                Some(ResolvedClaim::Authority { .. }) => 1,
-                None => 0,
-            };
-            let oe = ob + olen as usize;
-            if base < oe && ob < end {
+        let window = SlotSpan {
+            base: u64::from(req.base_slot),
+            limit: u64::from(req.base_slot) + len,
+        };
+        // 36.2 (P36-R4): the claim-span contract — the window must sit
+        // inside the declared `claim_span` and clear of every declared
+        // non-claim slot (slots 0/1 are always defended bootstrap
+        // state), plus window-vs-window as before. A violation is a
+        // typed refusal, recorded verbatim in the journal.
+        match claim_span::check_window(
+            window,
+            spec.claim_span,
+            &reserved,
+            &windows[..i],
+        ) {
+            Ok(()) => {}
+            Err(claim_span::ClaimSpanRefusal::ChildBounds) => {
+                print("[loader] request window out of child CNode range; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::SpanEscape) => {
+                print("[loader] claim window ");
+                tcg_print_u64(window.base);
+                print("..");
+                tcg_print_u64(window.limit);
+                print(" outside declared span ");
+                tcg_print_u64(spec.claim_span.base);
+                print("..");
+                tcg_print_u64(spec.claim_span.limit);
+                print("; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::ReservedSlot(slot)) => {
+                print("[loader] claim window ");
+                tcg_print_u64(window.base);
+                print("..");
+                tcg_print_u64(window.limit);
+                print(" covers declared slot ");
+                tcg_print_u64(slot);
+                print("; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::WindowOverlap) => {
                 print("[loader] request windows overlap; denied\n");
                 return false;
             }
         }
+        windows[i] = window;
         resolved[i] = Some(res);
     }
 
@@ -1800,17 +2012,39 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         }
     }
 
+    // 1.6. 36.2 (P36-R4): the staging side of the claim-span contract —
+    //    count the ELF's real demand (one slot per PT_LOAD page + stack
+    //    + the DDENV page) and refuse a spec whose demand overruns its
+    //    declared `stage_span` BEFORE any object is minted. The vfs
+    //    collision is this check's recorded shape: real demand
+    //    600..642 over a comment-only 600..639 bound.
+    let Some(elf_pages) = elf_load_pages(ehdr, elf_data) else {
+        print("[loader] Invalid program header offset\n");
+        return false;
+    };
+    let stage_demand = elf_pages + DOMAIN_STACK_PAGES + 1;
+    if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
+        print("[loader] staging demand ");
+        tcg_print_u64(stage_demand);
+        print(" exceeds declared span ");
+        tcg_print_u64(spec.stage_span.base);
+        print("..");
+        tcg_print_u64(spec.stage_span.limit);
+        print("; denied\n");
+        return false;
+    }
+
     // 2. Child objects: TCB cap + radix-12 root CNode. The cnode
     //    cap lives in init's root at spec.cnode_slot — the claim's
     //    target_cnode_cptr.
     if retype_tcb(spec.tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
-        spawn_unwind(spec, spec.stage_slot, 0, false);
+        spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
     if retype_cnode_into(spec.cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
-        spawn_unwind(spec, spec.stage_slot, 0, false);
+        spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
 
@@ -1826,7 +2060,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     ) == u64::MAX
     {
         print("[loader] Failed to inject self CNode cap\n");
-        spawn_unwind(spec, spec.stage_slot, 0, false);
+        spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
     if spec.grant_untyped
@@ -1839,7 +2073,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         ) == u64::MAX
     {
         print("[loader] Failed to inject bootstrap Untyped\n");
-        spawn_unwind(spec, spec.stage_slot, 0, false);
+        spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
 
@@ -1856,15 +2090,15 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
-        spawn_unwind(spec, spec.stage_slot, 0, false);
+        spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
-    let stack_pages = 4u64;
+    let stack_pages = DOMAIN_STACK_PAGES;
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - stack_pages * 4096;
     if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
         print("[loader] failed to create domain TCB thread\n");
-        spawn_unwind(spec, spec.stage_slot, 0, true);
+        spawn_unwind(spec, spec.stage_span.base, 0, true);
         return false;
     }
     if tcb_configure_rdi(
@@ -1877,7 +2111,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     ) == u64::MAX
     {
         print("[loader] failed to configure domain TCB\n");
-        spawn_unwind(spec, spec.stage_slot, 0, true);
+        spawn_unwind(spec, spec.stage_span.base, 0, true);
         return false;
     }
 
@@ -1885,7 +2119,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     //    page, kept live: the cap is the frame object's only handle, so
     //    revoking it would reclaim the frame and unmap the child page.
     const SCRATCH: u64 = 0x7000_0000_0000;
-    let mut stage = spec.stage_slot;
+    let mut stage = spec.stage_span.base;
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
     for i in 0..phnum {
@@ -1902,6 +2136,13 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         let start_page = phdr.p_vaddr & !0xFFF;
         let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
         for page_vaddr in (start_page..end_page).step_by(4096) {
+            // 36.2: belt — the preflight demand count made this
+            // unreachable; the bound stays fail-closed at consumption.
+            if stage >= spec.stage_span.limit {
+                print("[loader] staging overran declared span; denied\n");
+                spawn_unwind(spec, stage, 0, true);
+                return false;
+            }
             if retype_frame_4k_into(stage) == u64::MAX
                 || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE)
                     == u64::MAX
@@ -1947,6 +2188,11 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     }
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
+        if stage >= spec.stage_span.limit {
+            print("[loader] staging overran declared span; denied\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        }
         if retype_frame_4k_into(stage) == u64::MAX
             || vspace_map_frame(
                 stage,
@@ -2061,6 +2307,11 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
 
     // 7. DDENV page: author through the scratch mapping, install
     //    read-only at DDENV_MAP_VADDR, drop init's frame cap.
+    if stage >= spec.stage_span.limit {
+        print("[loader] staging overran declared span; denied\n");
+        spawn_unwind(spec, stage, claimed, true);
+        return false;
+    }
     if retype_frame_4k_into(stage) == u64::MAX
         || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE) == u64::MAX
     {
