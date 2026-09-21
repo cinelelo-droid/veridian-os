@@ -252,3 +252,43 @@ driver-grade teardown/re-claim) are K-pending on the AMD nested-KVM
 box, recorded run-ready in `kernel/logs/r33-k/NOTES.md` with the
 r32-k legs carried verbatim (user-owned provisioning). VMX rows
 unchanged (Phase-41 Intel matrix).
+
+## Phase-34 status note (2026-09-21, PLAN-PHASE34 34.5 — status text only)
+
+Phase 34 is the boot-attachment handoff phase — the claim-authorized
+release of PHASE4's capless boot-held DMA binding so a claimed device
+can leave kernel DMA domain 2 and attach under the claiming domain.
+Landed host-side (evidence class H + `tools/run-r34-pt-tcg.sh` TCG
+legs): `IommuManager::assignment_domain(bdf)` +
+`release_held_binding(bdf, expected_did)` with the typed refusal
+lattice — absent assignment, blocked-domain no-op `Ok`,
+foreign-domain `PermissionDenied`, live binding (`mappings`
+non-empty OR `queue_armed`) refused `UnsafeToEnable` per P34-R2 —
+and `detach_and_deprogram` (IRTE drop + blocked CE re-point +
+domain-scoped invalidate) strictly before `set_blocked_domain`,
+journaled `[P34-RELEASE] bdf old_did new_did=blocked` (34.1); the
+release seated inside `SYS_DMA_ATTACH_DEVICE` after
+`issue_dma_attachment` (the claim authorization) and
+`open_authorized_domain`, immediately before
+`attach_and_program_device` (which re-programs the IRTE the release
+dropped), post-release attach failure parking the device in the
+blocked domain + journal (DQ-34-4(a)), `entry.iommu_domain`
+re-stamped on success (P34-R3) (34.2). TCG milestone at 34.3 —
+`ptvblk` + `intremap=1`, 3/3 deterministic: `P34-RELEASE
+old_did=2 new_did=0` → `context programmed did=3` → `pt vblk
+attach=Ok` → `pt vblk detach=Ok`; under `intremap=0` the §5.1 IRTE
+gate still refuses first (`rc=0xfffffffffffffff9`,
+`p34_release_count=0`, boot binding byte-identical — the
+side-effect-free-refusal pin); `pt` profile byte-identical (the
+native `virtio_blk_driver` keeps driving domain 2 — non-regression,
+not a target). Boot domain 2 stays a kernel-held artifact — capless,
+no `DmaDomainObject` can ever name it, so re-attach to its identity
+is impossible post-handoff (DQ-34-2(a), the §5.2 documented
+exception); a claim-revoke inside the release→attach window is
+unreachable — the whole door body runs under the single
+`CAP_SPACE.lock()`. All SVM runtime rows stay **host-gated (K)**
+verbatim — the carried 32-K1..K5 + 33-K1..K3 sets plus 34-K1 (the
+roadmap's N1/net-provider milestone verbatim) are K-pending on the
+AMD nested-KVM box, recorded run-ready in
+`kernel/logs/r34-k/NOTES.md` (user-owned provisioning). VMX rows
+unchanged (Phase-41 Intel matrix).

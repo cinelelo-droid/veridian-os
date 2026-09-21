@@ -147,3 +147,48 @@ A tabela de gates acima foi atualizada apenas para refletir a existência do cam
   evidência real de hardware.
 - Atualizar este documento antes de qualquer habilitação de TE, atribuição de
   device ou exposição de DMA a Ring 3.
+
+## Atualização da Phase 34 — release claim-autorizado do binding de boot (status)
+
+A fase 34 entregou o handoff do binding de DMA mantido pelo boot, **sem
+alterar o corpo ratificado** de `R0_6_IOMMU_DESIGN.md` e sem criar nova
+linha ABI (DQ-34-3(a) — release interno à porta de attach):
+
+1. **`IommuManager::assignment_domain(bdf)` + `release_held_binding`**
+   (34.1): survey da atribuição viva; recusa tipada em DID ausente,
+   blocked (no-op `Ok`) ou domínio estrangeiro (`PermissionDenied`);
+   gate de vivacidade — `mappings` vazio E `queue_armed` falso — com
+   binding vivo recusado tipado (`UnsafeToEnable`), nunca aproximado
+   (P34-R2); `detach_and_deprogram` — IRTE drop + CE re-point
+   blocked + invalidate por domínio — estritamente antes de
+   `set_blocked_domain`; journal `[P34-RELEASE] bdf=… old_did=…
+   new_did=blocked`.
+2. **Seat na porta `SYS_DMA_ATTACH_DEVICE`** (34.2): após
+   `issue_dma_attachment` (a autorização por claim — o predicado
+   same-owner/geração provado em 33.4b) e `open_authorized_domain`,
+   imediatamente antes de `attach_and_program_device` (que
+   re-programa o IRTE que o release derrubou); falha de attach
+   pós-release estaciona o device no domínio blocked + journal
+   (DQ-34-4(a) — sem restore: um binding ressurgido após o claim
+   ser retirado é desonesto); `entry.iommu_domain` re-carimbado no
+   sucesso (P34-R3).
+3. **Evidência TCG 34.3** (`ptvblk` + `intremap=1`, 3/3
+   determinístico): `P34-RELEASE old_did=2 new_did=0` → `context
+   programmed did=3` → `pt vblk attach=Ok` → `pt vblk detach=Ok`.
+   Sob `intremap=0` o gate §5.1 de IRTE ainda recusa primeiro
+   (`rc=0xfffffffffffffff9`, `p34_release_count=0`, binding de boot
+   intacto — recusa sem efeitos colaterais).
+4. **Artefacto mantido pelo kernel:** o domínio 2 do boot permanece
+   sem `DmaDomainObject` — nenhuma porta pode nomeá-lo (a mesma
+   ausência de cap que o tornou liberável); re-attach à identidade
+   do domínio de boot é impossível pós-handoff (DQ-34-2(a), exceção
+   §5.2 documentada). Revoke de claim dentro da janela
+   release→attach é inalcançável — o corpo inteiro da porta corre
+   sob o único `CAP_SPACE.lock()`.
+
+As pernas K (32-K1..K5 + 33-K1..K3 + 34-K1 — o milestone N1/net do
+roadmap, verbatim) permanecem K-pending, run-ready em
+`kernel/logs/r34-k/NOTES.md`. As limitações acima continuam válidas —
+o handoff do binding vivo (drain + fault-probe) permanece Phase 35
+(roadmap 35.3); contenção real continua **hardware-gated** e a
+sandbox continua **QEMU/TCG**.
