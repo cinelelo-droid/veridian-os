@@ -761,3 +761,66 @@ direction per the roadmap: the live-boot-binding drain +
 fault-probe handoff (35.3 — the P34-R2 liveness gate refuses rather
 than approximates) and the G-19-1 reclaim thread (35.4); the AMD
 nested-KVM box still gates every guest-observing leg (DQ-29-1).
+
+## Phase-34 close-out and Phase-35 direction (2026-09-21)
+
+**Phase 34 — the boot-attachment handoff phase: CLOSED.** The 34-rev
+internal review returned SOUND (corrective landed — M-34-1
+`GateIrteLease`, m-34-1 park unstamp, m-34-2 orphan reclaim,
+n-34-1..4); host suite 2157/0/19 at phase end. Delivered: the
+claim-authorized release of PHASE4's capless boot-held DMA binding
+inside `SYS_DMA_ATTACH_DEVICE` (`release_held_binding` seated after
+issuance + the capless survey and before the re-point; the
+manager-side liveness gate — `mappings` empty AND `queue_armed`
+false — refusing *live* bindings typed `UnsafeToEnable`), the
+`[P34-RELEASE]` journal, park-in-blocked on post-release failure,
+and the 34.3 milestone (`pt vblk attach=Ok`/`detach=Ok` 3/3 under
+`intremap=1`; `intremap=0` refuses `rc=0xfffffffffffffff9` with the
+boot binding byte-identical). Carries closed: the edge cases
+dispositioned (claim-revoke mid-window unreachable under the single
+`CAP_SPACE.lock()`; boot-domain re-attach impossible — capless, no
+`DmaDomainObject` can name it); `34-K1` recorded the roadmap's
+N1/net-provider milestone verbatim, K-gated. Left open **to Phase
+35**: the P34-R2 liveness gate's held-open half — the live-binding
+drain + fault-probe handoff (roadmap 35.3) — and the G-19-1 reclaim
+thread's execution context.
+
+**Phase 35 — the live-binding lifecycle phase (in flight —
+milestone landed).** `PLAN-PHASE35.md` (rulings P35-R1..R5,
+dispositions DQ-35-1..8 all (a)-ratified): the kernel quiesce of a
+live `DmaDomain`, the held-binding drain, and the TCG re-provision
+arc. Landed: `quiesce_domain_devices` + `drain_held_binding` (the
+live arm — liveness pair → provability gate → `disarm_queue_for_bdf`
+(the second `queue_armed` writer) → `revoke_domain_mappings` →
+doorbell→bounded FSTS fault-probe → `drain_faults` →
+`detach_and_deprogram` ALWAYS, `[P35-PROBE]`/`[P35-DRAIN]`/`[P35-QUIESCE]`
+journaled) at 35.1; the door arms at 35.2 —
+`SYS_DMA_DOMAIN_QUIESCE` on an attached domain runs the real §3.2
+leg (`quiesce_attached_hardware_leg`, verdict recorded once in
+`DmaDomainClaim.hardware_quiesce`), `claim_drain_entry` carries the
+hardware quiesce at the door-boundary drain points (the
+permanent-wedge arm closed; G-19-1's context question dispositioned
+— the dedicated reclaim thread stays deferred per DQ-35-2(a)), and
+the capless live held binding drains inside `SYS_DMA_ATTACH_DEVICE`.
+**The milestone landed at 35.3** (TCG `ptvblk` + `intremap=1`, 3/3
+deterministic, the DQ-35-4(a) revoke-and-re-claim choreo): gen-1
+drives the PHASE4-held binding live → anchor-revoke → gen-2 re-claim
+→ `[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true
+revoked=1 probe=true` → `pt vblk attach=Ok` → `[P35-QUIESCE] did=2
+cleared=1` → `pt vblk quiesce=Ok` → `pt vblk detach=Ok` → `pt vblk
+gen2 quiesce=Ok`; refused paths (`intremap=0`, `pt`) stay
+side-effect-free with zero P35 markers. 35.4 closed the
+dispositions (n-34-2's posted-write window is the drain's
+documented answer; the source-1 budget re-check drew zero new
+draws); 35.5 records `kernel/logs/r35-k/NOTES.md` — every parked
+leg carried + **35-K1**, the roadmap's own Phase-35 text
+(35.1 fault matrix, 35.2 service withdrawal, 35.3 guest-side
+re-serve, 35.5 teardown storms, 35.6 deferred teardown) verbatim and
+K-gated, kernel prerequisites re-pointed at the landed mechanism —
+plus the carries sweep + doc tails. R-LDD-8's "one LDD until
+Phase 35 proves re-provision" got its H/T half recorded; the
+across-LDD-death guest half stays K. Phase-36 direction per the
+roadmap: interrupt door completion — `SYS_VCPU_KICK` (A-36-1),
+MSI/MSI-X authoring + delivery, trigger/polarity, the async VMM
+channel; the AMD nested-KVM box still gates every guest-observing
+leg (DQ-29-1).

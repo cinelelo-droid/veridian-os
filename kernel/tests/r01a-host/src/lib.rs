@@ -7369,6 +7369,12 @@ pub mod r35_2;
 // cspace-destroy quiesce gate.
 pub mod r35_4;
 
+// ─── Phase 35.5 (p35/5-sweep): the r35-k record + carries + doc-tails
+// sweep — the 34.5 analog, doc-only plus structural pins on the
+// record's final form, the carries dispositions, the docs/ring0 status
+// tails, and the drain/quiesce seat shape.
+pub mod r35_5;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

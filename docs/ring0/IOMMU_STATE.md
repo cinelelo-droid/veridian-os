@@ -192,3 +192,64 @@ roadmap, verbatim) permanecem K-pending, run-ready em
 o handoff do binding vivo (drain + fault-probe) permanece Phase 35
 (roadmap 35.3); contenção real continua **hardware-gated** e a
 sandbox continua **QEMU/TCG**.
+
+## Atualização da Phase 35 — drain do binding vivo + quiesce de domínio anexado (status)
+
+A fase 35 entregou o ciclo de vida do binding vivo, **sem alterar o
+corpo ratificado** de `R0_6_IOMMU_DESIGN.md` e sem criar nova linha
+ABI (DQ-35-3(a) — desarme + fault-probe internos às portas
+existentes):
+
+1. **`quiesce_domain_devices(domain)` + `drain_held_binding(bdf,
+   expected_did, space)`** (35.1, `iommu/mod.rs`): o quiesce
+   cooperativo — CE→blocked por device + flush por domínio,
+   `[P35-QUIESCE] did cleared` — e o braço vivo do release: par de
+   vivacidade (`armed_notify_for_bdf` E `mappings` não-vazio) →
+   binding ocioso delega a `release_held_binding` (o caminho
+   `[P34-RELEASE]` preservado) → gate de provabilidade
+   (`UnsafeToEnable` pré-leg, sem efeitos colaterais) →
+   `disarm_queue_for_bdf` (o segundo escritor de `queue_armed` —
+   limpa armed + corta `iommu_domain` num único hold da tabela) →
+   `revoke_domain_mappings` → doorbell + fault-probe FSTS limitado
+   (`[P35-PROBE]`, o passe `drain_faults`) → `detach_and_deprogram`
+   SEMPRE (falha do probe → `HardwareTimeout`, denied-but-intact) →
+   journal `[P35-DRAIN]`.
+2. **As portas** (35.2, `cap/space.rs`):
+   `SYS_DMA_DOMAIN_QUIESCE` sobre domínio anexado corre a perna de
+   hardware real (`quiesce_attached_hardware_leg`, gated em
+   `pre_lifecycle ∈ {Created,Active}` + anexado; veredito gravado uma
+   vez em `DmaDomainClaim.hardware_quiesce`); `claim_drain_entry`
+   corre a mesma perna dentro do hold `CAP_SPACE.lock()` do claim nos
+   drain points ratificados (`SYS_PROCESS_EXIT`/`SYS_CNODE_REVOKE` —
+   DQ-35-2(a): contextos door-boundary; a thread de reclaim dedicada
+   G-19-1 permanece adiada) — domínio anexado revogado drena para
+   `Quarantined`+confirmado → `complete_drain_entry` libera (o braço
+   de cunha permanente fechado); a survey capless da porta de attach
+   chama `drain_held_binding` (o release virou o delegado ocioso).
+3. **Evidência TCG 35.3** (`ptvblk` + `intremap=1`, 3/3
+   determinístico — a choreo de revoke-e-re-claim DQ-35-4(a)): gen-1
+   leva o binding PHASE4 a vivo (`pt vblk live map`/`live armed`) →
+   anchor-revoke → re-claim gen-2 → `[P35-PROBE] observed=true` →
+   `[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true
+   revoked=1 probe=true` → `pt vblk attach=Ok` → `[P35-QUIESCE]
+   did=2 cleared=1` → `pt vblk quiesce=Ok` → `pt vblk detach=Ok` →
+   `pt vblk gen2 quiesce=Ok`. Sob `intremap=0` o gate §5.1 recusa
+   primeiro (`rc=0xfffffffffffffff9`, `p35_drain_count=0`,
+   `p35_quiesce_count=0`, `p34_release_count=0` — binding vivo
+   intacto); `pt` byte-idêntico.
+4. **Edge cases do drain disposicionados (35.5):** a janela de
+   desarme é inalcançável a verbos de porta sob o único
+   `CAP_SPACE.lock()`; uma falta *do device* correndo na janela é o
+   que o probe limitado + `drain_faults` existem para observar
+   (`unresolved=1` no log de 35.3 — n-34-2 documentado-não-cercável);
+   re-arm após um drain recusado não restaura DMA
+   (`mark_queue_armed` nunca re-carimba `iommu_domain` — só um
+   attach autorizado por claim o faz); um segundo claimant
+   mid-drain serializa no mesmo hold.
+
+As pernas K (32-K1..K5 + 33-K1..K3 + 34-K1 + 35-K1 — o texto de
+lifecycle do roadmap, verbatim) permanecem K-pending, run-ready em
+`kernel/logs/r35-k/NOTES.md`. As limitações acima continuam válidas —
+a contenção real continua **hardware-gated** (`containment_confirmed`
+agora reporta o veredito provado na perna VT-d emulada — DQ-35-5(a);
+silício real é Phase 37) e a sandbox continua **QEMU/TCG**.

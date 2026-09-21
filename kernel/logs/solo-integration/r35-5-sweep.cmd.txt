@@ -1,0 +1,113 @@
+timestamp=2026-09-21T19:37:00Z
+runner=phase35 doc/pin lane (p35/5-sweep) — step 35.5
+change=r35-k record + carries + doc-tails sweep (the 34.5 analog —
+  doc-only + structural H pins; all surfaces settled by lanes
+  35.1–35.4; milestone landed full shape at head d262f6e —
+  `[P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true
+  revoked=1 probe=true` → `pt vblk attach=Ok` → `[P35-QUIESCE]
+  did=2 cleared=1` → `pt vblk quiesce=Ok`/`detach=Ok` → gen-2
+  settle, ptvblk+intremap=1 3/3):
+  (i) kernel/logs/r35-k/NOTES.md written — the phase's K-parked
+  record: `cp` of r34-k/NOTES.md carried verbatim (K-1..K-5 + the
+  A-29-1 traversal + the §9.5 pin + the F-22-9 table +
+  31-K1..31-K6 + 32-K1..32-K5 + 33-K1..K3 + 34-K1 + both open
+  items; every leg K-pending-labeled), with per-leg **35.5 delta**
+  notes where Phase-35 landings touch expectations. Runner block
+  updated: `tools/run-r35-pt-tcg.sh` (the r34 runner copied with
+  the phase's marker set — P35-PROBE/P35-DRAIN/P35-QUIESCE +
+  p35_drain_count/p35_quiesce_count/p34_release_count/p35_verdict),
+  target/r35-k-stage, virtio-blk-pci@3.0, `--features pt|ptvblk`,
+  `-accel kvm` on the AMD box. **The live-binding drain
+  prerequisite re-pointed** — the r34-era open half kept verbatim
+  (`UnsafeToEnable` liveness gate; attached-domain quiesce
+  UnsupportedBackend → permanent wedge) then discharged: the
+  landed mechanism recorded (the quiesce door leg
+  `quiesce_attached_hardware_leg` + `DmaDomainClaim.hardware_quiesce`;
+  `claim_drain_entry` at the two door-boundary drain points per
+  DQ-35-2(a), `Quarantined`+confirmed → `complete_drain_entry`
+  frees; `drain_held_binding`'s lattice — liveness pair → idle
+  delegate → provability gate → disarm → revoke → doorbell+4M-poll
+  probe → `drain_faults` → `detach_and_deprogram` ALWAYS →
+  `[P35-DRAIN]`), the milestone chain recorded verbatim incl. the
+  QEMU vtd fault lines + `drain pass records=1 delivered=0
+  unresolved=1`, the DID allocator-order note (did=1 held/did=2
+  issued at Phase 35 — was 2/3 at Phase 34). Downstream
+  expectations updated: 32-K3 expects the drained attach chain
+  verbatim under IR-on (a halt at the old frontier is a
+  regression); IR-off still refuses pre-drain
+  (rc=0xfffffffffffffff9, all p35/p34 counts zero); §9.5's
+  expectation re-written (IR-off refuses before the drain arm —
+  IR-on counts are the milestone evidence); 33-K2's chain expects
+  drain + real quiesce; `P34-RELEASE` kept as the idle-binding
+  delegate. **35-K1 recorded** — the roadmap's Phase-35 lifecycle
+  text verbatim (35.1 fault matrix, 35.2 service withdrawal, 35.3
+  device re-provision + guest-side re-serve, 35.5 teardown storms
+  ≥50 cycles, 35.6 deferred teardown + exit criteria +
+  out-of-scope), every leg's kernel prerequisite re-pointed at the
+  landed mechanism, every guest-observing leg K-gated, expected
+  evidence `kernel/logs/r35-k/r35-k-lifecycle.log`. R-LDD-8's H/T
+  half recorded verbatim (one LDD until Phase 35 proves
+  re-provision — the kernel re-provision arc proven TCG-side; the
+  across-LDD-death guest half stays K). Drain-semantics edge cases
+  recorded: (i) disarm-vs-fault unreachable to door-side verbs —
+  the whole drain sits inside the attach door's single
+  `CAP_SPACE.lock()` hold; a device-side fault racing the window
+  is what the bounded probe + `drain_faults` observe (the 35.3
+  `unresolved=1` FRCD record; n-34-2 documented-unfenceable); (ii)
+  re-arm after a refused drain cannot restore DMA — the post-leg
+  refusal is denied-but-intact (`disarm_queue_for_bdf` cut
+  `iommu_domain`; `mark_queue_armed` re-arms the queue but never
+  re-stamps the domain — `dma_map_and_record`'s Some-check refuses
+  on `None`; only the claim-authorized attach re-stamps via
+  `set_iommu_domain_for_bdf`); (iii) a second claimant mid-drain
+  serializes at the same `CAP_SPACE.lock()`.
+  (ii) Carries sweep — PLAN-PHASE35.md carries table: all 15
+  rows re-dispositioned at 35.5 (milestone row confirmed LANDED —
+  the drain ran the full shape TCG-side; the deferred-to-35
+  crosses confirmed consumed/bound by the phase's own rows;
+  33-rev corrective rows confirmed executed at 34.4; s5.1-ir row
+  confirmed with the IR-off refusal recorded; row-72 confirmed
+  parked — DQ-35-3(a) landed with no ABI row; 34-K1 + 35-K1
+  recorded run-ready; containment_confirmed/ABI-rows/MSI-MSI-X/
+  prior-carries confirmed or left open honestly; A-35-x stayed
+  conditional and unconsumed; Phase-36 stays Phase 36 per
+  DQ-35-6). NEW ROW appended: drain-semantics edge cases →
+  **Dispositioned at 35.5**. 16 rows total, all marked.
+  (iii) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained the Phase-34 close-out row
+  (CLOSED — 34-rev SOUND 0C/0M/2m/4n at head c5d02f3, suite
+  2157/0/19; corrective M-34-1 + m-34-1/m-34-2 + n-34-1..4; the
+  release mechanism + the 34.3 milestone) + the Phase-35 direction
+  paragraph (the live-binding lifecycle mechanism, the landed
+  milestone, 35.4 dispositions + 35.5 this sweep, the K carry,
+  R-LDD-8, Phase-36 direction). docs/ring0/HYPERVISOR_STATE.md
+  gained the Phase-35 status note — the quiesce/drain mechanism +
+  the TCG milestone + drain edge cases + K-pending legs; all
+  runtime rows stay "host-gated (K)" verbatim; VMX rows
+  unchanged. docs/ring0/IOMMU_STATE.md gained the Phase-35 status
+  tail (quiesce de domínio anexado + drain do binding vivo +
+  evidência TCG + casos de borda — no ratified-text edits).
+pins=kernel/tests/r01a-host/src/r35_5.rs — 6 structural pins
+  (r34_5 pattern; read files, assert shapes, no behavior):
+  r35_k_final_form_complete_and_conventions_landed,
+  carries_sweep_leaves_no_row_without_a_marked_disposition,
+  carries_sweep_records_the_35_5_dispositions,
+  status_tails_record_phase_34_closure_and_phase_35_direction,
+  drain_and_quiesce_seats_preserved_in_source,
+  plan_ledger_row_35_5_landed_at_end.
+  lib.rs union-merged (own comment block after r35_4).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel --features iommu-program,virtio
+    --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    --target x86_64-unknown-none: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2218 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2212/0/19, +6, none removed.
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).
+  35-rev is the phase's exit gate.
