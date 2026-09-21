@@ -1,0 +1,56 @@
+timestamp=2026-09-21T12:25:00Z
+runner=ai/g1-charter lane — Track-G step G1: the AI pillar charter
+branch=ai/g1-charter off hoplite/parion-f1e092d0 head c8451ce
+change=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md (new; doc-only, no
+    lane-owned file touched):
+    §1 thesis — the assistant is a named OS pillar: claims-free service
+      domain `assistant` on the kernel fabric, Rust-native no_std
+      engine, CPU-only/SMP-sharded/policy-bounded, sized to a declared
+      budget; LDD-hosted engine = K-parked oracle only.
+    §2 rulings R-AI-1..R-AI-5 RATIFIED verbatim from assessment §8:
+      R-AI-1 pillar service carve-out (R-LDD-6 governs user software
+      and drivers; the assistant is a named pillar, not an app —
+      vfs_server 28.1 claims-free shape, DOMAIN_SERVICE_* 96..102).
+      R-AI-2 engine option A: microtensor-core + microtensor-kv-cache,
+      CPU-only; option B rejected (INV-POSIX); option C = ASSIST-CONF
+      oracle only, never the identity.
+      R-AI-3 honesty boundary: no "working AI" before a real token loop
+      on evidence (T minimum); classes never promote; K self-labels
+      pending.
+      R-AI-4 "sized to hardware" = declared per-profile memory budget,
+      fail-closed; model choice deferred until the box's limits are
+      known; no GPU-compute claims (RX 7600 = far-future plumbing).
+      R-AI-5 standard fabric only — spawn spec + service band +
+      D3-family wire + registry + SYS_POLICY_INJECT bounds; no
+      privileged kernel path for AI.
+    §3 kernel gains/does-not-gain — gains are mechanism only, each an
+      ABI amendment filed by its G-step (large-memory grant + 2 MiB
+      leaves G4; bulk weight door G4; feature-proxy door G6); never:
+      tokenizer/model/decode/scheduler in Ring 0, AI syscall, priv
+      sched class, GPU plumbing pre-38.
+    §4 milestone table G1..G8 w/ evidence classes + deps (H/T/K/HW per
+      R-LDD-9); G7 K-parked, G8 HW post-38; placement notes.
+    §5 gap table — 16 MiB heap + 20 MiB grant pool + 4 KiB staging +
+      256 MiB TCG vs 0.7–2.5 GiB weights; no engine above tensor-graph;
+      no ASSIST wire or client; Ring-3 CPUID defect; 4-slot telemetry.
+    §6 K-parked leg convention — kernel/logs/gNN-k/NOTES.md run-ready
+      records in the r30-k..r33-k shape; K-pending never absent, never
+      blocks close; G7 oracle is the first customer.
+    §7 DQ-AI-1..5 PROPOSED (architect rules at G-phase plans): wire
+      shape (default standalone ASSIST cloning D3 epochs), weight
+      staging (default vfs-hosted + bulk door), tokenizer placement
+      (default in-domain), multi-turn state (default domain-owned
+      sessions), oracle interaction (default ASSIST-CONF drives both
+      providers identically, CRIT-DECAY (d)).
+gate=
+  doc-only — `cargo check -p veridian-kernel --target x86_64-unknown-none`
+verification=
+  AI-PILLAR-ASSESSMENT.md read in full — §8 dispositions recorded
+    verbatim into R-AI-1..R-AI-5; §2/§3/§5 carried into §4/§5 tables.
+  kernel/docs/ARCH-DECISION-2.md + ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md
+    (format, R-LDD-* rule style, DQ table shape, bookkeeping-stanza
+    precedent).
+  kernel/logs/r3{0,1,2,3}-k/NOTES.md — the K-parked leg convention
+    §6 restates for Track G.
+  kernel/logs/solo-integration/ai-survey.cmd.txt — sidecar format.
