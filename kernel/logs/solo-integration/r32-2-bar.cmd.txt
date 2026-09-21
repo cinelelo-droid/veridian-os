@@ -1,7 +1,7 @@
 # r32-2-bar — Phase 32.2: real-inventory BAR-window authoring at the
 # join-time probe leg + the GSI-11 disposition leg (DQ-32-7 ratified
-# (a)). Evidence class H (journal leg rides 32.4's TCG run; a lane-side
-# TCG boot for journal sanity is recorded below when it completes).
+# (a)). Evidence class H (journal leg rides 32.4's TCG run; the
+# lane-side TCG sanity boots are recorded at the tail of this file).
 # Base: origin/hoplite/parion-f1e092d0 (head 5046b57 — post-plan
 #   RATIFIED).
 # Branch: p32/2-bar.
@@ -108,3 +108,29 @@
 #          --target x86_64-unknown-none                                   EXIT 0
 #  host suite (neutral cwd, RUST_MIN_STACK=16777216): 1974/0/19
 #    (+19 doctests) — baseline 1952 + r32_2's 22 pins; never decreased.
+
+## Lane-side TCG sanity (two boots, post-commit observation)
+
+#  tools/run-r24-6b-tcg.sh --features r02b-i1-logical-topology
+#    (no-DMAR profile — journals never fire, consistent with every
+#    committed log for this tier): isa-serial@0x3e8 irq=5 wired;
+#    TCG-DRIVER full chain PASS on the new line — "irq bound line=5",
+#    real GSI-5 edge notified badge=0x246b, acked, gen-2 roundtrip,
+#    PASS. The relocated fixture's semantics are unchanged (24.6).
+#  tools/run-blk-conf-tcg.sh --intremap 0 (the triple: r02b-i1-
+#    logical-topology,pci-program,iommu-program-confirm): DMAR present
+#    → both journals fire. [P32-MMIO] probe dumps raw BAR dwords;
+#    author verdicts on real QEMU BARs: 00:02.0 e1000
+#    BarWindow{bar0,0xC10A0000,4} WindowBound{1} BarIo{2,0x6060}
+#    WindowBound{3} — the ≤4-window bound asserted on real silicon;
+#    00:03.0 virtio-blk BarWindow{bar1,0xC10C5000,4} + 64-bit/Io
+#    decodes; 00:01.0 BarConflict{0,0xC0000000} (vs the pre-declared
+#    window) + BarWindow{2,0xC10C6000,4}; absent/reserved/64-bit
+#    consumption all exercised. [P27-IRQ] author verdicts change
+#    exactly as host-pinned: 00:02.0 Authored{11} (the freed line —
+#    was IsaCollision{11} on the fixture), 00:03.0 IsaCollision{11}
+#    (now vs the authored endpoint record — shared-line rule),
+#    00:1f.2 Authored{10}, PinAbsent{255} tail. chains A!RB!V!CP! all
+#    present, TCG-DRIVER PASS (line=5), exit 124 by design.
+#    Logs are /tmp-side evidence runs (re-pin accounting only — the
+#    committed artifacts carry header notes, not new logs).
