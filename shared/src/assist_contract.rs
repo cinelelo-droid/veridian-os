@@ -1,0 +1,448 @@
+//! ASSIST v1 — the assistant service wire contract (Track G3).
+//!
+//! Standalone contract — versioning, sessions, a typed ERR taxonomy, and
+//! the pull-stream shape that carries generated text. Modeled on D3
+//! (`d3_contract.rs`, incl. the A-31-BLK amendments) for the door
+//! discipline and on VB1 (`vbridge_contract.rs`) for the versioning
+//! discipline; ASSIST is its own alphabet — it shares D3's transport
+//! truths but none of its constants.
+//!
+//! Transport truths (frozen hardware rules of this kernel family — the
+//! same ones D3 is built on):
+//!
+//!   * A request is one SYS_CALL of up to `ASSIST_REQUEST_WORDS` (8)
+//!     words; word 0 is the op. Replies are exactly ONE word — the
+//!     SYS_REPLY_RECV ABI refuses multi-word replies fail-closed. Bulk
+//!     data therefore moves on the *pull* side: a reply arms a cursor
+//!     and `ASSIST_OP_NEXT` pulls one payload word per call.
+//!   * The door delivers the sender's tid as request word `out[0]` of
+//!     the kernel's envelope; protocol words follow. On wire this file
+//!     deals only in protocol words (`w[0]` = op); the tid is named
+//!     `sender_tid` and is taken from the envelope.
+//!   * Cap-bearing ops: HELLO carries a cap transfer — the client
+//!     deposits its own write-target endpoint so `ASSIST_OP_SESSION`
+//!     can reply directly to it (D3 HELLO's deposit rule, verbatim).
+//!
+//! ── Reply alphabet ────────────────────────────────────────────────
+//!
+//! Every reply is one word `class | payload<<32`. Payload classes:
+//!
+//!   * `ASSIST_OP_SESSION`  payload = session id (u32). The session id
+//!     is the wire handle the client presents as `w[1]` on every
+//!     session op; ownership is also bound to the HELLOing tid, so a
+//!     sid used by a foreign tid is `BUSY`, never usable.
+//!   * `ASSIST_OP_TOKEN`    payload = staged byte length of the
+//!     generated output; arms the output pull cursor.
+//!   * `ASSIST_OP_DONE`     pull exhausted (or zero-length output).
+//!   * `ASSIST_OP_ACK`      affirmative on ops without payload.
+//!   * `ASSIST_OP_ERR`      payload = `ASSIST_ERR_*` reason code.
+//!   * `ASSIST_OP_WORD`     one staged output word (raw value — the
+//!     low `ASSIST_WORD_BYTES` bytes are data; tail padding is 0).
+//!
+//! A request `w[0]` naming a reply-alphabet value is `ERR UNKNOWN_OP`.
+//!
+//! ── Sessions (DQ-AI-4) ────────────────────────────────────────────
+//!
+//! A session is a server-side object keyed by a minted sid and owned
+//! by exactly one caller tid — the client holds only the handle;
+//! state (prompt stage, KV window, pull cursor, armed output) lives
+//! in the domain. `ASSIST_MAX_SESSIONS` bounds the live table; at
+//! capacity HELLO evicts the least-recently-touched live session
+//! ("epoch-lapse") — an evicted sid is indistinguishable from a
+//! closed one (`ERR BAD_SID`), and eviction never blocks a legal
+//! HELLO.
+//!
+//! Epoch rules (cloned from D3, re-keyed per session):
+//!
+//!   * Any op carrying a sid that does not resolve to a live session
+//!     → `ERR BAD_SID` (this is the D3 "no-hello" refusal — the sid
+//!     *is* the binding evidence).
+//!   * An op whose sid resolves but whose `sender_tid` ≠ the owner →
+//!     `ERR BUSY` (D3's foreign-tid refusal).
+//!   * Re-HELLO by a tid that already owns a live session returns
+//!     `SESSION` with the same sid (idempotent under resend; no new
+//!     session is minted).
+//!   * `CLOSE` ends the session epoch: pull lapses, stage and KV are
+//!     dropped, the slot frees. Idempotent — closing a dead sid is
+//!     `ACK`. Closing a foreign sid is `BUSY`.
+//!   * `RESET` clears prompt stage, KV, and any armed pull while
+//!     keeping sid and owner — a fresh conversation on the same
+//!     handle. Idempotent `ACK`.
+//!   * `ABORT` lapses the armed pull and drops staged output; the
+//!     session and its KV survive. Idempotent `ACK`.
+//!
+//! ── Prompt intake (bounded inline + staged splice) ────────────────
+//!
+//!   * `PROMPT` carries up to `ASSIST_INLINE_BYTES` (40) prompt bytes
+//!     inline. `w[2] = byte_len | max_new<<32`.
+//!   * Longer prompts splice through `PROMPT_CHUNK` — same 40-byte
+//!     splice shape (`w[2]=byte_off`, `w[3..8]` payload) into the
+//!     session's prompt stage (`ASSIST_MAX_PROMPT_BYTES` bound,
+//!     `byte_off + 40 ≤ bound`; overlapping splices are legal, last
+//!     write wins — D3's torn-store rule). `PROMPT_COMMIT` (`w[2] =
+//!     total_len | max_new<<32`) runs generation over the staged
+//!     bytes. `PROMPT` itself first truncates the stage to the inline
+//!     payload, so inline and chunked shapes never interleave.
+//!   * `max_new ∈ 1..=ASSIST_MAX_NEW_TOKENS`; `byte_len`/`total_len`
+//!     must be non-zero and in bounds — violations are `ERR
+//!     OVERSIZE`/`MALFORMED`, never clamped.
+//!
+//! ── Output pull (the TOKEN stream) ────────────────────────────────
+//!
+//! A successful PROMPT/PROMPT_COMMIT generates up to `max_new` tokens,
+//! detokenizes into the session's output stage, and replies `TOKEN |
+//! len<<32` with the pull cursor armed at 0. `NEXT` returns
+//! `WORD`=staged data one word per call; `cursor ≥ len` replies
+//! `DONE`. Zero-length output replies `DONE` directly (nothing arms).
+//!
+//! The pull cursor lapses exactly when D3's does (A-31-BLK):
+//! `DONE`-at-end reply, any `ERR` reply to a session-carrying op (an
+//! ERR to `HELLO` or to an op that never resolved a session touches no
+//! cursor — there is none to lapse), any non-`NEXT` op on that
+//! session, `ABORT`/`RESET`/`CLOSE`, or session end. `NEXT` on a
+//! session with nothing armed → `ERR BAD_STATE`. NEXT's `w[1]` names
+//! the session — each live session owns its cursor independently.
+//!
+//! ── ERR taxonomy (closed space) ───────────────────────────────────
+//!
+//! `ASSIST_ERR_*` is a closed set (`ASSIST_ERR_COUNT`); implementations
+//! never invent codes. All refusals are exactly one word. Engine and
+//! backend faults are typed (`FAULT`, `CONTEXT_FULL`) and never poison
+//! the session — A-31-BLK's device-fault rule, re-read for inference.
+//!
+//! ── Versioning ────────────────────────────────────────────────────
+//!
+//! `ASSIST_VERSION = 1` is the only version. HELLO `w[1]` = client's
+//! `ver_min | ver_max<<32` window; overlap with the server's window
+//! negotiates per `assist_negotiate_version` (max-of-intersection, VB1
+//! rule). No overlap → `ERR UNSUPPORTED_VERSION`. `w[2]` offers a
+//! features mask; v1 defines no features (`ASSIST_FEATURES_V1 = 0`) —
+//! the negotiated mask under VB1's AND rule is always 0, so the
+//! SESSION reply carries only the sid. A future version that needs a
+//! negotiated-version reply adds it to the v2 alphabet rather than
+//! overloading this payload — the field is frozen as sid.
+
+// ── Wire geometry ───────────────────────────────────────────────────
+
+/// Request size: one SYS_CALL message (8 words). w[0] = op.
+pub const ASSIST_REQUEST_WORDS: usize = 8;
+/// Reply size: SYS_REPLY_RECV carries exactly one word.
+pub const ASSIST_REPLY_WORDS: usize = 1;
+/// Bytes per payload word.
+pub const ASSIST_WORD_BYTES: usize = 8;
+/// Payload words carried by a splice/inline op (w[3..8]).
+pub const ASSIST_CHUNK_WORDS: usize = 5;
+/// Bytes per inline prompt / chunk splice.
+pub const ASSIST_CHUNK_BYTES: usize = ASSIST_CHUNK_WORDS * ASSIST_WORD_BYTES;
+
+/// Session table bound — a domain never holds more live sessions;
+/// HELLO at capacity evicts the least-recently-touched live session.
+pub const ASSIST_MAX_SESSIONS: u32 = 4;
+/// Prompt stage bound (bytes). `PROMPT_COMMIT` `total_len` and every
+/// `PROMPT_CHUNK` `byte_off + 40` must satisfy this.
+pub const ASSIST_MAX_PROMPT_BYTES: u32 = 1024;
+/// Output stage bound (bytes); staged output never exceeds this —
+/// generation truncates rather than overflow, and `TOKEN`'s length
+/// payload is always `<= ASSIST_MAX_OUT_BYTES`.
+pub const ASSIST_MAX_OUT_BYTES: u32 = 2048;
+/// Bound on `max_new` per generate.
+pub const ASSIST_MAX_NEW_TOKENS: u32 = 256;
+
+/// Contract version this module pins.
+pub const ASSIST_VERSION: u16 = 1;
+/// Version window this build serves (inclusive both ends).
+pub const ASSIST_VERSION_MIN: u16 = 1;
+pub const ASSIST_VERSION_MAX: u16 = 1;
+/// Features defined in v1: none — mask exists for forward shape only.
+pub const ASSIST_FEATURES_V1: u32 = 0;
+
+// ── Op alphabet (request ops; reply-only alphabet follows) ──────────
+//
+// Band `0x50..` — D3's alphabet ends at 0x43, VB lives in its own
+// u16 space; 0x50 is the next free door-alphabet band.
+
+/// Bind a session. `w[1]=ver_min|ver_max<<32`, `w[2]=features` +
+/// cap transfer (client reply-door deposit — D3 HELLO's rule).
+/// Reply `SESSION|sid<<32` / `ERR`.
+pub const ASSIST_OP_HELLO: u64 = 0x50;
+
+/// Inline prompt (≤ ASSIST_CHUNK_BYTES) + generate.
+/// `w[1]=sid`, `w[2]=byte_len|max_new<<32`, `w[3..8]` = prompt bytes
+/// (little-endian per word, low byte first; bytes past byte_len are
+/// ignored, must fit the message). Reply `TOKEN|len<<32` / `DONE` /
+/// `ERR`; arms the output pull.
+pub const ASSIST_OP_PROMPT: u64 = 0x51;
+
+/// Splice 40B into the session's prompt stage.
+/// `w[1]=sid`, `w[2]=byte_off`, `w[3..8]` = 40 payload bytes.
+/// Reply `ACK` / `ERR`.
+pub const ASSIST_OP_PROMPT_CHUNK: u64 = 0x52;
+
+/// Generate over the staged prompt. `w[1]=sid`,
+/// `w[2]=total_len|max_new<<32`. Reply like PROMPT.
+pub const ASSIST_OP_PROMPT_COMMIT: u64 = 0x53;
+
+/// Pull one output word on a session. `w[1]=sid`.
+/// Reply `WORD`(raw staged word) / `DONE` / `ERR`.
+pub const ASSIST_OP_NEXT: u64 = 0x54;
+
+/// Drop the armed pull + staged output; session survives. `w[1]=sid`.
+/// Reply `ACK`.
+pub const ASSIST_OP_ABORT: u64 = 0x55;
+
+/// Clear stage + KV + pull; sid and owner persist. `w[1]=sid`.
+/// Reply `ACK`.
+pub const ASSIST_OP_RESET: u64 = 0x56;
+
+/// End the session epoch. `w[1]=sid`. Reply `ACK` — idempotent;
+/// foreign-owner sid → `ERR BUSY`.
+pub const ASSIST_OP_CLOSE: u64 = 0x57;
+
+/// Reply only: pull cursor exhausted / zero-length output.
+pub const ASSIST_OP_DONE: u64 = 0x58;
+/// Reply only: affirmative without payload.
+pub const ASSIST_OP_ACK: u64 = 0x59;
+/// Reply only: `payload` = minted session id.
+pub const ASSIST_OP_SESSION: u64 = 0x5a;
+/// Reply only: `payload` = staged output byte length; arms pull.
+pub const ASSIST_OP_TOKEN: u64 = 0x5b;
+/// Reply only: `payload` = `ASSIST_ERR_*` reason.
+pub const ASSIST_OP_ERR: u64 = 0x5c;
+/// Reply only: one staged output word — a raw payload value, not a
+/// `class|payload` word (the low 8 bytes are stage data).
+pub const ASSIST_OP_WORD: u64 = 0x5d;
+
+/// Every request-side op, in wire order.
+pub const ASSIST_REQUEST_OPS_V1: [u64; 8] = [
+    ASSIST_OP_HELLO,
+    ASSIST_OP_PROMPT,
+    ASSIST_OP_PROMPT_CHUNK,
+    ASSIST_OP_PROMPT_COMMIT,
+    ASSIST_OP_NEXT,
+    ASSIST_OP_ABORT,
+    ASSIST_OP_RESET,
+    ASSIST_OP_CLOSE,
+];
+
+/// Reply-alphabet ops — never legal as a request `w[0]`.
+pub const ASSIST_REPLY_OPS_V1: [u64; 6] = [
+    ASSIST_OP_DONE,
+    ASSIST_OP_ACK,
+    ASSIST_OP_SESSION,
+    ASSIST_OP_TOKEN,
+    ASSIST_OP_ERR,
+    ASSIST_OP_WORD,
+];
+
+// ── ERR taxonomy (closed) ───────────────────────────────────────────
+
+/// Request word shape violated: HELLO with `ver_min > ver_max` (an
+/// empty window), or a session op whose `w[1]` sid field carries
+/// nonzero high-32 bits — shape errors detected before any semantic
+/// check.
+pub const ASSIST_ERR_MALFORMED: u32 = 1;
+/// HELLO window does not overlap the server's version window.
+pub const ASSIST_ERR_UNSUPPORTED_VERSION: u32 = 2;
+/// `w[0]` is not in the request alphabet (incl. reply-alphabet ops).
+pub const ASSIST_ERR_UNKNOWN_OP: u32 = 3;
+/// sid does not resolve to a live session (never minted, closed, or
+/// epoch-lapsed by eviction).
+pub const ASSIST_ERR_BAD_SID: u32 = 4;
+/// sid resolves but is owned by a different `sender_tid`.
+pub const ASSIST_ERR_BUSY: u32 = 5;
+/// Reserved: HELLO eviction means capacity never refuses a legal
+/// HELLO — kept so a future non-evicting provider can name it.
+pub const ASSIST_ERR_SESSION_LIMIT: u32 = 6;
+/// A length/offset/count field exceeds its declared bound.
+pub const ASSIST_ERR_OVERSIZE: u32 = 7;
+/// Op is legal-shaped but not legal in the session's state (NEXT
+/// with nothing armed, COMMIT with an empty stage, zero-length
+/// inline prompt).
+pub const ASSIST_ERR_BAD_STATE: u32 = 8;
+/// Engine/backend fault — typed and non-poisoning (the session and
+/// epoch survive; nothing is armed).
+pub const ASSIST_ERR_FAULT: u32 = 9;
+/// Generation ran out of its declared context/KV window.
+pub const ASSIST_ERR_CONTEXT_FULL: u32 = 10;
+
+/// Number of defined ERR codes — the space is closed.
+pub const ASSIST_ERR_COUNT: u32 = 10;
+
+// ── Codec helpers ───────────────────────────────────────────────────
+
+/// Build a `class | payload<<32` reply word.
+#[inline]
+pub const fn assist_reply(class: u64, payload: u32) -> u64 {
+    class | ((payload as u64) << 32)
+}
+
+/// Split a reply word into `(class, payload)`. `class` is the low 32
+/// bits — ASSIST ops and `ASSIST_ERR_*` codes all live in u32, and a
+/// WORD reply's class field is stage data (callers checking the class
+/// alphabet still discriminate WORD streams correctly because a stage
+/// word never collides with the reply ops by construction of the
+/// serve-side ordering: WORD words are only ever the value, the
+/// reader knows it's mid-pull by protocol position).
+#[inline]
+pub const fn assist_reply_split(word: u64) -> (u64, u32) {
+    (word & 0xffff_ffff, (word >> 32) as u32)
+}
+
+/// Is `w[0]` a legal request op?
+#[inline]
+pub fn assist_op_known(op: u64) -> bool {
+    ASSIST_REQUEST_OPS_V1.contains(&op)
+}
+
+/// Does this op carry a session id at `w[1]`? (All except HELLO.)
+#[inline]
+pub const fn assist_op_has_sid(op: u64) -> bool {
+    op != ASSIST_OP_HELLO && assist_op_known_const(op)
+}
+
+const fn assist_op_known_const(op: u64) -> bool {
+    matches!(
+        op,
+        ASSIST_OP_PROMPT
+            | ASSIST_OP_PROMPT_CHUNK
+            | ASSIST_OP_PROMPT_COMMIT
+            | ASSIST_OP_NEXT
+            | ASSIST_OP_ABORT
+            | ASSIST_OP_RESET
+            | ASSIST_OP_CLOSE
+    )
+}
+
+/// Version negotiation, VB1's rule: the greatest version inside both
+/// windows. `None` → `ERR UNSUPPORTED_VERSION` — an unknown version is
+/// a typed refusal, never a silent fallback.
+#[inline]
+pub const fn assist_negotiate_version(client_min: u16, client_max: u16) -> Option<u16> {
+    if client_max < ASSIST_VERSION_MIN || client_min > ASSIST_VERSION_MAX {
+        return None;
+    }
+    if client_max < ASSIST_VERSION_MAX {
+        Some(client_max)
+    } else {
+        Some(ASSIST_VERSION_MAX)
+    }
+}
+
+/// Feature negotiation, VB1's AND rule: the offered set ∩ what this
+/// version defines. Unknown bits are masked — never granted, never
+/// fatal. v1 defines none, so this always returns 0.
+#[inline]
+pub const fn assist_negotiate_features(client_offered: u32) -> u32 {
+    client_offered & ASSIST_FEATURES_V1
+}
+
+/// Is `code` inside the closed ERR space?
+#[inline]
+pub const fn assist_err_known(code: u32) -> bool {
+    code >= 1 && code <= ASSIST_ERR_COUNT
+}
+
+/// Human-name for an ERR code (log/evidence strings).
+pub const fn assist_err_name(code: u32) -> &'static str {
+    match code {
+        ASSIST_ERR_MALFORMED => "malformed",
+        ASSIST_ERR_UNSUPPORTED_VERSION => "unsupported-version",
+        ASSIST_ERR_UNKNOWN_OP => "unknown-op",
+        ASSIST_ERR_BAD_SID => "bad-sid",
+        ASSIST_ERR_BUSY => "busy",
+        ASSIST_ERR_SESSION_LIMIT => "session-limit",
+        ASSIST_ERR_OVERSIZE => "oversize",
+        ASSIST_ERR_BAD_STATE => "bad-state",
+        ASSIST_ERR_FAULT => "fault",
+        ASSIST_ERR_CONTEXT_FULL => "context-full",
+        _ => "?",
+    }
+}
+
+/// Human-name for an op value.
+pub const fn assist_op_name(op: u64) -> &'static str {
+    match op {
+        ASSIST_OP_HELLO => "HELLO",
+        ASSIST_OP_PROMPT => "PROMPT",
+        ASSIST_OP_PROMPT_CHUNK => "PROMPT_CHUNK",
+        ASSIST_OP_PROMPT_COMMIT => "PROMPT_COMMIT",
+        ASSIST_OP_NEXT => "NEXT",
+        ASSIST_OP_ABORT => "ABORT",
+        ASSIST_OP_RESET => "RESET",
+        ASSIST_OP_CLOSE => "CLOSE",
+        ASSIST_OP_DONE => "DONE",
+        ASSIST_OP_ACK => "ACK",
+        ASSIST_OP_SESSION => "SESSION",
+        ASSIST_OP_TOKEN => "TOKEN",
+        ASSIST_OP_ERR => "ERR",
+        ASSIST_OP_WORD => "WORD",
+        _ => "?",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn op_alphabets_disjoint_and_banded() {
+        for &op in ASSIST_REQUEST_OPS_V1.iter().chain(ASSIST_REPLY_OPS_V1.iter()) {
+            assert!(op >= 0x50 && op <= 0x5d, "op {op:#x} outside the 0x50 band");
+        }
+        for &r in &ASSIST_REPLY_OPS_V1 {
+            assert!(!assist_op_known(r), "reply op {r:#x} leaked into request alphabet");
+        }
+        let mut sorted = ASSIST_REQUEST_OPS_V1;
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), ASSIST_REQUEST_OPS_V1.len(), "dup request op");
+    }
+
+    #[test]
+    fn err_space_closed_and_named() {
+        for c in 1..=ASSIST_ERR_COUNT {
+            assert!(assist_err_known(c));
+            assert_ne!(assist_err_name(c), "?");
+        }
+        assert!(!assist_err_known(0));
+        assert!(!assist_err_known(ASSIST_ERR_COUNT + 1));
+        assert_eq!(assist_err_name(0), "?");
+    }
+
+    #[test]
+    fn reply_pack_round_trips() {
+        let w = assist_reply(ASSIST_OP_SESSION, 7);
+        assert_eq!(assist_reply_split(w), (ASSIST_OP_SESSION, 7));
+        let w = assist_reply(ASSIST_OP_ERR, ASSIST_ERR_BUSY);
+        assert_eq!(assist_reply_split(w), (ASSIST_OP_ERR, ASSIST_ERR_BUSY));
+        assert_eq!(assist_reply(ASSIST_OP_ACK, 0), ASSIST_OP_ACK);
+        assert_eq!(assist_reply(ASSIST_OP_DONE, 0), ASSIST_OP_DONE);
+    }
+
+    #[test]
+    fn negotiation_is_vb1() {
+        assert_eq!(assist_negotiate_version(1, 1), Some(1));
+        assert_eq!(assist_negotiate_version(0, 9), Some(1));
+        assert_eq!(assist_negotiate_version(2, 9), None);
+        assert_eq!(assist_negotiate_version(3, 2), None);
+        assert_eq!(assist_negotiate_features(0xffff_ffff), ASSIST_FEATURES_V1);
+    }
+
+    #[test]
+    fn bounds_hold_the_geometry() {
+        assert_eq!(ASSIST_CHUNK_BYTES, 40);
+        assert_eq!(ASSIST_REQUEST_WORDS, 8);
+        assert_eq!(ASSIST_REPLY_WORDS, 1);
+        // PROMPT's inline window is exactly the splice window.
+        assert_eq!(ASSIST_CHUNK_WORDS, ASSIST_REQUEST_WORDS - 3);
+        assert!(ASSIST_MAX_PROMPT_BYTES >= ASSIST_CHUNK_BYTES as u32);
+        assert!(ASSIST_MAX_OUT_BYTES >= ASSIST_CHUNK_BYTES as u32);
+    }
+
+    #[test]
+    fn sid_ops_cover_everything_but_hello() {
+        for &op in &ASSIST_REQUEST_OPS_V1 {
+            assert_eq!(assist_op_has_sid(op), op != ASSIST_OP_HELLO);
+        }
+    }
+}

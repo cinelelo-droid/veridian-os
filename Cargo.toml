@@ -5,6 +5,7 @@ members = [
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
     "vfs_server",
+    "assistant",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",
     "tcg_driver",
