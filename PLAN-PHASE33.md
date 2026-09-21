@@ -69,7 +69,7 @@ executing guest stays K-parked per the standing doctrine.
    roadmap's blk-provider chain recorded run-ready as 33-K legs; the
    n-32-1/n-32-2 conventions recorded in-file.
 
-Rulings are marked **PROPOSED** — architect ratifies at merge.
+Rulings marked **PROPOSED** were ratified by the architect at merge — see the Sign-off block.
 
 ## Normative inputs (binding)
 
@@ -189,7 +189,7 @@ needs none — all touched bounds are kernel-internal or vmm-internal.
 
 ## Rulings
 
-| ID | Ruling (PROPOSED — architect ratifies at merge) |
+| ID | Ruling (RATIFIED — architect, `phase33 plan` ratification) |
 |---|---|
 | P33-R1 | Enter on the Phase-32 closure base `1db55ec` or later. P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10/P32-R1..R11 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status tails are bookkeeping). The K-park doctrine carries — every guest-observation leg is recorded run-ready in `kernel/logs/r33-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on the box. |
 | P33-R2 | **§6.5 evidence is read-only inventory authored at join.** The cap-chain walk runs inside the join-time probe leg (pre-`PHASE2_STATE` publication — INV-DD-11 preserved, same discipline as the 27.6/32.2 authors); its product is a verdict record stored on the endpoint's `DeviceResources` (kernel-internal, additive — no shared-contract change). The claim path consumes what the record declares; an endpoint without authored evidence keeps the honest-unknown fail-closed defaults — no silent posture change for unprobed surfaces. |
@@ -350,5 +350,5 @@ excepted); ledger rows in PLAN-PHASE32 (closed).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase33: PLAN-PHASE33 draft` |
-| ARCHITECT (rulings P33-R1..R7, conditional A-33-x, DQ-33-1..5 dispositions) | — |
+| ARCHITECT (rulings P33-R1..R7, conditional A-33-x, DQ-33-1..5 dispositions) | **P33-R1..R7 RATIFIED.** DQ dispositions: **DQ-33-1 (a)** — `kernel/src/pci/capchain.rs`, read-only probe + typed verdict on `DeviceResources` (config traversal is a pci/ concern; `platform/` keeps policy); **DQ-33-2 deny-and-document** — BAR2 I/O stays `BarIo`-recorded un-mirrored, real dword served read-only, guest writes histogrammed (verified: `e1000e` selects IORESOURCE_MEM only; the IO_INTERCEPTS arm is rejected — an `Io` exit without a door to the real port is a fictional device); **DQ-33-3 (a)** — multi-page `MmioWindow` sliced at mint: lift the 26.5 restrict to `len % 4096 == 0` at *declaration*, mint `len/4096` per-page `size_bits==12` IoMem caps, `MAX_CLAIM_WINDOW` 8→36-class, mirror bounds grow; BAR0 real 128 KiB authored; **no A-33-x amendment consumed** — INVENTORY_MAX_MMIO unchanged (one 128 KiB window, not 32); **DQ-33-4 (a) curated excision** — MSI(`0x05`)+MSI-X(`0x11`) excised from the shadow's cap chain via `next`-link rewrite + `CapHidden` journal; BAR1/BAR3 shadowed unassigned (all-zero — unimplemented BAR reads 0, not fabricated extent); `PCI_EXP` served real-and-read-only (the kernel walk reads ECAM directly — unaffected, P33-R3); **DQ-33-5 (a)+(b)** — e1000 stays the default pt fixture AND the vblk-claim pt *variant* profile lands: vmm requests `0x1800`, `virtio_blk_driver` un-staged in that profile only (its request resolves `DeviceClaimed`, recorded verbatim); under `intremap=1` the sid `0x18 < 2047` IRTE can program → target the first real `attach=Ok` on the merged tree; the door's own verdict is the claim, whatever it returns. Conditional A-33-x not consumed. |
 | RE-REVIEWER | — |
