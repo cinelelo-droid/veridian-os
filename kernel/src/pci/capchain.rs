@@ -34,11 +34,15 @@
 //!   enumerated parent outside the segment root, an endpoint-class
 //!   devtype wearing a bridge header, and hop-bound exhaustion are all
 //!   `ChainBreak { at }`;
-//! - `peer_group` is multifunction clustering: sibling functions on the
-//!   same (segment, bus, device) share one requester-ID aliasing domain
-//!   absent ACS source validation. Conventional-PCI shared-bus
-//!   clustering (a bus behind a no-PCIe type-1 bridge) is reported via
-//!   `ChainBreak` but not authored as a group this phase.
+//! - `peer_group` covers two shared-fate clusterings: sibling
+//!   functions on the same (segment, bus, device) alias one
+//!   requester-ID domain absent ACS source validation; and (33.6 /
+//!   m-33-2) EVERY function on a conventional-PCI segment — a bus below
+//!   a devtype-7 PCIe→PCI bridge — shares one untranslated P2P domain
+//!   (transactions complete below the bridge without touching the PCIe
+//!   fabric), so the whole bus is one co-assign-or-block group keyed
+//!   `seg<<16 | bus<<8 | 0xFF`. A type-1 bridge with no readable PCIe
+//!   capability still breaks the walk as before.
 
 use crate::acpi::mcfg::{McfgEntry, McfgTable};
 use crate::platform::device_tree::{ChainVerdict, Sec65Evidence, Sec65UnsafeCaps};
@@ -108,8 +112,16 @@ pub fn probe_endpoint(
 
     let devtype = endpoint_devtype(&dump);
     let unsafe_caps = unsafe_capabilities(&entry, endpoint, devtype);
-    let peer_group = multifunction_peer_group(topology, endpoint);
-    let (verdict, acs_peer_forwarding_disabled) = walk_upstream(topology, mcfg, endpoint);
+    let (verdict, acs_peer_forwarding_disabled, conventional_bus) =
+        walk_upstream(topology, mcfg, endpoint);
+    // m-33-2 (33.6): an endpoint sitting on a conventional-PCI segment
+    // (its own bus is a devtype-7 bridge's secondary) shares one
+    // untranslated P2P domain with every function on that bus — the
+    // segment's peer group is preferred over the multifunction one
+    // (the bus is the broader shared-fate domain).
+    let peer_group = conventional_bus
+        .map(|bus| conventional_bus_peer_group(endpoint.segment, bus))
+        .or_else(|| multifunction_peer_group(topology, endpoint));
 
     Some(Sec65Evidence {
         verdict,
@@ -359,6 +371,18 @@ fn multifunction_peer_group(topology: &PciTopology, endpoint: Bdf) -> Option<u64
     })
 }
 
+/// Conventional-PCI bus clustering (33.6 / m-33-2): every function on
+/// the bus below a devtype-7 PCIe→PCI bridge shares one
+/// requester-ID P2P domain — traffic between them completes below the
+/// bridge without reaching the IOMMU, so the whole segment is one
+/// §6.5 `peer_group` (co-assign or block). The key packs
+/// `(segment, bus)` with a `0xFF` device field — impossible for a real
+/// function (device ≤ 31), so the bus-wide key never collides with a
+/// multifunction `(segment, bus, device)` group.
+fn conventional_bus_peer_group(segment: u16, bus: u8) -> u64 {
+    ((segment as u64) << 16) | ((bus as u64) << 8) | 0xFF
+}
+
 /// ACS evidence at one downstream port.
 enum AcsEvidence {
     /// P2P Request Redirect is supported and enabled — peer forwarding
@@ -386,8 +410,13 @@ fn acs_evidence(entry: &McfgEntry, bdf: Bdf) -> AcsEvidence {
     }
 }
 
-/// Walk the endpoint's upstream chain and return the typed
-/// `(ChainVerdict, ACS evidence)` pair the record stores.
+/// Walk the endpoint's upstream chain and return the typed triple the
+/// record stores: `(ChainVerdict, ACS evidence, conventional bus)`.
+/// The third element is `Some(bus)` when the endpoint's OWN bus is a
+/// conventional-PCI segment — discovered when the walk's first-hop
+/// parent is a devtype-7 PCIe→PCI bridge (33.6 / m-33-2). Only the
+/// endpoint's own segment marks it: a devtype-7 transit deeper
+/// upstream describes a bus the endpoint does not sit on.
 ///
 /// Each hop resolves the current bus's parent bridge from the
 /// enumerated topology (`secondary_bus == current bus`, same segment);
@@ -399,9 +428,10 @@ fn walk_upstream(
     topology: &PciTopology,
     mcfg: &McfgTable,
     endpoint: Bdf,
-) -> (ChainVerdict, Option<bool>) {
+) -> (ChainVerdict, Option<bool>, Option<u8>) {
     let mut current_bus = endpoint.bus;
     let mut walker = endpoint;
+    let mut conventional_bus = None;
     for _ in 0..MAX_CHAIN_HOPS {
         let Some(parent) = topology.devices.iter().find(|device| {
             device.bdf.segment == endpoint.segment
@@ -414,14 +444,18 @@ fn walk_upstream(
             // parent — and the chain breaks at the node whose bus is
             // unclaimed.
             return if is_root_bus(mcfg, endpoint.segment, current_bus) {
-                (ChainVerdict::RootComplexIntegrated, Some(true))
+                (ChainVerdict::RootComplexIntegrated, Some(true), conventional_bus)
             } else {
-                (ChainVerdict::ChainBreak { at: as_pci_bdf(walker) }, None)
+                (ChainVerdict::ChainBreak { at: as_pci_bdf(walker) }, None, conventional_bus)
             };
         };
         let parent_bdf = parent.bdf;
         let Some(parent_entry) = entry_for_bdf(mcfg, parent_bdf) else {
-            return (ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) }, None);
+            return (
+                ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) },
+                None,
+                conventional_bus,
+            );
         };
         let dump = ecam::read_config_dump(&parent_entry, parent_bdf);
         let devtype = match endpoint_devtype(&dump) {
@@ -429,7 +463,11 @@ fn walk_upstream(
             // readable PCIe capability is a conventional PCI bridge —
             // this walk carries no PCIe semantics for it.
             Devtype::Unreadable | Devtype::Absent => {
-                return (ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) }, None);
+                return (
+                    ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) },
+                    None,
+                    conventional_bus,
+                );
             }
             Devtype::Pcie(devtype) => devtype,
         };
@@ -443,6 +481,7 @@ fn walk_upstream(
                         port_bdf: as_pci_bdf(parent_bdf),
                     },
                     Some(true),
+                    conventional_bus,
                 );
             }
             DEVTYPE_SWITCH_DOWNSTREAM => {
@@ -452,12 +491,14 @@ fn walk_upstream(
                             port_bdf: as_pci_bdf(parent_bdf),
                         },
                         Some(true),
+                        conventional_bus,
                     ),
                     AcsEvidence::NotRedirected => (
                         ChainVerdict::UntranslatedPort {
                             at: as_pci_bdf(parent_bdf),
                         },
                         Some(false),
+                        conventional_bus,
                     ),
                     // The port is proven a switch downstream port but
                     // its ACS state is unreadable — enforcement
@@ -467,21 +508,34 @@ fn walk_upstream(
                             at: as_pci_bdf(parent_bdf),
                         },
                         None,
+                        conventional_bus,
                     ),
                 };
             }
             DEVTYPE_SWITCH_UPSTREAM | DEVTYPE_PCIE_TO_PCI_BRIDGE | DEVTYPE_PCI_TO_PCIE_BRIDGE => {
+                // 33.6 (m-33-2): a PCIe→PCI bridge's secondary is a
+                // conventional-PCI bus. When it is the endpoint's own
+                // bus, every function on it shares one untranslated P2P
+                // domain — record the bus so `probe_endpoint` authors
+                // the segment as the peer group.
+                if devtype == DEVTYPE_PCIE_TO_PCI_BRIDGE && current_bus == endpoint.bus {
+                    conventional_bus = Some(current_bus);
+                }
                 current_bus = parent_bdf.bus;
                 walker = parent_bdf;
             }
             _ => {
                 // An endpoint-class devtype wearing a type-1 header is
                 // a contradictory chain node — stop fail-closed.
-                return (ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) }, None);
+                return (
+                    ChainVerdict::ChainBreak { at: as_pci_bdf(parent_bdf) },
+                    None,
+                    conventional_bus,
+                );
             }
         }
     }
     // The hop bound was reached without resolving a downstream port —
     // a cyclic or absurdly deep chain is evidence-free, not a verdict.
-    (ChainVerdict::ChainBreak { at: as_pci_bdf(walker) }, None)
+    (ChainVerdict::ChainBreak { at: as_pci_bdf(walker) }, None, conventional_bus)
 }

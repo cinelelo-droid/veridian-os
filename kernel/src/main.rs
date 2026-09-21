@@ -787,14 +787,27 @@ fn collect_endpoint_irq_probes(
     probes
 }
 
+/// PCI COMMAND+STATUS dword offset (0x04): COMMAND is the low u16 —
+/// the BAR probe masks MSE (bit 1) + BME (bit 2) for the arm window
+/// (n-33-3).
+const COMMAND_DWORD_OFFSET: u16 = 0x04;
+const COMMAND_MSE_BME: u32 = 0x6;
+
 /// 32.2 (P32-R3 / DQ-32-6), extended by 33.3 (DQ-33-3): BAR-dword
 /// probe sibling of [`collect_endpoint_irq_probes`] — the same type-1
 /// DMAR endpoint scope walk, reading the six BAR dwords `0x10..0x24`
 /// through the ECAM window. 33.3 adds the size probe: each dword is
 /// written `0xFFFFFFFF`, read back (the mask), then restored — the
-/// only truthful way to learn a BAR's real extent. The device is not
-/// decoding at this point (pre-`pci::probe`, COMMAND untouched), so
-/// the transient all-ones never reaches an active address window.
+/// only truthful way to learn a BAR's real extent.
+///
+/// 33.6 (n-33-3): the pre-decode assumption is no longer relied on —
+/// firmware CAN leave BARs decoded here (SeaBIOS programs BARs and
+/// sets COMMAND.MSE on boot), so the probe masks COMMAND's MSE+BME
+/// bits for the arm window and restores the full original dword
+/// afterward. Order: read command → mask MSE|BME → arm all-ones →
+/// read masks → restore BAR originals → restore command. A failed
+/// command read or mask write skips the arm entirely (masks stay 0 →
+/// `BarUnsized`) — the probe never writes a live-decoding BAR.
 /// Same legality envelope: inside `run_phase11a_probe` after
 /// `acpi::probe`, before `pci::probe`. A scope without a covering
 /// MCFG entry, an invalid BDF, or a failed ECAM read contributes no
@@ -846,26 +859,50 @@ fn collect_endpoint_bar_probes(
                 // size masks back, then restore the originals. A
                 // refused write/read leaves `masks[i] = 0` —
                 // `BarUnsized`, never a guessed extent.
+                //
+                // 33.6 (n-33-3): mask COMMAND.MSE|BME for the arm
+                // window and restore the full original dword after the
+                // BAR restores — a firmware-decoded BAR must never see
+                // the armed all-ones inside its live extent.
                 let mut masks = [0u32; 6];
-                let mut armed = false;
-                for index in 0..6 {
-                    let offset = 0x10 + index as u16 * 4;
-                    armed |= pci::ecam::write_config_u32(
+                if let Ok(command) =
+                    pci::ecam::read_config_dword(entry, pci_bdf, COMMAND_DWORD_OFFSET)
+                {
+                    if pci::ecam::write_config_u32(
                         entry,
                         pci_bdf,
-                        offset,
-                        0xFFFF_FFFF,
+                        COMMAND_DWORD_OFFSET,
+                        command & !COMMAND_MSE_BME,
                     )
-                    .is_ok();
-                }
-                if armed {
-                    if let Ok(read_back) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
-                        masks = read_back;
+                    .is_ok()
+                    {
+                        let mut armed = false;
+                        for index in 0..6 {
+                            let offset = 0x10 + index as u16 * 4;
+                            armed |= pci::ecam::write_config_u32(
+                                entry,
+                                pci_bdf,
+                                offset,
+                                0xFFFF_FFFF,
+                            )
+                            .is_ok();
+                        }
+                        if armed {
+                            if let Ok(read_back) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
+                                masks = read_back;
+                            }
+                        }
+                        for index in 0..6 {
+                            let offset = 0x10 + index as u16 * 4;
+                            let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);
+                        }
+                        let _ = pci::ecam::write_config_u32(
+                            entry,
+                            pci_bdf,
+                            COMMAND_DWORD_OFFSET,
+                            command,
+                        );
                     }
-                }
-                for index in 0..6 {
-                    let offset = 0x10 + index as u16 * 4;
-                    let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);
                 }
                 crate::serial_println!(
                     "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x}",

@@ -594,11 +594,24 @@ fn cfg_phase() {
         // unbounded run would merge a curated sibling's pages into the
         // guest-visible extent (33.4).
         let mut pages = 0u32;
-        let bound = set().inventory_mmio[..set().inventory_mmio_count]
+        // 33.6 (n-33-4): the inventory lookup is fail-CLOSED — a
+        // decoded base with no authored window journals the miss and
+        // advertises no extent (`u32::MAX` was a fail-open bound: it
+        // bound every claimed window at/after `base` into the BAR's
+        // advertised span, silently widening the claim on a stale or
+        // foreign DDENV record).
+        let Some(bound) = set().inventory_mmio[..set().inventory_mmio_count]
             .iter()
             .find(|m| m.phys_base == base)
             .map(|m| u32::try_from(m.len / 0x1000).unwrap_or(u32::MAX))
-            .unwrap_or(u32::MAX);
+        else {
+            print("[vmm_smoke] pt BAR");
+            print_u64(bar as u64);
+            print(" inventory miss base=0x");
+            print_hex(base);
+            print("\n");
+            continue;
+        };
         while pages < bound
             && set().windows[..set().window_count]
                 .iter()
