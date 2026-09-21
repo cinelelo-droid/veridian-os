@@ -1,0 +1,20 @@
+[package]
+name = "assistant-decode"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Single-sequence decode loop (prefill/decode/KV/sampler) on microtensor-core + microtensor-kv-cache. no_std, arena-only."
+
+[features]
+default = []
+std = []
+
+[dependencies]
+microtensor-core = { path = "../../crates/microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }
+microtensor-kv-cache = { path = "../../crates/microtensor-kv-cache" }
+libm = "0.2.8"
+
+[lib]
+name = "assistant_decode"
+path = "src/lib.rs"

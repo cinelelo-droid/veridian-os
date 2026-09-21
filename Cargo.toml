@@ -11,6 +11,9 @@ members = [
     "crates/e1000-claim-stub",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
+    "assist_engine/tokenizer",
+    "assist_engine/model",
+    "assist_engine/decode",
     "crates/virtio-blk-driver",
     "crates/veridian-vfs-core",
 ]
