@@ -1,0 +1,386 @@
+# TRACK-U-NATIVE-USERLAND — the post-kernel native userland: current state, gaps, proposed workstream
+
+Status: survey + proposal (read-only lane `track-u/survey`, 2026-09-21).
+Doc-only; normative for nothing until the architect rules on it. Evidence
+base: the merged tree at `7faf669` (`hoplite/parion-f1e092d0` head —
+phase-36.1 `SYS_VCPU_KICK` merge). This is the Track-G doc's analog for
+the post-kernel userland track.
+
+The directive under assessment: VeridianOS's end-state is an
+**independent OS** — native boot plus a native minimal userland: init,
+console/shell, registry, filesystem, IPC/D3, demo programs — recognizable
+as an OS without Linux. Linux (the LDD of
+`kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`) is the
+adoption/driver bridge, not the identity. The kernel phases 28–42
+(`PLAN-ROADMAP-PHASES-28-42.md` @ `487ce77` — absent at HEAD, same reach
+path as prior lanes) are the foundation; Track U is the
+userland/packaging track drafted in parallel.
+
+## 1. What exists today — the honest inventory
+
+More of an OS already exists than the "no userland" instinct suggests —
+but it is an *evidence* userland: every piece exists to prove a kernel
+mechanism, not to be used.
+
+### 1.1 `init` — roottask, test harness, and the accidental userland host
+
+`init` is the first user process: the kernel loads `init.elf` off the
+ESP-staged `initramfs.tar` via `loader::spawn_user_process`
+(`kernel/src/main.rs:1524`); init then parses the tar
+(`init/src/tar.rs` — zero-alloc ustar reader) and spawns every other
+component. `init/src/main.rs` is 6062 lines and carries every phase's
+in-boot validation chains; `init/src/loader.rs` (2901 lines) is the
+spawn machinery. Two spawn doors exist:
+
+- **`spawn_agent`** (`loader.rs:614`, `AgentKind::{Registry, Llm, Vision,
+  VfsServer}`) — the Phase-9-era profile: self endpoint, registry EP
+  mint, scratch frame, staged heap, per-kind frame budget. The transport
+  it mints is the *agent mailbox* (VFS_MBX_*/endpoint pair) that the
+  28.6 diagnosis proved decays late-boot (fixed root cause; the
+  reply-bound convention still stands, §6).
+- **`spawn_driver_domain`** (`loader.rs:1726`) driven by the static
+  `DRIVER_DOMAINS` table (`loader.rs:1350..1648`) — the Minimal-root
+  shape (slot 0 self-CNode, slot 1 bootstrap Untyped), ELF pages staged
+  through a per-spec slot window, DDENV authored read-only and delivered
+  as `RDI=DDENV_MAP_VADDR`, per-spec claim windows (`requests`), the
+  `DOMAIN_SERVICE_*` band 96..102 when `service=Some`, optional
+  `mem_grant` (declared zeroed RW window from the ADR-0005 pool,
+  fail-closed), optional sync notification pair, bounded `spawn_unwind`
+  rollback. Entry contract: `_start` at `e_entry`, arg0 read-back door
+  (`SYS_THREAD_ARG0`).
+
+This is already a program loader — ELF64 PT_LOAD segments, kernel VSpace,
+TCB create/configure/start — but it runs **once, at boot, from a static
+table**, with init-root CSpace slots hand-allocated in the table's
+comments (the G4 lane found a real overrun collision: vfs's real span
+600..641 vs its declared 600..639 window).
+
+### 1.2 `registry.elf` — the naming service (agent-arm)
+
+`registry/src/main.rs` (159 lines): `spawn_agent` idx 0. OP_REGISTER
+(deposits the provider's door cap) / OP_LOOKUP (cap-deposit reply), 32
+flat slots, `ServiceName` = 32-byte wire names, reply-failure-tolerant
+loop (C1 hardening — a vanished reply target re-arms the receive). The
+init-embedded `registry_srv` (link_section `.registry_srv.text`) is an
+early-phase *test* fixture on the init-tx chain, not the live naming
+server. Honest limits: flat namespace, no TTL/withdrawal sweep (a dead
+provider's entry persists until re-REGISTER), no access control.
+
+### 1.3 `vfs_server.elf` — the claims-free service template + a real fs
+
+`vfs_server/src/main.rs` (892 lines): the 28.1 `DRIVER_DOMAINS` shape —
+`requests=&[]`, `service=Some{name:"vfs"}`, DDENV zero corroboration,
+`blk` resolved by OP_LOOKUP on DOMAIN_SERVICE_REGISTRY_SLOT@96, mounted
+through the provider, `vfs` self-registered, served on the door EP@97 on
+the main thread. The wire is the `D3_VFS_*` family
+(`shared/src/d3_contract.rs`: HELLO 0x40 / OPEN 0x41 / READ 0x42 /
+CLOSE 0x43 over the reply-bound CALL + armed `D3_OP_NEXT` pull). The
+mounted fs is **VRD1FS** (`tools/build_d1_disk.py`): fixed-layout image —
+superblock + ≤6 entries, flat names, one writable-masked scratch entry
+(`scratch.bin` write-in-place at the block layer; no VFS write op
+exposes it). Single-requester contract (DQ-28-9a): second HELLO → typed
+`busy`; ops before HELLO → `no-session`; streams bounded at 2048 B per
+READ with per-word NEXT pulls. `veridian-vfs-core` (the proto crate)
+already carries the *wider* semantics a real fs wants — MountTable,
+NamespaceTable/View, FdTable, normalized paths, ABI-versioned envelopes
+— as host-tested mocks the wire doesn't serve yet.
+
+### 1.4 Claim-bearing domains — the evidence drivers
+
+`virtio_blk_driver.elf` (the claim'd `blk` provider: DEVICE_CLAIM on
+00:03.0 → IoMem + Authority(DEVICE_DMA) + authored Interrupt → D3
+LOAD_RANGE/STORE_RANGE/HELLO/CLOSE service on the 96..102 band),
+`tcg_driver.elf` (the 24.6b claim-path demo + revoke/re-claim choreo),
+`e1000_claim_stub.elf` (claim/coexistence fixture, no datapath). Under
+R-LDD-1 these are conformance fixtures and the no-Linux recovery path,
+not the start of a driver zoo — but they are also the only existing
+proof that a *device-backed* service works end to end.
+
+### 1.5 `assistant.elf` — the pillar service (Track G, landed G3–G5)
+
+Claims-free service domain, `mem_grant` 4 MiB at `0x6000_…`, serves
+ASSIST v1 (`shared/src/assist_contract.rs`: HELLO/PROMPT/PROMPT_CHUNK/
+PROMPT_COMMIT/NEXT/ABORT/RESET/CLOSE, ops 0x50..0x57, session caps
+4×LRU/1 KiB in/2 KiB out/256 tokens). Since the `0e1e60d` merge it loads
+a **real** GGUF (`stories260k` llama-arch, ~1.2 MB) staged through the
+vfs door into the grant, runs `GgufModel` + `SpmTokenizer` + greedy
+decode, and returns detokenized text on the NEXT pull — T-evidenced on
+TCG. Caveats carried from its own lane: the TCG evidence session is
+in-domain (the 27.5 notification-mailbox transport); a *second-ELF door
+client* does not yet exist — the shell `ask` command G5 named is
+exactly that missing client.
+
+### 1.6 `vmm_smoke` — the de-facto largest userland program
+
+The Ring-3 VMM domain (VM_HOSTING claim@32; under `pt`/`ptvblk` the
+e1000 40..110 window and vblk@120): boot protocol + ACPI + zeropage,
+passthrough machinery (`pt/`: barmirror, bookkeep INV-PT-1 gate,
+cfgshadow excision, ioapic INTx chain, teardown order), the Phase-31
+virtio-pci transport + split-virtqueue engine + **virtio-console** and
+**virtio-vsock** device models, and the vb1 session/connector. All
+`no_std`, `forbid(unsafe_code)`, dormant-compiled H-pinned — the
+guest-facing legs are K-parked (`kernel/logs/r3N-k/NOTES.md`).
+Important for Track U: its `virtio/console.rs` is a *device model the
+VMM presents to the guest* (guest hvc0 ↔ `ConsoleSink` host door) —
+**not** a console input path for VeridianOS itself (see G-U2, §3).
+
+### 1.7 The in-init console/shell stack — a real shell nobody can reach
+
+Three Ring-3 threads whose code is link-section payloads inside
+`init.elf` (`.console_srv.text`, `.shell.text`), spawned into their own
+VSpaces/CSpace objects from init's root (`validate_console_and_shell`,
+`init/src/main.rs:5578`):
+
+- `keyboard_driver` (`main.rs:3879`): IRQ 1 → notification → PS/2
+  scancode decode → `KbSharedBuffer` queue (0x8100_0000).
+- `console_server` (`main.rs:4760`): retypes the UEFI framebuffer as
+  IoMem (1000 pages), draws an 8×16 font, scrolls; bridges kb-queue →
+  shell's p2c and shell's c2p → glyphs.
+- `shell` (`main.rs:5295`): `veridian>` prompt, line editing (128 B,
+  backspace), `execute_command` (`main.rs:5115`) — **`help`, `echo`,
+  `mem` (real telemetry page counters), `ps` (a *hardcoded* thread
+  table), `cap` (hardcoded slots)**. Speaks no IPC; cannot reach any
+  service; cannot start a program.
+
+And it is unreachable where it matters: every TCG runner defaults
+`-display none -serial stdio`, so the only interactive surface is a
+framebuffer+PS/2 path that evidence runs never drive ( `--show-display`
+exists but no scripted leg uses it). There is **no serial input door**:
+`SYS_PRINT` (row 4) is output-only; the ABI's only inbound channel is
+IRQ-bind→notification.
+
+### 1.8 `libveridian` + `shared` — the ABI surface userland gets
+
+`libveridian/src/syscalls.rs` (1434 lines) wraps the ratified table:
+IPC (`send`/`recv`/`call`/`reply_recv` + zero-copy variant), cap ops
+(copy/mint/move/revoke), TCB lifecycle (create/configure/start/
+suspend/resume/delete/fault-handler/snapshot/reply family), VSpace +
+frames (map/unmap/protect/anon — dev-gated), notifications
+(signal/wait), scheduling (priority/affinity/migrate/policy-inject),
+IOPORT_ENABLE, INTERRUPT_BIND/IRQ_ACK, the legacy `SYS_VIRTIO_*` door
+family (40–48), `SYS_PROCESS_EXIT` (49), VM/VCPU/GMEM (50–59, 71/73/74/
+76), DMA domains (60–66), DEVICE_CLAIM/CFG (70/75). `shared/` carries
+the wire contracts: `d3_contract`, `assist_contract`, `ddenv`,
+`slot_layout`, `inventory`, `vbridge_contract`, `component_abi`,
+`boot_info`. Missing as a *library*: a runtime-0 crate for new programs
+(the `_start`/RDI capture/arg0/panic boilerplate each domain hand-copies
+— vfs and assistant both carry it verbatim), a print/num formatting
+helper, and the service-client stubs (today every client re-implements
+`call_words`/`call_deadline` and the NEXT pull).
+
+### 1.9 `conformance/` — the oracle harnesses (and the only client ELF)
+
+`conformance/blk` (BLK-CONF v1: cases/link/table, host loopback +
+`D3Link`), `conformance/blk-tcg-client` — the one existing
+*second-domain client*: a claims-free ELF staged under the conf profile
+that OP_LOOKUPs `blk`, HELLOs, runs the verdict table over the real
+door (the exact shape a shell client rides). `conformance/assist`
+(ASSIST-CONF v1, 25-leg model table + mutation legs). These prove the
+service-wire client pattern works from a non-init ELF; they are test
+harnesses, not user programs.
+
+### 1.10 Build/boot packaging today
+
+Per-runner assembly, not a build system: each `tools/run-*-tcg.sh`
+cargo-builds `veridian-bootloader` (UEFI target), the kernel (feature
+triple), `init` (init-features like `blk-conf-profile`), and whichever
+domain ELFs the leg needs (`-T agent.ld --entry=_start -static`),
+`tars` them into `initramfs.tar` on a generated ESP
+(`EFI/veridian/{init.elf,initramfs.tar}`), builds the D1 image with
+`tools/build_d1_disk.py`, and boots OVMF pflash + `-serial stdio
+-display none` on QEMU 6.2 TCG (a ≥9.x local build exists for IR/NPT
+legs). Nothing user-facing: no single `make run`, no image artifact a
+user downloads, no manifest describing the composition — the profile
+*is* the runner script.
+
+## 2. The gap table — the honest distance to "recognizable OS"
+
+| Need | Today | Required |
+|---|---|---|
+| Interactive console | In-init fb+PS/2 shell exists; unreachable under `-display none` (every evidence run); no serial input door | A headless-console path — serial (COM1 in/out) or a claimed virtio-console — serving a real shell on TCG stdio (G-U1/U2) |
+| Shell as a client | `execute_command` prints canned strings; `ps`/`cap` are hardcoded; zero IPC | Shell domain speaking registry/vfs/assistant wires (reply-bound door client — the blk-tcg-client shape); `ps`/`mem` real via init bookkeeping or an introspection door |
+| Program loading | ELF load exists — once, at boot, from the static DRIVER_DOMAINS/agent tables | A runtime spawn service + `run <path>` (vfs → ELF → domain) with an authority ruling (G-U4) |
+| Filesystem | VRD1FS fixed-layout ≤6 entries, RO wire, single-requester | `ls`/`stat` ops, a multi-requester contract, and a writes ruling (D2 masked-write vs declared tmpfs vs RO-forever) |
+| Service fabric | registry 32 slots flat; D3 + ASSIST wires; single-requester doors | Versioned "fabric crate" for clients; multi-session discipline where user-facing |
+| Demo programs | Evidence legs (tcg_driver chain, conformance clients, assistant self-session) | User-invokable programs (`hello`, `fetch`, `ask`, `bench`) wired into the shell |
+| Packaging | Per-runner ESP+initramfs+D1 assembly | One composition manifest → image; userland crate template + doc |
+| Process model | Domains exist; exit=SYS_PROCESS_EXIT park; no enumerate/kill/reap | init-owned process table (it spawned them — bookkeeping, no kernel change) + a lifecycle wire |
+
+## 3. Gap list (ranked)
+
+- **G-U1 — No reachable interactive surface.** The system's only UI a
+  human can touch requires `--show-display` + PS/2, and even then runs
+  canned commands. On the evidence profile (headless TCG) there is no
+  input path at all — `SYS_PRINT` is one-way, and IRQ-driven input needs
+  a device to bind (PS/2 is GUI-coupled; COM1 is the kernel's own debug
+  UART). Options, all needing an architect ruling (§5, R-U-*) —
+  (a) native serial console: a `console` domain claims the UART
+  (IOPORT_ENABLE on COM1 + INTERRUPT_BIND IRQ 4 — singleton rule and the
+  kernel-debug-sharing question are the ruling); (b) a virtio-console
+  *device claim* by a native console domain — fits QEMU's transport but
+  collides with R-LDD-1's letter (new native device driver) unless ruled
+  an OS-pillar carve-out like R-AI-1; (c) keep fb+PS/2 and accept
+  display-only interaction (rejected for evidence runs — TCG stays
+  headless). Phase-31's `virtio/console.rs` is *guest-facing* — it does
+  not give VeridianOS input; the honest near-term answer is (a).
+- **G-U2 — No client, no program model.** The fabric has providers
+  (blk, vfs, assistant) and exactly one proof client
+  (`blk-tcg-client`). There is no `run`/`exec`, no shell-side
+  OP_LOOKUP+D3/ASSIST call path, no second-ELF client for `assistant`
+  (its own lane deferred exactly this). A spawn/exec contract is the
+  largest kernel-adjacent item: who may mint CNode/VSpace/TCB for an
+  arbitrary program (today only init, and only at boot, from the static
+  tables). Pure-init implementation is possible (init owns the boot
+  untyped pool and the slot allocator) but the authority/delegation
+  model — can a spawned program itself spawn? what budget does a
+  user-invoked program get? — is architect territory, and the
+  hand-allocated init-root slot map (the comment-budget that already
+  produced one real collision) must become a real allocator first.
+- **G-U3 — fs semantics vs "files".** VRD1FS is a fixture fs (6 fixed
+  entries, flat, one masked-write scratch sector). The D3_VFS wire has
+  OPEN/READ/CLOSE only — no LS/STAT/SEEK/WRITE; single-requester
+  (DQ-28-9a) means a shell `cat` and a program's read can't coexist.
+  `veridian-vfs-core` already models the upgrade path (mounts,
+  namespaces, fd tables, ABI-versioned envelopes) — none of it is on the
+  wire. Write policy is a ruling: DQ-RM-4 declared VFS RO ("the Linux
+  side is where files are written"), which contradicts a *native*
+  userland that needs scratch space — options: keep VRD1FS RO + a native
+  tmpfs service (in-RAM fs, no device), amend the D1 writable-mask into
+  a real VFS_WRITE, or accept RO-forever for native (doc ruling).
+- **G-U4 — Packaging/discovery surface.** Adding a program today means:
+  new workspace member + copy-paste `_start`/RDI boilerplate + linker
+  flag duplication + initramfs staging in a runner + hand-allocated
+  CSpace/DDENV/slot math. There is no `user/` or template crate, no
+  composition manifest, no docs. This is cheap-but-broad engineering —
+  the difference between "evidence components" and "userland" is mostly
+  this.
+- **G-U5 — Process lifecycle observability.** `ps` is hardcoded because
+  nothing enumerates threads/domains. init knows what it spawned (the
+  DRIVER_DOMAINS table + agent spawns + sync channels) — a truthful
+  `ps`/`domains` is init bookkeeping, zero kernel surface. A richer
+  introspection door (SYS_DEBUG_*) collides with the R0.12 freeze
+  direction — prefer bookkeeping.
+
+## 4. Architecture options for the userland host
+
+| Option | Shape | Verdict |
+|---|---|---|
+| **A — in-init userland (status quo)** | Shell/console stay link-section payloads inside init; programs stay boot-staged | Rejected for the target — init is already 6k lines of phase history and holds the untyped pool; the console arm is *correct* as boot-evidence scaffolding, wrong as the OS's UI |
+| **B — service-domain userland (vfs template)** | `shell.elf`, `console.elf`, `spawn`/process-manager domain as ordinary `DRIVER_DOMAINS` claims-free services; `run` via the spawn service's door | **Recommended** — rides the proven fabric verbatim (28.1 spec shape + DOMAIN_SERVICE band + reply-bound wire + DDENV env channel); every piece H/T-provable; the shell becomes just another service client, and `ps`/`ls`/`cat`/`ask` are client calls, not canned text |
+| **C — programs in the LDD** | Userland lives in the Linux guest, exported over vsock | Rejected as the identity (R-LDD-6 governs *apps*; the pillar carve-out precedent covers OS services); legitimate *oracle* only — and K-gated anyway |
+
+Recommended shape: **B** — with init slimmed over time to boot + spawn +
+bookkeeping, and the console/shell extracted as their own domains (the
+registry already proves the split works: `registry.elf` is a real ELF,
+`registry_srv` was its in-init fixture).
+
+## 5. Proposed workstream — Track U (native userland)
+
+Parallel track, not a number on the R0.x spine (28–42 are claimed);
+Track U steps number `U1…` and cite evidence classes per R-LDD-9 (H host
+/ T TCG / K nested-KVM / HW bare metal; K legs parked, never absent).
+Placement mirrors Track G: doc + host work now, TCG legs on the
+milestone runners, nothing touching kernel phases.
+
+| Step | Deliverable | Class | Depends on |
+|---|---|---|---|
+| U1 | **Track-U charter doc** (`kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md` candidate): the R-U-* rulings below — console device posture vs R-LDD-1, shell/process-manager split, write policy, spawn authority, userland in-repo ruling; honesty boundary adoption. | doc | architect |
+| U2 | **`userland_rt` crate + program template (H):** lift the `_start`/ENTRY_RDI/arg0/panic/print boilerplate + `call_words`/`call_deadline`/NEXT-pull client stubs out of `vfs_server`/`assistant`/`blk-tcg-client` into a shared no_std crate; `user/` template + `docs/USERLAND.md` (how to add a program: crate, spec entry, staging, slot rules). | H | — |
+| U3 | **Console service domain — output + input on serial (H→T):** `console.elf` claims-free service; output = serial (SYS_PRINT path or IOPORT'd COM1 write), input per the U1 ruling (UART IOPORT_ENABLE + IRQ-4 notification bind, singleton-rule verdict recorded); wire = a byte-stream service contract (new `console` family or D3-patterned — architect rules at U1); evidence = scripted input over `-serial stdio` drives a real command, marker-chained on TCG. | H+T | U1 |
+| U4 | **`shell.elf` domain + real command set (T):** OP_LOOKUP-driven commands — `help`, `ls`/`cat` (vfs), `ps`/`domains` (init bookkeeping door or the registry walk), `mounts`, `run <path>`, `ask` (ASSIST — closes G5's deferred second-client leg), `echo`; line discipline stays minimal (the 128 B + backspace contract ports fine). Replaces the in-init shell; the fb console path is retained as the display-profile fixture. | T | U2+U3 |
+| U5 | **Spawn service + `run` (H→T):** a `pm`/`spawn` door owned by init (or a claims-free domain): OPEN the ELF via vfs → parse PT_LOAD → allocate CNode/VSpace/TCB/frames from a *programmatic* slot budget (the comment-budget becomes a real allocator inside init) → DDENV/env channel → start → register in the process table. Spawn authority + delegation model per U1 ruling. | H+T | U1, U4 |
+| U6 | **VFS growth to contract (T):** D3_VFS v2 additive ops — `LS`/`STAT`/`SEEK`, multi-requester sessions (per-session binding already exists on D3 — the single-requester pin is a vfs *policy*, lifted as an amendment when more than one client needs files), write policy per U1 (VRD1FS masked-write leg or a `tmpfs` in-RAM provider serving the same wire — a domain, zero kernel change). | H+T | U5 |
+| U7 | **Demo suite + composition manifest (H+T):** `user/` programs (`hello`, `fetch`, `ask`, `bench` — all service clients); a `manifest.toml`-style composition the runner consumes (one image recipe instead of per-script staging lists); `tools/run-userland-tcg.sh` as the single evidence entry point. | H+T | U4..U6 |
+| U8 | **Lifecycle + observability (T):** init-owned process table surfaced as a `proc` service (ps/kill/exit-status across SYS_PROCESS_EXIT + TCB_DELETE reaping — the 28.7 contract), spawn-budget accounting (untyped watermark visibility — the e1000-stub exhaustion ledger is the precedent). | T | U5 |
+| U9 (K-parked) | **LDD-mediated legs:** console-over-vsock from a running guest, Linux-side `veridian-shell` parity client — oracle legs only, never the identity; parked behind Phase-33/34 K prerequisites. | K | LDD legs + box |
+| U10 | **"Recognizable OS" milestone (T):** one scripted TCG boot — banner → `veridian>` on serial → `help`/`ps`/`ls`/`cat hello.txt`/`run fetch`/`ask …` all live, marker-chained; the run script is the quickstart doc's core. | T | U3..U8 |
+
+Placement: U1 is architect-blocked; U2 is pure host work starting now;
+U3/U4 unblock the *usable* surface on TCG immediately (no kernel
+dependency beyond the U1 rulings); U5 is the track's center of gravity
+(spawn contract); U6's write half is policy-gated; U9 stays K-parked;
+U10 is the exit criterion the "recognizable OS" phrase actually means.
+
+## 6. "Done before GitHub" checklist — mapping
+
+| Item | Today | Gap |
+|---|---|---|
+| README | Exists (33 lines): alpha disclaimer, phase-status line, seal verification, license | No "what it is / architecture / boot it / screenshot" intro — a visitor cannot tell this is a microkernel OS from the README |
+| Quickstart | Absent | No single command boots the OS; runners are per-phase evidence scripts. U7's composition manifest + a `run-userland-tcg.sh` is the quickstart |
+| CI | Absent — no `.github/`; the host suite is a manual command (`r01a-host`, 2157/0/19 at P35 head) | Minimum: a check+test workflow on the host suite + `cargo check` matrix over the feature triples the runners pin |
+| Examples/demos | `conformance/` + `tools/` fill the role for engineers | No `user/`-facing examples or a guided tour doc (U2/U7) |
+| Limitations/honesty | Per-doc boundaries everywhere (R-AI-3, R-LDD-9, DQ honesty rows) | No consolidated user-facing "what works / what doesn't" — a LIMITATIONS.md or README section (TCG-only evidence, no HW claims, RO fs, `-smp 1` fixture, 256 MiB profile) |
+| License/seals | LICENSE + `refs/seals/*` + PUBLICATION-1 ledger | Present |
+| Contributing/security/issue templates | Absent | Optional for a research repo; note if wanted |
+
+## 7. Honesty boundary (standing — same terms as R-AI-3/R-LDD-9)
+
+- Nothing here makes VeridianOS a usable OS *today*: the only shell is
+  in-init scaffolding with canned commands behind a GUI-only input path;
+  the only program-loading contract is the boot-time manifest; the only
+  client ELF is a conformance harness. Track-U claims start when a
+  scripted serial session drives real commands on TCG (T minimum) —
+  never before.
+- TCG evidence is never hardware evidence; K legs stay K-parked until
+  the nested-KVM box exists; no Track-U leg should ever need K to call
+  the native userland real — that is the track's point.
+- The reply-bound/notification discipline stays the wire convention:
+  the 28.6 endpoint-decay defect is *fixed* (root cause: unconditional
+  sender-unblock re-pushing queue-linked threads) but two residuals are
+  recorded-deferred (stale send-queue entries surviving TCB_DELETE;
+  `-smp 1` ai_daemon migrate panic). Service wires remain
+  deadline-armed, idempotent, single- or declared-multi-session —
+  a shell that multiplies requesters must respect the existing
+  typed-ERR boundaries, not dodge them.
+- R-LDD-1/R-LDD-6 tension is real and flagged, not resolved here:
+  native userland programs are *OS components*, not "applications in the
+  LDD" — but the console-input leg brushes the "no new native driver"
+  letter. §8 names the rulings; nothing in this lane implements around
+  them.
+- VFS write posture per DQ-RM-4 is RO; U6 lists options and names the
+  contradiction with a native userland, and the architect rules —
+  this doc does not amend it.
+
+## 8. Architect rulings requested (the R-U set)
+
+| DQ | Question | Planning-lane default |
+|---|---|---|
+| R-U-1 | Shell/process host: extract console+shell to `DRIVER_DOMAINS` service domains (B above), or keep in-init? | B — domains; init slims to boot+spawn+bookkeeping |
+| R-U-2 | Console input device: native UART claim (IOPORT+IRQ4, kernel-debug-sharing policy), virtio-console claim (R-LDD-1 carve-out needed), or display-only acceptance? | Native UART claim; virtio-console rejected (it's the *guest-facing* model today and a native claim is a driver under the charter's letter) |
+| R-U-3 | Spawn authority: init-only spawn service (centralized PM) vs delegated spawning (domains mint children)? | init-only spawn service; delegation revisit at U8 |
+| R-U-4 | fs write policy: RO-forever (DQ-RM-4 stands) vs VRD1FS masked-write amendment vs a native tmpfs provider on the same wire? | tmpfs provider — zero kernel/contract change, honest about RAM bounds |
+| R-U-5 | Userland code location: in-repo `user/` + workspace members, or a sibling repo? | In-repo — evidence runs stage from one tree; a sibling repo fractures the T-class proofs |
+| R-U-6 | `ps`/introspection: init bookkeeping service vs a SYS_DEBUG_* enumeration door (R0.12-freeze-adjacent)? | Bookkeeping — zero new kernel surface |
+| R-U-7 | Registry upgrade: is a withdrawal/lease sweep (dead-provider reaping) in Track-U scope or deferred? | Deferred — document the limitation; a stale door fails typed on CALL anyway |
+
+## 9. Top-line answers
+
+- **What exists:** a real boot+spawn+service fabric (init →
+  DRIVER_DOMAINS/spawn_agent → registry/vfs/assistant/vmm on
+  DOMAIN_SERVICE bands over reply-bound D3/ASSIST wires), a working
+  but unreachable fb+PS/2 shell, a fixed-layout RO filesystem mounted
+  through a claimed blk provider, a real-model assistant domain, and a
+  conformance client that proves second-ELF service clients work.
+- **Recommended shape:** in-repo service-domain userland (option B) —
+  `console`+`shell`+`spawn` as claims-free services on the existing
+  fabric; `run`/`ls`/`cat`/`ps`/`ask` as real clients; init slimmed to
+  boot + spawn + bookkeeping.
+- **Top 3 gaps:** (G-U1) no reachable interactive surface — no serial
+  input door, shell GUI-bound; (G-U2) no client/program model — no
+  `run`, one proof client, static boot-only spawn tables; (G-U3) fs
+  semantics vs "files" — 6-entry RO fixture, single-requester wire, and
+  a write-policy ruling owed.
+- **Placement:** U1 is architect-blocked (rulings R-U-1..7); U2 starts
+  now on host; U3/U4 make the OS *usable on TCG* with no kernel
+  dependency; U5 is the center of gravity; U9 K-parked; U10 = the
+  "recognizable OS" TCG milestone.
+- **What this doc does not do:** touch `docs/ring0/`, amend a ratified
+  contract, write implementation code, or claim any evidence class it
+  did not run (this lane is document-only — no cargo builds, no TCG
+  runs were executed or claimed).
+
+## U-ledger
+
+| Step | Branch | Head | Evidence | Pins | Notes |
+|------|--------|------|----------|------|-------|
+| —    | —      | —    | —        | —    | Track U chartered by survey only; first row lands with U1 |
