@@ -321,7 +321,10 @@ mod tests {
     #[test]
     fn manager_rekey_is_last_in_detach() {
         let src = read_anchor("kernel/src/iommu/mod.rs");
-        let fn_start = pos(&src, "pub fn detach_and_deprogram_device");
+        // 34.1: the detach sequence lives on `IommuManager::detach_and_deprogram`
+        // — the shared tail `detach_and_deprogram_device` and
+        // `release_held_binding` both call.
+        let fn_start = pos(&src, "fn detach_and_deprogram(&mut self,");
         let tail = &src[fn_start..];
         let deprogram = pos(tail, "unprogram_device_context");
         let rekey = pos(tail, "set_blocked_domain");

@@ -463,6 +463,13 @@ pub mod mm {
             pub const fn as_u64(self) -> u64 {
                 self.0
             }
+
+            /// Phase 34.1: mirror of the kernel `PhysAddr::is_aligned`
+            /// (4 KiB page alignment) — `iommu::allocate_table_block`
+            /// consults it; host tests never reach that leg.
+            pub const fn is_aligned(self) -> bool {
+                self.0 & (PAGE_SIZE - 1) == 0
+            }
         }
 
         /// Mirror of the kernel `VirtAddr` — an identity wrapper used by
@@ -929,6 +936,25 @@ pub mod acpi {
     pub mod dmar;
     #[path = "../../../../src/acpi/ivrs.rs"]
     pub mod ivrs;
+
+    /// Phase 34.1: mirror of `kernel/src/acpi/mod.rs::AcpiTables` — the
+    /// production `iommu::smoke`/`discover_into` signatures name it, so
+    /// mounting the real `iommu/mod.rs` needs the path to resolve. Host
+    /// tests never construct or read it (discovery is a kernel-only leg;
+    /// the dmar/ivrs fields it would expose are
+    /// `sdt::SdtDescriptor`-shaped exactly like production).
+    #[derive(Debug)]
+    pub struct AcpiTables {
+        pub rsdp: rsdp::RsdpInfo,
+        pub root: sdt::SdtDescriptor,
+        pub tables: heapless::Vec<sdt::SdtDescriptor, MAX_SDT_TABLES>,
+        pub mcfg: Option<mcfg::McfgTable>,
+        pub madt: Option<sdt::SdtDescriptor>,
+        pub dmar: Option<sdt::SdtDescriptor>,
+        pub ivrs: Option<sdt::SdtDescriptor>,
+        pub hpet: Option<hpet::HpetDescriptor>,
+        pub pm_timer: Option<crate::fadt::PmTimerDescriptor>,
+    }
 
     pub const MAX_SDT_TABLES: usize = 48;
 
@@ -6455,10 +6481,19 @@ pub mod intel_ir;
 #[path = "../../../src/iommu/intel_invscope.rs"]
 pub mod intel_invscope;
 
-// Phase 25.8: `crate::iommu` shim — kernel sources under `#[cfg(test)]`
-// (e.g. the §5.1 attach gate in `cap::space`) name the production module
-// path `crate::iommu::intel_encoding`; the harness mounts those pure
-// modules flat, so the production path re-exports them here.
+// Phase 25.8/34.1: `crate::iommu` — under cfg(test) this mounts the REAL
+// `kernel/src/iommu/mod.rs` (34.1 pins drive a live `IommuManager`
+// fixture; `pub mod` children auto-resolve via the directory convention
+// and the prior intel_encoding/intel_ir re-exports are a strict subset
+// of the real surface). Its unconditional `use crate::pci::topology`
+// resolves because the topology mount is cfg(test) too. The non-test
+// lib build keeps the tiny shim: the only `crate::iommu::*` consumers in
+// mounted sources are themselves cfg(test)-gated.
+#[cfg(test)]
+#[path = "../../../src/iommu/mod.rs"]
+pub mod iommu;
+
+#[cfg(not(test))]
 pub mod iommu {
     pub use crate::intel_encoding;
     pub use crate::intel_ir;
@@ -7260,6 +7295,13 @@ pub mod r33_5;
 // Revoked-arm generation pinning, n-33-3 mask-probe COMMAND window,
 // n-33-4 pt_leg typed-absence inventory lookup.
 pub mod r33_6;
+
+// ─── Phase 34.1 (p34/1-release): the boot-held-binding release
+// primitive — live `IommuManager` fixtures over the mounted real
+// `kernel/src/iommu/mod.rs`: release → blocked re-point, re-attach out
+// of blocked legal, typed refusals on absent/foreign/live bindings,
+// AMD-Vi bookkeeping-shape source pins.
+pub mod r34_1;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

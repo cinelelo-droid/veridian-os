@@ -18,6 +18,7 @@ use crate::pci::topology::PciTopology;
 #[cfg(feature = "iommu-program")]
 use core::sync::atomic::{Ordering, fence};
 
+#[cfg(feature = "iommu-program")]
 use super::amd_encoding::{
     AMD_BUF_LEN_FIELD_4K, AMD_DEV_TABLE_SIZE_FIELD_256, AMD_DTE_SIZE_BYTES, AMD_MMIO_CMD_BUF_BASE,
     AMD_MMIO_CMD_TAIL, AMD_MMIO_CONTROL, AMD_MMIO_DEV_TABLE_BASE, AMD_MMIO_EVT_LOG_BASE,

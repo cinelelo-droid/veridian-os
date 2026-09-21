@@ -156,15 +156,17 @@ mod tests {
         );
         // detach: the AMD arm no longer returns UnsupportedIommu — it
         // falls through to set_blocked_domain (denied, not wedged).
+        // 34.1: the sequence lives on `IommuManager::detach_and_deprogram`
+        // (the free fn delegates to it under SMOKE_MANAGER).
         let detach = modrs
-            .find("fn detach_and_deprogram_device(")
-            .expect("detach_and_deprogram_device missing");
+            .find("fn detach_and_deprogram(&mut self,")
+            .expect("detach_and_deprogram tail missing");
         let body = &modrs[detach..];
         let amd_arm = body
             .find("IommuBackendKind::AmdVi =>")
             .expect("detach AMD arm missing");
         let arm_end = body[amd_arm..]
-            .find("manager.set_blocked_domain(bdf)")
+            .find("self.set_blocked_domain(bdf)")
             .map(|o| amd_arm + o)
             .expect("set_blocked_domain missing");
         assert!(

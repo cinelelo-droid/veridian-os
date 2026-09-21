@@ -980,6 +980,137 @@ impl IommuManager {
             .ok_or(IommuError::DomainNotFound)
     }
 
+    /// P34 (34.1): the DID `bdf`'s live assignment names — `None` when no
+    /// record exists. Pure ledger read; the claim-attach door consults it
+    /// to prove the live domain is the capless boot-held one (the P34-R2
+    /// first conjunct) before calling `release_held_binding`.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn assignment_domain(&self, bdf: Bdf) -> Option<DmaDomainId> {
+        self.assignments
+            .iter()
+            .find(|assignment| assignment.bdf == bdf)
+            .map(|assignment| assignment.domain)
+    }
+
+    /// P34-R2 (34.1): the claim-authorized release of a boot-held
+    /// binding. `expected_did` carries the caller's proof — the DID it
+    /// read via `assignment_domain` and ruled capless (no CSpace
+    /// `DmaDomainObject` stamps it; that fact lives door-side) — and the
+    /// release refuses when the live assignment does not name exactly
+    /// that DID.
+    ///
+    /// Every refusal lands before any hardware or bookkeeping side
+    /// effect: `DomainNotFound` when no assignment names `bdf`; a no-op
+    /// `Ok` when the assignment already names the blocked domain;
+    /// `PermissionDenied` when the live DID is not `expected_did`;
+    /// `UnsafeToEnable` while the binding is live — the domain's
+    /// `mappings` non-empty or its handoff entry's `queue_armed` set
+    /// (the live-consumer drain + fault-probe handoff is 35.3 scope —
+    /// release refuses rather than approximates).
+    ///
+    /// The liveness gate sits at manager level because that is where the
+    /// mapping table is honestly readable: the boot-held domain is a real
+    /// `DmaDomain` record — its caplessness is the absent CSpace object,
+    /// not an absent record, so `mappings` and `queue_armed` both read
+    /// here.
+    ///
+    /// Success runs the shared detach tail (`detach_and_deprogram` —
+    /// `unprogram_device_context` strictly before the blocked re-point,
+    /// hardware before bookkeeping), then journals `[P34-RELEASE]` with
+    /// `bdf`, `old_did`, `new_did=blocked`.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn release_held_binding(
+        &mut self,
+        bdf: Bdf,
+        expected_did: DmaDomainId,
+    ) -> Result<(), IommuError> {
+        let live_did = self
+            .assignment_domain(bdf)
+            .ok_or(IommuError::DomainNotFound)?;
+        if Some(live_did) == self.blocked_domain {
+            return Ok(());
+        }
+        if live_did != expected_did {
+            return Err(IommuError::PermissionDenied);
+        }
+        if !self.domain(live_did)?.mappings.is_empty() || held_binding_queue_armed(bdf) {
+            return Err(IommuError::UnsafeToEnable);
+        }
+        self.detach_and_deprogram(live_did, bdf)?;
+        let new_did = self
+            .blocked_domain
+            .ok_or(IommuError::ProgramGuardFailed)?;
+        crate::serial_println!(
+            "[P34-RELEASE] bdf={} old_did={} new_did={}",
+            bdf,
+            live_did.0,
+            new_did.0
+        );
+        Ok(())
+    }
+
+    /// The §6.6/§3.2 detach tail (R0.7 25.10) shared by
+    /// `detach_and_deprogram_device` and `release_held_binding` — both
+    /// are callers of this one sequence:
+    ///
+    /// 1. `device_backend` resolves the scope-exact covering unit
+    ///    (uncovered or conflicting coverage refuses — nothing is
+    ///    de-programmed).
+    /// 2. The assignment record must name `domain` — de-programming a
+    ///    context bound to a different domain would sever its live
+    ///    binding.
+    /// 3. `unprogram_device_context` quiesces the device's DMA
+    ///    (re-points the context entry to the blocked posture), drops
+    ///    its IRTE, and runs the 25.5 domain-scoped invalidation on the
+    ///    covering unit.
+    /// 4. `set_blocked_domain` re-points the assignment record to the
+    ///    blocked domain LAST — the device stays tracked, now denied.
+    ///
+    /// AMD-Vi has no context-clear writer yet (mirroring the attach
+    /// arm), so its detach leg is the bookkeeping alone —
+    /// `set_blocked_domain` still re-points the assignment to the
+    /// blocked domain (the device ends denied, never wedged on an
+    /// unactionable error).
+    #[cfg(feature = "iommu-program")]
+    fn detach_and_deprogram(&mut self, domain: DmaDomainId, bdf: Bdf) -> Result<(), IommuError> {
+        let (_unit_index, backend) = self.device_backend(bdf)?;
+        match self.assignments.iter().find(|a| a.bdf == bdf) {
+            Some(assignment) if assignment.domain == domain => {}
+            _ => return Err(IommuError::DomainNotFound),
+        }
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                intel_vtd::unprogram_device_context(&mut *self, domain, bdf)?;
+            }
+            IommuBackendKind::AmdVi => {
+                // m-2 (26.9): fail-safe fallback — no AMD de-program path
+                // exists, but the blocked-domain re-point still denies the
+                // device. An Err here wedged detach without improving the
+                // security posture.
+                crate::serial_println!(
+                    "[IOMMU] detach on AMD-Vi unit bdf={} — no DTE quiesce; assignment blocked",
+                    bdf
+                );
+            }
+        }
+        self.set_blocked_domain(bdf)
+    }
+
+    /// Host-harness arm of the detach tail: no MMIO target exists, so —
+    /// exactly the production AMD-Vi shape — the sequence is the
+    /// fail-safe bookkeeping alone: the assignment must name `domain`,
+    /// then `set_blocked_domain` re-points the record (denied, never
+    /// wedged). Only the covering-unit resolve is absent —
+    /// `device_backend` is a program-gated method.
+    #[cfg(all(test, not(feature = "iommu-program")))]
+    fn detach_and_deprogram(&mut self, domain: DmaDomainId, bdf: Bdf) -> Result<(), IommuError> {
+        match self.assignments.iter().find(|a| a.bdf == bdf) {
+            Some(assignment) if assignment.domain == domain => {}
+            _ => return Err(IommuError::DomainNotFound),
+        }
+        self.set_blocked_domain(bdf)
+    }
+
     /// R0.6 §4.5 step 2/3 for a whole domain (R0.7 25.13b, F-4):
     /// quiesce+clear the context entry of EVERY device still assigned to
     /// `domain` — siblings share the stamped DID and the blast radius, so
@@ -1341,50 +1472,56 @@ pub fn unprogram_irte_for_attach(bdf: crate::pci::device::Bdf) {
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of
 /// `attach_and_program_device`. Order matters — hardware de-program runs
 /// strictly before the assignment bookkeeping moves so a mid-detach
-/// fault still resolves a live DID→domain binding:
-///
-/// 1. `device_backend` resolves the scope-exact covering unit (uncovered
-///    or conflicting coverage refuses — nothing is de-programmed).
-/// 2. The assignment record must name `domain` — de-programming a
-///    context bound to a different domain would sever its live binding.
-/// 3. `unprogram_device_context` quiesces the device's DMA (re-points the
-///    context entry to the blocked posture), drops its IRTE, and runs
-///    the 25.5 domain-scoped invalidation on the covering unit.
-/// 4. `set_blocked_domain` re-points the assignment record to the blocked
-///    domain LAST — the device stays tracked, now denied, matching the
-///    boot posture `program_blocked_unit` established.
-///
-/// AMD-Vi has no context-clear writer yet (mirroring the attach arm), so
-/// its detach leg is the bookkeeping alone — `set_blocked_domain` still
-/// re-points the assignment to the blocked domain (the device ends
-/// denied, never wedged on an unactionable error).
+/// fault still resolves a live DID→domain binding. The sequence itself
+/// lives on `IommuManager::detach_and_deprogram` (P34 shares it with
+/// `release_held_binding`); this is the thread-safe entry over the
+/// singleton manager.
 #[cfg(feature = "iommu-program")]
 pub fn detach_and_deprogram_device(
     domain: DmaDomainId,
     bdf: crate::pci::device::Bdf,
 ) -> Result<(), IommuError> {
-    let mut manager = SMOKE_MANAGER.lock();
-    let (_unit_index, backend) = manager.device_backend(bdf)?;
-    match manager.assignments.iter().find(|a| a.bdf == bdf) {
-        Some(assignment) if assignment.domain == domain => {}
-        _ => return Err(IommuError::DomainNotFound),
-    }
-    match backend {
-        IommuBackendKind::IntelVtd => {
-            intel_vtd::unprogram_device_context(&mut manager, domain, bdf)?;
-        }
-        IommuBackendKind::AmdVi => {
-            // m-2 (26.9): fail-safe fallback — no AMD de-program path
-            // exists, but the blocked-domain re-point still denies the
-            // device. An Err here wedged detach without improving the
-            // security posture.
-            crate::serial_println!(
-                "[IOMMU] detach on AMD-Vi unit bdf={} — no DTE quiesce; assignment blocked",
-                bdf
-            );
-        }
-    }
-    manager.set_blocked_domain(bdf)
+    SMOKE_MANAGER.lock().detach_and_deprogram(domain, bdf)
+}
+
+/// P34 (34.1): thread-safe accessor — the DID `bdf`'s live assignment
+/// names (`None` = no record). The claim-attach door reads it to prove
+/// the live domain is the capless boot-held one before releasing.
+#[cfg(feature = "iommu-program")]
+pub fn assignment_domain(bdf: crate::pci::device::Bdf) -> Option<DmaDomainId> {
+    SMOKE_MANAGER.lock().assignment_domain(bdf)
+}
+
+/// P34-R2 (34.1): thread-safe entry for the claim-authorized release of
+/// a boot-held binding — `IommuManager::release_held_binding` carries
+/// the refusal lattice and the hardware-before-bookkeeping order.
+#[cfg(feature = "iommu-program")]
+pub fn release_held_binding(
+    bdf: crate::pci::device::Bdf,
+    expected_did: DmaDomainId,
+) -> Result<(), IommuError> {
+    SMOKE_MANAGER
+        .lock()
+        .release_held_binding(bdf, expected_did)
+}
+
+/// P34-R2 (34.1): the `queue_armed` leg of the release liveness gate —
+/// `true` only when an active handoff entry names `bdf` and its queue is
+/// armed. The entry table lives on the virtio surface; a kernel build
+/// without virtio has no armed queue by construction (no entry can
+/// exist — never an approximation).
+#[cfg(any(feature = "iommu-program", test))]
+fn held_binding_queue_armed(bdf: Bdf) -> bool {
+    #[cfg(any(test, feature = "virtio"))]
+    let armed = crate::virtio::handoff::entry_index_for_bdf(bdf)
+        .and_then(|index| crate::virtio::handoff::with_entry(index as u64, |entry| entry.queue_armed))
+        .unwrap_or(false);
+    #[cfg(all(not(test), not(feature = "virtio")))]
+    let armed = {
+        let _ = bdf;
+        false
+    };
+    armed
 }
 
 /// Phase-3-style readback over every mapped page of `domain`: leaf PTE must be

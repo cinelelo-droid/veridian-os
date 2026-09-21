@@ -1,0 +1,87 @@
+timestamp=2026-09-21T11:15:00Z
+runner=phase34 lane 34.1 (p34/1-release) — the boot-held-binding
+  release primitive (manager side; door wiring is 34.2)
+change=
+  kernel/src/iommu/mod.rs —
+  (i) `assignment_domain(bdf) -> Option<DmaDomainId>`: the manager-side
+      ledger read the claim-attach door consults to prove the live
+      domain is the capless boot-held one (P34-R2 first conjunct) —
+      `cfg(any(feature = "iommu-program", test))`.
+  (ii) `release_held_binding(bdf, expected_did)`: the claim-authorized
+      release. Refusal lattice, all before any hardware/bookkeeping
+      side effect — no assignment → `DomainNotFound`; assignment already
+      names the blocked domain → no-op `Ok` (the plan-preferred shape);
+      live DID != expected_did → `PermissionDenied` (the caller's
+      capless proof is the expected DID — the manager stays honest:
+      refuse on mismatch); binding live → `UnsafeToEnable` (the
+      live-consumer drain + fault-probe handoff is 35.3 scope — typed
+      refusal, never approximated).
+      Liveness gate placement (the capless-DID-2 story, resolved):
+      PHASE4's `open_authorized_domain` populates a REAL `DmaDomain`
+      record for domain 2 — caplessness is the absent CSpace
+      `DmaDomainObject`, not an absent record — so `mappings` is
+      honestly readable at manager level and the gate lives there:
+      `mappings` non-empty OR the handoff entry's `queue_armed` set.
+      `held_binding_queue_armed` reads `entry_index_for_bdf` +
+      `with_entry` on virtio/test builds; a virtio-less kernel build has
+      no armed queue by construction (no entry can exist — not an
+      approximation).
+  (iii) `IommuManager::detach_and_deprogram(domain, bdf)`: the §6.6/§3.2
+      (R0.7 25.10) tail hoisted out of `detach_and_deprogram_device` —
+      device_backend resolve → assignment names `domain` →
+      `unprogram_device_context` → `set_blocked_domain` LAST — so the
+      release is a CALLER of the proven sequence, not a new sequence
+      (P34-R2). The free fn is a one-line SMOKE_MANAGER delegate; the
+      AMD-Vi arm keeps the bookkeeping-only fail-safe shape (serial
+      marker + blocked re-point, no DTE writer). A second arm
+      `cfg(all(test, not(iommu-program)))` gives the host build the same
+      fail-safe bookkeeping (assignment-names-domain + blocked re-point;
+      no covering-unit resolve — `device_backend` is program-gated).
+  (iv) `[P34-RELEASE] bdf={} old_did={} new_did={}` journal marker on
+      success, emitted after the tail lands (post-repoint blocked DID).
+  (v) `amd_vi.rs`: the unconditional `amd_encoding` use-block gated on
+      `iommu-program` (every consumer is program-gated — silences the
+      host unused-import warning without touching behavior).
+  (vi) free fns `assignment_domain` / `release_held_binding`
+      (iommu-program) — the thread-safe SMOKE_MANAGER entries the 34.2
+      door calls.
+  harness (kernel/tests/r01a-host/src/lib.rs) —
+  `crate::iommu` now mounts the REAL `kernel/src/iommu/mod.rs` under
+  cfg(test) (the intel_encoding/intel_ir re-export shim — a strict
+  subset — survives for the non-test lib build); `AcpiTables` and
+  `PhysAddr::is_aligned` mirrors added (the only unresolved surface the
+  real module needed).
+pins=kernel/tests/r01a-host/src/r34_1.rs — 9 tests on live
+  IommuManager fixtures + ECAM_TEST_SHADOW-seeded enumerated devices:
+  release_repoints_record_to_blocked, reattach_out_of_blocked_is_legal
+  (attach_device → the same assign_device legality lattice),
+  release_refuses_absent_assignment, release_already_blocked_is_noop_ok,
+  release_refuses_foreign_domain, release_refuses_nonempty_mappings,
+  release_refuses_armed_queue (real handoff entry + mark_queue_armed),
+  release_passes_unarmed_entry, release_and_detach_tail_source_shape
+  (lattice order + tail order + delegate shape source pins).
+  Re-anchored (sequence moved to the shared tail, assertions unchanged):
+  r25_10::manager_rekey_is_last_in_detach,
+  r26_9::m2_amd_units_fall_back_safely,
+  r27_7::f18_assign_device_refuses_unquiesced_repoint.
+  lib.rs decl union-merged (own comment block after r33_6).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2130 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2121/0/19, +9, none removed.
+note=expected_did-as-proof shape chosen per the plan text (the manager
+  refuses on mismatch; the door's CSpace absence check stays door-side).
+  Blocked-domain release is a no-op Ok (plan-preferred over typed
+  AlreadyDetached). New free fns/methods warn dead-code until 34.2 wires
+  the door — same posture as `smoke`/`flush_domain_iotlb`. Harness
+  carries one new mirror (`AcpiTables` — 9 fields verbatim) plus the
+  existing 417-strong `iommu-program` check-cfg warning class
+  (convention: feature deliberately undeclared so program legs never
+  compile on host). Refused for scope: no door-side wiring (34.2), no
+  TCG run (34.3), no PR, no `cargo fmt --all`, no `docs/ring0/` edits,
+  one commit, one ledger row.
