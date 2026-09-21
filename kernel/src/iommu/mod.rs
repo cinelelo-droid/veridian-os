@@ -1002,7 +1002,7 @@ impl IommuManager {
             .ok_or(IommuError::DomainNotFound)
     }
 
-    #[cfg(feature = "iommu-program")]
+    #[cfg(any(feature = "iommu-program", test))]
     fn domain_mut(&mut self, id: DmaDomainId) -> Result<&mut DmaDomain, IommuError> {
         self.domains
             .iter_mut()
@@ -1035,8 +1035,8 @@ impl IommuManager {
     /// `PermissionDenied` when the live DID is not `expected_did`;
     /// `UnsafeToEnable` while the binding is live — the domain's
     /// `mappings` non-empty or its handoff entry's `queue_armed` set
-    /// (the live-consumer drain + fault-probe handoff is 35.3 scope —
-    /// release refuses rather than approximates).
+    /// (35.1's `drain_held_binding` is the live arm — release refuses
+    /// rather than approximates).
     ///
     /// The liveness gate sits at manager level because that is where the
     /// mapping table is honestly readable: the boot-held domain is a real
@@ -1153,6 +1153,357 @@ impl IommuManager {
         self.set_blocked_domain(bdf)
     }
 
+    /// Phase 35.1 / P35-R3 + DQ-35-3(a) + DQ-35-7(a): the claim-
+    /// authorized drain of a LIVE held binding — `release_held_binding`'s
+    /// live arm. The gate prefix is verbatim release's first three
+    /// conjuncts (absent → `DomainNotFound`; already-blocked → `Ok(())`
+    /// no-op; foreign live DID → `PermissionDenied`); a binding that
+    /// reads idle (no mappings AND no armed queue) delegates to
+    /// `release_held_binding` — one lattice, not two. The held binding
+    /// rides capless (DQ-35-7(a)) — the drain performs no cap lookups
+    /// either.
+    ///
+    /// Leg order (P35-R3: never approximate — every refusal types out
+    /// BEFORE any irreversible leg, and a failed probe still lands the
+    /// deny):
+    ///   gate → disarm handshake (the armed entry's `queue_armed` cleared
+    ///   + the `dma_map_and_record` reader's `iommu_domain` stamp cut in
+    ///   one table-lock hold) → `revoke_domain_mappings(live_did)` →
+    ///   deterministic fault-probe (`notify_queue` doorbell →
+    ///   `nonzero_fault_snapshot` poll → `drain_faults` — the
+    ///   `revoke_device` shape verbatim) → shared `detach_and_deprogram`
+    ///   tail.
+    ///
+    /// Provability gate: an armed queue must carry its doorbell surface
+    /// AND the probe machinery must be compiled in — else
+    /// `UnsafeToEnable` (the P34-R2 typed refusal, side-effect-free).
+    /// The n-34-2 posted-write window stays documented-unfenceable — the
+    /// bounded poll + probe observes it, never claims it fenced.
+    ///
+    /// `space` is the caller's own CAP_SPACE hold — the closing
+    /// `drain_faults` pass delivers fault records through it, so the lock
+    /// order stays CAP_SPACE → SMOKE_MANAGER verbatim (the `drain_faults`
+    /// precedent).
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn drain_held_binding(
+        &mut self,
+        bdf: Bdf,
+        expected_did: DmaDomainId,
+        space: &mut crate::cap::space::CapabilitySpace,
+    ) -> Result<(), IommuError> {
+        // Gate prefix — the release lattice's own conjuncts.
+        let live_did = self
+            .assignment_domain(bdf)
+            .ok_or(IommuError::DomainNotFound)?;
+        if Some(live_did) == self.blocked_domain {
+            return Ok(());
+        }
+        if live_did != expected_did {
+            return Err(IommuError::PermissionDenied);
+        }
+
+        // The liveness pair — read-only, before any leg. `armed` carries
+        // the notify surface the fault-probe doorbells, read in one
+        // table-lock hold (the provability gate never sees a split pair).
+        #[cfg(feature = "virtio")]
+        let armed = crate::virtio::handoff::armed_notify_for_bdf(bdf);
+        #[cfg(not(feature = "virtio"))]
+        let armed: Option<(u64, Option<u64>)> = None;
+        let has_mappings = !self.domain(live_did)?.mappings.is_empty();
+        if armed.is_none() && !has_mappings {
+            // Idle — the release lattice's own case; identical tail.
+            return self.release_held_binding(bdf, expected_did);
+        }
+
+        // Provability gate (P35-R3) — before ANY leg: an armed queue
+        // without its doorbell surface, or a build without the probe
+        // machinery, is unprovable → the typed refusal, side-effect-free.
+        #[cfg(all(feature = "virtio", feature = "pci-program"))]
+        let probe = match armed {
+            None => None,
+            Some((bar, Some(notify_off))) => Some((bar, notify_off)),
+            Some((_bar, None)) => return Err(IommuError::UnsafeToEnable),
+        };
+        #[cfg(not(all(feature = "virtio", feature = "pci-program")))]
+        let probe: Option<(u64, u64)> = {
+            if armed.is_some() {
+                return Err(IommuError::UnsafeToEnable);
+            }
+            let _ = space;
+            None
+        };
+
+        // (1) disarm — `queue_armed` cleared + the `iommu_domain` stamp
+        // the MAP reader gates on cut, in one handoff-table hold. Absent
+        // when nothing active-and-armed names `bdf`.
+        #[cfg(feature = "virtio")]
+        let disarmed = crate::virtio::handoff::disarm_queue_for_bdf(bdf);
+        #[cfg(not(feature = "virtio"))]
+        let disarmed = false;
+
+        // (2) revoke — every recorded mapping unmapped + invalidated, the
+        // closing post-walk proving every former leaf not-present.
+        let revoked = if has_mappings {
+            self.revoke_domain_mappings(live_did).map_err(|err| {
+                crate::serial_println!(
+                    "[P35-DRAIN-FAIL] bdf={} did={} leg=revoke err={:?}",
+                    bdf,
+                    live_did.0,
+                    err
+                );
+                err
+            })?
+        } else {
+            0
+        };
+
+        // (3) deterministic fault-probe — the armed leg only: doorbell
+        // the disarmed queue against the now-revoked IOVAs; hardware MUST
+        // record the fault. The bounded poll is the n-34-2 posted-write
+        // window's honest read — observed, never claimed fenced.
+        #[cfg(all(feature = "virtio", feature = "pci-program"))]
+        let probe_ok = match probe {
+            Some((bar, notify_off)) => {
+                let mut observed = false;
+                if crate::virtio::transport::mmio::notify_queue(bar, notify_off, 0).is_ok() {
+                    for _ in 0..4_000_000u32 {
+                        if let Some((fsts, lo, hi)) = self.nonzero_fault_snapshot() {
+                            crate::serial_println!(
+                                "[P35-PROBE] bdf={} fsts={:#010x} frcd={:#x}:{:#x}",
+                                bdf,
+                                fsts,
+                                lo,
+                                hi
+                            );
+                            observed = true;
+                            break;
+                        }
+                        core::hint::spin_loop();
+                    }
+                }
+                let stats = self.drain_faults(space);
+                crate::serial_println!(
+                    "[P35-PROBE] bdf={} did={} observed={} records={}",
+                    bdf,
+                    live_did.0,
+                    observed,
+                    stats.records
+                );
+                observed
+            }
+            None => true,
+        };
+        #[cfg(not(all(feature = "virtio", feature = "pci-program")))]
+        let probe_ok = true;
+
+        // (4) shared detach tail — ALWAYS runs: on a probe failure it
+        // still lands the device blocked (denied-but-intact — the safe
+        // direction), then the typed refusal returns.
+        let tail = self.detach_and_deprogram(live_did, bdf);
+        if !probe_ok {
+            crate::serial_println!(
+                "[P35-DRAIN-FAIL] bdf={} did={} leg=probe tail_ok={}",
+                bdf,
+                live_did.0,
+                tail.is_ok()
+            );
+            tail?;
+            return Err(IommuError::HardwareTimeout);
+        }
+        tail.map_err(|err| {
+            crate::serial_println!(
+                "[P35-DRAIN-FAIL] bdf={} did={} leg=detach err={:?}",
+                bdf,
+                live_did.0,
+                err
+            );
+            err
+        })?;
+        let new_did = self.blocked_domain.ok_or(IommuError::ProgramGuardFailed)?;
+        crate::serial_println!(
+            "[P35-DRAIN] bdf={} old_did={} new_did={} disarmed={} revoked={} probe={}",
+            bdf,
+            live_did.0,
+            new_did.0,
+            disarmed,
+            revoked,
+            probe.is_some()
+        );
+        Ok(())
+    }
+
+    /// Host-harness arm (the `detach_and_deprogram` precedent — the
+    /// bookkeeping mirror that IS the production AMD-Vi fail-safe
+    /// shape): no MMIO target exists, so the sequence is bookkeeping
+    /// plus the REAL entry-table disarm — `queue_armed` cleared and the
+    /// `iommu_domain` stamp cut on the mounted handoff table (the
+    /// provable part of the handshake). The revoke leg clears the
+    /// recorded mappings (no tables exist to leak); the probe leg is
+    /// absent by construction; the detach tail is its own host arm. The
+    /// gate prefix and the provability refusal are verbatim the program
+    /// arm's — an armed queue with no doorbell surface refuses
+    /// `UnsafeToEnable` before any leg.
+    #[cfg(all(test, not(feature = "iommu-program")))]
+    pub(crate) fn drain_held_binding(
+        &mut self,
+        bdf: Bdf,
+        expected_did: DmaDomainId,
+    ) -> Result<(), IommuError> {
+        let live_did = self
+            .assignment_domain(bdf)
+            .ok_or(IommuError::DomainNotFound)?;
+        if Some(live_did) == self.blocked_domain {
+            return Ok(());
+        }
+        if live_did != expected_did {
+            return Err(IommuError::PermissionDenied);
+        }
+        let armed = crate::virtio::handoff::armed_notify_for_bdf(bdf);
+        let has_mappings = !self.domain(live_did)?.mappings.is_empty();
+        if armed.is_none() && !has_mappings {
+            return self.release_held_binding(bdf, expected_did);
+        }
+        if matches!(armed, Some((_, None))) {
+            return Err(IommuError::UnsafeToEnable);
+        }
+        let disarmed = crate::virtio::handoff::disarm_queue_for_bdf(bdf);
+        let revoked = if has_mappings {
+            let count = self.domain(live_did)?.mappings.len();
+            self.domain_mut(live_did)?.mappings.clear();
+            count
+        } else {
+            0
+        };
+        self.detach_and_deprogram(live_did, bdf).map_err(|err| {
+            crate::serial_println!(
+                "[P35-DRAIN-FAIL] bdf={} did={} leg=detach err={:?}",
+                bdf,
+                live_did.0,
+                err
+            );
+            err
+        })?;
+        let new_did = self.blocked_domain.ok_or(IommuError::ProgramGuardFailed)?;
+        crate::serial_println!(
+            "[P35-DRAIN] bdf={} old_did={} new_did={} disarmed={} revoked={} probe=false",
+            bdf,
+            live_did.0,
+            new_did.0,
+            disarmed,
+            revoked
+        );
+        Ok(())
+    }
+
+    /// The manager-held form of `revoke_domain_mappings` — the same
+    /// unmap→invalidate→post-walk-proof sequence — for callers already
+    /// inside SMOKE_MANAGER (the held drain's revoke leg); the free
+    /// function delegates here.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn revoke_domain_mappings(
+        &mut self,
+        domain: DmaDomainId,
+    ) -> Result<usize, IommuError> {
+        // Backend of the domain's own devices (GAP-25-7): the post-revoke
+        // walk must read that backend's PTE format.
+        let backend = self.domain_table_backend(self.domain(domain)?)?;
+        let aw = match backend {
+            IommuBackendKind::IntelVtd => self.domain_intel_aw(self.domain(domain)?)?,
+            IommuBackendKind::AmdVi => 0,
+        };
+        let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
+            match backend {
+                IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
+                IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
+            }
+        };
+
+        let snapshot: heapless::Vec<(u64, u64), 8> = self
+            .domain(domain)?
+            .mappings
+            .iter()
+            .map(|m| (m.iova.0, m.len))
+            .collect();
+        if snapshot.is_empty() {
+            return Err(IommuError::DomainNotFound);
+        }
+        for &(iova, len) in snapshot.iter() {
+            self.unmap_iova(domain, Iova(iova), len)?;
+            self.flush_iotlb_domain(domain)?;
+        }
+
+        // Post-unmap fail-closed proof: no former leaf may still be present.
+        let root = self
+            .domain(domain)?
+            .second_level_root
+            .ok_or(IommuError::DomainNotFound)?;
+        for &(iova, len) in snapshot.iter() {
+            for page in 0..(len / PAGE_SIZE) {
+                let iova_page = self::bounds::page_address(iova, page, PAGE_SIZE)?;
+                if walk(root, iova_page)? & 1 != 0 {
+                    crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova_page);
+                    return Err(IommuError::ProgramGuardFailed);
+                }
+            }
+        }
+        Ok(snapshot.len())
+    }
+
+    /// The manager-held form of `drain_faults` — the same per-Intel-unit
+    /// drain pass — for callers already holding SMOKE_MANAGER (the held
+    /// drain's probe leg, the quiesce door's closing pass). `space` is
+    /// the caller's own CAP_SPACE hold — the lock order stays
+    /// CAP_SPACE → SMOKE_MANAGER verbatim.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn drain_faults(
+        &self,
+        space: &mut crate::cap::space::CapabilitySpace,
+    ) -> fault::DrainStats {
+        let mut budget = fault::DomainDrainBudget::new();
+        let mut total = fault::DrainStats::default();
+        for index in 0..self.units.len() {
+            match intel_vtd::drain_unit_faults(self, index, space, &mut budget) {
+                Ok(stats) => total.merge(&stats),
+                Err(err) => {
+                    crate::serial_println!("[IOMMU][VT-d] drain unit={} failed: {:?}", index, err)
+                }
+            }
+        }
+        if total.records != 0 || total.overflows != 0 {
+            crate::serial_println!(
+                "[IOMMU][VT-d] drain pass records={} delivered={} unresolved={} marked={} deferred={} overflow={}",
+                total.records,
+                total.delivered,
+                total.unresolved,
+                total.marked,
+                total.deferred,
+                total.overflows
+            );
+        }
+        total
+    }
+
+    /// The manager-held form of `nonzero_fault_snapshot` — the same
+    /// FSTS/FRCD scan across Intel units — for callers already holding
+    /// SMOKE_MANAGER (the held drain's bounded probe poll).
+    #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    pub(crate) fn nonzero_fault_snapshot(&self) -> Option<(u32, u64, u64)> {
+        for unit in self.units.iter() {
+            if unit.backend != IommuBackendKind::IntelVtd {
+                continue;
+            }
+            let Some(caps) = unit.intel_caps else {
+                continue;
+            };
+            if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(unit.register_base, &caps) {
+                if fsts != 0 || lo != 0 || hi != 0 {
+                    return Some((fsts, lo, hi));
+                }
+            }
+        }
+        None
+    }
+
     /// R0.6 §4.5 step 2/3 for a whole domain (R0.7 25.13b, F-4):
     /// quiesce+clear the context entry of EVERY device still assigned to
     /// `domain` — siblings share the stamped DID and the blast radius, so
@@ -1166,8 +1517,17 @@ impl IommuManager {
     /// holds `SMOKE_MANAGER`, so this never re-locks it. Any failure →
     /// `Err` → the caller leaves `containment_confirmed` false (fail
     /// closed). `Ok(n)` = n context entries provably cleared.
+    ///
+    /// Phase 35.1: this is the SHARED inner — `quarantine_domain` (the
+    /// fault path's terminal posture) and `quiesce_domain_devices` (the
+    /// door's cooperative, transient posture) are the two callers over
+    /// this one sequence — a parameterization, not a second sequence.
     #[cfg(feature = "iommu-program")]
-    pub(crate) fn quarantine_domain(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+    fn clear_domain_contexts(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        // The domain must resolve before any leg runs — a quiesce or
+        // quarantine on an absent domain is `DomainNotFound`, never a
+        // vacuous Ok(0) (honest-or-absent).
+        let _ = self.domain(domain)?;
         let mut quiesced = 0usize;
         for assignment in self
             .assignments
@@ -1204,6 +1564,59 @@ impl IommuManager {
         }
         intel_vtd::flush_domain(self, domain, None)?;
         Ok(quiesced)
+    }
+
+    /// Domain-wide quarantine — the PFA fault path's terminal posture
+    /// over the shared `clear_domain_contexts` sequence.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn quarantine_domain(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        self.clear_domain_contexts(domain)
+    }
+
+    /// Phase 35.1 / P35-R2 (honest-or-absent quiesce): the cooperative
+    /// quiesce's hardware leg — the same `clear_domain_contexts` sequence
+    /// (per-device CE→blocked-posture clear + the 25.5 domain-scoped
+    /// flush), one parameterization of `quarantine_domain`, not a second
+    /// sequence. The posture is TRANSIENT: assignments stay naming
+    /// `domain` (detach still resolves them) and the door commits the
+    /// closing lifecycle state only on `Ok` — a leg failure propagates
+    /// and the door falls back to `Quarantined`+unconfirmed (fail
+    /// closed). The closing fault drain runs door-side over this same
+    /// manager hold.
+    #[cfg(feature = "iommu-program")]
+    pub fn quiesce_domain_devices(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        let cleared = self.clear_domain_contexts(domain)?;
+        crate::serial_println!("[P35-QUIESCE] did={} cleared={}", domain.0, cleared);
+        Ok(cleared)
+    }
+
+    /// Host-harness arm (the `detach_and_deprogram` precedent): no MMIO
+    /// target exists, so the sequence is the bookkeeping mirror — the
+    /// domain must resolve, then every assignment naming it counts only
+    /// when an Intel unit covers it AND that unit carries a programmed
+    /// root (the m-2 non-Intel skip + the no-root skip carried verbatim,
+    /// minus the MMIO legs). The CE-clear + flush ordering pins live on
+    /// the program arm's source.
+    #[cfg(all(test, not(feature = "iommu-program")))]
+    pub fn quiesce_domain_devices(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        let _ = self.domain(domain)?;
+        let mut cleared = 0usize;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain)
+        {
+            let covered_by_intel = self.units.iter().any(|unit| {
+                unit.backend == IommuBackendKind::IntelVtd
+                    && unit.covers(assignment.bdf) == IommuCoverage::Known
+                    && unit.tables.intel_root.is_some()
+            });
+            if covered_by_intel {
+                cleared += 1;
+            }
+        }
+        crate::serial_println!("[P35-QUIESCE] did={} cleared={}", domain.0, cleared);
+        Ok(cleared)
     }
 
     fn log_backend_counts(&self) {
@@ -1607,6 +2020,33 @@ pub fn release_held_binding(
         .release_held_binding(bdf, expected_did)
 }
 
+/// P35-R2 (35.1): thread-safe entry for the door's cooperative-quiesce
+/// hardware leg — `IommuManager::quiesce_domain_devices` carries the
+/// shared CE-clear + domain-flush sequence and the `[P35-QUIESCE]`
+/// journal. The caller holds CAP_SPACE; the lock order stays
+/// CAP_SPACE → SMOKE_MANAGER (the `drain_faults` precedent).
+#[cfg(feature = "iommu-program")]
+pub fn quiesce_domain_devices(domain: DmaDomainId) -> Result<usize, IommuError> {
+    SMOKE_MANAGER.lock().quiesce_domain_devices(domain)
+}
+
+/// P35-R3 (35.1): thread-safe entry for the claim-authorized held drain
+/// — `IommuManager::drain_held_binding` carries the refusal lattice and
+/// the disarm→revoke→probe→detach order. `space` is the caller's
+/// already-held CAP_SPACE (the claim door runs inside it); the probe's
+/// closing `drain_faults` pass delivers through that same hold, so the
+/// lock order stays CAP_SPACE → SMOKE_MANAGER verbatim.
+#[cfg(feature = "iommu-program")]
+pub fn drain_held_binding(
+    bdf: crate::pci::device::Bdf,
+    expected_did: DmaDomainId,
+    space: &mut crate::cap::space::CapabilitySpace,
+) -> Result<(), IommuError> {
+    SMOKE_MANAGER
+        .lock()
+        .drain_held_binding(bdf, expected_did, space)
+}
+
 /// P34-R2 (34.1): the `queue_armed` leg of the release liveness gate —
 /// `true` only when an active handoff entry names `bdf` and its queue is
 /// armed. The entry table lives on the virtio surface; a kernel build
@@ -1688,60 +2128,7 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
 /// mark anything revoked before this returns Ok.
 #[cfg(feature = "iommu-program")]
 pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
-    // Backend of the domain's own devices (GAP-25-7): the post-revoke
-    // walk must read that backend's PTE format.
-    let (backend, aw) = {
-        let manager = SMOKE_MANAGER.lock();
-        let backend = manager.domain_table_backend(manager.domain(domain)?)?;
-        let aw = match backend {
-            IommuBackendKind::IntelVtd => {
-                manager.domain_intel_aw(manager.domain(domain)?)?
-            }
-            IommuBackendKind::AmdVi => 0,
-        };
-        (backend, aw)
-    };
-    let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
-        match backend {
-            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
-            IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
-        }
-    };
-
-    let snapshot: heapless::Vec<(u64, u64), 8> = {
-        let manager = SMOKE_MANAGER.lock();
-        manager
-            .domain(domain)?
-            .mappings
-            .iter()
-            .map(|m| (m.iova.0, m.len))
-            .collect()
-    };
-    if snapshot.is_empty() {
-        return Err(IommuError::DomainNotFound);
-    }
-    for &(iova, len) in snapshot.iter() {
-        let mut manager = SMOKE_MANAGER.lock();
-        manager.unmap_iova(domain, Iova(iova), len)?;
-        manager.flush_iotlb_domain(domain)?;
-    }
-
-    // Post-unmap fail-closed proof: no former leaf may still be present.
-    let root = SMOKE_MANAGER
-        .lock()
-        .domain(domain)?
-        .second_level_root
-        .ok_or(IommuError::DomainNotFound)?;
-    for &(iova, len) in snapshot.iter() {
-        for page in 0..(len / PAGE_SIZE) {
-            let iova_page = self::bounds::page_address(iova, page, PAGE_SIZE)?;
-            if walk(root, iova_page)? & 1 != 0 {
-                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova_page);
-                return Err(IommuError::ProgramGuardFailed);
-            }
-        }
-    }
-    Ok(snapshot.len())
+    SMOKE_MANAGER.lock().revoke_domain_mappings(domain)
 }
 
 /// Phase 25.9 / P25-R8 + DQ-25-7 (GAP-25-10): polled hardware-fault
@@ -1758,29 +2145,7 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
 #[cfg(feature = "iommu-program")]
 pub fn drain_faults() -> fault::DrainStats {
     let mut space = crate::cap::space::CAP_SPACE.lock();
-    let manager = SMOKE_MANAGER.lock();
-    let mut budget = fault::DomainDrainBudget::new();
-    let mut total = fault::DrainStats::default();
-    for index in 0..manager.units.len() {
-        match intel_vtd::drain_unit_faults(&manager, index, &mut space, &mut budget) {
-            Ok(stats) => total.merge(&stats),
-            Err(err) => {
-                crate::serial_println!("[IOMMU][VT-d] drain unit={} failed: {:?}", index, err)
-            }
-        }
-    }
-    if total.records != 0 || total.overflows != 0 {
-        crate::serial_println!(
-            "[IOMMU][VT-d] drain pass records={} delivered={} unresolved={} marked={} deferred={} overflow={}",
-            total.records,
-            total.delivered,
-            total.unresolved,
-            total.marked,
-            total.deferred,
-            total.overflows
-        );
-    }
-    total
+    SMOKE_MANAGER.lock().drain_faults(&mut space)
 }
 
 /// Realized IR state of the Intel unit at `register_base` — `None` when
@@ -1802,19 +2167,5 @@ pub fn ir_state_for_unit(register_base: u64) -> Option<IommuIrState> {
 /// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
 #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
 pub fn nonzero_fault_snapshot() -> Option<(u32, u64, u64)> {
-    let units: heapless::Vec<(u64, VtdUnitCaps), 4> = SMOKE_MANAGER
-        .lock()
-        .units
-        .iter()
-        .filter(|u| u.backend == IommuBackendKind::IntelVtd)
-        .filter_map(|u| u.intel_caps.map(|caps| (u.register_base, caps)))
-        .collect();
-    for (base, caps) in units.iter() {
-        if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(*base, caps) {
-            if fsts != 0 || lo != 0 || hi != 0 {
-                return Some((fsts, lo, hi));
-            }
-        }
-    }
-    None
+    SMOKE_MANAGER.lock().nonzero_fault_snapshot()
 }

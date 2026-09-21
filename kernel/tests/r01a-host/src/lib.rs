@@ -7335,6 +7335,16 @@ pub mod r34_5;
 // (source).
 pub mod r34_6;
 
+// ─── Phase 35.1 (p35/1-manager): the live-domain quiesce primitive +
+// the claim-authorized held-binding drain (manager side) — live
+// `IommuManager` + `VIRTIO_DEVICES` pins: quiesce on an attached+mapped
+// domain stays transient (assignments keep naming the domain), the
+// armed+mapped held drain runs disarm→revoke→detach end-to-end and the
+// binding then releases + re-attaches, the unarmable-consumer refusal
+// keeps the P34-R2 side-effect-free shape, the m-2 AMD-Vi bookkeeping
+// arm, and the probe-leg ordering + typed refusals pinned on source.
+pub mod r35_1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

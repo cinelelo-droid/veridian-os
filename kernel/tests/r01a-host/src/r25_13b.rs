@@ -176,7 +176,10 @@ mod tests {
     #[test]
     fn quarantine_domain_clears_every_sibling_ce_then_flushes() {
         let src = read_anchor("kernel/src/iommu/mod.rs");
-        let body = member_body(&src, "pub(crate) fn quarantine_domain(");
+        // 35.1: the sequence lives on `clear_domain_contexts` — the
+        // shared inner `quarantine_domain` and `quiesce_domain_devices`
+        // both delegate to.
+        let body = member_body(&src, "fn clear_domain_contexts(");
         // Iterate EVERY assignment on the domain's DID — the faulting
         // device's siblings share the blast radius.
         let iter = pos(body, "entry.domain == domain");
