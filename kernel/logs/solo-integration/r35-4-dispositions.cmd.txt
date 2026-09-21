@@ -1,0 +1,122 @@
+timestamp=2026-09-21T19:30Z
+runner=phase35 lane 35.4 (p35/4-dispositions) — ratified dispositions
+  + hygiene per PLAN-PHASE35 row 35.4: land n-34-2's disposition on
+  the landed drain design, record the DQ-35-4(a) fixture posture,
+  re-check the ptvblk source-1 budget against the grown leg, absorb
+  35.1–35.3 minors.
+base=hoplite/parion-f1e092d0 head 3801b5b (35.1–35.3 merged; milestone
+  full shape landed — drained attach=Ok + quiesce=Ok + detach=Ok +
+  gen-2 re-attach, 12/12 boots)
+
+n-34-2 → DISPOSITIONED (the drain design is its documented answer).
+  The 34-rev note named two surfaces: (a) the liveness gate is
+  domain-scoped — over-broad but fail-closed, kept; (b) the structural
+  residual — VT-d context invalidation does not fence DMA posted
+  before the context clear; `queue_armed`+`mappings` covers the
+  ability to INITIATE new DMA, not in-flight completion.
+  The landed answer (`drain_held_binding`, kernel/src/iommu/mod.rs
+  :1188):
+    - bounded poll — the fault-probe's nonzero_fault_snapshot loop is
+      a fixed 4M-iteration budget, never a wait-for-completion
+    - fault-probe — doorbell the disarmed queue against revoked IOVAs;
+      hardware MUST record the fault (r35-3: frcd=0x40020000 observed
+      verbatim, the revoked live window) → drain_faults under the
+      caller's own CAP_SPACE hold
+    - refuse-unprovable — armed-without-notify-surface and armed on a
+      no-probe build both fail UnsafeToEnable BEFORE any leg (P35-R3)
+    - deny-first — the shared detach tail runs ALWAYS; a failed probe
+      still lands the device blocked, then HardwareTimeout
+  The residual stays real and stays named: DMA posted in the window
+  between the last consumer doorbell and the context clear is not
+  fenced by invalidation — the bounded poll observes the fault queue,
+  never claims a fence. Recorded where it stays real: the
+  drain_held_binding doc comment ("stays documented-unfenceable —
+  the bounded poll + probe observes it, never claims it fenced") and
+  the probe-leg comment ("honest read — observed, never claimed
+  fenced"); the ledger row carries the disposition.
+
+DQ-35-4(a) fixture posture → RECORDED (implemented literally, no new
+  flag). The live-binding fixture is the revoke-and-re-claim choreo
+  on the existing `ptvblk` profile flag — zero new compile flags
+  (vmm_smoke/src/pt_leg.rs carries no cfg(feature at all; the legs are
+  DDENV-runtime gated on the 0x1800 entry; the init side reuses the
+  33.4 `ptvblk` cfg):
+    gen-1: the vmm's vblk claim DRIVES the PHASE4 capless binding live
+      through the claim's working handle — virtio_dma_map of the
+      claim-authorized G3 window onto held did-1 + virtio_setup_queue
+      arm (vblk_live, pt_leg.rs:899) — and never attaches;
+    revoke-live: the choreo's anchor sweep kills the vblk claim while
+      the binding is live (loader.rs:2677 — cap death clears only the
+      mint latch; armed/mapped/iommu_domain persist claimless);
+    gen-2: re-claim at anchor_base+len+1 (loader.rs:2749) → re-mint
+      domain on the gen-2 authority (the gen-1 cap died a CDT child of
+      the claim authority) → re-mint frame copies → re-map → attach —
+      the drain leg (vblk_arc, pt_leg.rs:944).
+  Staging details dispositioned (never silently): (a) the gen-2 arc
+    re-mints the frame copies — the first draft reused cptrs 116/117
+    after the gen-1 teardown's F@0x74/0x75 frees (SYS_DMA_MAP: no
+    Frame cap at cptr on a discarded probe run) — landed fix,
+    recorded in r35-3's sidecar; (b) vblk_arc_settle leaves the
+    re-minted domain Quiesced on every posture — the cspace-destroy
+    gate at SYS_PROCESS_EXIT refuses non-Quiesced DmaDomains
+    (space.rs:9154).
+
+Source-1 budget re-check → DQ-34-5(a) STANDS (budget overflow, no
+  leak). Enumeration of the grown leg's draws against the 34.4
+  baseline ledger (loader.rs stub comment):
+    copy_frame ×3 (copy-live, copy-dma0, copy-dma1) → cnode_copy —
+      cap-space edits, zero untyped draw. Premise: the vmm's untyped
+      copy is a bump allocator already watermark-exhausted by the §8c
+      window mints — retype cannot succeed there even if attempted
+      (pt_leg.rs:98-104).
+    dma_domain_create → alloc_dma_domain — kernel-side DmaDomain
+      registry slot (space.rs:1247); CAP_TYPE_DMA_DOMAIN is never
+      retypeable from Untyped (syscall_abi.rs:555).
+    dma_map ×2 + virtio_dma_map + vspace_map_frame — maps of
+      already-minted caps; SLPT/VSpace pages are kernel-PMM, not
+      source-1.
+    virtio_setup_queue, dma_attach, dma_quiesce, dma_detach — door
+      bookkeeping, no draw.
+    init side: cnode_revoke sweeps (free, never draw) + device_claim
+      (mints caps — the 34.4 zero-draw claim shape verbatim).
+  Empirical: r35-3's source-1 exhaustion ledger is byte-identical to
+  baseline across all 12 boots — dest_slot=8 Frame (r30-2 ceiling
+  probe), 281 Tcb (the stub death, ptvblk only), 5 Tcb (init-tx tail);
+  every site shows watermark=4194304 size=4194304 free=0. No new
+  retype site, no larger demand, no leak. The stub's pinned death
+  posture is unchanged.
+
+35.1–35.3 minors → ABSORBED: 35.1/35.2 sidecars flag none; 35.3's one
+  leg-internal flag (the gen-2 frame re-mint + the settle leg above)
+  is landed and pinned as structure. No kernel/src edit was needed —
+  the n-34-2 doc record landed with 35.1 verbatim; flagged: nothing
+  outstanding.
+
+pins=r35_4: 11 (structural — kernel/tests/r01a-host/src/r35_4.rs)
+  drain doc carries n-34-2 documented-unfenceable verbatim / bounded
+  poll + observed journal + caller's CAP_SPACE hold / both
+  unprovable-refusal arms before any leg / probe-fail still denies
+  then types out / no new feature flag (DDENV gate + existing ptvblk
+  cfg only) / revoke-live→gen-2-reclaim choreo order on loader /
+  live-drive order on the claim's working handle / gen-2 arc order /
+  zero source-1 draws in the grown legs + kernel-side mint /
+  settle leg serves the cspace-destroy quiesce gate.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+      (baseline build)
+  cargo check -p veridian-kernel -p veridian-shared -p init
+      -p libveridian -p vmm_smoke -p vfs_server --features
+      r02b-i1-logical-topology,pci-program,iommu-program-confirm
+      --target x86_64-unknown-none   (the milestone triple)
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+      ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+      baseline stated 2186/0/19, observed pre-edit 2201/0/19
+      (earlier lanes' pins) — must never decrease; +11 r35_4 pins
+      → 2212/0/19 observed
+
+note=
+  Scope held: kernel/logs/ + the ledger row + init comment (the
+  disposition record) + host-harness pin file only. No kernel/src
+  edit — no genuine minor fix surfaced. No fmt --all, no docs/ring0/
+  normative edits, no PR — the branch is the deliverable.
