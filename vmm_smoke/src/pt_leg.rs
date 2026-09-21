@@ -21,11 +21,16 @@
 //! window (the e1000 record carries BAR0 32 + BAR1 32 + BAR3 4 = 68
 //! pages → `IoMem@40..107`), then `Interrupt`, `Authority(DEVICE_DMA)`,
 //! and the tagged-inert device handle — claim window `40..110`.
-//! **33.4 flag:** the grown window now covers the spec's doorbell/leg
-//! slots (I2D@48, D2I@49, Notification@50, DmaDomain@51, DMA
-//! frames@52/53, IOAPIC frame@54, scratch@55) — the init spec must
-//! relocate them above the window before the TCG re-leg; the claim
-//! preflight's occupied-slot refusal is the failure otherwise.
+//! **33.4 (DQ-33-5(b)):** the spec's doorbell/leg slots relocate above
+//! the grown window — I2D@112, D2I@113, notch@114 (unused),
+//! DmaDomain@115, DMA frames@116/117, IOAPIC frame@118, scratch@119 —
+//! and the `ptvblk` profile adds a THIRD claim: the virtio-blk endpoint
+//! record (00:03.0, id `0x1800`) at base_slot 120. That claim mints a
+//! WORKING `VirtioDevice` handle (the claim↔handoff join), so its
+//! `SYS_DMA_ATTACH_DEVICE` reaches the real §5.1/§6.5 gates — the
+//! door's verdict is the evidence, recorded verbatim either way. Under
+//! plain `pt` the 0x1800 DDENV entry is absent and the vblk legs stay
+//! silent; `pt`'s byte stream is unchanged.
 //!
 //! GCP-6 handshake (anchor is init-owned at `anchor_base+1`):
 //! legs done → `LEGS_DONE` → init revokes the pt anchor → `REVOKED` →
@@ -41,10 +46,13 @@ use crate::pt::cfgshadow::{CfgShadow, ShadowError, WriteVerdict, BAR_COUNT};
 use crate::pt::ioapic::{self, EoiOutcome, IoApic, NotifyOutcome};
 use crate::pt::teardown;
 use crate::pt::{
-    ClaimSet, ClaimedIrq, ClaimedWindow, PtDoor, GMAP_RW, MAX_CLAIM_WINDOWS,
+    ClaimSet, ClaimedIrq, ClaimedWindow, InventoryMmio, PtDoor, GMAP_RW,
+    INVENTORY_MAX_MMIO, MAX_CLAIM_WINDOWS,
 };
 use crate::{print_hex, print_u64};
-use libveridian::ddenv::{Ddenv, DDENV_CLASS_GENERIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE};
+use libveridian::ddenv::{
+    Ddenv, DdenvDevice, DDENV_CLASS_GENERIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE,
+};
 use libveridian::syscalls::{
     cnode_copy, cnode_revoke, device_cfg, device_cfg_read, device_cfg_write_command,
     dma_attach_device, dma_detach_device, dma_domain_create, dma_domain_getfault,
@@ -58,29 +66,35 @@ use libveridian::{
 };
 
 /// Choreo doorbells (the spec's `DomainSyncNotifs` child slots — the
-/// claim window itself occupies 40..46, the spec's `base_slot` = 40).
+/// claim window itself occupies 40..110, the spec's `base_slot` = 40).
 ///
 /// The I2D object doubles as the IRQ leg's bind target: the model's
 /// `IoApic::bind` only wires the kernel-side IRQ→notification
 /// association (`notify` drives `vm_inject`, never `signal`), and the
 /// choreo waits mask their own bits, so the leg badge can never alias
 /// a choreo word. This is the only notification cap the domain owns.
-const PT_I2D_SLOT: u64 = 48;
-const PT_D2I_SLOT: u64 = 49;
+///
+/// 33.4 relocation (the lane precondition): the 33.3-grown claim
+/// window swallowed the old band — the doorbells and every leg slot
+/// move above 110. 114 stays the unused notch (the old
+/// Notification@50's successor); the ptvblk vblk claim follows at
+/// 120.
+const PT_I2D_SLOT: u64 = 112;
+const PT_D2I_SLOT: u64 = 113;
 /// The leg's own slot landings — above the claim window.
 ///
 /// The domain untyped is a bump allocator already watermark-exhausted
 /// by the §8c window mints (revoke cannot lower a watermark), so no
 /// fresh retype can succeed here. The leg instead `cnode_copy`s the
 /// already-minted blob/scratch Frame caps into its own slots — copies
-/// are cap-space edits, not untyped draws — and reuses slot 48 (above)
+/// are cap-space edits, not untyped draws — and reuses slot 112 (above)
 /// as the bind target. `dma_domain_create` mints the domain cap
 /// kernel-side; the only fresh object the leg ever needed.
-const PT_DMA_DOMAIN_SLOT: u64 = 51;
-const PT_DMA_FRAME0_SLOT: u64 = 52;
-const PT_DMA_FRAME1_SLOT: u64 = 53;
-const PT_IOAPIC_FRAME_SLOT: u64 = 54;
-const PT_TMP_FRAME_SLOT: u64 = 55;
+const PT_DMA_DOMAIN_SLOT: u64 = 115;
+const PT_DMA_FRAME0_SLOT: u64 = 116;
+const PT_DMA_FRAME1_SLOT: u64 = 117;
+const PT_IOAPIC_FRAME_SLOT: u64 = 118;
+const PT_TMP_FRAME_SLOT: u64 = 119;
 /// Root-CNode cptr (radix-0 self root) — the `cnode_copy` destination.
 const ROOT_CN_SLOT: u64 = 0;
 /// `main`'s backing frames — unmapped from gmem by §8 before the leg
@@ -108,9 +122,11 @@ const PT_IOAPIC_VADDR: u64 = 0x0000_5000_0002_0000;
 /// at 0x0400_0000 (≤ ~1 Ki pages ≈ 4 MiB) and of the blob/scratch GPAs.
 const PT_RAM_GPA0: u64 = 0x0800_0000;
 const PT_RAM_GPA1: u64 = 0x0800_1000;
-/// Guest MMIO aperture the BAR mirror validates against.
+/// Guest MMIO aperture the BAR mirror validates against — 33.4: sized
+/// to the real BAR0 extent (33.3's real-extent advert is 128 KiB = 32
+/// pages → `lo + 0x20000`); the grown mirror's leaves land inside it.
 const PT_APERTURE_LO: u64 = 0x0800_4000;
-const PT_APERTURE_HI: u64 = 0x0801_0000;
+const PT_APERTURE_HI: u64 = 0x0802_4000;
 /// GPA the shadow's BAR0 write programs — start of the aperture.
 const PT_MIRROR_GPA: u64 = PT_APERTURE_LO;
 /// GPAs used by the typed-refusal legs (each refused before install).
@@ -304,12 +320,20 @@ static mut PT_PLAN: MaybeUninit<teardown::TearPlan> = MaybeUninit::uninit();
 
 static mut PT_DOOR: MaybeUninit<RealDoor> = MaybeUninit::uninit();
 static mut PT_SET: MaybeUninit<ClaimSet> = MaybeUninit::uninit();
+/// 33.4 (DQ-33-5(b)): the ptvblk profile's second DDENV entry — the
+/// vmm's own claim on the virtio-blk endpoint record (0x1800). `None`
+/// under plain `pt`: the entry is absent and every vblk leg stays
+/// silent.
+static mut PT_VBLK: MaybeUninit<Option<DdenvDevice>> = MaybeUninit::uninit();
 
 // SAFETY on every accessor below: the leg is single-threaded and runs
 // once — each static is written exactly once in `ddenv_phase`/`cfg`
 // before any reader, and no two borrows coexist across phases.
 fn set() -> &'static ClaimSet {
     unsafe { &*(ptr::addr_of!(PT_SET) as *const ClaimSet) }
+}
+fn vblk() -> &'static Option<DdenvDevice> {
+    unsafe { &*(ptr::addr_of!(PT_VBLK) as *const Option<DdenvDevice>) }
 }
 fn door() -> &'static mut RealDoor {
     unsafe { (*ptr::addr_of_mut!(PT_DOOR)).assume_init_mut() }
@@ -360,6 +384,35 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
         return false;
     };
 
+    // 33.4 (DQ-33-5(b)): the ptvblk variant's second claim — the
+    // virtio-blk endpoint record. Same find discipline as the e1000
+    // entry; absent under plain `pt`.
+    let vblk_dev = env.devices[..count]
+        .iter()
+        .find(|d| {
+            d.namespace == 0 && d.device_id == 0x1800 && d.class == DDENV_CLASS_GENERIC
+        })
+        .copied();
+    if let Some(v) = &vblk_dev {
+        print("[vmm_smoke] pt vblk ddenv corroborated dev=0x1800 gen=");
+        print_u64(u64::from(v.claim_generation));
+        print(" mmio=");
+        print_u64(u64::from(v.mmio_count));
+        for k in 0..(v.irq_count as usize).min(v.irq.len()) {
+            print(" irq=");
+            print_u64(u64::from(v.irq[k].line));
+            print("@");
+            print_u64(u64::from(v.irq[k].cap_slot));
+        }
+        if v.dma_authority_slot != DDENV_SLOT_NONE {
+            print(" dma@");
+            print_u64(u64::from(v.dma_authority_slot));
+        }
+        print(" handle@");
+        print_u64(u64::from(v.handle_slot));
+        print("\n");
+    }
+
     let mut windows = [ClaimedWindow {
         phys_base: 0,
         cap_slot: 0,
@@ -402,6 +455,17 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
         // thread owns the revoke, never this domain.
         anchor: None,
         generation: dev.claim_generation,
+        inventory_mmio: {
+            let mut im = [InventoryMmio { phys_base: 0, len: 0 }; INVENTORY_MAX_MMIO];
+            for (i, w) in dev.mmio.iter().enumerate() {
+                if i >= INVENTORY_MAX_MMIO {
+                    break;
+                }
+                im[i] = InventoryMmio { phys_base: w.phys_base, len: w.len };
+            }
+            im
+        },
+        inventory_mmio_count: usize::from(dev.mmio_count).min(dev.mmio.len()),
     };
 
     print("[vmm_smoke] pt ddenv corroborated dev=");
@@ -441,6 +505,7 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
 
     unsafe {
         (*ptr::addr_of_mut!(PT_SET)).write(set);
+        (*ptr::addr_of_mut!(PT_VBLK)).write(vblk_dev);
         (*ptr::addr_of_mut!(PT_DOOR)).write(RealDoor {
             device: set.device_handle,
             gmem: gmem_cptr,
@@ -499,9 +564,10 @@ fn cfg_phase() {
     }
 
     // 33.3 (DQ-33-3/-4): the guest-advertised per-BAR extents. Each
-    // mem BAR's advertisement is the length of the claim's window run
-    // at its decoded base — EXCEPT the curated set, which stays
-    // unassigned (declared_len 0 → reads 0, writes drop `Excised`).
+    // mem BAR's advertisement is its OWN inventory window's extent
+    // (contiguous phys siblings don't merge — 33.4) — EXCEPT the
+    // curated set, which stays unassigned (declared_len 0 → reads 0,
+    // writes drop `Excised`).
     // I/O BARs advertise nothing; the shadow serves them read-only.
     let mut declared_len = [0u32; BAR_COUNT];
     for bar in 0..BAR_COUNT {
@@ -522,12 +588,21 @@ fn cfg_phase() {
         } else {
             u64::from(lo & !0xF)
         };
-        // The BAR's authored window run is the consecutive per-page
-        // windows starting at its base.
+        // The BAR's advertised extent is its OWN inventory window's
+        // length — the phys-contiguity walk stops there, not at the
+        // first gap: on this topology BAR3 abuts BAR0's end, so an
+        // unbounded run would merge a curated sibling's pages into the
+        // guest-visible extent (33.4).
         let mut pages = 0u32;
-        while set().windows[..set().window_count]
+        let bound = set().inventory_mmio[..set().inventory_mmio_count]
             .iter()
-            .any(|w| w.phys_base == base + u64::from(pages) * 0x1000)
+            .find(|m| m.phys_base == base)
+            .map(|m| u32::try_from(m.len / 0x1000).unwrap_or(u32::MAX))
+            .unwrap_or(u32::MAX);
+        while pages < bound
+            && set().windows[..set().window_count]
+                .iter()
+                .any(|w| w.phys_base == base + u64::from(pages) * 0x1000)
         {
             pages += 1;
         }
@@ -752,6 +827,35 @@ fn dma_phase(gmem_cptr: u64) {
                 print_hex(code);
             }
             print("\n");
+        }
+    }
+    // 33.4 (DQ-33-5(b)): the ptvblk variant's attach leg — the vblk
+    // claim's handle is a WORKING VirtioDevice cap (not the e1000's
+    // tagged-inert encoding), so the door runs the full §6.5 evidence
+    // → broker → §5.1 IR-gate path for real. Issued directly on the
+    // door, outside the book: `attached` stays the e1000's shape and
+    // the teardown order stays byte-identical. A committed attach is
+    // detached at once (the leg's evidence is the verdict, not a
+    // standing assignment). Never a leg failure — every outcome is
+    // recorded verbatim.
+    if let Some(v) = *vblk() {
+        match door().dma_attach(PT_DMA_DOMAIN_SLOT, u64::from(v.handle_slot)) {
+            Ok(()) => {
+                print("[vmm_smoke] pt vblk attach=Ok\n");
+                match door().dma_detach(PT_DMA_DOMAIN_SLOT, u64::from(v.handle_slot)) {
+                    Ok(()) => print("[vmm_smoke] pt vblk detach=Ok\n"),
+                    Err(code) => {
+                        print("[vmm_smoke] pt vblk detach refused rc=");
+                        print_hex(code);
+                        print("\n");
+                    }
+                }
+            }
+            Err(code) => {
+                print("[vmm_smoke] pt vblk attach refused rc=");
+                print_hex(code);
+                print("\n");
+            }
         }
     }
 }

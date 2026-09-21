@@ -65,6 +65,22 @@ pub mod cfgshadow;
 pub mod ioapic;
 pub mod teardown;
 
+/// One inventory MMIO window as the DDENV publishes it —
+/// `(phys_base, len)` verbatim (33.4): bounds a BAR's advertised run
+/// when a sibling BAR's pages are physically contiguous with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InventoryMmio {
+    /// Window physical base.
+    pub phys_base: u64,
+    /// Window length in bytes.
+    pub len: u64,
+}
+
+/// Inventory windows per claimable record — `INVENTORY_MAX_MMIO` (the
+/// inventory contract's bound; re-declared here to keep the model
+/// free of libveridian types the host harness doesn't link).
+pub const INVENTORY_MAX_MMIO: usize = 4;
+
 /// A claim-minted IoMem window as the DDENV publishes it, EXPANDED to
 /// page granularity (33.3 / DQ-33-3): the claim installs one
 /// `size_bits == 12` IoMem cap per 4 KiB page of each declared window,
@@ -107,6 +123,12 @@ pub struct ClaimSet {
     pub anchor: Option<u64>,
     /// The claim generation (DDENV `claim_generation`).
     pub generation: u32,
+    /// The inventory's per-window extents (`DDENV mmio[0..]` verbatim):
+    /// BARs whose phys runs are contiguous with a sibling BAR's pages
+    /// still advertise only their own authored extent (33.4).
+    pub inventory_mmio: [InventoryMmio; INVENTORY_MAX_MMIO],
+    /// Number of valid `inventory_mmio` entries.
+    pub inventory_mmio_count: usize,
 }
 
 /// Claimed-page capacity (33.3 / DQ-33-3): one entry per IoMem cap the

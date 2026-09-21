@@ -1,0 +1,131 @@
+Phase 33.4 — the TCG pt re-leg on the grown claim window (lane 33.4)
+Branch: p33/4-tcg off hoplite/parion-f1e092d0 (cbf2392)
+
+Precondition (33.3 flag): the grown e1000 claim window is slots
+40..110 (68 IoMem + irq + DEVICE_DMA + tagged-inert handle), which
+swallowed the pt spec's doorbells (I2D@48, D2I@49) and leg slots
+50..55. Relocation:
+
+init/src/loader.rs:
+  * VMM_SYNC child_i2d_slot 48 → 112, child_d2i_slot 49 → 113 (the
+    spec shape allows rebasing the fixed slots; 114 left as the
+    unused notch).
+  * vmm spec leg slots → DmaDomain@115, DMA frames 116/117,
+    IOAPIC frame 118, tmp scratch 119 — all < 120, disjoint from the
+    claim window and every other spec band (audited per 27.3).
+  * New #[cfg(feature = "ptvblk")] DomainDeviceRequest on the vmm
+    spec: record_id 0x1800 (vblk BDF), class_tag 0x30,
+    base_slot 120 — the DQ-33-5(b) variant profile.
+  * pt_choreo_thread now finds the e1000 request by
+    `r.record_id == 0x1000` (was `requests.last()` — the vblk
+    request IS last under ptvblk; the old expression would have
+    claimed the wrong anchor) and computes
+    `pt_anchor = spec.anchor_base + req_index`.
+  * Stale comments rewritten (~:1086/:1095/:2285) — the "one page
+    per window"/`wc*0x1000` shapes described the pre-33.3 program.
+  * init/Cargo.toml: `ptvblk = ["pt"]` — `pt` byte-identical.
+
+vmm_smoke/src/pt/mod.rs:
+  * ClaimSet gains `inventory_mmio: [InventoryMmio; INVENTORY_MAX_MMIO]`
+    + `inventory_mmio_count`. InventoryMmio{phys_base, len} is a LOCAL
+    type — the r01a-host harness includes pt/mod.rs by path and links
+    only heapless, so `use libveridian::` there breaks the host build.
+
+vmm_smoke/src/pt_leg.rs:
+  * Relocated constants (PT_I2D_SLOT=112, PT_D2I_SLOT=113,
+    PT_DMA_DOMAIN_SLOT=115, PT_DMA_FRAME{0,1}_SLOT=116/117,
+    PT_IOAPIC_FRAME_SLOT=118, PT_TMP_FRAME_SLOT=119),
+    PT_APERTURE_HI = 0x0802_4000 (32-page BAR0).
+  * `PT_VBLK` static + `vblk()` accessor; `ddenv_phase` prints the
+    0x1800 corroborate line first when claimed (both devs asserted).
+  * `dma_phase` tail: raw door().dma_attach / dma_detach on the vblk
+    device — verdicts recorded verbatim
+    (`pt vblk attach=Ok` / `pt vblk attach refused rc=...`,
+    `pt vblk detach=Ok` / `... refused`).
+  * `cfg_phase` declared_len: consecutive-from-base run bounded by the
+    inventory window's own len — BAR3's 4 pages are phys-contiguous
+    with BAR0's end (0xc10bf000+0x1000 = 0xc10c0000), so the naive
+    run advertised 36 pages and the mirror programmed OutsideAperture;
+    the bound fixes it to 32.
+
+tools/run-r33-pt-tcg.sh (new, N=3 per posture per profile):
+  both devices on the QEMU cmdline (e1000e@02.0, virtio-blk-pci@03.0
+  iommu_platform); per-posture marker chains; verbatim captures of
+  P33-CHAIN per-BDF verdicts, every attach line, the vblk claim-denial
+  lines; teardown order byte-identical pin; drain pin `== 1` under pt
+  (single standing drain), `>= 1` under ptvblk (the denied-spawn
+  unwinds emit extra empty-slot revokes).
+
+TCG outcomes (QEMU-TCG, -accel tcg, q35, intel-iommu; N=3 each):
+
+  intremap=0, pt profile (kernel/logs/r33-4/intremap-0/):
+    P33-CHAIN probe 0000:00:02.0 verdict=RootComplexIntegrated
+    P33-CHAIN probe 0000:00:03.0 verdict=RootComplexIntegrated
+    e1000 attach:  [DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+                   → pt attach refused Door rc=0xfffffffffffffff8
+                   (InvalidState-class, upstream of §6.5 — unchanged)
+    claim corroborate: mmio=68 across 40..107, irq=11@108,
+      dma@109, handle@110 — the grown window verbatim
+    shadow: caps=2 hidden=2 excised@0x0xd0 excised@0x0xa0 msix=1
+      intline=11 intpin=1 (MSI/MSI-X absent, PCI_EXP intact)
+    mirror: pt mirror bar0 mapped leaves=32 gpa=0x8004000
+    stub: DEVICE_CLAIMED verbatim
+    teardown order byte-identical pin match; re-claim gen=3
+
+  intremap=1, pt profile (kernel/logs/r33-4/intremap-1/):
+    Same verdicts verbatim — P33-CHAIN RootComplexIntegrated both
+    BDFs, e1000 attach rc=0xfffffffffffffff8, leaves=32,
+    re-claim gen=3, stub DEVICE_CLAIMED.
+
+  intremap=0, ptvblk profile (kernel/logs/r33-4v/intremap-0/):
+    vblk claim delivered gen=3 base=120 mmio=2 dma@125 handle@126
+    vblk attach: [DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a
+      precondition for device assignment and the covering unit refused
+      the device's IRTE
+      → pt vblk attach refused rc=0xfffffffffffffff9
+      (UnsafeToEnable-class, as expected under IR-off)
+    virtio_blk_driver.elf staged (initramfs 256000→440320):
+      spawn → device claim failed reason=DEVICE_CLAIMED; spawn denied
+      — blk evidence absent in this profile, as designed.
+    e1000_claim_stub: Spawning → [loader] Failed to allocate TCB —
+      the parent untyped watermark is exhausted by the extra driver
+      spawn + third claim; the stub never reaches its claim leg.
+      The double-claim evidence rides the pt runs (DEVICE_CLAIMED
+      verbatim there).
+    re-claim gen=4 (three claim gens: e1000, vblk, choreo re-claim)
+
+  intremap=1, ptvblk profile (kernel/logs/r33-4v/intremap-1/):
+    vblk attach: [DMA] SYS_DMA_ATTACH_DEVICE: device attachment
+      issuance refused by broker
+      → pt vblk attach refused rc=0xfffffffffffffff8
+      — the broker's issuance gate refuses BEFORE IRTE arming
+      matters; the first real attach=Ok did NOT materialize.
+      Recorded verbatim per the lane's either-way instruction.
+    All other markers identical to the intremap=0 ptvblk leg.
+
+Surprises / notes:
+  * The phys-contiguous BAR0/BAR3 boundary made the naive
+    consecutive-phys declared_len run count 36 pages → mirror
+    OutsideAperture; fixed by bounding the run with the inventory
+    window's own len (inventory_mmio on ClaimSet).
+  * The broker refusal under intremap=1 (rc=...f8) is the real gate —
+    the attach question stays open past 33.4; the leg tolerated the
+    outcome and the full teardown/re-claim completed under it.
+  * ptvblk stub TCB exhaustion is expected loader behavior under the
+    enlarged spawn set, not a pt regression — evidence recorded
+    verbatim.
+
+Pins: r33_4 (5 tests — grown-window extent 40..110, relocated-band
+disjointness <120, loader spec relocation tokens incl.
+`r.record_id == 0x1000`, pt_leg relocated consts + vblk attach leg,
+`ptvblk = ["pt"]` feature shape). Union-merge lib.rs decl.
+
+Gates:
+  cargo check -p veridian-kernel --target x86_64-unknown-none    OK
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+                                                                 OK
+  cargo check -p init --features ptvblk                          OK
+  host suite: 2091 passed / 0 failed / 19 ignored
+    (baseline 2055/0/19 → +36)
