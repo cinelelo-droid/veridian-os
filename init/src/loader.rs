@@ -1314,6 +1314,27 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // by the 24.6b choreo slots at 450); staging at 282..299 sits
     // directly above the domain pair and below the agent
     // endpoint/scratch band (300..341).
+    // 34.4 (DQ-34-5(a)): the stub's `Failed to allocate TCB` death
+    // under ptvblk is DISPOSITIONED — budget overflow, not a leak.
+    // Source-1 ledger before `retype_tcb(281)` runs, in order:
+    // registry endpoint (64 B) + init-tx battery (~250 KiB: cross/
+    // notif/fault endpoints, test-registry + echo spawns, stress
+    // endpoints) + vmm_smoke spawn (~100 KiB: TCB 2 KiB + radix-12
+    // CNode 4 KiB carve + 18 ELF + 4 stack + DDENV frames + sync
+    // pair) + PT choreo TCB (2 KiB) + the denied virtio_blk_driver
+    // spawn (~46 KiB: TCB + CNode + 10 staging frames — revoked on
+    // DEVICE_CLAIMED unwind, but the watermark never rewinds:
+    // untyped.rs `watermark` is monotone, `reset()` runs only on a
+    // full-untyped revoke) + the vmm's r30-2 window drain, which by
+    // design retypes 4 KiB frames until the grant exhausts (the
+    // DQ-30-6 ceiling probe — 923 landed ≈ 3.78 MiB of the 4 MiB
+    // source). The third DomainDeviceRequest itself mints caps — zero
+    // untyped draw. AGENT_MEM_UNTYPED_SLOTS (24..28) stay untouched —
+    // no agent ELF is staged on this profile. Verdict: the profile's
+    // true demand under a designed drain; deterministic across 12/12
+    // ptvblk boots (r33-4v + r34-3), so the pinned death stands —
+    // the stub's DEVICE_CLAIMED evidence rides the `pt` runs and the
+    // ptvblk denial is carried by virtio_blk_driver.
     DriverDomainSpec {
         elf_name: "e1000_claim_stub.elf",
         cnode_slot: 280,
