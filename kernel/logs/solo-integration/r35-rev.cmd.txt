@@ -1,0 +1,54 @@
+timestamp=2026-09-21T20:20:00Z
+runner=phase35 review lane (p35/rev) — step 35-rev, the internal
+  adversarial + fidelity review, the exit gate (P35-R5). Read-only:
+  defects reported, never fixed. Base 0d93375 (hoplite/parion-f1e092d0
+  pulled first — all phase steps merged), branch p35/rev, ONE commit
+  `phase35 35-rev:` carrying REVIEW-INTERNAL-PHASE35-2026-09-21.md +
+  the 35-rev ledger row at the end of PLAN-PHASE35.md + this sidecar.
+  No PR, no fmt, no code edits.
+commands=
+  git pull --ff-only hoplite/parion-f1e092d0 → already at 0d93375
+  git diff 5dbf6ff..HEAD -- kernel/src/{iommu/mod.rs,virtio/handoff.rs,
+    cap/space.rs} — full phase-35 kernel diff read (door arms, drain
+    primitive, disarm/notify pair, claim plumbing)
+  git show --stat {0c78772,e77cbd4,e754f2c,9720324,c1dbea0} — per-step
+    file sets checked against ledger declarations
+  grep -rn 'drain_held_binding|disarm_queue_for_bdf' kernel/src — caller
+    census: capless survey (space.rs:4638) only; disarm callers = the
+    two drain arms only
+  grep -rn 'fence' PLAN-PHASE35.md kernel/src/iommu/mod.rs sidecars —
+    "observed, never claimed fenced" verbatim everywhere it appears
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 2218 passed; 0 failed; 19 ignored (+19 doctests)
+  grep -o chain excerpts on kernel/logs/r35-3/{pt,ptvblk}/intremap-{0,1}/
+    r{1,2,3}.log — milestone + refusal cells reproduced raw
+evidence=
+  milestone (ptvblk+intremap=1, 3/3 verbatim): pt vblk live map
+    iova=0x40020000 → live armed → [init-pt] vblk anchor revoked →
+    gen1 handle dead → vblk re-claim gen=5 → gen2 domain cptr=115 →
+    [P35-PROBE] fsts=0x00000002 frcd=0x40020000:0xc000000600000018 →
+    observed=true records=1 → [P35-DRAIN] bdf=0000:00:03.0 old_did=1
+    new_did=0 disarmed=true revoked=1 probe=true → pt vblk attach=Ok →
+    [P35-QUIESCE] did=2 cleared=1 → quiesce=Ok → detach=Ok → gen2
+    quiesce=Ok. drain pass records=1 delivered=0 unresolved=1 — capless
+    kernel-level record, honest. out.txt marker_chains=OK ×3.
+  refusal cells: ptvblk+intremap=0 3/3 `pt vblk attach refused
+    rc=0xfffffffffffffff9` pre-drain, zero P35 markers; pt×6 `…f8`
+    only, zero vblk/drain/severs on domain 2.
+  suite: 2218/0/19 +19 doctests at 0d93375 — ≥2218 gate met exactly.
+verdict=
+  SOUND — 0c/0M/3m/3n. m-35-1 probe observed not requester-scoped
+  (nonzero_fault_snapshot any-unit any-fault; safe both directions —
+  detach ALWAYS runs — but weaker than "deterministic"); m-35-2
+  disarm_queue_for_bdf skips active-unarmed stamped entries — stale
+  iommu_domain stamp keeps a dma_map_and_record channel into the
+  retired capless DID (ledger-plant, no DMA reach); m-35-3 the
+  P35-R2/doc-claimed "closing drain pass" never runs door-side in
+  kernel_quiesce_dma_domain/claim_drain_entry — post-commit fault
+  records churn proven Quiesced via space.rs:4157 (fail-closed);
+  n-35-1 probe hardcodes queue index 0; n-35-2 wedge closure scoped
+  to Created|Active — Quarantined-unconfirmed retains forever;
+  n-35-3 transient attach refusal between anchor-death and reclaim
+  processing (self-heals). All report-not-fix; a later lifecycle pass
+  may carry them.
