@@ -827,6 +827,27 @@ fn teardown_phase() {
             process_exit();
         }
     }
+    // 32.6: echo the order witness on one line — the kernel prints
+    // these doors only on refusal, so without it the stream shows the
+    // plan's arity but not the observed intra-sequence order.
+    // (D=DMA_UNMAP I=GMEM_UNMAP-IoMem R=GMEM_UNMAP-RAM F=frame free
+    // A=anchor revoke; quiesce/detach are unwitnessed control legs.)
+    print("[vmm_smoke] pt teardown order=");
+    for (i, (phase, addr)) in book().order_log().iter().enumerate() {
+        if i > 0 {
+            print(",");
+        }
+        print(match *phase {
+            0 => "D",
+            1 => "I",
+            2 => "R",
+            3 => "F",
+            _ => "A",
+        });
+        print("@");
+        print_hex(*addr);
+    }
+    print("\n");
 }
 
 /// Phase H — GCP-6 handshake: anchor revoke (init-side) → cap-death
