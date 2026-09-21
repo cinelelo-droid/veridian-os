@@ -342,8 +342,9 @@ pub const PCI_BAR_SLOTS: usize = 6;
 
 /// Per-endpoint MMIO verdict bound: each endpoint emits at most one
 /// terminal verdict (`Unprobed`/`RecordAbsent`) plus up to two entries
-/// per BAR (`BarWindow` followed by `BarConflict` when a later page
-/// slice collides) — `endpoints × (1 + 2 × BAR slots)`.
+/// per BAR (`BarWindow` followed by `BarConflict`/`BarRangeOverflow`
+/// when a later page slice refuses) — `endpoints × (1 + 2 × BAR
+/// slots)`.
 pub const MAX_MMIO_VERDICTS: usize = MAX_BAR_PROBES * (1 + PCI_BAR_SLOTS * 2);
 
 /// 32.2 (P32-R3 / DQ-32-6): one type-1 DMAR endpoint scope's BAR
@@ -401,6 +402,17 @@ pub enum EndpointMmioVerdict {
     /// (not 4 KiB-aligned, or `phys + 0x1000` overflows) — fail-closed
     /// for this BAR.
     BarUnaligned {
+        /// BAR slot index.
+        bar: u8,
+        /// The decoded physical base.
+        phys: u64,
+    },
+    /// The BAR's page walk ran out of address space: `phys` anchored a
+    /// legal first window, but a later `phys + page*0x1000` slice
+    /// cannot exist (the sum wraps u64, or the slice's own
+    /// `phys + 0x1000` overflows). Fail-closed after the constructible
+    /// prefix — a wrapped sum must never author a window at a low phys.
+    BarRangeOverflow {
         /// BAR slot index.
         bar: u8,
         /// The decoded physical base.
@@ -550,8 +562,9 @@ fn author_bars_one<const N: usize>(
 /// Author up to `min(4, remaining)` page slices of one memory BAR.
 /// Returns the number of slots newly occupied. Emits `BarWindow` when
 /// at least one page was declared, then `BarConflict` if a later page
-/// refused on overlap, `BarUnaligned`/`WindowBound` as the refuse
-/// terminal.
+/// refused on overlap or `BarRangeOverflow` when a later slice leaves
+/// the address space; `BarUnaligned`/`WindowBound` are the other
+/// refuse terminals.
 fn author_bar_pages<const N: usize>(
     tree: &mut DeviceTree<N>,
     id: &DeviceId,
@@ -576,11 +589,32 @@ fn author_bar_pages<const N: usize>(
         let window = if page == 0 {
             first
         } else {
-            // `phys + page*0x1000` cannot overflow once `first` is
-            // constructible (phys ≤ u64::MAX - 0x1000 and page ≤ 3).
-            match MmioWindow::new(phys + page as u64 * 0x1000, 0x1000) {
-                Ok(window) => window,
-                Err(_) => break,
+            // A BAR base near the top of the address space can
+            // overflow the add itself; `MmioWindow::new` then sees a
+            // wrapped low phys. Check the sum first — the refuse is
+            // journaled, never silent.
+            match phys
+                .checked_add(page as u64 * 0x1000)
+                .and_then(|base| MmioWindow::new(base, 0x1000).ok())
+            {
+                Some(window) => window,
+                None => {
+                    if authored > 0 {
+                        let _ = verdicts.push((
+                            bdf,
+                            EndpointMmioVerdict::BarWindow {
+                                bar,
+                                phys,
+                                pages: authored as u8,
+                            },
+                        ));
+                    }
+                    let _ = verdicts.push((
+                        bdf,
+                        EndpointMmioVerdict::BarRangeOverflow { bar, phys },
+                    ));
+                    return authored;
+                }
             }
         };
         match tree.author_mmio_window(id, window) {

@@ -7203,6 +7203,14 @@ pub mod r32_6;
 // 31-rev attention-item absorb landed. Structural pins only — read
 // files, assert shapes, no behaviour execution.
 pub mod r32_7;
+
+// ─── Phase 33.2 (p33/2-minors): the 32-rev corrective — m-32-1
+// top-of-space BAR base → checked_add + the BarRangeOverflow terminal;
+// m-32-2 unmap_bar partial failure → surviving-suffix residual so a
+// retry converges (installed_leaves keeps reporting it); n-32-3
+// absorbs — cap-walk ≥0x40 lower bound + read-side Misaligned gate.
+pub mod r33_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

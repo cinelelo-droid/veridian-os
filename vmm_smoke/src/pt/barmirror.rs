@@ -58,10 +58,19 @@ struct Installed {
     gpa: u64,
     /// Whether `gpa` currently carries mapped leaves.
     mapped: bool,
+    /// Still-mapped page count — the run's SUFFIX length. The unmap
+    /// walk is forward, so after a refused mid-walk the surviving
+    /// leaves are always the span's last `pages` pages; `program`
+    /// installs the full span.
+    pages: u8,
 }
 
 impl Installed {
-    const EMPTY: Self = Self { gpa: 0, mapped: false };
+    const EMPTY: Self = Self {
+        gpa: 0,
+        mapped: false,
+        pages: 0,
+    };
 }
 
 /// Mirror refusals — typed, no partial state left behind.
@@ -207,14 +216,18 @@ impl BarMirror {
     }
 
     /// Every installed `(gpa, pages)` pair — the teardown leg's IoMem
-    /// unmap set, in BAR order.
+    /// unmap set, in BAR order. After a partial unmap only the
+    /// surviving suffix is listed (the residual the journal carries).
     pub fn installed_leaves(&self, out: &mut [u64]) -> usize {
         let mut n = 0;
         for bar in 0..BAR_COUNT {
-            if self.installed[bar].mapped {
-                for p in 0..usize::from(self.spans[bar].count) {
+            let inst = self.installed[bar];
+            if inst.mapped {
+                let live = usize::from(inst.pages);
+                let first = usize::from(self.spans[bar].count) - live;
+                for i in 0..live {
                     if n < out.len() {
-                        out[n] = self.installed[bar].gpa + p as u64 * PAGE;
+                        out[n] = inst.gpa + (first + i) as u64 * PAGE;
                         n += 1;
                     }
                 }
@@ -250,8 +263,12 @@ impl BarMirror {
             if other == bar || !self.installed[other].mapped {
                 continue;
             }
-            let o_lo = self.installed[other].gpa;
-            let o_hi = o_lo + u64::from(self.spans[other].count) * PAGE;
+            let inst = self.installed[other];
+            // Only the surviving suffix occupies leaves — a partial
+            // unmap shrinks the collision interval from the front.
+            let live = u64::from(inst.pages);
+            let o_lo = inst.gpa + (u64::from(self.spans[other].count) - live) * PAGE;
+            let o_hi = o_lo + live * PAGE;
             if gpa < o_hi && end > o_lo {
                 return Err(MirrorError::Overlap {
                     gpa,
@@ -264,18 +281,38 @@ impl BarMirror {
 
     /// Unmap `bar`'s installed pages — reverse page order on unwind,
     /// forward on deliberate teardown of the BAR.
+    ///
+    /// A door refusal at page `p` means that leaf is already gone
+    /// door-side (the door refuses unmap only on absent leaves): the
+    /// BAR keeps the surviving SUFFIX `p+1..` installed, so a retry
+    /// resumes past the dead leaf and converges instead of re-walking
+    /// freed leaves. `installed_leaves` still reports the residual to
+    /// the teardown orderer; the returned `UnmapFailed` names the
+    /// dropped page (span-absolute index).
     fn unmap_bar(&mut self, door: &mut impl PtDoor, bar: usize) -> Result<(), MirrorError> {
         if !self.installed[bar].mapped {
             return Ok(());
         }
-        let base = self.installed[bar].gpa;
-        for p in 0..usize::from(self.spans[bar].count) {
-            door.gmem_unmap(base + p as u64 * PAGE)
-                .map_err(|code| MirrorError::UnmapFailed {
+        let inst = self.installed[bar];
+        let live = usize::from(inst.pages);
+        // Span index of the first live page — the killed prefix is
+        // `0..first`, the live suffix `first..count`.
+        let first = usize::from(self.spans[bar].count) - live;
+        for i in 0..live {
+            let p = first + i;
+            if let Err(code) = door.gmem_unmap(inst.gpa + p as u64 * PAGE) {
+                let remaining = (live - i - 1) as u8;
+                self.installed[bar] = Installed {
+                    gpa: inst.gpa,
+                    mapped: remaining > 0,
+                    pages: remaining,
+                };
+                return Err(MirrorError::UnmapFailed {
                     bar: bar as u8,
                     page: p as u8,
                     code,
-                })?;
+                });
+            }
         }
         self.installed[bar] = Installed::EMPTY;
         Ok(())
@@ -324,7 +361,11 @@ impl BarMirror {
                 });
             }
         }
-        self.installed[bar] = Installed { gpa, mapped: true };
+        self.installed[bar] = Installed {
+            gpa,
+            mapped: true,
+            pages: self.spans[bar].count,
+        };
         Ok(())
     }
 
