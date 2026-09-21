@@ -138,13 +138,16 @@ mod tests {
     fn m2_amd_units_fall_back_safely() {
         let modrs = read_anchor("kernel/src/iommu/mod.rs");
         // quarantine_domain: no early Err on non-Intel covering units.
+        // 35.1: the sequence lives on `clear_domain_contexts` — the
+        // shared inner `quarantine_domain`/`quiesce_domain_devices`
+        // delegate to.
         let quarantine = modrs
-            .find("fn quarantine_domain(")
-            .expect("quarantine_domain missing");
+            .find("fn clear_domain_contexts(")
+            .expect("clear_domain_contexts missing");
         let flush = modrs[quarantine..]
             .find("intel_vtd::flush_domain")
             .map(|o| quarantine + o)
-            .expect("quarantine_domain body missing flush");
+            .expect("clear_domain_contexts body missing flush");
         let body = &modrs[quarantine..flush];
         assert!(
             !body.contains("return Err(IommuError::UnsupportedIommu)"),

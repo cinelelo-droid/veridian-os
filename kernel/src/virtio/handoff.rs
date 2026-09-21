@@ -346,6 +346,49 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
     table[idx].as_ref().map(f)
 }
 
+/// Phase 35.1 / P35-R3 + DQ-35-3(a): the held-drain's read of the
+/// armed-queue leg — `Some((bar_phys, notify_off))` only while an
+/// ACTIVE entry names `bdf` AND its queue is armed, carrying the
+/// doorbell surface the deterministic fault-probe needs. `None` = the
+/// armed-queue leg is absent (no consumer, inactive, or never armed).
+/// One table-lock hold — the drain's provability gate reads a single
+/// snapshot, never a split pair that could tear mid-handshake.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>)> {
+    let table = VIRTIO_DEVICES.lock();
+    for slot in table.iter().flatten() {
+        if slot.bdf == bdf && slot.active && slot.queue_armed {
+            return Some((slot.bar_phys, slot.queue_notify_offset));
+        }
+    }
+    None
+}
+
+/// Phase 35.1 / P35-R3 + DQ-35-3(a): the held-drain's disarm leg — the
+/// second `queue_armed` writer (`mark_queue_armed` is the first). An
+/// ACTIVE entry naming `bdf` with an armed queue has `queue_armed`
+/// cleared AND `iommu_domain` cut — the pair the `dma_map_and_record`
+/// Some-check and the release liveness gate both read — in one
+/// table-lock hold. `true` = an armed entry was disarmed; `false` =
+/// nothing active-and-armed names `bdf` (the disarm leg is absent — a
+/// live binding with no armed consumer has nothing to disarm). The
+/// entry stays active and the notify-offset record stays: drain is not
+/// revoke — a later claim's attach re-stamps the domain and re-arms the
+/// queue.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn disarm_queue_for_bdf(bdf: Bdf) -> bool {
+    let mut table = VIRTIO_DEVICES.lock();
+    let mut disarmed = false;
+    for slot in table.iter_mut().flatten() {
+        if slot.bdf == bdf && slot.active && slot.queue_armed {
+            slot.queue_armed = false;
+            slot.iommu_domain = None;
+            disarmed = true;
+        }
+    }
+    disarmed
+}
+
 /// Perform lawful-order broker-mediated revocation.
 ///
 /// Order (fail-closed):
