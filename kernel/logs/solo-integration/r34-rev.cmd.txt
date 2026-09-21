@@ -1,0 +1,93 @@
+# r34-rev — Phase 34 exit gate: internal adversarial + fidelity review
+# (P34-R5). Review-only lane — no code, no evidence changes; findings
+# land in REVIEW-INTERNAL-PHASE34-2026-09-21.md and this ledger row.
+# Evidence class: review record (not a test leg).
+# Base: origin/hoplite/parion-f1e092d0 head 6e0f468 (all 34.x merged).
+# Branch: p34/rev. One commit `phase34 34-rev:` carrying only the
+# review doc + this sidecar + one ledger row at END of PLAN-PHASE34.md.
+# Inputs: PLAN-PHASE34.md (P34-R1..R5, DQ-34-1..6 dispositions,
+#   carries, ledger); REVIEW-INTERNAL-PHASE33-2026-09-21.md
+#   (precedent — verdict line, c/M/m/n naming, axis ledger).
+# Owned files: REVIEW-INTERNAL-PHASE34-2026-09-21.md (new),
+#   PLAN-PHASE34.md (ledger row), this sidecar.
+#
+# Read order executed (per the 34-rev brief):
+#   PLAN-PHASE34.md in full; kernel/src/cap/space.rs attach arm
+#     :4156-4520 (with_entry cap gate, §6.6 sweep :4217, §6.5 broker
+#     policy :4296, §5.1 attach_gate_program_irte :4341, issuance
+#     :4384, iommu_did resolve :4410, RELEASE BLOCK :4474-4481,
+#     attach :4483, bookkeeping-last :4494-4520, unwind_issuance
+#     :4404); detach door :4790-4835 (record-scoped epoch clear);
+#     dma_domain_by_iommu_did :3962; dma_domain_process_fault +
+#     attempt_quarantine :4020-4110 (capless domains unreachable);
+#   kernel/src/iommu/mod.rs: assign_device re-point lattice :913-966,
+#     assignment_domain :988, release_held_binding :1022-1050,
+#     detach_and_deprogram :1075 (prog) + :1106 (host arm),
+#     quarantine_domain :1128, create_authorized_domain :551 (always
+#     pushes — MAX_DMA_DOMAINS=8 :43), map_iova state+authority gates
+#     :368-380/:464-474, attach_and_program_device :1381-1419,
+#     attach_gate_program_irte :1440-1457, unprogram_irte_for_attach
+#     :1464-1470, held_binding_queue_armed :1514-1525,
+#     revoke_domain_mappings :1588, drain_faults CAP_SPACE-first
+#     :1659-1683;
+#   kernel/src/iommu/intel_vtd.rs: program_device_irte :1174 (note_sid
+#     before volatile writes), unprogram_device_irte :1234
+#     (sid_programmed-gated slot clear + forget_sid — NO provenance
+#     distinction: gate-programmed vs boot-programmed),
+#     unprogram_device_context :1291 (CE clear → IRTE drop →
+#     domain-scoped invalidate);
+#   kernel/src/platform/device_tree.rs: note_sid :793 (idempotent),
+#     sid_programmed :786, forget_sid :809, attach_verdict :821;
+#   kernel/src/platform/broker/broker.rs: issue_dma_attachment :224
+#     (claim arm :243-262 — live same-owner-generation binding;
+#     single-issuance :269; F-10 token equality :274),
+#     clear_dma_attachment :311 (epoch bump only on cleared token);
+#   kernel/src/virtio/handoff.rs: set_iommu_domain_for_bdf :205 (attach
+#     success only), revoke_device :339 (unmaps stamped domain),
+#     queue_armed leg;
+#   kernel/src/syscall/mod.rs: dma_map_and_record :5560-5592 (entry.
+#     iommu_domain is the MAP target — the stale-stamp consumer);
+#   kernel/tests/r01a-host/src/r34_{1,2,4,5}.rs read (pin lattice vs
+#     claimed coverage); PLAN-PHASE34.md ledger/carries/DQ blocks.
+#
+# Commands (evidence verification, verbatim greps reproduced):
+#   git fetch origin hoplite/parion-f1e092d0; checkout -b p34/rev at
+#     6e0f468
+#   grep -n 'P34-RELEASE\|IRTE\|context\|pt vblk' \
+#     kernel/logs/r34-3/ptvblk/intremap-1/r{1,2,3}.log
+#     → full chain 3/3: P34-RELEASE at 513/515/515, attach=Ok
+#     518/520/520, detach=Ok 522/524/524 (release<attach<detach)
+#   grep -c 'P34-RELEASE' kernel/logs/r34-3/pt/*/r*.log
+#     kernel/logs/r34-3/ptvblk/intremap-0/r*.log → 0/0/0 ×9
+#   grep 'context cleared\|context programmed' ptvblk/intremap-0/r*.log
+#     → boot did=2 programmed ~:279, never cleared (byte-identical)
+#   grep 'attach refused\|P34' ptvblk/intremap-0/r*.log → IRTE-gate f9
+#     ×3, pre-write refusal
+#   grep 'IRTE\|context did' pt/intremap-1/r1.log → boot IRTE index 24
+#     + context did=2 exist under the live-driver posture too
+#   grep 'p34_verdict\|p34_release_count\|marker_chains' \
+#     r34-3/*/*/cmd.txt → attach_ok ×3 + release_count=0 ×9, all
+#     present_in_order; out.txt exit=124 ×12 = bounded-run convention
+#   r33-4b/ir1/r33-4-pttcg.r*.log → pre-P34 refused attach shows the
+#     same 'IRTE cleared+IEC index 24' (:511-513) — M-34-1 inherited
+#   git show --stat each phase34 lane commit → all files in declared
+#     lanes; 34.2 space.rs = single hunk @@ -4435 inside not(test)
+#     arm; 34.4 loader.rs = comment-only (no non-comment +/- lines)
+#
+# Host suite (the gate — doc-only, count must not move):
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test
+#     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   at 6e0f468: 2157 passed / 0 failed / 19 ignored (+19 doctests) —
+#   matches the 34.5 recording.
+#
+# Verdict: REVISE (0C/1M/2m/4n). M-34-1 post-gate IRTE unwind destroys
+#   a pre-existing (boot) IRTE — a refused release on a live boot-held
+#   binding severs MSI delivery while the binding record stays
+#   byte-identical; provenance-aware gate→unwind fix bounded.
+#   m-34-1 stale entry.iommu_domain on park path (DMA_MAP into capless
+#   domain 2's dead SLPT); m-34-2 orphan DmaDomain record leak per
+#   post-open refusal (MAX_DMA_DOMAINS=8 → global attach wedge);
+#   n-34-1 IRTE churn ×3; n-34-2 domain-scoped liveness + deferred
+#   in-flight-DMA surface; n-34-3 partial-detach record/hw split
+#   (self-healing); n-34-4 unwind_issuance let _ = wedge class.
+#   Full text: REVIEW-INTERNAL-PHASE34-2026-09-21.md.
