@@ -25,8 +25,8 @@ use heapless::Vec;
 
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::device_tree::{
-    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
-    RmrrDenyEntry, MAX_BINDABLE_IRQ_LINE, MAX_IOMMU_SCOPES,
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, MmioWindow,
+    PlatformDevice, RmrrDenyEntry, MAX_BINDABLE_IRQ_LINE, MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
@@ -331,6 +331,291 @@ fn author_one<const N: usize>(
         Err(PlatformError::DeviceCapacityExceeded) => EndpointIrqVerdict::SourceCapacity,
         Err(_) => EndpointIrqVerdict::RecordAbsent,
     }
+}
+
+/// Maximum BAR probes: one probe covers each type-1 endpoint scope —
+/// the same DMAR bound as [`MAX_IRQ_PROBES`].
+pub const MAX_BAR_PROBES: usize = MAX_IRQ_PROBES;
+
+/// BAR slots in a type-0 PCI header (config dwords `0x10..0x24`).
+pub const PCI_BAR_SLOTS: usize = 6;
+
+/// Per-endpoint MMIO verdict bound: each endpoint emits at most one
+/// terminal verdict (`Unprobed`/`RecordAbsent`) plus up to two entries
+/// per BAR (`BarWindow` followed by `BarConflict` when a later page
+/// slice collides) — `endpoints × (1 + 2 × BAR slots)`.
+pub const MAX_MMIO_VERDICTS: usize = MAX_BAR_PROBES * (1 + PCI_BAR_SLOTS * 2);
+
+/// 32.2 (P32-R3 / DQ-32-6): one type-1 DMAR endpoint scope's BAR
+/// dwords (`0x10..0x24`), probed READ-ONLY through the ECAM window by
+/// the caller — no `0xFFFFFFFF` size-probe writes this phase, and the
+/// platform model is `forbid(unsafe_code)`, so the volatile reads stay
+/// in `pci::ecam`; only the raw dwords cross this boundary. `bars[i]`
+/// is the verbatim dword at config offset `0x10 + 4*i`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndpointBarProbe {
+    /// The endpoint record's PCI identity (the BDF the join authors).
+    pub bdf: PciBdf,
+    /// The six raw BAR dwords as programmed by firmware.
+    pub bars: [u32; PCI_BAR_SLOTS],
+}
+
+/// The join's per-BAR MMIO-window authoring outcome, journaled so the
+/// caller's serial markers can name the decision for every type-1
+/// scope's every BAR (platform modules do not log) — sibling of
+/// [`EndpointIrqVerdict`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointMmioVerdict {
+    /// Memory BAR authored: its first `pages` single-page
+    /// `MmioWindow`s declared at `phys` (per-page `len=0x1000` slices
+    /// inside the 26.5 restrict; ≤ [`MAX_MMIO_WINDOWS`] per record).
+    BarWindow {
+        /// BAR slot index (0..6) the window was authored from.
+        bar: u8,
+        /// Physical base of the authored window span.
+        phys: u64,
+        /// Pages actually declared for this BAR (≤4).
+        pages: u8,
+    },
+    /// I/O-port BAR — recorded only (DQ-32-10: no ring-3 port-I/O
+    /// door exists; nothing is authored).
+    BarIo {
+        /// BAR slot index.
+        bar: u8,
+        /// The I/O port base (bits 31:2 of the BAR).
+        port: u32,
+    },
+    /// BAR dword read as zero, or its decoded base is zero — no BAR
+    /// implemented (or none placed) at this slot.
+    BarAbsent {
+        /// BAR slot index.
+        bar: u8,
+    },
+    /// Reserved memory-type encoding (`0b01`/`0b11`) — malformed BAR;
+    /// nothing authored.
+    BarReserved {
+        /// BAR slot index.
+        bar: u8,
+    },
+    /// Memory BAR base that cannot anchor a legal `MmioWindow`
+    /// (not 4 KiB-aligned, or `phys + 0x1000` overflows) — fail-closed
+    /// for this BAR.
+    BarUnaligned {
+        /// BAR slot index.
+        bar: u8,
+        /// The decoded physical base.
+        phys: u64,
+    },
+    /// A page slice collided with an already-declared `MmioWindow`
+    /// (another record's BAR window or a declared record's MMIO) —
+    /// authoring stops at the first colliding page; `phys` names the
+    /// refused page's base.
+    BarConflict {
+        /// BAR slot index.
+        bar: u8,
+        /// Physical base of the first colliding page slice.
+        phys: u64,
+    },
+    /// The record's `MmioWindow` list is full — this BAR's pages stay
+    /// undeclared ([`MAX_MMIO_WINDOWS`]).
+    WindowBound {
+        /// BAR slot index whose first page could not be declared.
+        bar: u8,
+    },
+    /// No probe reached this endpoint (no covering MCFG entry, an
+    /// ECAM read error, or an invalid BDF): nothing was provably
+    /// readable, so nothing is authored.
+    Unprobed,
+    /// No record names the BDF (defensive — a completed join authored
+    /// it; a rejected install never reaches the consumer).
+    RecordAbsent,
+}
+
+/// The decoded BAR: port base for I/O, physical base for memory (the
+/// 64-bit decoder already merged the next dword), or a non-authorable
+/// encoding. `len` records how many BAR slots the encoding consumed
+/// (a 64-bit BAR's high dword occupies the next slot — never judged
+/// as its own BAR).
+enum BarDecode {
+    Absent,
+    Io { port: u32 },
+    Memory { phys: u64 },
+    Reserved,
+}
+
+/// Decode BAR slot `i` of `bars`, returning the class and how many
+/// slots the encoding consumed (1, or 2 for a 64-bit memory BAR).
+fn decode_bar(bars: &[u32; PCI_BAR_SLOTS], i: usize) -> (BarDecode, usize) {
+    let raw = bars[i];
+    if raw == 0 {
+        return (BarDecode::Absent, 1);
+    }
+    if raw & 1 != 0 {
+        return (BarDecode::Io { port: raw & !3 }, 1);
+    }
+    match (raw >> 1) & 3 {
+        // 64-bit memory BAR: high dword lives in the next slot.
+        2 if i + 1 < PCI_BAR_SLOTS => {
+            let phys = (u64::from(raw & !0xF)) | (u64::from(bars[i + 1]) << 32);
+            (
+                if phys == 0 {
+                    BarDecode::Absent
+                } else {
+                    BarDecode::Memory { phys }
+                },
+                2,
+            )
+        }
+        0 => {
+            let phys = u64::from(raw & !0xF);
+            (
+                if phys == 0 {
+                    BarDecode::Absent
+                } else {
+                    BarDecode::Memory { phys }
+                },
+                1,
+            )
+        }
+        _ => (BarDecode::Reserved, 1),
+    }
+}
+
+/// 32.2 / P32-R3 / DQ-32-6: author per-page `MmioWindow` slices of
+/// each memory BAR's first pages (≤ [`MAX_MMIO_WINDOWS`] per record,
+/// each `len=0x1000` — inside the 26.5 restrict) onto each type-1
+/// endpoint record from its probed BAR dwords. Read-only probes only
+/// — no size-probe writes ran upstream; I/O BARs are recorded, never
+/// authored (DQ-32-10: no ring-3 port-I/O door exists). Fail-closed
+/// per BAR: an unaligned base, a reserved encoding, a window
+/// collision, or record capacity authors nothing (or only the
+/// conflict-free prefix) for that BAR; `verdicts` journals every
+/// decision in `endpoints` × BAR-slot order for the caller's markers.
+/// Repeated scopes are idempotent — `author_mmio_window`'s
+/// already-identical case re-journals the same `BarWindow`.
+pub fn author_endpoint_bars<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    endpoints: &[PciBdf],
+    probes: &[EndpointBarProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
+) {
+    for &bdf in endpoints {
+        author_bars_one(tree, bdf, probes, verdicts);
+    }
+}
+
+/// Evaluate every BAR slot of one endpoint, authoring page slices
+/// where the gates pass.
+fn author_bars_one<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    bdf: PciBdf,
+    probes: &[EndpointBarProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
+) {
+    let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
+        let _ = verdicts.push((bdf, EndpointMmioVerdict::Unprobed));
+        return;
+    };
+    let id = DeviceId::Pci(bdf);
+    let Some(device) = tree.device(&id) else {
+        let _ = verdicts.push((bdf, EndpointMmioVerdict::RecordAbsent));
+        return;
+    };
+    let mut slots_used = device
+        .resources()
+        .mmio_windows()
+        .count();
+    let mut i = 0usize;
+    while i < PCI_BAR_SLOTS {
+        let (decoded, consumed) = decode_bar(&probe.bars, i);
+        let bar = i as u8;
+        i += consumed;
+        match decoded {
+            BarDecode::Absent => {
+                let _ = verdicts.push((bdf, EndpointMmioVerdict::BarAbsent { bar }));
+            }
+            BarDecode::Io { port } => {
+                let _ = verdicts.push((bdf, EndpointMmioVerdict::BarIo { bar, port }));
+            }
+            BarDecode::Reserved => {
+                let _ = verdicts.push((bdf, EndpointMmioVerdict::BarReserved { bar }));
+            }
+            BarDecode::Memory { phys } => {
+                slots_used += author_bar_pages(tree, &id, bdf, bar, phys, slots_used, verdicts);
+            }
+        }
+    }
+}
+
+/// Author up to `min(4, remaining)` page slices of one memory BAR.
+/// Returns the number of slots newly occupied. Emits `BarWindow` when
+/// at least one page was declared, then `BarConflict` if a later page
+/// refused on overlap, `BarUnaligned`/`WindowBound` as the refuse
+/// terminal.
+fn author_bar_pages<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    id: &DeviceId,
+    bdf: PciBdf,
+    bar: u8,
+    phys: u64,
+    slots_used: usize,
+    verdicts: &mut Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
+) -> usize {
+    if slots_used >= MAX_MMIO_WINDOWS {
+        let _ = verdicts.push((bdf, EndpointMmioVerdict::WindowBound { bar }));
+        return 0;
+    }
+    let Ok(first) = MmioWindow::new(phys, 0x1000) else {
+        let _ = verdicts.push((bdf, EndpointMmioVerdict::BarUnaligned { bar, phys }));
+        return 0;
+    };
+    // ≤4 pages per BAR (DQ-32-6), bounded by the record's spare slots.
+    let want = 4usize.min(MAX_MMIO_WINDOWS - slots_used);
+    let mut authored = 0usize;
+    for page in 0..want {
+        let window = if page == 0 {
+            first
+        } else {
+            // `phys + page*0x1000` cannot overflow once `first` is
+            // constructible (phys ≤ u64::MAX - 0x1000 and page ≤ 3).
+            match MmioWindow::new(phys + page as u64 * 0x1000, 0x1000) {
+                Ok(window) => window,
+                Err(_) => break,
+            }
+        };
+        match tree.author_mmio_window(id, window) {
+            Ok(_) => authored += 1,
+            Err(_) => {
+                if authored > 0 {
+                    let _ = verdicts.push((
+                        bdf,
+                        EndpointMmioVerdict::BarWindow {
+                            bar,
+                            phys,
+                            pages: authored as u8,
+                        },
+                    ));
+                }
+                let _ = verdicts.push((
+                    bdf,
+                    EndpointMmioVerdict::BarConflict {
+                        bar,
+                        phys: window.phys(),
+                    },
+                ));
+                return authored;
+            }
+        }
+    }
+    let _ = verdicts.push((
+        bdf,
+        EndpointMmioVerdict::BarWindow {
+            bar,
+            phys,
+            pages: authored as u8,
+        },
+    ));
+    authored
 }
 
 /// One firmware reserved-memory region (DMAR RMRR) reduced to PCI

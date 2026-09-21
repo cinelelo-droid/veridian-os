@@ -7132,6 +7132,16 @@ pub mod r31_9;
 // data-desc bound. Self-contained pin file on the r31_2::host
 // builder surface.
 pub mod r31_10;
+
+// ─── Phase 32.2 (p32/2-bar): the join-time BAR-window authoring leg —
+// `author_endpoint_bars`/`apply_dmar_inventory_with_probes` per-BAR gate
+// semantics on the synthetic DMAR+MCFG fixture (BarWindow/BarIo/
+// BarAbsent/BarUnaligned/BarReserved/BarConflict/WindowBound/Unprobed/
+// RecordAbsent), window ordering + bounds + fail-closed MmioWindow
+// rejects + MAX_MMIO_WINDOWS capacity, DDENV delivery of the authored
+// windows, and the DQ-32-7(a) GSI relocation (11→5) with the freed
+// INTxA lines now minting Authored.
+pub mod r32_2;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -1,3 +1,11 @@
+> **RE-PIN phase32-32.2 (DQ-32-7a):** the declared TCG test-device IRQ
+> moved off GSI 11 onto GSI 5 — isa-serial fixture arg `irq=11` → `irq=5`,
+> IOAPIC vector 43 → 37, tcg_driver `irq bound line=11` → `line=5`,
+> init's `uart_irq11_pulse` → `uart_irq5_pulse`. Every line-11/vector-43
+> string in this document names the OLD fixture line; content preserved
+> verbatim. Proof the new line is free + full accounting:
+> `kernel/logs/solo-integration/r32-2-bar.cmd.txt`.
+
 # r27-1 DISPOSITION — 26.10 intake: milestone under IR (PLAN-PHASE27 step 27.1)
 
 Base: `hoplite/parion-f1e092d0` @ `07f8d8c` — the merge carrying the 26.10

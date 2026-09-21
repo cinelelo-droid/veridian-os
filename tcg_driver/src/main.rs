@@ -15,8 +15,9 @@
 //!   SYS_THREAD_ARG0 read-back door agree) → claim corroborated
 //!   (DDENV read through the rdi-delivered address) → iomem mapped
 //!   → irq bound → irq armed
-//!   → irq notified (real GSI-11 delivery via a QEMU isa-serial
-//!   0x3e8/irq=11 programmed by init's choreography thread)
+//!   → irq notified (real GSI-5 delivery via a QEMU isa-serial
+//!   0x3e8/irq=5 programmed by init's choreography thread — the
+//!   fixture line moved off 11 in 32.2 / DQ-32-7(a))
 //!   → irq acked → handle touched → caps dead (anchor-revoke)
 //!   → re-claim gen=N → gen2 caps live → irq notified gen2
 //!   → irq acked gen2 → PASS
@@ -81,7 +82,7 @@ const MMIO_VADDR_GEN2: u64 = MMIO_VADDR + 0x1000;
 /// record behind `r02b-i1-logical-topology`).
 const EXPECT_PHYS: u64 = 0xFE80_0000;
 const EXPECT_LEN: u64 = 0x1000;
-const EXPECT_IRQ: u64 = 11;
+const EXPECT_IRQ: u64 = 5;
 const EXPECT_TAG: u64 = 0x10;
 
 #[panic_handler]
@@ -253,7 +254,9 @@ extern "C" fn rust_entry() -> ! {
     if interrupt_bind(IRQ_SLOT, IRQ_NOTIF_SLOT, IRQ_BADGE).is_err() {
         fail("interrupt_bind");
     }
-    print("[TCG-DRIVER] irq bound line=11\n");
+    print("[TCG-DRIVER] irq bound line=");
+    print_u64(EXPECT_IRQ);
+    print("\n");
 
     // Bind leaves the line masked; IRQ_ACK unmasks it — the arming
     // edge, not a delivery acknowledgement (none has arrived yet).
@@ -262,7 +265,7 @@ extern "C" fn rust_entry() -> ! {
     }
     print("[TCG-DRIVER] irq armed\n");
 
-    // Init's choreography fires the declared GSI-11 via its QEMU
+    // Init's choreography fires the declared GSI-5 via its QEMU
     // isa-serial at 0x3e8 (IER edge) only after this signal lands.
     signal(D2I_NOTIF_SLOT, D2I_ARMED);
     let badge = wait(IRQ_NOTIF_SLOT);

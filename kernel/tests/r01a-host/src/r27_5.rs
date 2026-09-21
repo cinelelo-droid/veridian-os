@@ -222,7 +222,7 @@ mod tests {
         // The svc arm carries no UART fixture — the IOPORT mint and
         // SYS_IOPORT_ENABLE belong to the tcg arm below it.
         let svc_arm = flat_between(&body, "ifspec.service.is_some(){", "return;}");
-        for forbidden in ["IOPORT", "uart_irq11_pulse", "TCG_"] {
+        for forbidden in ["IOPORT", "uart_irq5_pulse", "TCG_"] {
             assert!(
                 !svc_arm.contains(forbidden),
                 "the svc arm must not touch {forbidden}"

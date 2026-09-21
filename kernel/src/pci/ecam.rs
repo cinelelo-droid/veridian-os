@@ -229,6 +229,21 @@ pub fn read_intx_route(entry: &McfgEntry, bdf: Bdf) -> Result<(u8, u8), PciError
     Ok((((dword >> 8) & 0xff) as u8, (dword & 0xff) as u8))
 }
 
+/// 32.2 (P32-R3 / DQ-32-6): read the endpoint's six BAR dwords
+/// (`0x10..0x24`) through the ECAM window — READ-ONLY: no `0xFFFFFFFF`
+/// size-probe writes this phase, so the values are exactly what
+/// firmware programmed (P32-R3). The join decodes I/O vs memory vs
+/// reserved and authors per-page `MmioWindow` slices from the probed
+/// bases — authored, never fabricated. An absent function reads back
+/// all-ones dwords, which the BAR decode refuses verbatim.
+pub fn read_bar_dwords(entry: &McfgEntry, bdf: Bdf) -> Result<[u32; 6], PciError> {
+    let mut bars = [0u32; 6];
+    for (index, dword) in bars.iter_mut().enumerate() {
+        *dword = read_config_u32(entry, bdf, BAR0_OFFSET + index as u16 * 4)?;
+    }
+    Ok(bars)
+}
+
 /// Read a contiguous little-endian config-space dump of up to 256 bytes for
 /// `bdf` through the ECAM window (used by VirtIO vendor-capability parsing).
 pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> [u8; 256] {

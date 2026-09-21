@@ -35,8 +35,10 @@ use crate::platform::device_tree::{
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
 use crate::platform::iommu_wiring::{
-    EndpointIrqProbe, EndpointIrqVerdict, FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr,
-    MAX_IRQ_PROBES, author_endpoint_irqs, join_iommu_inventory, register_rmrr_deny_list,
+    EndpointBarProbe, EndpointIrqProbe, EndpointIrqVerdict, EndpointMmioVerdict,
+    FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr, MAX_BAR_PROBES, MAX_IRQ_PROBES,
+    MAX_MMIO_VERDICTS, author_endpoint_bars, author_endpoint_irqs, join_iommu_inventory,
+    register_rmrr_deny_list,
 };
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
@@ -82,9 +84,13 @@ pub const DECLARED_RESERVED_PAGE_DEVICE_ID: u64 = 2;
 pub const DECLARED_TEST_DEVICE_MMIO_PHYS: u64 = 0xFE80_0000;
 /// Declared test device MMIO window length (one page).
 pub const DECLARED_TEST_DEVICE_MMIO_LEN: u64 = 0x1000;
-/// Declared test device IRQ singleton (ISA line 11 — unused by the
-/// standard QEMU q35 ISA allocation).
-pub const DECLARED_TEST_DEVICE_IRQ: u16 = 11;
+/// Declared test device IRQ singleton (ISA line 5 — unused by the
+/// standard QEMU q35 ISA allocation and free of every probed/authored
+/// line in the 27.6 IRQ journal across the committed TCG corpus;
+/// moved off line 11 in 32.2 under DQ-32-7(a) so q35's INTxA-routed
+/// endpoints (00:02.0/00:03.0 at GSI 11) author verdicts instead of
+/// colliding with the fixture).
+pub const DECLARED_TEST_DEVICE_IRQ: u16 = 5;
 /// Authority-record id (claim namespace 2) for the virtualization grant
 /// (R0.8 §6 `VM_HOSTING`). Hardware capability is NOT asserted here —
 /// `SYS_VM_CREATE`'s backend probe remains the fail-closed gate.
@@ -114,6 +120,14 @@ pub struct BootResourceHints {
     /// fabricated. Empty = nothing probed → every type-1 endpoint
     /// verdicts `Unprobed` and no IRQ source is authored.
     pub endpoint_irq: Vec<EndpointIrqProbe, MAX_IRQ_PROBES>,
+    /// 32.2 (P32-R3 / DQ-32-6): the probed BAR dwords (`0x10..0x24`)
+    /// per type-1 DMAR endpoint scope — the caller reads them
+    /// READ-ONLY through the ECAM window (no `0xFFFFFFFF` size-probe
+    /// writes this phase); the join authors per-page `MmioWindow`
+    /// slices only from these probed values. Empty = nothing probed →
+    /// every type-1 endpoint verdicts `Unprobed` and no window is
+    /// authored.
+    pub endpoint_bars: Vec<EndpointBarProbe, MAX_BAR_PROBES>,
 }
 
 /// 27.6 IRQ-authoring journal: the verdict the join recorded for every
@@ -123,6 +137,14 @@ pub struct BootResourceHints {
 /// rewritten per install attempt.
 pub static ENDPOINT_IRQ_VERDICTS: spin::Mutex<
     Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
+> = spin::Mutex::new(Vec::new());
+
+/// 32.2 MMIO-authoring journal: the per-BAR verdict the join recorded
+/// for every type-1 DMAR endpoint scope at `install_from_madt` —
+/// sibling of [`ENDPOINT_IRQ_VERDICTS`], read by the caller for its
+/// serial markers. Cleared and rewritten per install attempt.
+pub static ENDPOINT_MMIO_VERDICTS: spin::Mutex<
+    Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
 > = spin::Mutex::new(Vec::new());
 
 // `iommu_wiring` stays `crate::acpi`-free so `MAX_IRQ_PROBES` mirrors
@@ -602,6 +624,28 @@ pub fn apply_dmar_inventory_with_irq(
     probes: &[EndpointIrqProbe],
     verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
 ) -> Result<(usize, usize)> {
+    // No BAR probes reach the join through this 27.6-shaped entry —
+    // every memory BAR's journal lands via `apply_dmar_inventory_with_probes`.
+    let mut mmio_verdicts = Vec::new();
+    apply_dmar_inventory_with_probes(tree, dmar, probes, &[], verdicts, &mut mmio_verdicts)
+}
+
+/// [`apply_dmar_inventory_with_irq`] plus the 32.2 endpoint-BAR
+/// authoring pass (P32-R3 / DQ-32-6/DQ-32-10): after the IRQ pass,
+/// each endpoint's probed BAR dwords are decoded by
+/// [`author_endpoint_bars`] — per-page `MmioWindow` slices authored
+/// only from probed memory-BAR bases (≤4 pages per BAR, ≤
+/// `MAX_MMIO_WINDOWS` per record); I/O BARs journal `BarIo` and are
+/// never authored. `mmio_verdicts` journals every decision in
+/// endpoint × BAR-slot order for the caller's markers.
+pub fn apply_dmar_inventory_with_probes(
+    tree: &mut BrokerManifest,
+    dmar: &DmarTable,
+    probes: &[EndpointIrqProbe],
+    bar_probes: &[EndpointBarProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
+    mmio_verdicts: &mut Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
+) -> Result<(usize, usize)> {
     let mut drhd_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_DRHDS> =
         Vec::new();
     for drhd in dmar.drhds.iter() {
@@ -681,6 +725,11 @@ pub fn apply_dmar_inventory_with_irq(
     }
     author_endpoint_irqs(tree, endpoint_bdfs.as_slice(), probes, verdicts);
 
+    // 32.2 (P32-R3 / DQ-32-6): endpoint BAR-window authoring — the
+    // same type-1 scope list the IRQ pass just evaluated; verdicts
+    // journal per (endpoint, BAR slot).
+    author_endpoint_bars(tree, endpoint_bdfs.as_slice(), bar_probes, mmio_verdicts);
+
     let mut rmrr_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_RMRRS> =
         Vec::new();
     for rmrr in dmar.rmrrs.iter() {
@@ -745,16 +794,21 @@ pub fn install_from_madt(
         // path keeps its DEVICE_UNKNOWN polarity.
         if let Some(dmar) = &hints.dmar {
             // Note: no logging here — platform modules are forbid(unsafe_code);
-            // 27.6's per-endpoint verdicts journal into
-            // `ENDPOINT_IRQ_VERDICTS` so the caller can name each
+            // 27.6's per-endpoint IRQ verdicts and 32.2's per-BAR MMIO
+            // verdicts journal into `ENDPOINT_IRQ_VERDICTS` /
+            // `ENDPOINT_MMIO_VERDICTS` so the caller can name each
             // authoring decision in its serial markers.
             let mut verdicts = ENDPOINT_IRQ_VERDICTS.lock();
+            let mut mmio_verdicts = ENDPOINT_MMIO_VERDICTS.lock();
             verdicts.clear();
-            apply_dmar_inventory_with_irq(
+            mmio_verdicts.clear();
+            apply_dmar_inventory_with_probes(
                 &mut state.device_tree,
                 dmar,
                 &hints.endpoint_irq,
+                &hints.endpoint_bars,
                 &mut verdicts,
+                &mut mmio_verdicts,
             )?;
         }
         Ok::<_, crate::platform::error::PlatformError>(state)
