@@ -99,6 +99,19 @@ DMA unmap → Frame free* (Phase-19 unmap-then-free discipline). This is a
 the two maps as independent objects. Enforcement is by conformance test
 (passthrough suite) and by audit (Phase 39).
 
+*Status (bookkeeping — Phase-32 32.7 sweep, 2026-09-21; normative text
+unchanged):* INV-PT-1 is **vmm-enforced since Phase 32** —
+`vmm_smoke/src/pt/bookkeep.rs` gates attach on `dma_map == gmem_map`
+(H-pinned in `r32_3`, exercised under TCG at 32.4/32.6); a kernel-side
+check stays Phase-39-audit territory per DQ-LDD-2. Order
+clarification: the binding unmap order is **P32-R5's** —
+`DMA_UNMAP` → `GMEM_UNMAP` (IoMem leaves first) → Frame free — the
+order `teardown.rs` implements and the pins assert; the prose order
+above ("IoMem/GMEM unmap → DMA unmap → Frame free") is descriptive —
+where it differs, the ratified ruling governs (flagged at 32.3,
+recorded in `kernel/logs/r32-k/NOTES.md`). IoMem guest-unmaps still
+precede the claim-anchor revoke per A-32-1's §9 text.
+
 ### R-LDD-6 — Where applications live
 Applications live in the LDD. VeridianOS native userland consists of
 `init`, `registry`, `vfs_server`, `vmm`, the conformance clients, and
