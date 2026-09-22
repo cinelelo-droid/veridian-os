@@ -90,7 +90,7 @@ take minutes under TCG, not seconds.
 | `cat nosuch.txt` | typed `not-found` |
 | `run bye` | `[BYE] alive` → `[BYE] exit` — SYS_PROCESS_EXIT; its dead band is reaped by the next RUN's lazy sweep |
 | `run filereader` | binds vfs+tmpfs epochs while the shell holds its own sessions: `[FR] bound vfs=1 tmpfs=1` → `[FR] vfs hello.txt bytes=56` → `[FR] parking epochs-held vfs+tmpfs` (parks, never exits — a live band) |
-| `run hello` | `[HELLO] alive` → `[HELLO] done` → parks live — both spawn bands held at once |
+| `run hello` | `[HELLO] alive` → `[HELLO] done` → parks live — two of the four spawn bands held at once |
 | `kill <pid>` | `[SPAWN] killed band 0` → `killed pid=N`; the next `ps` serves the `  pid N kill hello` killed-state row beside filereader's still-parked `live` row |
 | `quit` | `console epoch released`, `[SHELL] parked` — park, not shutdown |
 

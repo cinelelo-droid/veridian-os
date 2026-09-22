@@ -528,7 +528,9 @@ fn pm_budget(con: u64, ep: u64) {
         return;
     }
     let want = (rows as usize) * sc::SPAWN_BUDGET_ROW_WORDS;
-    let mut buf = [0u64; 24];
+    // 1 totals row + 4 band rows = 30 words at the U11 pool bound;
+    // the buffer carries headroom for two more bands.
+    let mut buf = [0u64; 42];
     let n = want.min(buf.len());
     let got = pm_pull_words(ep, &mut buf[..n]);
     if got < sc::SPAWN_BUDGET_ROW_WORDS {

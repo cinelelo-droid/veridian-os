@@ -3,7 +3,10 @@
 # ARCH-DECISION-5): init arms a `pm` spawn door (contract
 # shared/src/spawn_contract.rs, ops 0x70..0x78 — RUN/LIST/STATUS plus
 # the HELLO/NEXT/CLOSE pull epochs on the D3 wire discipline) fed by a
-# programmatic slot pool (2 program bands × 32 slots at 1065..1129).
+# programmatic slot pool (4 program bands × 32 slots at 3760..3888 —
+# the U11 bounded raise: territory relocated to the radix-top free
+# span, fenced by INIT_ROOT_SLOTS itself; the U5-vintage 1065..1129
+# window is freed, tmpfs at 1130 untouched).
 # The shell's new `run <name>` command drives the whole leg: registry
 # lookup `pm` → HELLO → RUN → the program is a real claims-free domain
 # (spawn_driver_domain, runtime-built spec) → `ps` prefers the door's
@@ -40,18 +43,20 @@
 #      end-to-end and fills a pool band — each spawn prints
 #      `[SPAWN] run hello -> band N` on init's side and the hello
 #      domain's own [HELLO] legs over kernel debug print; then
-#      `run hello` ×2 more lands the POOL_EXHAUSTED typed refusal
+#      `run hello` ×3 more fills bands 1..3 (`bands used=4/4` at ps),
+#      and two further RUNs land the POOL_EXHAUSTED typed refusal
 #      twice (pool.acquire fails before any retype — refuse typed,
 #      don't die; the e1000-stub exhaustion precedent). The pool
 #      bound is band-territory-limited: G10 (ai/g10-cdt) measured the
 #      kernel's CDT arena at ~484/2048 nodes sustained under the full
-#      fabric (~10-13 per spawned program) — the earlier draft's
+#      fabric (~10-13 per spawned program — 4 live bands ≈52 nodes on
+#      ~1,500 of headroom) — the earlier draft's
 #      "program 3 dies inside SYS_RETYPE" ran under the monolithic
 #      fabric whose dominant consumer was the assistant's 4 KiB-
 #      granularity grant (~1,281 nodes for the 5 MiB declared grant),
 #      cut to 49 by the hugepage ruling. The honest bound is the
-#      contiguous band territory at 1065..1129, fenced by the tmpfs
-#      domain at 1130.
+#      contiguous band territory: U11 relocated it to 3760..3888,
+#      fenced by the radix top itself (INIT_ROOT_SLOTS=4096).
 #   6. `ps` ×3 exercises the LIST pull: NEXT-pull rows of
 #      `pid N live hello` AND `pid N exit bye` (the reaped rows'
 #      honest state) instead of the registry-probe fallback.
@@ -426,7 +431,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, status <bye> (exit record), kill <svc> (not-spawned R-U-3), kill <live hello> (killed pid=), ps (kill row + bands used=), status <killed> (dead record serves), status 999 (no-such-pid), kill <dead> (already-exited), quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello (reap+reuse band 0), ps, run hello x3 (bands 1..3 — pool full), run hello x2 (POOL_EXHAUSTED at N=5), ps (bands used=4/4 + per-band rows), status <bye> (exit record), kill <svc> (not-spawned R-U-3), kill <live hello> (killed pid=), ps (kill row + bands used=3/4), status <killed> (dead record serves), status 999 (no-such-pid), kill <dead> (already-exited), quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -711,14 +716,20 @@ for ((i = 1; i <= repeat_n; i++)); do
         # 6) fill the pool: the second hello, then two more RUNs must
         #    BOTH refuse POOL_EXHAUSTED typed — the sweep finds both
         #    bands live (hello never exits), so refuse, don't die.
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band fill)"
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band fill 1)"
         while [[ $(cmd_count "$iter_log") -lt 9 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 1)"
+        # U11: the raised pool takes two more live hellos — bands
+        # 2 and 3 — before the typed refusals start.
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band fill 2)"
         while [[ $(cmd_count "$iter_log") -lt 10 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 2)"
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band fill 3 — pool full 4/4)"
         while [[ $(cmd_count "$iter_log") -lt 11 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (final row states)"
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 1 — the N+1 RUN)"
         while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 2)"
+        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (final row states — bands used=4/4)"
+        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 7) U8 lifecycle leg — the v2 ops on the negotiated epoch.
         #    Pids ride out of the log, never hardcoded: `pid=` ACKs
         #    land in spawn order (bye,bye,hello,hello), `  pid ` rows
@@ -730,19 +741,19 @@ for ((i = 1; i <= repeat_n; i++)); do
         svc_pid="$(grep -aoE '  pid [0-9]+' "$iter_log" | head -n1 | grep -oE '[0-9]+' || true)"
         svc_pid="${svc_pid:-0}"
         printf 'status %s\n' "$bye_pid" >&8;  log "[u5-inject] sent: status $bye_pid (exit record — state word, no fabricated code)"
-        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'kill %s\n' "$svc_pid" >&8;  log "[u5-inject] sent: kill $svc_pid (service pid -> not-spawned, R-U-3)"
-        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (live hello -> killed)"
         while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (killed row + spawn-budget footer)"
+        printf 'kill %s\n' "$svc_pid" >&8;  log "[u5-inject] sent: kill $svc_pid (service pid -> not-spawned, R-U-3)"
         while [[ $(cmd_count "$iter_log") -lt 16 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'status %s\n' "$live_pid" >&8;  log "[u5-inject] sent: status $live_pid (the killed record serves)"
+        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (live hello -> killed)"
         while [[ $(cmd_count "$iter_log") -lt 17 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'status 999\n' >&8;  log "[u5-inject] sent: status 999 (no-such-pid)"
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (killed row + spawn-budget footer — bands used=3/4)"
         while [[ $(cmd_count "$iter_log") -lt 18 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (dead row -> already-exited)"
+        printf 'status %s\n' "$live_pid" >&8;  log "[u5-inject] sent: status $live_pid (the killed record serves)"
         while [[ $(cmd_count "$iter_log") -lt 19 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'status 999\n' >&8;  log "[u5-inject] sent: status 999 (no-such-pid)"
+        while [[ $(cmd_count "$iter_log") -lt 20 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (dead row -> already-exited)"
+        while [[ $(cmd_count "$iter_log") -lt 21 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 8) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[u5-inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
@@ -810,7 +821,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # `commands:` is scanned as a prefix — kernel sched prints splice
     # mid-line on the shared UART (documented interleave), so the tail
     # of the help banner is not guaranteed contiguous.
-    for detail in "commands: help echo ls cat stat tail" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "bands used=" "untyped watermark" "kill hello" "[SPAWN] killed band" "killed pid=" "not-spawned" "no-such-pid" "already-exited"; do
+    for detail in "commands: help echo ls cat stat tail" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] run hello -> band 3" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "bands used=4/4" "untyped watermark" "kill hello" "[SPAWN] killed band" "killed pid=" "not-spawned" "no-such-pid" "already-exited"; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -819,11 +830,13 @@ for ((i = 1; i <= repeat_n; i++)); do
         fi
     done
     # Count-pinned repeats — the chain scanner can't order identical
-    # markers, so the 2 fills + the exhaustion refusals are counted:
-    # exactly 2 bands/hellos, exactly 2 bye runs on the reaped band 0
+    # markers, so the 4 fills + the exhaustion refusals are counted:
+    # exactly 4 bands/hellos (the U11 raised pool), exactly 2 bye runs
+    # on the reaped band 0
     # (the wedge), ≥2 reaped-band markers, exactly 2 exhaustion
-    # refusals, exactly 2 no-such-program refusals (`missing` + the
-    # service-ELF `registry`), 3 LIST pulls, 4 `state=live` ACKs.
+    # refusals (the N+1 and N+2 RUNs), exactly 2 no-such-program
+    # refusals (`missing` + the
+    # service-ELF `registry`), 4 LIST pulls, 6 `state=live` ACKs.
     echo "iter${i}_spawn_run_hello_count=$(grep -acF '[SPAWN] run hello -> band' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_spawn_run_bye_band0_count=$(grep -acF '[SPAWN] run bye -> band 0' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_reaped_band_count=$(grep -acF '[SPAWN] reaped band' "$iter_log" || true)" >> "$cmd_side"
@@ -841,6 +854,8 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_state_live_ack_count=$(grep -acF 'state=live' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_pid_row_count=$(grep -acF '  pid ' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_bands_used_count=$(grep -acF 'bands used=' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bands_used_4of4_count=$(grep -acF 'bands used=4/4' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bands_used_3of4_count=$(grep -acF 'bands used=3/4' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_killed_pid_count=$(grep -acF 'killed pid=' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_killed_band_count=$(grep -acF '[SPAWN] killed band' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_kill_hello_row_count=$(grep -acF 'kill hello' "$iter_log" || true)" >> "$cmd_side"

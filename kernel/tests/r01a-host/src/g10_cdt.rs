@@ -31,8 +31,12 @@
 //! transient demand-paging test thread, ~10-13 per spawned program —
 //! the arena sits ~24-27% used, ~1,500 nodes / ≈115 spawned domains
 //! of headroom. The operative ceilings live elsewhere: spawn is
-//! band-territory-bound (2 contiguous 32-slot bands at 1065..1129
-//! fenced by the tmpfs domain at 1130..1199), grants are
+//! band-territory-bound — U11 discharged that finding with the
+//! bounded raise: the pool territory relocated to the radix-top free
+//! span, 4 contiguous 32-slot bands at 3760..3888 fenced by
+//! `INIT_ROOT_SLOTS` itself (4096 — `pool_limit ≤ next_fence`
+//! preserved with 208 slots of headroom; the in-place fence had been
+//! the tmpfs domain band at 1130..1199, which stays put). Grants are
 //! untyped-store-bound (24,576-page store cap ≈ 96 MiB, minted at
 //! 2 MiB frames = 49 nodes). The draft-era "dies inside SYS_RETYPE"
 //! evidence ran under the monolithic fabric whose dominant consumer
@@ -58,8 +62,12 @@ mod tests {
     /// kernel stack `revoke()`'s worklists land on (no guard pages).
     const KERNEL_THREAD_STACK_BYTES: usize = 128 * 1024;
     /// init/src/loader.rs `tmpfs.elf` cnode_slot — the first slot of
-    /// the domain band that fences the contiguous spawn pool.
+    /// the domain band that fenced the U5-vintage in-place pool
+    /// (1065..1129; the U11 relocation retired that fence).
     const TMPFS_DOMAIN_BAND_BASE: u64 = 1130;
+    /// init/src/loader.rs `INIT_ROOT_SLOTS` — the radix-12 root
+    /// CNode's slot ceiling; the relocated pool's fence (U11).
+    const INIT_ROOT_SLOTS: u64 = 4096;
 
     #[test]
     fn g10_bound_recorded_at_2048() {
@@ -106,13 +114,25 @@ mod tests {
     #[test]
     fn g10_spawn_bound_is_band_territory() {
         // The operative spawn ceiling is slot geometry, not the
-        // arena: two contiguous 32-slot bands at 1065..1129, fenced
-        // by the tmpfs domain band at 1130..1199 — no surveyed
-        // init-root span exists for a 3rd contiguous band.
-        assert_eq!(MAX_SPAWNED_PROGRAMS, 2);
-        assert_eq!(SPAWN_POOL_LIMIT, 1065 + 2 * PROGRAM_BAND_STRIDE);
-        assert_eq!(SPAWN_POOL_LIMIT, 1129);
-        assert!(SPAWN_POOL_LIMIT <= TMPFS_DOMAIN_BAND_BASE);
+        // arena — U11's bounded raise (track-u/11-bands): the pool
+        // territory relocated to the surveyed free span at the radix
+        // top, four contiguous 32-slot bands at 3760..3888. The fence
+        // invariant is preserved stronger: `pool_limit ≤ next_fence`
+        // where the fence is the root CNode's own radix bound — a
+        // structural fence, never a neighbour's contract. The
+        // relocated territory is init's RUN-time staging, so no live
+        // domain's slots moved (the doctrine the honest-bound
+        // alternative required).
+        assert_eq!(MAX_SPAWNED_PROGRAMS, 4);
+        assert_eq!(SPAWN_POOL_LIMIT, 3760 + 4 * PROGRAM_BAND_STRIDE);
+        assert_eq!(SPAWN_POOL_LIMIT, 3888);
+        assert!(SPAWN_POOL_LIMIT <= INIT_ROOT_SLOTS);
+        // The retired in-place bound, verbatim: two bands at
+        // 1065..1129 sat exactly inside the tmpfs band's fence —
+        // `pool_limit ≤ next_fence` held in place too, which is what
+        // made the old bound mechanical rather than asserted.
+        assert_eq!(1065 + 2 * PROGRAM_BAND_STRIDE, 1129);
+        assert!(1065 + 2 * PROGRAM_BAND_STRIDE <= TMPFS_DOMAIN_BAND_BASE);
     }
 
     #[test]

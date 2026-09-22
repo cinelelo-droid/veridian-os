@@ -9,20 +9,27 @@
 //!     payload<<32` packing, the 6-word `[pid, state, name]` row
 //!     shape, and `pm` as the registry name;
 //!   * the programmatic slot pool's geometry is declared and honest:
-//!     door objects at 1059..1065, two 32-slot program bands inside
-//!     `[1065, 1129)`, a 29-slot stage span per program (`elf + 4
-//!     stack + 1 DDENV`), every band disjoint, and the whole region
-//!     clear of the surveyed neighbours — the agent-mem untypeds at
-//!     `1040..=1058`, the agent frame bands on the `500+idx*1000`
-//!     stride, the shell band at 2000, the virtio window at 2820;
-//!     (the count was thought CDT-arena-bound — the earlier draft
-//!     died inside `SYS_RETYPE`'s root-node allocation — but G10's
-//!     u5-g10-measure leg showed the draft-era pressure was the
-//!     4 KiB-granularity assistant grant (~1,281 nodes for the 5 MiB
-//!     declared grant — 49 under the hugepage ruling), not spawn:
-//!     the full fabric sustains ~484/2048 nodes, ~10-13 per program;
-//!     the real bound is the band territory — two contiguous 32-slot
-//!     bands at 1065..1129 fenced by the tmpfs domain at 1130);
+//!     door objects at 1059..1065 (the door keeps its own minted
+//!     territory — it does not move with the pool), four 32-slot
+//!     program bands inside `[3760, 3888)` (the U11 bounded raise —
+//!     the pool territory relocated from the U5-vintage 1065..1129 to
+//!     the surveyed free span at the radix top, abutting the shell's
+//!     relocated staging window; the fence is `INIT_ROOT_SLOTS`
+//!     itself), a 29-slot stage span per program (`elf + 4 stack + 1
+//!     DDENV`), every band disjoint, and the whole region clear of
+//!     the surveyed neighbours — the agent frame bands' contiguous
+//!     claim bound at the 3700 stage base, the LLM worker floors
+//!     capped at 3696, the agent-mem untypeds at `1040..=1058`, the
+//!     shell band at 2000, the virtio window at 2820; (the count was
+//!     thought CDT-arena-bound — the earlier draft died inside
+//!     `SYS_RETYPE`'s root-node allocation — but G10's u5-g10-measure
+//!     leg showed the draft-era pressure was the 4 KiB-granularity
+//!     assistant grant (~1,281 nodes for the 5 MiB declared grant —
+//!     49 under the hugepage ruling), not spawn: the full fabric
+//!     sustains ~484/2048 nodes, ~10-13 per program; the real bound
+//!     was the band territory — two contiguous 32-slot bands at
+//!     1065..1129 fenced by the tmpfs domain at 1130 — and U11
+//!     discharged it by relocating the territory, not a domain);
 //!   * the allocator refuses TYPED on exhaustion (the e1000-stub
 //!     rule — never a silent failure), and `release` only ever serves
 //!     the failed-spawn rollback;
@@ -116,23 +123,40 @@ mod tests {
 
     #[test]
     fn u5_pool_door_and_band_layout() {
-        // Door objects precede the pool: EP, TCB, staged stack.
+        // Door objects hold their own territory: EP, TCB, staged
+        // stack — the pool no longer sits beside them (U11 moved it
+        // to the radix top).
         assert_eq!(SPAWN_DOOR_EP_SLOT, 1059);
         assert_eq!(SPAWN_DOOR_TCB_SLOT, 1060);
         assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
-        assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, SPAWN_POOL_BASE);
+        // The door's territory ends where the U5-vintage pool began;
+        // the U11 relocation freed 1065..1129 and moved the pool to
+        // the radix top — the door itself stays put (it is a live
+        // thread's minted objects, not a layout contract).
+        assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, 1065);
 
-        // The honest bounds: 2 programs (band-territory-bound —
-        // G10 measured the CDT arena at ~24-27% used under the full
-        // fabric; the tmpfs band at 1130 fences the contiguous pool),
+        // The honest bounds: 4 programs (the U11 bounded raise —
+        // band-territory-bound still, but the territory moved: the
+        // surveyed free span 3760..4095 at the radix top admits the
+        // 4×32 footprint; `pool_limit ≤ next_fence` preserved against
+        // `INIT_ROOT_SLOTS` = 4096 with 208 slots of headroom),
         // 32-slot bands, 29-slot stage.
-        assert_eq!(MAX_SPAWNED_PROGRAMS, 2);
+        assert_eq!(MAX_SPAWNED_PROGRAMS, 4);
         assert_eq!(PROGRAM_BAND_STRIDE, 32);
         assert_eq!(SPAWNED_STAGE_SLOTS, 29);
-        assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 2 * PROGRAM_BAND_STRIDE);
-        // The region clears the surveyed neighbours.
+        assert_eq!(SPAWN_POOL_BASE, 3760);
+        assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
+        assert_eq!(SPAWN_POOL_LIMIT, 3888);
+        // The region clears the surveyed neighbours: it begins
+        // exactly where the shell's relocated staging window ends
+        // (3700..3760 — the bound the agent bands' contiguous claim
+        // is fenced by, per `agent_frame_budget`) and ends inside
+        // the radix bound it is fenced by.
+        const SHELL_STAGE_LIMIT: u64 = 3760; // loader.rs shell.elf stage_span.limit
+        const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
-        assert!(SPAWN_POOL_LIMIT <= 1200);
+        assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);
+        assert!(SPAWN_POOL_LIMIT <= INIT_ROOT_SLOTS_BOUND);
     }
 
     #[test]
@@ -198,14 +222,14 @@ mod tests {
         assert_eq!(t.len(), 0);
         // Monotonic pids from 1, `.elf` stripped at record.
         let p1 = t.record("registry", 500);
-        let p2 = t.record("hello.elf", 1065);
+        let p2 = t.record("hello.elf", SPAWN_POOL_BASE);
         let p3 = t.record("vfs_server.elf", 240);
         assert_eq!((p1, p2, p3), (1, 2, 3));
         assert_eq!(t.len(), 3);
         assert_eq!(t.row(0).name_str(), "registry");
         assert_eq!(t.row(1).name_str(), "hello");
         assert_eq!(t.row(2).name_str(), "vfs_server");
-        assert_eq!(t.row(1).band_base, 1065);
+        assert_eq!(t.row(1).band_base, SPAWN_POOL_BASE);
         assert_eq!(t.row(1).state, 1); // SPAWN_STATE_LIVE
         assert_eq!(t.find(2).map(|r| r.name_str()), Some("hello"));
         assert!(t.find(9).is_none());
@@ -234,7 +258,7 @@ mod tests {
     #[test]
     fn u5_proc_row_wire_words() {
         let mut t = ProcTable::new();
-        t.record("hello.elf", 1065);
+        t.record("hello.elf", SPAWN_POOL_BASE);
         // `[pid, state, n0..n3]` — 'hello' little-endian in word 2.
         assert_eq!(t.row_word(0, 0), 1); // pid
         assert_eq!(t.row_word(0, 1), 1); // live

@@ -7604,8 +7604,10 @@ pub mod fx_provision;
 // slot pool + process table — the mounted contract band (0x70.. ops,
 // 0x76.. replies, the closed 10-code ERR alphabet, `class|payload<<32`
 // packing, the 6-word row shape), the allocator's declared bounds
-// (4-program pool, 32-slot bands, 29-slot stage spans, every band
-// disjoint inside [1065,1193)), the typed Exhausted refusal, and the
+// (4-program pool after the U11 bounded raise, 32-slot bands,
+// 29-slot stage spans, every band disjoint inside [3760,3888) — the
+// pool territory relocated to the radix-top free span), the typed
+// Exhausted refusal, and the
 // proc-table record/pid/wire-word contract the LIST pull serves.
 pub mod u5_spawn;
 

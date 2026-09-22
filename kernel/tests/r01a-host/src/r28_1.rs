@@ -326,7 +326,7 @@ mod tests {
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
-        let occupied: [(u64, u64, &str); 47] = [
+        let occupied: [(u64, u64, &str); 48] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -373,7 +373,8 @@ mod tests {
             (3100, 3200, "P8 init-image frames 3100.."),
             (3500, 3536, "vfs-agent frames + llm worker TCB band 3500..3535"),
             (3600, 3640, "llm worker notif band 3600..3639"),
-            (3700, 3800, "vm-pager init-image frames 3700.."),
+            (3700, 3800, "shell staging window 3700..3759 (U.8 relocation) + vm-pager init-image frames 3700.. (transient — freed pre-spawn)"),
+            (3760, 3888, "spawn pool band territory 3760..3887 — 4×32 bands (U.11 relocation from the freed 1065..1129)"),
         ];
         for (lo, hi) in vfs_ranges {
             for (o_lo, o_hi, name) in occupied {

@@ -6,50 +6,60 @@
 //! ## The geometry
 //!
 //! Init's radix-12 root CNode occupancy is surveyed, not guessed:
-//! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds sit
-//! at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
+//! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
+//! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
 //! `3700..3760` (the U8 relocation — the door's M-U2-1 probe TCB at
 //! `944` rides the freed 944..999 window), the virtio driver window
-//! is 2820, and the test-rodata windows (1200/1300) are transient
-//! validation slots freed before the spawn sequence runs. The door +
-//! pool therefore live in the surveyed free span `1059..1129`; the
-//! tmpfs domain band runs `1130..1199` beside it (the U6 addition —
-//! provider rows, not pool bands).
+//! is 2820, agent-3's contiguous claim is bounded by the 3700 stage
+//! base, and the test-rodata windows (1200/1300) are transient
+//! validation slots freed before the spawn sequence runs. The door
+//! keeps its own minted territory at `1059..1064` (the endpoint the
+//! registry publishes as `pm`, the thread's TCB and staged stack);
+//! the pool holds the surveyed free span at the radix top —
+//! `3760..3888` — fenced by `INIT_ROOT_SLOTS` (4096) itself, not by
+//! a neighbour's slot contract.
 //!
 //!   * `1059` — the door's own endpoint;
 //!   * `1060` — the door thread's TCB;
 //!   * `1061..1065` — the door thread's staged stack frames (4 pages —
 //!     the auto-provisioned single page is too thin for the spawn
 //!     path's `Ddenv` + spec frame);
-//!   * `1065 + i*32` — program `i`'s band: `+0` child root-CNode cap,
+//!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
+//!     relocation (vacant; the tmpfs band at `1130..1199` beside it is
+//!     untouched);
+//!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
 //!     claims-free specs mint no anchors, the field keeps the spec
 //!     shape uniform), `+3..+32` the staging span.
 //!
-//! Bounds are honest, never aspirational: `MAX_SPAWNED_PROGRAMS = 2`
+//! Bounds are honest, never aspirational: `MAX_SPAWNED_PROGRAMS = 4`
 //! concurrent programs and a 29-slot stage span (`≤24` PT_LOAD pages +
 //! 4 stack + 1 DDENV — `spawn_driver_domain`'s own demand preflight is
-//! the belt; the pool's bound is declared, never silent). A 3rd RUN
+//! the belt; the pool's bound is declared, never silent). A 5th RUN
 //! takes the typed `pool-exhausted` refusal — the e1000-stub rule:
 //! refuse typed, don't die.
 //!
-//! Why 2: the binding budget is NOT the untyped pool — and, per
-//! G10's measured disposition (ai/g10-cdt), NOT the kernel's CDT
-//! arena either: the u5-g10-measure TCG leg put the full fabric at
-//! ~484 live nodes sustained (~554 peak with the transient
-//! demand-paging thread), ~10-13 per spawned program, and the whole
-//! 96 MiB 2 MiB-frame grant at 49 — the arena sits ~24-27% used,
-//! with ~1,500 nodes of headroom (≈115 more spawned domains). The
-//! earlier "program 3 dies inside `SYS_RETYPE`" evidence ran under
-//! the draft-era monolithic fabric whose dominant consumer was the
-//! assistant's 4 KiB-granularity grant (the 5 MiB declared grant ≈
-//! 1,281 nodes — cut to 49 by the hugepage ruling), not by spawn
-//! geometry. The binding bound is this file's own territory: two
-//! contiguous 32-slot bands at 1065..1129 are fenced by the tmpfs
-//! domain band at 1130..1199 — a 3rd band has no surveyed init-root
-//! span to mint on. Raising the pool is a band-geometry lane;
-//! until then 2 is the bound the machine honestly holds.
+//! Why 4 — the U11 bounded raise: the binding budget is NOT the
+//! untyped pool — and, per G10's measured disposition (ai/g10-cdt),
+//! NOT the kernel's CDT arena either (~484 live nodes sustained under
+//! the full fabric, ~10-13 per spawned program — 4 live bands cost
+//! ≈52 nodes on ~1,500 of headroom). G10 found the real bound to be
+//! this file's own territory: two contiguous bands at 1065..1129
+//! fenced by the tmpfs domain band at 1130..1199 — a 3rd band had no
+//! surveyed span beside it, within-band growth collides with the door
+//! (1059..1064) and the agent-mem untypeds (1040..1058), and widening
+//! past the fence meant re-negotiating tmpfs's slot contract — the
+//! honest-bound doctrine forbids relocating a live domain's slots.
+//! But the pool itself is init's own RUN-time territory — minted
+//! per-RUN, a contract with nobody — so the raise relocates the
+//! territory, never a domain: 4 × 32 slots at `3760..3888`, the
+//! cleanest surveyed ≥128-slot run (the radix-top free span abutting
+//! the shell's relocated window; the vm-pager's transient init-image
+//! window is freed before the spawn sequence runs, the same
+//! absent-from-budget rule the agent bands ride). The fence
+//! invariant survives stronger: `SPAWN_POOL_LIMIT (3888) ≤
+//! next_fence (INIT_ROOT_SLOTS = 4096)` — 208 slots of headroom.
 //!
 //! Pure geometry — no syscalls, no allocation. The door thread drives
 //! `SpawnPool` to mint per-program `DriverDomainSpec` slot sets; the
@@ -81,18 +91,24 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// surveyed free).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
-/// First init-root slot of the spawned-program pool.
-pub const SPAWN_POOL_BASE: u64 = 1065;
-/// Concurrent spawned programs the pool holds — the honest bound,
-/// band-territory-limited (G10 measured: the CDT arena sits ~24-27%
-/// used under the full fabric — the contiguous bands are fenced by
-/// the tmpfs domain at 1130, so the 3rd RUN is the typed
-/// `pool-exhausted` refusal).
-pub const MAX_SPAWNED_PROGRAMS: usize = 2;
+/// First init-root slot of the spawned-program pool — the U11
+/// relocation: the surveyed free span at the radix top, abutting the
+/// shell's relocated staging window (3700..3760). The old territory
+/// `1065..1129` is freed (vacant, recorded in the module geometry).
+pub const SPAWN_POOL_BASE: u64 = 3760;
+/// Concurrent spawned programs the pool holds — the U11 bounded
+/// raise: 4 bands. The declared bound is the band territory — 4 × 32
+/// slots in the surveyed free span; the fence is the radix top
+/// itself (`INIT_ROOT_SLOTS = 4096`), `pool_limit ≤ next_fence`
+/// preserved with 208 slots of headroom. The CDT arena is NOT the
+/// bound — G10 measured ~24-27% used under the full fabric, ~10-13
+/// nodes per program.
+pub const MAX_SPAWNED_PROGRAMS: usize = 4;
 /// Init-root slots reserved per program band.
 pub const PROGRAM_BAND_STRIDE: u64 = 32;
-/// One-past-the-last pool slot — `1129`, below the transient 1200
-/// test-rodata window and the 2000 shell band.
+/// One-past-the-last pool slot — `3888`, 208 slots below the radix
+/// top (`INIT_ROOT_SLOTS = 4096` — the fence is structural, not a
+/// live domain's contract).
 pub const SPAWN_POOL_LIMIT: u64 =
     SPAWN_POOL_BASE + MAX_SPAWNED_PROGRAMS as u64 * PROGRAM_BAND_STRIDE;
 /// Stage-span slots inside one program band — `elf_pages + 5`
