@@ -1,0 +1,314 @@
+r41-6-hygiene — phase 41.6 lane (p41/6-hygiene)
+
+timestamp=2026-09-22T21:35Z
+runner=devin (lane 41.6 — dispositions + hygiene (H+doc))
+base=hoplite/parion-f1e092d0 @ 88dd6017 at branch cut; REBASED to
+  e5206a64 pre-push (upstream advanced mid-lane: inv-sweep merged
+  f7974055 + its 41-inv ledger row + the architect's re-anchor
+  e5206a64, G11 merged 0097cdd7). At branch cut: 41.1 census +
+  41.2 decode + 41.3 TCG grid + 41.4 silicon record + 41.5
+  published matrix all merged; wfix-1 d80b6d10 + p42-plan
+  536a7720/ratified 0131c321 + 39.6-corr 0fb6ee84 landed earlier
+  in the phase; G11 + inv-sweep in flight at cut, landed upstream
+  during this lane — this lane touches none of the never-touch sets)
+branch=p41/6-hygiene
+commits=phase41 41.6: (<=2 — see git log)
+
+scope_walked =
+  PLAN-PHASE41.md row 41.6 verbatim :335 + P41-R1..R8 :306–313
+    (P41-R1 park doctrine; P41-R2 zero ABI surface; P41-R6
+    suite-floor + accounting honesty; P41-R7 lane discipline —
+    this lane owns the dispositions + the carries sweep +
+    r41_6.rs + sidecar + one ledger row at END; P41-R8 the
+    41-rev exit gate) + the ## Carries table :348–372 + the
+    ## Ledger tail.
+  PLAN-PHASE42.md :62–81 + :109–142 (read-only — never-touch set;
+    the ratification block :68–70: P42-R4(b) resolved — F-40-1-5
+    assigned to 41.6, which names the corrective row id in its
+    carries sweep; DQ-42-5(a): 42.1 held for Phase 41's close).
+  The lanes' merged reports:
+    docs/audits/AUDIT-BRIEF-PHASE41-41.1.md — the census artifact;
+      the r41-1 sidecar's flags_for_41.2 set.
+    kernel/logs/solo-integration/r41-{1,2,3,4,5}-*.cmd.txt —
+      each lane's flags section verbatim.
+    kernel/logs/r41-3/NOTES.md — the marker table + named drift
+      classes + the (b)/(c) bound verbatim.
+    kernel/logs/r41-k/NOTES.md — the two-column roster +
+      "Carries re-affirmed at 41.4" tail.
+    docs/ring0/R0_13_PLATFORM_MATRIX.md §9 — the honesty register.
+    kernel/logs/solo-integration/r40-wfix-1.cmd.txt — the merge's
+      own record incl. the disclosed G11-scoped compat-`;` wraps.
+
+in_flight_rows_recorded_verbatim (the row's own text at branch
+state — never pre-staged):
+  - **G11** — the Track-G corrective lane (assistant tool-use v1):
+    in flight at branch cut; **merged upstream during this lane**
+    `0097cdd7` (client-executed tool-use v1 — `[[tool:]]`
+    convention, shared tool_loop client, shell tool/toolrep verbs,
+    user/ask six legs, conf 40, g11_tooluse pins, run-g11-tcg.sh;
+    + `b83572ce` evidence/ledger). File set per P42-R7 verbatim:
+    `assistant/`, `shared/src/assist_contract.rs`,
+    `conformance/assist/`, `shell/`, `user/ask`,
+    `tools/run-g*.sh` — never pre-staged; this lane touches none.
+  - **inv-sweep** — the inventory re-derivation lane
+    (`docs/ring0/RING0_COMPONENT_INVENTORY.md`): in flight at
+    branch cut; **merged upstream during this lane** `f7974055`
+    (`ef2566d2` — every numeric cite re-derived under the declared
+    lexical recount; its own `41-inv` ledger row lands upstream
+    of this lane's). The file is this lane's never-touch set.
+  - **wfix-1** — MERGED `d80b6d10` ("merge p40/wfix-1:
+    tcb_configure_rdi + ipc_send/print u64 wake codes
+    (wrapper-only, no amendment)"). F-40-3-1/3 closed
+    wrapper-only: the frozen wire already carried R9 and the
+    SYS_SEND wake/copyout codes — the gap was the wrapper, not
+    the ABI; zero §13 record, manifest untouched. Its disclosed
+    G11-scoped compat-`;` flag recorded verbatim: the
+    `print` -> u64 widen forced mechanical `{ print(...); }`
+    arm wraps + `};` terminators ONLY (zero behavior change) —
+    vmm_smoke x52, assistant x2, console x1, tcg_driver x1,
+    e1000_claim_stub x1, user/ask + user/fetch x1 each; the
+    assistant/ + user/ask paths are G11-scoped — touched only to
+    keep the compile contract the signature change broke; no
+    G11 logic touched.
+  - **39.6-corr** — MERGED `0fb6ee84` (the plan's named
+    in-flight row — final state verbatim): the corrective for
+    FINDING-39-6-1 + FINDING-39-6-2 landed — the attach door's
+    lifecycle gate (Created|Active attachable; teardown-side
+    terminals refuse InvalidState("DmaDomain not in an active
+    lifecycle") -> SYS_ERR_DMA_DENIED) on both the production
+    and cfg(test) arms of dma_domain_attach_device; the quiesce
+    door's claim seeds post_containment_confirmed from the live
+    flag (refused quiesce commits byte-identical); r39_6c x6
+    landed; TCG r39-6-corr/ptvblk-ir{0,1} x3 green.
+  - **U12** — MERGED earlier in the phase (`f931022b` merge /
+    `9927ce27` — bulkread evidence program + TCG runner + u12
+    pins + sidecar + ledger row).
+  - **G-corr-2** — MERGED earlier in the phase (`75b88b83` —
+    per-sid transcript namespacing + owner-keyed oracle +
+    occurrence-exact gates; M-G2-1 + m-G2 dispositions).
+
+dispositions_table (every minor finding 41.1–41.5 surfaced —
+absorbed here (doc-level only) / named carry / already-owned):
+
+  | # | minor (lane, source) | disposition |
+  |---|---|---|
+  | 1 | 41.1 flag — PG-41-1-1 is the central row: no VmExit
+    producer exists on the VMX path; the decode model +
+    VmExitContext record extension are 41.2's surface | absorbed
+    at 41.2 — the total decode model + VmxExitRecord Option
+    verdicts landed `a6c90367` (merged `216e3298`); the
+    execution half stays K-Intel-owned (KI-6) |
+  | 2 | 41.1 flag — PG-41-1-4's verdict is "refused, not staged":
+    the staged lists have zero producers; the matrix must not
+    read staged state as progress | absorbed at 41.5 — the
+    matrix records the verbatim refusal cells; the staged
+    surface is census-named, never counted as coverage |
+  | 3 | 41.1 flag — PG-41-1-12 is not vendor-structural:
+    MAX_NPT_TABLE_PAGES=192 vs MAX_EPT_TABLE_PAGES=160 is a
+    software budget — record honestly | absorbed at 41.5 —
+    recorded verbatim in the matrix's §4(f)/§5 register as a
+    budget divergence, never a structural claim |
+  | 4 | 41.1 flag — every VMX primitive provisioned-uncalled
+    (grep-verified); the EFER.SVME no-restore gap stands
+    (single write site, set-only) | absorbed at 41.5 — the
+    provisioned-uncalled set + the SVME gap are the matrix's
+    §4(c) named divergence verbatim |
+  | 5 | 41.1 flag — r29_4 keeps its totality/ordering pins;
+    r41_1 asserts the census — overlap intentional |
+    record-only — zero edits either side; the overlap is by
+    design |
+  | 6 | 41.2 flag — the model is decode-dead-code by design
+    (DQ-41-5(b)): the K-Intel carrier wires
+    vmx_exit_reason_to_vmexit -> handle_vmexit's real dispatch;
+    the VmExitContext::read extension (0x4404 info, 0x640a
+    linear, 0x4406 err) is the carrier's vmread addition —
+    record fields already Option-carried | already-owned —
+    KI-6 (the authored K-Intel leg) is the named carrier; the
+    Option fields lift a None, never fabricate |
+  | 7 | 41.2 flag — reason-0 split needs the interruption-info
+    word: absent -> Unknown{raw}; on today's vmread surface
+    every reason-0 lands Unknown — an honest named verdict |
+    absorbed at 41.5 — the matrix + §9 record the named-verdict
+    posture verbatim |
+  | 8 | 41.2 flag — vendor-shaped taxonomy: EptViolation
+    VMX-reachable only, Npf SVM-reachable only — parity cells
+    key on the shared 9-variant reachability set, not the 16 |
+    absorbed at 41.5 — the matrix's reachability cells key on
+    the shared set verbatim |
+  | 9 | 41.2 flag — door-fold alphabet (Pause/
+    InvalidInstruction/Timer/NestedPagingFailure/Debug/Kick)
+    unreachable from both exit alphabets — producerless
+    variants stay producerless; never read as vendor coverage |
+    absorbed at 41.5 — recorded as producerless verbatim,
+    never counted |
+  | 10 | 41.2 flag — the harness pins the CONTRACT only;
+    K-Intel leg stays "not run — gated on Intel silicon" | carry
+    — the K-Intel column stays gated verbatim (DQ-RM-6 owner:
+    the user) |
+  | 11 | 41.2 flag — no new PG rows filed; the absent-encoding
+    rows stay PG-41-1-8/9 as filed by the census | carry —
+    owned by KI-6's vmread extension verbatim |
+  | 12 | 41.3 finding — zero regressions; every residual drift
+    lands in a named class (PA/HPA layout, the gpu_blocked=
+    removal, the 39.6 fault2 arc, serial splices, settle-poll) |
+    record-only — the drift classes are already-named; nothing
+    new surfaced |
+  | 13 | 41.3 flag — TCG carries no multi-AP legs (41.4
+    unchanged) | record-only — I.3B stays K-parked on both
+    vendors verbatim |
+  | 14 | 41.3 flag — ptvblk byte-equivalence claims must cite
+    r39-6-corr (the fault2-carrying baseline), not r39-4-tcg |
+    already-owned — landed at 41.5 verbatim in the matrix's §9
+    honesty register |
+  | 15 | 41.4 flag — KI-5's floor records "typed refusal
+    observed" pending silicon | already-owned — landed at 41.5
+    in §9 verbatim |
+  | 16 | 41.4 flag — KI-1/2/3/6 park behind the VMX run arm
+    (PG-41-1-2) | already-owned — landed at 41.5 in the (j)
+    cells verbatim |
+  | 17 | 41.4 flag — 31-K1..6 closed-as-moot, never re-park |
+    already-owned — landed at 41.5 as the roster's moot count
+    only |
+  | 18 | 41.5 flag — F-40-1-5's owner is 41.6 per P42-R4(b)
+    (the fix surface virtio/handoff.rs + iommu/mod.rs lifecycle
+    never this lane's) | carry — the corrective row id named
+    verbatim: `41-corr` (scheduled — post-freeze §8-gated fix;
+    subject: entry.window clear on UNMAP); the fix never lands
+    in this lane — the architect schedules it |
+  | 19 | 41.5 flag — the m-38-2 corroborate-vs-mint carry is
+    re-offered to the lane that touches either side (mint =
+    space.rs; corroborate = ddenv.rs/inventory.rs
+    has_dma_scope-only reads, needs the coverage verdict on the
+    frozen DDENV-v2 record — amendment-class) | carry — the
+    re-offer resolves to `41-corr` or a 42.x row verbatim
+    (DQ-41-3(a) landed at 41.5; neither direction is
+    lane-clean here) |
+  | 20 | 41.5 flag — the matrix is 42.1's input, never its
+    substitute (DQ-42-5(a): 42.1 held for Phase 41's close) |
+    already-owned — 42.1 is the named owner verbatim |
+  | 21 | 41.5 flag — every silicon cell is gated on hardware the
+    user owns (K-AMD box / Intel silicon / RX-7600 campaign /
+    HW-Intel) | carry — DQ-RM-6 verbatim; the gates stand |
+  | 22 | 41.5 flag — a Tier-1 promotion still requires both
+    vendors evidenced on HW | carry — the standing bound;
+    the matrix's cells are the only permitted basis |
+
+f40_1_5_owner_record =
+  P42-R4(b) resolved at the ratified 42-plan (`0131c321`):
+  F-40-1-5 (`entry.window` residual — SYS_VIRTIO_DMA_UNMAP
+  unmaps + flushes but never clears kernel/src/virtio/
+  handoff.rs's get_or_insert record; freeze §10
+  known-divergence clause) is assigned to **41.6**, which
+  names the corrective row id in its carries sweep. The
+  corrective row id, verbatim: **`41-corr`** — recorded in the
+  carries table as `41-corr (scheduled — post-freeze §8-gated
+  fix; subject: entry.window clear on UNMAP)`. The fix itself
+  is a post-freeze change under the §8 amendment gate; it does
+  NOT land in this lane — this lane names the owner row, the
+  architect schedules the lane. The fix surface
+  (`virtio/handoff.rs` / `iommu/mod.rs` lifecycle) sits outside
+  every 41.x lane's file set (P41-R7).
+
+carries_sweep_result =
+  all 21 carries-table rows re-dispositioned verbatim at 41.6
+  (each row carries a `(Re-dispositioned at 41.6 — ...)` tail):
+  - the matrix-consumed sets (AMD K-legs, 31-K* moot, 38-HW)
+    stay verbatim parked content — never re-parked, never
+    evidence;
+  - the silicon gates (Intel gate, I.3B HOLD, the VMX-run-arm +
+    R0_5 §9 deferral set, s5.1-ir/MSI/F-15, A-30-1) stay
+    carried verbatim / column-named — DQ-RM-6 user-owned;
+  - m-38-2 re-offer named: `41-corr` or a 42.x row;
+  - F-40-1-5 owner row id named: `41-corr` (scheduled —
+    post-freeze §8-gated fix);
+  - the reserved set (rows 67–69/72/78–79, cap type 12) stays
+    verbatim frozen — zero allocated;
+  - the freeze artifacts carried verbatim — guard armed, the
+    lane authored zero ABI surface;
+  - the 39.2 external-audit HOLD stays outstanding verbatim;
+  - the G-track + U-track carries stay carried verbatim —
+    the G8 flags' ownership is Track-G's (the G11 corrective
+    lane's live scope), never this phase's;
+  - Navi33 / vbridge (rides to the first K-capable phase;
+    wire frozen regardless) / the n-34-2-class set stay
+    carried verbatim under their own venues;
+  - the in-flight lanes row updated verbatim (above);
+  - the 41.3 + 41.4 flag rows stay landed verbatim.
+
+ledger_completeness_sweep (machine-checked — every `| 41.` row
+in PLAN-PHASE41.md ## Ledger + its status + its commit):
+  | 41-plan | done | phase41 plan: + ratify (d50067a3/a541909a) |
+  | 41.1    | done | phase41 41.1: (135c4544 + 2914335a;
+    merged a49a1bd7) |
+  | 41.2    | done | phase41 41.2: (a6c90367; merged 216e3298) |
+  | 41.3    | done | phase41 41.3: (0bed47bd; merged cf70cc10) |
+  | 41.4    | done | phase41 41.4: (0a7132ba; merged a5b10088) |
+  | 41.5    | done | phase41 41.5: (291c80ad; merged 88dd6017) |
+  | 41-inv  | done | phase41 inv-sweep: (ef2566d2; merged
+    f7974055) — landed upstream during this lane |
+  | 41.6    | this row | phase41 41.6: |
+  | 41-rev  | pending — carry-named: the P41-R8 exit gate;
+    architect-scheduled, never a lane row |
+
+artifacts =
+  PLAN-PHASE41.md — the carries sweep (21 rows marked at 41.6,
+    F-40-1-5 -> 41-corr named, m-38-2 re-offer named, in-flight
+    row updated verbatim) + one ledger row at END of ## Ledger.
+  kernel/tests/r01a-host/src/r41_6.rs — structural pins
+    (registered `pub mod r41_6;` in lib.rs).
+  kernel/logs/solo-integration/r41-6-hygiene.cmd.txt — this file.
+
+suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+  (from /tmp; RUST_MIN_STACK=16777216).
+
+RESULTS
+  - host: 2821 passed / 0 failed / 19 ignored + 19 doctests
+    (2810 upstream base + 11 r41_6 pins; floor 2802 held — P41-R6).
+  - tools/check-abi-freeze.sh → exit 0 (PASS: frozen surface
+    identical to committed manifest).
+  - cargo check -p veridian-kernel --target x86_64-unknown-none →
+    clean.
+  - workspace feature check (r02b-i1-logical-topology,
+    pci-program, iommu-program-confirm, hypervisor-svm,
+    hypervisor-vmx) → clean.
+
+commands =
+  git pull (hoplite/parion-f1e092d0 -> 88dd6017)
+  git checkout -b p41/6-hygiene
+  PLAN-PHASE41.md carries sweep + ledger row at END
+  r41_6.rs authored + lib.rs mod registered
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml (cd /tmp)
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx
+
+flags_for_41-rev =
+  - The dispositions table + the carries sweep are the 41-rev
+    fidelity check's input verbatim: every minor carries an
+    explicit verdict token (absorbed / record-only /
+    already-owned / carry); the sweep marks are machine-checked
+    by r41_6.
+  - `41-corr` is the named corrective row id for F-40-1-5 — the
+    fix is a post-freeze change under the §8 amendment gate;
+    it did NOT land in this lane (naming, not fixing).
+  - m-38-2's re-offer targets `41-corr` or a 42.x row — if the
+    architect rules the corrective mint-side (space.rs) vs
+    corroborate-side (frozen DDENV-v2 wire — amendment-class),
+    the row inherits the direction.
+  - 41-rev is the only ledger row left pending — the P41-R8
+    exit gate; R0.13's verdict (CLOSED vs carried-into-42.1)
+    is the architect's call per DQ-41-8.
+  - G11 + inv-sweep landed upstream mid-lane (`0097cdd7` /
+    `f7974055`) — recorded final-state verbatim; the review reads
+    their state at its own HEAD, never from this row.
+  - wfix-1's disclosed G11-scoped compat-`;` wraps are
+    compile-contract-only (assistant x2, user/ask, user/fetch) —
+    recorded verbatim so the review never reads them as G11
+    logic drift.
+  - Suite floor re-baselines: 2802 -> 2821 (+11 r41_6 pins —
+    the count never decreases, P41-R6).
