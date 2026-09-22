@@ -7977,6 +7977,14 @@ pub mod r39_rev;
 // cite annotated, and this lane's ledger row at END.
 pub mod r39_rev_corr;
 
+// ─── Track G-rev-3 (ai/g-rev-3): the review's ruling pins — the cells
+// the verdicts rest on (zero-op wire, claims-free domain, owner gate,
+// typed refusals, whole-turn eviction, the CDT bound record, budget-
+// before-exec, bounded capture, the defect-evidence anchors), plus the
+// review-artifact conventions (report + verdict + ids, the G-rev-3
+// row's END position, the sidecar's fields, tally consistency).
+pub mod r_g_rev3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
