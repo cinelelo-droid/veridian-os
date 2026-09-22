@@ -1,0 +1,90 @@
+# tools/linux-guest/linux.fragment — kernel config fragment applied on
+# top of the x86_64 arch defconfig (Buildroot
+# BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES). This is the LDD device set
+# verbatim: exactly the stock-virtio transport ARCH-DECISION-3 R-LDD-3
+# allows plus the stock `e1000e` the claimed-NIC legs bind — every
+# driver built-in (`=y`) so the devices bind at boot with zero module
+# machinery in the initramfs. Nothing else is pinned.
+
+# PCI transport + MSI-X (the modeled virtio-pci devices and the claimed
+# endpoints all carry MSI/MSI-X caps; delivery is the vmm's authored
+# binding, the guest just programs the table).
+CONFIG_PCI=y
+CONFIG_PCI_MSI=y
+
+# --- virtio core ------------------------------------------------------
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_PCI_LEGACY=y
+CONFIG_VIRTIO_MENU=y
+
+# --- the LDD device list (R-LDD-3's allowed set) -----------------------
+# virtio-blk: the claimed QEMU virtio-blk-pci endpoint (00:03.0) -> /dev/vda
+CONFIG_VIRTIO_BLK=y
+# virtio-net: the N1/net-provider leg's device class (AD3 named set)
+CONFIG_VIRTIO_NET=y
+# virtio-console: the modeled console device (0x1043) -> hvc0, the
+# [VMM][hvc0] host-log sink the K legs read
+CONFIG_VIRTIO_CONSOLE=y
+CONFIG_HVC_DRIVER=y
+CONFIG_HVC_IRQ=y
+# virtio-vsock: the modeled vsock device (0x1053) -> AF_VSOCK, guest CID 3
+# -> host CID 2 port 1024; the vbridge wire's transport binding (VB1)
+CONFIG_VSOCKETS=y
+CONFIG_VIRTIO_VSOCKETS_COMMON=y
+CONFIG_VIRTIO_VSOCKETS=y
+# virtio-gpu + virtio-input: the ptgpu claim set (virtio-gpu-pci 0x1048 at
+# addr=4.0, virtio-keyboard/tablet 0x1052/0x1045 at 5.0/6.0) -> fb0 + evdev
+CONFIG_DRM=y
+CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_VIRTIO_INPUT=y
+CONFIG_INPUT_EVDEV=y
+
+# stock e1000e: the claimed QEMU e1000e NIC (00:02.0) — built-in so the
+# probe happens at boot; the 33-K1 `modprobe e1000e` step is a no-op
+# trigger over an already-bound driver (recorded, not required)
+CONFIG_E1000E=y
+
+# --- boot / console plumbing ------------------------------------------
+# initramfs IS the rootfs; busybox needs devtmpfs/proc/sysfs/tmpfs.
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_TMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+# serial console (ttyS0) — the Phase-11.5-era serial path and the outer
+# serial record's mirror of the guest banner
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_PRINTK=y
+# VT + fbcon — the framebuffer console on fb0 for the display leg
+# (38-K-1): the guest's banner lands on the emulated monitor too
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_FB=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+
+# network core the vsock + net devices sit on
+CONFIG_NET=y
+CONFIG_INET=y
+CONFIG_UNIX=y
+
+# Built-in fallback cmdline: console output fans out to tty0 (fbcon when
+# the GPU binds), ttyS0 (serial) and hvc0 (the modeled virtio-console
+# sink). CMDLINE_OVERRIDE stays unset, so a loader-provided cmdline is
+# appended after this string — a K leg pinning `console=hvc0` keeps the
+# hvc0 sink primary either way (the last console= wins /dev/console).
+CONFIG_CMDLINE_BOOL=y
+CONFIG_CMDLINE="console=tty0 console=ttyS0 console=hvc0"
+# CONFIG_CMDLINE_OVERRIDE is not set
+
+# deterministic guest RAM layout — the vmm drives the Linux boot
+# protocol into a fixed GPA map; KASLR relocation is noise, not a
+# boundary the recipe should leave to chance
+# CONFIG_RANDOMIZE_BASE is not set
+
+# audit surface: /proc/config.gz exposes the exact config the image ran
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y

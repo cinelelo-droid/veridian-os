@@ -7622,6 +7622,7 @@ pub mod u7_demos;
 // ROM-BAR 0x30 probe leg (enable-held-clear arm, restore verbatim,
 // verdicts at bar index 6), and the delegated A-38-1 ABI append.
 pub mod r38_1;
+pub mod r38_6;
 
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
