@@ -7945,6 +7945,13 @@ pub mod r41_6;
 // machine-check the TCG bound (zero in-tree unmap consumers — the leg
 // is a named carry, not fabricated).
 pub mod r41_corr;
+// ─── Phase 41-rev (p41/rev): the exit-gate review's structural pins ───
+// The internal adversarial + fidelity review (P41-R8): pins assert the
+// report's presence + verdict + finding ids, the 41-rev row's END
+// position in the ledger, the sidecar's convention fields, and the
+// report↔ledger findings-tally consistency. Review-only lane — the pins
+// are the lane's sole authored surface; structural read_anchor only.
+pub mod r41_rev;
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
