@@ -684,6 +684,24 @@ invisible to the syscall contract).
   reconciliations (§2 error-band bound, §3.5 tail, §3.2 dual-gate,
   §9 feature list), not new contract.
 
+### Recorded dispositions (Phase 40.6)
+
+- **The amendment rule below is now mechanically enforced** (Phase
+  40.4): `tools/freeze_manifest.py` re-derives the frozen surface into
+  the committed `conformance/abi-freeze-1.0.manifest.txt` and
+  `tools/check-abi-freeze.sh` fails any signature, discriminant, or
+  wire-const drift that carries no amendment marker — a new row in the
+  freeze artifact's §13 Amendment record or a new
+  `docs/ring0/decisions/` file; `.github/workflows/abi-freeze.yml`
+  runs it in CI. The freeze is effective from the architect's
+  Phase-40.5 sign-off (`31dd2a84` — **R0.12 CLOSED** at the merge
+  tip). This disposition records enforcement only: **zero rows, zero
+  contract text changed** — the surface the rule guards stays verbatim
+  in `docs/ring0/ABI-FREEZE-1.0.md`, and the doc-drift flag (a real
+  `SYSCALL_TABLE.md` file was never present — the served surface is
+  this contract plus the dispatch table) stands as the 40.1 audit's
+  G1 record.
+
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI
