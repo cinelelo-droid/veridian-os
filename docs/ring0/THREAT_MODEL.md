@@ -313,6 +313,88 @@ fail-closed evidence. They do not close the gaps listed below.
 | Teardown protocol part 2 — delegation-scoped ordering (13.2, A2) | R0_5 §9.8: delegation never pins — delegated caps are CDT children revoked in-scope at the delegator's phase-2 (mint-scope = revocation-scope, post-order children-first); object reclamation is last-*valid*-reference (validity-aware `object_referenced`, scoped to Vm-family objects); in-flight delegate `run()`s drain via the CDT-revalidation entry contract; ADR-0001/ADR-0002 consistency cited; `r05_vm_policy.rs` lifecycle-rules section (still doc-level, UNRATIFIED) | `kernel/logs/solo-integration/13.2-a2-teardown-protocol-part2.cmd.txt` | none named at design level; implementation is post-ratification |
 | RING0_ROADMAP currency (13.3, B1) | "Próxima fase recomendada" names R0.5 (re-verdict is the real next gate); status tail records I.3A-R2 CLOSED / I.3B HOLD / R0.5 active gate / phases 9-12 one-liners | `kernel/logs/solo-integration/13.3-b1-ring0-roadmap-refresh.cmd.txt` | — |
 
+## Phase 39 — the LDD-as-adversary row (39.1; status tail, no normative edit)
+
+**Adversary class landed (status): the Linux Driver Domain
+(LDD).** Roadmap 39.1 verbatim — *"THREAT_MODEL refresh: LDD as
+an adversary (guest-RAM TCB honesty row; what a compromised
+guest *can* reach — its devices' DMA within its `DmaDomain`,
+its vsock peer — and what it cannot)"*. The class's normative
+ruling lives at `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`
+(R-LDD-4, RATIFIED Phase 29.1); this tail names it where the
+doc's adversary classes are read — the "Adversários potenciais"
+row above predates the LDD charter and stays unchanged.
+
+**Guest-RAM TCB honesty — what the kernel must never trust
+about guest RAM.** Guest RAM is the adversary's own address
+space: every value the door layer reads back out of it — DDENV
+contents, virtqueue descriptor/ring contents, cfg-space
+contents — is adversary-controlled input. R-LDD-4 verbatim:
+*"The kernel therefore treats data crossing from the LDD
+(D3/N1 replies, virtqueue contents) as hostile input — the
+same rule that already binds `virtio-core` consumers (EN-03,
+typed errors, no silent success)."* The trust class is the
+R0_8 §7.3 honesty row verbatim: *"`vmm` (and therefore the
+guest) is in the guest-RAM TCB for the frames it holds, and in
+the DMA TCB of its `DmaDomain` for the devices it claims. It
+is **not** in the kernel TCB, the capability TCB, or any other
+domain's TCB."*
+
+**The compromised guest's reach (R-LDD-4 verbatim):** *"its
+own guest RAM, DMA within its `DmaDomain` (GPA-identity mapped
+guest RAM — INV-PT-1), its vsock peer (`vmm`), and whatever
+the services it publishes accept as input."* INV-PT-1's
+bookkeeping — `vmm_smoke/src/pt/bookkeep.rs` gating attach on
+`dma_map == gmem_map` (H-pinned `r32_3`, TCG-exercised
+32.4/32.6) — is the containment the fault verdict below
+exercises.
+
+**Its boundary (R-LDD-4 verbatim):** *"It cannot reach: other
+domains' memory, capabilities it was not delegated, the
+kernel, other devices."*
+
+**Cross-references.** The **37.2 containment verdict** — the
+emulated proof that the boundary's DMA half holds (QEMU 6.2
+`intel-iommu` under TCG, `tools/run-r37-2-tcg.sh`,
+`kernel/logs/r37-2/ptvblk-ir1/`; sidecar
+`kernel/logs/solo-integration/r37-2-tcg.cmd.txt`):
+
+```text
+[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3)
+      domain=2 class=Translation reason=0x0106 iova=0x8400000
+[P37-FAULT] quarantine domain=2 did=Some(3)
+      containment_confirmed=true
+[P37-FAULT] domain=2 lifecycle Active -> Quarantined
+      fault_count=1 containment_confirmed=true
+```
+
+A device claimed into the guest's `DmaDomain` DMA-read an
+unmapped IOVA (`0x8400000`, outside every mapped window and
+the named aperture) and the domain was contained to
+`Quarantined` — `containment_confirmed=true` — while the
+kernel and other domains' memory stayed out of reach.
+
+**Forward reference:** the Phase-**39.2** external adversarial
+audit brief cites this row as its adversary definition — its
+scope is the surface this adversary drives: `vmm` exit
+dispatch, the virtio-pci/virtqueue models, the D3/N1 wire,
+`GMEM_MAP_IOMEM` + INV-PT-1, the `VCPU_KICK` races (the
+A-36-1 latch/IPI/fold door — `kernel/src/vm.rs` :1523+,
+`kernel/src/syscall/mod.rs:5138`), and the MSI-X table
+intercept legs (`SYS_INTERRUPT_MSI_BIND`, A-36-2 row 77 —
+`kernel/src/syscall/mod.rs:5402`; the claimed-IoMem table
+walks in `vmm_smoke/src/pt/msi.rs`).
+
+**Evidence honesty (P39-R4 / R-LDD-9).** The verdict above is
+**TCG-proven on the emulated VT-d backend** — it proves the
+emulated path only, never a hardware claim. No guest executes
+under TCG (MissingInvariantTsc — DQ-29-1's answer stands);
+every guest-executing or silicon leg stays K/HW-parked
+run-ready under `kernel/logs/` (the carried inventory at
+`r38-k`/`r38-hw`; the phase's own parked records land as its
+lanes produce them). This row is doc-only — zero `kernel/src`,
+zero ABI rows (P39-R5).
+
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance enablement:** the ratified-amended implementation LANDED under `pi-inheritance` + `pi-inheritance-order` (phase 11, verified boundaries above) — but **neither gate is enabled in the default profile**; enablement is its own ratified step and remains with the architect. The default binary is unchanged (identity evidence in 11.1/11.3).
