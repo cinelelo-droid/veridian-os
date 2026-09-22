@@ -7601,6 +7601,14 @@ pub mod u_rev;
 // claims-free loader row.
 pub mod u6_vfs2;
 
+// ─── Track U.7 (track-u/7-demos): the demo suite + composition
+// manifest — the restricted-TOML roster parse (14 declared members,
+// program `user-<run>.elf` binding), the three new spawned-program
+// crates as workspace members on userland_rt (domain arm + DDENV
+// corroboration + SYS_PROCESS_EXIT + wire legs), and the
+// manifest-driven TCG runner's marker-chain order.
+pub mod u7_demos;
+
 
 
 // ─── Phase 38.1 (p38/1-machinery): the A-38-1 machinery — the

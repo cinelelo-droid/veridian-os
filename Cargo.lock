@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "ask"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "assistant"
 version = "0.1.0"
 dependencies = [
@@ -36,6 +45,15 @@ name = "assistant-tokenizer"
 version = "0.1.0"
 dependencies = [
  "assistant-model",
+]
+
+[[package]]
+name = "bench"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
 ]
 
 [[package]]
@@ -123,6 +141,15 @@ name = "e1000_claim_stub"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+]
+
+[[package]]
+name = "fetch"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
 ]
 
 [[package]]
