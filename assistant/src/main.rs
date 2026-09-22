@@ -1419,10 +1419,10 @@ fn load_real_model(blob: &'static [u8]) {
     let grant = ASSISTANT_WEIGHT_BYTES as usize;
     let blob_end = (blob.len() + 4095) & !4095;
     let merges_n = tk.merges.map(|m| m.len).unwrap_or(0);
-    // BPE tables: token refs (8B each), sorted index (4B each), merges
-    // (16B MergeRule each).
+    // BPE tables: token refs (16B each — `&[u8]` is a fat pointer),
+    // sorted index (4B each), merges (16B MergeRule each).
     let tk_bytes = if is_bpe {
-        vocab * 8 + vocab * 4 + merges_n * 16
+        vocab * 16 + vocab * 4 + merges_n * 16
     } else {
         0
     };
@@ -1490,7 +1490,7 @@ fn load_real_model(blob: &'static [u8]) {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-collect\n");
             return;
         }
-        let idx_carve: &mut [u32] = grant_slice(blob_end + vocab * 8, vocab);
+        let idx_carve: &mut [u32] = grant_slice(blob_end + vocab * 16, vocab);
         if build_sorted_index(toks_carve, idx_carve).is_err() {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-index\n");
             return;
@@ -1505,7 +1505,7 @@ fn load_real_model(blob: &'static [u8]) {
             return;
         }
         let rules_carve: &mut [MergeRule] =
-            grant_slice(blob_end + vocab * 12, merges_n);
+            grant_slice(blob_end + vocab * 20, merges_n);
         let bv = match BpeVocab::new(
             toks_carve,
             strs_carve,

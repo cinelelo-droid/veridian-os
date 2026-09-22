@@ -28,6 +28,7 @@ mod tests {
     const KERNEL_SPACE: &str = "kernel/src/cap/space.rs";
     const INIT_LOADER: &str = "init/src/loader.rs";
     const INIT_RUNTIME: &str = "init/src/runtime.rs";
+    const ASSISTANT_SRC: &str = "assistant/src/main.rs";
     const G7_RUNNER: &str = "tools/run-g7-instruct-tcg.sh";
 
     fn flat(src: &str) -> String {
@@ -396,5 +397,26 @@ mod tests {
             !src.contains("bytes=5242880"),
             "the 5 MiB declared fallback is retired"
         );
+    }
+
+    /// The BPE carve layout prices `&'static [u8]` at 16 bytes (fat
+    /// pointer), never 8 — the under-sized offsets put `idx_carve` and
+    /// `rules_carve` inside the live token-ref table (G8 field finding:
+    /// provider #PF at 0x100000000 = `idx[1]<<32` written over a fat
+    /// ptr's low word).
+    #[test]
+    fn bpe_carve_layout_uses_fat_slice_offsets() {
+        let src = flat(&read_anchor(ASSISTANT_SRC));
+        for token in [
+            "vocab*16+vocab*4+merges_n*16",
+            "grant_slice(blob_end,vocab)",
+            "grant_slice(blob_end+vocab*16,vocab)",
+            "grant_slice(blob_end+vocab*20,merges_n)",
+        ] {
+            assert!(src.contains(token), "bpe carve layout missing {token}");
+        }
+        for stale in ["vocab*8+vocab*4+merges_n*16", "blob_end+vocab*8,vocab", "blob_end+vocab*12,merges_n"] {
+            assert!(!src.contains(stale), "stale 8B-slice carve offset {stale}");
+        }
     }
 }

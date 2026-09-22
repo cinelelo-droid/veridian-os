@@ -223,3 +223,62 @@ fn real_llama_bpe_vocab_encodes() {
     let m = tok.decode_into(&ids[..n], &mut text).unwrap();
     assert_eq!(&text[..m], s.as_bytes());
 }
+
+/// G8 debug pin — the SmolLM2-135M domain load leg as the assistant runs
+/// it (sorted index + full merge resolution over the real 49k vocab).
+/// Ignored by default: needs fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf.
+#[test]
+#[ignore = "needs fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf"]
+fn real_smollm2_vocab_loads() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf"
+    );
+    let data = std::fs::read(path).expect("run fetch first");
+    let f = GgufFile::parse(&data).unwrap();
+    let tk = f.tokenizer().unwrap();
+    let toks = tk.tokens.unwrap();
+    let merges_arr = tk.merges.unwrap();
+    eprintln!("vocab={} merges={} model={:?} bos={:?} eos={:?}",
+        toks.len, merges_arr.len,
+        tk.model.map(|m| core::str::from_utf8(m).unwrap_or("?")),
+        tk.bos, tk.eos);
+
+    let mut toks_carve: Vec<&[u8]> = vec![&[][..]; toks.len];
+    toks.collect_str_into(&mut toks_carve).unwrap();
+    // Sanity: every ref points into the file image.
+    let base = data.as_ptr() as usize;
+    for (i, t) in toks_carve.iter().enumerate() {
+        let p = t.as_ptr() as usize;
+        assert!(p >= base && p + t.len() <= base + data.len(),
+            "tok {i} ptr {p:#x} outside file");
+    }
+    let mut idx = vec![0u32; toks.len];
+    build_sorted_index(&toks_carve, &mut idx).unwrap();
+    let mut strs: Vec<&[u8]> = vec![&[][..]; merges_arr.len];
+    merges_arr.collect_str_into(&mut strs).unwrap();
+    for (i, t) in strs.iter().enumerate() {
+        let p = t.as_ptr() as usize;
+        assert!(p >= base && p + t.len() <= base + data.len(),
+            "merge {i} ptr {p:#x} outside file");
+    }
+    let mut rules = vec![MergeRule { left: 0, right: 0, merged: 0, rank: 0 }; merges_arr.len];
+    let bv = BpeVocab::new(
+        &toks_carve,
+        &strs,
+        &mut rules,
+        VocabIndex::Sorted(&idx),
+        tk.bos,
+        tk.eos,
+    ).unwrap();
+
+    let tok = BpeTokenizer::new(bv, PretokenizerKind::Gpt2);
+    let mut syms = vec![0u32; 8192];
+    let mut ids = vec![0u32; 8192];
+    let prompt = b"<|im_start|>user\nWhat is a microkernel?<|im_end|>\n<|im_start|>assistant\n";
+    let n = tok.encode_into(prompt, &mut syms, &mut ids, false).unwrap();
+    eprintln!("encoded {} ids", n);
+    for (i, id) in ids[..n].iter().enumerate() {
+        assert!((*id as usize) < toks.len, "id {i}={id} over vocab");
+    }
+}
