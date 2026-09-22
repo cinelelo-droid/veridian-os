@@ -925,6 +925,20 @@ pub fn device_cfg_write_command(device_cptr: u64, value: u32) -> Result<(), u64>
     .map(|_| ())
 }
 
+/// 36.4 write leg's second target: the MSI-X message-control dword at
+/// `offset` — must be the function's walked cap-`0x11` base (the
+/// kernel re-walks and refuses any other offset), `value` masked to
+/// `MSIX_MSG_CTRL_DOOR_MASK` (Enable + Function Mask, dword bits
+/// 31/30).
+#[inline(always)]
+pub fn device_cfg_write_msix_mc(
+    device_cptr: u64,
+    offset: u64,
+    value: u32,
+) -> Result<(), u64> {
+    device_cfg(device_cptr, offset, DEVICE_CFG_DIR_WRITE, value as u64).map(|_| ())
+}
+
 /// A-36-2 (row 77) `SYS_INTERRUPT_MSI_BIND` — mint a lazy per-vector
 /// singleton `Interrupt` cap bound to an authored MSI/MSI-X route.
 ///

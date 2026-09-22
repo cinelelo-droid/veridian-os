@@ -19,6 +19,9 @@
 //! - [`ioapic`] — the RAM-backed 24-pin redirection table at guest GPA
 //!   `0xFEC0_0000` and the Interrupt-cap → inject → EOI → `IRQ_ACK`
 //!   chain machinery (P32-R6).
+//! - [`msi`] — the message-signaled delivery model (36.4 / A-36-2's
+//!   vmm half): per-vector row-77 binds → the authored remappable pair
+//!   → notify → `VM_INJECT` of the guest's programmed vector.
 //! - [`bookkeep`] — INV-PT-1 bookkeeping: the `dma_map == gmem_map`
 //!   attach gate and the unmap-order witness (P32-R5).
 //! - [`teardown`] — the `QUIESCE → DETACH → DMA_UNMAP → GMEM_UNMAP
@@ -63,6 +66,7 @@ pub mod barmirror;
 pub mod bookkeep;
 pub mod cfgshadow;
 pub mod ioapic;
+pub mod msi;
 pub mod teardown;
 
 /// One inventory MMIO window as the DDENV publishes it —
@@ -184,6 +188,16 @@ pub enum DoorEvent {
     FrameFree { frame: u64 },
     /// Claim-anchor revoke — ownership release, last leg.
     AnchorRevoke { anchor: u64 },
+    /// `SYS_DEVICE_CFG` write — the MSI-X message-control dword
+    /// (36.4: Enable + Function Mask only, masked door-side).
+    CfgWriteMsixMc { offset: u16, mc: u32 },
+    /// `SYS_INTERRUPT_MSI_BIND` — the row-77 lazy per-vector mint.
+    InterruptMsiBind {
+        table_index: u64,
+        notification: u64,
+        badge: u64,
+        out_slot: u64,
+    },
 }
 
 /// The passthrough door surface — one method per ratified door call.
@@ -197,6 +211,23 @@ pub trait PtDoor {
     /// `SYS_DEVICE_CFG` write — the PCI_COMMAND masked-write door
     /// (offset `0x04`, `command` already masked to `0x0407`).
     fn device_cfg_write_command(&mut self, command: u16) -> Result<(), u64>;
+    /// `SYS_DEVICE_CFG` write — the MSI-X message-control dword at
+    /// `offset` (the walked cap-`0x11` base), `mc` already masked to
+    /// Enable + Function Mask (36.4's bounded extension — the kernel
+    /// refuses any other bits).
+    fn device_cfg_write_msix_mc(&mut self, offset: u16, mc: u32) -> Result<(), u64>;
+    /// `SYS_INTERRUPT_MSI_BIND` — mint the lazy per-vector singleton
+    /// `Interrupt` cap for `table_index` of this door's claimed
+    /// device into `out_slot`, bound to `notification`/`badge`.
+    /// Returns the authored remappable `(addr, data)` pair the caller
+    /// publishes into the device's MSI/MSI-X entry.
+    fn interrupt_msi_bind(
+        &mut self,
+        table_index: u64,
+        notification: u64,
+        badge: u64,
+        out_slot: u64,
+    ) -> Result<(u32, u32), u64>;
     /// `SYS_GMEM_MAP_IOMEM` — one claimed page at `gpa`.
     fn gmem_map_iomem(&mut self, iomem_cptr: u64, gpa: u64, perms: u64) -> Result<(), u64>;
     /// `SYS_GMEM_UNMAP` — remove the leaf at `gpa`.

@@ -1,0 +1,108 @@
+timestamp=2026-09-22T00:46:03Z
+runner=phase36 lane 36.4 (p36/4-vmmmsi) — the vmm MSI/MSI-X passthrough:
+  cfgshadow un-excision (DQ-33-4 closes on the authored caps),
+  the architect-ruled bounded SYS_DEVICE_CFG extension (MSI-X Message
+  Control dword — Enable bit15 + Function Mask bit14, claimed+
+  authority gated, journaled), PtDoor row-77 verb, pt legs
+  bind→notify→inject on the model (vblk MSI-X, e1000 MSI);
+  record what the door returns, never inflate.
+base=hoplite/parion-f1e092d0 head 3270602 (36.3 SYS_INTERRUPT_MSI_BIND
+  merged)
+runner_file=tools/run-r36-4-vmmmsi.sh — copy of run-r36-3-msi-tcg.sh
+  with the phase-36.4 marker set: VMM chain gains the authored-cap-
+  write verdicts + the vblk chain corroborate + the arm/write floor
+  lines; under intremap=1 the choreo tail keeps the observed-badge
+  verdict + death probes; under intremap=0 the refusal legs are
+  verbatim `refused rc=`. Per-iteration `iter{N}_msi_evidence=`
+  captures `pt msi *` + `IRTE authored` + the SYS_DEVICE_CFG msix-mc
+  journal; `iter{N}_irte_authored_count=` + the consistency pins —
+  intremap=1: `pt msi vblk msix arm mc=` ⇒ the `SYS_DEVICE_CFG:
+  msix mc` journal in the same iter (arm without journal = anomaly);
+  `pt msi vblk` chain ⇒ `pt msi vblk bound` in the same iter
+  intremap=1; intremap=0: authored count MUST be 0. Absence pins:
+  `pt msi vblk bound NOT` / `msix arm NOT` / `cap dead=0` patterns
+  broken. pt cells pin zero `pt msi vblk` non-regression.
+fixture=TCG qemu64,+svm,+npt -machine q35 -device
+  intel-iommu,intremap={on,off} e1000e@00:02.0 virtio-blk-pci@00:03.0
+  iommu_platform; N=3 per cell; timeout-124 is the designed exit.
+evidence=kernel/logs/r36-4/{pt,ptvblk}/{intremap-0,intremap-1}/
+  r{1,2,3}.log + out.txt + cmd.txt
+
+MSI/MSI-X surface (the committed shape):
+  cfgshadow: MSI(0x05)/MSI-X(0x11) are no longer excised — the guest
+  chain walks them as authored caps (`authored_caps()` records
+  (cap_offset, cap_id) pairs); the shadow serves their real
+  registers. MSI programmable fields (msg addr/data/PVM/ext-data)
+  shadow-commit → WriteVerdict::MsiProgrammed; the MSI-X message-
+  control dword forwards through the bounded door write →
+  WriteVerdict::MsixMcForwarded (mask 0xC000_0000 — dword0 bits
+  FunctionMask+Enable); MSI-X table-BIR/PBA dwords are ReadOnly.
+  MSI-X table page policy = PASSTHROUGH per the plan ruling — the
+  vmm authors remappable entries via the claim IoMem window; a guest-
+  written raw address faults at the IOMMU either way (P36-R3).
+  kernel: SYS_DEVICE_CFG writes gain the second permitted target —
+  the MSI-X message-control dword (cap 0x11 offset 2): the write arm
+  resolves `door_msix_cap_offset` over the claimed device's ECAM
+  chain, refuses off-mask values (`value32 & !MSIX_MSG_CTRL_DOOR_MASK
+  != 0` → Invalid), then `door_cfg_write_msix_mc` RMWs the two bits,
+  journaled `SYS_DEVICE_CFG: msix mc bdf=… off=… enable=… fmask=…`.
+  Claim-authority owner gate covers ALL writes pre-BDF-resolution
+  exactly like PCI_COMMAND. libveridian: `device_cfg_write_msix_mc`
+  shim; vmm_smoke PtDoor: `device_cfg_write_msix_mc` +
+  `interrupt_msi_bind` (row 77 verb — the door surface was updated
+  when 36.3 landed the syscall). pt/msi.rs model: Route
+  {cap_slot,table_index,badge,addr,data,vector} — bind records the
+  authored (addr,data) pair + mints a cap slot; program(vector)
+  arms a route; notify() maps an observed badge → NotifyOutcome
+  (Injected{table_index,vector} via door.vm_inject /
+  Unprogrammed); ack() = IRQ_ACK re-arm on the minted cap.
+
+Cell verdicts (3 iters each):
+
+ptvblk + intremap=1 (3/3): `IRTE authored bdf=0000:00:02.0 sid=0x10
+  index=255 vector=0x98` / `bdf=0000:00:03.0 sid=0x18 index=254
+  vector=0x99`; `pt msi e1000 bound addr=0xfee01ff0 data=0x0` +
+  `ack re-armed` + `dup refused rc=0xfffffffffffffff0` +
+  `cap addr write verdict=MsiProgrammed` + `cap data write verdict=
+  MsiProgrammed`; `pt msi vblk chain cap@0x0x98:0x0x11
+  cap@0x0x84:0x0x9 cap@0x0x70:0x0x9 cap@0x0x60:0x0x9
+  cap@0x0x50:0x0x9 cap@0x0x40:0x0x9` — the un-excised chain: MSI-X
+  0x11 at 0x98 leading, five virtio 0x9 caps behind; `pt msi vblk
+  bound addr=0xfee01fd0 data=0x0`; `pt msi vblk msix table[1] wrote
+  addr=0xfee01fd0 data=0x0 readback=0xfee01fd0`; `[SYSCALL]
+  SYS_DEVICE_CFG: msix mc bdf=0000:00:03.0 off=0x98 enable=1
+  fmask=0` + `pt msi vblk msix arm mc=0x80000000
+  readback=0x80018411` — THE ARM LANDS: the bounded door write
+  RMW'd Enable bit31 through the claim+authority gate, the function
+  is armed (FunctionMask stays 0); `pt msi vblk doorbell ok`; then
+  `pt msi observed badges=0x0` + `pt msi cap dead=1` + `pt msi vblk
+  cap dead=1` — **the committed floor verbatim: arm + write evidence
+  landed, delivery still not observed under TCG** (zero `pt msi
+  inject` lines; badges never fire — same stretch verdict as 36.3,
+  now with the arm proved through to the function's msg-ctrl).
+ptvblk + intremap=0 (3/3): `pt msi e1000 refused
+  rc=0xffffffffffffffef` + `pt msi vblk refused
+  rc=0xffffffffffffffef` (IrAbsent — named refusal on the bind);
+  `pt msi vblk chain cap@…` corroborate STILL fires (cfg reads are
+  IR-independent); irte_authored_count=0; zero `msix mc` journals.
+pt + intremap=1 (3/3): `IRTE authored bdf=0000:00:02.0 sid=0x10
+  index=255 vector=0x98`; `pt msi e1000 bound addr=0xfee01ff0` +
+  `ack re-armed` + `dup refused` + both `MsiProgrammed` verdicts;
+  `pt msi observed badges=0x0` + `pt msi cap dead=1`; ZERO `pt msi
+  vblk` (non-regression pin held).
+pt + intremap=0 (3/3): `pt msi e1000 refused
+  rc=0xffffffffffffffef` + `SYS_INTERRUPT_MSI_BIND: IrAbsent`;
+  irte_authored_count=0; zero `pt msi vblk`.
+
+gates: `cargo check -p veridian-kernel --target x86_64-unknown-none`
+  clean; `cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm` clean
+  (warnings only — pre-existing edition-2024 unsafe_op warnings);
+  host suite 2292 passed / 0 failed / 19 ignored (+19 doctests) —
+  2264 base + 28 new/rewritten r36_4/r33_3 pins, never decreased.
+N-per-cell: 3/3 in all four cells (12 boots, zero serial-interleave
+  retries — r1's arm line carried one mid-line interleave byte splice
+  `mc=0x[loader]…` yet the committed prefix matched verbatim; no
+  broken chain carried the flake signature).
+timestamp_end=2026-09-22T02:10:00Z

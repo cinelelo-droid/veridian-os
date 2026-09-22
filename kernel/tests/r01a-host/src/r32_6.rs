@@ -112,6 +112,26 @@ mod tests {
         fn device_cfg_write_command(&mut self, command: u16) -> Result<(), u64> {
             self.answer(DoorEvent::CfgWriteCommand { command }, ())
         }
+        fn device_cfg_write_msix_mc(&mut self, offset: u16, mc: u32) -> Result<(), u64> {
+            self.answer(DoorEvent::CfgWriteMsixMc { offset, mc }, ())
+        }
+        fn interrupt_msi_bind(
+            &mut self,
+            table_index: u64,
+            notification: u64,
+            badge: u64,
+            out_slot: u64,
+        ) -> Result<(u32, u32), u64> {
+            self.answer(
+                DoorEvent::InterruptMsiBind {
+                    table_index,
+                    notification,
+                    badge,
+                    out_slot,
+                },
+                (0xFEE0_0000, 0),
+            )
+        }
         fn gmem_map_iomem(&mut self, iomem: u64, gpa: u64, perms: u64) -> Result<(), u64> {
             self.answer(DoorEvent::GmemMapIoMem { iomem, gpa, perms }, ())
         }

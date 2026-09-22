@@ -100,3 +100,11 @@ kernel/logs/r36-3/**/build-stage/
 kernel/logs/r36-3/**/esp/
 kernel/logs/r36-3/**/ovmf/
 kernel/logs/r36-3/**/disks/
+
+# Phase 36.4 evidence serial logs are tracked (vmm MSI/MSI-X passthrough TCG proof).
+!kernel/logs/r36-4/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r36-4/**/build-stage/
+kernel/logs/r36-4/**/esp/
+kernel/logs/r36-4/**/ovmf/
+kernel/logs/r36-4/**/disks/

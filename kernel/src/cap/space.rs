@@ -3068,8 +3068,9 @@ impl CapabilitySpace {
     /// as a packed claim target and must land on `DeviceId::Pci`.
     ///
     /// Reads reach any dword offset below 0x1000; writes reach
-    /// `PCI_COMMAND_CFG_OFFSET` only, value-masked to
-    /// `PCI_COMMAND_DOOR_MASK` (IO|MEM|BME|INTX_DISABLE).
+    /// `PCI_COMMAND_CFG_OFFSET` (masked to `PCI_COMMAND_DOOR_MASK`) or
+    /// the walked cap-`0x11` base (masked to `MSIX_MSG_CTRL_DOOR_MASK`
+    /// — 36.4's Enable + Function Mask only, journaled).
     #[cfg(any(feature = "virtio", test))]
     pub(crate) fn device_cfg(
         &mut self,
@@ -3158,19 +3159,43 @@ impl CapabilitySpace {
                 .map(u64::from)
                 .map_err(|_| ClaimError::Unknown)
         } else {
-            if offset16 != crate::syscall::PCI_COMMAND_CFG_OFFSET as u16 {
-                return Err(ClaimError::Invalid(
-                    "device cfg writes reach PCI_COMMAND only",
-                ));
-            }
             let value32 = value as u32;
-            if value32 & !(crate::syscall::PCI_COMMAND_DOOR_MASK as u32) != 0 {
+            if offset16 == crate::syscall::PCI_COMMAND_CFG_OFFSET as u16 {
+                if value32 & !(crate::syscall::PCI_COMMAND_DOOR_MASK as u32) != 0 {
+                    return Err(ClaimError::Invalid(
+                        "device cfg write sets bits outside the command mask",
+                    ));
+                }
+                return crate::pci::ecam::door_cfg_write_command(bdf, value32)
+                    .map(|_| 0u64)
+                    .map_err(|_| ClaimError::Unknown);
+            }
+            // 36.4's bounded second target: the MSI-X message-control
+            // dword — the function's walked cap chain must carry a
+            // 0x11 cap AT this offset, and the value may only set
+            // Enable + Function Mask.
+            let msix_off = crate::pci::ecam::door_msix_cap_offset(bdf);
+            if msix_off != Some(offset16) {
                 return Err(ClaimError::Invalid(
-                    "device cfg write sets bits outside the command mask",
+                    "device cfg writes reach PCI_COMMAND or the MSI-X message-control dword only",
                 ));
             }
-            crate::pci::ecam::door_cfg_write_command(bdf, value32)
-                .map(|_| 0u64)
+            if value32 & !(crate::syscall::MSIX_MSG_CTRL_DOOR_MASK as u32) != 0 {
+                return Err(ClaimError::Invalid(
+                    "device cfg msix write sets bits outside Enable + Function Mask",
+                ));
+            }
+            crate::pci::ecam::door_cfg_write_msix_mc(bdf, offset16, value32)
+                .map(|_| {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_DEVICE_CFG: msix mc bdf={} off={:#x} enable={} fmask={}",
+                        bdf,
+                        offset16,
+                        (value32 >> 31) & 1,
+                        (value32 >> 30) & 1,
+                    );
+                    0u64
+                })
                 .map_err(|_| ClaimError::Unknown)
         }
     }
