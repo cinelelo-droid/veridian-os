@@ -205,6 +205,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim,
+                msi: None,
         };
         let mut registry = BOUND_INTERRUPTS.lock();
         let slot = registry

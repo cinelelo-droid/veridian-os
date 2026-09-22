@@ -244,6 +244,25 @@ pub const SYS_DEVICE_RESERVED_76: u64 = 76;
 /// (P36-R2); a second kick on a latched flag coalesces to `Ok`.
 pub const SYS_VCPU_KICK: u64 = 76;
 pub const SYS_DEVICE_RESERVED_77: u64 = 77;
+/// `SYS_INTERRUPT_MSI_BIND` (A-36-2, row 77 — the claim-authorized
+/// MSI/MSI-X bind door, Phase 36.3 — ratified in PLAN-PHASE36). The
+/// `SYS_DEVICE_RESERVED_77` name stays pinned.
+///
+///   RDI = device handle CPtr (the claim-minted `VirtioDevice` cap),
+///   RSI = MSI/MSI-X table index, RDX = Notification CPtr (WRITE),
+///   R10 = badge, R9 = out_slot in the caller's root CNode, RAX = 0 /
+///   err, RDX(out) = remappable message address, R8(out) = message
+///   data.
+/// Lazily mints a per-vector singleton `Interrupt` cap at `out_slot`
+/// bound to one table entry of the claimed function; the kernel owns
+/// the IRTE index band above the direct-mapped sid ceiling
+/// (DQ-36-4(a)) and the reserved IDT vector band above the IOAPIC
+/// ceiling (DQ-36-5(a)) — dispatch routes vector → binding →
+/// `signal_and_consume`; `SYS_IRQ_ACK` on the cap re-arms the binding
+/// slot (edge semantics, singleton rule verbatim). The attach-time
+/// sid-indexed parked entry is untouched (P36-R3 — never a
+/// compatibility-format message).
+pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 
@@ -299,6 +318,19 @@ pub const SYS_ERR_DEVICE_FAILED: u64 = u64::MAX - 14;
 /// Malformed claim encoding: unknown namespace, non-zero reserved bits
 /// 55:48, bad slot window/access value, or unusable anchor slot.
 pub const SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15;
+
+// ── A-36-2 typed MSI-bind errors (Phase 36.3; contract-ahead-of-code) ──
+/// Interrupt remapping is absent or unarmed on the device's covering
+/// IOMMU unit — fail closed, never a compatibility-format message
+/// (P36-R3).
+pub const SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16;
+/// The covering unit's allocatable IRTE band (indices above the
+/// direct-mapped source-id ceiling) — or the reserved MSI vector band
+/// — has no free slot.
+pub const SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17;
+/// The claimed device's frozen record declares no message-signaled
+/// interrupt kind (MSI/MSI-X).
+pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
@@ -452,6 +484,115 @@ pub struct BoundInterrupt {
     pub notification: crate::cap::capability::Capability,
     pub badge: u64,
     pub claim: Option<(crate::platform::device_tree::DeviceId, u32)>,
+    /// A-36-2: the authored MSI/MSI-X route this entry rides on —
+    /// `Some` for door-minted bindings, `None` for INTx. Drives the
+    /// claim-teardown leg (authored IRTE + band index + vector all
+    /// release with the binding, never the sid-indexed park).
+    pub msi: Option<MsiRoute>,
+}
+
+/// A-36-2 (`SYS_INTERRUPT_MSI_BIND`): the authored route a minted MSI
+/// binding holds — enough to unprogram/quiesce the IRTE without
+/// re-resolving the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MsiRoute {
+    /// Covering unit — position in `iommu::IommuManager::units`.
+    pub unit_index: usize,
+    /// The kernel-owned IRTE band index the payload was authored at
+    /// (DQ-36-4(a): never the sid-indexed direct-mapped slot — P36-R3).
+    pub irte_index: u32,
+    /// The MSI/MSI-X table index the caller bound.
+    pub table_index: u16,
+    /// The covering unit's IR table physical base — lets ISR-side
+    /// quiesce write `P=0` without taking the IOMMU manager lock.
+    pub table_base: u64,
+    /// The reserved-band IDT vector this route delivers on.
+    pub vector: u16,
+}
+
+/// A-36-2 / DQ-36-5(a): the reserved MSI/MSI-X IDT vector band — above
+/// the IOAPIC ceiling (`IRQ_BASE + MAX_IRQ_LINE` = 151), below the
+/// kernel's internal/IPI cluster (250..=254).
+pub const MSI_VECTOR_BASE: u16 = 152;
+/// Band width — one vector per outstanding minted MSI binding.
+pub const MSI_VECTOR_COUNT: u16 = 16;
+/// First vector above the band (`vector < MSI_VECTOR_TOP` is the
+/// in-band test together with `>= MSI_VECTOR_BASE`).
+pub const MSI_VECTOR_TOP: u16 = MSI_VECTOR_BASE + MSI_VECTOR_COUNT;
+
+/// Per-vector allocation for the A-36-2 band — a minted `Interrupt`
+/// cap is the singleton owner of its vector (DQ-36-5(a): one cap per
+/// vector, freed only when the binding dies). Bit `i` of `allocated`
+/// is vector `MSI_VECTOR_BASE + i`.
+#[derive(Debug)]
+struct MsiVectorSet {
+    allocated: u32,
+}
+
+impl MsiVectorSet {
+    const fn new() -> Self {
+        Self { allocated: 0 }
+    }
+
+    /// The lowest free vector in the band; `None` when all 16 are
+    /// minted (the door then refuses `MSI_BAND_EXHAUSTED`).
+    fn alloc(&mut self) -> Option<u16> {
+        let free = !self.allocated & ((1 << MSI_VECTOR_COUNT) - 1);
+        if free == 0 {
+            return None;
+        }
+        let bit = free.trailing_zeros();
+        self.allocated |= 1 << bit;
+        Some(MSI_VECTOR_BASE + bit as u16)
+    }
+
+    /// Return `vector` to circulation; an out-of-band value is ignored.
+    fn free(&mut self, vector: u16) {
+        if (MSI_VECTOR_BASE..MSI_VECTOR_TOP).contains(&vector) {
+            self.allocated &= !(1 << (vector - MSI_VECTOR_BASE));
+        }
+    }
+
+    /// Whether `vector` is a band vector currently minted.
+    fn is_allocated(&self, vector: u16) -> bool {
+        (MSI_VECTOR_BASE..MSI_VECTOR_TOP).contains(&vector)
+            && (self.allocated & (1 << (vector - MSI_VECTOR_BASE))) != 0
+    }
+
+    /// Count of minted band vectors — host-pin evidence only.
+    #[allow(dead_code)]
+    fn allocated_count(&self) -> u16 {
+        (self.allocated & ((1 << MSI_VECTOR_COUNT) - 1)).count_ones() as u16
+    }
+}
+
+/// The MSI vector allocator — a leaf lock like `BOUND_INTERRUPTS`
+/// (the mint door holds `CAP_SPACE` → `BOUND_INTERRUPTS` →
+/// `MSI_VECTORS`; claim teardown takes it from the sweep directly).
+static MSI_VECTORS: Mutex<MsiVectorSet> = Mutex::new(MsiVectorSet::new());
+
+/// A-36-2 door leg: allocate the lowest free band vector — the minted
+/// `Interrupt` cap becomes its singleton owner (DQ-36-5(a)).
+pub(crate) fn msi_vector_alloc() -> Option<u16> {
+    MSI_VECTORS.lock().alloc()
+}
+
+/// Release a band vector back to the allocator (idempotent on
+/// out-of-band values — only the mint door + teardown call this).
+pub(crate) fn msi_vector_free(vector: u16) {
+    MSI_VECTORS.lock().free(vector);
+}
+
+/// Host-pin evidence: how many band vectors are minted.
+#[cfg(test)]
+pub(crate) fn msi_vector_allocated_count() -> u16 {
+    MSI_VECTORS.lock().allocated_count()
+}
+
+/// Host-pin evidence: is this band vector minted.
+#[cfg(test)]
+pub(crate) fn msi_vector_is_allocated(vector: u16) -> bool {
+    MSI_VECTORS.lock().is_allocated(vector)
 }
 
 /// The bound-IRQ registry is a leaf lock: entries may be created or
@@ -476,7 +617,7 @@ pub fn unbind_irq_lines_for_claim(
     device: crate::platform::device_tree::DeviceId,
     claim_gen: u32,
 ) -> heapless::Vec<u16, 16> {
-    let mut evicted = heapless::Vec::new();
+    let mut evicted = heapless::Vec::<BoundInterrupt, 16>::new();
     {
         let mut registry = BOUND_INTERRUPTS.lock();
         for slot in registry.iter_mut() {
@@ -485,16 +626,32 @@ pub fn unbind_irq_lines_for_claim(
                 .map_or(false, |bound| bound.claim == Some((device, claim_gen)));
             if owned_by_claim {
                 if let Some(bound) = slot.take() {
-                    let _ = evicted.push(bound.irq);
+                    let _ = evicted.push(bound);
                 }
             }
         }
     }
-    #[cfg(target_os = "none")]
-    for irq in evicted.iter() {
-        let _ = crate::arch::x86_64::ioapic::mask(*irq);
+    let mut lines = heapless::Vec::<u16, 16>::new();
+    for bound in evicted {
+        if let Some(route) = bound.msi {
+            // A-36-2: an MSI binding releases its authored IRTE + band
+            // index + reserved vector — the IOAPIC is never in the
+            // path. `release_msi_route` is absent only where routes
+            // can never be minted (no program surface).
+            #[cfg(any(feature = "iommu-program", test))]
+            crate::iommu::release_msi_route(&route);
+            MSI_VECTORS.lock().free(route.vector);
+        } else {
+            // The IOAPIC mask is bare-metal-only: the host harness does
+            // not mount `crate::arch`, so the MMIO call is gated on
+            // `target_os = "none"` while the registry eviction — the
+            // part under test — always runs.
+            #[cfg(target_os = "none")]
+            let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+        }
+        let _ = lines.push(bound.irq);
     }
-    evicted
+    lines
 }
 
 /// 24.8b/F-2: reclaim registry slots whose retained Notification cap is
@@ -530,10 +687,27 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
             if same_entry {
                 *slot = None;
                 let _ = evicted.push(bound.irq);
+                // A-36-2: a dead notification releases the authored
+                // route it rode on — same teardown as the claim sweep.
+                if let Some(route) = bound.msi {
+                    #[cfg(any(feature = "iommu-program", test))]
+                    crate::iommu::release_msi_route(&route);
+                    MSI_VECTORS.lock().free(route.vector);
+                }
             }
         }
     }
     evicted
+}
+
+/// A-36-2 (DQ-36-5(a)): the caller-visible re-arm for an MSI binding.
+/// Edge semantics — `SYS_IRQ_ACK` on a minted MSI cap re-arms the
+/// binding slot; there is no line to unmask because the reserved band
+/// never enters the IOAPIC. Host-visible as the kernel's ack gate +
+/// vector re-publication; the ISR's `trigger_hardware_interrupt` does
+/// the actual `signal_and_consume`.
+pub fn msi_rearm(vector: u16) -> bool {
+    MSI_VECTORS.lock().is_allocated(vector)
 }
 
 /// 24.8b (IRQ_ACK ownership): is `ack_cap` a live authority over the

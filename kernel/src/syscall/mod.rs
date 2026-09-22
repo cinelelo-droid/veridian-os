@@ -2789,13 +2789,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // 24.8b/F-2: reclaim zombie slots before testing
             // "already bound" or exhaustion — a binding whose retained
             // Notification cap is dead can never deliver again and must
-            // not wedge its line or slot.
+            // not wedge its line or slot. A-36-2: reaped entries may be
+            // MSI bindings (their teardown ran inside the reap) — only
+            // real IOAPIC lines get a mask.
             for dead_irq in abi::reap_dead_bound_interrupts() {
                 crate::serial_println!(
                     "[SYSCALL] SYS_INTERRUPT_BIND: reaping dead binding on IRQ {}",
                     dead_irq
                 );
-                let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                }
             }
 
             // m-4 (26.9): recheck + dedupe + insert + program under ONE
@@ -2842,6 +2846,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
+            // A-36-2: an MSI-minted binding's irq is a band vector — it
+            // can never collide with the `irq < MAX_IRQ_LINE` guard
+            // above, so INTx dedupe stays exact.
             let mut bound_ok = false;
             for slot in registry.iter_mut() {
                 if slot.is_none() {
@@ -2850,6 +2857,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         notification: notification_cap.clone(),
                         badge,
                         claim,
+                        msi: None,
                     });
                     bound_ok = true;
                     break;
@@ -4126,6 +4134,49 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // 24.8b/F-1: no u16→u8 truncation — a line outside the
             // IOAPIC's RTE index space fails closed rather than
             // unmasking a different line's RTE.
+            // A-36-2 (DQ-36-5(a)): a reserved-band vector's ack is a
+            // binding re-arm — edge semantics, no IOAPIC RTE exists for
+            // it. The bound + live-authority gates are the INTx arm's
+            // verbatim; "armed" means the vector is still minted.
+            if irq >= abi::MSI_VECTOR_BASE && irq < abi::MSI_VECTOR_TOP {
+                let bound = {
+                    let registry = BOUND_INTERRUPTS.lock();
+                    registry.iter().flatten().find(|b| b.irq == irq).cloned()
+                };
+                let Some(bound) = bound else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_ACK: MSI vector {} is not bound",
+                        irq
+                    );
+                    return u64::MAX;
+                };
+                if bound.msi.is_none() {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_ACK: vector {} names no MSI route",
+                        irq
+                    );
+                    return u64::MAX;
+                }
+                if !abi::irq_ack_allowed(&bound, &interrupt_cap) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_ACK: Interrupt cap is not a live authority over bound MSI vector {}",
+                        irq
+                    );
+                    return u64::MAX;
+                }
+                if !abi::msi_rearm(irq) {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_ACK: MSI vector {} is not armed",
+                        irq
+                    );
+                    return u64::MAX;
+                }
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: MSI vector {} re-armed (binding live)",
+                    irq
+                );
+                return 0;
+            }
             if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
                 crate::serial_println!(
                     "[SYSCALL] SYS_IRQ_ACK: IRQ line {} exceeds the programmable bound {}",
@@ -5274,6 +5325,53 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(err) => err.as_return_code(),
             }
         }
+        crate::syscall::abi::SYS_INTERRUPT_MSI_BIND => {
+            // A-36-2 (row 77): RDI = device handle cptr, RSI = MSI/MSI-X
+            // table index, RDX = Notification cptr, R10 = badge,
+            // R9 = destination slot for the minted Interrupt cap.
+            // Out on success: RAX=0, RDX = remappable message address,
+            // R8 = message data.
+            //
+            // Reap BEFORE the CAP_SPACE hold — the reap takes CAP_SPACE
+            // internally via `cap_still_live` (the SYS_INTERRUPT_BIND
+            // ordering verbatim; a reap inside the hold deadlocks).
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_MSI_BIND: reaping dead binding on {}",
+                    dead_irq
+                );
+                #[cfg(target_os = "none")]
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                }
+            }
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.interrupt_msi_bind(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r10,
+                frame.r9,
+            ) {
+                Ok(outcome) => {
+                    frame.rdx = u64::from(outcome.message_addr);
+                    frame.r8 = u64::from(outcome.message_data);
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_MSI_BIND: {:?}",
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DEVICE_CFG => {
             // A-32-4 (row 75): RDI = device CPtr (claim-minted handle —
             // working VIRTIO_DEVICES index or tagged-inert packed
@@ -5954,7 +6052,11 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 // 24.8b/F-2: the retained Notification cap is dead — the
                 // binding can never deliver again. Evict the slot and
                 // mask the line so both return to circulation instead of
-                // silently wedging forever.
+                // silently wedging forever. A-36-2: an MSI binding has no
+                // RTE to mask — the authored IRTE's present bit is
+                // written off directly (interrupt context cannot take
+                // SMOKE_MANAGER; the band/vector release lands at claim
+                // teardown).
                 let mut registry = BOUND_INTERRUPTS.lock();
                 for slot in registry.iter_mut() {
                     let same_entry = slot.as_ref().map_or(false, |entry| {
@@ -5969,7 +6071,12 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                     }
                 }
                 drop(registry);
-                let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                if let Some(route) = bound.msi {
+                    #[cfg(feature = "iommu-program")]
+                    crate::iommu::quiesce_msi_route(&route);
+                } else {
+                    let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                }
                 crate::serial_println!(
                     "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
                     bound.irq

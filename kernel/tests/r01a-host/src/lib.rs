@@ -7416,6 +7416,15 @@ pub mod g5_realmodel;
 // demand bound before any minted object).
 pub mod r36_2;
 
+// ─── Phase 36.3 (p36/3-msi): SYS_INTERRUPT_MSI_BIND kernel side
+// (A-36-2, ABI row 77) — the claim-authorized mint door (refusal
+// matrix verbatim: IrAbsent / BandExhausted / KindAbsent / Unknown
+// plus the device_cfg owner-gate plumbing polarity), the
+// kernel-owned IRTE band allocator, the reserved IDT vector band
+// (152..=167), the authored-entry encode shape, and the dispatch
+// arm / IRQ_ACK re-arm / IDT stubs / libveridian shim source pins.
+pub mod r36_3;
+
 // ─── fix/provision-zeroed: the provision_zeroed_region first-touch
 // corrective — the cap now outlives the mapping (parked in a per-call
 // store CNode) instead of being revoked under the live PTE. Pins the

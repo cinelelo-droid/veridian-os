@@ -231,9 +231,9 @@ pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
 /// per-class sharing row is amended in (R0.8 §1.5).
 pub const CLAIM_ACCESS_SHARED: u64 = 1;
 /// 72–79 reserved for the device/broker block; rows 71, 73, 74, 75,
-/// 76 are consumed (A-29-1/A-30-2 in PLAN-PHASE30, A-32-1/A-32-4 in
-/// PLAN-PHASE32, A-36-1 in PLAN-PHASE36). The `SYS_DEVICE_RESERVED_*`
-/// names stay pinned.
+/// 76, 77 are consumed (A-29-1/A-30-2 in PLAN-PHASE30, A-32-1/A-32-4 in
+/// PLAN-PHASE32, A-36-1/A-36-2 in PLAN-PHASE36). The
+/// `SYS_DEVICE_RESERVED_*` names stay pinned.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 /// `SYS_VCPU_REGS` (A-29-1, row 71 — the VMM register door, Phase 30.1):
 /// a read/write door over the guest register image the kernel already
@@ -346,6 +346,36 @@ pub const SYS_DEVICE_RESERVED_76: u64 = 76;
 /// `SYS_ERR_VM_DENIED`; unknown or dying vCPU → `SYS_ERR_VM_INVALID`.
 pub const SYS_VCPU_KICK: u64 = 76;
 pub const SYS_DEVICE_RESERVED_77: u64 = 77;
+/// `SYS_INTERRUPT_MSI_BIND` (A-36-2, row 77 — the claim-authorized
+/// MSI/MSI-X bind door, Phase 36.3 — ratified in PLAN-PHASE36). The
+/// `SYS_DEVICE_RESERVED_77` name stays pinned.
+///
+/// Lazily mints a per-vector singleton `Interrupt` cap into the
+/// caller's root slot `out_slot`, bound to one MSI/MSI-X table entry of
+/// a claimed PCI function, and publishes the remappable-format message
+/// (addr/data) the device's MSI-X table must carry for delivery
+/// (DQ-36-4(a) — the kernel owns the IRTE index band; the attach-time
+/// sid-indexed parked entry is untouched, P36-R3 — compatibility
+/// format is never used):
+///   RDI = device handle CPtr (the claim-minted `VirtioDevice` cap —
+///   both mints resolve like `SYS_DEVICE_CFG`), RSI = MSI/MSI-X table
+///   index, RDX = Notification CPtr (WRITE), R10 = badge, R9 = out_slot
+///   in the caller's root CNode, RAX = 0 / err, RDX(out) = remappable
+///   message address (`encode_remappable_msi_address`), R8(out) =
+///   message data.
+/// Typed refusals: interrupt remapping unarmed on the covering unit →
+/// `SYS_ERR_MSI_IR_ABSENT`; the unit's IRTE band (indices above the
+/// direct-mapped sid ceiling) exhausted → `SYS_ERR_MSI_BAND_EXHAUSTED`;
+/// device unclaimed / caller not the claim authority → the
+/// `SYS_DEVICE_CFG` owner-gate bands; no message-signaled source
+/// declared for the device → `SYS_ERR_MSI_KIND_ABSENT`; occupied
+/// out_slot / malformed index → `SYS_ERR_CLAIM_INVALID`. Dispatch: the
+/// minted cap's line IS the IDT vector from the reserved band above
+/// the IOAPIC ceiling; the vector routes to the binding and
+/// `signal_and_consume`s the notification; `SYS_IRQ_ACK` on the cap
+/// re-arms the binding slot (edge semantics — the singleton rule is
+/// verbatim).
+pub const SYS_INTERRUPT_MSI_BIND: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
 
@@ -431,6 +461,19 @@ pub const SYS_ERR_DEVICE_FAILED: u64 = u64::MAX - 14;
 /// Malformed claim encoding: unknown namespace, non-zero reserved bits
 /// 55:48, bad slot window/access value, or unusable anchor slot.
 pub const SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15;
+
+// ── A-36-2 typed MSI-bind errors (Phase 36.3; contract-ahead-of-code) ──
+/// Interrupt remapping is absent or unarmed on the device's covering
+/// IOMMU unit — the door fails closed, never a compatibility-format
+/// message (P36-R3).
+pub const SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16;
+/// The covering unit's allocatable IRTE band (indices above the
+/// direct-mapped source-id ceiling) has no free slot.
+pub const SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17;
+/// The claimed device's frozen record declares no message-signaled
+/// interrupt kind (MSI/MSI-X) — the door binds no INTx or absent
+/// source.
+pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;

@@ -183,6 +183,18 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
                 lapic.add(0xB0 / 4).write_volatile(0);
             }
         }
+        // A-36-2 (DQ-36-5(a)): the reserved MSI/MSI-X band — a delivered
+        // vector routes straight to its binding's `signal_and_consume`.
+        // Edge-triggered: no RTE exists to mask; re-arm is the driver's
+        // `SYS_IRQ_ACK` on the minted cap.
+        152..=167 => {
+            crate::syscall::trigger_hardware_interrupt(frame.vector as u8);
+            unsafe {
+                // Send EOI to Local APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         250 => {
             // Preemption IPI
             unsafe {
@@ -275,6 +287,24 @@ isr_no_error!(isr_44, 44);
 isr_no_error!(isr_45, 45);
 isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
+// A-36-2: the reserved MSI/MSI-X band 152..=167 (above the IOAPIC
+// ceiling 151, below the IPI cluster 250..=254).
+isr_no_error!(isr_152, 152);
+isr_no_error!(isr_153, 153);
+isr_no_error!(isr_154, 154);
+isr_no_error!(isr_155, 155);
+isr_no_error!(isr_156, 156);
+isr_no_error!(isr_157, 157);
+isr_no_error!(isr_158, 158);
+isr_no_error!(isr_159, 159);
+isr_no_error!(isr_160, 160);
+isr_no_error!(isr_161, 161);
+isr_no_error!(isr_162, 162);
+isr_no_error!(isr_163, 163);
+isr_no_error!(isr_164, 164);
+isr_no_error!(isr_165, 165);
+isr_no_error!(isr_166, 166);
+isr_no_error!(isr_167, 167);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
@@ -322,6 +352,15 @@ pub fn init() {
         ];
         for i in 0..16 {
             set(32 + i, irq_stubs[i], 0);
+        }
+
+        // A-36-2 MSI/MSI-X band vectors 152..=167
+        let msi_stubs: [extern "C" fn(); 16] = [
+            isr_152, isr_153, isr_154, isr_155, isr_156, isr_157, isr_158, isr_159, isr_160,
+            isr_161, isr_162, isr_163, isr_164, isr_165, isr_166, isr_167,
+        ];
+        for i in 0..16 {
+            set(152 + i, msi_stubs[i], 0);
         }
 
         // Preemption IPI vector 250

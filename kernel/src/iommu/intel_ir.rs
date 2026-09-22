@@ -98,6 +98,108 @@ pub const fn irte_offset(index: u32) -> u64 {
     index as u64 * IRTE_BYTES as u64
 }
 
+/// A-36-2 / DQ-36-4(a): the kernel-owned MSI/MSI-X IRTE band — the
+/// free tail of the direct-mapped table above the largest source-id
+/// the unit can be asked to verify (`base = max_sid + 1` at enable,
+/// capped at 64 slots by the bitmap width). The attach-time sid-indexed
+/// parked entries are never in the band: `alloc`/`free` only move
+/// indices `>= base`, so an authored entry can never overwrite the
+/// `program_device_irte` park (P36-R3).
+///
+/// Allocation is top-down — `alloc` takes the highest free index — so
+/// the band is a free-list, and a whole-segment (`include_all`) unit
+/// gets an empty band by construction (`base` lands past the table).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IrteBand {
+    /// First allocatable index.
+    base: u32,
+    /// Bit `i` set = index `base + i` free.
+    free_map: u64,
+    /// Live band slots: `min(entries - base, 64)`.
+    capacity: u32,
+}
+
+impl IrteBand {
+    /// No band — the IR-absent/include-all shape: every `alloc` fails.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            base: 0,
+            free_map: 0,
+            capacity: 0,
+        }
+    }
+
+    /// Band over `[base, entries)` clamped to 64 slots. `base >=
+    /// entries` (an include_all unit's tail) produces the empty band.
+    #[must_use]
+    pub const fn new(base: u32, entries: u32) -> Self {
+        let capacity = if entries > base {
+            let room = entries - base;
+            if room > 64 {
+                64
+            } else {
+                room
+            }
+        } else {
+            0
+        };
+        let free_map = if capacity >= 64 {
+            u64::MAX
+        } else {
+            (1u64 << capacity) - 1
+        };
+        Self {
+            base,
+            free_map,
+            capacity,
+        }
+    }
+
+    /// Live band slots (`0` on an IR-absent or include-all unit).
+    #[must_use]
+    pub const fn capacity(&self) -> u32 {
+        self.capacity
+    }
+
+    /// Free slots still in the band.
+    #[must_use]
+    pub const fn remaining(&self) -> u32 {
+        self.free_map.count_ones()
+    }
+
+    /// Whether `index` is a band slot (regardless of its free state).
+    #[must_use]
+    pub const fn contains(&self, index: u32) -> bool {
+        index >= self.base && index < self.base + self.capacity
+    }
+
+    /// Whether `index` is a band slot currently allocated.
+    #[must_use]
+    pub fn is_allocated(&self, index: u32) -> bool {
+        self.contains(index) && (self.free_map & (1 << (index - self.base))) == 0
+    }
+
+    /// Top-down allocation: the highest free index. `None` on an
+    /// exhausted or empty band.
+    pub fn alloc(&mut self) -> Option<u32> {
+        if self.free_map == 0 {
+            return None;
+        }
+        let bit = 63 - self.free_map.leading_zeros();
+        self.free_map &= !(1u64 << bit);
+        Some(self.base + bit)
+    }
+
+    /// Return `index` to the free list (idempotent for in-band indices;
+    /// an out-of-band index — e.g. the sid-direct park — is ignored).
+    pub fn free(&mut self, index: u32) {
+        if self.contains(index) {
+            self.free_map |= 1 << (index - self.base);
+        }
+    }
+}
+
 /// The register surface the §5.4 sequence needs — one IRTA write, GCMD
 /// writes (desired-state semantics), GSTS polls. `intel_vtd::VtdRegs`
 /// implements this against MMIO; host tests drive it with synthetic

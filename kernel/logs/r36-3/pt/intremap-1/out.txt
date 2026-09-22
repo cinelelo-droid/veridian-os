@@ -1,0 +1,30 @@
+==============================================================
+=  VeridianOS R36-3 MSI-bind TCG Evidence Builder               =
+==============================================================
+[BUILD] CARGO_TARGET_DIR=/home/ubuntu/repos/veridian-os/target
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm init_features=pt intremap=1
+[IMAGE] Staged ESP + initramfs (vmm_smoke.elf + e1000_claim_stub.elf)
+[QEMU] log=kernel/logs/r36-3/pt/intremap-1/r36-3-msi-tcg.log timeout=240s intremap=1 smp=1 repeat=3
+(runner transcript reconstructed post-hoc — the lane ran the four cells back-to-back through one filtered stream; the verbatim evidence is cmd.txt + r{1,2,3}.log in this directory)
+[QEMU] iteration 1/3 exit=124 (designed) marker_chains=present_in_order log_sha256=a25f897fb1f29e2ce5944dd186de2f093baa1f207106b326578e7703786b5439
+       522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+       526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       537:[vmm_smoke] pt msi observed badges=0x0
+       539:[vmm_smoke] pt msi cap dead=1
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+[QEMU] iteration 2/3 exit=124 (designed) marker_chains=present_in_order log_sha256=169a1451f8fc0b51535efcba70a359d8641fff6313c6ce0efb67e8930b896497
+       522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+       526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       537:[vmm_smoke] pt msi observed badges=0x0
+       539:[vmm_smoke] pt msi cap dead=1
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+[QEMU] iteration 3/3 exit=124 (designed) marker_chains=present_in_order log_sha256=1deb108957e1750dafaceb3a20b68e987d6b1af167f3071d6f17aa41a190b40e
+       522:[vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+       526:[vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+       537:[vmm_smoke] pt msi observed badges=0x0
+       539:[vmm_smoke] pt msi cap dead=1
+       524:[vmm_smoke] pt msi e1000 ack re-armed
+[DONE] sidecar=kernel/logs/r36-3/pt/intremap-1/cmd.txt

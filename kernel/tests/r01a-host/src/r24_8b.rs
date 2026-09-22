@@ -103,6 +103,7 @@ mod tests {
             notification: notification.clone(),
             badge: 0xAA55,
             claim,
+                msi: None,
         }
     }
 
