@@ -1,0 +1,157 @@
+r38-4-hwrecord — phase 38.4 lane (p38/4-hwrecord)
+
+timestamp=2026-09-22T09:50Z
+runner=devin (lane 38.4 — the parked campaign + K run-ready record
+  (doc): the roadmap's verbatim bare-metal GPU leg re-pointed at the
+  landed mechanisms, plus the r37-k inventory promoted verbatim and
+  this phase's K legs 38-K-1..4)
+base=hoplite/parion-f1e092d0@b3db29a (38.1 machinery merged:
+  chunk-granular mint {12,21,30} + PS-bit leaves + DDENV v2 + ROM
+  0x30 probe + MAX_CLAIM_IOMEM_MINTS=192 + MAX_DEVICE_BINDINGS=256)
+branch=p38/4-hwrecord
+commit=phase38 38.4: the run-ready record — r38-hw (roadmap 38.3
+  verbatim as 38-HW-1..4, prerequisites re-pointed, P38-R6
+  provisioning flag front and center) + r38-k (the r37-k inventory
+  promoted verbatim + 38.4 deltas + 38-K-1..4); zero kernel/src
+  changes, doc lane by rule.
+
+file_set=
+  kernel/logs/r38-hw/NOTES.md (new — the roadmap's Phase-38
+    hardware leg verbatim as 38-HW-1..4, run-ready, self-labeled
+    "not evidence"; cross-references r37-hw's campaign verbatim —
+    the RX 7600 is its named subject, never duplicated)
+  kernel/logs/r38-k/NOTES.md (new — the r37-k inventory promoted
+    verbatim + per-leg 38.4 deltas + the new legs 38-K-1..4)
+  kernel/logs/solo-integration/r38-4-hwrecord.cmd.txt (this file)
+  PLAN-PHASE38.md (ledger row 38.4)
+  ZERO kernel/src, ZERO docs/ring0/ — doc lane, kernel/logs/ only.
+
+r38-hw leg list (kernel/logs/r38-hw/NOTES.md):
+  THE PROVISIONING FLAG — front and center, P38-R6 binding: the
+    campaign box's single GPU (RX 7600, Navi 33) is the owner's
+    boot GPU; a run needs a sacrificial dGPU / a USB-attached
+    adapter / the xHCI-only subset; the file records the question,
+    never assumes the answer; no leg ever takes the owner's
+    display.
+  38-HW-1  the GPU provisioning delta (pre-flight): 37-HW-1's
+           shared logistics verbatim (media, capture path, firmware
+           checklist — IOMMU=Enabled / SVM=Enabled / boot-from-USB /
+           version recorded verbatim); the delta is the GPU itself —
+           the owner's answer recorded (sacrificial dGPU /
+           USB-adapter / xHCI-only), substitute-card identity via
+           the kernel's own candidate print
+           (pci/topology.rs: NAVI33_DEVICE_IDS,
+           discover_gpu_candidates, GpuConfidence).
+  38-HW-2  the GPU claim surface on real silicon — the
+           post-A-38-1 arc's twin: claim (chunk mint {12,21,30} —
+           a 256 MiB max_hostmem window mints 128 × 2 MiB caps,
+           MAX_CLAIM_IOMEM_MINTS=192, ClaimError::Failed typed on
+           overflow) → DDENV v2 (chunk_count occupancy, v1 readers
+           refuse by version compare) → cfg shadow + ROM window
+           (the 0x30 probe, decode-enable held CLEAR,
+           BarAbsent/BarUnsized/BarUnaligned typed) → BAR-mirror at
+           guest GPA (PS-bit leaves where gpa AND phys leaf-align,
+           InvalidGpa otherwise) → DMA-domain → attach → MSI-X arm
+           (row 77 bind + bounded msix-mc write or the INTx authored
+           RTE) → detach → gen-2 re-claim. The TCG floor the silicon
+           leg re-proves is the 38.2 ptgpu milestone's marker family
+           (pt gpu …/pt inp …) — in flight at branch time, quoted
+           when its logs exist, never fabricated (P38-R4/R-LDD-9).
+  38-HW-3  amdgpu in the guest + the physical monitor + the xHCI
+           companion half (the roadmap's literal "full GPU + xHCI"):
+           the stock driver's real cfg dword0 through the shadow,
+           the authored cap chain, the guest-chosen BAR GPAs, the
+           authored ROM window serving real VBIOS bytes, display
+           output on the physical monitor as the verbatim exit;
+           xHCI companion = 37-HW-4's chain on the sacrificial
+           function. BLK-CONF/other conformance legs OUT OF SCOPE —
+           no sacrificial block device provisioned (GPU + xHCI per
+           the roadmap).
+  38-HW-4  the reset-behaviour policy + the policy-row honour
+           (roadmap proviso verbatim): no FLR-less re-provision
+           claims — teardown/re-provision ends at the claim
+           lifecycle's honest terminal (Failed-needs-hardware-reset
+           recorded verbatim, never a claimed re-provision); the
+           "Navi-33 policy row" recorded per DQ-38-7(a) — no literal
+           row exists in docs/ring0/HARDWARE_SUPPORT_POLICY.md; what
+           exists is the kernel's candidate-discovery surface
+           (pci/topology.rs — RING0_SCOPE flags it machine-specific,
+           Phase-39/R0.11 territory) + the reset rule.
+  plus: the legs the K file carries for the same boot — 38-K-3
+  (MSI-X delivery through the GPU's table; 36-K2's sibling
+  subject) and 38-K-4 (the PS-leaf path under live traffic) —
+  cross-referenced, never duplicated; the carries block absorbs
+  the plan's rows verbatim.
+
+r38-k promotions (kernel/logs/r38-k/NOTES.md):
+  promoted verbatim from r37-k: K-1..K-5 (+ the A-29-1 traversal,
+  the §9.5 currency pin, the F-22-9 wrapper table), 31-K1..31-K6,
+  32-K1..32-K5 (the promoted exit-criteria set), 33-K1..33-K3,
+  34-K1, 35-K1, 36-K1..36-K4, K-36-1/K-36-2, 37-K1/37-K2 — every
+  carried leg gains a `**38.4 delta:**` (32-K set: `**38.4
+  promotion delta:**`); substantive deltas only where Phase-38
+  landings touch context: K-4 + K-5 (leaf-granular unmap +
+  granule_bits coalesce predicate), §9.5 (the InvalidGpa
+  result-gated refusal writes no records), 31-K2 (R-LDD-6's
+  never-export rule on the vsock conn), 31-K5/31-K6 (the ptgpu
+  device set's enumeration + Npf buckets), F-22-9 (zero ABI rows —
+  A-38-1 amended row 74's text in place; DDENV v2 is not a row),
+  32-K1/32-K3/32-K4/32-K5 (object-granule installs, chunk-minted
+  claim sets, leaf-level read-back, leaf-granular teardown +
+  v2 re-mint), 33-K1 (virtio_gpu/virtio_input stock-driver class
+  joins), 33-K3 (leaf-granular teardown under the driver-grade
+  model), 35-K1 (ptgpu claims ride the lifecycle arc; the reset
+  proviso is 38-HW-4's), 36-K1 (the GPU carries MSI+MSI-X —
+  vectors=3; m-36-2 re-disposition at 38.8), 36-K2 (38-K-3 is its
+  sibling subject on the GPU's table).
+  new at 38.4: 38-K-1 Linux drives virtio_gpu/virtio_input →
+  Buildroot framebuffer console (the roadmap 38.1 guest half —
+  TCG refuses invtsc, MissingInvariantTsc); 38-K-2 the apps-layer
+  run on tools/linux-guest (roadmap 38.5 boot half — 38.6 authors
+  the recipe; the boot is K); 38-K-3 MSI-X delivery through the
+  GPU's table on real silicon (36-K2 cross-referenced verbatim —
+  the TCG arm recorded, delivery never observed even on
+  e1000/vblk); 38-K-4 the 2 MiB/1 GiB leaf path under a running
+  guest (TCG proves install/walk/translate structurally; live
+  traffic through a PS leaf is K).
+  runner-shape updates: the TCG runner this delta parallels is
+  tools/run-r38-2-tcg.sh (in flight at branch time); log
+  destinations r38-k; the launch block gains the ptgpu device
+  triple (virtio-gpu-pci@4.0 / virtio-keyboard-pci@5.0 /
+  virtio-tablet-pci@6.0 — record ids 0x2000/0x2800/0x3000) and the
+  CHANGED-at-38 note (chunk mint, DDENV v2, PS leaves, `-display
+  none` drops for the display legs).
+
+honesty_boundary=
+  Every leg records RUN-READY — legs, prerequisites, device asks,
+  runner/verdict shape — never a claimed result. No silicon
+  evidence exists or is implied anywhere in either file; where a
+  floor is being established on TCG this phase (the 38.2 ptgpu
+  milestone, in flight), its marker family is named as the
+  emulated mechanism the silicon leg re-proves and the floor text
+  is quoted verbatim when the milestone's logs exist — never
+  fabricated (P38-R4/R-LDD-9).
+
+flags_for_architect=
+  none-blocking: `tools/run-r38-2-tcg.sh` is absent at branch time
+  — the 38.2 ptgpu milestone is in flight; the record references
+  its `pt gpu …`/`pt inp …` marker family by name and quotes no
+  fabricated floors. The 38.1 sidecar's own flags stand verbatim:
+  vmm_smoke's MAX_CLAIM_WINDOWS=72 under-covers the kernel's 192
+  bound and pt_leg.rs's w.len/4096 per-page expansion pre-dates the
+  chunk mint — 38.2's surface to reconcile. DQ-38-7(a) recorded:
+  no literal "Navi-33 policy row" exists in
+  docs/ring0/HARDWARE_SUPPORT_POLICY.md — 38-HW-4 names the real
+  surfaces (pci/topology.rs's candidate-discovery policy + the
+  reset rule). The provisioning flag (P38-R6) is recorded front
+  and center as a question, never assumed — the box owner's
+  answer gates which 38-HW legs execute.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    (+ scoped features — doc lane, verify only)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    — must not decrease (task-stated base 2452/0/19 +19 doctests;
+    the 38.1 sidecar recorded 2416/0/19 — the delta is the 38.2+
+    lanes' pins; the actual line is reported verbatim)
