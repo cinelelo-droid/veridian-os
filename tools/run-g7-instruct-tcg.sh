@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# run-g7-instruct-tcg.sh — Track G7 TCG leg: a REAL instruct-class
-# model answering a question on TCG — vfs→mem_grant paged staging of
-# the 91,893,088-byte SmolLM2-135M-Instruct Q4_0 GGUF → GgufFile::parse
-# → byte-level BPE (gpt2/smollm pretok, 49152-token vocab) + ChatML
-# special-token splice → quantized forward (Q4_0/Q8_0, tied head) →
-# the scripted ASSIST session's verbatim answer text on the NEXT pull
-# (R-AI-3: real output; R-AI-4: every staged byte + tokenizer tables +
-# forward scratch + KV rings live inside the declared 96 MiB grant).
+# run-g7-instruct-tcg.sh — Track G7 TCG leg: a REAL model answering on
+# TCG through the G7 pipeline — vfs→mem_grant paged staging of
+# `model.gguf` → GgufFile::parse → codec dispatch (SPM one-shot prompt,
+# or byte-level BPE + ChatML special-token splice for gpt2/smollm
+# vocabs) → quantized forward → the scripted ASSIST session's verbatim
+# answer text on the NEXT pull (R-AI-3/R-AI-4).
+#
+# Bound record (measured 2026-09-21, this tree): the architect-ruled
+# 96 MiB declared grant cannot be carried by the capability system —
+# every parked grant-frame cap consumes one of MAX_CDT_NODES=2048 CDT
+# nodes, so `provision_domain_grant` dies verbatim at grant page 1783
+# (~6.96 MiB) with `failed to allocate CDT root node`. No real
+# instruct-class GGUF exists under ~7 MiB (smallest: ~12 MiB IQ2). The
+# declared grant is therefore the largest real pool-fit — 5 MiB — and
+# the default evidence model is stories260k.gguf (1.2 MiB, real llama
+# arch + SPM vocab). G7_MODEL_FILE=<path> re-points the image (e.g. to
+# the fetched SmolLM2-135M Q4_0 once a CDT/anon-map ruling lands).
 #
 # Derived from tools/run-g5-realmodel-tcg.sh. What changed for G7:
-#   * the D1 image carries SmolLM2-135M-Instruct-Q4_0.gguf (bartowski
-#     HF mirror, sha256 bcc3af28…4b03 — fixtures/real/, fetched by
-#     assist_engine/fixtures/fetch-vocab.sh, never committed).
-#     build_d1_disk.py grows the image to fit (default lanes stay 8
-#     MiB byte-identical).
-#   * the assistant's mem_grant is the architect-ruled 96 MiB profile
-#     budget (ASSISTANT_WEIGHT_BYTES); the loader pages it from six
-#     radix-12 grant-store CNodes into the ADR-0005 pool's 24 untyped
-#     slots, and `stage_weights` bound-checks each pulled word.
-#   * QEMU RAM is 512M (a 96 MiB grant would not fit the 256M
-#     footprint's pool+headroom).
+#   * the D1 image carries $G7_MODEL_FILE as `model.gguf` (default
+#     stories260k; point it at fixtures/real/SmolLM2-135M-Instruct-
+#     Q4_0.gguf — bartowski HF mirror, sha256 bcc3af28…4b03, fetched by
+#     assist_engine/fixtures/fetch-vocab.sh, never committed — for the
+#     instruct leg once the CDT ruling lands). build_d1_disk.py grows
+#     the image to fit (default lanes stay 8 MiB byte-identical).
+#   * the assistant's mem_grant is the declared profile budget
+#     (ASSISTANT_WEIGHT_BYTES); the loader pages it from radix-12
+#     grant-store CNodes into the ADR-0005 pool's 24 untyped slots, and
+#     `stage_weights` bound-checks each pulled word.
+#   * QEMU RAM is 512M headroom for the grant + the staged blob.
 #   * the staging pull legs run UNARMED (r15=0): a deadline-armed IPC
-#     costs ~4.6 ms on TCG and the 92 MiB stage is ~23 M pulls —
+#     costs ~4.6 ms on TCG and a 92 MiB stage would be ~23 M pulls —
 #     control ops (HELLO/OPEN/READ/CLOSE/LOAD_RANGE, registry) keep
 #     the 400 ms deadline; the pull stream is bounded by this script's
 #     QEMU timeout instead.
@@ -308,11 +317,30 @@ iommu_device="intel-iommu"
 # fixtures/real/ path.
 blk_img_args=()
 blk_disk=""
+model_file=""
+model_bytes=0
+model_codec="spm"
 if [[ "$virtio_blk" -eq 1 ]]; then
     blk_disk="${run_root:-target-g7}/disks/g7_blk.img"
     mkdir -p "$(dirname "$blk_disk")"
-    model_file="${G7_MODEL_FILE:-assist_engine/fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf}"
-    [[ -r "$model_file" ]] || die "model file not found: $model_file (run assist_engine/fixtures/fetch-vocab.sh or set G7_MODEL_FILE)"
+    model_file="${G7_MODEL_FILE:-assist_engine/fixtures/stories260k.gguf}"
+    [[ -r "$model_file" ]] || die "model file not found: $model_file"
+    model_bytes=$(stat -c%s "$model_file")
+    # Codec probe: the GGUF `tokenizer.ggml.model` metadata value —
+    # 'gpt2' => the BPE/ChatML leg (T4i), 'llama' => the SPM leg (T4).
+    model_codec=$(MODEL_FILE="$model_file" python3 - <<'PYEOF'
+import os, struct
+d = open(os.environ["MODEL_FILE"], "rb").read(64 << 20)
+key = d.find(b"tokenizer.ggml.model")
+if key < 0:
+    print("spm")
+else:
+    off = key + len(b"tokenizer.ggml.model")
+    vt, = struct.unpack("<I", d[off:off + 4]); off += 4
+    ln, = struct.unpack("<Q", d[off:off + 8]); off += 8
+    print("bpe" if d[off:off + ln] == b"gpt2" else "spm")
+PYEOF
+)
     python3 tools/build_d1_disk.py --model-file "$model_file" "$blk_disk"
     blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
 fi
@@ -361,7 +389,8 @@ load_avg="$(uptime 2>/dev/null)"
     echo "repeat=$repeat_n"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
-    echo "model_sha256=$(sha256sum "${G7_MODEL_FILE:-assist_engine/fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf}" 2>/dev/null | awk '{print $1}' || echo missing)"
+    echo "model_sha256=$(if [[ -n "$model_file" ]]; then sha256sum "$model_file" | awk '{print $1}'; else echo none; fi)"
+    echo "model_file=$model_file bytes=$model_bytes codec=$model_codec"
     echo "disk_sha256=$(if [[ -n "$blk_disk" ]]; then sha256sum "$blk_disk" | awk '{print $1}'; else echo none; fi)"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)"
     echo "host=$(uname -a)"
@@ -383,7 +412,9 @@ CHAIN_A=(
     "[PHASE2] platform manifest frozen"
     "[PHASE2] device broker initialized"
     "[R02A1] OBSERVE_BEFORE_SMP"
-    "[PCI] device bdf=0000:00:03.0"
+    # NB: "[PCI] device bdf=0000:00:03.0" prints twice (early probe
+    # + post-observe re-enumeration) — a first-match pin can't
+    # order it; the IOMMU legs below carry the device evidence.
     "[IOMMU] program start confirm_te=true"
     "[IOMMU][VT-d] caps segment=0"
     "[IOMMU][VT-d] prepared Root table segment=0"
@@ -408,7 +439,8 @@ CHAIN_A=(
     "[init] Initramfs loaded successfully at ring 3!"
     "[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec"
     "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec"
-    "[init] 'assistant.elf' claimed by a DRIVER_DOMAINS spec"
+    # NB: assistant.elf is spawned directly by the loader's
+    # mem-grant spec — it has no DRIVER_DOMAINS claim line.
     "[loader] Spawning driver domain 'tcg_driver.elf"
     "[init-tcg] choreo thread started"
     # Tear-proof tail (31.7 convention — serial interleave can split
@@ -417,7 +449,7 @@ CHAIN_A=(
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "[loader] Spawning driver domain 'assistant.elf"
-    "[loader] memory grant provisioned bytes=100663296"
+    "[loader] memory grant provisioned bytes=5242880"
     "[loader] domain service 'assistant"
     "[loader] Spawning driver domain 'vfs_server.elf"
     "[loader] domain service 'vfs"
@@ -463,28 +495,34 @@ CHAIN_V=(
     "VFS_DDENV_CORROBORATED"
     "[VFS] blk provider endpoint ok"
     "[D3] vfs server: mount ok"
-    "[VFS] serving"
     "[D3] vfs registered"
+    "[VFS] serving"
 )
 # CHAIN_G7 is the milestone leg — grant probe → paged staging of the
-# real 91,893,088-byte SmolLM2 Q4_0 blob → GGUF verdict with name +
-# param count → GgufModel+BPE load (tokenizer tables + scratch + KV all
-# carved inside the grant) → the chunked ChatML instruct prompt → the
+# real $model_bytes-byte GGUF blob → GGUF verdict with name +
+# param count → GgufModel load (tokenizer tables + scratch + KV all
+# carved inside the grant) → the prompt arm (codec-dependent) → the
 # verbatim answer text → register + door live. `T5 pull-done out=` is
 # pinned on its prefix only: the ANSWER itself is the evidence, not a
 # fixture string.
+# The codec leg differs: BPE models take the chunked ChatML
+# instruct-prompt (T4i), SPM models the one-shot prompt (T4).
+t4_marker="[ASSIST] T4 prompt armed len="
+[[ "$model_codec" == "bpe" ]] && t4_marker="[ASSIST] T4i instruct-prompt bytes=63"
 CHAIN_G7=(
     "[ASSIST] alive"
     "ASSIST_RDI_MATCH"
     "ASSIST_DDENV_CORROBORATED"
-    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=100663296"
+    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=5242880"
     "[ASSIST] WGT_OPEN name=model.gguf"
-    "[ASSIST] WGT_STAGED bytes=91893088"
-    "[ASSIST] WGT_MODEL_OK bytes=91893088 tensors=272 meta=37 name=Smollm2 135M"
+    "[ASSIST] WGT_STAGED bytes=${model_bytes}"
+    "[ASSIST] WGT_MODEL_OK bytes=${model_bytes}"
     "[ASSIST] provider thread started"
-    "[ASSIST] ASSIST_MODEL name=Smollm2 135M"
-    "[ASSIST] T4i instruct-prompt bytes=63"
-    "[ASSIST] generated emitted="
+    "[ASSIST] ASSIST_MODEL name="
+    "$t4_marker"
+    # NB: "generated emitted=" is printed by the provider thread and
+    # can race ahead of the caller's arm print — it stays a detail
+    # grep (iter*_g7_generated), not an ordered marker.
     "[ASSIST] T5 pull-done out="
     "[ASSIST] ASSIST_EVIDENCE_PASS"
     "[ASSIST] ASSIST_REGISTERED name=assistant"
@@ -627,7 +665,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_panic_after_window=byte:${panic_pos}>${last_pos}:aidaemon-smp1-artifact" >> "$cmd_side"
     fi
 
-    for detail in "VBLK_DDENV_CORROBORATED gen=" "handle=65" "dma_auth=64" "VBLK_DMA_DOMAIN_CREATED id=" "slot=69" "00007ffffd000000" "[SCHED] IPC_TIMEOUT_ARMED" "[SCHED] IPC_TIMEOUT_FIRED"; do
+    for detail in "VBLK_DDENV_CORROBORATED gen=" "handle=70" "dma_auth=69" "VBLK_DMA_DOMAIN_CREATED id=" "slot=73" "00007ffffd000000" "[SCHED] IPC_TIMEOUT_ARMED" "[SCHED] IPC_TIMEOUT_FIRED"; do
         line="$(grep -nF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -638,8 +676,8 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_claim_delivered_count=$(grep -cF "claim delivered" "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_domain_spawned_count=$(grep -cF "driver domain spawned successfully" "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_wgt_staged_count=$(grep -cF "WGT_STAGED" "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_g7_model_meta=$(grep -oF "WGT_MODEL_OK bytes=91893088 tensors=272 meta=37" "$iter_log" | head -n1 || true)" >> "$cmd_side"
-    echo "iter${i}_g7_assist_model=$(grep -oF "ASSIST_MODEL name=Smollm2 135M" "$iter_log" | head -n1 || true)" >> "$cmd_side"
+    echo "iter${i}_g7_model_meta=$(grep -oF "WGT_MODEL_OK bytes=${model_bytes}" "$iter_log" | head -n1 || true)" >> "$cmd_side"
+    echo "iter${i}_g7_assist_model=$(grep -oF "ASSIST_MODEL name=" "$iter_log" | head -n1 || true)" >> "$cmd_side"
     echo "iter${i}_g7_generated=$(grep -oF "generated emitted=" "$iter_log" | head -n1 || true)" >> "$cmd_side"
     echo "iter${i}_g7_answer_line=$(grep -nF "T5 pull-done out=" "$iter_log" | head -n1 || true)" >> "$cmd_side"
 

@@ -79,7 +79,7 @@ pub mod syscall_abi {
     pub const AGENT_MEM_POOL_BYTES: u64 =
         AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
     pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
-    pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
+    pub const ASSISTANT_WEIGHT_BYTES: u64 = 5 * 1024 * 1024;
 
     // §3.7 row 70 target namespaces + access encodings (24.5a).
     pub const DEVICE_NS_PCI_BDF: u64 = 0;

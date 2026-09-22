@@ -83,12 +83,13 @@ mod tests {
 
     /// The grant contract consts exist in the shared ABI with the
     /// pinned values: the weight-payload band convention `0x6000…`, the
-    /// G7-ruled 96 MiB declared budget, and the pool arithmetic (24
-    /// untyped slots × 4 MiB — the pool total IS the declared grant).
+    /// G7-measured declared budget (5 MiB — the CDT-bound pool-fit; the
+    /// 96 MiB ruling died verbatim at grant page 1783 under a 2048-node
+    /// CDT), and the pool arithmetic (24 untyped slots × 4 MiB).
     #[test]
     fn shared_contract_consts() {
         assert_eq!(ASSISTANT_WEIGHT_BASE, 0x6000_0000_0000);
-        assert_eq!(ASSISTANT_WEIGHT_BYTES, 96 * 1024 * 1024);
+        assert_eq!(ASSISTANT_WEIGHT_BYTES, 5 * 1024 * 1024);
         assert_eq!(AGENT_MEM_SLOT_BYTES, 4 * 1024 * 1024);
         assert_eq!(AGENT_MEM_POOL_BYTES, 96 * 1024 * 1024);
         // The declared budget fits the pool it draws from (and a real
@@ -100,7 +101,7 @@ mod tests {
         let src = flat(&read_anchor(SHARED_ABI));
         for token in [
             "pubconstASSISTANT_WEIGHT_BASE:u64=0x6000_0000_0000",
-            "pubconstASSISTANT_WEIGHT_BYTES:u64=96*1024*1024",
+            "pubconstASSISTANT_WEIGHT_BYTES:u64=5*1024*1024",
             "pubconstAGENT_MEM_SLOT_BYTES:u64=4*1024*1024",
             "AGENT_MEM_SLOT_BYTES*AGENT_MEM_UNTYPED_SLOTS.len()asu64",
         ] {

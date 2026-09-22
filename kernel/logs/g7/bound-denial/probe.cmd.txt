@@ -1,0 +1,76 @@
+timestamp_start=2026-09-22T00:23:03+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=600
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+model_sha256=bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03
+disk_sha256=dd8cf54ed3d2265992e534ed6ca7d0db436ac8706aad3005ebc21a3c585e675e
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:23:03 up  1:26,  0 users,  load average: 2.15, 1.59, 0.94
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 512M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g7probe/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq -drive file=/tmp/g7probe/disks/g7_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/g7probe/ovmf/OVMF_VARS-g7.fd -display none
+note=TCG emulated-evidence for the G7 instruct leg (SmolLM2-135M-Instruct-Q4_0.gguf sha256=bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03 staged into the 96 MiB mem_grant via vfs; GgufModel + byte-level BPE/smollm pretok + ChatML splice; verbatim answer on the ASSIST NEXT pull); not hardware, not a performance claim
+iter1_chainA_marker_out_of_order=[PCI] device bdf=0000:00:03.0@135
+iter1_chainA_marker_missing=[init] 'assistant.elf' claimed by a DRIVER_DOMAINS spec
+iter1_chainA_marker_missing=[loader] memory grant provisioned bytes=100663296
+iter1_chainA_marker_missing=[loader] domain service 'assistant
+iter1_chainA=broken
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV=broken
+iter1_chainG7_marker_missing=[ASSIST] alive
+iter1_chainG7_marker_missing=ASSIST_RDI_MATCH
+iter1_chainG7_marker_missing=ASSIST_DDENV_CORROBORATED
+iter1_chainG7_marker_missing=[ASSIST] WGT_GRANT base=0000600000000000 bytes=100663296
+iter1_chainG7_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG7_marker_missing=[ASSIST] WGT_STAGED bytes=91893088
+iter1_chainG7_marker_missing=[ASSIST] WGT_MODEL_OK bytes=91893088 tensors=272 meta=37 name=Smollm2 135M
+iter1_chainG7_marker_missing=[ASSIST] provider thread started
+iter1_chainG7_marker_missing=[ASSIST] ASSIST_MODEL name=Smollm2 135M
+iter1_chainG7_marker_missing=[ASSIST] T4i instruct-prompt bytes=63
+iter1_chainG7_marker_missing=[ASSIST] generated emitted=
+iter1_chainG7_marker_missing=[ASSIST] T5 pull-done out=
+iter1_chainG7_marker_missing=[ASSIST] ASSIST_EVIDENCE_PASS
+iter1_chainG7_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG7_marker_missing=[ASSIST] serving door=97
+iter1_chainG7=broken
+iter1_chainC=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@498 -> [VFS] alive@507
+iter1_order_pair_unresolved=[loader] Spawning driver domain 'assistant.elf -> [ASSIST] alive (a@413 b@missing)
+iter1_order_pair_ok=[D3] blk provider registered@496 -> [VFS] blk provider endpoint ok@528
+iter1_order_pair_unresolved=[D3] vfs registered -> [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_fail_pattern=FAIL:566:[VFS] FAIL reason=vfs-register
+iter1_fail_pattern=spawn denied:486:[loader] memory grant provisioning failed; spawn denied
+iter1_fail_pattern=reason=vfs-register:566:[VFS] FAIL reason=vfs-register
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_missing=handle=65
+iter1_detail_missing=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_missing=slot=69
+iter1_detail_found=00007ffffd000000
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_domain_spawned_count=3
+iter1_wgt_staged_count=0
+iter1_g7_model_meta=
+iter1_g7_assist_model=
+iter1_g7_generated=
+iter1_g7_answer_line=
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=fa96beba4afe0aca7c44e9039b3d99a39ee365c4c733b50f0ff186d61b618711
+iter2_g7_answer_line=
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=BROKEN
+iter2_log_sha256=fa96beba4afe0aca7c44e9039b3d99a39ee365c4c733b50f0ff186d61b618711

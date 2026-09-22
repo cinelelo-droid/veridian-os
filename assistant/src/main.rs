@@ -1308,7 +1308,8 @@ fn evidence_session() {
 /// wouldn't fit the grant each print a named marker and leave MODEL
 /// empty (generation then answers `no-model`).
 ///
-/// Grant layout (G7 — the 96 MiB profile budget):
+/// Grant layout (G7 — declared profile budget; the 96 MiB ruling is
+/// CDT-bound at ~1783 pages, see ASSISTANT_WEIGHT_BYTES):
 ///   [0, blob_end)                        the staged GGUF
 ///   [blob_end, scratch_off)              BPE tables (token refs,
 ///                                        sorted index, merges) —

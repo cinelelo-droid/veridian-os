@@ -501,7 +501,20 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         }
         AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
         if !placed {
-            print("[loader] agent-memory untypeds exhausted\n");
+            print("[loader] agent-memory untypeds exhausted at grant page ");
+            let mut nb = [0u8; 20];
+            let mut i = 20;
+            let mut v = p;
+            loop {
+                i -= 1;
+                nb[i] = b'0' + (v % 10) as u8;
+                v /= 10;
+                if v == 0 {
+                    break;
+                }
+            }
+            print(core::str::from_utf8(&nb[i..]).unwrap_or("?"));
+            print("\n");
             revoke_grant_stores(store_idx + 1);
             return false;
         }

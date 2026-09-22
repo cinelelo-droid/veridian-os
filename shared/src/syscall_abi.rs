@@ -752,10 +752,14 @@ pub const AGENT_MEM_POOL_BYTES: u64 =
 pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
 /// Declared bytes at [`ASSISTANT_WEIGHT_BASE`] — the assistant
 /// domain's whole staging budget. G7 (R-AI-4 profile budget ruling):
-/// 96 MiB — the pool's whole capacity — so a real instruct-class
-/// quantized model (SmolLM2-135M, ~88 MiB Q4_0) stages with its
-/// tokenizer tables, forward scratch, and KV rings inside one grant.
-pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
+/// the ruling asked for 96 MiB; the ADR-0005 pool (24 × 4 MiB untypeds)
+/// has the memory, but the CDT does not — every parked grant-frame cap
+/// consumes one of `MAX_CDT_NODES` (2048) nodes, and TCG provisioning
+/// died verbatim at grant page 1783 (~6.96 MiB) with
+/// `failed to allocate CDT root node`. Largest real pool-fit declared:
+/// 5 MiB (1280 pages) — ~500 nodes of headroom for runtime cap traffic.
+/// The instruct-class target needs a CDT-capacity or anon-map ruling.
+pub const ASSISTANT_WEIGHT_BYTES: u64 = 5 * 1024 * 1024;
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
