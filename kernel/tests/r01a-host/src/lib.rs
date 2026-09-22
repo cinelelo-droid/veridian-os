@@ -7865,6 +7865,17 @@ pub mod r41_1;
 // executes, never a vmlaunch, never the K-Intel column's substitute).
 pub mod r41_2;
 
+// ─── Phase 41.3 (p41/3-tcggrid): the TCG SVM regression grid (T) ──────
+// The live column's structural pins — the armed runner set
+// (run-r38-2-tcg.sh carrying the pt/ptvblk/ptgpu × intremap{0,1} cell
+// shape; run-r30-1/2/6-tcg.sh carrying the vmentry-gate chains), the
+// committed cell roster under kernel/logs/r41-3/ (per-cell sidecars +
+// serial logs, the refusal pair verbatim, no guest executes), the
+// marker table + every cell's bound verbatim (TCG = emulated SVM-only;
+// nrip-save absent → the refusal IS the verdict; no VMX TCG leg
+// exists), and the ledger/sidecar convention per P41-R7.
+pub mod r41_3;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
