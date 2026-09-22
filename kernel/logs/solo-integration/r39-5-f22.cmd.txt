@@ -1,0 +1,118 @@
+r39-5-f22 — phase 39.5 lane (p39/5-f22)
+
+timestamp=2026-09-22T14:40Z
+runner=devin (lane 39.5 — F-22-12 + F-22-1 dispositioned (H): the
+  roadmap's named pair; ledger verdicts + pins where pinnable)
+base=hoplite/parion-f1e092d0@4c8f27f (PLAN-PHASE39 ratified — row
+  39.5 read verbatim + P39-R5: zero ABI rows, zero contract text —
+  dispositions land, contract text stays Phase 40's; pulled first,
+  head verified 4c8f27f8 at lane start)
+branch=p39/5-f22
+commit=phase39 39.5: F-22-12 + F-22-1 dispositioned — the exit-window
+  gs-access residual pinned host-structural; the register-only-replies
+  deferral named at its owner (40.2's wire review)
+
+scope_walked =
+  PLAN-PHASE39.md row 39.5 verbatim + P39-R5 + the carries-table rows
+  408–410 (F-22-12/F-22-1 named subjects) + the normative anchor at
+  :316–320. F-22-12 sites verified at base 4c8f27f —
+  kernel/src/arch/x86_64/syscall.rs:143 (slowpath exit window, marker
+  → :152 swapgs → :153 sysretq), :194 (fastpath `20:` exit window,
+  marker → :198 → :199), kernel/src/arch/x86_64/context.rs:270
+  (fastpath_resume_trampoline exit window, marker → :276 → :277).
+  Handler-side surface: idt.rs isr_common_stub (:91–153 — the only
+  instruction path reachable in-window) + interrupt_dispatch arms
+  {2,8,18} + interrupts.rs handler bodies; IST map in idt.rs::init +
+  tss.rs {DOUBLE_FAULT=0, NMI=1, MACHINE_CHECK=2}. Kernel-wide gs
+  inventory swept: `gs:[` only in syscall.rs (entry :84,85,90 +
+  fastpath-mid :169,173,184–187 — all pre-window) and
+  mm/usercopy.rs (recovery windows :61–83,:120–142 — mid-syscall);
+  `swapgs` only in {context,idt,syscall}.rs (7 sites); `mov gs,`
+  selector loads only in {gdt,smp}.rs (init-time). F-22-1 deferral
+  verified at docs/ring0/R0_E1_RING3_ABI_CONTRACT.md:530 — the
+  Phase-22.4e "Recorded dispositions" entry verbatim.
+
+dispositions =
+
+  F-22-12 → VERDICT (a): PINNED HOST-STRUCTURAL. The residual "no
+    gs-relative access in the syscall-exit-window handlers" is now
+    pinned, never silently carried again. r39_5.rs lands five
+    structural pins over four surfaces:
+      (i)   the three exit windows — marker → "sysretq" bounded
+            window contains exactly {swapgs, sysretq}; zero `gs:`
+            instructions in-window; marker counts pinned (2+1);
+            the user-RSP restore precedes each marker (window bound).
+      (ii)  isr_common_stub — the only instruction path an in-window
+            delivery can take — zero `gs:` overrides; its two swapgs
+            each sit behind a contiguous Ring-3 CS test
+            (test [rsp+24],3;jz 1f;swapgs;1: entry /
+             test [rsp+8],3;jz 2f;swapgs;2:;iretq exit): a kernel-CS
+            in-window delivery performs NO swap — KERNEL_GS_BASE keeps
+            the kernel base parked — so the stub itself never touches
+            GS memory and the handler runs under user GS.
+      (iii) the reachable set — IF=0 premise pinned (IA32_FMASK
+            0x47700 masks bit 9; only non-maskable vectors deliver
+            in-window); IDT IST assignments: exactly {2→NMI_IST,
+            8→DF_IST, 18→MC_IST}, every other vector ist=0;
+            interrupts.rs carries zero `gs:` anywhere; the three
+            handler bodies name no gs:/swapgs/usercopy/CPU_LOCAL site.
+      (iv)  kernel-wide whitelist — `gs:[` ⊆ {syscall.rs, usercopy.rs},
+            `swapgs` ⊆ {context,idt,syscall}.rs, `mov gs,` ⊆
+            {gdt,smp}.rs — any new gs site in anything an in-window
+            handler could transitively reach (serial, halt,
+            scheduler, …) fails the pin at source-scan level.
+    The pin is honest about its bound: it proves no gs-relative
+    memory access can exist in-window (windows + stub + dispatch +
+    handlers + every other file), and that the only gs-bearing
+    functions live outside in-window reach; it does not attempt a
+    call-graph proof — the whitelist makes the claim decidable at
+    text level. Verdict (a), never (b) — the region is naked_asm and
+    bounds cleanly.
+
+  F-22-1 → DISPOSITIONED: stays a formal deferral NAMED AT ITS
+    OWNER. The deferral text (R0_E1:530, Phase-22.4e: "ADR-0010
+    register-only replies stand … deferred pending an ADR") stands
+    verbatim — zero contract text. The owner row is named: the ABI
+    freeze's venue, Phase 40.2's wire review. Record lands in the
+    home doc's own convention — `### Recorded dispositions (Phase
+    39.5)` status tail appended after the Phase-38 amendments block,
+    before `### Amendment rule` — and in the PLAN-PHASE39 ledger row.
+    P39-R5 honored: no door signature, wire shape, contract clause,
+    or provisional row touched (rows 67–69/72/78–79 verbatim).
+
+file_set =
+  kernel/tests/r01a-host/src/r39_5.rs (new — 5 structural pins)
+  kernel/tests/r01a-host/src/lib.rs  (+ `pub mod r39_5;` block)
+  docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (status tail only — the
+    doc's own Recorded-dispositions convention; normative body and
+    every contract row verbatim)
+  PLAN-PHASE39.md (## Ledger row 39.5 appended at END — after 39.2,
+    before Sign-off; PLAN-PHASE38 never touched)
+  kernel/logs/solo-integration/r39-5-f22.cmd.txt (this file)
+  ZERO kernel/src — pins only (the lane's file ownership: the
+  syscall.rs/context.rs region is pinned, not edited).
+
+gates =
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs
+    --features r02b-i1-logical-topology,pci-program,
+    iommu-program-confirm,hypervisor-svm,hypervisor-vmx → clean
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 2549 passed / 1 failed / 19 ignored + 19 doctests
+    (the 1 = track_u10::u10_manifest_members — PRE-EXISTING red at
+    base fbb68be1: corr2's manifest growth 14→17 outran its pin;
+    proven on the clean base, outside this lane's file set)
+    (2530 floor + 5 r39_5 pins; pins only ever added)
+
+flags =
+  - upstream base red: track_u10::u10_manifest_members_
+    referenced_by_runner_chains fails at clean fbb68be1 (corr2's
+    merge grew manifest/userland.toml 14→17 members — fsbind/fsprobe/
+    pmprobe — without refreshing its own roster pin). Outside this
+    lane's file set; reported, not fixed.
+  - otherwise none — both dispositions landed terminal; F-22-12
+    never carried again (pinned host-structural), F-22-1's deferral
+    owned by 40.2.

@@ -7668,6 +7668,15 @@ pub mod r38_7;
 // removal + the dangling-cell fold — structural read_anchor pins only.
 pub mod r38_8;
 
+// ─── Phase 39.5 (p39/5-f22): the F-22-12 + F-22-1 dispositions ──────
+// F-22-12 terminal-dispositioned pinned host-structural — bounded
+// windows over the three syscall-exit sites (marker → sysretq =
+// swapgs only), the in-window handler side gs-free (isr_common_stub +
+// the {NMI,#DF,#MC} IST-stacked dispatch + a kernel-wide gs:[/swapgs
+// site whitelist), and F-22-1's deferral recorded at its owner (40.2's
+// wire review — zero ABI rows, P39-R5). Structural pins only.
+pub mod r39_5;
+
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
 // the reply alphabet, VB1 version window [1,2], the contiguous 1..=13

@@ -644,6 +644,19 @@ invisible to the syscall contract).
   (DQ-37-2(a)); row 72 stays `SYS_DEVICE_CFG`; rows 78–79 stay
   reserved. A-32-1's own block is never rewritten.
 
+### Recorded dispositions (Phase 39.5)
+
+- **F-22-1 — dispositioned, stays a formal deferral, named at its owner:**
+  the register-only-replies deferral (ADR-0010, the Phase-22.4e
+  record above) stands verbatim — `SYS_REPLY_RECV` extra reply words
+  remain rejected; a multi-word reply channel remains an ABI amendment
+  deferred pending an ADR. The deferral is named at its owner: the ABI
+  freeze's venue, **Phase 40.2's wire review** — the freeze rules on the
+  deferral there. Phase 39 records the disposition only — P39-R5:
+  **zero ABI rows, zero contract text**; no door signature, wire
+  shape, or contract clause changed, and the provisional-row table
+  (rows 67–69/72/78–79) stays verbatim.
+
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI
