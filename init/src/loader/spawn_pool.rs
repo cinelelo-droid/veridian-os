@@ -24,12 +24,23 @@
 //!     claims-free specs mint no anchors, the field keeps the spec
 //!     shape uniform), `+3..+32` the staging span.
 //!
-//! Bounds are honest, never aspirational: `MAX_SPAWNED_PROGRAMS = 4`
+//! Bounds are honest, never aspirational: `MAX_SPAWNED_PROGRAMS = 2`
 //! concurrent programs and a 29-slot stage span (`≤24` PT_LOAD pages +
 //! 4 stack + 1 DDENV — `spawn_driver_domain`'s own demand preflight is
-//! the belt; the pool's bound is declared, never silent). A 5th RUN
+//! the belt; the pool's bound is declared, never silent). A 3rd RUN
 //! takes the typed `pool-exhausted` refusal — the e1000-stub rule:
 //! refuse typed, don't die.
+//!
+//! Why 2: the binding budget is NOT the untyped pool — it is the
+//! kernel's live-cap arena, `MAX_CDT_NODES = 2048`
+//! (kernel/src/cap/cdt.rs). Every spawned domain adds ~15-30 live
+//! capability edges (stage-span frame caps must stay live — they are
+//! the only handles to the child's mapped pages), and the full U4
+//! fabric already sits near the arena ceiling. The TCG leg proved it
+//! empirically: program 3's spawn dies inside `SYS_RETYPE` with
+//! "failed to allocate CDT root node". Raising that constant is a
+//! kernel-side decision — flagged for architect disposition; until
+//! then 2 is the bound the machine honestly holds.
 //!
 //! Pure geometry — no syscalls, no allocation. The door thread drives
 //! `SpawnPool` to mint per-program `DriverDomainSpec` slot sets; the
@@ -51,12 +62,14 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 
 /// First init-root slot of the spawned-program pool.
 pub const SPAWN_POOL_BASE: u64 = 1065;
-/// Concurrent spawned programs the pool holds — the lane's honest
-/// bound (a 5th RUN is the typed `pool-exhausted` refusal).
-pub const MAX_SPAWNED_PROGRAMS: usize = 4;
+/// Concurrent spawned programs the pool holds — the honest bound,
+/// CDT-arena-limited: a 3rd spawn dies inside `SYS_RETYPE`'s root
+/// node allocation under the full fabric, so the 3rd RUN is the
+/// typed `pool-exhausted` refusal.
+pub const MAX_SPAWNED_PROGRAMS: usize = 2;
 /// Init-root slots reserved per program band.
 pub const PROGRAM_BAND_STRIDE: u64 = 32;
-/// One-past-the-last pool slot — `1193`, below the transient 1200
+/// One-past-the-last pool slot — `1129`, below the transient 1200
 /// test-rodata window and the 2000 shell band.
 pub const SPAWN_POOL_LIMIT: u64 =
     SPAWN_POOL_BASE + MAX_SPAWNED_PROGRAMS as u64 * PROGRAM_BAND_STRIDE;

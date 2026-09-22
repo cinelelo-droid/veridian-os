@@ -9,12 +9,16 @@
 //!     payload<<32` packing, the 6-word `[pid, state, name]` row
 //!     shape, and `pm` as the registry name;
 //!   * the programmatic slot pool's geometry is declared and honest:
-//!     door objects at 1059..1065, four 32-slot program bands inside
-//!     `[1065, 1193)`, a 29-slot stage span per program (`elf + 4
+//!     door objects at 1059..1065, two 32-slot program bands inside
+//!     `[1065, 1129)`, a 29-slot stage span per program (`elf + 4
 //!     stack + 1 DDENV`), every band disjoint, and the whole region
 //!     clear of the surveyed neighbours — the agent-mem untypeds at
 //!     `1040..=1058`, the agent frame bands on the `500+idx*1000`
 //!     stride, the shell band at 2000, the virtio window at 2820;
+//!     (the count is CDT-arena-bound — the kernel's `MAX_CDT_NODES`
+//!     live-cap budget, not the untyped pool: the TCG leg proved a
+//!     3rd concurrent spawned domain dies inside `SYS_RETYPE`'s
+//!     root-node allocation under the full U4 fabric);
 //!   * the allocator refuses TYPED on exhaustion (the e1000-stub
 //!     rule — never a silent failure), and `release` only ever serves
 //!     the failed-spawn rollback;
@@ -110,11 +114,13 @@ mod tests {
         assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
         assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, SPAWN_POOL_BASE);
 
-        // The honest bounds: 4 programs, 32-slot bands, 29-slot stage.
-        assert_eq!(MAX_SPAWNED_PROGRAMS, 4);
+        // The honest bounds: 2 programs (CDT-arena-bound — the TCG
+        // leg killed program 3 inside SYS_RETYPE root allocation),
+        // 32-slot bands, 29-slot stage.
+        assert_eq!(MAX_SPAWNED_PROGRAMS, 2);
         assert_eq!(PROGRAM_BAND_STRIDE, 32);
         assert_eq!(SPAWNED_STAGE_SLOTS, 29);
-        assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
+        assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 2 * PROGRAM_BAND_STRIDE);
         // The region clears the surveyed neighbours.
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_LIMIT <= 1200);
@@ -144,13 +150,13 @@ mod tests {
     fn u5_pool_refusal_lattice() {
         let mut pool = SpawnPool::new();
         assert_eq!(pool.live(), 0);
-        // Four acquires land the four bands in order.
+        // The pool's acquires land the bands in order.
         for i in 0..MAX_SPAWNED_PROGRAMS {
             assert_eq!(pool.acquire(), Ok(i));
             assert!(pool.is_used(i));
             assert_eq!(pool.live(), i + 1);
         }
-        // The fifth is the typed refusal — never a silent death.
+        // The (max+1)th is the typed refusal — never a silent death.
         assert_eq!(pool.acquire(), Err(PoolRefusal::Exhausted));
         assert_eq!(pool.live(), MAX_SPAWNED_PROGRAMS);
         // release is the failed-spawn rollback path only — a freed

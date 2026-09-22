@@ -1,0 +1,16 @@
+timestamp_start=2026-09-22T02:53:42+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u5/track-u5-spawn-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u5/track-u5-spawn-tcg.com1.in, guest TX drained from kernel/logs/track-u5/track-u5-spawn-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run hello x4 (bands 0-3), ps (pm LIST), run hello (POOL_EXHAUSTED), ps, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 02:53:42 up 7 min,  0 users,  load average: 0.81, 0.31, 0.14
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u5/track-u5-spawn-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u5-esp -drive file=/tmp/u5-disks/u5_d1.4365.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u5.1hNHU8.fd -display none
+note=TCG emulated-evidence for Track U.5 — 'run hello reaches the pm spawn door; a real claims-free domain runs; the pool refuses typed at exhaustion'; not hardware, not a performance claim
