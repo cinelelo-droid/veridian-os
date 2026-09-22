@@ -7495,6 +7495,14 @@ pub mod r37_3;
 // A-37-1 named-not-consumed); and the r37-hw/r37-k run-ready records.
 pub mod r37_5;
 
+// ─── Phase 37.6 (p37/6-dispositions): the n-35-1 probe-index fix —
+// `armed_queue_idx` recorded verbatim at arm time
+// (`mark_queue_armed_indexed`; `mark_queue_armed` survives as the
+// queue-0 delegate), `armed_notify_for_bdf` returns it, and both
+// deterministic fault-probe legs doorbell the returned index — plus
+// the PLAN-PHASE37 carries/ledger dispositions.
+pub mod r37_6;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

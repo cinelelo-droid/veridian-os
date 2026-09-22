@@ -1292,7 +1292,7 @@ impl IommuManager {
         #[cfg(feature = "virtio")]
         let armed = crate::virtio::handoff::armed_notify_for_bdf(bdf);
         #[cfg(not(feature = "virtio"))]
-        let armed: Option<(u64, Option<u64>)> = None;
+        let armed: Option<(u64, Option<u64>, u16)> = None;
         let has_mappings = !self.domain(live_did)?.mappings.is_empty();
         if armed.is_none() && !has_mappings {
             // Idle — the release lattice's own case; identical tail.
@@ -1305,11 +1305,11 @@ impl IommuManager {
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         let probe = match armed {
             None => None,
-            Some((bar, Some(notify_off))) => Some((bar, notify_off)),
-            Some((_bar, None)) => return Err(IommuError::UnsafeToEnable),
+            Some((bar, Some(notify_off), queue_idx)) => Some((bar, notify_off, queue_idx)),
+            Some((_bar, None, _)) => return Err(IommuError::UnsafeToEnable),
         };
         #[cfg(not(all(feature = "virtio", feature = "pci-program")))]
-        let probe: Option<(u64, u64)> = {
+        let probe: Option<(u64, u64, u16)> = {
             if armed.is_some() {
                 return Err(IommuError::UnsafeToEnable);
             }
@@ -1344,12 +1344,14 @@ impl IommuManager {
         // (3) deterministic fault-probe — the armed leg only: doorbell
         // the disarmed queue against the now-revoked IOVAs; hardware MUST
         // record the fault. The bounded poll is the n-34-2 posted-write
-        // window's honest read — observed, never claimed fenced.
+        // window's honest read — observed, never claimed fenced. n-35-1
+        // (37.6): the doorbell's index is the armed entry's own record,
+        // never the unconditional 0.
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         let probe_ok = match probe {
-            Some((bar, notify_off)) => {
+            Some((bar, notify_off, queue_idx)) => {
                 let mut observed = false;
-                if crate::virtio::transport::mmio::notify_queue(bar, notify_off, 0).is_ok() {
+                if crate::virtio::transport::mmio::notify_queue(bar, notify_off, queue_idx).is_ok() {
                     // m-35-1: the poll admits only a fault recorded
                     // against THIS device's requester-id — a foreign or
                     // stale record keeps polling within the same budget.
@@ -1454,7 +1456,7 @@ impl IommuManager {
         if armed.is_none() && !has_mappings {
             return self.release_held_binding(bdf, expected_did);
         }
-        if matches!(armed, Some((_, None))) {
+        if matches!(armed, Some((_, None, _))) {
             return Err(IommuError::UnsafeToEnable);
         }
         let disarmed = crate::virtio::handoff::disarm_queue_for_bdf(bdf);

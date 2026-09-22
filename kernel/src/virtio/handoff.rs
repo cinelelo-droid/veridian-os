@@ -59,6 +59,12 @@ pub struct VirtioDeviceEntry {
     /// True once the driver armed queue 0 (doorbell exercised).
     pub queue_armed: bool,
     pub queue_notify_offset: Option<u64>,
+    /// n-35-1 (37.6): the armed queue's index — recorded verbatim at
+    /// arm time (`mark_queue_armed_indexed`'s `queue_idx`, the
+    /// SETUP_QUEUE rsi), never derived. The deterministic fault-probe
+    /// doorbells this index; the queue-0-unconditional probe shape is
+    /// closed.
+    pub armed_queue_idx: u16,
     /// Hardware-recorded IOMMU fault observed after mapping removal.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
     pub fault_observed: Option<(u32, u64, u64)>,
@@ -85,6 +91,7 @@ impl VirtioDeviceEntry {
             handed_off: false,
             queue_armed: false,
             queue_notify_offset: None,
+            armed_queue_idx: 0,
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
@@ -321,7 +328,22 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     Ok(())
 }
 
+/// The queue-0 provenance writer — the arm record predates index
+/// recording, so `armed_queue_idx` lands 0 (the arm's historical
+/// index). The index-carrying writer is [`mark_queue_armed_indexed`].
 pub fn mark_queue_armed(handle: u64, notify_offset: u64) -> Result<(), HandoffError> {
+    mark_queue_armed_indexed(handle, notify_offset, 0)
+}
+
+/// n-35-1 (37.6): arm the entry's queue AND record its index —
+/// `armed_queue_idx` is the doorbell value the deterministic
+/// fault-probe writes verbatim (one table-lock hold, like every
+/// armed-leg read).
+pub fn mark_queue_armed_indexed(
+    handle: u64,
+    notify_offset: u64,
+    queue_idx: u16,
+) -> Result<(), HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
@@ -333,6 +355,7 @@ pub fn mark_queue_armed(handle: u64, notify_offset: u64) -> Result<(), HandoffEr
     }
     entry.queue_armed = true;
     entry.queue_notify_offset = Some(notify_offset);
+    entry.armed_queue_idx = queue_idx;
     Ok(())
 }
 
@@ -346,19 +369,22 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
     table[idx].as_ref().map(f)
 }
 
-/// Phase 35.1 / P35-R3 + DQ-35-3(a): the held-drain's read of the
-/// armed-queue leg — `Some((bar_phys, notify_off))` only while an
-/// ACTIVE entry names `bdf` AND its queue is armed, carrying the
-/// doorbell surface the deterministic fault-probe needs. `None` = the
-/// armed-queue leg is absent (no consumer, inactive, or never armed).
-/// One table-lock hold — the drain's provability gate reads a single
-/// snapshot, never a split pair that could tear mid-handshake.
+/// Phase 35.1 / P35-R3 + DQ-35-3(a) + n-35-1 (37.6): the held-drain's
+/// read of the armed-queue leg — `Some((bar_phys, notify_off,
+/// queue_idx))` only while an ACTIVE entry names `bdf` AND its queue is
+/// armed, carrying the doorbell surface AND the armed index the
+/// deterministic fault-probe needs (`armed_queue_idx` — the arm-time
+/// record, never derived; the FIRST ACTIVE armed entry's index, the
+/// table's one armed record per BDF). `None` = the armed-queue leg is
+/// absent (no consumer, inactive, or never armed). One table-lock
+/// hold — the drain's provability gate reads a single snapshot, never
+/// a split pair that could tear mid-handshake.
 #[cfg(any(feature = "iommu-program", test))]
-pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>)> {
+pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>, u16)> {
     let table = VIRTIO_DEVICES.lock();
     for slot in table.iter().flatten() {
         if slot.bdf == bdf && slot.active && slot.queue_armed {
-            return Some((slot.bar_phys, slot.queue_notify_offset));
+            return Some((slot.bar_phys, slot.queue_notify_offset, slot.armed_queue_idx));
         }
     }
     None
@@ -430,13 +456,14 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
                 e.queue_armed,
                 e.bar_phys,
                 e.queue_notify_offset,
+                e.armed_queue_idx,
                 e.device.common_cfg.map(|c| c.offset),
                 e.bdf,
             )
         });
         match info {
-            Some((true, bar_phys, Some(notify_off), _common, bdf)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, 0)?;
+            Some((true, bar_phys, Some(notify_off), queue_idx, _common, bdf)) => {
+                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, queue_idx)?;
                 let mut observed = false;
                 // m-35-1: a nonzero fault record admits only when its
                 // FRCD requester-id names THIS device — a foreign or

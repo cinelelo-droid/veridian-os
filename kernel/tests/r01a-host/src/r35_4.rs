@@ -134,7 +134,7 @@ mod tests {
         // Program arm: armed-without-notify refuses.
         let no_notify = pos(
             body,
-            "Some((_bar, None)) => return Err(IommuError::UnsafeToEnable),",
+            "Some((_bar, None, _)) => return Err(IommuError::UnsafeToEnable),",
         );
         // No-probe build arm: any armed entry refuses.
         let no_probe = pos(

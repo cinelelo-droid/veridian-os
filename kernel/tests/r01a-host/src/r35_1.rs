@@ -542,7 +542,7 @@ mod tests {
         // Provability gate BEFORE the disarm leg.
         let refuse = pos(
             drain_tail,
-            "Some((_bar,None))=>returnErr(IommuError::UnsafeToEnable),",
+            "Some((_bar,None,_))=>returnErr(IommuError::UnsafeToEnable),",
         );
         let disarm = pos(drain_tail, "crate::virtio::handoff::disarm_queue_for_bdf(bdf)");
         assert!(
@@ -554,7 +554,7 @@ mod tests {
         let revoke = pos(drain_tail, "self.revoke_domain_mappings(live_did)");
         let doorbell = pos(
             drain_tail,
-            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,0)",
+            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx)",
         );
         let poll = pos(
             drain_tail,
