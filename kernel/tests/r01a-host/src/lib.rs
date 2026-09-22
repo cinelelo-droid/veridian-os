@@ -8018,6 +8018,15 @@ pub mod r39_2_audit;
 // rows at branch state, the 14-invariant cross-check, the sidecar fields,
 // and this lane's ledger row at END.
 pub mod r42_1;
+// ─── Phase 42.2 (p42/2-tcb): the Ring-0 TCB statement (doc) ────────────
+// Structural pins: the published counts re-derive in-pin from the stated
+// lexical convention; the per-cluster table sums to the totals; the
+// whitelist cells + five named deltas carry their file sets verbatim; the
+// MMIO/port sweep's coverage verdict + the flagged PCI write leg
+// (F-42-2-1); the removal's before/after verbatim; the honesty
+// conventions; the snapshot-drift record; the sidecar fields; and this
+// lane's ledger row at END.
+pub mod r42_2;
 
 // ─── Phase 39.2-corr (p39/corr-2): the audit findings' corrective ────
 // F-39-2-A mirrors dma_ref_count onto the SLPT record's life —
