@@ -344,3 +344,39 @@ runtime rows stay **host-gated (K)** verbatim — the carried
 lifecycle text verbatim) are K-pending on the AMD nested-KVM box,
 recorded run-ready in `kernel/logs/r35-k/NOTES.md` (user-owned
 provisioning). VMX rows unchanged (Phase-41 Intel matrix).
+
+## Phase-36 status note (2026-09-22, PLAN-PHASE36 36.7 — status text only)
+
+**SVM surface — settled this phase:**
+
+- `SYS_VCPU_KICK` landed (row 76, A-36-1) — the async vCPU interrupt
+  door this page's preemption section presumed: a flag latch under
+  the `SYS_VCPU_PAUSE`-shaped owner gate (`try_lock`, no spinning),
+  a resident-cpu IPI at `VCPU_KICK_IPI_VECTOR` (254) for an
+  in-flight `vmrun`, consume at run entry (parked) or at the fold
+  (resident — the fold consumes before exit-code translation), the
+  run reporting `VCPU_RUN_EXIT_KICK` (16) — never a host-vector
+  `ExternalInterrupt` (DQ-36-2(a)); the contract is "the current or
+  next run observes the kick", no latency bound (P36-R2); a second
+  kick on a latched flag coalesces to `Ok`.
+- The kick IPI joins the vector allocation — 254: 250 preemption,
+  251 TLB shootdown, 252 pull-task, 253 `IRTE_ATTACH_VECTOR` host
+  side, 255 APIC spurious. `isr_254` is EOI-only; the armed INTR
+  intercept forces the `#VMEXIT` (DQ-29-8's shape).
+- Currency note re-confirmed (the §9.5 pin's domain): refused kicks
+  write no records; an entry-consumed kick writes no records
+  (`entered_backend` stays false); a fold-consumed kick follows a
+  real `vmrun` and the masks carry the cpu that actually ran.
+- MSI/MSI-X reach the phase-32 model's passive surface, not SVM
+  dispatch: `SYS_INTERRUPT_MSI_BIND` mints the per-vector singleton
+  (row 77, A-36-2); the guest-visible cap chain un-excised at 36.4
+  (DQ-33-4 lift — authored `0x05`/`0x11` caps) plus the bounded
+  `SYS_DEVICE_CFG` MSI-X message-control write arm the delivery
+  path the bare payload walks on the box.
+- K legs recorded for the phase: **K-36-1** (resident kick
+  interrupts a `vmrun`), **K-36-2** (kick-under-load ordering vs
+  injected interrupts), **36-K1..36-K4** (the roadmap's guest legs +
+  MSI delivery on real silicon + authored IRTEs on real VT-d +
+  authored INTx on a real APIC) — run-ready verbatim in
+  `kernel/logs/r36-k/NOTES.md` (the AMD nested-KVM box is still
+  user-owned). VMX rows unchanged (Phase-41 Intel matrix).

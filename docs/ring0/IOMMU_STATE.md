@@ -253,3 +253,46 @@ lifecycle do roadmap, verbatim) permanecem K-pending, run-ready em
 a contenção real continua **hardware-gated** (`containment_confirmed`
 agora reporta o veredito provado na perna VT-d emulada — DQ-35-5(a);
 silício real é Phase 37) e a sandbox continua **QEMU/TCG**.
+
+## Atualização da Phase 36 — interrupt-door completion (status; sem nova norma)
+
+A fase 36 entregou a autorização remappable por dispositivo, **sem
+alterar o corpo ratificado** de `R0_6_IOMMU_DESIGN.md` e sem nova
+linha de DMA-domain (as portas 60–63 permanecem o ciclo de vida):
+
+1. **`IrteBand` + `program_msi_irte`** (36.3, `iommu/mod.rs`): banda
+   de índices do kernel acima do teto direct-mapped por sid
+   (free-list top-down; `s5.1-ir` inalterado — a tabela fixa de 2048
+   entradas permanece e device IRTEs authored vivem nos índices
+   reservados 255/254 em TCG); `encode_irte_authored` escreve
+   `SVT=ALL`/`SQ=FULL` com o sid real do BDF — um convidado que
+   adivinha índice alheio falha na verificação SID (fail-closed por
+   hardware); invalidação IEC por entrada com journal
+   `[IOMMU][VT-d] IRTE authored bdf=… sid=… index=… vector=…`.
+   `MSI_VECTOR_BASE`=152 / `MSI_VECTOR_COUNT`=16 — a banda IDT
+   reservada acima de `IRQ_BASE`+`MAX_IRQ_LINE` e abaixo do cluster
+   IPI.
+2. **As portas** (36.3/36.4): `SYS_INTERRUPT_MSI_BIND` (linha 77 do
+   contrato, A-36-2) cunha o singleton `Interrupt` por `(claim,
+   index)` no slot do chamador sob o gate de autoridade do claim;
+   `SYS_IRQ_ACK` em cap MSI é re-arm do binding — semântica edge, sem
+   linha IOAPIC (P36-R3: nunca mensagem compat-format — `intremap=0`
+   é a recusa nomeada `SYS_ERR_MSI_IR_ABSENT`, `irte_authored_count`
+   permanece 0). Em TCG a sequência completa está evidenciada:
+   bind → IRTE authored → `bound addr=… data=…` → `ack re-armed` →
+   `dup refused` → writes authored nas caps (`MsiProgrammed`/
+   `MsixMcForwarded` — a excisão DQ-33-4 levantada) → escrita real na
+   tabela MSI-X via IoMem do claim → arm via `SYS_DEVICE_CFG`
+   (`msix mc … readback=0x80018411`) → `doorbell` → o chão
+   `pt msi observed badges=0x0`.
+3. **INTx authored** (36.5, A-36-3): o registro MADT ISO alimenta
+   `AuthoredIrqConfig{dest,polarity,trigger}` no dword authored do
+   cap `Interrupt`; `SYS_INTERRUPT_BIND` numa linha authored programa
+   a RTE authored (`rte=authored(dest=0,level=1,low=0)` no GSI-11),
+   masked-on-bind preservado; TCG evidencia `[P36-ISO] overrides=5`,
+   `verdict=Authored{…}` e as pernas `authored masked-*`.
+4. **Entrega:** a entrega MSI/MSI-X em silício real permanece
+   **K/HW-gated** — as pernas nomeadas 36-K2/36-K3
+   (`kernel/logs/r36-k/NOTES.md`, forma final em 36.7). A linha
+   `containment_confirmed` continua a ler prova em VT-d emulado —
+   silício real é Phase 37 — e a sandbox continua **QEMU/TCG**.
