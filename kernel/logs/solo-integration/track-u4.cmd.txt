@@ -1,0 +1,119 @@
+track-u4 — Track U lane (track-u/4-shell): native shell domain with a real command set (R-U-1/R-U-2/R-U-6)
+
+timestamp=2026-09-22T02:20Z
+runner=devin (lane Track U.4 — shell.elf service domain + command set)
+base=hoplite/parion-f1e092d0@daaad68 ("merge: track u3 console domain")
+branch=track-u/4-shell
+commits=track u4: (see git log — 2 commits on the branch)
+
+lane_scope=
+  `shell/` is a claims-free DRIVER_DOMAINS service domain on
+  `userland_rt` (ARCH-DECISION-5): registers `shell`, binds the
+  `console` door (ops 0x60..0x68), and runs line discipline over the
+  COM1 wire — echo-on-rx by the console rx worker, backspace edit,
+  newline → dispatch. Command set v1: help, echo, hello, ls <name>,
+  cat <name>, ask <text>, ps/domains, mounts, quit/exit.
+  - ls/cat: per-command vfs epoch (HELLO→OPEN→READ+NEXT-drain→fd
+    CLOSE→D3_OP_CLOSE) — the sequential-requester shape; output is
+    byte-verbatim on the wire, tails padded to the 8B word (no exact
+    byte count on D3_VFS v1 — reported as `approx-bytes=`).
+  - ask: ASSIST second-client leg (HELLO→SESSION→PROMPT→NEXT→CLOSE
+    sid) — the leg G5 deferred. On TCG the synchronous generate
+    outlives the 400ms call deadline, so a lapsed PROMPT is recovered
+    by a yield settle + bounded-stale NEXT drain (a mid-generate NEXT
+    pends past its deadline and its orphan reply silently advances the
+    pull cursor — the settle is load-bearing).
+  - ps/domains: bounded registry probes of the known service
+    vocabulary — "registered"/"absent" per name; no SYS_DEBUG_* door
+    exists and none was added (R-U-6: init bookkeeping surface only).
+    Deposited probe caps are revoked immediately (bounded child CSpace).
+  - mounts: honest mount table read — registry probe of blk/vfs +
+    the 'VRD1FS ro' mount state.
+  - quit/exit: prints 'console epoch released, parking (not a
+    shutdown)', CONSOLE_CLOSEs the epoch, parks — no shutdown claim.
+
+spec_additions=
+  DriverDomainSpec += shell.elf (8th, spawn-last): cnode 935, tcb 936,
+  service band 937..942, anchor 943 (declared-never-minted),
+  stage_span 944..999 — measured staging demand is 50 slots (45
+  PT_LOAD + 4 stack + DDENV); the span is the maximal band under the
+  CPTR_CON_* rows at 1000.. . Host spec-table pins updated (r28_1,
+  r29_5, r36_2, g4_staging, r27_3).
+
+contract_changes=
+  vfs_server: the ratified D3_OP_CLOSE epoch release — `CLOSE` with no
+  open session or from the session owner replies ACK (the requested
+  post-state already holds); it sits ahead of the no-session gate and
+  inside the busy gate. Track U.4 needs it: shell is a sequential
+  requester behind the assistant's boot-time weight staging, and
+  without CLOSE the first HELLOer's tid owned the door for the whole
+  boot. assistant CLOSEs its vfs epoch at all five stage_weights exits.
+
+tcg_latency_notes=
+  - Every SYS_CALL arms a sched deadline that the kernel prints to
+    COM1 unconditionally — per-word NEXT pulls run at serial-print
+    speed (~2-4ms each under TCG). The shell's idle READ poll is
+    therefore settle-spaced (RX_POLL_SPINS) between NONE replies;
+    burst bytes still drain back-to-back.
+  - A vfs READ leg's cost = its vfs→blk sector fetches, each a
+    NEXT-pull stream — multi-sector windows consistently lapsed the
+    caller's 400ms reply deadline. VFS_READ_WINDOW is one sector
+    (512B) in both assistant staging and the shell's cat/ls. A lapsed
+    READ is NOT retried: the server still completes it and the file
+    cursor advances — re-issuing would skip a window and silently
+    corrupt the staged stream; the stage fails honest instead.
+  - QEMU pipe chardev + killed runs leave orphan cat readers that
+    multiplex the FIFO (bytes split between readers). The runner
+    recreates FIFOs per invocation and uses a PID-suffixed disk image
+    (stale QEMU write-locks refuse -device attach).
+
+runner=tools/run-u4-shell-tcg.sh — clones the U3 pipe-chardev pattern;
+  the injector feeds one LF to the console evidence client's READ poll
+  (closing that epoch fast), then gates each command on the observed
+  [SHELL] cmd= count; vfs-touching commands additionally gate on
+  [ASSIST] serving door=97 (staging holds the vfs epoch). Chains
+  A/R/B/V/G/C/P/X/S + ORDER_PAIRS; fail patterns exclude typed-ERR
+  evidence legs (paired 'leg ...: PASS') and op=ffffffff orphan
+  self-heals; reason=busy is a counted detail (epoch handoffs).
+
+evidence_log=kernel/logs/track-u4/track-u4-shell-tcg.log (+ .cmd.txt
+  runner sidecar)
+
+verbatim_command_exchange=  (from the committed log)
+  see ledger row + evidence log; commands and responses are on the
+  COM1 wire verbatim ('commands: help echo ...', 'u4 shell live',
+  'VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk', registered/
+  absent probe lines, generated story text).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm — clean
+  host suite r01a-host: 2291 passed / 0 failed (neutral cwd /tmp)
+  run-u4-shell-tcg.sh: marker_chains=all_present_in_order
+  run-u3-console-tcg.sh: non-regression (see git log of the run)
+
+honesty_boundaries=
+  TCG-emulated evidence, never hardware; typed-ERR paths stay typed;
+  the 8B word tail pad on file reads is reported as approx-bytes;
+  `ps` reports registrations, not threads; quit parks, not shutdown.
+  The in-init fb+PS/2 shell remains as the display-profile fixture —
+  both emit 'veridian> ' on the wire (the fb one is a fixture, the
+  serial one is the reachable surface).
+
+architect_rulings_needed=
+  - vfs D3 contract gained a D3_OP_CLOSE epoch-release arm (modeled on
+    the 28.2 single-requester rules; sequential requesters were not
+    representable before). Ratify or amend.
+  - The 400ms IPC reply deadline vs TCG multi-hop legs: reads and
+    generates now fit only because windows shrank to one sector and
+    the shell self-throttles — if the deadline is meant to hold under
+    TCG, contract-level guidance (or a bulk-read op) belongs upstream.
+  - vfs NEXT tail words carry stale stage bytes past EOF (the pad is
+    not zeroed) — cosmetic, reported as approx-bytes.
+  - assist NEXT sent while generate runs is served *after* generate
+    completes, its reply orphaned requester-side and the pull cursor
+    still advances — a latent stream-skew footgun the shell's settle
+    works around; may deserve a contract note.

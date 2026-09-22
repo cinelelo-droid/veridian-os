@@ -9,6 +9,7 @@ members = [
     "userland_rt",
     "user/hello",
     "console",
+    "shell",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",
     "tcg_driver",

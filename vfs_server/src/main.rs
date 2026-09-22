@@ -49,9 +49,9 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
-    D3_OP_ACK, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_OP_NEXT,
+    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR,
+    D3_OP_HELLO, D3_OP_ACK, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
+    D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_OP_NEXT,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -461,6 +461,18 @@ fn serve(
                     session_tid = out[0];
                     D3_OP_ACK
                 }
+            }
+            // A-31-BLK v1.1 teardown: `D3_OP_CLOSE` is a session-
+            // boundary op like HELLO — idempotent ACK on a dead epoch
+            // (the requested post-state already holds), owner-only on
+            // an open one, so it sits ahead of the no-session gate but
+            // inside the busy gate. Track U.4 needs the release:
+            // `shell` is a sequential requester behind `assistant`'s
+            // boot-time weight staging, and without CLOSE the first
+            // HELLOer's tid owned this door for the whole boot.
+            D3_OP_CLOSE if !session_open || out[0] == session_tid => {
+                session_open = false;
+                D3_OP_ACK
             }
             _ if !session_open => {
                 err_marker(w0, "no-session");
