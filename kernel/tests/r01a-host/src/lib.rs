@@ -7448,6 +7448,15 @@ pub mod g6_migrator;
 // arm / IRQ_ACK re-arm / IDT stubs / libveridian shim source pins.
 pub mod r36_3;
 
+// ─── Phase 36.4 (p36/4-vmmmsi): the vmm MSI/MSI-X passthrough — the
+// bounded SYS_DEVICE_CFG second target (the MSI-X message-control
+// dword: Enable + Function Mask, claim-authority gated, journaled),
+// the cfgshadow authored-cap surfaces (MSI programmable fields
+// shadow-commit, the MSI-X msg-ctrl forward, everything else
+// read-only), and the Msi model's bind → program → notify → inject
+// per-vector chain on the door surface.
+pub mod r36_4;
+
 // ─── fix/provision-zeroed: the provision_zeroed_region first-touch
 // corrective — the cap now outlives the mapping (parked in a per-call
 // store CNode) instead of being revoked under the live PTE. Pins the

@@ -214,9 +214,14 @@ pub const SYS_DEVICE_RESERVED_75: u64 = 75;
 /// `pci::ecam`; writes are refused unless `offset` is
 /// `PCI_COMMAND_CFG_OFFSET` and `value & !PCI_COMMAND_DOOR_MASK == 0`
 /// — the write is a read-modify-write of the PCI_COMMAND word so the
-/// upper status half never sees a write-1-to-clear. Ownership: the
-/// caller's root must own the handle's claim generation (CDT liveness
-/// + `ownership::owner_of` match) — the same gate shape as A-32-1.
+/// upper status half never sees a write-1-to-clear — or `offset` is
+/// the function's walked MSI-X (`0x11`) capability base and
+/// `value & !MSIX_MSG_CTRL_DOOR_MASK == 0` (36.4's bounded second
+/// target: the MSI-X message-control dword — Enable + Function Mask
+/// only, RMW so cap id/next/table-size never see the write).
+/// Ownership: the caller's root must own the handle's claim
+/// generation (CDT liveness + `ownership::owner_of` match) — the same
+/// gate shape as A-32-1.
 pub const SYS_DEVICE_CFG: u64 = 75;
 /// `SYS_DEVICE_CFG` direction encodings (RDX).
 pub const DEVICE_CFG_DIR_READ: u64 = 0;
@@ -228,6 +233,11 @@ pub const PCI_COMMAND_CFG_OFFSET: u64 = 0x04;
 /// INTX_DISABLE — every other offset and bit is a typed refusal
 /// (P32-R4 / DQ-32-4).
 pub const PCI_COMMAND_DOOR_MASK: u64 = 0x0407;
+/// 36.4's bounded second write target: the MSI-X message-control
+/// dword at the walked cap-`0x11` base — Enable (msg-ctrl bit 15,
+/// dword bit 31) + Function Mask (bit 14 → bit 30); every other bit
+/// of the containing dword is read-only and preserved by the RMW.
+pub const MSIX_MSG_CTRL_DOOR_MASK: u64 = 0xC000_0000;
 pub const SYS_DEVICE_RESERVED_76: u64 = 76;
 /// `SYS_VCPU_KICK` (A-36-1, row 76 — the async vCPU interrupt door,
 /// Phase 36.1 — ratified in PLAN-PHASE36). The

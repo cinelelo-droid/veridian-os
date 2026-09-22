@@ -17,8 +17,12 @@
 //!   (`0x11`) out of the guest-visible cap chain (`CapHidden`
 //!   journal), curates BAR1/BAR3 unassigned (all-zero reads, never a
 //!   fabricated extent), and serves PCI_EXP real-and-read-only.
-//! - **P33-R4** — a guest write probing an excised cap span or a
-//!   curated BAR counts under `DropClass::Excised`.
+//!   **36.4 (A-36-2) closed the cap half**: MSI/MSI-X are authored
+//!   caps — the walked chain serves verbatim and the authored-write
+//!   policy owns their registers; BAR curation stands.
+//! - **P33-R4** — a guest write probing a curated BAR's span counts
+//!   under `DropClass::Excised`; an authored MSI/MSI-X cap's
+//!   non-writable fields drop `ReadOnly` (36.4).
 
 #[cfg(test)]
 mod tests {
@@ -135,8 +139,8 @@ mod tests {
     const SLOT_MMIO0: u64 = 40;
 
     /// The e1000-class image extended with a MID-CHAIN PCI_EXP cap
-    /// between MSI and MSI-X — the splice must rewire around both
-    /// excised caps and keep PCI_EXP reachable.
+    /// between MSI and MSI-X — the authored chain keeps every walked
+    /// cap guest-reachable; MSI/MSI-X are the authored-write surfaces.
     fn curated_e1000_image() -> [u8; 256] {
         let mut img = [0u8; 256];
         fn dw(img: &mut [u8; 256], off: usize, v: u32) {
@@ -212,6 +216,25 @@ mod tests {
         fn device_cfg_write_command(&mut self, command: u16) -> Result<(), u64> {
             self.log.push(DoorEvent::CfgWriteCommand { command });
             Ok(())
+        }
+        fn device_cfg_write_msix_mc(&mut self, offset: u16, mc: u32) -> Result<(), u64> {
+            self.log.push(DoorEvent::CfgWriteMsixMc { offset, mc });
+            Ok(())
+        }
+        fn interrupt_msi_bind(
+            &mut self,
+            table_index: u64,
+            notification: u64,
+            badge: u64,
+            out_slot: u64,
+        ) -> Result<(u32, u32), u64> {
+            self.log.push(DoorEvent::InterruptMsiBind {
+                table_index,
+                notification,
+                badge,
+                out_slot,
+            });
+            Ok((0xFEE0_0000, 0))
         }
         fn gmem_map_iomem(&mut self, iomem: u64, gpa: u64, perms: u64) -> Result<(), u64> {
             self.log.push(DoorEvent::GmemMapIoMem { iomem, gpa, perms });
@@ -382,62 +405,109 @@ mod tests {
 
     // ── DQ-33-4(a): curated excision ───────────────────────────────
 
-    /// The guest's cap chain walks PM → PCI_EXP → end: MSI and MSI-X
-    /// are spliced out, `next` links rewired, excised offsets journaled
-    /// (`hidden_caps` — the `CapHidden` journal), and the excised
-    /// caps' real bytes still read back at absolute offsets (P33-R4:
-    /// nothing is invented, only unreached).
+    /// 36.4 (A-36-2): the walked chain serves verbatim — MSI and
+    /// MSI-X are authored caps (no splice), the authored list records
+    /// their (offset, id) write-policy surfaces, and a kept
+    /// non-message cap stays real-and-read-only.
     #[test]
-    fn r33_3_excision_walk_rewires_chain_and_journals() {
+    fn r33_3_authored_caps_stay_in_chain() {
         let mut door = MockDoor::new(curated_e1000_image());
         let mut shadow = CfgShadow::build(&mut door, curated_declared_len()).expect("builds");
 
-        // Guest-visible chain: PM @0xC8 → PCI_EXP @0xE0 → 0.
-        assert_eq!(shadow.capabilities(), &[0xC8, 0xE0]);
-        assert_eq!(shadow.hidden_caps(), &[0xD0, 0xF0], "CapHidden journal");
+        // Guest-visible chain: PM @0xC8 → MSI @0xD0 → PCI_EXP @0xE0 →
+        // MSI-X @0xF0 → 0 — every walked cap, nothing hidden.
+        assert_eq!(shadow.capabilities(), &[0xC8, 0xD0, 0xE0, 0xF0]);
+        assert_eq!(shadow.hidden_caps(), &[] as &[u8]);
+        assert_eq!(
+            shadow.authored_caps(),
+            &[(0xD0, 0x05), (0xF0, 0x11)],
+            "MSI + MSI-X authored"
+        );
         assert_eq!(shadow.msix_cap(), Some(0xF0), "walked evidence kept");
-        // Rewired links in the served image.
+        // The served links are the real ones — verbatim.
         assert_eq!(shadow.read(0x34, 1), Ok(0xC8), "CAP_PTR unchanged");
-        assert_eq!(shadow.read(0xC9, 1), Ok(0xE0), "PM's next jumps past MSI");
-        assert_eq!(shadow.read(0xE1, 1), Ok(0x00), "PCI_EXP's next ends the list");
+        assert_eq!(shadow.read(0xC9, 1), Ok(0xD0), "PM's next is the real MSI");
+        assert_eq!(shadow.read(0xD1, 1), Ok(0xE0), "MSI's next is the real PCI_EXP");
+        assert_eq!(shadow.read(0xE1, 1), Ok(0xF0), "PCI_EXP's next is the real MSI-X");
         // PCI_EXP content served real-and-read-only.
-        assert_eq!(shadow.read(0xE0, 4), Ok(0x8C12_0010));
+        assert_eq!(shadow.read(0xE0, 4), Ok(0x8C12_F010));
         assert_eq!(
             shadow.write(&mut door, 0xE0, 4, 0xDEAD_BEEF),
             Ok(WriteVerdict::Dropped {
                 class: DropClass::ReadOnly
             }),
-            "a kept cap is read-only, not excised"
+            "a kept cap is read-only"
         );
-        // The excised caps' bytes still read real — excision hides the
-        // chain, not the truth.
+        // The authored caps' bytes read real.
         assert_eq!(shadow.read(0xD0, 4), Ok(0x0080_E005));
         assert_eq!(shadow.read(0xF0, 4), Ok(0x0000_0011));
     }
 
-    /// A guest write on an excised cap span drops under `Excised` —
-    /// the P33-R4 histogram class — and changes nothing.
+    /// The authored-write policy (36.4): MSI programmable fields
+    /// shadow-commit (`MsiProgrammed`); the MSI-X msg-ctrl dword's
+    /// Enable/FunctionMask forward through the bounded door write
+    /// (`MsixMcForwarded`); every other byte in either span drops
+    /// `ReadOnly`.
     #[test]
-    fn r33_3_writes_to_excised_caps_drop_as_excised() {
+    fn r33_3_authored_cap_writes_program_or_forward() {
         let mut door = MockDoor::new(curated_e1000_image());
         let mut shadow = CfgShadow::build(&mut door, curated_declared_len()).expect("builds");
-        let before = door.action_log().len();
-        for off in [0xD0u16, 0xD4, 0xF0, 0xF8] {
-            assert_eq!(
-                shadow.write(&mut door, off, 4, 0xAAAA_AAAA),
-                Ok(WriteVerdict::Dropped {
-                    class: DropClass::Excised
-                }),
-                "offset {off:#x} sits on an excised span"
-            );
-        }
-        assert_eq!(shadow.drops().count(DropClass::Excised), 4);
+
+        // MSI msg-ctrl dword — the MME bits the write sets are in the
+        // writable mask; shadowed into the image.
         assert_eq!(
-            door.action_log().len(),
-            before,
-            "excised writes never reach a door"
+            shadow.write(&mut door, 0xD0, 4, 0x0070_0000),
+            Ok(WriteVerdict::MsiProgrammed { cap: 0xD0 })
         );
-        assert_eq!(shadow.read(0xD0, 4), Ok(0x0080_E005), "image untouched");
+        // MSI message-address dword — fully writable.
+        assert_eq!(
+            shadow.write(&mut door, 0xD4, 4, 0xFEE0_0000),
+            Ok(WriteVerdict::MsiProgrammed { cap: 0xD0 })
+        );
+        assert_eq!(shadow.read(0xD4, 4), Ok(0xFEE0_0000));
+        // MSI-X msg-ctrl dword — Enable set forwards through the door.
+        assert_eq!(
+            shadow.write(&mut door, 0xF0, 4, 0x8000_0000),
+            Ok(WriteVerdict::MsixMcForwarded {
+                cap: 0xF0,
+                mc: 0x8000_0000
+            })
+        );
+        assert_eq!(shadow.read(0xF0, 4), Ok(0x8000_0011));
+        assert!(
+            door.action_log().iter().any(|e| matches!(
+                e,
+                DoorEvent::CfgWriteMsixMc {
+                    offset: 0xF0,
+                    mc: 0x8000_0000
+                }
+            )),
+            "the msg-ctrl write rode the door"
+        );
+        // MSI-X PBA dword (cap+8) — real-and-read-only.
+        assert_eq!(
+            shadow.write(&mut door, 0xF8, 4, 0xAAAA_AAAA),
+            Ok(WriteVerdict::Dropped {
+                class: DropClass::ReadOnly
+            })
+        );
+        // A byte write reaching no writable bit (MSI cap byte0 = id) —
+        // dropped ReadOnly, no door call spent.
+        assert_eq!(
+            shadow.write(&mut door, 0xD0, 1, 0xFF),
+            Ok(WriteVerdict::Dropped {
+                class: DropClass::ReadOnly
+            })
+        );
+        assert_eq!(shadow.drops().count(DropClass::ReadOnly), 2);
+        assert_eq!(
+            door.action_log()
+                .iter()
+                .filter(|e| matches!(e, DoorEvent::CfgWriteMsixMc { .. }))
+                .count(),
+            1,
+            "only the msg-ctrl write reached the door"
+        );
     }
 
     /// The curated BAR program (DQ-33-4): BAR1 + BAR3 read all-zero

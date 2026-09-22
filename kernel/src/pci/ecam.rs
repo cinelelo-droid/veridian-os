@@ -384,6 +384,51 @@ pub fn door_cfg_write_command(bdf: Bdf, value: u32) -> Result<(), PciError> {
     write_config_u32(&entry, bdf, COMMAND_STATUS_OFFSET, new)
 }
 
+/// 36.4's bounded second write target: walk the claimed function's
+/// capability chain through the door's own reads and return the
+/// MSI-X (`0x11`) cap's offset — `None` when the chain carries none
+/// (or is malformed: pointers below `0x40`, a loop, or 32 hops).
+/// Capability pointers are dword-aligned `next` links at byte +1 —
+/// the same walk the vmm shadow does, read-only.
+pub fn door_msix_cap_offset(bdf: Bdf) -> Option<u16> {
+    const CAP_PTR: u16 = 0x34;
+    const CAP_MIN: u16 = 0x40;
+    const CAP_MSIX: u32 = 0x11;
+    door_entry_for_bdf(bdf).ok()?;
+    let mut ptr = (door_cfg_read(bdf, CAP_PTR).ok()? & 0xFF) as u16;
+    let mut hops = 0u16;
+    while ptr != 0 {
+        if ptr < CAP_MIN || ptr + 4 > 0x1000 || hops >= 32 {
+            return None;
+        }
+        let dword = door_cfg_read(bdf, ptr).ok()?;
+        if dword & 0xFF == CAP_MSIX {
+            return Some(ptr);
+        }
+        let next = ((dword >> 8) & 0xFF) as u16;
+        if next == ptr {
+            return None;
+        }
+        ptr = next;
+        hops += 1;
+    }
+    None
+}
+
+/// 36.4 write leg's second target: the MSI-X message-control dword —
+/// `value` arrives already AND-masked to `MSIX_MSG_CTRL_DOOR_MASK`
+/// (Enable + Function Mask, dword bits 31/30); the RMW preserves cap
+/// id, `next`, and the read-only table-size field. The caller
+/// (`cap::space::device_cfg`) has already walked the chain and
+/// verified `offset` IS the cap base.
+pub fn door_cfg_write_msix_mc(bdf: Bdf, offset: u16, value: u32) -> Result<(), PciError> {
+    let entry = door_entry_for_bdf(bdf)?;
+    let current = read_config_u32(&entry, bdf, offset)?;
+    let mask = crate::syscall::MSIX_MSG_CTRL_DOOR_MASK as u32;
+    let new = (current & !mask) | (value & mask);
+    write_config_u32(&entry, bdf, offset, new)
+}
+
 fn log_device(device: &PciDevice) {
     crate::serial_println!(
         "[PCI] device bdf={} vendor={:04x} device={:04x} class={:02x} subclass={:02x} prog_if={:02x} rev={:02x} header={:02x} command={:04x} status={:04x}",

@@ -207,6 +207,25 @@ mod tests {
             }
             Ok(())
         }
+        fn device_cfg_write_msix_mc(&mut self, offset: u16, mc: u32) -> Result<(), u64> {
+            self.log.push(DoorEvent::CfgWriteMsixMc { offset, mc });
+            Ok(())
+        }
+        fn interrupt_msi_bind(
+            &mut self,
+            table_index: u64,
+            notification: u64,
+            badge: u64,
+            out_slot: u64,
+        ) -> Result<(u32, u32), u64> {
+            self.log.push(DoorEvent::InterruptMsiBind {
+                table_index,
+                notification,
+                badge,
+                out_slot,
+            });
+            Ok((0xFEE0_0000, 0))
+        }
         fn gmem_map_iomem(&mut self, iomem: u64, gpa: u64, perms: u64) -> Result<(), u64> {
             self.log.push(DoorEvent::GmemMapIoMem {
                 iomem,
@@ -367,10 +386,16 @@ mod tests {
         assert_eq!(shadow.bar_base(0), BAR0_PHYS);
         assert_eq!(shadow.interrupt_pin(), 1);
         assert_eq!(shadow.interrupt_line(), 5);
-        // 33.3 (DQ-33-4): MSI + MSI-X are excised from the guest
-        // chain — PM @0xC8 is the only walked cap a guest reaches.
-        assert_eq!(shadow.capabilities(), &[0xC8]);
-        assert_eq!(shadow.hidden_caps(), &[0xD0, 0xE0]);
+        // 36.4 (A-36-2): MSI + MSI-X are authored caps — every walked
+        // cap stays in the guest chain; the authored list records the
+        // write-policy surfaces.
+        assert_eq!(shadow.capabilities(), &[0xC8, 0xD0, 0xE0]);
+        assert_eq!(shadow.hidden_caps(), &[] as &[u8]);
+        assert_eq!(
+            shadow.authored_caps(),
+            &[(0xD0, 0x05), (0xE0, 0x11)],
+            "MSI + MSI-X authored"
+        );
         assert_eq!(shadow.msix_cap(), Some(0xE0), "walked evidence kept");
         assert!(!shadow.cap_walk_truncated());
     }
@@ -382,8 +407,9 @@ mod tests {
         let mut door = MockDoor::new(looped_cap_image());
         let shadow = build(&mut door);
         assert!(shadow.cap_walk_truncated());
-        assert_eq!(shadow.capabilities(), &[0xC8]);
-        assert_eq!(shadow.hidden_caps(), &[0xD0], "the looping MSI is excised");
+        assert_eq!(shadow.capabilities(), &[0xC8, 0xD0]);
+        assert_eq!(shadow.hidden_caps(), &[] as &[u8]);
+        assert_eq!(shadow.authored_caps(), &[(0xD0, 0x05)]);
         assert_eq!(shadow.msix_cap(), None, "MSI-X cap unreachable past the loop");
     }
 
@@ -428,18 +454,22 @@ mod tests {
             Ok(WriteVerdict::StatusIgnored)
         );
 
-        // MSI-X cap dword write — the cap is excised from the guest
-        // chain (33.3): a write probing its span is a drop, the image
-        // keeps the real bytes, no door call.
-        let before = door.log.len();
+        // MSI-X cap msg-ctrl write (36.4): Enable + Function Mask
+        // forward through the bounded door write; the image commits
+        // the post-mask dword on door success.
         assert_eq!(
             shadow.write(&mut door, 0xE0, 4, 0xC000_0000),
-            Ok(WriteVerdict::Dropped {
-                class: DropClass::Excised
+            Ok(WriteVerdict::MsixMcForwarded {
+                cap: 0xE0,
+                mc: 0xC000_0000
             })
         );
-        assert_eq!(shadow.read(0xE0, 4), Ok(0x0000_0011));
-        assert_eq!(door.log.len(), before, "no door call for an excised write");
+        assert_eq!(shadow.read(0xE0, 4), Ok(0xC000_0011));
+        assert!(
+            door.action_log()
+                .iter()
+                .any(|e| matches!(e, DoorEvent::CfgWriteMsixMc { offset: 0xE0, mc: 0xC000_0000 }))
+        );
 
         // Read-only offset → dropped + counted.
         assert_eq!(
@@ -523,12 +553,13 @@ mod tests {
                 class: DropClass::AbsentBar
             })
         );
-        // MSI-X cap interior write (the PBA/“msg-addr” dword) — the
-        // excised span drops under its own class (P33-R4).
+        // MSI-X cap interior write (the PBA dword at cap+8) — an
+        // authored cap's real-and-read-only surface (36.4: the door
+        // reaches only the msg-ctrl dword's two bits).
         assert_eq!(
             shadow.write(&mut door, 0xE8, 4, 0x0000_0042),
             Ok(WriteVerdict::Dropped {
-                class: DropClass::Excised
+                class: DropClass::ReadOnly
             })
         );
         // Cap-list beyond-end: offset 0xF8 is past the last walked cap
@@ -546,8 +577,8 @@ mod tests {
         assert_eq!(drops.count(DropClass::OutOfRange), 1);
         assert_eq!(drops.count(DropClass::BarPartial), 1);
         assert_eq!(drops.count(DropClass::AbsentBar), 1);
-        assert_eq!(drops.count(DropClass::ReadOnly), 1);
-        assert_eq!(drops.count(DropClass::Excised), 1);
+        assert_eq!(drops.count(DropClass::ReadOnly), 2);
+        assert_eq!(drops.count(DropClass::Excised), 0);
         assert_eq!(drops.count(DropClass::DoorRefused), 0);
         assert_eq!(drops.total(), 7);
     }
