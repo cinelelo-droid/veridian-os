@@ -1,0 +1,37 @@
+timestamp_start=2026-09-22T12:54:00+00:00
+lane=ai/g-rev — Track G-rev internal adversarial + fidelity review of the merged AI pillar (G1..G8)
+branch=ai/g-rev (based hoplite/parion-f1e092d0 head f125da9)
+mode=review lane — report only; zero functional code edits; no PR (architect merges)
+report=REVIEW-INTERNAL-TRACK-G-2026-09-22.md (repo root)
+ledger_row=appended at END of ## G-ledger in AI-PILLAR-ASSESSMENT.md
+
+verdict=REVISE — 4 major / 8 minor / 9 notes
+major_M-G-1=assistant/src/main.rs:694-701 PROMPT_CHUNK `off = w[2] as usize; if off + ASSIST_CHUNK_BYTES > PROMPT_MAX` — off+40 wraps the bound → slice OOB panic → panic_handler → userland_rt::halt (one malformed message permanently kills the service; untyped death on the live wire)
+major_M-G-2=assistant/src/main.rs:1508 strs_carve `grant_slice(kv_off, merges_n)` — merges_n*16 bounded by nothing but kv_off+kv_total at 1486; merges_n*16 > kv_total+slack writes into/past the provider stack on a parseable crafted model (fail-open where R-AI-4 demands fail-closed)
+major_M-G-3=init/src/loader.rs:601-634 every provision fail-arm revokes stores but never AGENT_MEM_GRANT_SLOT(490) → in-flight frame cap stays live → next retype hits "destination slot already occupied" → all later grant provisioning permanently bricked
+major_M-G-4=init/src/loader.rs:2336-2360 spawn_unwind never iterates GRANT_STORE_CNODE_SLOTS nor revokes slot 490 → post-provision abort leaks the whole parked grant (≤96 MiB caps+stores); ParentRef::Untyped ranges never return anyway (monotone watermark → spend-once pool; respawn cannot re-provision)
+
+axis1_R-AI-1=compliant (requests=&[], claim_span EMPTY, service=Some band, bootstrap untyped = standard minimal-root shape)
+axis1_R-AI-2=compliant+nit (3 engine crates no_std+forbid(unsafe_code)+zero-alloc; kv-cache shared crate deny-not-forbid n-G-1)
+axis1_R-AI-3=compliant (weights only via declared grant; G7_MODEL_FILE re-point dies unreadable at build, staged fail-closed)
+axis1_R-AI-4=violated-by-bug → M-G-2 (fail-open carve) + M-G-1 (untyped panic on service wire)
+axis1_R-AI-5=compliant (no llama.cpp/vsock/LDD in production code; doc-comment parity refs only)
+axis2_contract=session table NOT death-blind (LRU evict at alloc_slot:318-339, one-session-per-tid, NEXT_SID monotone, kernel-authenticated owner tid) — U-rev-2 brick pattern absent; HELLO window/pull-lapse/ERR alphabet sound; M-G-1 + m-G-3 residuals
+axis3_engine=BPE leftmost-tie + byte-level bijection + pretok regex semantics verified; GGUF v3 bounds end-to-end; quant layouts all 5 verified; carve fat-slice fix STRUCTURALLY PINNED (g8_hugepage.rs:402-419); residuals m-G-2/m-G-8/n-G-6
+axis4_grant=mint+journal verified (nodes=49=48 parked+1 store re-derived); map_huge_page W^X/align/rollback verified; failures M-G-3/M-G-4 + minors m-G-1/m-G-4/m-G-7
+axis5_evidence=milestone chain verbatim in g8 r1 + g8b iter1; N=2 byte-identical answer verified; failed iters kept honestly (iter2_chainG7=broken, timeout-bound dir); mailbox legs declared, real-IPC door evidenced in U7 ([ASK] sid=3 emitted=96)
+axis6_cross-track=no U-corr2 collision (ASSIST 0x50+ disjoint from D3 ≤0x43; vfs client closes at stage end); bench = bounded spawn demo, unrelated
+axis7_hygiene=gguf_v1_to_v3.py:47 Q5_1 (32,24) landed; -smp1 migrator gate on wire; no unbounded production spins; carve arithmetic non-wrapping except M-G-2
+
+suite_count=2510 passed / 0 failed / 19 ignored + 19 doctests (scoped: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml) — ≥2510 gate holds
+g_rev_pins=not added — convention is report-only for review lanes (U-rev-2 precedent)
+
+evidence_g8_iter1=kernel/logs/g8/logs/g7-instruct-tcg.r1.log:515,525,90471-90508 (grant_pages → serving door=97)
+evidence_g8b_iter1=kernel/logs/g8b/logs/g7-instruct-tcg.log:515,525,195398-197665 (byte-identical T5 pull-done)
+evidence_g7=kernel/logs/g7/run3-postrebase/logs/g7-instruct-tcg.log:477,3376-3422 (spm leg, 5MiB grant)
+evidence_g5=kernel/logs/g5/run1/logs/g5-realmodel-tcg.r1.log:470,299450-299486 (4MiB grant)
+evidence_door_real_ipc=kernel/logs/track-u7/track-u7-userland-tcg.log:9543,9559,9810 ([ASK] sid=3, prompt-lapsed, emitted=96)
+evidence_failures_kept=kernel/logs/g8/timeout-bound/{iter2-pagefault,iter3-ctxfull-park,iter4-gen-timeout}.log + iter2_chainG7=broken in cmd.txt
+
+corrective_scope=(1) PROMPT_CHUNK bound → off > PROMPT_MAX-40 form + wire-index audit; (2) strs carve bound kv_off+max(kv_total,merges_n*16) > grant-STACK or explicit merges_n*16 ≤ kv_total + pin; (3) cnode_revoke(AGENT_MEM_GRANT_SLOT) on every post-mint fail arm; (4) spawn_unwind grant teardown + architect decision on spend-once pool; (5) minors named in-report; TCG eviction leg (4-slot fill) owed as evidence
+exit_code=0 (review lane — findings delivered)
