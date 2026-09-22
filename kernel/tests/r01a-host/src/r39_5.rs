@@ -436,7 +436,10 @@ mod tests {
             .expect("ledger missing the 39.5 row");
         for (i, l) in rows.iter().enumerate() {
             if i != at {
-                let lower = ["| 39-plan", "| 39.1", "| 39.2", "| 39.3", "| 39.4"]
+                // Exact row ids (stale-pin refresh at 39.2-cycle —
+                // `| 39.2-cycle |` is the audit row, not the 39.2 row,
+                // and must not be caught by the prefix check).
+                let lower = ["| 39-plan |", "| 39.1 |", "| 39.2 |", "| 39.3 |", "| 39.4 |"]
                     .iter()
                     .any(|p| l.starts_with(p));
                 assert!(

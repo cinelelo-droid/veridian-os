@@ -168,13 +168,14 @@ mod tests {
             }
         }
         // Stale-pin refresh per the r39_7 convention (re-aimed at
-        // 39-rev-corr): the rev-corr corrective row is the allowed
-        // tail after the review row — nothing else may close the
-        // ledger.
+        // 39-rev-corr, then again at 39.2-cycle when the external
+        // audit cycle landed at END): the rev-corr corrective row and
+        // the audit-cycle row are the allowed tail after the review
+        // row — nothing else may close the ledger.
         assert!(
             matches!(
                 saw.last().map(String::as_str),
-                Some("39-rev") | Some("39-rev-corr")
+                Some("39-rev") | Some("39-rev-corr") | Some("39.2-cycle")
             ) && saw.contains(&"39-rev".to_string()),
             "the 39-rev row must land in the ledger tail: {saw:?}"
         );

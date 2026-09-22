@@ -7998,6 +7998,12 @@ pub mod r39_rev_corr;
 // row's END position, the sidecar's fields, tally consistency).
 pub mod r_g_rev3;
 
+// ─── Phase 39.2-cycle (audit/39-2-cycle): the external audit cycle's
+// ruling pins — the report's six-surface coverage, the §9 field shape
+// on every finding, the findings' anchors re-derived at HEAD, the
+// drift/moot-cite record, and this lane's ledger row at END.
+pub mod r39_2_audit;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -279,12 +279,14 @@ mod tests {
             ledger.lines().any(|l| l.starts_with("| 39.6-corr |")),
             "the 39.6-corr ledger row is missing"
         );
-        // At END: only the 39-rev exit-gate row may follow 39.8's.
+        // At END: only the 39-rev exit-gate row — and, per the
+        // 37.6 stale-pin refresh, the 39.2-cycle audit row — may
+        // follow 39.8's.
         let tail_after = ledger.split("| 39.8 |").nth(1).unwrap_or("");
         for later in tail_after.lines().filter(|l| l.starts_with("| 39.")) {
             assert!(
-                later.starts_with("| 39-rev |"),
-                "a non-exit-gate row lands after 39.8's: {later}"
+                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |"),
+                "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }
     }

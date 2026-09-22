@@ -358,14 +358,16 @@ mod tests {
         );
         let tail_after = ledger.split("| 39.7 |").nth(1).unwrap_or("");
         // Stale-pin refresh per the 37.6 convention (39.8 — the same
-        // refresh upstream landed at 40.7; re-aimed at 39-rev-corr):
+        // refresh upstream landed at 40.7; re-aimed at 39-rev-corr,
+        // then again at 39.2-cycle when the audit cycle landed at END):
         // rows after 39.7 may only be the phase's closing rows —
         // corrective rows merge after the numerically-last content row,
-        // then 39.8, then 39-rev, then the rev-corr corrective tail;
-        // nothing else belongs in the tail.
+        // then 39.8, then 39-rev, then the rev-corr corrective tail,
+        // then the 39.2 audit-cycle row; nothing else belongs in the
+        // tail.
         for row_id in tail_after.lines().filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next())) {
             assert!(
-                matches!(row_id, "39.6-corr" | "39.8" | "39-rev" | "39-rev-corr"),
+                matches!(row_id, "39.6-corr" | "39.8" | "39-rev" | "39-rev-corr" | "39.2-cycle"),
                 "unexpected ledger row after 39.7's: {row_id}"
             );
         }

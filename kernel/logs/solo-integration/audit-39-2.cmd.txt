@@ -1,0 +1,122 @@
+# audit-39-2 — the Phase-39.2 external adversarial audit CYCLE
+#
+# Tasking: run the cycle `docs/audits/AUDIT-BRIEF-PHASE39-39.2.md`
+#   commissions — discharge the HOLD `audit: brief delivered, cycle
+#   pending` on PLAN-PHASE39.md step 39.2. Adversary R-LDD-4 verbatim;
+#   six §4 surfaces walked at CURRENT HEAD per the architect's
+#   commissioning note (pinned `0978ca22` cites re-anchored by content
+#   search; dead cites recorded as removed post-pin at 39.4 `720ca22`).
+#   Read-only on the tree except: the report, this sidecar, the ledger
+#   row, the `r39_2_audit` pins (plus the 37.6 stale-pin refresh
+#   re-aiming prior END-pins — required for any row appended at END).
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 4955721. Branch audit/39-2-cycle.
+#   Commits `audit 39-2:` <=2. No PR — the architect merges.
+#
+# No KVM on this box — TCG-only; nothing here is a hardware claim.
+# Race findings carry the §6.4 observability labels; both findings are
+# static-only (the live-exploit legs are K-or-HW-parked).
+
+## Steps performed
+
+git fetch origin
+git checkout -b audit/39-2-cycle origin/hoplite/parion-f1e092d0   # 4955721b
+git rev-parse HEAD                                             # 4955721b… verified
+git rev-parse 0978ca22c6824523ac6cb4c37895fc489e47904f         # pin exists in repo
+
+# brief read in full (684 lines) — §1 mission / §2 R-LDD-4 / §4 six
+#   surfaces / §5 exclusions / §6 axes / §7 pre-filed / §8 method /
+#   §9 output / §10 rules
+
+## Surface walk (door → cap-space → object → backend; every
+## adversary-authored read enumerated)
+
+# 4.1 exit dispatch + VCPU_RUN fold — CONFORMANT
+sed -n '5084,5135p' kernel/src/syscall/mod.rs        # SYS_VCPU_RUN arm
+sed -n '1788,1860p' kernel/src/sched/scheduler.rs    # enter_vcpu_run marker
+sed -n '1346,1491p' kernel/src/vm.rs                 # VcpuObject::run fold
+sed -n '2344,2480p' kernel/src/vm.rs                 # svm_vcpu_run (+259 drift)
+sed -n '1962,2046p' kernel/src/vm.rs                 # svm_exitcode_to_vmexit (total)
+sed -n '377,452p'   kernel/src/vm.rs                 # VmExit + encode
+sed -n '6180,6260p' kernel/src/cap/space.rs          # vcpu_run_prepare/vcpu_pause
+sed -n '3406,3500p' kernel/src/sched/scheduler.rs    # delete_thread preflight+recheck
+sed -n '1149,1165p' kernel/src/arch/x86_64/vmx.rs    # post-removal skeleton
+sed -n '2148,2329p' kernel/src/vm.rs                 # 41.2 vmx_exit_reason_to_vmexit (unwired)
+
+# 4.2 virtio-pci/virtqueue models — CONFORMANT
+sed -n '38,70p'    vmm_smoke/src/virtio/queue.rs     # bounds consts
+sed -n '647,1019p' vmm_smoke/src/virtio/queue.rs     # check_buffer/walk/pop/complete/needs_irq
+sed -n '109,178p'  vmm_smoke/src/virtio/guestmem.rs  # snapshot copy_in/out
+sed -n '1067,1450p' vmm_smoke/src/virtio/vsock.rs    # consumers use total as compare-only
+sed -n '4513,4590p' kernel/src/syscall/mod.rs        # SETUP_QUEUE/NOTIFY/READ_ISR arms
+sed -n '339,370p'   kernel/src/virtio/transport.rs   # setup_queue — GPAs→common cfg, SLPT fence
+
+# 4.3 D3/N1 wire — F-39-2-B
+sed -n '121,130p'  shared/src/d3_contract.rs         # D3_CHUNK_BYTES=48
+sed -n '44,50p'    shared/src/g3_contract.rs         # D3_MAX_SECTORS=4
+sed -n '51,238p'   shared/src/d3_session.rs          # bounded tables, per-tid find
+sed -n '485,560p'  vfs_server/src/main.rs            # cap-deposit revoke, owns_fd
+sed -n '1915,1993p' crates/virtio-blk-driver/src/main.rs  # mailbox decoder
+sed -n '1993,2160p' crates/virtio-blk-driver/src/main.rs  # door decoder
+#   STORE_CHUNK `off + D3_CHUNK_BYTES > 2048` at :1949 and :2139 —
+#   wraps for off >= 2^64-48 -> stage[off..] panic (all builds)
+
+# 4.4 claim -> guest-NPT -> identity-DMA triangle — F-39-2-A
+sed -n '2739,2895p' kernel/src/cap/space.rs          # device_claim + chunk-mint (192 @:2884)
+sed -n '5898,5963p' kernel/src/cap/space.rs          # gmem_map_iomem (all gates)
+sed -n '6064,6084p' kernel/src/cap/space.rs          # gmem_unmap (no DMA gate)
+sed -n '3968,4080p' kernel/src/cap/space.rs          # dma_domain_map (dma_ref_count++ :4077)
+sed -n '4090,4140p' kernel/src/cap/space.rs          # dma_domain_unmap (exact-match, sat_sub)
+sed -n '4739,4810p' kernel/src/syscall/mod.rs        # SYS_VIRTIO_DMA_MAP arm
+sed -n '5580,5660p' kernel/src/syscall/mod.rs        # validate_dma_window (PTE snapshot)
+sed -n '5760,5840p' kernel/src/syscall/mod.rs        # dma_map_and_record (NO retention)
+sed -n '1859,1920p' kernel/src/iommu/mod.rs          # map_domain_iova
+sed -n '462,530p'   kernel/src/iommu/mod.rs          # unmap_iova (phantom-record nit)
+sed -n '8651,8720p' kernel/src/cap/space.rs          # dma_ref_count reclaim gate
+sed -n '8720,8800p' kernel/src/cap/space.rs          # unmap_frame_translations (PTE only)
+sed -n '1299,1360p' kernel/src/mm/vmm.rs             # destroy_vspace (no IOMMU consult)
+grep -rn "unmap_iova\|revoke_domain_mappings" kernel/src/  # 3 callers only — no frame-death leg
+
+# 4.5 VCPU_KICK — CONFORMANT
+sed -n '5153,5176p' kernel/src/syscall/mod.rs        # door arm
+sed -n '6260,6320p' kernel/src/cap/space.rs          # vcpu_kick (no latch-spin)
+sed -n '1544,1570p' kernel/src/vm.rs                 # VcpuObject::kick
+sed -n '2360,2375p' kernel/src/arch/x86_64/smp.rs    # send_vcpu_kick_ipi (vec 254)
+
+# 4.6 MSI-X intercept — CONFORMANT
+sed -n '5417,5464p' kernel/src/syscall/mod.rs        # door arm (reap before hold)
+sed -n '3273,3570p' kernel/src/cap/space.rs          # interrupt_msi_bind (dedupe x2, band-first)
+sed -n '150,240p'   vmm_smoke/src/pt/msi.rs          # bind/program/notify/ack
+sed -n '940,1032p'  vmm_smoke/src/pt/cfgshadow.rs    # authored caps + mc door mask
+sed -n '285,310p'   vmm_smoke/src/pt/bookkeep.rs     # INV-PT-1 attach-time gate
+
+## Reproduction (§8 machine-checkable claims — re-run, not trusted)
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   -> test result: ok. 2821 passed; 0 failed; 19 ignored (+19 doctests)
+
+bash tools/check-abi-freeze.sh
+#   -> PASS: frozen surface identical to committed manifest (exit 0)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none
+#   -> both Finished (warnings only)
+
+## Deliverables
+
+docs/audits/AUDIT-REPORT-PHASE39-39.2.md   # verdict findings-filed (0c/2M/0m)
+kernel/tests/r01a-host/src/r39_2_audit.rs  # x5 structural pins + lib.rs mod
+PLAN-PHASE39.md `## Ledger` END row `| 39.2-cycle | ... | done | `audit 39-2:` |`
+# stale-pin refresh (37.6 convention): r39_5/r39_7/r39_8/r39_rev/
+#   r39_rev_corr tail assertions re-aimed to admit the 39.2-cycle tail.
+
+## Verdict
+
+findings-filed. F-39-2-A (4.4, MAJOR, static-only): SYS_VIRTIO_DMA_MAP
+installs SLPT IOVA→HPA with no frame retention — parity gap vs
+SYS_DMA_MAP's dma_ref_count; reclaim never consults SLPT → retype-while-
+mapped → DMA into another owner's frame. F-39-2-B (4.3, MAJOR,
+static-only): blk STORE_CHUNK `off + 48 > 2048` wraps → stage slice
+panic on both consume sites (mailbox :1949, door :2139). Owner
+suggestions in the report; nothing fixed in-lane.
