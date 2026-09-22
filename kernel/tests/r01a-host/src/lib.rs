@@ -7896,6 +7896,19 @@ pub mod r41_3;
 // halves. Nothing asserted here is evidence — every leg is K/HW-pending.
 pub mod r41_4;
 
+// ─── Phase 41.5: published-matrix + dispositions + doc-tail pins (row 41.5)
+// ───────────────────────────────────────────────────────────────────────
+// Structural pins over docs/ring0/R0_13_PLATFORM_MATRIX.md (the 79-row
+// census set × the five evidence-classed columns — every cell evidenced
+// or named "not run — gated on X" verbatim, first-token classification),
+// the Tier rows written from the matrix only in HARDWARE_SUPPORT_POLICY
+// (no Tier 1 row exists), the HYPERVISOR_STATE/IOMMU_STATE status tails,
+// the re-dispositioned carries table (every row marked at 41.5;
+// F-40-1-5 carried-to-owner 41.6; DQ-41-3's m-38-2 verdict landed
+// verbatim), and the ledger row + sidecar. Nothing asserted here is a
+// silicon leg — every gated cell stays gated.
+pub mod r41_5;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the

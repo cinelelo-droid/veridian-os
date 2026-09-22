@@ -529,3 +529,42 @@ em silício ou AMD-Vi em runtime é afirmado.
   run-ready — nunca afirmadas. A sandbox continua **QEMU/TCG**;
   nenhum suporte de hardware, passthrough em silício ou AMD-Vi em
   runtime é afirmado.
+
+## Atualização da Phase 41 — a matriz multiplataforma publicada (status; sem nova norma)
+
+A Phase 41 publicou `docs/ring0/R0_13_PLATFORM_MATRIX.md` — a
+matriz de fidelidade de mecanismo pós-remoção (o row set do censo
+41.1 × as cinco colunas {TCG-SVM, KVM-AMD, KVM-Intel, HW-AMD,
+HW-Intel}; toda célula evidenciada ou nomeada `not run — gated on
+X` verbatim). Os "host-gated opens" acima (:105–107) ficam
+re-nomeados contra a matriz — nunca afirmados:
+
+- **Open 1 (KVM/multi-AP PI donation/ordering)** — verbatim,
+  inalterado: permanece host-gated fora da matriz de mecanismo.
+- **Open 2 (I.3B multi-AP KVM matrix)** — a re-tentativa foi
+  nomeada em ambos os vendors em 41.4 (I.3B-AMD + KI-7,
+  roadmap-41.4 verbatim) — K-parked; o **HOLD permanece HOLD**
+  até a evidência aterrissar, nunca promovido pela existência da
+  re-tentativa.
+- **Open 3 (real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush,
+  cross-CPU `vmclear`, multi-AP §9 teardown)** — agora
+  column-named: `vmrun` real = K-2/A-29-1 na coluna KVM-AMD;
+  `vmlaunch` real = KI-1/KI-6 na coluna KVM-Intel; INVEPT =
+  ausência nomeada (PG-41-1-11 — nenhuma instrução/campo VMCS);
+  SVM ASID flush = o write `TLB_CONTROL` entry-side, gated em
+  nrip-save no TCG; cross-CPU `vmclear` = a perna authored KI-4
+  (R0_5 §9.6 `last_cpu` + o doorbell); multi-AP §9 teardown =
+  I.3B-AMD/KI-7. Tudo `not run — gated` verbatim.
+- **Open 4 (AMD-Vi hardware)** — verbatim, inalterado: o gap
+  F-15 permanece (sem DTE per-device / event log / `IntRemapEn`).
+- **Open 5 (F-15-2/F-15-12)** — verbatim, inalterado.
+
+A postura §5.1 ficou honrada sob o grid vivo: as células `ir0` do
+r41-3 carregam a recusa IRTE verbatim e as `ir1` o IRTE authored
+(seis células, marker chains em ordem). As pernas MSI/IRTE
+authored em silício ficam column-named (36-K3 → HWI-2;
+36-K2/38-K-3 → as colunas HW). As Tier rows em
+`HARDWARE_SUPPORT_POLICY` foram escritas só a partir da matriz —
+nenhuma linha Tier 1 existe. A sandbox continua **QEMU/TCG**;
+nenhum suporte de hardware, passthrough em silício ou AMD-Vi em
+runtime é afirmado.

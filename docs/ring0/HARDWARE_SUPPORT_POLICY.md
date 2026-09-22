@@ -224,3 +224,36 @@ provisioning flag stands); the emulated-VT-d posture and every
 Tier cell are unchanged. The matrix's multi-vendor claims are
 Phase-41's subject (`PLAN-PHASE41.md` — a silicon claim requires
 both vendors on HW).
+
+## Phase 41 — the platform matrix publishes; Tier rows written from the matrix only (2026-09-22, PLAN-PHASE41 41.5 — status text only)
+
+Phase 41 published `docs/ring0/R0_13_PLATFORM_MATRIX.md` — the
+mechanism-fidelity matrix: the 41.1 code census's row set × the five
+evidence-classed columns {TCG-SVM, KVM-AMD, KVM-Intel, HW-AMD,
+HW-Intel}, every cell evidenced (log/pin cited) or named
+`not run — gated on X` verbatim. The roadmap's exit text is quoted
+in that document's header; the Tier rows below are written **from
+the matrix only** — a claim reads a column's cells, never an
+adjacent column's (P41-R3).
+
+**No Tier 1 claim without both vendors on HW** — verbatim. Today
+zero silicon cell is evidenced: every KVM-AMD, KVM-Intel, HW-AMD and
+HW-Intel cell reads `not run — gated on …` (the parked legs live
+run-ready at `kernel/logs/r41-k/NOTES.md` — never evidence per
+P41-R1). The table below therefore carries **no Tier 1 row** and no
+claim the matrix does not carry.
+
+| Subject | Tier | Matrix basis (cells cited, not paraphrased) | Bound |
+| --- | --- | --- | --- |
+| AMD SVM/NPT mechanism | **2 — esperado compatível (bounded)** | TCG-SVM column live: the r41-3 mechanism grid (`pt`/`ptvblk`/`ptgpu` × `intremap`{0,1}, marker chains in order) + the vmentry-gate family (the typed refusal `[VM] SYS_VCPU_RUN: nrips` → `SYS_ERR_VM_UNSUPPORTED` IS the TCG vmentry verdict — no guest executes, DQ-29-1) + host pins (r41_1 census, r29_4 total decode) | Emulated-TCG evidence only. Every silicon cell: `not run — gated on the K-AMD box` / `the RX-7600 campaign box`. |
+| Intel VMX/EPT mechanism | **3 — experimental** | The H placeholder only: decode-contract parity pinned host-side (`r41_2` — total `vmx_exit_reason_to_vmexit`, descriptor/intercept/leaf coverage parity); every K-Intel cell still `not run — gated on Intel silicon` | P41-R4's bound verbatim: contract parity never proves VMX executes, never a vmlaunch, never the K-Intel column's substitute. Zero execution anywhere. |
+| Intel VT-d (emulated backend) | **2 — esperado compatível (bounded)** | The r41-3 `ir1` cells + the Phase-37 containment chain (fault→`Quarantined`→`containment_confirmed`) on QEMU's `intel-iommu` device | Emulated backend only — a QEMU device model, not silicon remapping. 36-K3 / HWI-2 gated. |
+| AMD-Vi | **3 — experimental** | The F-15 gap stands verbatim — per-device DTE programming / event log / `IntRemapEn` absent (F-15-2/F-15-12) | No runtime AMD-Vi leg has ever run. |
+| MSI/MSI-X delivery | **2 — esperado compatível (bounded)** | The emulated authored-IRTE path evidenced TCG (the 36.3/37.x authored-IRTE + MSI-X table-write marker chains, ir1 cells) | Silicon delivery is 36-K2/38-K-3's subject — `not run — gated` on both HW columns. |
+| SMP / multi-AP | **3 — experimental** | The I.3B HOLD stands — TCG `-smp` unreachable + `MissingInvariantTsc`; re-attempt named on both vendors at 41.4 (I.3B-AMD + KI-7), K-parked | No multi-AP evidence exists; the HOLD trails evidence, never precedes it. |
+| x2APIC | **3 / não suportado** | Unchanged — no matrix column evidences it | The R0.2B profile's bound stands verbatim. |
+
+**A Tier row never outlives its matrix.** If a silicon leg lands,
+the promotion moves exactly the cells that ran — the matrix's own
+cells, cited — and a Tier-1 promotion still requires both vendors
+evidenced on HW (the roadmap's verbatim rule, P41-R3).
