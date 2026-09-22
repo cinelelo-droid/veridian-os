@@ -524,6 +524,82 @@ impl PageTableManager {
         Ok(())
     }
 
+    /// Map a single 2 MiB page as a PD leaf (PS bit set) — the grant
+    /// provisioning path's hugepage granularity (G8 architect ruling).
+    /// Fail-closed bounds beyond the shared W^X + phys-alignment
+    /// contract: the vaddr must be 2 MiB-aligned and its PDE must be
+    /// absent — a PT already installed under the slot can never be
+    /// coerced into a leaf, and a present leaf refuses remapping.
+    /// Shootdown + rollback mirror `map_page`.
+    pub fn map_huge_page(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
+        if flags.contains(PageFlags::WRITABLE) && !flags.contains(PageFlags::NO_EXECUTE) {
+            panic!(
+                "[VMM] W^X violation: attempt to map {:#x} as WRITABLE+EXECUTABLE",
+                virt.as_u64()
+            );
+        }
+        if virt.as_u64() & (HUGE_PAGE_SIZE - 1) != 0 {
+            return Err("virtual address is not 2 MiB-aligned");
+        }
+        if phys.as_u64() & (HUGE_PAGE_SIZE - 1) != 0 {
+            return Err("physical address is not 2 MiB-aligned");
+        }
+
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+
+            // Walk/create PDPT
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+
+            // Walk/create PD
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+
+            // The leaf slot must be entirely free: a present PDE is
+            // either a PT (a 4 KiB page already landed in this span) or
+            // another huge leaf — both refuse.
+            if PageTable::pte_present(pd.entries[pd_idx]) {
+                return Err("2 MiB region already mapped");
+            }
+            pd.entries[pd_idx] =
+                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
+        }
+
+        if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Map,
+        ) {
+            let _ = self.unmap_page_no_flush(virt);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
+            }
+            crate::serial_println!(
+                "[TLB] huge map shootdown failed ({:?}); PDE rolled back",
+                error
+            );
+            return Err("map shootdown failed; mapping rolled back");
+        }
+        Ok(())
+    }
+
     /// F-20-4: re-drive the acknowledged shootdown for a vaddr whose PTE
     /// was already cleared by an earlier unmap whose shootdown timed
     /// out. Takes the same page-table edit lock so the retry is ordered
@@ -556,16 +632,28 @@ impl PageTableManager {
             }
 
             let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
-            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+            let pdpt_entry = pdpt.entries[pdpt_idx];
+            if !PageTable::pte_present(pdpt_entry) {
                 return None;
             }
-
-            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
-            if !PageTable::pte_present(pd.entries[pd_idx]) {
-                return None;
+            // A 1 GiB leaf has no PD to descend into — clear the entry.
+            if PageTable::pte_huge(pdpt_entry) {
+                pdpt.entries[pdpt_idx] = 0;
+                return Some(PageTable::pte_addr(pdpt_entry));
             }
 
-            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+            let pd_entry = pd.entries[pd_idx];
+            if !PageTable::pte_present(pd_entry) {
+                return None;
+            }
+            // G8: a 2 MiB leaf (PS set) — clear the PDE, return its base.
+            if PageTable::pte_huge(pd_entry) {
+                pd.entries[pd_idx] = 0;
+                return Some(PageTable::pte_addr(pd_entry));
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pd_entry));
             if !PageTable::pte_present(pt.entries[pt_idx]) {
                 return None;
             }
@@ -1280,6 +1368,17 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                         continue;
                     }
                     if pt_entry & PTE_PS_BIT != 0 {
+                        // G8: a 2 MiB leaf is a granted frame — the
+                        // capability system owns it (a live FrameObject
+                        // whose phys_base is the leaf base, or a page
+                        // inside a live untyped). The mapping dies with
+                        // the tables; the owning cap manages the page —
+                        // same convention as cap-owned 4 KiB leaves. A
+                        // huge leaf nobody owns stays fail-closed.
+                        let leaf_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                        if cap_space.cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
                         return Err("huge leaf in user half (unsupported)");
                     }
                     let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);

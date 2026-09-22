@@ -472,6 +472,10 @@ pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
 pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
 pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
+/// G8 (architect ruling): 2 MiB frame objects — minted by the grant
+/// provisioning path at hugepage granularity so a large declared grant
+/// pays one CDT node per 2 MiB instead of per 4 KiB page.
+pub(crate) const FRAME_OBJECT_SIZE_BITS_2M: u8 = 21;
 
 /// REV-01: the binding retains the full Notification `Capability`, not a
 /// bare object id — the IRQ path revalidates object generation + edge

@@ -188,7 +188,7 @@ mod tests {
         // PROMPT_CHUNK + COMMIT — the caller templating, the domain
         // splicing CONTROL specials verbatim.
         assert!(
-            ev.contains("b\"<|im_start|>user\\nWhatis2+2?<|im_end|>\\n<|im_start|>assistant\\n\""),
+            ev.contains("b\"<|im_start|>user\\nWhatisamicrokernel?<|im_end|>\\n<|im_start|>assistant\\n\""),
             "the instruct prompt is the templated ChatML question"
         );
         assert!(

@@ -52,10 +52,13 @@ mod tests {
         }
     }
 
-    /// The provision loop's per-page order is retype → scratch-map → zero
-    /// → scratch-unmap → child-map → park (move into the store). The cap
-    /// never dies between the map and the park, so the child's first
-    /// touch cannot fault on a torn-down PTE.
+    /// The provision loop's per-frame order is retype → scratch-map →
+    /// zero → scratch-unmap → child-map → park (move into the store).
+    /// G8: the hugepage leg (grant_mint_huge) is probed per aligned
+    /// 2 MiB span BEFORE the 4 KiB retype leg; the park index counts
+    /// minted objects (`n`), not pages. The cap never dies between the
+    /// map and the park, so the child's first touch cannot fault on a
+    /// torn-down PTE.
     #[test]
     fn provision_order_maps_then_parks() {
         let loader = read_anchor(LOADER);
@@ -68,13 +71,15 @@ mod tests {
             &prov,
             &[
                 "retype_cnode_into(store_slot,store_radix)",
-                "forpin0..pages{",
+                "whilep<pages{",
+                "page_vaddr%GRANT_HUGE_BYTES==0",
+                "grant_mint_huge(frame_slot)",
                 "retype_frame_4k_from_into(",
                 "frame_map(",
                 "write_bytes",
                 "frame_unmap(",
                 "vspace_map_frame(",
-                "cnode_move(frame_slot,store_slot,p)",
+                "cnode_move(frame_slot,store_slot,n)",
             ],
         );
     }
@@ -142,7 +147,7 @@ mod tests {
                 "provisionstoreslotsexhausted",   // band exhaustion refuse
                 "returnfalse;",
                 "retype_cnode_into(store_slot,store_radix)",
-                "forpin0..pages{",
+                "whilep<pages{",
             ],
         );
     }

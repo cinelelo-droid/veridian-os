@@ -1179,18 +1179,20 @@ fn evidence_session() {
     let out_len;
     if is_bpe {
         let prompt: &[u8] =
-            b"<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n";
+            b"<|im_start|>user\nWhat is a microkernel?<|im_end|>\n<|im_start|>assistant\n";
         print("[ASSIST] T4i instruct-prompt bytes=");
         print_dec(prompt.len() as u64);
         print("\n");
         send_prompt_chunks(sid, prompt);
-        // max_new 16: prompt ~16 ids + 16 generated stays inside the
-        // grant-carved context — the answer ("4"/short sentence +
-        // <|im_end|>) fits well under it.
+        // G8: a real question to the real instruct model. max_new 32 —
+        // the grant-carved context (ctx_cap ≈ 38 under the 96 MiB grant)
+        // is the true bound: prompt ~18-20 ids + generated ids until
+        // <|im_end|> or ContextFull; partial output still records on
+        // the pull.
         let r = mbx_call(&[
             ac::ASSIST_OP_PROMPT_COMMIT,
             sid as u64,
-            (prompt.len() as u64) | (16 << 32),
+            (prompt.len() as u64) | (32 << 32),
             0,
             0,
             0,

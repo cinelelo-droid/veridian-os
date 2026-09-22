@@ -134,11 +134,16 @@ mod tests {
             );
         }
         let loader = read_anchor(LOADER);
-        // The pool's consumers are exactly the two provisioning
-        // paths: the agent-heap shape and the G4 domain grant (the
-        // assistant's declared weight window — the pool is the AI
-        // pillar's budget source).
-        let consumer_spans: Vec<(usize, usize)> = ["fn provision_zeroed_region(", "fn provision_domain_grant("]
+        // The pool's consumers are exactly the provisioning
+        // paths plus the G8 huge-mint probe they share: the agent-heap
+        // shape and the G4 domain grant (the assistant's declared
+        // weight window — the pool is the AI pillar's budget source),
+        // and `grant_mint_huge`, the 2 MiB-shape probe both loops call.
+        let consumer_spans: Vec<(usize, usize)> = [
+            "fn grant_mint_huge(",
+            "fn provision_zeroed_region(",
+            "fn provision_domain_grant(",
+        ]
             .iter()
             .map(|sig| {
                 let start = loader.find(sig).unwrap_or_else(|| panic!("{sig} present"));
@@ -161,13 +166,14 @@ mod tests {
         }
         // fix/provision-zeroed postscript: the agent-heap consumer no
         // longer carries the first-touch defect — its span parks each
-        // page's cap via `cnode_move` and the per-page success-path
+        // minted frame's cap via `cnode_move` (G8: at the object index
+        // `n`, not the page index) and the per-page success-path
         // revoke is deleted (failure-arm revokes remain by design).
-        let (s, e) = consumer_spans[0];
+        let (s, e) = consumer_spans[1]; // provision_zeroed_region
         let agent_body = &flat(&loader[s..e]);
         assert!(
-            agent_body.contains("cnode_move(frame_slot,store_slot,p)"),
-            "the provisioned page's cap parks in the store — it outlives the mapping"
+            agent_body.contains("cnode_move(frame_slot,store_slot,n)"),
+            "the provisioned frame's cap parks in the store — it outlives the mapping"
         );
         assert!(
             !agent_body.contains("cnode_revoke(frame_slot)==u64::MAX"),

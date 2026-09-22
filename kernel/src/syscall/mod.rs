@@ -841,8 +841,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
-                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                // G8: 4 KiB and 2 MiB frames map; the unmap/protect arms
+                // keep their own granularity rules.
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K
+                    && frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_2M
+                {
                     return Err("unsupported frame object size");
+                }
+                if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M
+                    && user_vaddr.as_u64() % (1u64 << FRAME_OBJECT_SIZE_BITS_2M) != 0
+                {
+                    return Err("huge frame maps only at a 2 MiB-aligned window");
                 }
                 if frame_obj.owner_cspace_root() != caller_root
                     && !frame_cap.has_right(CapRights::REVOKE)
@@ -869,8 +878,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("frame mapping record capacity reached");
                 }
 
-                vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
-                    .map_err(|_| "page table allocation failed")?;
+                if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M {
+                    vmm.map_huge_page(user_vaddr, frame_obj.phys_base(), page_flags)
+                        .map_err(|_| "page table allocation failed")?;
+                } else {
+                    vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
+                        .map_err(|_| "page table allocation failed")?;
+                }
                 if frame_obj
                     .add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
                     .is_err()
@@ -915,7 +929,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let unmapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
-                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K
+                    && frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_2M
+                {
                     return Err("unsupported frame object size");
                 }
                 let owner_root = frame_obj.owner_cspace_root();
@@ -2536,8 +2552,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
-                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
+                if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K
+                    && frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_2M
+                {
                     return Err("unsupported frame object size");
+                }
+                // G8: a 2 MiB frame maps only at its natural 2 MiB window.
+                if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M
+                    && user_vaddr % (1u64 << FRAME_OBJECT_SIZE_BITS_2M) != 0
+                {
+                    return Err("huge frame maps only at a 2 MiB-aligned window");
                 }
                 if frame_obj.owner_cspace_root() != caller_root
                     && !frame_cap.has_right(CapRights::REVOKE)
@@ -2550,12 +2574,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // below the page boundary can never map safely — its bits
                 // would contaminate PTE flags at the write. Declare-time
                 // window shape already prevents this; the syscall-level
-                // guard makes the invariant local and fail-closed.
-                if frame_phys.as_u64() & 0xFFF != 0 {
-                    return Err("frame physical base is not page-aligned");
+                // guard makes the invariant local and fail-closed. G8:
+                // the bound is the frame's own granularity — a huge frame
+                // must be aligned to its full 2 MiB span.
+                if frame_phys.as_u64() & ((1u64 << frame_obj.size_bits()) - 1) != 0 {
+                    return Err("frame physical base is not aligned to its size");
                 }
-                let is_ram =
-                    crate::cap::space::is_address_in_usable_ram(frame_phys.as_u64(), PAGE_SIZE);
+                let is_ram = crate::cap::space::is_address_in_usable_ram(
+                    frame_phys.as_u64(),
+                    1u64 << frame_obj.size_bits(),
+                );
                 if is_ram {
                     if frame_cap.cap_type != CapType::Frame {
                         return Err("RAM page must be mapped with Frame cap");
@@ -2596,8 +2624,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
-                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
-                    .map_err(|_| "page table allocation failed")?;
+                if frame_obj.size_bits() == FRAME_OBJECT_SIZE_BITS_2M {
+                    vmm.map_huge_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
+                        .map_err(|_| "page table allocation failed")?;
+                } else {
+                    vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
+                        .map_err(|_| "page table allocation failed")?;
+                }
                 if frame_obj
                     .add_mapping(target_vspace, user_vaddr, map_flags, caller_root)
                     .is_err()

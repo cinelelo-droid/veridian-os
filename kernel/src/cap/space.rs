@@ -1742,8 +1742,11 @@ impl CapabilitySpace {
                 if count != 1 {
                     return Err("Frame retype supports count=1 only");
                 }
-                if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K {
-                    return Err("Frame retype expects size_bits=12");
+                // G8: 4 KiB or 2 MiB — the grant's hugepage granularity.
+                if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K
+                    && object_size_bits != crate::syscall::FRAME_OBJECT_SIZE_BITS_2M
+                {
+                    return Err("Frame retype expects size_bits 12 or 21");
                 }
                 Ok(())
             }

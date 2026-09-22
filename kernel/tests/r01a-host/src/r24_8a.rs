@@ -736,8 +736,11 @@ mod tests {
         );
         let dispatch = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
         let dflat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+        // G8: the guard strengthened to the frame's own granularity —
+        // the mask is (1<<size_bits)-1, which covers the 4 KiB case and
+        // refuses a sub-2 MiB-aligned huge base.
         assert!(
-            dflat.contains("frame_phys.as_u64()&0xFFF!=0"),
+            dflat.contains("frame_phys.as_u64()&((1u64<<frame_obj.size_bits())-1)!=0"),
             "mod.rs: SYS_VSPACE_MAP_FRAME must guard frame phys alignment"
         );
     }
