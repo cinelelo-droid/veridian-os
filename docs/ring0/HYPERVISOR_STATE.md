@@ -583,3 +583,61 @@ ABI-surface, never silicon.
   ride on the Phase-40-landed base (2636/0/19 + 19 doctests at the
   40.4 record); the final count is the lane's ledger + sidecar
   record. All SVM/VMX runtime rows stay **host-gated (K)** verbatim.
+
+## Phase-41 status note (2026-09-22, PLAN-PHASE41 41.5 — status text only)
+
+Phase 41 published `docs/ring0/R0_13_PLATFORM_MATRIX.md` — the
+post-removal mechanism-fidelity matrix over the surviving
+hypervisor surface (the 41.1 code census's row set × the five
+evidence-classed columns {TCG-SVM, KVM-AMD, KVM-Intel, HW-AMD,
+HW-Intel}; every cell evidenced or named `not run — gated on X`
+verbatim). This note re-states the "Matriz de paridade" rows above
+honestly against the post-removal mechanism — the matrix itself is
+the row-of-record; normative text above is unchanged.
+
+- **Inicialização/state** — SVM: probe + firmware-lock gate
+  executed under TCG every grid boot (T — `kernel/logs/r41-3/`).
+  VMX: the probe/lock surface exists provisioned-uncalled;
+  `not run — gated on Intel silicon`.
+- **Per-CPU, VM e vCPU objects** — SVM: the `Svm{vmcb,asid,frame}`
+  triple + `SvmInterceptBitmaps` + ASID pool allocated and
+  door-armed under TCG (T). VMX: `Vmcs::new` only — no
+  guest-state authoring exists (PG-41-1-3); gated.
+- **EPT/NPT e memória guest** — SVM: NPT machinery exercised by
+  every map door in the grid (T); the NP_ENABLE/N_CR3 VMCB write
+  is entry-side → `not run — gated on nrip-save`. VMX: EPT leaf
+  parity proven host-side (`r41_2`) — execution gated.
+- **Invalidation/ASID/VPID** — SVM: ASID allocated at create (T);
+  the TLB_CONTROL write entry-side → gated. VMX: no VPID, no
+  INVEPT — named absences (PG-41-1-11/14); gated.
+- **CPUID/I-O/MSR/HLT exits** — SVM: decode total + host-pinned
+  (r29_4/r41_1); the exit path itself gated on nrip-save. VMX:
+  decode-contract parity authored at 41.2 (total
+  `vmx_exit_reason_to_vmexit`) — `handle_vmexit` stays the
+  unwired skeleton (DQ-41-5(b)); gated.
+- **Interrupt injection/APIC/timer/SMP** — SVM: the live
+  V_IRQ+vector door write evidenced (T — vmentry-r30-6).
+  VMX: `staged_inject` never consumed (PG-41-1-5); no
+  external-interrupt exiting armed (PG-41-1-10) — named
+  single-vendor; SMP/multi-AP stays the I.3B HOLD (re-attempt
+  named on both vendors at 41.4, K-parked).
+- **Shutdown/reboot/lifecycle** — SVM: the never-entered
+  lifecycle halves exercised under TCG (create→refuse→inject→
+  pause-fold→detach→teardown, `ever_entered=false` — T);
+  the ran-halves gated. VMX: `vmclear` real-but-unreachable
+  (`ever_entered` can never be true — PG-41-1-16); the
+  cross-CPU doorbell is KI-4's authored leg; gated.
+- **Scheduler/Ring 3 interface** — unchanged: the door surface
+  is the frozen wire (Phase-40); mechanism legs parked.
+- **Linux boot / Linux init** — the in-kernel consumer was
+  deleted at 39.4; the domain-side carrier is
+  `tools/linux-guest` (38-K-2 / KI-2) — both columns
+  `not run — gated` verbatim. The "Historical evidence only"
+  note above stands as history, never a current claim.
+
+The "VMX rows unchanged (Phase-41 Intel matrix)" pointers in the
+earlier phase notes resolve here: Phase 41's Intel column IS this
+matrix's KVM-Intel column — authored and parked, every cell
+`not run — gated on Intel silicon` (nested-VMX KVM or rented
+bare-metal; DQ-RM-6 owner: the user). No gate disposition flips;
+no silicon claim is made.

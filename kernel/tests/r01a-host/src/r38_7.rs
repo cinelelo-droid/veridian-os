@@ -181,10 +181,15 @@ mod tests {
         }
 
         let policy = read_anchor("docs/ring0/HARDWARE_SUPPORT_POLICY.md");
+        // Bound the section at the next `## ` header — later phase
+        // tails append below.
         let section = policy
             .split("## Phase 38")
             .nth(1)
-            .expect("HARDWARE_SUPPORT_POLICY.md missing the Phase-38 section");
+            .expect("HARDWARE_SUPPORT_POLICY.md missing the Phase-38 section")
+            .split("\n## ")
+            .next()
+            .expect("the Phase-38 section has no end");
         for needle in [
             // the DQ-38-7(a) record verbatim
             "DQ-38-7",

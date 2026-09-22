@@ -179,10 +179,15 @@ mod tests {
         }
 
         let policy = read_anchor("docs/ring0/HARDWARE_SUPPORT_POLICY.md");
+        // Bound the section at the next `## ` header — later phase
+        // tails append below.
         let section = policy
             .split("## Phase 37")
             .nth(1)
-            .expect("HARDWARE_SUPPORT_POLICY.md missing the Phase-37 section");
+            .expect("HARDWARE_SUPPORT_POLICY.md missing the Phase-37 section")
+            .split("\n## ")
+            .next()
+            .expect("the Phase-37 section has no end");
         for needle in [
             // the emulated-VT-d promotion named, TCG + QEMU 6.2 verbatim
             "emulated-VT-d",
