@@ -4493,7 +4493,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Err(_) => return u64::MAX,
                     };
                     drop(table);
-                    return setup_queue_epilogue(cap.object_ref, notify_off);
+                    return setup_queue_epilogue(cap.object_ref, notify_off, frame.rsi as u16);
                 }
             }
             0
@@ -5764,11 +5764,13 @@ fn dma_map_and_record(_handle: u64, _v: u64, _h: u64, _l: u64, _p: crate::iommu:
 /// SETUP_QUEUE epilogue: arm the queue, then prove translation readback over
 /// every recorded mapping (Phase-3-style leaf walk) exactly once per boot.
 /// The "dma translation verified" marker prints ONLY on hardware-readback
-/// success; failures print FAIL markers and reject the setup.
+/// success; failures print FAIL markers and reject the setup. n-35-1 (37.6):
+/// `queue_idx` (the door's rsi verbatim) is recorded with the arm — the
+/// deterministic fault-probe's doorbell index.
 #[cfg(all(feature = "virtio", feature = "pci-program"))]
-fn setup_queue_epilogue(handle: u64, notify_off: u64) -> u64 {
+fn setup_queue_epilogue(handle: u64, notify_off: u64, queue_idx: u16) -> u64 {
     use core::sync::atomic::Ordering;
-    if crate::virtio::handoff::mark_queue_armed(handle, notify_off).is_err() {
+    if crate::virtio::handoff::mark_queue_armed_indexed(handle, notify_off, queue_idx).is_err() {
         return u64::MAX;
     }
 
