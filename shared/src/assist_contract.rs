@@ -83,6 +83,10 @@
 //!     total_len | max_new<<32`) runs generation over the staged
 //!     bytes. `PROMPT` itself first truncates the stage to the inline
 //!     payload, so inline and chunked shapes never interleave.
+//!     `PROMPT_COMMIT`'s `total_len` must also satisfy staged-byte
+//!     fidelity: it may never exceed the highest byte a
+//!     PROMPT/CHUNK actually staged — an over-promised commit is
+//!     `ERR MALFORMED` (the M-G-1 sweep's staged-byte bound).
 //!   * `max_new ∈ 1..=ASSIST_MAX_NEW_TOKENS`; `byte_len`/`total_len`
 //!     must be non-zero and in bounds — violations are `ERR
 //!     OVERSIZE`/`MALFORMED`, never clamped.
@@ -95,11 +99,19 @@
 //! `WORD`=staged data one word per call; `cursor ≥ len` replies
 //! `DONE`. Zero-length output replies `DONE` directly (nothing arms).
 //!
+//! `WORD` replies are payload-opaque: inside the armed length a
+//! staged word that happens to equal `DONE` or an `ERR` word is
+//! data, never a status — readers bound the pull by `TOKEN`'s len
+//! and classify only the terminal reply (the DONE-tail rule, m-G-5).
+//!
 //! The pull cursor lapses exactly when D3's does (A-31-BLK):
-//! `DONE`-at-end reply, any `ERR` reply to a session-carrying op (an
-//! ERR to `HELLO` or to an op that never resolved a session touches no
-//! cursor — there is none to lapse), any non-`NEXT` op on that
-//! session, `ABORT`/`RESET`/`CLOSE`, or session end. `NEXT` on a
+//! `DONE`-at-end reply, any `ERR` reply to a session-carrying op
+//! that reaches the session's OWNER — a foreign-tid refusal
+//! (`ERR BUSY`) is evaluated before lapse, so a foreign probe can
+//! never tear down a live cursor — (an ERR to `HELLO` or to an op
+//! that never resolved a session touches no cursor — there is none
+//! to lapse), any non-`NEXT` op on that session,
+//! `ABORT`/`RESET`/`CLOSE`, or session end. `NEXT` on a
 //! session with nothing armed → `ERR BAD_STATE`. NEXT's `w[1]` names
 //! the session — each live session owns its cursor independently.
 //!

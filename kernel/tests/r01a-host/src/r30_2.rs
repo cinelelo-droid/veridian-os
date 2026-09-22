@@ -593,9 +593,11 @@ mod tests {
         let consult = space
             .find("(b) GuestMemory translations backed by this frame")
             .expect("interval consult");
-        let w2 = &space[consult..(consult + 1500).min(space.len())];
+        let w2 = &space[consult..(consult + 1600).min(space.len())];
+        // G-corr (m-G-1): the sweep consults the frame's whole extent —
+        // an hpa-range overlap test, leaf-stepped per interval.
         assert!(
-            w2.contains("covers_hpa"),
+            w2.contains("hpa_base < frame_end"),
             "the §9 sweep consults intervals by hpa-range match"
         );
     }

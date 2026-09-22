@@ -1,0 +1,225 @@
+lane=track-g/g-rev-corrective — G-rev REVISE closeout (M-G-1..4, dispositions m-G-1..8 + n-G-1..9 + G6 Q5_1)
+report=REVIEW-INTERNAL-TRACK-G-2026-09-22.md — verdict REVISE (4 major / 8 minor / 9 notes)
+base=hoplite/parion-f1e092d0 @ 7ef8f0af
+branch=ai/g-corr
+runs=one: tools/run-g3-assist-tcg.sh verbatim re-run incl. new T13 malformed-wire legs (a scripted bad `off` proving typed refusal, not halt) — raw log + run sidecar under kernel/logs/solo-integration/ai-g-corr-run/
+gate_cargo_check_1=cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+gate_cargo_check_2=cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx: clean
+gate_host_suite=2527 passed / 0 failed / 19 ignored (+19 doctests) — base 2515, never decreased (+12 = g_corr module); two pre-existing pins restated for the new unwind/extent surfaces (below)
+
+#################################################################
+# MAJOR FIXES — mechanism per finding                            #
+#################################################################
+
+M-G-1 (assistant/src/main.rs) — PROMPT_CHUNK's bound is typed BEFORE any
+arithmetic on the wire word: `if off > PROMPT_MAX.saturating_sub(
+ASSIST_CHUNK_BYTES) { return err_reply(op, ASSIST_ERR_OVERSIZE); }` —
+`off+40` can wrap usize, so the refuse compares `off` against the last
+legal start, never the sum. Named wire-index sweep (pinned):
+`w[2] as usize` occurs EXACTLY ONCE in assistant/src/main.rs — the chunk
+arm. Every other wire word is masked u32 (`& 0xffff_ffff` → u32-bounded)
+or compare-only (w[1] split/word1 ops, sid/value lookups); no other
+wire-derived index arithmetic exists in the domain. Sweep's second
+cell: COMMIT's `total` is a wire word bounding a slice into bytes a
+client actually staged — session gains `staged` (high-water mark a
+PROMPT/CHUNK wrote); COMMIT refuses `total > staged` with
+ERR MALFORMED; PROMPT arms `staged=byte_len`; RESET clears it. Contract
+text updated (assist_contract.rs:86-89).
+
+M-G-2 (assistant/src/main.rs) — pre-carve bound extended to cover the
+strs workspace: `if kv_off + kv_total.max(merges_n * 16) > grant -
+PROVIDER_STACK_BYTES { WGT_FAIL reason=kv-over-grant; return; }` —
+typed refusal BEFORE any carve; merges_n is file-derived, so a
+model-too-shaped declares it instead of writing into/past the provider
+stack (R-AI-4 — never fail-open). For SmolLM2 kv_total=6,635,520 >
+merges_n*16=782,400 → the bound's verdict is identical to the old
+KV-only check; the milestone carve is unaffected.
+
+M-G-3 (init/src/loader.rs) — all six `provision_domain_grant` fail arms
+route through the single shared helper `revoke_grant(upto)`:
+`cnode_revoke(AGENT_MEM_GRANT_SLOT); revoke_grant_stores(upto);` —
+the in-flight frame cap dies with the stores (left in slot 490 it wedged
+every later mint: "destination slot already occupied" → permanent
+provisioning brick). Empty-slot revoke is a no-op, so the pre-mint
+store-retype arm shares the same helper — uniform, never forked.
+
+M-G-4 (init/src/loader.rs) — `spawn_unwind` reclaims the parked grant:
+`if spec.mem_grant.is_some() { cnode_revoke(AGENT_MEM_GRANT_SLOT);
+revoke_grant_stores(GRANT_STORE_CNODE_SLOTS.len()); }` — revoking the
+stores drops every parked frame cap and the child-VSpace pages with it;
+the grant is the ONLY state init parks outside the spec's own slots.
+The physical ranges stay spend-once — the agent-memory untypeds'
+watermark never moves back (ParentRef::Untyped is architect-named; the
+review assigns that call to the architect).
+
+#################################################################
+# DISPOSITIONS — minors (review-named for this lane)             #
+#################################################################
+
+m-G-1_disposition=FIX-IN-LANE — kernel/src/cap/space.rs
+unmap_frame_translations gmem arm: consults every recorded interval
+overlapping the frame's whole extent (`iv.hpa_base < frame_end && phys <
+iv.hpa_end()`), leaf-steps per granule (`leaf_len = 1 << granule_bits`,
+`unmap_4k` per overlapping leaf). Granule-21 intervals keep identical
+behavior (one leaf-atomic unmap); granule-12 intervals now clear across
+a huge frame's tail. r30_2 pin restated to the extent-overlap shape.
+m-G-2_disposition=FIX-IN-LANE (documented-guarantee leg of the review's
+alternative) — crates/microtensor-kv-cache/src/ring.rs: `len_tokens` is
+documented as an occupancy count that SATURATES at capacity while
+head_token keeps wrapping — never an absolute sequence index; in-domain
+unreachable because `fail_on_context_full: true` stops at ContextFull
+before push (main.rs:315). A `pos` guarantee stronger than saturation
+would change the engine's RoPE convention — the doc names the wart, the
+pin holds it.
+m-G-3_disposition=FIX-IN-LANE — shared/src/assist_contract.rs lapse
+letter now distinguishes: "any `ERR` reply to a session-carrying op
+that reaches the session's OWNER — a foreign-tid refusal (`ERR BUSY`)
+is evaluated before lapse, so a foreign probe can never tear down a
+live cursor". Spec text matches implementation.
+m-G-4_disposition=FIX-IN-LANE — provision_zeroed_region simulates the
+mint loop (same `page_vaddr % GRANT_HUGE_BYTES == 0 && pages - p >=
+GRANT_HUGE_PAGES` cadence) and sizes `store_radix` on the minted-object
+floor: `while (1 << store_radix) < mint_floor`. Trade-off recorded: a
+pool that under-delivers huge pages mints more objects than the floor
+→ the mid-loop `cnode_move` fails typed (fail-closed backstop) instead
+of overbooking a 64KiB CNode for 8 objects.
+m-G-5_disposition=FIX-IN-LANE — assist_contract.rs: WORD replies are
+payload-opaque under the armed length and classify only the terminal
+reply (the DONE-tail rule) — the shell's DONE/ERR test on staged data
+words is contract-sanctioned now, not ambiguous.
+m-G-6_disposition=RECORD — WGT_STAGED counts pulled words, not file
+bytes: ≤7B pad inside the declared grant (memory-safe; the GGUF parse
+is bounds-checked by offset). The boundary false-refuse edge needs a
+size word on the D3 READ wire — a D3 contract change, carried to the
+architect; not an ASSIST-domain fix.
+m-G-7_disposition=RECORD — 4K+2M retype interleave strands
+alignment-skipped spans per untyped (aligned_watermark is monotone).
+The grant journal re-derives parked objects honestly but does not
+account stranded spans; effective pool shrink under interleave is an
+architect-level pool-policy question. The 96MiB all-huge evidence path
+strands nothing.
+m-G-8_disposition=FIX-IN-LANE — assist_engine/decode/src/gguf_model.rs:
+all nine per-layer tensors shape-checked against the parsed cfg
+(attn_norm/ffn_norm vec(dim); wq [dim,nq]; wk/wv [dim,nkv]; wo [nq,dim];
+gate/up [dim,hidden]; down [hidden,dim] — matching matvec's own
+(n=out, k=in) usage) → `Err(BadModel("layer tensor shape"))` typed
+refusal instead of silent wrong math.
+
+#################################################################
+# DISPOSITIONS — notes                                          #
+#################################################################
+
+n-G-1_disposition=FIX-IN-LANE — microtensor-kv-cache `#![deny(unsafe_code)]`
+→ `#![forbid(unsafe_code)]` (R-AI-2 convention).
+n-G-2_disposition=RECORD — NEXT_SID u32 / CLOCK u64 wrap: sid aliasing
+needs 2^32 HELLOs in one boot; theoretical, declared.
+n-G-3_disposition=RECORD — render_out 128B piece bound truncates verbose
+markers only; evidence text unaffected.
+n-G-4_disposition=CARRY — the LRU eviction leg deserves a 5-session
+evidence run; per the review it lands in whichever lane runs next.
+n-G-5_disposition=RECORD — char::is_alphabetic is a documented superset
+of \p{L} in the pretok (declared divergence).
+n-G-6_disposition=RECORD — GGUF reader's tensor-overlap/tensor_count==0
+fidelity edges; bounds enforced at every read site.
+n-G-7_disposition=RECORD — AGENT_MEM_NEXT_SRC asymmetric cursor updates;
+cosmetic bookkeeping skew only.
+n-G-8_disposition=FIX-IN-LANE — stale comment re-derived: `ctx_cap = 36
+under the 96 MiB grant` (was ≈38; log prints ctx=36).
+n-G-9_disposition=RECORD — RESET ACKing the stale engine is reachable
+only when the model was never armed (dead edge); contract's RESET-drops-
+KV letter holds when it matters.
+G6_Q5_1_disposition=CLOSED-BY-PRIOR-LANE, VERIFIED HERE —
+tools/gguf_v1_to_v3.py:47 `7: (32, 24)` + ggml.rs Q5_1Block
+block_bytes=24; the latent bug the G6 flag carried is already landed.
+
+#################################################################
+# RUN 1 — run-g3-assist-tcg.sh (verbatim run sidecar)            #
+#################################################################
+
+timestamp_start=2026-09-22T13:53:10+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+registry=1
+smp=1
+timeout_s=240
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+initramfs=registry.elf+assistant.elf (all other DRIVER_DOMAINS specs absent → skipped)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/solo-integration/ai-g-corr-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/solo-integration/ai-g-corr-run/ovmf/OVMF_VARS-g3.fd -display none
+note=TCG emulated-evidence for the G3 ASSIST wire contract + skeleton domain lane (claims-free spawn + register + stub-model serve); not hardware, not a performance claim
+
+# T13 legs (raw log, kernel/logs/solo-integration/ai-g-corr-run/logs/g3-assist-tcg.log):
+#   824 [ASSIST] T12 fresh-epoch sid=2
+#   825 [ASSIST] ERR op=0000000000000053 reason=malformed     (COMMIT total=8 with staged=0)
+#   826 [ASSIST] T13a commit-over-staged refused ok
+#   827 [ASSIST] ERR op=0000000000000052 reason=oversize      (CHUNK off=u64::MAX-8 — wrap cell)
+#   828 [ASSIST] ERR op=0000000000000052 reason=oversize      (CHUNK off=985 = last_legal+1)
+#   829 [ASSIST] T13b malformed-chunk refused+acked ok        (off=984 = last_legal → ACK)
+#   830 [ASSIST] T13 malformed-wire typed-refusal ok
+#   832 [ASSIST] ASSIST_EVIDENCE_PASS
+#   835 [ASSIST] ASSIST_REGISTERED name=assistant
+#   → malformed PROMPT_CHUNK yields ERR OVERSIZE typed refusals, service
+#     continues, registers, and serves — typed refusal, not halt (M-G-1).
+
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'assistant.elf@374 -> [ASSIST] alive@439
+iter1_order_pair_ok=[init] Found and spawning 'registry.elf' (Naming Server)@348 -> [ASSIST] ASSIST_REGISTERED name=assistant@835
+iter1_order_pairs=all_honored
+iter1_detail_found=[loader] domain service 'assistant' plumbed
+iter1_detail_missing=[ASSIST] ASSIST_MODEL cfg=
+iter1_detail_found=[ASSIST] generated emitted=
+iter1_detail_found=[ASSIST] door loop live
+iter1_detail_found=[ASSIST] session open sid=
+iter1_detail_missing=[ASSIST] evict sid=
+iter1_claim_delivered_count=0
+iter1_domain_spawned_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=1d7a3462b49035659c65af51bc541c19e96c11ec173c35467b3e83fc548901fb
+
+#################################################################
+# SMOLLM2 NON-REGRESSION — scoped re-verify (named)               #
+#################################################################
+# The ~110min SmolLM2 milestone legs were NOT re-run. The touched
+# model-path surfaces are only: (a) the pre-carve bound — SmolLM2's
+# kv_total=6,635,520 > merges_n*16=782,400 so the verdict is identical;
+# (b) the layer shape checks — asserted shapes match matvec's own
+# (n=out, k=in) usage at every call site, and SmolLM2's real dims
+# (dim=576, nq=576, nkv=192, hidden=1536) satisfy them by construction;
+# (c) kv-cache doc/forbid — no behavior; (d) prompt-stage wire bounds —
+# not on the model path. What ran instead: the full host suite
+# (2527/0) incl. layer_tensors_shape_checked and carve_bound pins, and
+# the g3 TCG boot end-to-end (registry + assistant + T0..T13 wire legs
+# + serve). If the architect wants the full SmolLM2 leg re-run anyway,
+# it's the fixtures/fetch-vocab.sh + run-g7 path (~110min TCG).
+
+#################################################################
+# PINS — kernel/tests/r01a-host/src/g_corr.rs (12 tests)          #
+#################################################################
+# chunk_bound_is_wrap_safe — bound text + mirror math (last_legal=984)
+# wire_index_sweep_named — `w[2] as usize` exactly once in the domain
+# carve_bound_covers_workspace — kv_off+max(kv_total,merges_n*16) bound
+# provision_fail_arms_revoke_grant_slot — 6× revoke_grant( fail arms
+# spawn_unwind_reclaims_parked_grant — mem_grant-gated slot+store revoke
+# zeroed_region_radix_on_mint_floor — radix loop on simulated mint floor
+# gmem_arm_covers_frame_extent — extent-overlap + leaf-step arm
+# commit_fidelity_bound — total>staged → MALFORMED; PROMPT/RESET arms
+# layer_tensors_shape_checked — 9-tensor cfg shape check text
+# t13_malformed_wire_legs — in-domain evidence legs + runner CHAIN_S
+# contract_text_converged — BUSY-before-lapse, DONE-tail, staged bound
+# minor_carries_landed — forbid() in kv crate, ring doc, Q5_1 cells
+#
+# Restated pre-existing pins (same intent, new shape): g4_staging's
+# provision fail-arm count counts `revoke_grant(` (the helper owns the
+# slot revoke); r30_2's consult pin asserts `hpa_base < frame_end`
+# (the m-G-1 extent overlap) instead of `covers_hpa`.
+
+fix_inside_the_lane=M-G-1..4 all closed; m-G-1,2,3,4,5,8 + n-G-1,n-G-8 fixed; m-G-6,m-G-7 + n-G-2,3,5,6,7,9 recorded; n-G-4 carried; Q5_1 verified closed.
+ruling_requests=none beyond the review's own architect calls (ParentRef::Untyped spend-once for the boot; m-G-6 needs a D3 size word; m-G-7 pool policy; n-G-4 eviction leg on the next lane).

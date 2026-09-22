@@ -12,7 +12,7 @@
 #     so this run exercises the G3 lane in isolation: no vblk claim
 #     window, no vfs service, no tcg regression. The spawn plumbing is
 #     entirely unmodified — the spec loop is generic.
-#   * the assistant's own evidence session (T0..T12 mailbox legs over
+#   * the assistant's own evidence session (T0..T13 mailbox legs over
 #     the in-domain REQ/RSP transport — endpoint IPC decays in-domain
 #     per the P27 kernel rule) is what proves spawn + register + serve
 #     on the stub TinyTransformer (declared stub, R-AI-3; real weights
@@ -374,6 +374,9 @@ CHAIN_S=(
     "[ASSIST] T10 reset-close-idempotent ok"
     "[ASSIST] T11 closed-sid ok"
     "[ASSIST] T12 fresh-epoch sid="
+    "[ASSIST] T13a commit-over-staged refused ok"
+    "[ASSIST] T13b malformed-chunk refused+acked ok"
+    "[ASSIST] T13 malformed-wire typed-refusal ok"
     "[ASSIST] ASSIST_EVIDENCE_PASS"
     "[ASSIST] ASSIST_REGISTERED name=assistant"
     "[ASSIST] serving door=97"
