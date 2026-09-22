@@ -247,8 +247,10 @@ mod tests {
         assert_eq!((h, s), (48, 0));
         assert_eq!(nodes(h, s), 49);
         // The bound being retired: 24576 4 KiB frames + 6 stores =
-        // 24582 nodes ≫ MAX_CDT_NODES=2048 — the page-1783 death.
-        assert!(24576 + 6 > 2048);
+        // 24582 nodes ≫ MAX_CDT_NODES — the page-1783 death. (G10:
+        // written against the constant — it exceeds the arena at
+        // every feasible level, so the 2 MiB ruling is permanent.)
+        assert!(24576 + 6 > crate::cap::cdt::MAX_CDT_NODES);
 
         // 5 MiB aligned (the G7 fallback): 2 huge + 1 MiB tail.
         let (h, s) = provision_plan(ASSISTANT_WEIGHT_BASE, 1280);

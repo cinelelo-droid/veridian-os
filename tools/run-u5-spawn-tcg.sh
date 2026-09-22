@@ -43,11 +43,15 @@
 #      `run hello` ×2 more lands the POOL_EXHAUSTED typed refusal
 #      twice (pool.acquire fails before any retype — refuse typed,
 #      don't die; the e1000-stub exhaustion precedent). The pool
-#      bound is CDT-arena-limited: `MAX_CDT_NODES=2048` is the
-#      kernel's live-cap budget and the full fabric leaves headroom
-#      for exactly 2 spawned domains — the earlier draft of this
-#      leg proved program 3 dies inside SYS_RETYPE's root-node
-#      allocation. Flagged for architect disposition.
+#      bound is band-territory-limited: G10 (ai/g10-cdt) measured the
+#      kernel's CDT arena at ~484/2048 nodes sustained under the full
+#      fabric (~10-13 per spawned program) — the earlier draft's
+#      "program 3 dies inside SYS_RETYPE" ran under the monolithic
+#      fabric whose dominant consumer was the assistant's 4 KiB-
+#      granularity grant (~1,281 nodes for the 5 MiB declared grant),
+#      cut to 49 by the hugepage ruling. The honest bound is the
+#      contiguous band territory at 1065..1129, fenced by the tmpfs
+#      domain at 1130.
 #   6. `ps` ×3 exercises the LIST pull: NEXT-pull rows of
 #      `pid N live hello` AND `pid N exit bye` (the reaped rows'
 #      honest state) instead of the registry-probe fallback.

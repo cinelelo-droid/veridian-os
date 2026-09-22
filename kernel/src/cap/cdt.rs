@@ -23,6 +23,33 @@ pub type CdtNodeId = u32;
 pub const CDT_NONE: CdtNodeId = u32::MAX;
 
 /// Maximum number of CDT nodes.
+///
+/// G10 (ai/g10-cdt — bound-recorded): the ceiling's cost arithmetic,
+/// measured under the full U4/U5/U6 fabric. `CdtEntry` is 20 B
+/// (4×u32 + 2×bool) so the arena is `20·N + 16` bytes in `.data`
+/// (const non-zero init — costs image AND resident RAM); `revoke()`'s
+/// two worklists are `8·N` bytes on the caller's kernel stack
+/// (thread stacks are `STACK_SIZE = 128 KiB`; no guard pages).
+///
+///   * `N=2048`: arena 40,976 B; worklists 16 KiB (12.5% of stack).
+///   * `N=4096`: arena 81,936 B; worklists 32 KiB — the largest raise
+///     whose stack cost stays in the same margin class.
+///   * `N=8192`: worklists 64 KiB — half the thread stack in one
+///     frame; unsafe to claim without guard pages.
+///   * `N=16384`: worklists = 128 KiB — the whole stack; impossible.
+///
+/// Measured demand (u5-g10-measure TCG leg): ~484 nodes sustained,
+/// ~554 peak with the transient demand-paging thread, ~10-13 per
+/// spawned program, 49 for the whole 96 MiB 2 MiB-frame grant — the
+/// arena sits ~24-27% used, and NO consumer is arena-bound: the
+/// spawn pool is band-territory-bound (2 bands at 1065..1129 fenced
+/// by the tmpfs domain at 1130) and grants are untyped-store-bound
+/// (24,576-page store cap). The draft-era "dies inside SYS_RETYPE"
+/// evidence ran under the old monolithic fabric whose dominant
+/// consumer was the assistant's 4 KiB-granularity grant (the 5 MiB
+/// declared grant ≈ 1,281 nodes); the hugepage ruling cut that to
+/// 49. 2048 is the honest bound; a raise buys no reachable
+/// capability.
 pub const MAX_CDT_NODES: usize = 2048;
 
 /// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
@@ -252,7 +279,13 @@ impl CapDerivationTree {
 
     fn alloc_node(&mut self) -> Option<(CdtNodeId, u32)> {
         if self.free_head == CDT_NONE {
-            // Out of static slots!
+            // Out of static slots — the arena ceiling, reported with the
+            // live count so the refusal is observable, never silent.
+            crate::serial_println!(
+                "[CDT] node arena exhausted used={}/{}",
+                self.count,
+                MAX_CDT_NODES
+            );
             return None;
         }
 

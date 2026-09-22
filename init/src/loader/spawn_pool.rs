@@ -34,16 +34,22 @@
 //! takes the typed `pool-exhausted` refusal — the e1000-stub rule:
 //! refuse typed, don't die.
 //!
-//! Why 2: the binding budget is NOT the untyped pool — it is the
-//! kernel's live-cap arena, `MAX_CDT_NODES = 2048`
-//! (kernel/src/cap/cdt.rs). Every spawned domain adds ~15-30 live
-//! capability edges (stage-span frame caps must stay live — they are
-//! the only handles to the child's mapped pages), and the full U4
-//! fabric already sits near the arena ceiling. The TCG leg proved it
-//! empirically: program 3's spawn dies inside `SYS_RETYPE` with
-//! "failed to allocate CDT root node". Raising that constant is a
-//! kernel-side decision — flagged for architect disposition; until
-//! then 2 is the bound the machine honestly holds.
+//! Why 2: the binding budget is NOT the untyped pool — and, per
+//! G10's measured disposition (ai/g10-cdt), NOT the kernel's CDT
+//! arena either: the u5-g10-measure TCG leg put the full fabric at
+//! ~484 live nodes sustained (~554 peak with the transient
+//! demand-paging thread), ~10-13 per spawned program, and the whole
+//! 96 MiB 2 MiB-frame grant at 49 — the arena sits ~24-27% used,
+//! with ~1,500 nodes of headroom (≈115 more spawned domains). The
+//! earlier "program 3 dies inside `SYS_RETYPE`" evidence ran under
+//! the draft-era monolithic fabric whose dominant consumer was the
+//! assistant's 4 KiB-granularity grant (the 5 MiB declared grant ≈
+//! 1,281 nodes — cut to 49 by the hugepage ruling), not by spawn
+//! geometry. The binding bound is this file's own territory: two
+//! contiguous 32-slot bands at 1065..1129 are fenced by the tmpfs
+//! domain band at 1130..1199 — a 3rd band has no surveyed init-root
+//! span to mint on. Raising the pool is a band-geometry lane;
+//! until then 2 is the bound the machine honestly holds.
 //!
 //! Pure geometry — no syscalls, no allocation. The door thread drives
 //! `SpawnPool` to mint per-program `DriverDomainSpec` slot sets; the
@@ -78,9 +84,10 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// First init-root slot of the spawned-program pool.
 pub const SPAWN_POOL_BASE: u64 = 1065;
 /// Concurrent spawned programs the pool holds — the honest bound,
-/// CDT-arena-limited: a 3rd spawn dies inside `SYS_RETYPE`'s root
-/// node allocation under the full fabric, so the 3rd RUN is the
-/// typed `pool-exhausted` refusal.
+/// band-territory-limited (G10 measured: the CDT arena sits ~24-27%
+/// used under the full fabric — the contiguous bands are fenced by
+/// the tmpfs domain at 1130, so the 3rd RUN is the typed
+/// `pool-exhausted` refusal).
 pub const MAX_SPAWNED_PROGRAMS: usize = 2;
 /// Init-root slots reserved per program band.
 pub const PROGRAM_BAND_STRIDE: u64 = 32;

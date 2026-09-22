@@ -15,10 +15,14 @@
 //!     clear of the surveyed neighbours — the agent-mem untypeds at
 //!     `1040..=1058`, the agent frame bands on the `500+idx*1000`
 //!     stride, the shell band at 2000, the virtio window at 2820;
-//!     (the count is CDT-arena-bound — the kernel's `MAX_CDT_NODES`
-//!     live-cap budget, not the untyped pool: the TCG leg proved a
-//!     3rd concurrent spawned domain dies inside `SYS_RETYPE`'s
-//!     root-node allocation under the full U4 fabric);
+//!     (the count was thought CDT-arena-bound — the earlier draft
+//!     died inside `SYS_RETYPE`'s root-node allocation — but G10's
+//!     u5-g10-measure leg showed the draft-era pressure was the
+//!     4 KiB-granularity assistant grant (~1,281 nodes for the 5 MiB
+//!     declared grant — 49 under the hugepage ruling), not spawn:
+//!     the full fabric sustains ~484/2048 nodes, ~10-13 per program;
+//!     the real bound is the band territory — two contiguous 32-slot
+//!     bands at 1065..1129 fenced by the tmpfs domain at 1130);
 //!   * the allocator refuses TYPED on exhaustion (the e1000-stub
 //!     rule — never a silent failure), and `release` only ever serves
 //!     the failed-spawn rollback;
@@ -118,8 +122,9 @@ mod tests {
         assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
         assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, SPAWN_POOL_BASE);
 
-        // The honest bounds: 2 programs (CDT-arena-bound — the TCG
-        // leg killed program 3 inside SYS_RETYPE root allocation),
+        // The honest bounds: 2 programs (band-territory-bound —
+        // G10 measured the CDT arena at ~24-27% used under the full
+        // fabric; the tmpfs band at 1130 fences the contiguous pool),
         // 32-slot bands, 29-slot stage.
         assert_eq!(MAX_SPAWNED_PROGRAMS, 2);
         assert_eq!(PROGRAM_BAND_STRIDE, 32);

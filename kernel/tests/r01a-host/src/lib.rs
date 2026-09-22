@@ -7567,6 +7567,14 @@ pub mod g8_hugepage;
 // malformed-wire evidence legs.
 pub mod g_corr;
 
+// ─── Track G10 (ai/g10-cdt): the CDT-node ceiling — cost model
+// measured under the full fabric (arena ~24-27% used; the operative
+// ceilings are band territory and the untyped store cap), bound
+// recorded honest at 2048. Structural pins on the ceiling's cost
+// arithmetic: the arena bytes term, the revoke worklist/stack
+// ceiling, the spawn band-geometry fence, the headroom arithmetic.
+pub mod g10_cdt;
+
 // ─── Phase 36.3 (p36/3-msi): SYS_INTERRUPT_MSI_BIND kernel side
 // (A-36-2, ABI row 77) — the claim-authorized mint door (refusal
 // matrix verbatim: IrAbsent / BandExhausted / KindAbsent / Unknown

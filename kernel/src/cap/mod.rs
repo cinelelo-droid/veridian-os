@@ -27,13 +27,16 @@ use crate::mm::address::PhysAddr;
 pub fn init() {
     crate::serial_println!("[CAP] Initializing capability system...");
 
-    // Initialize the CDT with initial capacity
+    // Initialize the CDT with the full declared arena capacity.
     {
         let mut cdt = cdt::CDT.lock();
-        cdt.init(2048);
+        cdt.init(cdt::MAX_CDT_NODES);
     }
 
-    crate::serial_println!("[CAP] CDT initialized (2048 slots)");
+    crate::serial_println!(
+        "[CAP] CDT initialized ({} slots)",
+        cdt::MAX_CDT_NODES
+    );
 }
 
 /// Run self-tests for the capability subsystem.
