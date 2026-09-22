@@ -39,10 +39,11 @@
 use super::PtDoor;
 
 /// Bound vectors the model tracks — MSI supports 32 per function,
-/// MSI-X up to 2048; the pt profile binds at most one index per
-/// device leg (e1000 index 0, vblk index 1), so a small ring is the
-/// honest bound.
-pub const MAX_MSI_ROUTES: usize = 4;
+/// MSI-X up to 2048; the ptgpu profile binds every table entry of the
+/// GPU's vectors=3 surface plus one index per sibling leg (e1000
+/// index 0, vblk index 1, input indices 0..1) — 8 is the honest
+/// bound across the grown arc.
+pub const MAX_MSI_ROUTES: usize = 8;
 
 /// One bound table index's runtime state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

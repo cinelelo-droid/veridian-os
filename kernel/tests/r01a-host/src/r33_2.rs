@@ -36,7 +36,7 @@ mod tests {
     use crate::platform::wiring::apply_dmar_inventory_with_probes;
 
     use crate::vmm_pt::barmirror::{Aperture, BarMirror, MirrorError};
-    use crate::vmm_pt::cfgshadow::{CfgShadow, ShadowError, BAR_COUNT};
+    use crate::vmm_pt::cfgshadow::{CfgShadow, ShadowError, BAR_COUNT, SLOT_COUNT};
     use crate::vmm_pt::{ClaimedWindow, DoorEvent, PtDoor};
 
     use crate::syscall::SYS_ERR_VM_INVALID;
@@ -313,31 +313,28 @@ mod tests {
         img
     }
 
-    /// BAR0's four authored pages at consecutive cap slots.
+    /// BAR0's authored span — under DDENV v2 (38.2) ONE record:
+    /// `chunk_count` 4 at SLOT_MMIO0.
     fn e1000_windows() -> [ClaimedWindow; 4] {
-        [
-            ClaimedWindow {
-                phys_base: BAR0_PHYS,
-                cap_slot: SLOT_MMIO0,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x1000,
-                cap_slot: SLOT_MMIO0 + 1,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x2000,
-                cap_slot: SLOT_MMIO0 + 2,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x3000,
-                cap_slot: SLOT_MMIO0 + 3,
-            },
-        ]
+        let mut w = [ClaimedWindow {
+            phys_base: 0,
+            len: 0,
+            cap_slot: 0,
+            chunk_count: 0,
+        }; 4];
+        w[0] = ClaimedWindow {
+            phys_base: BAR0_PHYS,
+            len: 0x4000,
+            cap_slot: SLOT_MMIO0,
+            chunk_count: 4,
+        };
+        w
     }
 
-    /// Declared extents per the 32.2 authoring verdicts.
-    fn declared_len() -> [u32; BAR_COUNT] {
-        [0x4000, 0, 0, 0, 0, 0]
+    /// Declared extents per the 32.2 authoring verdicts — index 6 is
+    /// the authored ROM row (38.2), absent here.
+    fn declared_len() -> [u32; SLOT_COUNT] {
+        [0x4000, 0, 0, 0, 0, 0, 0]
     }
 
     /// A journaling door mock (r32_3 idiom, trimmed to the legs this
@@ -520,7 +517,7 @@ mod tests {
             m.program(&mut door, 0, 0, APERTURE),
             Err(MirrorError::UnmapFailed {
                 bar: 0,
-                page: 1,
+                leaf: 1,
                 code: SYS_ERR_VM_INVALID
             }),
             "the refusal names the span-absolute page"
@@ -568,7 +565,7 @@ mod tests {
             m.program(&mut door, 0, gpa2, APERTURE),
             Err(MirrorError::UnmapFailed {
                 bar: 0,
-                page: 1,
+                leaf: 1,
                 code: SYS_ERR_VM_INVALID
             }),
             "the rewrite's unmap leg surfaces the refusal"

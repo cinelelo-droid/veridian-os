@@ -45,7 +45,7 @@ mod tests {
     use crate::source_pins::read_anchor;
     use crate::syscall as abi;
     use crate::vmm_pt::cfgshadow::{
-        CfgShadow, DropClass, WriteVerdict, BAR_COUNT,
+        CfgShadow, DropClass, WriteVerdict, BAR_COUNT, SLOT_COUNT,
     };
     use crate::vmm_pt::msi::{Msi, MsiError, NotifyOutcome};
     use crate::vmm_pt::{DoorEvent, PtDoor};
@@ -614,7 +614,7 @@ mod tests {
     }
 
     fn shadow_build(door: &mut MockDoor) -> CfgShadow {
-        let declared = [0u32; BAR_COUNT];
+        let declared = [0u32; SLOT_COUNT];
         CfgShadow::build(door, declared).expect("shadow builds")
     }
 
@@ -884,7 +884,10 @@ mod tests {
         let leg = read_anchor("vmm_smoke/src/pt_leg.rs");
         for needle in [
             "pt msi vblk msix arm",
-            "pt msi vblk chain",
+            // 38.2: the chain walk is the shared `dev_cap_walk` — the
+            // vblk label still emits `pt msi vblk chain cap@…:…`.
+            "dev_cap_walk(handle, \"msi vblk\")",
+            "\" chain \"",
             "pt msi inject index=",
             "pt msi e1000 cap addr write verdict=",
             "device_cfg_write_msix_mc",

@@ -24,6 +24,14 @@ pt = []
 # spawn then resolves DEVICE_CLAIMED verbatim; blk evidence absent in
 # this profile only). `pt` stays byte-identical — the variant implies it.
 ptvblk = ["pt"]
+# 38.2 (row 38.2(i)): the pt+gpu variant — the vmm spec gains three
+# requests, the virtio-gpu (00:04.0, id 0x2000), virtio-keyboard
+# (00:05.0, 0x2800) and virtio-tablet (00:06.0, 0x3000) endpoint
+# records, claimed at base_slots 136/144/152 inside the grown
+# VMM_CLAIM_SPAN 32..160. `pt` stays byte-identical — the variant
+# implies it (the e1000 claim + arc remain the non-regression floor;
+# the vblk device stays PHASE4-provisioned like under plain `pt`).
+ptgpu = ["pt"]
 
 [dependencies]
 veridian-shared = { path = "../shared" }

@@ -41,9 +41,11 @@ mod tests {
     use crate::platform::ownership;
     use crate::vmm_pt::barmirror::BarMirror;
     use crate::vmm_pt::cfgshadow::{
-        CfgShadow, DropClass, WriteVerdict, BAR_COUNT,
+        CfgShadow, DropClass, WriteVerdict, BAR_COUNT, SLOT_COUNT,
     };
-    use crate::vmm_pt::{ClaimedWindow, DoorEvent, PtDoor, GMAP_RW, MAX_CLAIM_WINDOWS};
+    use crate::vmm_pt::{
+        ClaimedWindow, DoorEvent, PtDoor, GMAP_RW, INVENTORY_MAX_MMIO, MAX_CLAIM_WINDOWS,
+    };
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
     use crate::syscall::SYS_ERR_VM_INVALID;
 
@@ -179,9 +181,10 @@ mod tests {
 
     /// The curated declaration the real e1000 program uses (DQ-33-4):
     /// BAR0's real 128 KiB is advertised; BAR1 + BAR3 are unassigned;
-    /// BAR2 (I/O) advertises nothing.
-    fn curated_declared_len() -> [u32; BAR_COUNT] {
-        [0x2_0000, 0, 0, 0, 0, 0]
+    /// BAR2 (I/O) advertises nothing. Index 6 is the authored ROM
+    /// row (38.2) — absent here.
+    fn curated_declared_len() -> [u32; SLOT_COUNT] {
+        [0x2_0000, 0, 0, 0, 0, 0, 0]
     }
 
     /// A journaling door mock (r32_3 idiom, trimmed).
@@ -387,15 +390,15 @@ mod tests {
     }
 
     /// Claim-set bound consistency: `MAX_CLAIM_WINDOWS` (the vmm
-    /// ClaimSet capacity) covers the kernel's per-claim page budget —
-    /// no silent truncation when the mint count uses the grown bound.
-    /// The real e1000 program needs 68 pages (BAR0 32 + BAR1 32 +
-    /// BAR3 4) plus IRQ/DMA/handle = 71 caps.
+    /// ClaimSet capacity) covers the authored inventory bound — under
+    /// DDENV v2 (38.2) the ClaimSet holds window RECORDS, one per
+    /// declared window, so the honest bound is `INVENTORY_MAX_MMIO`
+    /// records (the e1000's 3 + headroom), not the mint count.
     #[test]
     fn r33_3_claim_set_bound_covers_real_program() {
         assert!(
-            MAX_CLAIM_WINDOWS >= 68,
-            "the ClaimSet must hold the e1000's 68 authored pages"
+            MAX_CLAIM_WINDOWS >= INVENTORY_MAX_MMIO,
+            "the ClaimSet must hold every authored window record"
         );
         let src = crate::source_pins::read_anchor("kernel/src/platform/ownership.rs");
         assert!(
@@ -595,19 +598,23 @@ mod tests {
 
     // ── DQ-33-3(a) vmm side: the ≥32-page mirror span ──────────────
 
-    /// The real BAR0 claim window set — 32 consecutive per-page
-    /// `ClaimedWindow`s (the DDENV-expanded program).
-    fn e1000_windows() -> [ClaimedWindow; 32] {
+    /// The real BAR0 claim window — under DDENV v2 (38.2) ONE
+    /// record carrying the 32-chunk extent (`chunk_count` 32 at
+    /// SLOT_MMIO0); BAR0's phys is 4 KiB-chunked, so the leaf
+    /// program stays 32 per-chunk maps.
+    fn e1000_windows() -> [ClaimedWindow; 4] {
         let mut w = [ClaimedWindow {
             phys_base: 0,
+            len: 0,
             cap_slot: 0,
-        }; 32];
-        for (p, slot) in w.iter_mut().enumerate() {
-            *slot = ClaimedWindow {
-                phys_base: BAR0_PHYS + p as u64 * 0x1000,
-                cap_slot: SLOT_MMIO0 + p as u64,
-            };
-        }
+            chunk_count: 0,
+        }; 4];
+        w[0] = ClaimedWindow {
+            phys_base: BAR0_PHYS,
+            len: 0x2_0000,
+            cap_slot: SLOT_MMIO0,
+            chunk_count: 32,
+        };
         w
     }
 
@@ -618,7 +625,7 @@ mod tests {
         let mut door = MockDoor::new(curated_e1000_image());
         let shadow = CfgShadow::build(&mut door, curated_declared_len()).expect("builds");
         let mut m = BarMirror::new(&shadow, &e1000_windows());
-        assert_eq!(m.page_count(0), 32, "the whole real extent binds");
+        assert_eq!(m.leaf_count(0), 32, "the whole real extent binds");
         m.program(&mut door, 0, 0xD000_0000, APERTURE)
             .expect("mirror programs");
         let maps: Vec<&DoorEvent> = door

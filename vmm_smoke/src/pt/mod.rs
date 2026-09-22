@@ -85,18 +85,100 @@ pub struct InventoryMmio {
 /// free of libveridian types the host harness doesn't link).
 pub const INVENTORY_MAX_MMIO: usize = 4;
 
-/// A claim-minted IoMem window as the DDENV publishes it, EXPANDED to
-/// page granularity (33.3 / DQ-33-3): the claim installs one
-/// `size_bits == 12` IoMem cap per 4 KiB page of each declared window,
-/// so each `ClaimedWindow` is one page — `phys_base` the page's
-/// physical base, `cap_slot` its child-root slot. The model maps these
-/// pages only — the kernel's `owner_cspace_root` gate does the rest.
+/// A claim-minted IoMem window as DDENV v2 publishes it — the
+/// DECLARED window record verbatim (38.1 / A-38-1): the claim
+/// installs one `IoMem` cap per maximal *admitted* aligned CHUNK of
+/// the window (granules drawn from {12, 21, 30}), `cap_slot` naming
+/// the first chunk's slot and the run occupying `chunk_count`
+/// consecutive slots. The window records are the claim's occupancy
+/// unit — consumers walk CHUNKS via [`for_each_chunk`], never a
+/// re-derived page count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClaimedWindow {
-    /// Physical base of the page.
+    /// Physical base of the window.
     pub phys_base: u64,
-    /// Child-root slot of the page's `IoMem` cap.
+    /// Window length in bytes (the authored extent).
+    pub len: u64,
+    /// Child-root slot of the window's FIRST chunk cap.
     pub cap_slot: u64,
+    /// Number of `IoMem` chunk caps the window occupies —
+    /// `window_chunk_count(phys_base, len)` as the kernel minted it.
+    pub chunk_count: u16,
+}
+
+/// One minted `IoMem` chunk — the leaf granularity of every door that
+/// maps claimed memory (`SYS_GMEM_MAP_IOMEM` maps the OBJECT's own
+/// granule; `SYS_VSPACE_MAP_FRAME` accepts `size_bits == 12` only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClaimChunk {
+    /// Physical base of the chunk.
+    pub phys_base: u64,
+    /// Child-root slot of the chunk's `IoMem` cap.
+    pub cap_slot: u64,
+    /// The chunk's `size_bits` — its leaf granule (12 → 4 KiB PT
+    /// leaf, 21 → 2 MiB PD-PS, 30 → 1 GiB PDPTE-PS).
+    pub size_bits: u8,
+}
+
+/// The admitted chunk granules, descending — the shared contract's
+/// lattice, re-declared so the model stays free of libveridian types
+/// the host harness doesn't link (byte-exact mirror of
+/// `shared::ddenv::IOMEM_CHUNK_SIZE_BITS`).
+const PT_CHUNK_SIZE_BITS: [u8; 3] = [30, 21, 12];
+
+/// The chunk size a window offset admits — the greatest lattice
+/// member dividing `phys` and fitting `remaining` bytes (byte-exact
+/// mirror of `shared::ddenv::iomem_chunk_size_bits`; the claim mints
+/// by the same enumerator, so this reproduces the minted layout).
+const fn pt_chunk_size_bits(phys: u64, remaining: u64) -> u8 {
+    let mut i = 0usize;
+    while i < PT_CHUNK_SIZE_BITS.len() {
+        let bits = PT_CHUNK_SIZE_BITS[i];
+        if remaining >> bits != 0 && phys & ((1u64 << bits) - 1) == 0 {
+            return bits;
+        }
+        i += 1;
+    }
+    12
+}
+
+/// Enumerate a window record's minted chunks in slot order —
+/// `f(phys_base, cap_slot, size_bits)` per chunk; returns the count
+/// walked (== `w.chunk_count` under the contract).
+pub fn for_each_chunk(w: &ClaimedWindow, mut f: impl FnMut(u64, u64, u8)) -> usize {
+    let mut i = 0usize;
+    let mut phys = w.phys_base;
+    let mut slot = w.cap_slot;
+    while i < usize::from(w.chunk_count) {
+        let bits = pt_chunk_size_bits(phys, w.phys_base + w.len - phys);
+        f(phys, slot, bits);
+        phys += 1u64 << bits;
+        slot += 1;
+        i += 1;
+    }
+    i
+}
+
+/// Resolve the `IoMem` chunk cap covering `phys` inside `windows` —
+/// the cap's own granule (carried in `size_bits`). `None` when no
+/// declared window covers it.
+pub fn chunk_covering(windows: &[ClaimedWindow], phys: u64) -> Option<ClaimChunk> {
+    let mut hit = None;
+    for w in windows {
+        if hit.is_some() {
+            break;
+        }
+        for_each_chunk(w, |cphys, slot, bits| {
+            if hit.is_none() && phys >= cphys && phys < cphys + (1u64 << bits) {
+                hit = Some(ClaimChunk {
+                    phys_base: cphys,
+                    cap_slot: slot,
+                    size_bits: bits,
+                });
+            }
+        });
+    }
+    hit
 }
 
 /// A claimed Interrupt singleton: the declared ISA/GSI line and its
@@ -115,7 +197,7 @@ pub struct ClaimedIrq {
 pub struct ClaimSet {
     /// The device handle cptr (`DEVICE_CFG` door target).
     pub device_handle: u64,
-    /// Up to [`MAX_CLAIM_WINDOWS`] declared IoMem windows.
+    /// Up to [`MAX_CLAIM_WINDOWS`] declared IoMem window records.
     pub windows: [ClaimedWindow; MAX_CLAIM_WINDOWS],
     /// Number of valid `windows` entries.
     pub window_count: usize,
@@ -135,11 +217,12 @@ pub struct ClaimSet {
     pub inventory_mmio_count: usize,
 }
 
-/// Claimed-page capacity (33.3 / DQ-33-3): one entry per IoMem cap the
-/// claim can install — sized to the claim plan's page budget (the
-/// e1000's BAR0 32 + BAR1 32 + BAR3 4 = 68 pages, plus slack), not the
-/// inventory's per-record window count.
-pub const MAX_CLAIM_WINDOWS: usize = 72;
+/// Window-record capacity (38.1 / A-38-1): one entry per declared
+/// window record the DDENV publishes — the inventory's per-record
+/// bound, not a mint count. (The claim's mint budget lives kernel-
+/// side in `MAX_CLAIM_IOMEM_MINTS` — 38.2's records walk their chunk
+/// occupancy via [`for_each_chunk`].)
+pub const MAX_CLAIM_WINDOWS: usize = INVENTORY_MAX_MMIO;
 
 /// `GMAP_PERM_READ | GMAP_PERM_WRITE` — the only legal perms for an
 /// IoMem leaf (`SYS_GMEM_MAP_IOMEM` refuses EXEC).

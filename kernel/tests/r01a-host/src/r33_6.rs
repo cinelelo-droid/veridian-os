@@ -846,7 +846,7 @@ mod tests {
     fn r33_6_pt_leg_inventory_lookup_is_typed_absence() {
         let src = flat(&read_anchor("vmm_smoke/src/pt_leg.rs"));
         assert!(
-            src.contains("letSome(bound)=set().inventory_mmio"),
+            src.contains("letSome(bound)=cs.inventory_mmio"),
             "the bound is a typed Option — absence is not a sentinel"
         );
         assert!(

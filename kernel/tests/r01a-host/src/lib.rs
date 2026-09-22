@@ -7615,6 +7615,15 @@ pub mod u6_vfs2;
 // verdicts at bar index 6), and the delegated A-38-1 ABI append.
 pub mod r38_1;
 
+// ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
+// Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
+// 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
+// 38.1 flag-2 fix), the cfg shadow's ROM row + prefetch cells, the
+// barmirror's chunk-granular leaf selection, the per-device shared
+// legs' marker family, and the gen-2 re-claim verdict sweep —
+// structural pins where the host can't reach.
+pub mod r38_2;
+
 
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────

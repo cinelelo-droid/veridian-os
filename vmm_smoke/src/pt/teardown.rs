@@ -146,13 +146,15 @@ impl core::fmt::Display for TearError {
 
 impl super::PtError for TearError {}
 
-/// Compute the ordered plan. Pure — no doors touched, safe to assert
-/// on before running.
-pub fn plan(input: &TearInput<'_>) -> Result<TearPlan, TearError> {
-    let mut out = TearPlan {
-        steps: [Step::Quiesce { domain: 0 }; MAX_STEPS],
-        len: 0,
-    };
+/// Compute the ordered plan into `out` — pure, no doors touched,
+/// safe to assert on before running. In-place so the ~6 KiB plan
+/// never stages through the caller's stack (38.2: the shared
+/// per-device teardown leg runs on a four-page domain stack).
+pub fn plan_into(input: &TearInput<'_>, out: &mut TearPlan) -> Result<(), TearError> {
+    // Reset `len` only — `steps[..len]` is rewritten before any read
+    // (`steps()` slices to len); materializing the 6 KiB array
+    // literal would stage it through the caller's stack.
+    out.len = 0;
     let mut push = |step| -> Result<(), TearError> {
         if out.len >= MAX_STEPS {
             return Err(TearError::PlanOverflow);
@@ -195,6 +197,18 @@ pub fn plan(input: &TearInput<'_>) -> Result<TearPlan, TearError> {
     if let Some(anchor) = input.anchor {
         push(Step::AnchorRevoke { anchor })?;
     }
+    Ok(())
+}
+
+/// Compute the ordered plan. Pure — no doors touched, safe to assert
+/// on before running.
+#[allow(dead_code)]
+pub fn plan(input: &TearInput<'_>) -> Result<TearPlan, TearError> {
+    let mut out = TearPlan {
+        steps: [Step::Quiesce { domain: 0 }; MAX_STEPS],
+        len: 0,
+    };
+    plan_into(input, &mut out)?;
     Ok(out)
 }
 

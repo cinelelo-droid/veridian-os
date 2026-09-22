@@ -477,13 +477,16 @@ mod tests {
     }
 
     /// The vmm claim-span ladder: the cfg-gated const covers the
-    /// ptvblk three-window shape (32..127), the pt two-window shape
-    /// (32..111), and the no-pt authority-only shape (32..33).
+    /// ptgpu grown-window shape (32..160, 38.2 — GPU + both input
+    /// records), the ptvblk three-window shape (32..127), the pt
+    /// two-window shape (32..111), and the no-pt authority-only
+    /// shape (32..33).
     #[test]
     fn vmm_claim_span_ladder_source_pin() {
         let src = flat(&read_anchor(INIT_LOADER));
         let head = &src[..src.find("pubstaticDRIVER_DOMAINS:").expect("table")];
         for token in [
+            "VMM_CLAIM_SPAN:SlotSpan=SlotSpan{base:32,limit:160,};",
             "VMM_CLAIM_SPAN:SlotSpan=SlotSpan{base:32,limit:127,};",
             "VMM_CLAIM_SPAN:SlotSpan=SlotSpan{base:32,limit:111,};",
             "VMM_CLAIM_SPAN:SlotSpan=SlotSpan{base:32,limit:33,};",
@@ -493,10 +496,12 @@ mod tests {
                 "VMM_CLAIM_SPAN ladder rung missing: {token}"
             );
         }
-        // The ladder is feature-gated exactly: ptvblk > pt > default.
+        // The ladder is feature-gated exactly:
+        // ptgpu > ptvblk > pt > default.
         for token in [
-            "#[cfg(feature=\"ptvblk\")]",
-            "#[cfg(all(feature=\"pt\",not(feature=\"ptvblk\")))]",
+            "#[cfg(feature=\"ptgpu\")]",
+            "#[cfg(all(feature=\"ptvblk\",not(feature=\"ptgpu\")))]",
+            "#[cfg(all(feature=\"pt\",not(feature=\"ptvblk\"),not(feature=\"ptgpu\")))]",
             "#[cfg(not(feature=\"pt\"))]",
         ] {
             assert!(head.contains(token), "ladder gate missing: {token}");

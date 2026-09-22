@@ -39,3 +39,11 @@ panic = "abort"
 lto = true
 codegen-units = 1
 opt-level = 2
+
+# 38.2 (row 38.2(i)/(iii)): the ptgpu arc grew vmm_smoke past its
+# 58-slot staging span (63 ELF pages → demand 68); the span cannot
+# grow (the console band owns 890..999), so the crate builds
+# size-optimized — 48 pages → demand 53, the 36.2 contract's real
+# demand edge. Package-scoped: no other member's codegen changes.
+[profile.release.package.vmm_smoke]
+opt-level = "z"

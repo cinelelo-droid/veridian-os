@@ -1512,12 +1512,23 @@ const VMM_SYNC: Option<DomainSyncNotifs> = None;
 /// (a span bounds windows; it does not assert every covered slot is
 /// claim territory). Under `pt` the vblk request is absent → `32..111`;
 /// non-pt is the authority alone → `32..33`.
-#[cfg(feature = "ptvblk")]
+/// Under `ptgpu` the request set grows by three endpoint claims —
+/// the GPU (0x2000, window `136..144`), the keyboard (0x2800,
+/// `144..151`), and the tablet (0x3000, `152..159`) — so the span
+/// extends to `32..160`: the ptgpu claim windows sit above the
+/// e1000's and the 127..135 leg band, and a co-enabled ptvblk vblk
+/// window `120..127` is already interior.
+#[cfg(feature = "ptgpu")]
+const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
+    base: 32,
+    limit: 160,
+};
+#[cfg(all(feature = "ptvblk", not(feature = "ptgpu")))]
 const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
     base: 32,
     limit: 127,
 };
-#[cfg(all(feature = "pt", not(feature = "ptvblk")))]
+#[cfg(all(feature = "pt", not(feature = "ptvblk"), not(feature = "ptgpu")))]
 const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
     base: 32,
     limit: 111,
@@ -1637,6 +1648,45 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 class_tag: 0x30,
                 access: CLAIM_ACCESS_EXCLUSIVE as u8,
                 base_slot: 120,
+            },
+            // 38.2 (row 38.2(i)): the ptgpu profile's three requests —
+            // the virtio-gpu endpoint record (00:04.0, id `0x2000`),
+            // the virtio-keyboard (00:05.0, `0x2800`) and the
+            // virtio-tablet (00:06.0, `0x3000`), each claimed
+            // EXCLUSIVE at a base_slot above the e1000 window
+            // (40..110), the relocated pt band (112..119), the
+            // ptvblk's slot (120) and the fault/MSI bands
+            // (127/130..132). Chunk-granular claim windows under
+            // DDENV v2: gpu `136..144` (BAR1 1 chunk + BAR4 4 chunks
+            // + irq + dma + handle), kbd `144..151`, tbl `152..159`
+            // (same shape minus the ISA line — QEMU's IRQ10/11
+            // topology collides).
+            #[cfg(feature = "ptgpu")]
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_PCI_BDF as u8,
+                record_id: 0x2000,
+                class: DDENV_CLASS_GENERIC,
+                class_tag: 0x30,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: 136,
+            },
+            #[cfg(feature = "ptgpu")]
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_PCI_BDF as u8,
+                record_id: 0x2800,
+                class: DDENV_CLASS_GENERIC,
+                class_tag: 0x30,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: 144,
+            },
+            #[cfg(feature = "ptgpu")]
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_PCI_BDF as u8,
+                record_id: 0x3000,
+                class: DDENV_CLASS_GENERIC,
+                class_tag: 0x30,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: 152,
             },
         ],
         sync: VMM_SYNC,
@@ -3407,6 +3457,28 @@ fn pt_choreo_thread() -> ! {
         let _ = cnode_revoke(spec.anchor_base + vreq_index as u64);
         print("[init-pt] vblk anchor revoked\n");
     }
+    // 38.2: under ptgpu the gpu + both input claims' anchors fall in
+    // the same sweep — the three DDENV records die with the e1000's
+    // while the PHASE4-held bindings they drove live stay live
+    // claimless (same ruled posture as the vblk's).
+    #[cfg(feature = "ptgpu")]
+    for (name, rid) in [
+        ("gpu", 0x2000u64),
+        ("kbd", 0x2800),
+        ("tab", 0x3000),
+    ] {
+        if let Some((ridx, _)) = spec
+            .requests
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == rid)
+        {
+            let _ = cnode_revoke(spec.anchor_base + ridx as u64);
+            print("[init-pt] ");
+            print(name);
+            print(" anchor revoked\n");
+        }
+    }
     let _ = cnode_revoke(PT_DRAIN_SLOT);
     sys_signal(sync.init_i2d_slot, PT_I2D_REVOKED);
 
@@ -3453,6 +3525,11 @@ fn pt_choreo_thread() -> ! {
             print("[init-pt] re-claim gen=");
             tcg_print_u64(gen2 as u64);
             print("\n");
+            // Each device's gen-2 packs into the RECLAIMED signal —
+            // the vmm's gen-2 legs print their own claim generation,
+            // not the spawn-time ddenv env's (which stays gen-1).
+            #[allow(unused_mut)]
+            let mut reclaim_bits = (gen2 as u64) << 8;
             // 35.3 (DQ-35-4(a)): under ptvblk the vblk record re-claims
             // gen-2 into the next free anchor — the fresh claim's
             // working handle is the drain leg's attach vehicle. Same
@@ -3498,10 +3575,70 @@ fn pt_choreo_thread() -> ! {
                     None => print("[init-pt] vblk re-claim FAILED\n"),
                 }
             }
-            sys_signal(
-                sync.init_i2d_slot,
-                PT_I2D_RECLAIMED | ((gen2 as u64) << 8),
-            );
+            // 38.2: the ptgpu records re-claim gen-2 into the next
+            // free anchors — `anchor_base + len + req_index` per
+            // request order (e1000 takes `len`, the ptvblk arm's
+            // `+ 1` is its index-1 case of the same formula).
+            #[cfg(feature = "ptgpu")]
+            for (rpos, (name, rid)) in [
+                ("gpu", 0x2000u64),
+                ("kbd", 0x2800),
+                ("tab", 0x3000),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let Some((ridx, rreq)) = spec
+                    .requests
+                    .iter()
+                    .enumerate()
+                    .find(|(_, r)| {
+                        r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == *rid
+                    })
+                else {
+                    continue;
+                };
+                let rpacked = libveridian::syscalls::device_claim_target(
+                    rreq.namespace as u64,
+                    rreq.record_id,
+                );
+                let ranchor = spec.anchor_base + spec.requests.len() as u64 + ridx as u64;
+                let mut rgen2: Option<u32> = None;
+                for _ in 0..64 {
+                    match libveridian::syscalls::device_claim(
+                        rpacked,
+                        spec.cnode_slot,
+                        rreq.base_slot as u64,
+                        rreq.access as u64,
+                        ranchor,
+                    ) {
+                        Ok(g) => {
+                            rgen2 = Some(g);
+                            break;
+                        }
+                        Err(_) => {
+                            let _ = cnode_revoke(PT_DRAIN_SLOT);
+                            yield_now();
+                        }
+                    }
+                }
+                match rgen2 {
+                    Some(g) => {
+                        print("[init-pt] ");
+                        print(name);
+                        print(" re-claim gen=");
+                        tcg_print_u64(g as u64);
+                        print("\n");
+                        reclaim_bits |= (g as u64) << (16 + 8 * rpos);
+                    }
+                    None => {
+                        print("[init-pt] ");
+                        print(name);
+                        print(" re-claim FAILED\n");
+                    }
+                }
+            }
+            sys_signal(sync.init_i2d_slot, PT_I2D_RECLAIMED | reclaim_bits);
         }
         None => {
             print("[init-pt] re-claim FAILED\n");
