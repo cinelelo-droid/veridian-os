@@ -376,8 +376,11 @@ mod tests {
         assert_in_order(
             &serve,
             &[
-                "D3_VFS_HELLO=>{",
+                // m-U-1: every message's cap deposits are revoked at
+                // loop top, before any arm dispatches.
+                "ifout[12]>0{",
                 "cnode_revoke(out[13])",
+                "D3_VFS_HELLO=>{",
                 "sess.bind(tid)",
                 "err_marker(w0,\"sessions-full\")",
                 "D3_OP_CLOSE=>{",

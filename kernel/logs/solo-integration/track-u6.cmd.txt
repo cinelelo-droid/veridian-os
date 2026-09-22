@@ -1,4 +1,4 @@
-timestamp_start=2026-09-22T06:48:03+00:00
+timestamp_start=2026-09-22T07:55:07+00:00
 features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
 init_features=blk-conf-profile
 smp=1
@@ -11,8 +11,8 @@ script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: mou
 backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
 host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
-load_avg= 06:48:03 up  2:16,  0 users,  load average: 0.40, 1.25, 2.19
-command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u6/track-u6-vfs2-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u6-espR -drive file=/tmp/u6-disks/u6_d1.61453.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u6.M3TLDZ.fd -display none
+load_avg= 07:55:07 up  3:23,  0 users,  load average: 1.10, 2.89, 3.06
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u6/track-u6-vfs2-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u6-espG -drive file=/tmp/u6-disks/u6_d1.95938.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u6.vLLhjJ.fd -display none
 note=TCG emulated-evidence for Track U.6 — 'vfs serves D3_VFS v2 multi-requester; tmpfs is the RAM write-path provider on the same wire; arena bounds refuse typed'; not hardware, not a performance claim
 iter1_chainA=present_in_order
 iter1_chainR=present_in_order
@@ -25,17 +25,17 @@ iter1_chainX=present_in_order
 iter1_chainT=present_in_order
 iter1_chainF=present_in_order
 iter1_chainS=present_in_order
-iter1_order_pair_ok=[CONSOLE] irq4 armed@486 -> [CONSOLE] irq4 fired@619
-iter1_order_pair_ok=[CONSOLE] close ack@633 -> [SHELL] console hello ack ver=1@637
-iter1_order_pair_ok=[SHELL] prompt up@649 -> [SHELL] cmd=mounts@978
-iter1_order_pair_ok=[D3] blk provider registered@598 -> [VFS] blk provider endpoint ok@611
-iter1_order_pair_ok=[D3] vfs registered@859 -> [ASSIST] WGT_OPEN name=model.gguf@864
+iter1_order_pair_ok=[CONSOLE] irq4 armed@486 -> [CONSOLE] irq4 fired@1097
+iter1_order_pair_ok=[CONSOLE] close ack@1107 -> [SHELL] console hello ack ver=1@1109
+iter1_order_pair_ok=[SHELL] prompt up@1115 -> [SHELL] cmd=mounts@1209
+iter1_order_pair_ok=[D3] blk provider registered@610 -> [VFS] blk provider endpoint ok@620
+iter1_order_pair_ok=[D3] vfs registered@979 -> [ASSIST] WGT_OPEN name=model.gguf@990
 iter1_order_pair_ok=[SPAWN] door thread armed@495 -> [SPAWN] registered as pm@528
-iter1_order_pair_ok=[TMPFS] serving door=97@515 -> [SHELL] cmd=mounts@978
-iter1_order_pair_ok=[TMPFS] tmpfs registered@514 -> [SHELL] cmd=ls@1096
-iter1_order_pair_ok=[FR] parking epochs-held vfs+tmpfs@3643 -> [SHELL] cmd=quit@4263
-iter1_order_pair_ok=[SHELL] cmd=run@2533 -> [FR] alive@2543
-iter1_order_pair_ok=[SHELL] cmd=quit@4263 -> [SHELL] parked@4270
+iter1_order_pair_ok=[TMPFS] serving door=97@515 -> [SHELL] cmd=mounts@1209
+iter1_order_pair_ok=[TMPFS] tmpfs registered@514 -> [SHELL] cmd=ls@1329
+iter1_order_pair_ok=[FR] parking epochs-held vfs+tmpfs@3641 -> [SHELL] cmd=quit@4288
+iter1_order_pair_ok=[SHELL] cmd=run@2514 -> [FR] alive@2525
+iter1_order_pair_ok=[SHELL] cmd=quit@4288 -> [SHELL] parked@4295
 iter1_order_pairs=all_honored
 iter1_detail_found=registered (virtio-blk, D3 provider)
 iter1_detail_found=registered - VRD1FS ro
@@ -76,12 +76,12 @@ iter1_session_err_count=0
 iter1_shell_cmd_count=15
 iter1_prompt_count=16
 iter1_rx_byte_count=243
-iter1_busy_err_count=9
+iter1_busy_err_count=84
 iter1_shell_cmd_count=15
 iter1_registered_probe_count=15
 iter1_exit_status=124
 iter1_timeout_status=timed_out
 iter1_marker_chains=all_present_in_order
-iter1_log_sha256=d3f8148812ce96483a6bddff875f0c58310fe5fae7855e5bc013ef7b299aa440
-timestamp_end=2026-09-22T07:13:03+00:00
+iter1_log_sha256=46820bc9bd0019ec353e1f68a005030552d7db7c4a6e0ef63e6d2e08a082da37
+timestamp_end=2026-09-22T08:20:08+00:00
 exit_status=0

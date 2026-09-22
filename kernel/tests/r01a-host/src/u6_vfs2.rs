@@ -272,9 +272,11 @@ mod tests {
         assert_in_order(
             &serve,
             &[
-                "D3_VFS_HELLO=>{",
+                // m-U-1 merged in: cap-deposit revocation is the
+                // loop-top blanket, ahead of the HELLO arm.
                 "ifout[12]>0{",
                 "cnode_revoke(out[13])",
+                "D3_VFS_HELLO=>{",
                 "sess.bind(tid)",
                 "err_marker(w0,\"sessions-full\")",
                 "D3_OP_CLOSE=>{",
