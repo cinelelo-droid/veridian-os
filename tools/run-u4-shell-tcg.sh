@@ -701,7 +701,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # `commands:` is scanned as a prefix — kernel sched prints splice
     # mid-line on the shared UART (documented interleave), so the tail
     # of the help banner is not guaranteed contiguous.
-    for detail in "commands: help echo ls cat ask ps domains" "u4 shell live" "VERIDIAN-D1-FILE-CONTENT-0" "domains by registry probe" "VRD1FS ro" "vfs epoch bound" "vfs epoch released" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "commands: help echo ls cat ask run" "u4 shell live" "VERIDIAN-D1-FILE-CONTENT-0" "processes (pm door LIST):" "VRD1FS ro" "vfs epoch bound" "vfs epoch released" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"

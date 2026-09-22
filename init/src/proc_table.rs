@@ -164,14 +164,16 @@ pub(crate) fn find_pid(pid: u64) -> Option<usize> {
 
 /// Mark the row anchored on `band_base` as `SPAWN_STATE_EXITED` —
 /// the pool sweep's only proc-side touch (a spawned program's row is
-/// recorded with `band_base = band.cnode_slot`, unique per band).
-/// Rows stay append-only; the flip is the honest post-exit record.
+/// recorded with `band_base = band.cnode_slot`). Rows stay append-only,
+/// so a re-used band carries one `exited` history row per prior life;
+/// the sweep targets the band's still-live row — at most one exists
+/// (reap marks before release; a failed spawn records no row).
 pub(crate) fn mark_exited(band_base: u64) {
     let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
-    if let Some(row) = table.rows[..table.len]
-        .iter_mut()
-        .find(|r| r.band_base == band_base && r.pid != 0)
-    {
+    if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
+        r.band_base == band_base
+            && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
+    }) {
         row.state = veridian_shared::spawn_contract::SPAWN_STATE_EXITED;
     }
 }

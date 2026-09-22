@@ -762,7 +762,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # `commands:` is scanned as a prefix — kernel sched prints splice
     # mid-line on the shared UART (documented interleave), so the tail
     # of the help banner is not guaranteed contiguous.
-    for detail in "commands: help echo ls cat ask run" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " " exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "commands: help echo ls cat ask run" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -781,7 +781,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_reaped_band_count=$(grep -acF '[SPAWN] reaped band' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_bye_alive_count=$(grep -acF '[BYE] alive' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_bye_exit_count=$(grep -acF '[BYE] exit' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_exited_row_count=$(grep -acF ' exit ' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_exited_row_count=$(grep -acF 'exit ' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_alive_count=$(grep -acF '[HELLO] alive' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_corroborated_count=$(grep -acF '[HELLO] domain-arm corroborated' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_regblk_count=$(grep -acF '[HELLO] registry blk=' "$iter_log" || true)" >> "$cmd_side"
