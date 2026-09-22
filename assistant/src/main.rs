@@ -227,14 +227,14 @@ static mut SVC_REQ_MBX: [u64; 8] = [0; 8];
 static mut SVC_RSP_MBX: [u64; 8] = [0; 8];
 
 const REGISTER_RETRIES: u32 = 64;
-/// Deadline armed on control ops (registry lookup, HELLO/OPEN/READ/
-/// CLOSE): a dropped reply retries instead of parking the caller.
-const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
-/// The staging pull loop runs UNARMED (timeout 0 = block on reply): on
-/// TCG each armed call costs ~4.6 ms of timer-queue push + serial
-/// marker — ~23 M calls for a 92 MiB stage is the run's whole budget.
-/// A wedged stream is bounded by the runner's QEMU timeout instead; the
-/// wire shape is unchanged (NEXT pulls were already the unbounded leg).
+/// The staging pull loop runs UNARMED (timeout 0 = block on reply):
+/// control ops (registry lookup, HELLO/OPEN/READ/CLOSE) keep rt's
+/// armed IPC_REPLY_TIMEOUT_US — a dropped reply retries instead of
+/// parking the caller. On TCG each armed call costs ~4.6 ms of
+/// timer-queue push + serial marker — ~23 M calls for a 92 MiB stage
+/// is the run's whole budget. A wedged stream is bounded by the
+/// runner's QEMU timeout instead; the wire shape is unchanged (NEXT
+/// pulls were already the unbounded leg).
 const PULL_TIMEOUT_US: u64 = 0;
 
 // ── Wire helpers ────────────────────────────────────────────────────

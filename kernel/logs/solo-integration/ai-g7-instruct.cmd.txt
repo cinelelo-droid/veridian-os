@@ -46,8 +46,10 @@ change=
     (32,22) -> (32,24) per ggml layout (d+m+qh+qs).
 
 evidence=
-  kernel/logs/g7/run1/, run2/ — two clean TCG boots
-    (chains=ARBVGCP each): WGT_GRANT bytes=5242880 ->
+  kernel/logs/g7/run1/, run2/ (pre-rebase), run3-postrebase/
+    (post-rebase onto 37d77ac — Track U.2's userland_rt hoist
+    merged in) — three clean TCG boots, chains=ARBVGCP each:
+    WGT_GRANT bytes=5242880 ->
     WGT_OPEN model.gguf -> WGT_STAGED bytes=1185344 ->
     WGT_MODEL_OK name=tinyllamas-stories-260k params=292800
     (real model, sha256 3c4a7c3a..f7bb9a9 — largest real GGUF the
@@ -61,8 +63,8 @@ gates=
   cargo check -p veridian-kernel --target x86_64-unknown-none: clean
   cargo check feature-matrix (7 pkgs, r02b-i1-logical-topology,
     pci-program,iommu-program-confirm): clean
-  host suite (from /tmp, RUST_MIN_STACK=16777216): 2260/0/19 —
-    base 2260 held.
+  host suite (from /tmp, RUST_MIN_STACK=16777216): 2284/0/19
+    post-rebase (upstream Track U.2 added 24; G7's 2260 base held).
 
 answer text (run1 verbatim)=
   T5 pull-done out=", there was a little girl named Lily. She

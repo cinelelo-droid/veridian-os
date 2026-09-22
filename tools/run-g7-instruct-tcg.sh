@@ -441,17 +441,21 @@ CHAIN_A=(
     "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec"
     # NB: assistant.elf is spawned directly by the loader's
     # mem-grant spec — it has no DRIVER_DOMAINS claim line.
-    "[loader] Spawning driver domain 'tcg_driver.elf"
+    # Tear-proof tails (31.7 convention — serial interleave splits
+    # spawn prints mid-line; e.g. the G7-post-rebase run saw
+    # `"[loader] Spawning driver domain '" + ASSIST's own lines +
+    # `vfs_server.elf'...` torn across five prints).
+    "tcg_driver.elf'..."
     "[init-tcg] choreo thread started"
     # Tear-proof tail (31.7 convention — serial interleave can split
     # the banner mid-print; the tail is the stable fragment).
     "blk_driver.elf'..."
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
-    "[loader] Spawning driver domain 'assistant.elf"
+    "assistant.elf'..."
     "[loader] memory grant provisioned bytes=5242880"
     "[loader] domain service 'assistant"
-    "[loader] Spawning driver domain 'vfs_server.elf"
+    "vfs_server.elf'..."
     "[loader] domain service 'vfs"
 )
 # NB: "driver domain spawned successfully!" is per-spawn — its count is
@@ -530,8 +534,8 @@ CHAIN_G7=(
 )
 # Cross-stream causal edges (first-match line numbers).
 ORDER_PAIRS=(
-    "[loader] Spawning driver domain 'vfs_server.elf|[VFS] alive"
-    "[loader] Spawning driver domain 'assistant.elf|[ASSIST] alive"
+    "vfs_server.elf'...|[VFS] alive"
+    "assistant.elf'...|[ASSIST] alive"
     # `blk` must be published before vfs's mount can resolve it
     "[D3] blk provider registered|[VFS] blk provider endpoint ok"
     # `vfs` must be registered before the assistant's OPEN can succeed
