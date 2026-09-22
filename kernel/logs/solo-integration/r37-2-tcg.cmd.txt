@@ -113,9 +113,11 @@ tcg_grid (tools/run-r37-2-tcg.sh — QEMU 6.2 TCG, timeout-124
       `unresolved` (the IR-gate-refused attach never repointed the
       device — it faults on the LIVE held binding, the gen-1
       domain is dead at drain time) — ZERO sever markers on
-      00:03.0 (the drain's unresolved arm never touches the CE —
-      the r35 intremap=0 zero-sever pin still holds, verified by
-      running that cell too), zero `[P37-FAULT] delivered`, zero
+      00:03.0 (the drain's unresolved arm severs no live
+      translation — a record whose did resolves re-points the
+      present CE (the :605 did=Some(1) cell); a did=None record's
+      CE is already blocked — the r35 intremap=0 zero-sever pin
+      still holds, verified by running that cell too), zero `[P37-FAULT] delivered`, zero
       `pt fault recorded`; `pt fault attach refused rc=…f9`
       verbatim; `pt fault settle quiesce=Ok`.
     log kernel/logs/r37-2/ptvblk-ir0/r37-2-pttcg.log

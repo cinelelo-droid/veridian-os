@@ -337,8 +337,10 @@ verbatim na milestone (`ptvblk` + `intremap=1`,
   estado terminal — `Quarantined` não é pré-estado quiesceable; o
   `detach=Ok` e o settle recusado são o caminho de reclaim do gate
   confirmado). Células de borda verbatim: a falta capless pré-attach
-  drena `unresolved did=None` (o braço nunca toca a CE — o pin
-  zero-sever de intremap=0 segue); a re-falta no domínio quarantinado
+  drena `unresolved did=None` (o braço não severa tradução viva —
+  um did resolvido re-aponta a CE presente, um did=None já está
+  bloqueado — o pin zero-sever de intremap=0 segue); a re-falta no
+  domínio quarantinado
   preserva a cabeça do log e `containment_confirmed` mantém-se — a
   escrita do flag é monotónica (`|=`, corrigida nesta fase: o braço
   `Quarantined` rende `(Quarantined, false)` e a escrita incondicional
