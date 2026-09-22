@@ -8675,6 +8675,7 @@ impl CapabilitySpace {
             return false;
         };
         let phys_base = frame.phys_base();
+        let frame_size_bits = frame.size_bits();
         let mut pending: heapless::Vec<FrameMapping, MAX_MAPPINGS> = heapless::Vec::new();
         for opt in frame.mappings().iter() {
             if let Some(m) = opt {
@@ -8776,19 +8777,41 @@ impl CapabilitySpace {
         // allocator's disjoint carve, so the map-time hpa snapshot is
         // the identity — post-map window-slot mutation cannot forge it.
         let phys = phys_base.as_u64();
+        let frame_end = phys + (1u64 << frame_size_bits);
         for gmem_slot in self.gmems.iter_mut() {
             let Some(gmem) = gmem_slot.object.as_mut() else {
                 continue;
             };
-            let mut gpas: heapless::Vec<u64, { vm::MAX_GMEM_MAPPINGS }> = heapless::Vec::new();
+            // Every interval overlapping the frame's WHOLE extent, not
+            // just its base page: a 2 MiB frame's tail can sit in
+            // intervals that never cover `phys` itself, and each
+            // overlapping leaf must clear (m-G-1 — a granule-12
+            // interval over the tail would otherwise leave its
+            // translations live past the frame's death).
+            let mut ivs: heapless::Vec<vm::GmemMapping, { vm::MAX_GMEM_MAPPINGS }> =
+                heapless::Vec::new();
             for iv in gmem.mappings.iter() {
-                if iv.covers_hpa(phys) && gpas.push(iv.gpa_base + (phys - iv.hpa_base)).is_err() {
-                    return false;
+                if iv.hpa_base < frame_end && phys < iv.hpa_end() {
+                    if ivs.push(*iv).is_err() {
+                        return false;
+                    }
                 }
             }
-            for &gpa in gpas.iter() {
-                if gmem.unmap_4k(gpa).is_err() {
-                    return false;
+            for iv in ivs.iter() {
+                // Unmap each leaf of the overlap — `unmap_4k` clears at
+                // the interval's leaf granularity, so one consult per
+                // leaf; interior splits/adjacent-frame leaves keep the
+                // gpa↔hpa relation of the snapshot.
+                let leaf_len = 1u64 << iv.granule_bits;
+                let ov_lo = phys.max(iv.hpa_base);
+                let ov_hi = frame_end.min(iv.hpa_end());
+                let mut off = ((ov_lo - iv.hpa_base) / leaf_len) * leaf_len;
+                while iv.hpa_base + off < ov_hi {
+                    let gpa = iv.gpa_base + off;
+                    if gmem.unmap_4k(gpa).is_err() {
+                        return false;
+                    }
+                    off += leaf_len;
                 }
             }
         }

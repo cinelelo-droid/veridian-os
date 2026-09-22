@@ -365,6 +365,8 @@ impl<'f> GgufModel<'f> {
 
         let mut layers: [Option<LayerW<'f>>; MAX_LAYERS] = [None; MAX_LAYERS];
         let mut nb = [0u8; 32];
+        let nq = n_heads * head_dim;
+        let nkv = kv_heads * head_dim;
         for (l, slot) in layers.iter_mut().enumerate().take(n_layers) {
             macro_rules! t {
                 ($suffix:expr) => {{
@@ -383,6 +385,25 @@ impl<'f> GgufModel<'f> {
                 up: t!(b"ffn_up.weight"),
                 down: t!(b"ffn_down.weight"),
             };
+            // Shape-checked against the parsed cfg (m-G-8): need()
+            // binds by name only — a mis-shaped layer tensor would
+            // otherwise stride garbage through forward() silently.
+            let shp = |t: &TensorInfo, d0: usize, d1: usize| {
+                t.n_dims == 2 && t.dims[0] as usize == d0 && t.dims[1] as usize == d1
+            };
+            let vec = |t: &TensorInfo| t.n_dims == 1 && t.dims[0] as usize == dim;
+            if !vec(&w.attn_norm)
+                || !vec(&w.ffn_norm)
+                || !shp(&w.wq, dim, nq)
+                || !shp(&w.wk, dim, nkv)
+                || !shp(&w.wv, dim, nkv)
+                || !shp(&w.wo, nq, dim)
+                || !shp(&w.gate, dim, hidden)
+                || !shp(&w.up, dim, hidden)
+                || !shp(&w.down, hidden, dim)
+            {
+                return Err(DecodeError::BadModel("layer tensor shape"));
+            }
             *slot = Some(w);
         }
 

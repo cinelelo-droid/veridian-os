@@ -46,6 +46,11 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
         self.layout.shape
     }
 
+    /// Occupancy count — saturating: it stops at `capacity_tokens`
+    /// once the ring is full while `head_token` keeps wrapping
+    /// (m-G-2). It is NEVER an absolute sequence index: readers
+    /// needing the eviction position use `head_token`-relative math,
+    /// and wrap-allowed callers must not derive `pos` from this.
     pub fn len_tokens(&self) -> usize {
         self.len_tokens
     }

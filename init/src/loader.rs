@@ -407,12 +407,17 @@ fn grant_mint_huge(frame_slot: u64) -> bool {
 /// allow it — one 2 MiB frame cap per aligned 2 MiB (1 CDT node)
 /// instead of 512 4 KiB caps (512 nodes); residue stays 4 KiB.
 ///
-/// The store is sized to the region (⌈log2 pages⌉ clamped to the
-/// kernel's 4..=12 CNode radix bound — one region is at most 4096
-/// objects, and huge frames only reduce the count) and takes the next
-/// `PROVISION_STORE` band slot. Fail-closed: any mid-loop failure
-/// revokes the store — reclaim drops the parked caps with it and unmaps
-/// every page that landed — and refuses the spawn.
+/// The store is sized to the minted-object count (⌈log2 objects⌉
+/// clamped to the kernel's 4..=12 CNode radix bound — m-G-4): a huge
+/// span parks ONE cap where `pages` counts 512, so a radix derived
+/// from `pages` overbooks the CNode (a 16 MiB heap minted wholly huge
+/// is 8 caps, not 4096 slots). The floor is the count the huge pass
+/// mints when every probe lands; a pool that under-delivers falls to
+/// 4 KiB mints past the floor and the mid-loop `cnode_move` is the
+/// typed backstop (fail-closed, never a silent overflow). The store
+/// takes the next `PROVISION_STORE` band slot. Fail-closed: any
+/// mid-loop failure revokes the store — reclaim drops the parked caps
+/// with it and unmaps every page that landed — and refuses the spawn.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
     /// The hugepage zero scratch — a disjoint 2 MiB-aligned vaddr whose
@@ -424,8 +429,22 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
     if pages == 0 {
         return true;
     }
+    // The minted-object floor: simulate the loop's huge/4 KiB cadence
+    // (every span the huge guard admits counts once).
+    let mut mint_floor = 0u64;
+    {
+        let mut q = 0u64;
+        while q < pages {
+            if (base + q * 4096) % GRANT_HUGE_BYTES == 0 && pages - q >= GRANT_HUGE_PAGES {
+                q += GRANT_HUGE_PAGES;
+            } else {
+                q += 1;
+            }
+            mint_floor += 1;
+        }
+    }
     let mut store_radix: u64 = 4;
-    while (1u64 << store_radix) < pages {
+    while (1u64 << store_radix) < mint_floor {
         store_radix += 1;
     }
     if store_radix > 12 {
@@ -560,7 +579,7 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             && retype_cnode_into(store_slot, GRANT_STORE_RADIX_BITS) == u64::MAX
         {
             print("[loader] grant store cnode retype failed\n");
-            revoke_grant_stores(store_idx);
+            revoke_grant(store_idx);
             return false;
         }
         let page_vaddr = base + p * 4096;
@@ -594,7 +613,7 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
                 print("[loader] agent-memory untypeds exhausted at grant page ");
                 tcg_print_u64(p);
                 print("\n");
-                revoke_grant_stores(store_idx + 1);
+                revoke_grant(store_idx + 1);
                 return false;
             }
         }
@@ -605,13 +624,13 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         ) == u64::MAX
         {
             print("[loader] failed scratch map for domain grant\n");
-            revoke_grant_stores(store_idx + 1);
+            revoke_grant(store_idx + 1);
             return false;
         }
         unsafe { core::ptr::write_bytes(scratch as *mut u8, 0, zero_bytes) };
         if frame_unmap(AGENT_MEM_GRANT_SLOT) == u64::MAX {
             print("[loader] failed scratch unmap for domain grant\n");
-            revoke_grant_stores(store_idx + 1);
+            revoke_grant(store_idx + 1);
             return false;
         }
         if vspace_map_frame(
@@ -622,14 +641,14 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         ) == u64::MAX
         {
             print("[loader] failed to map grant page into child vspace\n");
-            revoke_grant_stores(store_idx + 1);
+            revoke_grant(store_idx + 1);
             return false;
         }
         // The cap moves into the store BEFORE the next frame's retype
         // reuses the slot — the object stays alive, the mapping stands.
         if cnode_move(AGENT_MEM_GRANT_SLOT, store_slot, in_store) == u64::MAX {
             print("[loader] failed to park grant frame cap\n");
-            revoke_grant_stores(store_idx + 1);
+            revoke_grant(store_idx + 1);
             return false;
         }
         parked += 1;
@@ -658,6 +677,17 @@ fn revoke_grant_stores(upto: usize) {
     for &slot in GRANT_STORE_CNODE_SLOTS.iter().take(upto) {
         cnode_revoke(slot);
     }
+}
+
+/// Every `provision_domain_grant` fail arm unwinds through here
+/// (M-G-3): the in-flight frame cap in `AGENT_MEM_GRANT_SLOT` must die
+/// with the stores — left in place it wedges the slot and every later
+/// mint into it fails `destination slot occupied`, permanently
+/// bricking grant provisioning. Revoking an empty slot is a no-op, so
+/// the pre-mint arms share the same helper.
+fn revoke_grant(upto: usize) {
+    cnode_revoke(AGENT_MEM_GRANT_SLOT);
+    revoke_grant_stores(upto);
 }
 
 /// F2 (PLAN-PHASE8 8.6): the agent's kind is an EXPLICIT parameter. The
@@ -2351,6 +2381,18 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
     }
     if let Some(aux) = &spec.aux_tcb {
         let _ = cnode_revoke(aux.init_slot);
+    }
+    // A spec that declared a memory grant may have parked its frames
+    // into the grant stores (and its recycle slot) before the step
+    // that failed — reclaim them here or the caps + store CNodes leak
+    // for the boot (M-G-4). The grant is the ONLY state init parks
+    // outside the spec's own slots: revoking the stores drops every
+    // parked frame cap and unmaps the child-VSpace pages with it.
+    // The physical ranges stay spend-once — the agent-memory untypeds'
+    // watermark never moves back (the architect's named bound).
+    if spec.mem_grant.is_some() {
+        cnode_revoke(AGENT_MEM_GRANT_SLOT);
+        revoke_grant_stores(GRANT_STORE_CNODE_SLOTS.len());
     }
     for slot in spec.stage_span.base..stage_hi {
         let _ = cnode_revoke(slot);

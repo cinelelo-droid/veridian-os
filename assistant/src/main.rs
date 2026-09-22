@@ -203,7 +203,13 @@ struct Session {
     tick: u64,
     engine: Engine<'static, Greedy>,
     prompt: [u8; PROMPT_MAX],
+    /// Committed prompt length — a tail cap into `prompt`, never an
+    /// offset.
     prompt_len: usize,
+    /// Highest staged byte a PROMPT/CHUNK wrote — COMMIT's `total`
+    /// is bounded by it (M-G-1 sweep — COMMIT's `total` is a wire
+    /// word bounding the staged prompt slice).
+    staged: usize,
     out: [u8; OUT_MAX],
     out_len: usize,
     out_off: usize,
@@ -633,6 +639,7 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 engine,
                 prompt: [0; PROMPT_MAX],
                 prompt_len: 0,
+                staged: 0,
                 out: [0; OUT_MAX],
                 out_len: 0,
                 out_off: 0,
@@ -689,17 +696,23 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                     }
                     s.prompt[..byte_len].copy_from_slice(&tail[..byte_len]);
                     s.prompt_len = byte_len;
+                    s.staged = byte_len;
                     generate(si, max_new)
                 }
                 ASSIST_OP_PROMPT_CHUNK => {
                     let off = w[2] as usize;
-                    if off + ASSIST_CHUNK_BYTES > PROMPT_MAX {
+                    // The bound is typed BEFORE any arithmetic on the
+                    // wire word: `off + 40` can wrap usize, so the
+                    // refuse compares `off` against the last legal
+                    // start, never the sum.
+                    if off > PROMPT_MAX.saturating_sub(ASSIST_CHUNK_BYTES) {
                         return err_reply(op, ASSIST_ERR_OVERSIZE);
                     }
                     for i in 0..5 {
                         s.prompt[off + i * 8..off + i * 8 + 8]
                             .copy_from_slice(&w[3 + i].to_le_bytes());
                     }
+                    s.staged = s.staged.max(off + ASSIST_CHUNK_BYTES);
                     assist_reply(ASSIST_OP_ACK, 0)
                 }
                 ASSIST_OP_PROMPT_COMMIT => {
@@ -710,6 +723,12 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                     }
                     if max_new == 0 || max_new > ASSIST_MAX_NEW_TOKENS {
                         return err_reply(op, ASSIST_ERR_OVERSIZE);
+                    }
+                    // Staged-byte fidelity (M-G-1 sweep): the commit can
+                    // never promise past the highest byte a
+                    // PROMPT/CHUNK actually staged.
+                    if total > s.staged {
+                        return err_reply(op, ASSIST_ERR_MALFORMED);
                     }
                     s.prompt_len = total;
                     generate(si, max_new)
@@ -734,6 +753,7 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 }
                 ASSIST_OP_RESET => {
                     s.prompt_len = 0;
+                    s.staged = 0;
                     if let Some(engine) = new_engine(si) {
                         s.engine = engine;
                     }
@@ -1185,7 +1205,7 @@ fn evidence_session() {
         print("\n");
         send_prompt_chunks(sid, prompt);
         // G8: a real question to the real instruct model. max_new 32 —
-        // the grant-carved context (ctx_cap ≈ 38 under the 96 MiB grant)
+        // the grant-carved context (ctx_cap = 36 under the 96 MiB grant)
         // is the true bound: prompt ~18-20 ids + generated ids until
         // <|im_end|> or ContextFull; partial output still records on
         // the pull.
@@ -1338,6 +1358,54 @@ fn evidence_session() {
     print("[ASSIST] T12 fresh-epoch sid=");
     print_dec(sid2 as u64);
     print("\n");
+
+    // T13 (G-corr, M-G-1): malformed PROMPT_CHUNK offsets and an
+    // over-promised COMMIT answer typed ERRs — never a panic, never a
+    // halt — and the same session still serves a well-formed leg.
+    // COMMIT total beyond the staged high-water (0 on a fresh session)
+    // → ERR malformed.
+    let r = mbx_call(&[
+        ASSIST_OP_PROMPT_COMMIT,
+        sid2 as u64,
+        8 | (4 << 32),
+        0,
+        0,
+        0,
+        0,
+        0,
+    ]);
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED) {
+        print("[ASSIST] FAIL reason=commit-over-staged\n");
+        park();
+    }
+    print("[ASSIST] T13a commit-over-staged refused ok\n");
+    let mut c = [0u64; 8];
+    c[0] = ac::ASSIST_OP_PROMPT_CHUNK;
+    c[1] = sid2 as u64;
+    c[2] = u64::MAX - 8; // wrap-capable offset under the old `off + 40` bound
+    if assist_reply_split(mbx_call(&c)) != (ASSIST_OP_ERR, ASSIST_ERR_OVERSIZE) {
+        print("[ASSIST] FAIL reason=chunk-wrap-off\n");
+        park();
+    }
+    c[2] = (PROMPT_MAX - ASSIST_CHUNK_BYTES + 1) as u64; // one past the last legal start
+    if assist_reply_split(mbx_call(&c)) != (ASSIST_OP_ERR, ASSIST_ERR_OVERSIZE) {
+        print("[ASSIST] FAIL reason=chunk-edge-off\n");
+        park();
+    }
+    c[2] = (PROMPT_MAX - ASSIST_CHUNK_BYTES) as u64; // last legal start — must ACK
+    if mbx_call(&c) != assist_reply(ASSIST_OP_ACK, 0) {
+        print("[ASSIST] FAIL reason=chunk-edge-ack\n");
+        park();
+    }
+    print("[ASSIST] T13b malformed-chunk refused+acked ok\n");
+    // The refused legs leave the session live: RESET then CLOSE.
+    if mbx_call(&[ASSIST_OP_RESET, sid2 as u64, 0, 0, 0, 0, 0, 0])
+        != assist_reply(ASSIST_OP_ACK, 0)
+    {
+        print("[ASSIST] FAIL reason=post-refusal-reset\n");
+        park();
+    }
+    print("[ASSIST] T13 malformed-wire typed-refusal ok\n");
     let _ = mbx_call(&[ASSIST_OP_CLOSE, sid2 as u64, 0, 0, 0, 0, 0, 0]);
 
     print("[ASSIST] ASSIST_EVIDENCE_PASS\n");
@@ -1482,8 +1550,12 @@ fn load_real_model(blob: &'static [u8]) {
     let kv_words = cfg.n_layers * cfg.kv_heads * cfg.head_dim * cfg.context;
     let kv_total = MAX_LIVE * 2 * kv_words * 4;
     // The provider stack occupies the grant's top page-band — the KV
-    // rings must stay strictly below it.
-    if kv_off + kv_total > grant - PROVIDER_STACK_BYTES {
+    // rings must stay strictly below it. `strs_carve` resolves merges
+    // into the KV head as transient workspace before the rings own
+    // it, so the band must hold the LARGER of the two carve extents
+    // (M-G-2: a `merges_n` that out-sizes the rings can never reach
+    // the stack — fail-closed, R-AI-4).
+    if kv_off + kv_total.max(merges_n * 16) > grant - PROVIDER_STACK_BYTES {
         print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
         return;
     }
