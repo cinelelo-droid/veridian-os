@@ -1566,7 +1566,7 @@ const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
 /// only fail-closed mint occupancy protected, and only for co-staged
 /// profiles none of the runners exercise. The grown band relocates to
 /// the free range above the assistant stage tail: declared
-/// `stage_span` 833..890 (demand edge 886), bounded by the console
+/// `stage_span` 832..890 (demand edge 890), bounded by the console
 /// domain's object band at 890.. (Track U.3 — pair 890/891, tail
 /// 892..899, staging 910..934; the in-init CPTR_CON_* rows at 1000..).
 ///
@@ -1589,14 +1589,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 250,
         tcb_slot: 251,
         anchor_base: 400,
-        // stage 833 + real demand (48 ELF pages + 4 stack + DDENV =
-        // 53 slots → 833..886); relocated from the 420..444 comment —
+        // stage 832 + real demand (53 ELF pages + 4 stack + DDENV =
+        // 58 slots → 832..890); relocated from the 420..444 comment —
         // the live extent 420..473 already swallowed the e1000 anchors
         // (445..449), the tcg choreo/validate bands (450..464) and
-        // tcg's staging window (465..489). Bound parks above the
-        // assistant stage tail (832), below the console objects (1000).
+        // tcg's staging window (465..489). 37.2: the band takes the
+        // single free slot at the assistant stage tail — its declared
+        // `limit:832` is the boundary marker, so 832 itself is unused
+        // — for the one PT_LOAD page the containment-fault arc added;
+        // bound stays below the console objects (1000) and above the
+        // assistant's last live slot.
         stage_span: SlotSpan {
-            base: 833,
+            base: 832,
             limit: 890,
         },
         grant_untyped: true,

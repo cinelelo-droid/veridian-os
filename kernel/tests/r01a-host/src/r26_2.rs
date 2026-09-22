@@ -356,7 +356,7 @@ mod tests {
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
-            (833, 890, "vmm_smoke staging band (36.2 relocation)"),
+            (832, 890, "vmm_smoke staging band (36.2 relocation, 37.2 base-1 grow)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -393,7 +393,7 @@ mod tests {
         for token in [
             "anchor_base:400", "anchor_base:408", "anchor_base:416",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:833,limit:890,}",
+            "stage_span:SlotSpan{base:832,limit:890,}",
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");

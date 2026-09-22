@@ -72,7 +72,7 @@ use libveridian::syscalls::{
     dma_domain_getfault, dma_domain_quiesce, dma_map, dma_unmap, gmem_map,
     gmem_map_iomem, gmem_unmap, interrupt_bind, interrupt_msi_bind, irq_ack, print,
     process_exit, signal, virtio_dma_map, virtio_get_status, virtio_notify,
-    virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait,
+    virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait, yield_now,
 };
 use libveridian::{
     DEVICE_CFG_DIR_WRITE, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
@@ -154,6 +154,15 @@ const PT_LIVE_QUEUE_SIZE: u16 = 8;
 const PT_LIVE_OFF_DESC: u64 = 0x000;
 const PT_LIVE_OFF_AVAIL: u64 = 0x100;
 const PT_LIVE_OFF_USED: u64 = 0x180;
+/// 37.2 (the TCG containment milestone): the forced-fault leg's own
+/// domain slot — above the vblk claim window (`120..127` exclusive)
+/// and clear of the MSI cap band (130..132).
+const PT_FAULT_DOMAIN_SLOT: u64 = 127;
+/// The bogus queue base — outside every window the fault domain maps
+/// (`PT_RAM_GPA0`/`PT_RAM_GPA1`), outside the aperture's named range
+/// (`PT_APERTURE_LO..HI`), and outside the live-drive IOVA — so a
+/// plain translation fault, not a hole-in-window, is what records.
+const PT_FAULT_IOVA: u64 = 0x0840_0000;
 /// Root-CNode cptr (radix-0 self root) — the `cnode_copy` destination.
 const ROOT_CN_SLOT: u64 = 0;
 /// `main`'s backing frames — unmapped from gmem by §8 before the leg
@@ -1089,6 +1098,195 @@ fn vblk_arc_settle() {
     }
 }
 
+/// 37.2 (the TCG containment milestone): the forced-fault leg on a
+/// live-attached domain — a second arc on the same gen-2 claim, kept
+/// separate so the 35.3 lifecycle arc above stays byte-identical.
+/// Mint → `dma_map` ×2 → the capless arm edge cell (the queue armed
+/// at the bogus IOVA while the device still sits on the blocked
+/// domain — the record drains unresolved and the unfaulted domain's
+/// GETFAULT reads `u64::MAX`) → `attach=Ok` → the milestone arm:
+/// queue 0 re-armed at `PT_FAULT_IOVA` (outside every mapped window
+/// and the aperture, so a plain translation fault is what records)
+/// → `SYS_VIRTIO_NOTIFY` → QEMU's device DMA-reads → FRCD →
+/// `SYS_DMA_DOMAIN_GETFAULT` (its own door-boundary drain) → the
+/// typed record verbatim (`pt fault recorded reason=… iova=… id=…`
+/// beside the `[P37-FAULT]` delivered chain) → the re-fault cell on
+/// the quarantined domain → the gen-2 teardown legs (the
+/// A-16-5 gate: `Quarantined` + `containment_confirmed` is
+/// reclaim-eligible verbatim). Every outcome is recorded verbatim —
+/// never a leg failure.
+#[inline(never)]
+fn vblk_fault_arc(v: DdenvDevice) {
+    let Some(dma_auth) = set().dma_authority else {
+        print("[vmm_smoke] pt fault no authority\n");
+        return;
+    };
+    match dma_domain_create(dma_auth, ROOT_CN_SLOT, PT_FAULT_DOMAIN_SLOT) {
+        Ok(_) => {
+            print("[vmm_smoke] pt fault domain cptr=");
+            print_u64(PT_FAULT_DOMAIN_SLOT);
+            print("\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt fault domain refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    for (gpa, slot) in [
+        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
+        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
+    ] {
+        match door().dma_map(PT_FAULT_DOMAIN_SLOT, gpa, slot, 0x1000, GMAP_RW) {
+            Ok(()) => {
+                print("[vmm_smoke] pt fault dma_map iova=");
+                print_hex(gpa);
+                print(" ok\n");
+            }
+            Err(code) => {
+                print("[vmm_smoke] pt fault dma_map refused rc=");
+                print_hex(code);
+                print("\n");
+                vblk_fault_arc_settle();
+                return;
+            }
+        }
+    }
+    let handle = u64::from(v.handle_slot);
+    // Edge cell 1 — the same arm *before* attach: the device is still
+    // on the blocked domain, so a recorded fault resolves no DID and
+    // drains `unresolved` verbatim; the domain's own unfaulted
+    // GETFAULT is the `u64::MAX` none-verdict (edge cell 3).
+    vblk_fault_arm(handle, "preattach armed");
+    let _ = virtio_notify(handle, 0);
+    vblk_fault_getfault("preattach");
+    match door().dma_attach(PT_FAULT_DOMAIN_SLOT, handle) {
+        Ok(()) => print("[vmm_smoke] pt fault attach=Ok\n"),
+        Err(code) => {
+            // intremap=0 lands here verbatim — the §5.1 IR gate
+            // refuses pre-drain; the leg exits cleanly on the settle.
+            print("[vmm_smoke] pt fault attach refused rc=");
+            print_hex(code);
+            print("\n");
+            vblk_fault_arc_settle();
+            return;
+        }
+    }
+    // The milestone arm — the same queue shape on the live-attached
+    // domain; the doorbell makes QEMU's device DMA-read the bogus
+    // ring, the translation fault records on the domain's DID.
+    vblk_fault_arm(handle, "armed");
+    let _ = virtio_notify(handle, 0);
+    vblk_fault_getfault("recorded");
+    // Edge cell 2 — a second doorbell on the quarantined domain: the
+    // context is dead, so whatever the door records is verbatim.
+    let _ = virtio_notify(handle, 0);
+    vblk_fault_getfault("refault");
+    // Gen-2 teardown — quiesce on `Quarantined` refuses typed
+    // (`DmaDomain not quiesceable`); the detach + settle legs print
+    // their own verdicts; the confirmed-Quarantined domain reclaims
+    // through A-16-5 at the domain teardown.
+    match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
+        Ok(()) => print("[vmm_smoke] pt fault quiesce=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault quiesce refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    match door().dma_detach(PT_FAULT_DOMAIN_SLOT, handle) {
+        Ok(()) => print("[vmm_smoke] pt fault detach=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault detach refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    vblk_fault_arc_settle();
+}
+
+/// 37.2: arm queue 0 at the bogus IOVA — raw `SYS_VIRTIO_SETUP_QUEUE`
+/// args verbatim, no door vetting (`TRANSLATION_LOGGED` is already
+/// set from the live-drive arm, so the epilogue short-circuits the
+/// translation probe). `tag` is the full event name — `preattach
+/// armed` for the capless arm, `armed` for the milestone arm.
+#[inline(never)]
+fn vblk_fault_arm(handle: u64, tag: &str) {
+    match virtio_setup_queue(
+        handle,
+        0,
+        PT_LIVE_QUEUE_SIZE,
+        PT_FAULT_IOVA + PT_LIVE_OFF_DESC,
+        PT_FAULT_IOVA + PT_LIVE_OFF_AVAIL,
+        PT_FAULT_IOVA + PT_LIVE_OFF_USED,
+    ) {
+        Ok(_) => {
+            print("[vmm_smoke] pt fault ");
+            print(tag);
+            print(" bogus=");
+            print_hex(PT_FAULT_IOVA);
+            print("\n");
+        }
+        Err(()) => {
+            print("[vmm_smoke] pt fault ");
+            print(tag);
+            print(" refused\n");
+        }
+    }
+}
+
+/// 37.2: `SYS_DMA_DOMAIN_GETFAULT` on the fault domain — the call is
+/// its own drain boundary (the door drains before answering), so the
+/// typed record it returns is the verdict verbatim. QEMU 6.2 services
+/// the doorbell from the virtio bottom-half — the FRCD record lands
+/// asynchronously after the notify's MMIO write returns — so the call
+/// polls the door a bounded number of times with a yield between,
+/// printing every attempt verbatim: whatever the door last answered
+/// is the evidence.
+#[inline(never)]
+fn vblk_fault_getfault(tag: &str) {
+    for _ in 0..8 {
+        match dma_domain_getfault(PT_FAULT_DOMAIN_SLOT) {
+            Ok((reason, iova, id)) => {
+                print("[vmm_smoke] pt fault ");
+                print(tag);
+                print(" reason=");
+                print_u64(reason);
+                print(" iova=");
+                print_hex(iova);
+                print(" id=");
+                print_u64(id);
+                print("\n");
+                return;
+            }
+            Err(_) => {
+                print("[vmm_smoke] pt fault ");
+                print(tag);
+                print(" none\n");
+            }
+        }
+        yield_now();
+    }
+}
+
+/// 37.2: leave the fault domain reclaim-eligible on every posture —
+/// on the milestone path it is `Quarantined` + `containment_confirmed`
+/// (eligible verbatim through A-16-5 and the quiesce refusal is the
+/// typed wedge); on every earlier exit it is Created/Active and the
+/// quiesce lands `Quiesced`.
+#[inline(never)]
+fn vblk_fault_arc_settle() {
+    match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
+        Ok(()) => print("[vmm_smoke] pt fault settle quiesce=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault settle quiesce refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+}
+
 // ── 36.3 (A-36-2, ABI row 77): the `SYS_INTERRUPT_MSI_BIND` leg ─────
 //
 // The verbatim refusal matrix rides the e1000's tagged-inert handle
@@ -1965,6 +2163,10 @@ fn choreo_phase(gmem_cptr: u64) {
     // the quiesce/detach legs land the milestone on the gen-2 domain.
     if let Some(v) = *vblk() {
         vblk_arc(v);
+        // 37.2: the TCG containment milestone — the forced-fault leg
+        // rides the same gen-2 claim on its own domain arc so the
+        // 35.3 lifecycle arc above stays byte-identical.
+        vblk_fault_arc(v);
     }
     msi_verdict(i2d_seen);
     signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);

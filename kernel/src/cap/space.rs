@@ -4644,7 +4644,10 @@ impl CapabilitySpace {
             };
             domain.lifecycle = next_lifecycle;
             if next_lifecycle == crate::dma_domain::DmaDomainLifecycle::Quarantined {
-                domain.containment_confirmed = containment_confirmed;
+                // The flag is monotonic: a re-fault on the terminal
+                // `Quarantined` arm yields `false`, and a committed
+                // containment must never clear.
+                domain.containment_confirmed |= containment_confirmed;
             }
             // P37-R2/R5: the delivered record's lifecycle outcome is part
             // of the verbatim chain — the transition plus the committed

@@ -200,7 +200,7 @@ mod tests {
         let commit = pos(tail, "domain.lifecycle=next_lifecycle;");
         let flag = pos(
             tail,
-            "domain.containment_confirmed=containment_confirmed;",
+            "domain.containment_confirmed|=containment_confirmed;",
         );
         let journal = pos(
             tail,

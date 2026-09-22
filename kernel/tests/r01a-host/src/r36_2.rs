@@ -429,8 +429,8 @@ mod tests {
         let table = driver_domains_table();
         for token in [
             // The relocated vmm staging band (36.2): real demand
-            // 833..886, bound 890.
-            "stage_span:SlotSpan{base:833,limit:890,}",
+            // 832..890, bound 890.
+            "stage_span:SlotSpan{base:832,limit:890,}",
             // tcg staging 465..489 (real demand 9 slots).
             "stage_span:SlotSpan{base:465,limit:490,}",
             // vblk staging 342..399 (real demand 47 slots).

@@ -359,7 +359,7 @@ mod tests {
             (500, 600, "agent frame-staging floor (FRAME_ALLOC_START=500 + idx*1000 strides)"),
             (643, 652, "assistant domain stride 643..651 (G4: above vfs's real 600..642 stage span)"),
             (704, 832, "assistant staging band 704..831"),
-            (833, 890, "vmm_smoke staging band 833..889 (36.2 relocation)"),
+            (832, 890, "vmm_smoke staging band 832..889 (36.2 relocation, 37.2 base-1 grow)"),
             (892, 897, "G7 grant-store CNode band 892..896 (96 MiB grant's overflow stores)"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
