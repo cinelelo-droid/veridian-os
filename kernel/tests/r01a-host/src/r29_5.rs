@@ -187,10 +187,10 @@ mod tests {
             }
             // Declared DRIVER_DOMAINS stage-window bases above the
             // floor (the G3 assistant domain's 704 and the 36.2-
-            // relocated vmm 833 never bind: they sit below every
+            // relocated vmm 832 never bind: they sit below every
             // agent band floor ≥1500 and lose to vfs's 600 under the
             // idx-0 min).
-            for stage_base in [282, 342, 465, 600, 704, 833] {
+            for stage_base in [282, 342, 465, 600, 704, 832] {
                 if stage_base >= base {
                     limit = limit.min(stage_base);
                 }
@@ -332,7 +332,7 @@ mod tests {
     /// (r28_1): every declared init-root slot < 4096, and the eight
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
-    /// values: e1000 282..300, vblk 342..400, vmm_smoke 833..890
+    /// values: e1000 282..300, vblk 342..400, vmm_smoke 832..890
     /// (36.2 relocation), tcg 465..490, vfs 600..643, assistant
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
@@ -386,7 +386,7 @@ mod tests {
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
-            (833, 890, "vmm_smoke staging (36.2 relocation)"),
+            (832, 890, "vmm_smoke staging (36.2 relocation, 37.2 base-1 grow)"),
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
@@ -412,7 +412,7 @@ mod tests {
             "stage_span:SlotSpan{base:465,limit:490,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
             "stage_span:SlotSpan{base:282,limit:300,}",
-            "stage_span:SlotSpan{base:833,limit:890,}",
+            "stage_span:SlotSpan{base:832,limit:890,}",
             "stage_span:SlotSpan{base:704,limit:832,}",
             "anchor_base:400",
             "anchor_base:408",

@@ -7462,6 +7462,16 @@ pub mod r36_8;
 // `pack_fault_reason`, drain budgets, `DrainStats` accounting).
 pub mod r37_1;
 
+// ─── Phase 37.2 (p37/2-tcg): the TCG containment milestone — the
+// forced-fault leg on the live-attached domain. The binding flag fix
+// (37.1's flagged wedge): `containment_confirmed` writes monotonically
+// — the pin asserts the `|=` form and the lattice cell proves the
+// re-faulted confirmed-`Quarantined` domain keeps its flag. The TCG
+// leg's own shape pins: the separate `vblk_fault_arc` ordering in
+// `choreo_phase`, the milestone sequence, and the marker strings the
+// runner scores.
+pub mod r37_2;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging
