@@ -7711,6 +7711,16 @@ pub mod r39_5;
 // fixed in-lane.
 pub mod r39_6;
 
+// ─── Phase 39.6-corr (p39/6-corr): the corrective for the
+// campaign's two containment-relevant findings — the attach door's
+// lifecycle gate (FINDING-39-6-1: `Created`/`Active` attachable,
+// teardown-side terminals refuse the map door's refusal verbatim —
+// `InvalidState` → `SYS_ERR_DMA_DENIED`), and the refused-quiesce
+// monotonic-flag no-clear (FINDING-39-6-2: the door-side claim seeds
+// `post_containment_confirmed` from the live flag). Live cells +
+// source-structure pins.
+pub mod r39_6c;
+
 // ─── Phase 39.7 (p39/7-navi33): the Navi33 relocation + doc tails ───
 // The policy surface out of kernel/src/pci/topology.rs (mechanism
 // only — BDF enumeration + claim surface), its new verbatim home in

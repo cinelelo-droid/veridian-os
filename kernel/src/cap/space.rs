@@ -4208,18 +4208,26 @@ impl CapabilitySpace {
     }
 
     fn kernel_quiesce_dma_domain(&mut self, domain_id: u64) -> Result<(), DmaDomainError> {
-        let (lifecycle, has_devices) = {
+        let (lifecycle, has_devices, containment_confirmed) = {
             let domain = self
                 .dma_domain_object_mut(domain_id)
                 .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
-            (domain.lifecycle, !domain.attached_devices.is_empty())
+            (
+                domain.lifecycle,
+                !domain.attached_devices.is_empty(),
+                domain.containment_confirmed,
+            )
         };
         let mut claim = DmaDomainClaim {
             pre_lifecycle: lifecycle,
             has_attached_devices: has_devices,
             already_eligible: false,
             post_lifecycle: lifecycle,
-            post_containment_confirmed: false,
+            // The flag is monotonic: the claim seeds the live value
+            // (the drain-side idiom), so a refusal's commit is
+            // byte-identical — only the body's transition arms
+            // rewrite it.
+            post_containment_confirmed: containment_confirmed,
             hardware_quiesce: None,
         };
         // P35.2 (i) / DQ-35-2(a): under the milestone arm the attached
@@ -4821,6 +4829,24 @@ impl CapabilitySpace {
                 self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
             let domain_id = domain_cap.object_ref;
 
+            // The map door's lifecycle gate, mirrored: attach proceeds
+            // only on `Created`/`Active`. `Quiesced` and `Quarantined`
+            // are teardown-side terminals — a quarantined domain is
+            // never re-armed by a bare attach; re-activation is the
+            // reclaim path's verdict, not this door's.
+            let domain = self
+                .dma_domain_object(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "DmaDomain not in an active lifecycle",
+                ));
+            }
+
             let device_cap = self
                 .lookup_slot_cap(root_cnode_id, device_cptr)
                 .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
@@ -5226,6 +5252,21 @@ impl CapabilitySpace {
             let domain_cap =
                 self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
             let domain_id = domain_cap.object_ref;
+
+            // The same lifecycle gate the production arm carries —
+            // `Created`/`Active` attach; teardown-side terminals refuse.
+            let domain = self
+                .dma_domain_object(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "DmaDomain not in an active lifecycle",
+                ));
+            }
 
             let device_cap = self
                 .lookup_slot_cap(root_cnode_id, device_cptr)

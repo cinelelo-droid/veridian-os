@@ -1,0 +1,227 @@
+timestamp_start=2026-09-22T18:26:35+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=ptvblk
+intremap=0
+iommu_device=intel-iommu,intremap=off
+smp=1
+timeout_s=300
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=0, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform, virtio-gpu-pci@00:04.0 disable-legacy+iommu_platform, virtio-keyboard-pci@00:05.0, virtio-tablet-pci@00:06.0, -display none)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 18:26:35 up 38 min,  0 users,  load average: 1.35, 1.37, 1.00
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=/tmp/r39-6-corr-tcg/ptvblk-ir0/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -device virtio-gpu-pci,disable-legacy=on,iommu_platform=on,addr=4.0 -device virtio-keyboard-pci,addr=5.0 -device virtio-tablet-pci,addr=6.0 -drive format=raw,file=fat:rw:/tmp/r39-6-corr-tcg/ptvblk-ir0/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/r39-6-corr-tcg/ptvblk-ir0/ovmf/OVMF_VARS-r39-6.fd -display none
+note=TCG serial-marker evidence for 39.6 (plan row 39.6 — the lifecycle fault-injection campaign: the Phase-35 matrix under adversarial timing on the surviving post-ring0-removal tree). Same fixture + claim choreography as 35.3/37.2/38.2 — the vmm claims e1000 00:02.0 (window 40..110) and under ptvblk additionally claims virtio-blk 00:03.0 (record 0x1800, base=120). The 39.6 cells ride the 37.2 fault arc's end state verbatim (marker family 'pt fault2'): (a) 'pt fault2 map' — dma_map against the Quarantined domain (the lifecycle gate's typed refusal under ir1; under ir0 the first arc's settle already landed Quiesced — same gate, same verdict family); (b) 'pt fault2 attach' — SYS_DMA_ATTACH_DEVICE naming the quarantined domain: the door's own verdict recorded verbatim whatever it returns — an attach=Ok is the cell's own evidence, never silenced; (c) 'pt fault2 domain' -> dma_map x2 -> 'pt fault2 reattach' -> 'pt fault2 armed' -> 'pt fault2 recorded' — the re-provision cell: a second fault domain minted at slot 128 beside the faulted one, the same device re-attached, the same bogus arm doorbelled, the SECOND delivered fault resolving through domain 2's own GETFAULT with a fresh DID + fresh log (the generation lattice: a recorded fault on domain A never transfers into domain B's containment) -> 'pt fault2 quiesce refused' -> 're-detach' -> 'settle'. Under intremap=0 the fault arcs' attach legs refuse per §5.1 pre-drain: 'pt fault2 map refused'/'attach refused'/'reattach refused' record the same lifecycle/refusal verdicts with zero [P37-FAULT] delivered and zero 'pt fault2 recorded'. Under pt/ptgpu no vblk claim exists — every 'pt fault'/'pt fault2' marker stays at zero (the non-regression claim; the ptgpu legs' own chains are unchanged verbatim). Mechanism tests ONLY per P39-R4: real cfg reads, authored caps, NPT writes, domain gates — never a silicon claim, never a guest executing (MissingInvariantTsc). e1000 attach stays 'VirtioDevice entry not found' rc=...f8; cfg/mirror/teardown/GCP-6 chains byte-identical; the cells that need real concurrency or a running guest are K-parked verbatim in kernel/logs/r39-k/NOTES.md, never fabricated here.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter1_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter1_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter1_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter1_vblk_driver_verbatim=418:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter1_vblk_driver_verbatim=448:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter1_claim_denied_verbatim=458:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter1_p35_evidence=338:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf14000 ce@0xbf12180
+iter1_vblk_verbatim=576:[vmm_smoke] pt vblk live map iova=0x40020000
+iter1_vblk_verbatim=578:[vmm_smoke] pt vblk live armed
+iter1_vblk_verbatim=618:[vmm_smoke] pt vblk gen1 handle dead
+iter1_vblk_verbatim=623:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter1_vblk_verbatim=624:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter1_vblk_verbatim=625:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter1_vblk_verbatim=628:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter1_vblk_verbatim=612:[init-pt] vblk anchor revoked
+iter1_vblk_verbatim=620:[init-pt] vblk re-claim gen=5
+iter1_p37_evidence=640:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter1_fault_verbatim=630:[vmm_smoke] pt fault domain cptr=127
+iter1_fault_verbatim=631:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter1_fault_verbatim=632:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter1_fault_verbatim=633:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter1_fault_verbatim=642:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=643:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=644:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=645:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=646:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=647:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=648:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=649:[vmm_smoke] pt fault preattach none
+iter1_fault_verbatim=651:[vmm_smoke] pt fault attach refused rc=0xfffffffffffffff9
+iter1_fault_verbatim=652:[vmm_smoke] pt fault settle quiesce=Ok
+iter1_fault_verbatim=654:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=656:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter1_fault_verbatim=658:[vmm_smoke] pt fault2 domain cptr=128
+iter1_fault_verbatim=659:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter1_fault_verbatim=660:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter1_fault_verbatim=662:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter1_fault_verbatim=663:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter1_fault2_verbatim=654:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=656:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter1_fault2_verbatim=658:[vmm_smoke] pt fault2 domain cptr=128
+iter1_fault2_verbatim=659:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter1_fault2_verbatim=660:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter1_fault2_verbatim=662:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter1_fault2_verbatim=663:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter1_p34_release_count=0
+iter1_p35_drain_count=0
+iter1_p35_quiesce_count=0
+iter1_p37_delivered_count=0
+iter1_p37_journal_count=1
+iter1_p37_recorded_count=0
+iter1_p37_recorded2_count=0
+iter1_pt_fault_line_count=21
+iter1_pt_fault2_line_count=7
+iter1_p37_verdict=attach_refused refused_at=651
+iter1_p39_verdict=refused_posture attach_at=656 reattach_at=662
+iter1_marker_chains=present_in_order
+iter1_log_sha256=430191c2b6137e70fa3c1dd1979f7035501121d358421f1c0a8b00c30b19cbf2
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter2_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter2_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter2_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter2_vblk_driver_verbatim=419:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter2_vblk_driver_verbatim=449:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter2_claim_denied_verbatim=459:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter2_p35_evidence=339:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf13000 ce@0xbf11180
+iter2_vblk_verbatim=577:[vmm_smoke] pt vblk live map iova=0x40020000
+iter2_vblk_verbatim=579:[vmm_smoke] pt vblk live armed
+iter2_vblk_verbatim=619:[vmm_smoke] pt vblk gen1 handle dead
+iter2_vblk_verbatim=624:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter2_vblk_verbatim=625:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter2_vblk_verbatim=626:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter2_vblk_verbatim=629:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter2_vblk_verbatim=613:[init-pt] vblk anchor revoked
+iter2_vblk_verbatim=621:[init-pt] vblk re-claim gen=5
+iter2_p37_evidence=641:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter2_fault_verbatim=631:[vmm_smoke] pt fault domain cptr=127
+iter2_fault_verbatim=632:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter2_fault_verbatim=633:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter2_fault_verbatim=634:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter2_fault_verbatim=643:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=644:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=645:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=646:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=647:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=648:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=649:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=650:[vmm_smoke] pt fault preattach none
+iter2_fault_verbatim=652:[vmm_smoke] pt fault attach refused rc=0xfffffffffffffff9
+iter2_fault_verbatim=653:[vmm_smoke] pt fault settle quiesce=Ok
+iter2_fault_verbatim=655:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=657:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter2_fault_verbatim=659:[vmm_smoke] pt fault2 domain cptr=128
+iter2_fault_verbatim=660:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter2_fault_verbatim=661:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter2_fault_verbatim=663:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter2_fault_verbatim=664:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter2_fault2_verbatim=655:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=657:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter2_fault2_verbatim=659:[vmm_smoke] pt fault2 domain cptr=128
+iter2_fault2_verbatim=660:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter2_fault2_verbatim=661:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter2_fault2_verbatim=663:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter2_fault2_verbatim=664:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter2_p34_release_count=0
+iter2_p35_drain_count=0
+iter2_p35_quiesce_count=0
+iter2_p37_delivered_count=0
+iter2_p37_journal_count=1
+iter2_p37_recorded_count=0
+iter2_p37_recorded2_count=0
+iter2_pt_fault_line_count=21
+iter2_pt_fault2_line_count=7
+iter2_p37_verdict=attach_refused refused_at=652
+iter2_p39_verdict=refused_posture attach_at=657 reattach_at=663
+iter2_marker_chains=present_in_order
+iter2_log_sha256=bf6fd92c9ad44cf775471b07f46725646e2f50185be8e1419a7856b9dfecb6aa
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter3_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:04.0_verdict=[P33-CHAIN] probe 0000:00:04.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:05.0_verdict=[P33-CHAIN] probe 0000:00:05.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:06.0_verdict=[P33-CHAIN] probe 0000:00:06.0 verdict=RootComplexIntegrated
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: DmaDomain not in an active lifecycle
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter3_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter3_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter3_vblk_driver_verbatim=420:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter3_vblk_driver_verbatim=450:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter3_claim_denied_verbatim=460:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter3_p35_evidence=340:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf11000 ce@0xbf0f180
+iter3_vblk_verbatim=578:[vmm_smoke] pt vblk live map iova=0x40020000
+iter3_vblk_verbatim=580:[vmm_smoke] pt vblk live armed
+iter3_vblk_verbatim=620:[vmm_smoke] pt vblk gen1 handle dead
+iter3_vblk_verbatim=625:[vmm_smoke] pt vblk gen2 domain cptr=115
+iter3_vblk_verbatim=626:[vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+iter3_vblk_verbatim=627:[vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+iter3_vblk_verbatim=630:[vmm_smoke] pt vblk gen2 quiesce=Ok
+iter3_vblk_verbatim=614:[init-pt] vblk anchor revoked
+iter3_vblk_verbatim=622:[init-pt] vblk re-claim gen=5
+iter3_p37_evidence=642:[P37-FAULT] drain unit=0 delivered=0 marked=0 unresolved=1
+iter3_fault_verbatim=632:[vmm_smoke] pt fault domain cptr=127
+iter3_fault_verbatim=633:[vmm_smoke] pt fault dma_map iova=0x8000000 ok
+iter3_fault_verbatim=634:[vmm_smoke] pt fault dma_map iova=0x8001000 ok
+iter3_fault_verbatim=635:[vmm_smoke] pt fault preattach armed bogus=0x8400000
+iter3_fault_verbatim=644:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=645:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=646:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=647:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=648:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=649:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=650:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=651:[vmm_smoke] pt fault preattach none
+iter3_fault_verbatim=653:[vmm_smoke] pt fault attach refused rc=0xfffffffffffffff9
+iter3_fault_verbatim=654:[vmm_smoke] pt fault settle quiesce=Ok
+iter3_fault_verbatim=656:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=658:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter3_fault_verbatim=660:[vmm_smoke] pt fault2 domain cptr=128
+iter3_fault_verbatim=661:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter3_fault_verbatim=662:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter3_fault_verbatim=664:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter3_fault_verbatim=665:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter3_fault2_verbatim=656:[vmm_smoke] pt fault2 map refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=658:[vmm_smoke] pt fault2 attach refused rc=0xfffffffffffffff8
+iter3_fault2_verbatim=660:[vmm_smoke] pt fault2 domain cptr=128
+iter3_fault2_verbatim=661:[vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+iter3_fault2_verbatim=662:[vmm_smoke] pt fault2 dma_map iova=0x8001000 ok
+iter3_fault2_verbatim=664:[vmm_smoke] pt fault2 reattach refused rc=0xfffffffffffffff9
+iter3_fault2_verbatim=665:[vmm_smoke] pt fault2 settle quiesce=Ok
+iter3_p34_release_count=0
+iter3_p35_drain_count=0
+iter3_p35_quiesce_count=0
+iter3_p37_delivered_count=0
+iter3_p37_journal_count=1
+iter3_p37_recorded_count=0
+iter3_p37_recorded2_count=0
+iter3_pt_fault_line_count=21
+iter3_pt_fault2_line_count=7
+iter3_p37_verdict=attach_refused refused_at=653
+iter3_p39_verdict=refused_posture attach_at=658 reattach_at=664
+iter3_marker_chains=present_in_order
+iter3_log_sha256=e0e7dde0f07fd66ca9d4ea69d481f822b79746c660961884551ae689ce722fed
+timestamp_end=2026-09-22T18:41:36+00:00
+exit_status=0

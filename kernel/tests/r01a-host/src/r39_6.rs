@@ -46,11 +46,11 @@
 //! probe-fail `tail`→`HardwareTimeout` ordering; the
 //! `[P34-RELEASE-FAIL]` mid-sequence refusal and its idempotent-tail
 //! contract comment; and the attach door's lifecycle posture —
-//! `dma_domain_attach_device`'s production arm writes
-//! `lifecycle = Active` at commit with NO lifecycle gate (the map and
-//! quiesce doors gate it; the attach door doesn't — the structural
-//! record behind the TCG `pt fault2 attach` cell's verdict, whatever
-//! it lands).
+//! `dma_domain_attach_device`'s production arm now carries the map
+//! door's `Created|Active` gate verbatim ahead of the
+//! `lifecycle = Active` commit (the 39.6-corr disposition — the
+//! re-aimed pins below record the landed shape; `r39_6c` carries the
+//! corrective's own pins).
 
 #[cfg(test)]
 mod tests {
@@ -448,22 +448,20 @@ mod tests {
         );
     }
 
-    /// FINDING-39-6-2's record — today's shape, pinned verbatim: a
-    /// refused `dma_domain_quiesce` on a `Quarantined` +
-    /// `containment_confirmed` domain lands the typed refusal AND
-    /// clears the flag — `process_fault`'s own `|=` discipline
-    /// documents the flag as monotonic ("a committed containment must
-    /// never clear"), and the drain-side claim seeds `post_` from the
-    /// domain's live flag; only the door-side claim seeds
-    /// `post_containment_confirmed: false` and commits it
-    /// unconditionally. The verdict chain is recorded exactly: the
-    /// refusal refuses, the lifecycle stays `Quarantined`, and the
-    /// monotonic flag reads `false` after it — leaving the confirmed
-    /// quarantine teardown-ineligible forever (a wedge a retry can
-    /// never undo). A corrective disposition that seeds the post flag
-    /// from the live flag must flip this pin's last assertion.
+    /// FINDING-39-6-2's record — the corrective shape, re-aimed at
+    /// the 39.6-corr disposition: a refused `dma_domain_quiesce` on a
+    /// `Quarantined` + `containment_confirmed` domain lands the typed
+    /// refusal and leaves ALL state byte-identical — the door-side
+    /// claim now seeds `post_containment_confirmed` from the domain's
+    /// live flag (the drain-side idiom — `process_fault`'s `|=`
+    /// discipline documents the flag as monotonic: "a committed
+    /// containment must never clear"), so the refusal's commit is a
+    /// no-op. The verdict chain is recorded exactly: the refusal
+    /// refuses, the lifecycle stays `Quarantined`, and the monotonic
+    /// flag stays set — the confirmed quarantine stays
+    /// teardown-eligible verbatim.
     #[test]
-    fn refused_quiesce_on_confirmed_quarantine_records_the_flag() {
+    fn refused_quiesce_on_confirmed_quarantine_preserves_the_flag() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root, _dest) = fresh_space();
         install_dma_authority(&mut space, root);
@@ -493,9 +491,9 @@ mod tests {
         );
         assert_eq!(
             confirmed_of(&space, domain_id),
-            false,
-            "FINDING-39-6-2: the refused call cleared the monotonic flag — \
-             today's shape, the corrective disposition flips this"
+            true,
+            "39.6-corr: the refused call is state-silent — the monotonic \
+             flag survives verbatim"
         );
     }
 
@@ -1010,21 +1008,24 @@ mod tests {
         pos(release_tail, "thenextattemptre-runstheidempotenttail");
     }
 
-    /// The attach door's lifecycle posture, pinned verbatim: the map
-    /// and quiesce doors carry explicit lifecycle gates
-    /// (`DmaDomain not in an active lifecycle` / `not quiesceable`),
-    /// while `dma_domain_attach_device`'s production arm writes
-    /// `lifecycle = Active` at commit with NO gate — the structural
-    /// record the TCG `pt fault2 attach` cell exercises. This pin
-    /// documents today's shape; a corrective disposition that adds the
-    /// gate must update it.
+    /// The attach door's lifecycle posture, re-aimed at the
+    /// 39.6-corr disposition: the map and quiesce doors carry explicit
+    /// lifecycle gates (`DmaDomain not in an active lifecycle` /
+    /// `not quiesceable`), and `dma_domain_attach_device`'s production
+    /// arm now carries the map door's gate verbatim — a
+    /// `domain.lifecycle` read matching `Created|Active`, refusing
+    /// `InvalidState("DmaDomain not in an active lifecycle")` before
+    /// the `recorded` closure's `lifecycle = Active` commit. The TCG
+    /// `pt fault2 attach` cell's `attach=Ok` on a still-Quarantined
+    /// domain can never recur; the same arc lands the refusal
+    /// verbatim.
     #[test]
-    fn attach_door_carries_no_lifecycle_gate_on_source() {
+    fn attach_door_lifecycle_gate_on_source() {
         let src = read_anchor(SPACE_RS);
         let flat_src = flat(&src);
 
-        // The map door's gate — the anchor shape that SHOULD exist on
-        // every lifecycle-sensible mutation.
+        // The map door's gate — the anchor shape on every
+        // lifecycle-sensible mutation.
         let map = pos(
             &flat_src,
             "pub(crate)fndma_domain_map(&mutself,root_cnode:ObjectHandle,",
@@ -1035,12 +1036,10 @@ mod tests {
         );
 
         // The attach door: between `fn dma_domain_attach_device` and
-        // the commit's `lifecycle = Active` write, no DOMAIN lifecycle
-        // gate appears — the arm never reads `domain.lifecycle` (the
-        // device-side broker lifecycle checks don't consult the
-        // domain's), and no domain-lifecycle refusal text exists. The
-        // committed state is unconditional — FINDING-39-6-1's
-        // structural record.
+        // the commit's `lifecycle = Active` write, the 39.6-corr gate
+        // stands — a domain-lifecycle read, the `Created|Active`
+        // lattice, and the map door's refusal text, all strictly
+        // inside that span.
         let attach = pos(
             &flat_src,
             "pub(crate)fndma_domain_attach_device(&mutself,root_cnode:ObjectHandle,",
@@ -1050,13 +1049,20 @@ mod tests {
             "domain.lifecycle=crate::dma_domain::DmaDomainLifecycle::Active;",
         ) + attach;
         let span = &flat_src[attach..attach_commit];
+        let read_pos = span
+            .find("domain.lifecycle")
+            .expect("39.6-corr: the attach arm reads domain.lifecycle before the commit");
+        let refusal_pos = span
+            .find("\"DmaDomainnotinanactivelifecycle\"")
+            .expect("39.6-corr: the attach arm refuses with the map door's text verbatim");
         assert!(
-            !span.contains("domain.lifecycle"),
-            "the arm never reads the domain's lifecycle before the Active commit"
+            read_pos < refusal_pos,
+            "the lifecycle read precedes its refusal in the attach arm"
         );
         assert!(
-            !span.contains("notinanactivelifecycle") && !span.contains("notquiesceable"),
-            "no domain-lifecycle refusal text in the attach arm"
+            span.contains("DmaDomainLifecycle::Created")
+                && span.contains("DmaDomainLifecycle::Active"),
+            "the gate admits exactly the Created|Active lattice"
         );
     }
 
