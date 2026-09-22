@@ -7797,6 +7797,15 @@ pub mod r40_3;
 // present. Pins assert the guard is armed — never its full content.
 pub mod r40_4;
 
+// ─── Phase 40.6+40.7 (p40/67-tails): doc tails + dispositions sweep ──
+// The ROADMAP's R0.12-CLOSED close-out, the Phase-40 status tails in
+// IOMMU_STATE / HYPERVISOR_STATE / HARDWARE_SUPPORT_POLICY /
+// ABI_POLICY / R0_E1, the carries-table re-disposition sweep +
+// phase-new rows, ledger completeness (every 40.x row has an entry,
+// 40.7's at END), and the freeze doc's §13 record — structural
+// `read_anchor` pins only, zero ABI rows (P40-R4/R5).
+pub mod r40_67;
+
 // ─── Track U.12 (track-u/12-bulkread): A-U12-BULK — the U6 carry
 // closed: `D3_VFS_READ_BULK` = 0x4A additive under the ASSIST
 // alphabet, `D3_BULK_MAX` = 4096 measured honest (8× the chunked

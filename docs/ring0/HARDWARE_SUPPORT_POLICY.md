@@ -221,6 +221,6 @@ row, and **zero ABI rows were consumed** this phase. The
 bare-metal campaign stays **run-ready — never executed** at
 `kernel/logs/r38-hw/NOTES.md` (38-HW-1..4; the P38-R6
 provisioning flag stands); the emulated-VT-d posture and every
-Tier cell are unchanged. The matrix/Tier rows are Phase-41's
-subject (`PLAN-PHASE41.md` — "no Tier 1 claim without both
-vendors on HW" verbatim).
+Tier cell are unchanged. The matrix's multi-vendor claims are
+Phase-41's subject (`PLAN-PHASE41.md` — a silicon claim requires
+both vendors on HW).
