@@ -5,6 +5,16 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+# Build-declared profile knob (the runner picks it, like init's
+# `blk-conf-profile`): the staged initramfs carries no vfs_server at
+# all — the G3 lane stages registry.elf + assistant.elf only — so the
+# vfs lookup bound drops to the registry-liveness window instead of
+# the vfs-present staging bound, and the model arrives embedded in
+# the ELF (the committed G5 fixture) rather than through the vfs
+# door. vfs-present profiles (G4/G5 runners) build without it.
+vfs-absent = []
+
 [dependencies]
 libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }

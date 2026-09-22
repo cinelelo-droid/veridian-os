@@ -186,8 +186,15 @@ build_disk() {
         tar_entries+=(registry.elf)
     fi
 
+    # This initramfs stages no vfs (per-initramfs profile — the lane's
+    # isolation premise), so the assistant is built `vfs-absent`: its
+    # vfs lookup takes the bounded-absence bound — the registry's
+    # NOT_FOUND answer IS the verdict — instead of spinning the
+    # vfs-present staging bound (~1<<22 answered lookups ≈ 1200s under
+    # TCG) past this runner's timeout.
     with_rustflags "$AGENT_RUSTFLAGS" \
-        cargo build -p assistant --target x86_64-unknown-none --release
+        cargo build -p assistant --target x86_64-unknown-none --release \
+            --features vfs-absent
     cp "$cargo_target/x86_64-unknown-none/release/assistant" "$stage/assistant.elf"
     tar_entries+=(assistant.elf)
 
