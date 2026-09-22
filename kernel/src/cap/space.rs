@@ -7532,6 +7532,40 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
+/// The TCB object a thread is bound through — answered as a registry
+/// id, not the thread index. An object's `bound_thread_idx` names only
+/// the scheduler table index it was bound to; once that index is
+/// erased it is free to carry a different thread, so the death path
+/// must clear the binding by object identity — an index scan after
+/// the fact cannot tell the stale binding from a fresh one.
+pub(crate) fn tcb_object_bound_to_thread(thread_idx: usize) -> Option<u64> {
+    let space = CAP_SPACE.lock();
+    space
+        .tcbs
+        .iter()
+        .enumerate()
+        .find(|(_, slot)| {
+            slot.object
+                .as_ref()
+                .map(|tcb| tcb.bound_thread_idx())
+                == Some(Some(thread_idx))
+        })
+        .map(|(i, _)| (i + 1) as u64)
+}
+
+/// Clear `object_ref`'s thread binding — but only while it still names
+/// `expected_idx`: after a thread's index is erased it may already
+/// carry a different thread, and an object re-bound elsewhere is not
+/// stale and must be left alone.
+pub(crate) fn unbind_tcb_object_if_bound_to(object_ref: u64, expected_idx: usize) {
+    let mut space = CAP_SPACE.lock();
+    if let Some(tcb) = space.tcb_mut(object_ref) {
+        if tcb.bound_thread_idx() == Some(expected_idx) {
+            tcb.unbind_thread();
+        }
+    }
+}
+
 /// REV-01: every operation that walks a CSpace root takes the retained
 /// root `Capability` — `cap_usable` revalidates the exact live instance
 /// (generation + edge) inside the operation's own `CAP_SPACE` hold, so a
