@@ -7920,6 +7920,18 @@ pub mod r41_4;
 // silicon leg — every gated cell stays gated.
 pub mod r41_5;
 
+// ─── Phase 41.6: dispositions + hygiene pins (row 41.6) ────────────
+// The phase's closing hygiene lane (H+doc): every minor finding
+// 41.1–41.5 surfaced carries an explicit disposition (the sidecar's
+// 22-row dispositions table, all-marked); every open carry re-
+// dispositioned verbatim at 41.6; the in-flight rows recorded at
+// branch state (G11/inv-sweep in flight, wfix-1 `d80b6d10` +
+// 39.6-corr `0fb6ee84` + U12 + G-corr-2 merged); F-40-1-5's owner
+// row named verbatim — `41-corr` (scheduled, post-freeze §8-gated;
+// the fix never lands here); the ledger completeness sweep
+// machine-checked with this row at END. Naming, never fixing.
+pub mod r41_6;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
