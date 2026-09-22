@@ -6,16 +6,17 @@
 # vocabs) → quantized forward → the scripted ASSIST session's verbatim
 # answer text on the NEXT pull (R-AI-3/R-AI-4).
 #
-# Bound record (measured 2026-09-21, this tree): the architect-ruled
-# 96 MiB declared grant cannot be carried by the capability system —
-# every parked grant-frame cap consumes one of MAX_CDT_NODES=2048 CDT
-# nodes, so `provision_domain_grant` dies verbatim at grant page 1783
-# (~6.96 MiB) with `failed to allocate CDT root node`. No real
-# instruct-class GGUF exists under ~7 MiB (smallest: ~12 MiB IQ2). The
-# declared grant is therefore the largest real pool-fit — 5 MiB — and
-# the default evidence model is stories260k.gguf (1.2 MiB, real llama
-# arch + SPM vocab). G7_MODEL_FILE=<path> re-points the image (e.g. to
-# the fetched SmolLM2-135M Q4_0 once a CDT/anon-map ruling lands).
+# Bound record (measured 2026-09-22, this tree): the G8 hugepage
+# ruling LANDED — the CDT bound was structural, not a node-count
+# problem. Grant frames mint at 2 MiB granularity where the region
+# allows (1 CDT node per 2 MiB → the 96 MiB grant is 48 frame nodes +
+# store CNodes instead of 24,576 ≫ MAX_CDT_NODES=2048 — the verbatim
+# 4 KiB-granularity death at grant page 1783); residue and sub-huge
+# pool spans stay 4 KiB. The declared grant is the ruled 96 MiB and
+# the default evidence model is still stories260k.gguf —
+# G7_MODEL_FILE=<path> re-points the image at the fetched
+# SmolLM2-135M-Instruct Q4_0 (91.9 MB, sha256 bcc3af28…4b03), which
+# now stages and answers.
 #
 # Derived from tools/run-g5-realmodel-tcg.sh. What changed for G7:
 #   * the D1 image carries $G7_MODEL_FILE as `model.gguf` (default
@@ -36,7 +37,7 @@
 #     QEMU timeout instead.
 #   * the evidence session's T4 leg branches on codec: BPE models get
 #     the fully-templated ChatML prompt
-#     "<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n"
+#     "<|im_start|>user\nWhat is a microkernel?<|im_end|>\n<|im_start|>assistant\n"
 #     over PROMPT_CHUNK×2 + PROMPT_COMMIT — the caller hands the
 #     templated string; the domain tokenizes verbatim, splicing the
 #     CONTROL-typed specials; the answer text lands verbatim in the
@@ -453,7 +454,7 @@ CHAIN_A=(
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "assistant.elf'..."
-    "[loader] memory grant provisioned bytes=5242880"
+    "[loader] memory grant provisioned bytes=100663296"
     "[loader] domain service 'assistant"
     "vfs_server.elf'..."
     "[loader] domain service 'vfs"
@@ -512,12 +513,12 @@ CHAIN_V=(
 # The codec leg differs: BPE models take the chunked ChatML
 # instruct-prompt (T4i), SPM models the one-shot prompt (T4).
 t4_marker="[ASSIST] T4 prompt armed len="
-[[ "$model_codec" == "bpe" ]] && t4_marker="[ASSIST] T4i instruct-prompt bytes=63"
+[[ "$model_codec" == "bpe" ]] && t4_marker="[ASSIST] T4i instruct-prompt bytes=72"
 CHAIN_G7=(
     "[ASSIST] alive"
     "ASSIST_RDI_MATCH"
     "ASSIST_DDENV_CORROBORATED"
-    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=5242880"
+    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=100663296"
     "[ASSIST] WGT_OPEN name=model.gguf"
     "[ASSIST] WGT_STAGED bytes=${model_bytes}"
     "[ASSIST] WGT_MODEL_OK bytes=${model_bytes}"

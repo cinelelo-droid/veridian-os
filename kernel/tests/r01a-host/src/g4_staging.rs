@@ -8,7 +8,7 @@
 //! AND ≤ the 4096-page store-CNode radix bound — the kernel caps
 //! CNode retypes at 12 bits — inside the domain-VSpace grant band
 //! below the DDENV page) and
-//! then pre-provisions zeroed+RW per page through
+//! then pre-provisions zeroed+RW per frame through
 //! `provision_domain_grant` — the same 4 MiB-untyped pool fabric
 //! `spawn_agent` draws from, but each frame cap is MOVED into a store
 //! CNode init keeps (a revoked frame's mappings die with it — cap
@@ -83,27 +83,34 @@ mod tests {
 
     /// The grant contract consts exist in the shared ABI with the
     /// pinned values: the weight-payload band convention `0x6000…`, the
-    /// G7-measured declared budget (5 MiB — the CDT-bound pool-fit; the
-    /// 96 MiB ruling died verbatim at grant page 1783 under a 2048-node
-    /// CDT), and the pool arithmetic (24 untyped slots × 4 MiB).
+    /// G8 restored declared budget (96 MiB — the hugepage ruling
+    /// landed: 1 CDT node per 2 MiB → 48 frame nodes + stores, where
+    /// the 4 KiB-granularity grant died verbatim at page 1783 under a
+    /// 2048-node CDT), and the pool arithmetic (24 untyped slots ×
+    /// 4 MiB).
     #[test]
     fn shared_contract_consts() {
         assert_eq!(ASSISTANT_WEIGHT_BASE, 0x6000_0000_0000);
-        assert_eq!(ASSISTANT_WEIGHT_BYTES, 5 * 1024 * 1024);
+        assert_eq!(ASSISTANT_WEIGHT_BYTES, 96 * 1024 * 1024);
         assert_eq!(AGENT_MEM_SLOT_BYTES, 4 * 1024 * 1024);
         assert_eq!(AGENT_MEM_POOL_BYTES, 96 * 1024 * 1024);
-        // The declared budget fits the pool it draws from (and a real
-        // GGUF stream needs only a fraction of it).
+        // The declared budget is exactly the pool it draws from — the
+        // hugepage granularity is what makes that affordable.
         assert!(ASSISTANT_WEIGHT_BYTES <= AGENT_MEM_POOL_BYTES);
         assert_eq!(ASSISTANT_WEIGHT_BASE % 4096, 0);
         assert_eq!(ASSISTANT_WEIGHT_BYTES % 4096, 0);
+        // The ruled grant is hugepage-aligned — every span inside it
+        // can mint the 2 MiB shape.
+        assert_eq!(ASSISTANT_WEIGHT_BASE % (2 * 1024 * 1024), 0);
+        assert_eq!(ASSISTANT_WEIGHT_BYTES % (2 * 1024 * 1024), 0);
 
         let src = flat(&read_anchor(SHARED_ABI));
         for token in [
             "pubconstASSISTANT_WEIGHT_BASE:u64=0x6000_0000_0000",
-            "pubconstASSISTANT_WEIGHT_BYTES:u64=5*1024*1024",
+            "pubconstASSISTANT_WEIGHT_BYTES:u64=96*1024*1024",
             "pubconstAGENT_MEM_SLOT_BYTES:u64=4*1024*1024",
             "AGENT_MEM_SLOT_BYTES*AGENT_MEM_UNTYPED_SLOTS.len()asu64",
+            "pubconstFRAME_2M_SIZE_BITS:u8=21",
         ] {
             assert!(src.contains(token), "syscall_abi missing {token}");
         }
@@ -175,8 +182,9 @@ mod tests {
         // is now well inside the lattice.
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096));
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096 * 4096));
-        // G7: the pool-boundary declaration IS legal now — the grant
-        // is exactly the 24-slot pool's total.
+        // G8: the pool-boundary declaration IS legal — the grant is
+        // exactly the 24-slot pool's total, and the hugepage ruling
+        // makes its CDT footprint affordable (48 frame nodes + stores).
         assert!(in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES));
         // Over the store capacity (24577 pages) or past the pool
         // total refuses — both bounds fail closed.
@@ -245,10 +253,16 @@ mod tests {
         for token in ["cnode_slot:643", "tcb_slot:644", "anchor_base:651"] {
             assert!(table.contains(token), "assistant band token {token}");
         }
-        // The provision loop itself: caps parked into the page's own
-        // store CNode (GRANT_STORE_CNODE_SLOTS[p/4096] — never revoked
-        // mid-stream), every store revoked wholesale on any leg of the
-        // per-page path failing.
+        // The provision loop itself: caps parked into the OBJECT's
+        // own store CNode (GRANT_STORE_CNODE_SLOTS[parked/4096] — never
+        // revoked mid-stream), every store revoked wholesale on any leg
+        // of the per-frame path failing. G8: the hugepage leg is probed
+        // per aligned span BEFORE the 4 KiB fallback, and the journal
+        // line records the CDT delta (grant_pages + nodes + split).
+        // NB: 24576 parked-cap slots (six radix-12 stores) stays the
+        // honest bound — the store index counts minted OBJECTS, and a
+        // fully-huge grant parks 48 frames (the all-4 KiB worst case
+        // covers the pool-fraction tail).
         let prov = flat(&between(
             &read_anchor(INIT_LOADER),
             "fn provision_domain_grant",
@@ -257,15 +271,21 @@ mod tests {
         assert_in_order(
             &prov,
             &[
+                "whilep<pages{",
                 "retype_cnode_into(store_slot,GRANT_STORE_RADIX_BITS)",
+                "page_vaddr%GRANT_HUGE_BYTES==0",
+                "grant_mint_huge(AGENT_MEM_GRANT_SLOT)",
+                "retype_frame_4k_from_into(",
                 "vspace_map_frame(",
                 "cnode_move(AGENT_MEM_GRANT_SLOT,store_slot,in_store)",
+                "print(\"[loader]grant_pages=\")",
+                "print(\"nodes=\")",
             ],
         );
         assert_eq!(
             prov.matches("revoke_grant_stores(store_idx").count(),
             6,
-            "every per-page failure arm unwinds the stores parked so far"
+            "every per-frame failure arm unwinds the stores parked so far"
         );
         // The stores themselves are pinned: slot 498 (≤16 MiB legacy
         // role) + the overflow band 892..896 (the r28_1 free run).

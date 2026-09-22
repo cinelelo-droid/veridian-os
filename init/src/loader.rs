@@ -104,6 +104,16 @@ static PROVISION_STORE_NEXT: AtomicUsize =
 const GRANT_STORE_RADIX_BITS: u64 = 12;
 const GRANT_MAX_PAGES: u64 =
     GRANT_STORE_CNODE_SLOTS.len() as u64 * (1 << GRANT_STORE_RADIX_BITS);
+/// G8 (architect ruling): grant frames mint at hugepage granularity
+/// where the region allows — one 2 MiB frame cap per aligned span
+/// (1 CDT node per 2 MiB → the 96 MiB grant is 48 frame nodes instead
+/// of 24,576 ≫ `MAX_CDT_NODES`=2048, the verbatim 4 KiB-granularity
+/// death at grant page 1783). Head/tail residue and spans the pool
+/// cannot serve at 2 MiB stay 4 KiB — the store's slot index counts
+/// minted objects, not pages, so stores re-derive at 512× fewer
+/// entries per covered span.
+const GRANT_HUGE_PAGES: u64 = 512;
+const GRANT_HUGE_BYTES: u64 = GRANT_HUGE_PAGES * 4096;
 /// 29.7c (29-rev F-29-03): the agent frame-band stride and the staging
 /// demand's fixed terms — the idx bound alone admits an agent whose
 /// band cannot hold it (idx 3's run ends at a populated Llm worker
@@ -362,8 +372,30 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] virtio-blk driver spawned successfully!\n");
 }
 
+/// G8 (architect ruling): probe the agent-memory pool for a source that
+/// can mint one 2 MiB frame into `frame_slot`. On success the shared
+/// cursor lands on the serving source; on failure it does NOT move — a
+/// source that cannot serve the huge shape can still serve the 4 KiB
+/// one (retype aligns the watermark to the object size, so a huge mint
+/// is refused on capacity, never consumed).
+fn grant_mint_huge(frame_slot: u64) -> bool {
+    let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
+    while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+        if crate::runtime::retype_frame_2m_from_into(
+            veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+            frame_slot,
+        ) != u64::MAX
+        {
+            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
+            return true;
+        }
+        src_idx += 1;
+    }
+    false
+}
+
 /// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
-/// VSpace from the dedicated agent-memory untypeds. Per page: retype,
+/// VSpace from the dedicated agent-memory untypeds. Per frame: retype,
 /// zero through the scratch mapping, map into the child, then MOVE the
 /// frame cap into this call's store CNode — the cap outlives the mapping
 /// because reclaim unmaps a frame's recorded translations when its last
@@ -371,13 +403,23 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// holds mapped memory, not caps; init keeps the authority so provisioned
 /// pages stay touchable for the mapping's lifetime.
 ///
+/// G8: the region mints at hugepage granularity where window and span
+/// allow it — one 2 MiB frame cap per aligned 2 MiB (1 CDT node)
+/// instead of 512 4 KiB caps (512 nodes); residue stays 4 KiB.
+///
 /// The store is sized to the region (⌈log2 pages⌉ clamped to the
-/// kernel's 4..=12 CNode radix bound — one region is at most 4096 pages)
-/// and takes the next `PROVISION_STORE` band slot. Fail-closed: any
-/// mid-loop failure revokes the store — reclaim drops the parked caps
-/// with it and unmaps every page that landed — and refuses the spawn.
+/// kernel's 4..=12 CNode radix bound — one region is at most 4096
+/// objects, and huge frames only reduce the count) and takes the next
+/// `PROVISION_STORE` band slot. Fail-closed: any mid-loop failure
+/// revokes the store — reclaim drops the parked caps with it and unmaps
+/// every page that landed — and refuses the spawn.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
+    /// The hugepage zero scratch — a disjoint 2 MiB-aligned vaddr whose
+    /// PDE flips absent↔huge-leaf. SCRATCH itself can never host a huge
+    /// leaf: its first 4 KiB map permanently installs a PT under that
+    /// PDE (unmaps free the leaf, not the table).
+    const SCRATCH_HUGE: u64 = 0x7000_0200_0000;
     let pages = size / 4096;
     if pages == 0 {
         return true;
@@ -399,30 +441,44 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         print("[loader] provision store cnode retype failed\n");
         return false;
     }
-    for p in 0..pages {
+    let mut n = 0u64; // minted frame objects — the store slot index
+    let mut p = 0u64;
+    while p < pages {
         let page_vaddr = base + p * 4096;
-        let mut placed = false;
-        let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-        while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-            if crate::runtime::retype_frame_4k_from_into(
-                veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-                frame_slot,
-            ) != u64::MAX
-            {
-                placed = true;
-                break;
+        let mut span = 1u64;
+        let mut scratch = SCRATCH;
+        let mut zero_bytes = 4096usize;
+        if page_vaddr % GRANT_HUGE_BYTES == 0
+            && pages - p >= GRANT_HUGE_PAGES
+            && grant_mint_huge(frame_slot)
+        {
+            span = GRANT_HUGE_PAGES;
+            scratch = SCRATCH_HUGE;
+            zero_bytes = GRANT_HUGE_BYTES as usize;
+        } else {
+            let mut placed = false;
+            let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
+            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+                if crate::runtime::retype_frame_4k_from_into(
+                    veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+                    frame_slot,
+                ) != u64::MAX
+                {
+                    placed = true;
+                    break;
+                }
+                src_idx += 1;
             }
-            src_idx += 1;
-        }
-        AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-        if !placed {
-            print("[loader] agent-memory untypeds exhausted\n");
-            cnode_revoke(store_slot);
-            return false;
+            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
+            if !placed {
+                print("[loader] agent-memory untypeds exhausted\n");
+                cnode_revoke(store_slot);
+                return false;
+            }
         }
         if frame_map(
             frame_slot,
-            SCRATCH,
+            scratch,
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
@@ -431,7 +487,7 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             cnode_revoke(store_slot);
             return false;
         }
-        unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
+        unsafe { core::ptr::write_bytes(scratch as *mut u8, 0, zero_bytes) };
         if frame_unmap(frame_slot) == u64::MAX {
             print("[loader] failed scratch unmap for agent memory\n");
             cnode_revoke(frame_slot);
@@ -450,35 +506,56 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
             cnode_revoke(store_slot);
             return false;
         }
-        // The cap moves into the store BEFORE the next page's retype
+        // The cap moves into the store BEFORE the next frame's retype
         // reuses `frame_slot` — the object stays alive, the mapping
         // stands (same retention shape as `provision_domain_grant`).
-        if cnode_move(frame_slot, store_slot, p) == u64::MAX {
+        if cnode_move(frame_slot, store_slot, n) == u64::MAX {
             print("[loader] failed to park provisioned frame cap\n");
             cnode_revoke(frame_slot);
             cnode_revoke(store_slot);
             return false;
         }
+        n += 1;
+        p += span;
     }
     true
 }
 
 /// G4 (R-AI-4): provision a domain's declared memory grant — zeroed RW
-/// pages from the ADR-0005 pool, mapped into the child VSpace, with the
-/// frame cap of every page MOVED into the store CNode (init keeps the
-/// authority so the mappings persist; the child holds memory, not
-/// caps). Fail-closed: any failure revokes the store — unmapping every
+/// frames from the ADR-0005 pool, mapped into the child VSpace, with
+/// the frame cap of every frame MOVED into a store CNode (init keeps
+/// the authority so the mappings persist; the child holds memory, not
+/// caps). Fail-closed: any failure revokes the stores — unmapping every
 /// page that landed — and refuses the spawn.
+///
+/// G8 (architect ruling): the grant mints at hugepage granularity where
+/// the window and the pool allow — one 2 MiB frame cap per aligned
+/// 2 MiB span (1 CDT node) instead of 512 4 KiB caps (512 nodes);
+/// head/tail residue and sub-huge untyped spans stay 4 KiB. The store
+/// slot index counts minted OBJECTS, so each radix-12 store covers
+/// 512× more region on the huge legs — `mem_grant_in_band`'s
+/// GRANT_MAX_PAGES bound remains the honest all-4 KiB worst case.
+/// The journal line records the real CDT delta: `grant_pages` (the
+/// 4 KiB span total), `nodes` (parked frame caps + store CNodes),
+/// `huge`/`small` (the frame split), `stores`.
 fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
+    /// The hugepage zero scratch — a disjoint 2 MiB-aligned vaddr whose
+    /// PDE flips absent↔huge-leaf. SCRATCH itself can never host a huge
+    /// leaf: its first 4 KiB map permanently installs a PT under that
+    /// PDE (unmaps free the leaf, not the table).
+    const SCRATCH_HUGE: u64 = 0x7000_0200_0000;
     let pages = size / 4096;
-    for p in 0..pages {
-        // One radix-12 store per 4096-page run — `mem_grant_in_band`
+    let mut parked = 0u64; // minted frame objects — the store slot index
+    let mut huge = 0u64;
+    let mut p = 0u64;
+    while p < pages {
+        // One radix-12 store per 4096 minted objects — `mem_grant_in_band`
         // caps `pages` at GRANT_MAX_PAGES, so the index never leaves
-        // the GRANT_STORE_CNODE_SLOTS band.
-        let store_idx = (p >> 12) as usize;
+        // the GRANT_STORE_CNODE_SLOTS band even on an all-4 KiB grant.
+        let store_idx = (parked >> 12) as usize;
         let store_slot = GRANT_STORE_CNODE_SLOTS[store_idx];
-        let in_store = p & 4095;
+        let in_store = parked & 4095;
         if in_store == 0
             && retype_cnode_into(store_slot, GRANT_STORE_RADIX_BITS) == u64::MAX
         {
@@ -487,41 +564,43 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             return false;
         }
         let page_vaddr = base + p * 4096;
-        let mut placed = false;
-        let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
-        while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
-            if crate::runtime::retype_frame_4k_from_into(
-                veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
-                AGENT_MEM_GRANT_SLOT,
-            ) != u64::MAX
-            {
-                placed = true;
-                break;
-            }
-            src_idx += 1;
-        }
-        AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
-        if !placed {
-            print("[loader] agent-memory untypeds exhausted at grant page ");
-            let mut nb = [0u8; 20];
-            let mut i = 20;
-            let mut v = p;
-            loop {
-                i -= 1;
-                nb[i] = b'0' + (v % 10) as u8;
-                v /= 10;
-                if v == 0 {
+        let mut span = 1u64;
+        let mut scratch = SCRATCH;
+        let mut zero_bytes = 4096usize;
+        if page_vaddr % GRANT_HUGE_BYTES == 0
+            && pages - p >= GRANT_HUGE_PAGES
+            && grant_mint_huge(AGENT_MEM_GRANT_SLOT)
+        {
+            span = GRANT_HUGE_PAGES;
+            scratch = SCRATCH_HUGE;
+            zero_bytes = GRANT_HUGE_BYTES as usize;
+            huge += 1;
+        } else {
+            let mut placed = false;
+            let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
+            while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+                if crate::runtime::retype_frame_4k_from_into(
+                    veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+                    AGENT_MEM_GRANT_SLOT,
+                ) != u64::MAX
+                {
+                    placed = true;
                     break;
                 }
+                src_idx += 1;
             }
-            print(core::str::from_utf8(&nb[i..]).unwrap_or("?"));
-            print("\n");
-            revoke_grant_stores(store_idx + 1);
-            return false;
+            AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
+            if !placed {
+                print("[loader] agent-memory untypeds exhausted at grant page ");
+                tcg_print_u64(p);
+                print("\n");
+                revoke_grant_stores(store_idx + 1);
+                return false;
+            }
         }
         if frame_map(
             AGENT_MEM_GRANT_SLOT,
-            SCRATCH,
+            scratch,
             veridian_shared::syscall_abi::FRAME_MAP_WRITE,
         ) == u64::MAX
         {
@@ -529,7 +608,7 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             revoke_grant_stores(store_idx + 1);
             return false;
         }
-        unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
+        unsafe { core::ptr::write_bytes(scratch as *mut u8, 0, zero_bytes) };
         if frame_unmap(AGENT_MEM_GRANT_SLOT) == u64::MAX {
             print("[loader] failed scratch unmap for domain grant\n");
             revoke_grant_stores(store_idx + 1);
@@ -546,14 +625,29 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
             revoke_grant_stores(store_idx + 1);
             return false;
         }
-        // The cap moves into the store BEFORE the next page's retype
+        // The cap moves into the store BEFORE the next frame's retype
         // reuses the slot — the object stays alive, the mapping stands.
         if cnode_move(AGENT_MEM_GRANT_SLOT, store_slot, in_store) == u64::MAX {
             print("[loader] failed to park grant frame cap\n");
             revoke_grant_stores(store_idx + 1);
             return false;
         }
+        parked += 1;
+        p += span;
     }
+    // CDT delta for the journal: every minted cap is a node — parked
+    // frames plus the radix-12 stores that hold them.
+    print("[loader] grant_pages=");
+    tcg_print_u64(pages);
+    print(" nodes=");
+    tcg_print_u64(parked + (parked + 4095) / 4096);
+    print(" huge=");
+    tcg_print_u64(huge);
+    print(" small=");
+    tcg_print_u64(parked - huge);
+    print(" stores=");
+    tcg_print_u64((parked + 4095) / 4096);
+    print("\n");
     true
 }
 

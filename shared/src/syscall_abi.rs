@@ -670,6 +670,10 @@ pub const ENDPOINT_SIZE_BITS: u8 = 6; // 64 bytes
 pub const NOTIFICATION_SIZE_BITS: u8 = 6; // 64 bytes
 pub const TCB_SIZE_BITS: u8 = 11; // 2 KiB
 pub const FRAME_4K_SIZE_BITS: u8 = 12; // 4 KiB
+/// G8 (architect ruling): a 2 MiB frame cap — the grant's hugepage
+/// granularity, minted one per aligned 2 MiB span (1 CDT node per
+/// 2 MiB instead of 512 per span).
+pub const FRAME_2M_SIZE_BITS: u8 = 21; // 2 MiB
 
 // ── IPC Constants ──────────────────────────────────────────────────
 
@@ -761,15 +765,16 @@ pub const AGENT_MEM_POOL_BYTES: u64 =
 /// there for agents).
 pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
 /// Declared bytes at [`ASSISTANT_WEIGHT_BASE`] — the assistant
-/// domain's whole staging budget. G7 (R-AI-4 profile budget ruling):
-/// the ruling asked for 96 MiB; the ADR-0005 pool (24 × 4 MiB untypeds)
-/// has the memory, but the CDT does not — every parked grant-frame cap
-/// consumes one of `MAX_CDT_NODES` (2048) nodes, and TCG provisioning
-/// died verbatim at grant page 1783 (~6.96 MiB) with
-/// `failed to allocate CDT root node`. Largest real pool-fit declared:
-/// 5 MiB (1280 pages) — ~500 nodes of headroom for runtime cap traffic.
-/// The instruct-class target needs a CDT-capacity or anon-map ruling.
-pub const ASSISTANT_WEIGHT_BYTES: u64 = 5 * 1024 * 1024;
+/// domain's whole staging budget. G8 (architect ruling — the G7
+/// 96 MiB ruling stands): the CDT bound was structural, not a
+/// node-count problem — grant frames mint at 2 MiB granularity where
+/// the region allows (1 CDT node per 2 MiB → 48 frame nodes + stores
+/// for the whole 96 MiB grant) instead of 4 KiB (24,576 nodes ≫
+/// `MAX_CDT_NODES`=2048, the verbatim death at grant page 1783).
+/// Sub-hugepage residue and sub-huge untyped spans stay 4 KiB.
+/// 96 MiB == the ADR-0005 pool total exactly — SmolLM2-135M-Instruct
+/// Q4_0 (91.9 MB) plus its KV/scratch carve fits inside it.
+pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;

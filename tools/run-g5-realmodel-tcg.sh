@@ -385,7 +385,11 @@ CHAIN_A=(
     "[PHASE2] platform manifest frozen"
     "[PHASE2] device broker initialized"
     "[R02A1] OBSERVE_BEFORE_SMP"
-    "[PCI] device bdf=0000:00:03.0"
+    # NB: "[PCI] device bdf=0000:00:03.0" prints twice (early probe
+    # + post-observe re-enumeration) — a first-match pin can't
+    # order it; the IOMMU legs below carry the device evidence
+    # (the G7 convention; the r31-10 order flap is recorded
+    # preexisting).
     "[IOMMU] program start confirm_te=true"
     "[IOMMU][VT-d] caps segment=0"
     "[IOMMU][VT-d] prepared Root table segment=0"
@@ -410,7 +414,9 @@ CHAIN_A=(
     "[init] Initramfs loaded successfully at ring 3!"
     "[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec"
     "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec"
-    "[init] 'assistant.elf' claimed by a DRIVER_DOMAINS spec"
+    # NB: assistant.elf is spawned directly by the loader's mem-grant
+    # spec — it has no DRIVER_DOMAINS claim line (the G7 convention;
+    # the spawn leg below is its entry marker).
     "[loader] Spawning driver domain 'tcg_driver.elf"
     "[init-tcg] choreo thread started"
     # Tear-proof tail (31.7 convention — serial interleave can split
@@ -419,7 +425,7 @@ CHAIN_A=(
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "[loader] Spawning driver domain 'assistant.elf"
-    "[loader] memory grant provisioned bytes=4194304"
+    "[loader] memory grant provisioned bytes=100663296"
     "[loader] domain service 'assistant"
     "[loader] Spawning driver domain 'vfs_server.elf"
     "[loader] domain service 'vfs"
@@ -465,8 +471,8 @@ CHAIN_V=(
     "VFS_DDENV_CORROBORATED"
     "[VFS] blk provider endpoint ok"
     "[D3] vfs server: mount ok"
-    "[VFS] serving"
     "[D3] vfs registered"
+    "[VFS] serving"
 )
 # CHAIN_G5 is the milestone leg — grant probe → paged staging of the
 # REAL 1,185,344-byte stories260k.gguf → GGUF verdict with name +
@@ -476,7 +482,7 @@ CHAIN_G5=(
     "[ASSIST] alive"
     "ASSIST_RDI_MATCH"
     "ASSIST_DDENV_CORROBORATED"
-    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=4194304"
+    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=100663296"
     "[ASSIST] WGT_OPEN name=model.gguf"
     "[ASSIST] WGT_STAGED bytes=1185344"
     "[ASSIST] WGT_MODEL_OK bytes=1185344 tensors=48 meta=18 name=tinyllamas-stories-260k params=292800 f32_tensors=48 other_tensors=0"

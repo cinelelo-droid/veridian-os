@@ -447,6 +447,22 @@ pub(crate) fn retype_frame_4k() -> u64 {
     retype_frame_4k_into(CPTR_AUX_FRAME)
 }
 
+/// G8 (architect ruling): a 2 MiB frame mint — the grant's hugepage
+/// granularity. The retype aligns the untyped's watermark to the frame
+/// size, so a successful return implies a 2 MiB-aligned phys_base.
+pub(crate) fn retype_frame_2m_from_into(source_cptr: u64, dest_cptr: u64) -> u64 {
+    unsafe {
+        syscall(
+            SYS_RETYPE,
+            source_cptr,
+            dest_cptr,
+            CAP_TYPE_FRAME,
+            FRAME_2M_SIZE_BITS as u64,
+            1,
+        )
+    }
+}
+
 pub(crate) fn retype_tcb(dest_cptr: u64) -> u64 {
     unsafe {
         syscall(

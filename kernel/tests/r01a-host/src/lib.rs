@@ -109,7 +109,7 @@ pub mod syscall_abi {
     pub const AGENT_MEM_POOL_BYTES: u64 =
         AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
     pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
-    pub const ASSISTANT_WEIGHT_BYTES: u64 = 5 * 1024 * 1024;
+    pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
 
     // §3.7 row 70 target namespaces + access encodings (24.5a).
     pub const DEVICE_NS_PCI_BDF: u64 = 0;
@@ -7548,6 +7548,15 @@ pub mod r36_2;
 // remote-enqueue funnel refusing absent-core targets. Behavioral pins
 // on the mounted gate + source pins on the wiring.
 pub mod g6_migrator;
+
+// ─── Track G8 (ai/g8-hugepage): the hugepage grant ruling landed —
+// 2 MiB frame caps mint for aligned grant spans (1 CDT node per 2 MiB
+// → 48 frame nodes for the restored 96 MiB grant), residue stays
+// 4 KiB, MAX_CDT_NODES unchanged. Source pins for the {12,21} mint +
+// map/unmap gates, the VMM huge-leaf surface, the loader's
+// object-counted store indexing + journal CDT delta, and the
+// mirror-math for the mixed-granularity plan.
+pub mod g8_hugepage;
 
 // ─── Phase 36.3 (p36/3-msi): SYS_INTERRUPT_MSI_BIND kernel side
 // (A-36-2, ABI row 77) — the claim-authorized mint door (refusal

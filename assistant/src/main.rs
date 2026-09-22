@@ -1179,18 +1179,20 @@ fn evidence_session() {
     let out_len;
     if is_bpe {
         let prompt: &[u8] =
-            b"<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n";
+            b"<|im_start|>user\nWhat is a microkernel?<|im_end|>\n<|im_start|>assistant\n";
         print("[ASSIST] T4i instruct-prompt bytes=");
         print_dec(prompt.len() as u64);
         print("\n");
         send_prompt_chunks(sid, prompt);
-        // max_new 16: prompt ~16 ids + 16 generated stays inside the
-        // grant-carved context — the answer ("4"/short sentence +
-        // <|im_end|>) fits well under it.
+        // G8: a real question to the real instruct model. max_new 32 —
+        // the grant-carved context (ctx_cap ≈ 38 under the 96 MiB grant)
+        // is the true bound: prompt ~18-20 ids + generated ids until
+        // <|im_end|> or ContextFull; partial output still records on
+        // the pull.
         let r = mbx_call(&[
             ac::ASSIST_OP_PROMPT_COMMIT,
             sid as u64,
-            (prompt.len() as u64) | (16 << 32),
+            (prompt.len() as u64) | (32 << 32),
             0,
             0,
             0,
@@ -1252,6 +1254,12 @@ fn evidence_session() {
         park();
     }
     print("[ASSIST] T7 unknown-op ok\n");
+
+    // The instruct leg's generation can spend the session's whole
+    // context (ctx_cap is model-bounded — 36 for the 96 MiB carve on
+    // SmolLM2-135M): clear it so the post-answer legs exercise the
+    // wire ops, not the context bound.
+    let _ = mbx_call(&[ASSIST_OP_RESET, sid as u64, 0, 0, 0, 0, 0, 0]);
 
     // Chunked prompt: splice "veridian" (8B) + COMMIT → TOKEN armed.
     let mut c = [0u64; 8];
@@ -1417,10 +1425,10 @@ fn load_real_model(blob: &'static [u8]) {
     let grant = ASSISTANT_WEIGHT_BYTES as usize;
     let blob_end = (blob.len() + 4095) & !4095;
     let merges_n = tk.merges.map(|m| m.len).unwrap_or(0);
-    // BPE tables: token refs (8B each), sorted index (4B each), merges
-    // (16B MergeRule each).
+    // BPE tables: token refs (16B each — `&[u8]` is a fat pointer),
+    // sorted index (4B each), merges (16B MergeRule each).
     let tk_bytes = if is_bpe {
-        vocab * 8 + vocab * 4 + merges_n * 16
+        vocab * 16 + vocab * 4 + merges_n * 16
     } else {
         0
     };
@@ -1488,7 +1496,7 @@ fn load_real_model(blob: &'static [u8]) {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-collect\n");
             return;
         }
-        let idx_carve: &mut [u32] = grant_slice(blob_end + vocab * 8, vocab);
+        let idx_carve: &mut [u32] = grant_slice(blob_end + vocab * 16, vocab);
         if build_sorted_index(toks_carve, idx_carve).is_err() {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-index\n");
             return;
@@ -1503,7 +1511,7 @@ fn load_real_model(blob: &'static [u8]) {
             return;
         }
         let rules_carve: &mut [MergeRule] =
-            grant_slice(blob_end + vocab * 12, merges_n);
+            grant_slice(blob_end + vocab * 20, merges_n);
         let bv = match BpeVocab::new(
             toks_carve,
             strs_carve,
