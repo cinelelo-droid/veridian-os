@@ -181,9 +181,8 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
             match pci::probe(&tables) {
                 Ok(topology) => {
                     crate::serial_println!(
-                        "[PCI] probe complete devices={} gpu_candidates={}",
-                        topology.devices.len(),
-                        topology.gpu_candidates.len()
+                        "[PCI] probe complete devices={}",
+                        topology.devices.len()
                     );
                 }
                 Err(err) => {

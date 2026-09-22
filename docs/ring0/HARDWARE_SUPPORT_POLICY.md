@@ -156,3 +156,49 @@ Navi33 surface is machine-specific policy living in kernel code —
 candidates; moving it out of the kernel is **Phase-39 / R0.11
 territory** (PLAN-PHASE38 DQ-38-7(a) verbatim), never silently
 folded into 38.
+
+## Phase 39 — the Navi-33 policy relocates out of Ring 0 (2026-09-22, PLAN-PHASE39 39.7, DQ-39-5(a) — status text only)
+
+Phase 38 recorded what existed: the Navi-33 candidate-discovery
+policy lived at `kernel/src/pci/topology.rs` and its relocation was
+named Phase-39/R0.11 territory. DQ-39-5 resolved **(a)** — the
+policy relocates to the non-Ring-0 edge:
+
+- **The new home** — `tools/navi33_candidates.py` carries the
+  verbatim surface: `NAVI33_DEVICE_IDS` = {0x7480, 0x7481, 0x7483,
+  0x7487, 0x7489, 0x7490, 0x7491, 0x7493} (the Navi 33 DID family,
+  RX 7600 class), `AMD_VENDOR_ID=0x1002` + display class `0x03`,
+  `GpuConfidence::{ExactNavi33, AmdDisplayController,
+  AssociatedFunction, UnknownAmdDevice}`, `MAX_GPU_CANDIDATES=16`,
+  dedup-by-BDF and the storage-full truncation verdict. The tool
+  reproduces the candidate verdict from the kernel's kept
+  mechanism print (`[PCI] device bdf=… vendor=… device=…
+  class=…`) over a captured boot log or harness dump.
+- **The named consumer** — the r38-hw bench campaign's
+  GPU-selection step: 38-HW-1..4 must name the sacrificial-dGPU
+  candidate set on the RX 7600 box, and
+  `kernel/logs/r38-hw/NOTES.md` records `discover_gpu_candidates`/
+  `GpuConfidence` as that campaign's candidate-resolution surface.
+  A live consumer exists, so relocation — not DQ-39-5(b)'s
+  deletion — is the verdict.
+- **The kernel keeps mechanism only** — `kernel/src/pci/topology.rs`
+  is BDF enumeration storage (`MAX_PCI_DEVICES=64`,
+  `PciTopology.devices`, `truncated_devices`); gone with the
+  policy: `gpu_candidates`, `GpuCandidate`, `has_candidate`, the
+  `[GPU]` candidate prints, the `gpu_candidates={}` /
+  `gpu_blocked={}` log tokens, `IommuProgramReport`
+  `gpu_candidates_blocked`, the per-candidate forced-block loop
+  (candidates ⊆ already-blocked devices — no domain stops being
+  programmed), `log_gpu_coverage`/`coverage_for_bdf`, and the
+  `gpu-discovery` feature flag (`iommu-smoke` now chains `iommu`
+  only). `covers`/`IommuCoverage`/`UnitScope::covers` moved under
+  the `#[cfg(all(test, not(feature = "iommu-program")))]` harness
+  gate that `quiesce_domain_devices` already carries — the
+  production resolver (`resolve_covering`/`CoveringResolution`)
+  is untouched.
+
+**No silicon-tier claim.** Nothing ran on the RX 7600 — the
+bare-metal campaign stays **run-ready — never executed** at
+`kernel/logs/r38-hw/NOTES.md` (P38-R6 provisioning; the ids stay
+verbatim for the bench). The relocation changes *where the policy
+lives*, never the evidence class — the table above gains no row.

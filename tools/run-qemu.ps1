@@ -13,7 +13,7 @@ param(
     [switch]$Avx2,        # Expose AVX2/FMA/XSAVE for tensor acceleration benchmarks
     [switch]$HypervisorProbe, # Build kernel with VMX probe only
     [switch]$PciProbe,    # Build kernel with ACPI+PCI ECAM read-only probe
-    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI+AMD GPU candidate discovery
+    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI enumeration; the candidate verdict now comes from tools/navi33_candidates.py over the captured [PCI] log (Phase 39.7 — the policy relocated out of Ring 0)
     [switch]$IommuSmoke,  # Build kernel with read-only DMAR/IVRS + IOMMU default-deny smoke
     [switch]$IommuProgram,# Build kernel with controlled IOMMU programming path (dry-run by default)
     [switch]$ConfirmIommuProgram, # Explicitly allow IOMMU control writes and TE attempt in QEMU
@@ -282,7 +282,10 @@ if ($IommuProgram) {
 } elseif ($IommuSmoke) {
     $kernelFeatureList += "iommu-smoke"
 } elseif ($GpuDiscovery) {
-    $kernelFeatureList += "gpu-discovery"
+    # Phase 39.7: the gpu-discovery feature is gone with the relocated
+    # policy — the kernel keeps enumeration only; run
+    # tools/navi33_candidates.py over this run's serial log for the verdict.
+    $kernelFeatureList += "pci"
 } elseif ($PciProbe) {
     $kernelFeatureList += "pci"
 }

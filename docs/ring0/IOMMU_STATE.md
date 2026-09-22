@@ -419,3 +419,51 @@ continuam não construídos. Os registos K/HW ficam run-ready —
 (38-HW-1..4, RX 7600) — nunca afirmados. A sandbox continua
 **QEMU/TCG**; nenhum suporte de hardware, passthrough em silício ou
 AMD-Vi em runtime é afirmado.
+
+## Atualização da Phase 39 — remoção do device-model + realocação da política Navi33 (status; sem nova norma)
+
+**A Phase 39 removeu a superfície de device-model da era Phase 7**
+do Ring 0 — `kernel/src/guest_control/` inteiro (16 823 linhas;
+os 84 `#[cfg(test)]` do módulo retirados com ele, nunca parte do
+floor), `kernel/build.rs` (o gerador do payload embutido), os
+convidados smoke SVM/VMX e o plumbing `launch_*`/`handle_*` de
+exit-emulation (svm.rs 4160→1604, vmx.rs 4096→1610,
+hypervisor/mod.rs 152→97, main.rs 1773→1716), e as features
+`guest-control`/`linux-guest-debug`/`linux-guest-embedded-payload`/
+`hypervisor-linux-smoke`/`hypervisor-smoke` (DQ-39-2(a),
+removidas-com-a-era). O mecanismo sobreviveu per P39-R2 — contrato
+vmentry/vmexit, setup VMCB/VMCS, ciclo VMXON, folhas NPT/EPT,
+probe.
+
+**A suite host foi re-baselined sem movimento silencioso** —
+2536→2530 em `fc2da91` (−6 = `r05_vmexit_decode` retirado-nomeado;
+três pins re-ancorados passam no lugar) → 2565→2559 pós-rebase,
+cada movimento nomeado na tabela-delta de
+`kernel/logs/solo-integration/r39-4-removal.cmd.txt`.
+
+**A superfície IOMMU adjacente à descoberta de GPU saiu com a
+política Navi33 (39.7, DQ-39-5(a))** — `gpu_candidates` era
+subconjunto dos devices já cobertos pelo programa blocked-domain;
+o que saiu foi só o consumidor da política:
+`IommuProgramReport.gpu_candidates_blocked`, o token
+`gpu_blocked={}` do resumo, o loop de bloqueio por-candidato, e
+`log_gpu_coverage`/`coverage_for_bdf`. O programa blocked-domain
+continua a cobrir cada BDF enumerado — nenhum domínio deixa de ser
+programado. `covers`/`IommuCoverage`/`UnitScope::covers` ficaram
+sob a porta `#[cfg(all(test, not(feature = "iommu-program")))]` do
+braço `quiesce_domain_devices` — predicado legacy do harness; a
+resolução de produção (`resolve_covering`/`CoveringResolution`)
+está intacta. A política de candidatos vive agora fora do Ring 0
+em `tools/navi33_candidates.py` (consumidor nomeado: o passo de
+seleção de GPU da campanha r38-hw; ids verbatim da família
+Navi33 preservados para o banco).
+
+**Zero ABI rows; nenhuma disposição de gate vira** — a tabela de
+gates fica verbatim. A evidência desta cauda é **H** (pins host
+`r39_5`/`r39_7`; a contagem re-baselined) — os registos TCG da era
+ficam verbatim nos logs comitted, nunca rescritos. As linhas
+AMD-Vi continuam o gap F-15; as campanhas K/HW ficam run-ready —
+`kernel/logs/r38-hw/NOTES.md`, `kernel/logs/r38-k/NOTES.md` —
+nunca afirmadas. A sandbox continua **QEMU/TCG**; nenhum suporte
+de hardware, passthrough em silício ou AMD-Vi em runtime é
+afirmado.

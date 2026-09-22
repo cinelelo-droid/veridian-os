@@ -37,9 +37,6 @@ pub fn enumerate_into(mcfg: &McfgTable, topology: &mut PciTopology) -> Result<()
         enumerate_segment(entry, &mut *topology)?;
     }
 
-    #[cfg(feature = "gpu-discovery")]
-    topology.discover_gpu_candidates();
-
     Ok(())
 }
 

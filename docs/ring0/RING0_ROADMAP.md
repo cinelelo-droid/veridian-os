@@ -961,3 +961,36 @@ policy out of the kernel is Phase-39/R0.11 territory
 (DQ-38-7(a)); the 37/38-HW campaigns stay run-ready until the AMD
 box exists — P38-R6 never plans a run that takes the owner's
 display.
+
+## Phase-38 close-out and Phase-39 direction (2026-09-22, PLAN-PHASE39 39.7 — status text only)
+
+**Phase 38 — the LDD-display phase: CLOSED.** The attach-completion
+lane **38.2b landed** (`fe000f6e`, merged `150a230c`) — the broker
+handoff table's virtio registration completed and the ptgpu chain's
+attach path returned `attach=Ok` on the emulated backend; the
+doc-tail/disposition lane **38.8 landed** (`0978ca22`); and the
+**38-rev internal review returned SOUND** (`256bbef8` —
+0c/0M/2m/2n). The bare-metal RX 7600 campaign stays parked
+run-ready verbatim (`kernel/logs/r38-hw/NOTES.md` 38-HW-1..4,
+`kernel/logs/r38-k/NOTES.md`) per the roadmap row's own clause —
+user-owned provisioning, the owner's boot GPU untouched (P38-R6).
+
+**Phase 39 — the R0.11 hardening / Ring-0 device-model removal
+phase (in flight).** `PLAN-PHASE39.md`: **39.4** landed THE
+REMOVAL — the Phase-7-era in-kernel device-model set
+(`guest_control/` whole, the SVM/VMX smoke islands, the
+launch/exit-emulation plumbing, `build.rs`, the
+`guest-control`/`linux-guest-*`/`hypervisor-*-smoke` features) is
+out of Ring 0; mechanism survives per P39-R2; the host suite
+re-baselined 2536→2530 at `fc2da91` → 2565→2559 post-rebase,
+every movement named in the delta table. **39.7** lands the
+DQ-39-5(a) verdict: the machine-specific Navi33
+candidate-discovery policy relocates out of
+`kernel/src/pci/topology.rs` to `tools/navi33_candidates.py` — the
+r38-hw bench campaign's GPU-selection step is its named consumer,
+so relocation (not deletion) is the honest end; the kernel keeps
+BDF enumeration + the claim surface only, and the IOMMU's
+adjacent consumer surface (`gpu_candidates_blocked`, the
+candidate block loop, the coverage log) left with the policy. The
+37/38-HW campaigns stay run-ready until the AMD box exists —
+parked, not skipped.

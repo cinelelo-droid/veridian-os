@@ -38,6 +38,7 @@ pub enum IommuBackendKind {
 
 /// Coverage answer for one unit/device pair (moved here from `mod.rs`
 /// in 25.4 so the resolution rules are host-testable).
+#[cfg(all(test, not(feature = "iommu-program")))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IommuCoverage {
     /// The unit's scope claims the device.
@@ -94,6 +95,7 @@ pub struct UnitScope<'a> {
 impl<'a> UnitScope<'a> {
     /// `IommuUnit::covers` delegated here so the harness pins the exact
     /// production predicate.
+    #[cfg(all(test, not(feature = "iommu-program")))]
     pub fn covers(&self, bdf: Bdf) -> IommuCoverage {
         if self.segment != bdf.segment {
             return IommuCoverage::Missing;
