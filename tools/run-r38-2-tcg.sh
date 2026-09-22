@@ -27,15 +27,17 @@
 #     BAR1 mem32 + BAR4 mem64-hi-then-lo prefetchable — `pt {tag}
 #     mirror bar{N} mapped leaves= gpa=` consuming the chunk-granular
 #     claim set) → DMA domain mint + identity `dma_map` + `attach`
-#     (the ptgpu devices carry no kernel handoff registration — the
-#     broker's virtio table holds only the selftest's vblk@03.0, so
-#     every attach resolves the typed `VirtioDevice entry not found`
-#     refusal verbatim under both postures)
+#     (38.2b: the ptgpu devices now carry real handoff registration —
+#     the kernel's claim-facing registration pass records every
+#     inventory-visible non-block virtio endpoint's entry, so the
+#     claim mints the working handle and attach=Ok lands verbatim
+#     under intremap=1 through the full gate chain)
 #     → MSI-X (chain walk + vectors= + bind/program/table-write through
 #     the claimed IoMem + the bounded MSIX-MC arm + notify — `pt {tag}
 #     msi bound idx= addr= data=`, `msi table[N] wrote … readback=`,
 #     `msi arm mc= readback=`, `msi doorbell ok|refused`) → teardown
-#     (ordered plan + order witness per device) → choreo close
+#     (ordered plan + order witness per device + the Detach leg's own
+#     {tag} detach=Ok verdict under ir1) → choreo close
 #     (anchor revoke ×4 → caps-dead ×4 → gen-2 re-claim ×4 →
 #     gen2-live ×4).
 #   * intremap=0 (ptgpu): the §5.1 IRTE gate refuses the ptgpu
@@ -381,7 +383,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
     echo "command=$full_cmd"
-    echo "note=TCG serial-marker evidence for 38.2 (plan row 38.2 — the ptgpu milestone: the full passthrough machinery chain on QEMU-emulated virtio-gpu-pci + virtio-keyboard-pci + virtio-tablet-pci riding the 38.1 chunk-granular IoMem machinery): the vmm claims e1000 00:02.0 (window 40..110 — 68 per-page IoMem caps + Interrupt + DEVICE_DMA + tagged-inert handle) and under ptgpu additionally claims the virtio-gpu endpoint 00:04.0 (record 0x2000, base=136 — window 136..143 = BAR1 chunk@136 + BAR4 chunks@137-140 + irq@141 + dma@142 + handle@143), the virtio-keyboard 00:05.0 (record 0x2800, base=144 — window 144..150, NO irq: authored IRQ10 collides with the GPU's) and the virtio-tablet 00:06.0 (record 0x3000, base=152 — window 152..158, NO irq: authored IRQ11 collides with the e1000's). The ptgpu arc runs the full chain per device verbatim (pt gpu / pt inp kbd / pt inp tab families): DDENV detect v2 → cfg shadow (real dword0, masked command write, typed refusals, ROM row at index 6 + prefetchable-BAR cells) → IoMem leg (vspace map + read + gmem_map_iomem exec/non-iomem/foreign refusals) → barmirror (shadow BAR writes at guest GPA; BAR1 mem32 + BAR4 mem64-hi-then-lo prefetchable; leaves= per chunk) → DMA domain mint + identity dma_map + attach (the ptgpu devices hold no kernel handoff registration — the broker's virtio table carries only the selftest's vblk@00:03.0, so every attach resolves the typed VirtioDevice-entry-not-found refusal verbatim, pre-drain under intremap=0 with zero sever on 4/5/6; FLAG: attach=Ok is unreachable on this topology — kernel-side registration is outside this lane's file ownership) → MSI-X (chain walk + vectors= + bind/program/table-write through the claimed IoMem + bounded MSIX-MC arm + notify — the 36.4 authored-cap + table-in-window path; the DQ-36-7 floor: arm attempted verbatim, delivery never claimed) → notify → teardown (ordered plan + order witness per device) → choreo close (anchor revoke ×4 → caps-dead ×4 → gen-2 re-claim ×4 → gen2-live ×4). Under pt/ptvblk the ptgpu records are absent — every 'pt gpu'/'pt inp' marker stays at zero for the whole run and the ptvblk lifecycle+fault arcs are unchanged (non-regression). Mechanism tests ONLY per P38-R4: real cfg reads, authored caps, NPT writes, domain gates — never a silicon claim, never a guest executing (MissingInvariantTsc). e1000 attach stays 'VirtioDevice entry not found' rc=…f8; cfg/mirror/teardown/GCP-6 chains byte-identical."
+    echo "note=TCG serial-marker evidence for 38.2b (plan row 38.2 disposition, flag 1 — the ptgpu milestone completed: virtio handoff registration so the ptgpu devices' attach/detach land, the full passthrough machinery chain on QEMU-emulated virtio-gpu-pci + virtio-keyboard-pci + virtio-tablet-pci riding the 38.1 chunk-granular IoMem machinery): the vmm claims e1000 00:02.0 (window 40..110 — 68 per-page IoMem caps + Interrupt + DEVICE_DMA + tagged-inert handle) and under ptgpu additionally claims the virtio-gpu endpoint 00:04.0 (record 0x2000, base=136 — window 136..143 = BAR1 chunk@136 + BAR4 chunks@137-140 + irq@141 + dma@142 + handle@143), the virtio-keyboard 00:05.0 (record 0x2800, base=144 — window 144..150, NO irq: authored IRQ10 collides with the GPU's) and the virtio-tablet 00:06.0 (record 0x3000, base=152 — window 152..158, NO irq: authored IRQ11 collides with the e1000's). The ptgpu arc runs the full chain per device verbatim (pt gpu / pt inp kbd / pt inp tab families): DDENV detect v2 → cfg shadow (real dword0, masked command write, typed refusals, ROM row at index 6 + prefetchable-BAR cells) → IoMem leg (vspace map + read + gmem_map_iomem exec/non-iomem/foreign refusals) → barmirror (shadow BAR writes at guest GPA; BAR1 mem32 + BAR4 mem64-hi-then-lo prefetchable; leaves= per chunk) → DMA domain mint + identity dma_map + attach (38.2b: the kernel's claim-facing registration pass records every inventory-visible non-block virtio endpoint's handoff entry — real ECAM parse + broker-issued MMIO grant bounded by the authored BAR window + the session's DMA authority — so the claim mints the working handle and attach=Ok lands verbatim through the full §6.5/§5.1 gate chain under intremap=1; under intremap=0 the §5.1 IRTE gate keeps the typed refusal arm, pre-drain with zero sever on 4/5/6) → MSI-X (chain walk + vectors= + bind/program/table-write through the claimed IoMem + bounded MSIX-MC arm + notify — the 36.4 authored-cap + table-in-window path; the DQ-36-7 floor: arm attempted verbatim, delivery never claimed) → notify → teardown (ordered plan + order witness per device + the Detach leg's {tag} detach=Ok verdict under ir1 — a refused attach carries no Detach step) → choreo close (anchor revoke ×4 → caps-dead ×4 → gen-2 re-claim ×4 → gen2-live ×4). Under pt/ptvblk the ptgpu records are absent — every 'pt gpu'/'pt inp' marker stays at zero for the whole run and the ptvblk lifecycle+fault arcs are unchanged (non-regression). Mechanism tests ONLY per P38-R4: real cfg reads, authored caps, NPT writes, domain gates — never a silicon claim, never a guest executing (MissingInvariantTsc). e1000 attach stays 'VirtioDevice entry not found' rc=…f8; cfg/mirror/teardown/GCP-6 chains byte-identical."
 } > "$cmd_side"
 
 # Ordered marker chains — per-domain (prints across domains interleave
@@ -525,14 +527,29 @@ if [[ "$init_features" == "ptgpu" ]]; then
             "[vmm_smoke] pt $tag dma domain created cptr="
             "[vmm_smoke] pt $tag dma_map iova=gpa ok gpa="
             "[vmm_smoke] pt $tag dma getfault none"
-            "[vmm_smoke] pt $tag attach"
+        )
+        # 38.2b: the attach verdict is now value-pinned per posture —
+        # ir1 commits (registration covers 4/5/6), ir0 keeps the typed
+        # refusal arm (the §5.1 IRTE gate, pre-drain).
+        if [[ "$intremap" == "1" ]]; then
+            VMM_MARKERS+=("[vmm_smoke] pt $tag attach=Ok")
+        else
+            VMM_MARKERS+=("[vmm_smoke] pt $tag attach refused")
+        fi
+        VMM_MARKERS+=(
             "[vmm_smoke] pt $tag msi chain"
             "[vmm_smoke] pt $tag msi vectors="
             "[vmm_smoke] pt $tag msi doorbell"
             "[vmm_smoke] pt $tag teardown plan steps="
             "[vmm_smoke] pt $tag teardown run ok"
-            "[vmm_smoke] pt $tag teardown order="
         )
+        # The Detach leg's own verdict lands between `teardown run ok`
+        # and the order-witness line (emission order) — ir1 only: an
+        # attach that refused leaves no Detach step.
+        if [[ "$intremap" == "1" ]]; then
+            VMM_MARKERS+=("[vmm_smoke] pt $tag detach=Ok")
+        fi
+        VMM_MARKERS+=("[vmm_smoke] pt $tag teardown order=")
     done
 fi
 VMM_MARKERS+=(
@@ -741,8 +758,16 @@ check_chain() {
 # which matches neither class.
 serial_interleave_suspect() {
     local sig_log="$1"
-    grep -qE '^\[[a-z0-9_-]+\][^[]* \[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\]' "$sig_log" \
-        || grep -qE '^\[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\][^[]* \[[a-z0-9_-]+\]' "$sig_log"
+    # 38.2b: the embedded tag class now names the domain writers too —
+    # a `[loader] Spawning driver domain '…[vmm_smoke] alive tid=N`
+    # splice (lowercase→lowercase) shipped a broken chain without
+    # matching either class before. Tag names stay enumerated rather
+    # than `\[[a-z]+\]`-generic so `msi table[0]`-style brackets never
+    # count as a splice.
+    local dom_tags='vmm_smoke|loader|init-pt|init-rx|init|e1000|vblk|vfs|console|shell|tmpfs|assistant|userland'
+    local kern_tags='CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT|SCHED|VM|A3'
+    grep -qE "^\[[a-z0-9_-]+\][^[]*\[($kern_tags|$dom_tags)\]" "$sig_log" \
+        || grep -qE "^\[($kern_tags)\][^[]*\[[a-z0-9_-]+\]" "$sig_log"
 }
 
 overall_status=0
@@ -879,7 +904,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         # digest, the mirror leaves, the teardown order witness, and
         # the choreo's caps-dead/gen-2 rows per device.
         for tag in "gpu" "inp kbd" "inp tab"; do
-            for pat in "pt $tag attach" "pt $tag msi" "pt $tag cfg shadow built" \
+            for pat in "pt $tag attach" "pt $tag detach" "pt $tag msi" "pt $tag cfg shadow built" \
                 "pt $tag mirror bar" "pt $tag teardown order=" \
                 "pt $tag caps dead" "pt $tag gen2 live" "pt $tag ddenv"; do
                 while IFS= read -r l; do
@@ -887,20 +912,30 @@ for ((i = 1; i <= repeat_n; i++)); do
                 done < <(grep -nF "$pat" "$iter_log" || true)
             done
         done
-        # Posture cells: the ptgpu devices hold NO kernel handoff
-        # registration — the broker's virtio table carries only the
-        # selftest's virtio-blk@00:03.0, so every attach resolves the
-        # typed `VirtioDevice entry not found` refusal (the same floor
-        # the e1000 leg records; an attach=Ok would need kernel-side
-        # registration, outside this lane's file ownership — FLAG
-        # recorded in the report). Presence pinned per device, the
-        # value captured verbatim above.
+        # 38.2b posture cells: the ptgpu devices now carry real kernel
+        # handoff registration — the claim-facing registration pass in
+        # `virtio::boot_selftest` records every inventory-visible
+        # non-block virtio endpoint's entry, so the claim mints the
+        # working handle and the attach door's gate chain runs for
+        # real. Under intremap=1 attach=Ok commits verbatim and the
+        # teardown's Detach leg prints `detach=Ok`; under intremap=0
+        # the §5.1 IRTE gate keeps the typed refusal arm (pre-drain,
+        # zero sever on 4/5/6). Presence pinned per device, the value
+        # captured verbatim above.
         for tag in "gpu" "inp kbd" "inp tab"; do
             a_ok="$(grep -cF "pt $tag attach=Ok" "$iter_log" || true)"
             a_no="$(grep -cF "pt $tag attach refused" "$iter_log" || true)"
-            if [[ "$a_ok" != "0" || "$a_no" != "1" ]]; then
-                chain_ok=0
-                echo "${key}_ptgpu_attach_ir${intremap}_${tag}=anomaly ok=$a_ok refused=$a_no" >> "$cmd_side"
+            d_ok="$(grep -cF "pt $tag detach=Ok" "$iter_log" || true)"
+            if [[ "$intremap" == "1" ]]; then
+                if [[ "$a_ok" != "1" || "$a_no" != "0" || "$d_ok" != "1" ]]; then
+                    chain_ok=0
+                    echo "${key}_ptgpu_attach_ir${intremap}_${tag}=anomaly ok=$a_ok refused=$a_no detach_ok=$d_ok" >> "$cmd_side"
+                fi
+            else
+                if [[ "$a_ok" != "0" || "$a_no" != "1" || "$d_ok" != "0" ]]; then
+                    chain_ok=0
+                    echo "${key}_ptgpu_attach_ir${intremap}_${tag}=anomaly ok=$a_ok refused=$a_no detach_ok=$d_ok" >> "$cmd_side"
+                fi
             fi
         done
         # intremap=0 = zero sever on the ptgpu BDFs: no IRTE/context
@@ -1008,9 +1043,18 @@ for ((i = 1; i <= repeat_n; i++)); do
         # legs, so `pt fault` markers and the whole `[P37-FAULT]`
         # journal stay at zero for the whole run (the non-regression
         # claim — ptgpu's own attach traffic is on dev=4/5/6 and never
-        # enters these counters).
+        # enters these counters). 38.2b: under ptgpu+ir1 the three
+        # attached device domains quiesce for real — the cooperative
+        # quiesce's hardware leg journals one `[P35-QUIESCE]` line per
+        # attached domain (did=2/3/4); under `pt` and under ptgpu+ir0
+        # (attach refused → empty domain → silent quiesce) the count
+        # stays zero.
+        want_quiesce=0
+        if [[ "$init_features" == "ptgpu" && "$intremap" == "1" ]]; then
+            want_quiesce=3
+        fi
         if [[ "$p34_releases" != "0" || "$p35_drains" != "0" \
-            || "$p35_quiesce" != "0" || "$p34_sever_fx" != "0" \
+            || "$p35_quiesce" != "$want_quiesce" || "$p34_sever_fx" != "0" \
             || "$pt_fault_lines" != "0" || "$p37_any" != "0" ]]; then
             chain_ok=0
             echo "${key}_p35_lifecycle_under_pt=unexpected releases=$p34_releases drains=$p35_drains quiesce=$p35_quiesce sever_fx=$p34_sever_fx pt_fault=$pt_fault_lines p37=$p37_any" >> "$cmd_side"
@@ -1052,7 +1096,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     else
         # ptvblk + intremap=1 — THE milestone cell. The door's verdict
         # is recorded verbatim; only internal consistency is pinned —
-        # an `attach=Ok` with no preceding drain/release journal would
+        # an attach=Ok with no preceding drain/release journal would
         # mean the door attached over the live held binding without
         # draining it, and a committed attach with no detach line
         # breaks pt_leg's contract (the leg always prints one).

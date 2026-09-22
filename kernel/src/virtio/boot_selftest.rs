@@ -299,6 +299,169 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
     crate::serial_println!("[D1] broker grant complete handle={}", handle);
 }
 
+/// 38.2b (P38-R4 flag-1 disposition): claim-facing handoff registration
+/// for the virtio endpoints the inventory names but the selftest's own
+/// vblk path never registered. `entry_index_for_bdf` (P26-R4) is the
+/// claim plan's only handle oracle — a PCI-BDF target with no ACTIVE
+/// entry mints the tagged-inert handle, and every attach/detach door
+/// then refuses `VirtioDevice entry not found` before any gate runs
+/// (the 38.2 ptgpu posture: virtio-gpu/keyboard/tablet @ 00:04/05/06.0
+/// all resolved the typed refusal verbatim). This pass extends the
+/// SAME registration mechanism — real ECAM capability parse, a
+/// broker-issued MMIO grant bounded by the inventory's authored BAR
+/// window, a broker-issued DMA authority — to every OTHER virtio
+/// endpoint carrying a `DeviceId::Pci` record. No IOMMU attach, no G3
+/// window authority, no queue arm here: the claim-side
+/// `SYS_DMA_ATTACH_DEVICE` runs the §5.1 IRTE gate, the §6.5 policy
+/// verdict and the context program itself (its `set_iommu_domain_for_bdf`
+/// stamps the entry's DID on success), and detach rides the same doors.
+/// Silent by design — one kernel image serves every init profile and an
+/// unclaimed entry is inert; a device that fails any leg is skipped, so
+/// its attach keeps the honest entry-not-found refusal rather than a
+/// half-registered entry.
+#[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
+    let Some(tree) = crate::platform::wiring::PHASE2_STATE
+        .get()
+        .map(|state| &state.device_tree)
+    else {
+        return;
+    };
+    for dev in &topology.devices {
+        // The vblk scan's vendor/class predicate minus the block class
+        // `run_boot_test` itself registers — every other virtio kind.
+        let is_virtio = dev.bdf.bus == 0
+            && (dev.vendor_id == crate::virtio::transport::VIRTIO_PCI_VENDOR_ID
+                || (dev.device_id >= 0x1000 && dev.device_id <= 0x107f));
+        if !is_virtio {
+            continue;
+        }
+        let is_block = dev.device_id
+            == crate::virtio::transport::VIRTIO_PCI_DEVICE_ID_BLOCK
+            || dev.device_id
+                == crate::virtio::transport::VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL;
+        if is_block {
+            continue;
+        }
+        // Claim-addressable only: the claim names its target through a
+        // `DeviceId::Pci` record in the frozen inventory — a virtio
+        // endpoint the inventory cannot name is unclaimable and stays
+        // out of the table (entry-not-found stays its honest posture).
+        let Some(pci_bdf) = crate::platform::interrupt::PciBdf::new(
+            dev.bdf.segment,
+            dev.bdf.bus,
+            dev.bdf.device,
+            dev.bdf.function,
+        )
+        .ok() else {
+            continue;
+        };
+        let Some(record) =
+            tree.device(&crate::platform::device_tree::DeviceId::Pci(pci_bdf))
+        else {
+            continue;
+        };
+        // Registration is per-BDF idempotent — skip a live entry rather
+        // than mint a second row for the same device.
+        if crate::virtio::handoff::entry_index_for_bdf(dev.bdf).is_some() {
+            continue;
+        }
+        let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {
+            continue;
+        };
+        // Memory space + Bus Mastering — the same command posture the
+        // vblk path sets; a device the claim datapath may drive cannot
+        // sit with decode/mastering masked.
+        if ecam::write_config_u32(entry_cfg, dev.bdf, 0x04, 0x0000_0007).is_err() {
+            continue;
+        }
+        let mut device_model = crate::virtio::transport::VirtioPciDevice::new(
+            dev.bdf,
+            dev.vendor_id,
+            dev.device_id,
+        );
+        let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+        if device_model.parse_capabilities(&config_dump).is_err() {
+            continue;
+        }
+        let Some(common_cap) = device_model.common_cfg else {
+            continue;
+        };
+        let bar_phys = bar_base_from_dump(&config_dump, common_cap.bar);
+        if bar_phys == 0 {
+            continue;
+        }
+        // The grant's honest extent: the authored MMIO window containing
+        // the cfg BAR — the inventory's own bound, never a guessed span.
+        let Some(bar_len) = record
+            .resources()
+            .mmio_windows()
+            .find(|w| w.phys() <= bar_phys && bar_phys < w.end())
+            .map(|w| w.len())
+        else {
+            continue;
+        };
+        // Wire the BAR pages before any entry-recorded MMIO is live —
+        // the vblk path's direct-map argument verbatim.
+        crate::mm::vmm::map_mmio_region(bar_phys, bar_len);
+
+        // The S6 recipe verbatim, minus the selftest's own attach legs:
+        // manifest-declared device → provisioned session →
+        // deliver_mmio (lifecycle + range + global non-overlap) → grant
+        // → entry — with the session's own broker-issued DMA authority
+        // carried by the record (the claim's domain mints run through
+        // `SYS_DMA_ATTACH_DEVICE`, not this authority).
+        let broker_device_id = crate::platform::device_tree::DeviceId::platform(
+            0,
+            (dev.bdf.bus as u64) << 16
+                | (dev.bdf.device as u64) << 8
+                | dev.bdf.function as u64,
+        );
+        let mut broker_manifest = crate::platform::broker::PlatformManifest::new();
+        let declared_irq = crate::platform::interrupt::InterruptSource::PciMsi {
+            bdf: pci_bdf,
+            message: 0,
+        };
+        if broker_manifest
+            .register_device(crate::platform::device_tree::PlatformDevice::new(
+                broker_device_id,
+                crate::platform::device_tree::DeviceType::Generic(0),
+                crate::platform::attributes::DeviceCapabilities::from_bits(0),
+                declared_irq,
+            ))
+            .is_err()
+        {
+            continue;
+        }
+        let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);
+        let mut session = match broker.provision_device::<16>(broker_device_id) {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let mmio_grant = match broker.deliver_mmio(broker_device_id, bar_phys, bar_len) {
+            Ok(g) => g,
+            Err(_) => {
+                broker.release_provisioned(session);
+                continue;
+            }
+        };
+        if session.receive_mmio(mmio_grant).is_err() {
+            broker.release_provisioned(session);
+            continue;
+        }
+        let authority = *session.bundle().dma_authority();
+        // TableFull or any table error: skip — the entry's absence keeps
+        // the typed refusal (never a half-row).
+        if crate::virtio::handoff::register_device(device_model, authority, mmio_grant, dev.bdf)
+            .is_err()
+        {
+            broker.release_provisioned(session);
+            continue;
+        }
+        broker.release_provisioned(session);
+    }
+}
+
 /// G3: resolve a BAR base from the *live* config dump (same authoritative
 /// bytes the vendor-capability parser consumed), not from the probe-time
 /// topology cache. Handles 64-bit memory BARs (upper dword in the next slot).

@@ -232,6 +232,14 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         .map(|t| t.entries.as_slice())
                         .unwrap_or(&empty_mcfg);
                     virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
+                    // 38.2b: the claim-facing registration pass — the
+                    // ptgpu endpoints' handoff entries so their claim
+                    // handles resolve a real row (silent; skips any
+                    // device the recipe cannot honestly register).
+                    virtio::boot_selftest::register_claim_facing_virtio(
+                        mcfg_entries,
+                        &topology,
+                    );
                 }
             }
         }
