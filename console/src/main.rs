@@ -1,0 +1,519 @@
+//! `console.elf` — the Track U.3 console service domain (R-U-1).
+//!
+//! A `DRIVER_DOMAINS` service domain carrying the native-UART claim
+//! (R-U-2): init mints the subdivided COM1 IoPort cap (0x3F8..0x3FF)
+//! and the IRQ-4 singleton Interrupt cap into this domain's declared
+//! `claim_span` territory, plus a second worker TCB at the declared
+//! `reserved_slot`. The domain self-enables the port range on its
+//! worker TCBs (SYS_IOPORT_ENABLE — the TSS bitmap is per-thread),
+//! inits the 16550 (8N1 115200, FIFO on, IER data-ready), binds IRQ-4
+//! to the service band's IRQ notification, registers `console`, and
+//! serves the `shared::console_contract` wire — a D3-patterned
+//! byte-stream (`WRITE` bytes / `READ` byte-or-none / `FLUSH`) over
+//! the reply-bound door.
+//!
+//! Three threads:
+//!   * main — corroborates the claims-free DDENV, spawns the workers,
+//!     registers the service, then runs the in-domain evidence client
+//!     (HELLO/WRITE/FLUSH/READ/CLOSE over door EP@97) and parks.
+//!   * provider (TCB@98) — UART owner: init, IRQ bind, door service.
+//!   * rx (aux TCB@34) — the IRQ leg: `wait` on IRQ_NOTIF@102 → drain
+//!     RBR into the SPSC ring + echo the byte back on the wire →
+//!     `irq_ack` re-arms the line.
+
+#![no_std]
+#![no_main]
+
+use core::panic::PanicInfo;
+use core::sync::atomic::{AtomicUsize, Ordering};
+use libveridian::ddenv::DDENV_MAP_VADDR;
+use libveridian::syscalls::{
+    cnode_revoke, interrupt_bind, ioport_enable, irq_ack, print, signal, tcb_configure,
+    tcb_create, tcb_start, wait, yield_now,
+};
+use libveridian::types::MessageRegisters;
+use veridian_shared::console_contract as cc;
+use veridian_shared::slot_layout::{
+    DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
+    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+};
+use userland_rt::{
+    call_deadline, corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex,
+    recv_out, reply_one,
+};
+
+#[panic_handler]
+fn panic_handler(_info: &PanicInfo) -> ! {
+    print("[CONSOLE] PANIC\n");
+    halt()
+}
+
+userland_rt::domain_entry!();
+
+// ── The native-UART claim (R-U-2) ───────────────────────────────────
+//
+// Child-CNode layout — the spec's declared claim territory is
+// `claim_span` 32..34 (the claim IS the caps: no inventory record
+// exists for the ISA UART, so init mints them directly), the aux RX
+// TCB sits at `reserved_slot` 34 (declared non-claim), and the frozen
+// DOMAIN_SERVICE band mints 96..102 as usual.
+const CPTR_UART_IOPORT: u64 = 32;
+const CPTR_UART_IRQ: u64 = 33;
+const CPTR_RX_TCB: u64 = 34;
+
+/// IRQ-4 badge delivered into IRQ_NOTIF@102 on each RX delivery.
+const IRQ4_BADGE: u64 = 1;
+/// Bit the provider sets on REQ_NOTIF@100 once the UART is armed —
+/// main waits for it before registering the service (the published
+/// name is never ahead of a serving door).
+const PROVIDER_READY: u64 = 1;
+
+// ── 16550 UART (COM1 = 0x3F8) ───────────────────────────────────────
+
+const UART_BASE: u16 = 0x3F8;
+const UART_DATA: u16 = 0; // RBR (read) / THR (write) / DLL (DLAB)
+const UART_IER: u16 = 1; // Interrupt Enable / DLM (DLAB)
+const UART_FCR: u16 = 2; // FIFO Control (write)
+const UART_LCR: u16 = 3; // Line Control
+const UART_MCR: u16 = 4; // Modem Control
+const UART_LSR: u16 = 5; // Line Status
+const LSR_DR: u8 = 1 << 0; // Data Ready
+const LSR_THRE: u8 = 1 << 5; // TX holding register empty
+const LSR_TEMT: u8 = 1 << 6; // Transmitter empty
+const LCR_DLAB: u8 = 1 << 7;
+
+#[inline(always)]
+fn outb(port: u16, value: u8) {
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") port,
+            in("al") value,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+}
+
+#[inline(always)]
+fn inb(port: u16) -> u8 {
+    let value: u8;
+    unsafe {
+        core::arch::asm!(
+            "in al, dx",
+            in("dx") port,
+            out("al") value,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+    value
+}
+
+/// 16550 init: 8N1 @ 115200 (divisor 1), FIFO on + cleared, OUT2 on
+/// (the IRQ line is gated through MCR.OUT2 on a real 16550 — QEMU's
+/// model honors it), IER = data-ready only (THR-empty stays off: TX
+/// is polled, not interrupt-driven).
+fn uart_init() {
+    outb(UART_BASE + UART_IER, 0x00); // interrupts off while configuring
+    outb(UART_BASE + UART_LCR, LCR_DLAB);
+    outb(UART_BASE + UART_DATA, 0x01); // divisor low — 115200
+    outb(UART_BASE + UART_IER, 0x00); // divisor high
+    outb(UART_BASE + UART_LCR, 0x03); // 8N1, DLAB off
+    outb(UART_BASE + UART_FCR, 0xC7); // FIFO on, RX+TX cleared, 14-byte trigger
+    outb(UART_BASE + UART_MCR, 0x0B); // DTR + RTS + OUT2
+    outb(UART_BASE + UART_IER, 0x01); // data-ready IRQ on
+}
+
+/// THRE-gated TX of one byte (bounded — a dead transmitter fails
+/// visible instead of wedging the provider loop).
+fn uart_write_byte(byte: u8) -> bool {
+    let mut spins = 0u32;
+    while inb(UART_BASE + UART_LSR) & LSR_THRE == 0 {
+        spins += 1;
+        if spins > TX_SPIN_BOUND {
+            return false;
+        }
+    }
+    outb(UART_BASE + UART_DATA, byte);
+    true
+}
+
+/// ~50k LSR polls ≈ tens of ms of TX time at 115200 — a byte takes
+/// ~87µs on the wire; the bound covers a full FIFO drain with margin.
+const TX_SPIN_BOUND: u32 = 1 << 16;
+
+/// Drain the RX FIFO into the ring + echo each byte back on the wire.
+/// Returns the drained count.
+fn uart_drain_rx() -> u32 {
+    let mut n = 0u32;
+    while inb(UART_BASE + UART_LSR) & LSR_DR != 0 {
+        let byte = inb(UART_BASE + UART_DATA);
+        rx_push(byte);
+        let _ = uart_write_byte(byte); // echo — the wire sees the byte come back
+        n += 1;
+        print("[CONSOLE] rx byte=0x");
+        print_hex(byte as u64);
+        print("\n");
+    }
+    n
+}
+
+// ── RX ring (SPSC — rx thread produces, provider consumes) ─────────
+
+const RX_CAP: usize = 256;
+static mut RX_BUF: [u8; RX_CAP] = [0; RX_CAP];
+static RX_HEAD: AtomicUsize = AtomicUsize::new(0);
+static RX_TAIL: AtomicUsize = AtomicUsize::new(0);
+
+fn rx_push(byte: u8) {
+    let head = RX_HEAD.load(Ordering::Relaxed);
+    let next = (head + 1) % RX_CAP;
+    if next == RX_TAIL.load(Ordering::Acquire) {
+        // Ring full — drop is honest: the byte was served to the wire
+        // echo; a READ client is simply behind. Bounded buffer by
+        // contract (the UART itself FIFOs 16).
+        return;
+    }
+    unsafe {
+        RX_BUF[head] = byte;
+    }
+    RX_HEAD.store(next, Ordering::Release);
+}
+
+fn rx_pop() -> Option<u8> {
+    let tail = RX_TAIL.load(Ordering::Relaxed);
+    if tail == RX_HEAD.load(Ordering::Acquire) {
+        return None;
+    }
+    let byte = unsafe { RX_BUF[tail] };
+    RX_TAIL.store((tail + 1) % RX_CAP, Ordering::Release);
+    Some(byte)
+}
+
+// ── Provider thread — the door ─────────────────────────────────────
+
+extern "C" fn provider_server() -> ! {
+    // The port range is per-TCB — each worker self-enables COM1 on its
+    // own thread before touching the UART (the TSS bitmap reloads on
+    // every context switch from the TCB's allowed_io_ranges).
+    if ioport_enable(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, CPTR_UART_IOPORT).is_err() {
+        print("[CONSOLE] FAIL reason=ioport-enable-provider\n");
+        park();
+    }
+    print("[CONSOLE] uart ioport enabled\n");
+    uart_init();
+    print("[CONSOLE] uart init 8n1 115200 fifo ier=dr\n");
+    // IRQ-4 → the service band's IRQ notification (R-U-2's bind leg).
+    if interrupt_bind(CPTR_UART_IRQ, DOMAIN_SERVICE_IRQ_NOTIF_SLOT, IRQ4_BADGE).is_err() {
+        print("[CONSOLE] FAIL reason=irq4-bind\n");
+        park();
+    }
+    print("[CONSOLE] irq4 bound notif=102\n");
+    // Bind leaves the line masked at the IOAPIC; IRQ_ACK is the arming
+    // edge — after it, a non-empty RX FIFO raises IRQ-4, and each
+    // mask-on-arrival re-arm is the rx worker's post-drain ack.
+    if irq_ack(CPTR_UART_IRQ).is_err() {
+        print("[CONSOLE] FAIL reason=irq4-arm\n");
+        park();
+    }
+    print("[CONSOLE] irq4 armed\n");
+    let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, PROVIDER_READY);
+
+    let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
+    let mut out = [0u64; 16];
+    let mut w0 = recv_out(door, &mut out, 0);
+    // The epoch: single-requester, bound by HELLO (the D3 discipline).
+    let mut session_open = false;
+    let mut session_tid: u64 = 0;
+    loop {
+        let mut w = [0u64; 8];
+        w.copy_from_slice(&out[4..12]);
+        w[0] = w0;
+        let reply = dispatch(out[0], &w, &mut out, &mut session_open, &mut session_tid);
+        w0 = reply_one(door, reply, &mut out);
+    }
+}
+
+fn err_marker(op: u64, reason: &str) {
+    print("[CONSOLE] ERR op=");
+    print_hex(op);
+    print(" reason=");
+    print(reason);
+    print("\n");
+}
+
+fn dispatch(
+    sender_tid: u64,
+    w: &[u64; 8],
+    out: &mut [u64; 16],
+    session_open: &mut bool,
+    session_tid: &mut u64,
+) -> u64 {
+    match w[0] {
+        cc::CONSOLE_OP_HELLO => {
+            // A HELLO cap deposit is accepted wire reserve — v1's door
+            // is reply-bound end to end, so the slot is freed again on
+            // every path (the domain CNode is bounded; deposits must
+            // not leak).
+            if out[12] > 0 {
+                let _ = cnode_revoke(out[13]);
+            }
+            // w[1] = ver_min | ver_max<<32 — an empty window or stray
+            // bits are shape errors, detected before semantic checks.
+            let ver_min = w[1] as u16;
+            let ver_max = (w[1] >> 32) as u16;
+            if w[1] & 0xffff_0000_ffff_0000 != 0 || ver_min > ver_max {
+                err_marker(w[0], "malformed");
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_MALFORMED);
+            }
+            if *session_open && sender_tid != *session_tid {
+                err_marker(w[0], "busy");
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_BUSY);
+            }
+            let Some(ver) = cc::console_negotiate_version(ver_min, ver_max) else {
+                err_marker(w[0], "unsupported-version");
+                return cc::console_reply(
+                    cc::CONSOLE_OP_ERR,
+                    cc::CONSOLE_ERR_UNSUPPORTED_VERSION,
+                );
+            };
+            let _ = cc::console_negotiate_features(w[2] as u32);
+            *session_open = true;
+            *session_tid = sender_tid;
+            cc::console_reply(cc::CONSOLE_OP_ACK, ver as u32)
+        }
+        // CLOSE is a session-boundary op like HELLO (A-31-BLK): on a
+        // dead epoch it still ACKs — the requested post-state already
+        // holds; on an open one it is owner-only, so it sits ahead of
+        // the no-hello gate but inside the busy gate.
+        cc::CONSOLE_OP_CLOSE if !*session_open || sender_tid == *session_tid => {
+            *session_open = false;
+            cc::console_reply(cc::CONSOLE_OP_ACK, 0)
+        }
+        _ if !*session_open => {
+            err_marker(w[0], "no-hello");
+            cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_NO_HELLO)
+        }
+        _ if sender_tid != *session_tid => {
+            err_marker(w[0], "busy");
+            cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_BUSY)
+        }
+        cc::CONSOLE_OP_WRITE => {
+            let len = w[1];
+            if len == 0 || len > cc::CONSOLE_CHUNK_BYTES as u64 {
+                err_marker(w[0], "malformed");
+                return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_MALFORMED);
+            }
+            let mut written = 0u32;
+            let bytes = unsafe { core::slice::from_raw_parts(w[2..].as_ptr().cast::<u8>(), 48) };
+            for &byte in bytes.iter().take(len as usize) {
+                if !uart_write_byte(byte) {
+                    err_marker(w[0], "fault");
+                    return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_FAULT);
+                }
+                written += 1;
+            }
+            cc::console_reply(cc::CONSOLE_OP_ACK, written)
+        }
+        cc::CONSOLE_OP_READ => match rx_pop() {
+            Some(byte) => cc::console_reply(cc::CONSOLE_OP_BYTE, byte as u32),
+            None => cc::console_reply(cc::CONSOLE_OP_NONE, 0),
+        },
+        cc::CONSOLE_OP_FLUSH => {
+            let mut spins = 0u32;
+            while inb(UART_BASE + UART_LSR) & LSR_TEMT == 0 {
+                spins += 1;
+                if spins > TX_SPIN_BOUND {
+                    err_marker(w[0], "fault");
+                    return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_FAULT);
+                }
+            }
+            cc::console_reply(cc::CONSOLE_OP_ACK, 0)
+        }
+        _ => {
+            err_marker(w[0], "unknown-op");
+            cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_UNKNOWN_OP)
+        }
+    }
+}
+
+// ── RX thread — the IRQ leg ─────────────────────────────────────────
+
+extern "C" fn rx_thread() -> ! {
+    if ioport_enable(CPTR_RX_TCB, CPTR_UART_IOPORT).is_err() {
+        print("[CONSOLE] FAIL reason=ioport-enable-rx\n");
+        park();
+    }
+    loop {
+        let bits = wait(DOMAIN_SERVICE_IRQ_NOTIF_SLOT);
+        if bits == u64::MAX {
+            print("[CONSOLE] FAIL reason=rx-wait\n");
+            park();
+        }
+        print("[CONSOLE] irq4 fired\n");
+        let drained = uart_drain_rx();
+        if drained > 0 {
+            print("[CONSOLE] rx drained n=");
+            print_dec(drained as u64);
+            print("\n");
+        }
+        if irq_ack(CPTR_UART_IRQ).is_err() {
+            print("[CONSOLE] FAIL reason=irq4-ack\n");
+            park();
+        }
+    }
+}
+
+// ── Domain entry — bring-up + the in-domain evidence client ────────
+
+/// Bounded READ poll window for the scripted-byte leg — the byte's
+/// IRQ leg needs a few scheduler rounds to land in the ring.
+const READ_POLL_BOUND: u32 = 1 << 22;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_entry() -> ! {
+    let entry_rdi = entry_rdi();
+    if entry_rdi != DDENV_MAP_VADDR {
+        print("[CONSOLE] CONSOLE_RDI_MISMATCH rdi=");
+        print_hex(entry_rdi);
+        print("\n");
+        print("[CONSOLE] FAIL reason=rdi-door\n");
+        park();
+    }
+    print("[CONSOLE] CONSOLE_RDI_MATCH rdi=");
+    print_hex(entry_rdi);
+    print("\n");
+    if !corroborate_ddenv_zero(entry_rdi) {
+        print("[CONSOLE] FAIL reason=ddenv-not-claims-free\n");
+        park();
+    }
+    print("[CONSOLE] CONSOLE_DDENV_CORROBORATED devices=0\n");
+
+    // Worker threads — provider owns the UART + door; rx owns the IRQ
+    // drain. Both inherit this domain's VSpace/CSpace (auto stacks).
+    if tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, 0) == u64::MAX
+        || tcb_configure(
+            DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+            provider_server as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || tcb_start(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) != 0
+    {
+        print("[CONSOLE] FAIL reason=provider-thread\n");
+        park();
+    }
+    print("[CONSOLE] provider thread started\n");
+    if tcb_create(CPTR_RX_TCB, 0) == u64::MAX
+        || tcb_configure(CPTR_RX_TCB, rx_thread as *const () as u64, 0, 0, 0) == u64::MAX
+        || tcb_start(CPTR_RX_TCB) != 0
+    {
+        print("[CONSOLE] FAIL reason=rx-thread\n");
+        park();
+    }
+    print("[CONSOLE] rx thread started\n");
+
+    // The registered name publishes only behind a serving door — wait
+    // the provider's armed-signal first.
+    let _ = wait(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
+    print("[CONSOLE] provider ready\n");
+    if !userland_rt::register_service(
+        DOMAIN_SERVICE_REGISTRY_SLOT,
+        "console",
+        DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+        64,
+    ) {
+        print("[CONSOLE] FAIL reason=console-register\n");
+        park();
+    }
+    print("[CONSOLE] console registered\n");
+
+    // ── In-domain evidence client over the reply-bound door ─────────
+    let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
+    let mut out = libveridian::types::RecvOutput::new();
+
+    // HELLO: ver window 1..1, no features.
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_HELLO;
+    msg.words[1] = (cc::CONSOLE_VERSION_MIN as u64) | ((cc::CONSOLE_VERSION_MAX as u64) << 32);
+    msg.info.length = 3;
+    if call_deadline(door, &msg, &mut out)
+        != cc::console_reply(cc::CONSOLE_OP_ACK, cc::CONSOLE_VERSION as u32)
+    {
+        print("[CONSOLE] FAIL reason=hello\n");
+        park();
+    }
+    print("[CONSOLE] hello ack ver=1\n");
+
+    // WRITE: the wire banner — the bytes land on COM1 verbatim.
+    let banner = b"U3WIRE\r\n";
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_WRITE;
+    msg.words[1] = banner.len() as u64;
+    let mut payload = [0u64; 6];
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            banner.as_ptr(),
+            payload.as_mut_ptr().cast::<u8>(),
+            banner.len(),
+        );
+    }
+    msg.words[2..8].copy_from_slice(&payload);
+    msg.info.length = 8;
+    if call_deadline(door, &msg, &mut out)
+        != cc::console_reply(cc::CONSOLE_OP_ACK, banner.len() as u32)
+    {
+        print("[CONSOLE] FAIL reason=write\n");
+        park();
+    }
+    print("[CONSOLE] write ack bytes=");
+    print_dec(banner.len() as u64);
+    print("\n");
+
+    // FLUSH: wait the transmitter empty.
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_FLUSH;
+    msg.info.length = 2;
+    if call_deadline(door, &msg, &mut out) != cc::console_reply(cc::CONSOLE_OP_ACK, 0) {
+        print("[CONSOLE] FAIL reason=flush\n");
+        park();
+    }
+    print("[CONSOLE] flush ack\n");
+
+    // READ: byte-or-none — the scripted serial byte arrives over the
+    // IRQ leg during this poll window.
+    let mut read_byte: Option<u8> = None;
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_READ;
+    msg.info.length = 2;
+    for _ in 0..READ_POLL_BOUND {
+        let reply = call_deadline(door, &msg, &mut out);
+        let (class, payload) = cc::console_reply_split(reply);
+        if class == cc::CONSOLE_OP_BYTE {
+            read_byte = Some(payload as u8);
+            break;
+        }
+        yield_now();
+    }
+    match read_byte {
+        Some(byte) => {
+            print("[CONSOLE] read byte=0x");
+            print_hex(byte as u64);
+            print("\n");
+        }
+        None => print("[CONSOLE] read none\n"),
+    }
+
+    // CLOSE: release the epoch for future clients.
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = cc::CONSOLE_OP_CLOSE;
+    msg.info.length = 2;
+    if call_deadline(door, &msg, &mut out) != cc::console_reply(cc::CONSOLE_OP_ACK, 0) {
+        print("[CONSOLE] FAIL reason=close\n");
+        park();
+    }
+    print("[CONSOLE] close ack\n");
+    print("[CONSOLE] serving door=97\n");
+    park();
+}
