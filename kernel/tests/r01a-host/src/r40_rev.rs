@@ -41,8 +41,9 @@ mod tests {
         }
     }
 
-    /// The 40-rev row is the ledger's LAST row — nothing follows it
-    /// before `## Sign-off` (the phase's last row, verbatim).
+    /// The 40-rev row sits at END modulo Phase-40 closing rows — only a
+    /// `40-*` corrective row may follow it before `## Sign-off` (the
+    /// 40-rev-corr discharge lane lands there; never another phase's).
     #[test]
     fn rev_row_is_the_ledgers_last() {
         let ledger = ledger();
@@ -54,7 +55,10 @@ mod tests {
             .lines()
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
-            panic!("a ledger row follows 40-rev: {row_id}");
+            assert!(
+                row_id.starts_with("40-"),
+                "a non-Phase-40 ledger row follows 40-rev: {row_id}"
+            );
         }
     }
 

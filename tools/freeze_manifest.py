@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 # freeze_manifest.py — Phase 40.4: derive the ABI-FREEZE-1.0 frozen surface.
 #
-# Derives a canonical text manifest from the four frozen sources:
+# Derives a canonical text manifest from the frozen sources:
 #   shared/src/syscall_abi.rs   — pub const twin + wire struct field lists
 #   kernel/src/syscall/abi.rs   — kernel const twin + SyscallFrame family
 #   kernel/src/syscall/mod.rs   — dispatch arm membership, cfg gates, reserved/
 #                                 unknown return sentinels, cfg-block stubs
+#   WIRE_SOURCES (§7)           — the §7 contract-internal wire files' pub
+#                                 const surface (40-rev-corr watch extension:
+#                                 the freeze doc quotes these values, so the
+#                                 manifest now watches them — a drift FAILs;
+#                                 versioning stays contract-internal, P40-R1)
 #   docs/ring0/ABI-FREEZE-1.0.md — per-row freeze fields (§3), reserved rows
 #                                 (§4), feature-conditional matrix (§5), wire
 #                                 verdicts (§7), amendment record (§13)
@@ -29,9 +34,28 @@ DISPATCH = "kernel/src/syscall/mod.rs"
 FREEZE_DOC = "docs/ring0/ABI-FREEZE-1.0.md"
 DECISIONS = "docs/ring0/decisions"
 
+# §7 wire files — the contract-internal sources whose pub const surface the
+# freeze doc's §7 verdicts quote (m-40rev-1 discharge, Phase 40-rev-corr).
+# Order = the §7 table's; extraction is consts only (their own convention's
+# versioning machinery stays contract-internal — the manifest watches values).
+WIRE_SOURCES = [
+    "shared/src/d3_contract.rs",
+    "shared/src/d3_session.rs",
+    "shared/src/spawn_contract.rs",
+    "shared/src/assist_contract.rs",
+    "shared/src/console_contract.rs",
+    "shared/src/vbridge_contract.rs",
+    "shared/src/ddenv.rs",
+    "shared/src/inventory.rs",
+    "shared/src/slot_layout.rs",
+    "shared/src/g3_contract.rs",
+    "shared/src/component_abi.rs",
+    "shared/src/boot_info.rs",
+]
+
 CONST_RE = re.compile(r"^pub const ([A-Z0-9_]+)\s*:\s*(.+?)\s*=\s*(.*)$")
 STRUCT_RE = re.compile(r"^pub struct ([A-Za-z0-9_]+)\s*\{")
-FIELD_RE = re.compile(r"^\s*pub ([a-z0-9_]+)\s*:\s*(.+?),")
+FIELD_RE = re.compile(r"^\s*(pub(?:\([^)]*\))?\s+)?([a-z0-9_]+)\s*:\s*(.+?),")
 ARM_RE = re.compile(r"^(.*?)\s*=>")
 CFG_RE = re.compile(r"#\[cfg\((.*)\)\]")
 SYS_TOK_RE = re.compile(r"SYS_[A-Z0-9_]+")
@@ -48,6 +72,29 @@ def strip_comment(s):
     return s.split("//", 1)[0].strip()
 
 
+def decl_end(parts):
+    """The accumulated expr through its declaration-terminating `;` — a `;`
+    at bracket depth 0 and outside a `//` comment — or None while incomplete.
+    A `= v; // note` line completes on itself: the comment never makes the
+    joiner swallow the next `pub const`."""
+    depth, kept = 0, []
+    for part in parts:
+        j = 0
+        while j < len(part):
+            if part[j : j + 2] == "//":
+                break  # comment runs to end of this line only
+            ch = part[j]
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            elif ch == ";" and depth == 0:
+                return " ".join(kept + [part[: j + 1]])
+            j += 1
+        kept.append(part[:j])
+    return None
+
+
 def collect_consts(text):
     """pub const NAME: TYPE = EXPR; — EXPR may span lines (array literals)."""
     out = []
@@ -60,12 +107,10 @@ def collect_consts(text):
             continue
         name, ty, expr = m.groups()
         parts = [expr]
-        while not parts[-1].rstrip().endswith(";"):
+        while decl_end(parts) is None and i + 1 < len(lines):
             i += 1
-            if i >= len(lines):
-                break
             parts.append(lines[i].strip())
-        expr = " ".join(parts)
+        expr = decl_end(parts) or " ".join(parts)
         expr = strip_comment(expr.rstrip(";").rstrip())
         expr = re.sub(r"\s+", " ", expr)
         out.append(f"{name}: {norm(ty)} = {expr}")
@@ -89,7 +134,9 @@ def collect_structs(text):
         while i < len(lines) and not lines[i].strip().startswith("}"):
             fm = FIELD_RE.match(lines[i])
             if fm:
-                fields.append(f"{fm.group(1)}: {norm(fm.group(2))}")
+                vis = (fm.group(1) or "").strip()
+                suffix = "" if vis == "pub" else f" ({vis or 'private'})"
+                fields.append(f"{fm.group(2)}: {norm(fm.group(3))}{suffix}")
             i += 1
         out.append(f"{name} {{{'; '.join(fields)}}}")
         i += 1
@@ -284,7 +331,10 @@ def main():
 
     m = []
     m.append("# abi-freeze-1.0 manifest — derived, do not hand-edit")
-    m.append(f"# sources: {SHARED_ABI} {KERNEL_ABI} {DISPATCH} {FREEZE_DOC} {DECISIONS}/")
+    m.append(
+        f"# sources: {SHARED_ABI} {KERNEL_ABI} {DISPATCH} "
+        f"{' '.join(WIRE_SOURCES)} {FREEZE_DOC} {DECISIONS}/"
+    )
 
     m.append("\n[consts shared/src/syscall_abi.rs]")
     m += collect_consts(shared)
@@ -296,6 +346,10 @@ def main():
     m += collect_structs(kern)
     m.append("\n[dispatch kernel/src/syscall/mod.rs]")
     m += collect_dispatch(disp)
+
+    for wire in WIRE_SOURCES:
+        m.append(f"\n[consts {wire}]")
+        m += collect_consts((root / wire).read_text(encoding="utf-8"))
 
     m.append("\n[rows docs/ring0/ABI-FREEZE-1.0.md §3]")
     for c in table_rows(secs["3"]):

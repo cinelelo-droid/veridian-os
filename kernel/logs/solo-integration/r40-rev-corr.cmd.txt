@@ -1,0 +1,98 @@
+# r40-rev-corr — Phase 40-rev corrective lane: discharge the review's
+# two minors (m-40rev-1 watch-set extension, m-40rev-2 abi_gates CI
+# wiring), two notes dispositioned (n-40rev-1 verbatim no-action,
+# n-40rev-2 citation refresh). Amendment record per the guard's own
+# convention (§13 row + ADR-0012).
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-b2968fecbe24407d9f674e29d103b832)
+BASE: hoplite/parion-f1e092d0 @ dd29b520
+BRANCH: p40/rev-corr
+COMMITS: phase40 rev-corr: ×1
+SCOPE: REVIEW-INTERNAL-PHASE40-2026-09-22.md findings, verbatim —
+       m-40rev-1 ruling (a) (manifest watch-set extension for the §7
+       wire .rs sources' pub const surface + non-pub FIELD_RE +
+       the // -comment const swallow fix); m-40rev-2 (abi_gates host
+       pins CI-wired into abi-freeze.yml, module filter = narrowest
+       honest slice, bound recorded); n-40rev-2 (handoff.rs:317→:327);
+       n-40rev-1 (directional owners, NO ACTION — disposition recorded
+       verbatim). +r40_rev_corr structural pins, ledger row at END,
+       this sidecar. Zero ABI rows, zero wire values changed.
+
+VERDICT: done — both minors discharged, gates green.
+
+EVIDENCE:
+
+1. WATCH-SET EXTENSION (m-40rev-1, ruling a).
+   tools/freeze_manifest.py: WIRE_SOURCES = the 12 §7 .rs sources in
+   §7 table order (d3_contract/d3_session/spawn_contract/
+   assist_contract/console_contract/vbridge_contract/ddenv/inventory/
+   slot_layout/g3_contract/component_abi/boot_info); each emits
+   `[consts shared/src/<file>]` — consts only, per-wire version-window
+   conventions stay contract-internal per P40-R1. FIELD_RE now matches
+   non-pub fields (visibility recorded as ` (private)`/` (pub(crate))`
+   suffix — byte-identical output today, kills the private-field
+   evasion leg). decl_end() terminates const decls at depth-0 `;`
+   outside `//` comments — kills the trailing-comment swallow
+   (previously-dropped consts now watched: SYS_THREAD_ID,
+   FRAME_4K/2M_SIZE_BITS, TCB_SIZE_BITS, NOTIFICATION_SIZE_BITS,
+   IPC_MAX_DATA_WORDS in the twins; 6 in g3_contract).
+   Manifest regen: 674→1014 lines. Per-source const lines:
+   d3_contract 49, d3_session 0, spawn_contract 43, assist_contract 45,
+   console_contract 28, vbridge_contract 49, ddenv 15, inventory 10,
+   slot_layout 35, g3_contract 30, component_abi 1, boot_info 2
+   = 302 new §7 lines; +11 recovered core/swallowed consts; +§13 row,
+   +ADR-0012 decisions entry, +header source list growth.
+   All 711 declared pub consts per-section-verified present, zero
+   missing/extra (extractor self-check).
+
+2. SELF-TEST BOTH DIRECTIONS (re-run on this tree):
+   - §7 const mutation: D3_OP_LOAD_RANGE 0x31→0x3F in
+     shared/src/d3_contract.rs → gate FAIL with the exact diff line.
+     The review's repro is dead.
+   - private field: `scratch: u64` appended to SyscallFrame → FAIL,
+     diffs as `scratch: u64 (private)`.
+   - swallowed-const mutation: SYS_THREAD_ID 5→9 in
+     kernel/src/syscall/abi.rs → FAIL.
+   - clean tree → "PASS: frozen surface identical to committed
+     manifest", exit 0.
+
+3. CI WIRING (m-40rev-2). .github/workflows/abi-freeze.yml gains job
+   `abi-gates-pins`: actions/checkout + dtolnay/rust-toolchain (honors
+   rust-toolchain.toml's pinned nightly), run
+   `cargo test --manifest-path "$GITHUB_WORKSPACE/kernel/tests/
+   r01a-host/Cargo.toml" abi_gates::` from working-directory /tmp with
+   RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=$GITHUB_WORKSPACE.
+   Bound (narrowest honest slice): the abi_gates module filter — 13
+   pins covering the arm-body semantic-drift class (register-order
+   swaps, dropped conjuncts, each twin's parity). The full host suite
+   stays locally run; recorded in ADR-0012 + the workflow header.
+   YAML parses clean.
+
+4. CITATION (n-40rev-2). `handoff.rs:317`→`:327` in ABI-FREEZE-1.0.md
+   §10 F-40-1-5 cell + PLAN-PHASE40 carries row. Substance verified:
+   `entry.window.get_or_insert(window)` sits at handoff.rs:327 inside
+   record_window (~:317–329) — first-window-wins intact. The audit
+   brief's `record_window` fn cite at :317 left as-is (the fn still
+   spans it); the r40-1 sidecar is a historical run-record.
+
+5. NOTES DISPOSITION. n-40rev-1 verbatim: F-40-1-5→"a 41.x corrective
+   row", F-40-3-1/3→"the amendment-or-fix lane" stay directional;
+   Phase 41.5/41.6 name the numbered rows — NO ACTION, recorded.
+   n-40rev-2 closed by leg 4.
+
+6. PINS + RECORD. kernel/tests/r01a-host/src/r40_rev_corr.rs ×8:
+   watch sections per §7 source present; verbatim member needles
+   (incl. the review's repro const + previously-swallowed names);
+   extractor carries WIRE_SOURCES/non-pub FIELD_RE/decl_end;
+   mechanical mutation self-test (scratch tree → derive → differs);
+   abi-gates-pins step present; :327 in freeze doc + plan and no
+   :317 cite in the freeze doc; §13 row + ADR-0012 recorded and the
+   ADR name inside the manifest decisions section; this ledger row
+   is last before ## Sign-off + sidecar fields. r40_67 + r40_rev
+   admit lists widened to `40-`-prefixed closing rows.
+
+GATES: tools/check-abi-freeze.sh exits 0 post-regen (the §13 row +
+ADR-0012 are the legal markers). Host suite 2717/0/19 +19 doctests.
+cargo check -p veridian-kernel --target x86_64-unknown-none clean;
+full workspace feature check clean.

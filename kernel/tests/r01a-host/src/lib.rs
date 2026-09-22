@@ -7821,6 +7821,14 @@ pub mod r40_67;
 // Structural `read_anchor` pins only, zero ABI rows.
 pub mod r40_rev;
 
+// ─── Phase 40-rev-corr (p40/rev-corr): the corrective lane's pins —
+// the §7 wire-const watch-set extension (m-40rev-1 discharge), the
+// abi_gates CI wiring (m-40rev-2 discharge), the refreshed
+// handoff.rs:327 citation (n-40rev-2), the §13 + ADR-0012 amendment
+// record, and the 40-rev-corr ledger row's END position + fields.
+// Structural pins plus one mechanical mutation self-test leg.
+pub mod r40_rev_corr;
+
 // ─── Track U.12 (track-u/12-bulkread): A-U12-BULK — the U6 carry
 // closed: `D3_VFS_READ_BULK` = 0x4A additive under the ASSIST
 // alphabet, `D3_BULK_MAX` = 4096 measured honest (8× the chunked
