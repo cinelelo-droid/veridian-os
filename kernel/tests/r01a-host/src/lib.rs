@@ -7414,6 +7414,13 @@ pub mod r36_5;
 // closing drain pass (m-35-3), and the cap-chain double-0x excision.
 pub mod r36_6;
 
+// ─── Phase 36.7 (p36/7-sweep): the sweep lane — the r36-k record's
+// final form (verbatim carries + 36.7 deltas + the phase's own legs),
+// the amendment ratification in R0_E1 (rows 76/77, the bounded A-32-4
+// extension, the SYS_ERR_MSI_* band), the carries sweep, the doc
+// tails, and the ledger-row placement. Structural pins only.
+pub mod r36_7;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

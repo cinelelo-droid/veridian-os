@@ -101,12 +101,16 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-15`:
 | `MAX-13` | `SYS_ERR_DEVICE_INDETERMINATE` | `SYS_DEVICE_CLAIM`: the previous generation is in `RevokeIndeterminate` — cleanup unconfirmed, re-claim blocked (GCP-6). |
 | `MAX-14` | `SYS_ERR_DEVICE_FAILED` | `SYS_DEVICE_CLAIM`: the device is in the terminal `Failed` lifecycle state. |
 | `MAX-15` | `SYS_ERR_CLAIM_INVALID` | `SYS_DEVICE_CLAIM`: malformed request — bad namespace/access value, occupied anchor or window slots, wrong caller profile, unwritable target CNode. |
+| `MAX-16` | `SYS_ERR_MSI_IR_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: interrupt remapping is absent or unarmed on the device's covering IOMMU unit — fail closed, never a compatibility-format message (P36-R3 / A-36-2). |
+| `MAX-17` | `SYS_ERR_MSI_BAND_EXHAUSTED` | `SYS_INTERRUPT_MSI_BIND`: the covering unit's allocatable IRTE band (indices above the direct-mapped source-id ceiling) — or the reserved MSI vector band — has no free slot. |
+| `MAX-18` | `SYS_ERR_MSI_KIND_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: the claimed device's frozen record declares no message-signaled interrupt kind (MSI/MSI-X). |
 
-`u64::MAX-16` and below are **free/reserved** — not allocated. New error
+`u64::MAX-19` and below are **free/reserved** — not allocated. New error
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
 architect review, never a silent allocation. The `SYS_ERR_DEVICE_*` band
-was allocated by Phase 23.3 (ADR-0011); the shared twin and the
-`abi_gates` typed-error pin update with the Phase-24 implementation.
+was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
+Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
+36.3).
 
 ## 3. Syscall table (0–79)
 
@@ -249,8 +253,10 @@ unknown-syscall arm.
 | 72 | reserved — named for A-30-1 `SYS_VCPU_SREGS` | — | `u64::MAX` | named, not consumed — never allocate without an amendment |
 | 73 | `SYS_GMEM_MAP_RANGE` (**ALLOCATED** — A-30-2, Phase 30.2) | RDI=gmem_cptr, RSI=window CNode cptr, RDX=gpa_base in / committed pages out, R10=perms (`GMAP_PERM_*`), R8=page_count, R9=slot_base | `0` + **RDX=pages committed** (the maximal contiguous-phys prefix of the window, ≤ page_count — the caller re-issues at `slot_base+=ret`, `gpa+=ret*4K`); typed `SYS_ERR_VM_*`; `u64::MAX` for malformed cptr plumbing | GuestMemory+WRITE; window CNode+WRITE holding live 4 KiB `Frame` caps; perms validated once up front; at most one tracker interval per call; partial failure unwinds the committed prefix in map-reverse order |
 | 74 | `SYS_GMEM_MAP_IOMEM` (**ALLOCATED** — A-32-1, Phase 32.1) | — | — | allocated by A-32-1 at Phase 32 — normative text lives in `PLAN-PHASE32.md` §Amendments |
-| 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1) | — | — | allocated by A-32-4 at Phase 32 — normative text lives in `PLAN-PHASE32.md` §Amendments |
-| 76–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
+| 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1) — **bounded extension:** Phase-36.4 architect ruling, ratified 36.7 | RDI=device_cptr (the claim-minted `VirtioDevice` handle — both mints resolve: a working handle → `VIRTIO_DEVICES` entry BDF; a tagged-inert handle → packed-target decode, PCI namespace only), RSI=offset (dword-aligned, `< 0x1000`), RDX=dir (`DEVICE_CFG_DIR_*`: 0=read, 1=write), R10=value (writes) | `0` + **RDX=dword read** (dir 0); `u64::MAX` outside the permitted write mask | Reads reach any offset of the claimed function's config space over `pci::ecam`; writes are a read-modify-write gated to exactly two targets — `offset`=0x04 (the PCI_COMMAND/PCI_STATUS pair) with `value & !PCI_COMMAND_DOOR_MASK`==0 (mask `0x0407`: IO\|MEM\|BME\|INTX_DISABLE — the RMW means the status half never sees a write-1-to-clear), **or** `offset`=the function's walked MSI-X (`0x11`) capability base with `value & !MSIX_MSG_CTRL_DOOR_MASK`==0 (mask `0xC000_0000`: msg-ctrl Enable bit + Function Mask bit only — cap id/next/table-size never see the write; the bounded A-32-4 extension, Phase 36.4); every other offset and bit is a typed refusal. Ownership: the caller's root must own the handle's claim generation (CDT liveness + `ownership::owner_of` match — the same gate shape as A-32-1) covering every write before the BDF resolves; accepted writes are journaled (`SYS_DEVICE_CFG: msix mc bdf=… off=… enable=… fmask=…`) |
+| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1) | RDI=vcpu_cptr (WRITE) | `0`; typed `SYS_ERR_VM_*` (denied: wrong cap type / missing WRITE / dead CDT ancestry; invalid: unknown or dying vcpu); `u64::MAX` for malformed cptr plumbing | Latches the kick flag on the vcpu — never spinning on the vcpu latch (`try_lock` only for the dying refusal). A resident vcpu (`Entered{cpu}` — the resident mirror names a cpu) additionally takes the kick IPI at `VCPU_KICK_IPI_VECTOR` (254) so the armed INTR intercept forces the in-flight `vmrun` out (DQ-36-1(a)); a parked vcpu consumes the flag at next run entry before backend dispatch. The consuming run reports `VCPU_RUN_EXIT_KICK`=16 — never a host-vector `ExternalInterrupt` (DQ-36-2(a)). Returns on latch+IPI — "current or next run observes the kick", no latency bound (P36-R2); a second kick on a latched flag coalesces to `Ok` |
+| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3) | RDI=device_cptr (the claim-minted `VirtioDevice` handle), RSI=MSI/MSI-X table index, RDX=notification_cptr (WRITE), R10=badge, R9=out_slot in the caller's root CNode | `0` + **RDX=remappable message address, R8=message data**; typed `SYS_ERR_MSI_*` (`MAX-16..18` — IR absent/unarmed on the covering unit → `MSI_IR_ABSENT`; IRTE/vector/binding band exhausted → `MSI_BAND_EXHAUSTED`; record declares no MSI/MSI-X kind → `MSI_KIND_ABSENT`) / `SYS_ERR_CLAIM_INVALID` (occupied out_slot, malformed index, duplicate `(claim,index)`); `u64::MAX` for cap/rights plumbing | VirtioDevice+WRITE under the claim-authority owner gate (CDT liveness + owner match — the `SYS_DEVICE_CFG` shape); Notification+WRITE; out_slot empty. Lazily mints a per-vector singleton `Interrupt` cap at out_slot bound to one table entry of the claimed function; the kernel owns the IRTE index band above the direct-mapped sid ceiling (DQ-36-4(a)) and the reserved IDT vector band above the IOAPIC ceiling (DQ-36-5(a)) — dispatch routes vector → binding → `signal_and_consume`; `SYS_IRQ_ACK` on the cap re-arms the binding slot (edge semantics, §7). The attach-time sid-indexed parked entry is untouched — never a compatibility-format message (P36-R3) |
+| 78–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
 
 Semantics are normative in `docs/ring0/R0_8_DRIVER_DOMAINS.md` §2 — this
 row fixes only the encoding. Generation-exact issuance, the re-claim
@@ -270,6 +276,9 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     server's value is not echoed, F-22-2). For CALL targets no copyout
     is performed (register-only, item 4). The `ipc_copyout` fixture
     deliberately exercises the RSI path.
+14. `SYS_DEVICE_CFG` returns the read dword in **RDX** (dir 0) — A-32-4.
+15. `SYS_INTERRUPT_MSI_BIND` returns the authored remappable message
+    address in **RDX** and the message data in **R8** — A-36-2.
 
 ## 4. Capability object types and rights
 
@@ -440,7 +449,10 @@ Three syscalls + the exception-delivery path
 - **`SYS_IRQ_ACK(irq_cap)`** — Interrupt+READ; unmasks the IOAPIC line.
   The protocol is mask-on-arrival → signal → WAIT → `IRQ_ACK` to
   re-arm. (Level-style discipline; the handler runs between mask and
-  ack.)
+  ack.) On an MSI/MSI-X cap minted by `SYS_INTERRUPT_MSI_BIND` there is
+  no IOAPIC line: `SYS_IRQ_ACK` instead **re-arms the vector's binding
+  slot** — edge semantics (a delivery consumed, the binding ready to
+  fire again); the singleton rule is verbatim (A-36-2).
 - Driver-facing signalers: IRQ bindings (badge bits) and any
   Notification+WRITE holder. `SYS_SIGNAL` never wakes
   endpoint-blocked threads; `SYS_SEND` never wakes
@@ -511,7 +523,7 @@ invisible to the syscall contract).
 |---|---|
 | **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
 | **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); **device/broker block 70–79 (`SYS_DEVICE_CLAIM` + `SYS_ERR_DEVICE_*`) and `Authority` cap type 18 — Phase 23.3/ADR-0011, land with the Phase-24 implementation**; `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
-| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral stands: IPC has no authority to create mappings for SharedFrame; no syscall surface binds it (reaffirmed for R0.8 device models — R0.8 §7.3). Reserved syscall numbers 67–69, 71–79 and error codes `MAX-16+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
+| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral stands: IPC has no authority to create mappings for SharedFrame; no syscall surface binds it (reaffirmed for R0.8 device models — R0.8 §7.3). Reserved syscall numbers 67–69, 72, 78–79 and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
 
 ### Recorded dispositions (Phase 22.4e)
 
@@ -544,6 +556,62 @@ invisible to the syscall contract).
   or `abi_gates` changes accompany them — implementation and pin
   updates land in Phase 24. Until then the amended rows describe the
   ratified target, not the running dispatcher.
+
+### Recorded amendments (Phase 36 — A-36-1/A-36-2/A-36-3 + the bounded A-32-4 extension)
+
+- **A-36-1 — `SYS_VCPU_KICK` = 76 allocated** (§3.7 — the async vCPU
+  interrupt door; flag latch + resident `VCPU_KICK_IPI_VECTOR`=254 IPI +
+  entry/fold consume). `VCPU_RUN_EXIT_KICK` = **16** appended to the
+  `VCPU_RUN_EXIT_*` class table (additive after `UNKNOWN`=15). The kick
+  IPI vector allocation (254 — 250 preemption, 251 TLB shootdown, 252
+  pull-task, 253 `IRTE_ATTACH_VECTOR` host side, 255 APIC spurious) is
+  kernel-internal, recorded here for allocation hygiene.
+- **A-36-2 — `SYS_INTERRUPT_MSI_BIND` = 77 allocated** (§3.7 — the
+  claim-authorized MSI/MSI-X bind door): lazy per-vector `Interrupt`
+  singleton minted door-side into the caller's named slot against a
+  claimed function's declared table entry (claim-time mint rejected —
+  windows never carry per-vector caps, DQ-36-3(a)); the kernel owns the
+  IRTE index band above the direct-mapped sid ceiling (`IrteBand`
+  top-down free list, `SVT=ALL`/`SQ=FULL` bound to the real sid — a
+  foreign index guesses at SID-verification fault) and the reserved IDT
+  vector band `MSI_VECTOR_BASE`=152, `MSI_VECTOR_COUNT`=16 (above
+  `IRQ_BASE`+`MAX_IRQ_LINE`, below the IPI cluster); authored IRTEs
+  journal `IRTE authored … index … vector …` + IEC. The
+  `SYS_ERR_MSI_*` band `MAX-16..18` allocated (§2). `SYS_IRQ_ACK`'s MSI
+  branch = binding-slot re-arm, edge semantics (§7).
+- **A-36-3 — INTx authored-config record (no row allocated):** platform
+  inventory gains authored interrupt lines — MADT ISO records reach the
+  verdict journal `Authored{gsi,trigger,polarity}` (ISO `Conforms` →
+  ISA edge/high; ISO absent → PCI-INTx level/low; `dest`=0 — ISOs
+  carry no destination field). The authored config rides the
+  `Interrupt` cap's `object_ref` upper dword (`InterruptAuthored`:
+  present/level/active-low/dest, preserved across `SYS_CNODE_MINT` —
+  badge bits ≥32 discarded on Interrupt mints). `SYS_INTERRUPT_BIND` on
+  an authored line programs the authored RTE shape
+  (dest/trigger/polarity) instead of the fixed masked/physical/edge/high
+  shape — masked-on-bind preserved.
+- **Bounded A-32-4 extension — `SYS_DEVICE_CFG` MSI-X message-control
+  write target (Phase 36.4 architect ruling, ratified at 36.7):** the
+  write leg's permitted set extends from `{PCI_COMMAND @ 0x04,
+  mask=0x0407}` to `{PCI_COMMAND @ 0x04, mask=0x0407} ∪ {the MSI-X
+  message-control dword at the function's walked cap-`0x11` base,
+  mask=`MSIX_MSG_CTRL_DOOR_MASK`=0xC000_0000}` — Enable (bit 15 →
+  dword bit 31) + Function Mask (bit 14 → bit 30) only; off-target or
+  off-mask values are the same typed refusal; the write is RMW through
+  `pci::ecam` so cap id/next/table-size never see it; the same
+  claim-authority owner gate covers all writes; every accepted write is
+  journaled. **DQ-33-4's pt-shadow excision is lifted** — MSI (`0x05`)
+  / MSI-X (`0x11`) are authored caps in the guest-visible chain
+  (`MsiProgrammed` / `MsixMcForwarded` / `ReadOnly` write policy; the
+  MSI-X table page is PASSTHROUGH per P36-R3). **Delivery floor,
+  verbatim (T, TCG):** the arm reaches silicon state — `pt msi vblk
+  msix arm mc=0x80000000 readback=0x80018411` through the
+  claim+authority gate (`[SYSCALL] SYS_DEVICE_CFG: msix mc
+  bdf=0000:00:03.0 off=0x98 enable=1 fmask=0`) — while delivery itself
+  is never observed on TCG (`pt msi observed badges=0x0`, zero `pt msi
+  inject` records): the committed floor is authored state + an armed
+  function; the delivery leg is the named K leg on real silicon
+  (`kernel/logs/r36-k/NOTES.md` 36-K2).
 
 ### Amendment rule
 

@@ -824,3 +824,56 @@ roadmap: interrupt door completion — `SYS_VCPU_KICK` (A-36-1),
 MSI/MSI-X authoring + delivery, trigger/polarity, the async VMM
 channel; the AMD nested-KVM box still gates every guest-observing
 leg (DQ-29-1).
+
+## Phase-35 close-out and Phase-36 direction (2026-09-22, PLAN-PHASE36 36.7 — status text only)
+
+**Phase-35 closed complete at 35-rev** (the sign-off in
+`PLAN-PHASE35.md`): the live-binding lifecycle arc landed —
+disarm + fault-probe inside `SYS_DMA_ATTACH_DEVICE` (DQ-35-3(a), no
+separate verb), the closing drain pass over `holds`, the
+every-active-entry stamp cut, the `[P35-QUIESCE]`/`[P35-PROBE]`/
+`[P35-DRAIN]` journal legs; `kernel/logs/r35-k/NOTES.md` carries the
+parked guest legs and the promoted 32-K set verbatim. Residuals were
+the n-35-1..3 records — re-dispositioned at 36.7 (n-35-1 → a 37.x
+lane; n-35-2/n-35-3 recorded posture) — and the K/parked rows
+unchanged.
+
+**Phase-36 landed as the interrupt-door completion phase** —
+the milestones the direction paragraph named:
+
+- **The kick door** — `SYS_VCPU_KICK` (row 76, A-36-1): flag latch +
+  resident-cpu IPI at `VCPU_KICK_IPI_VECTOR` (254) + entry/fold
+  consume reporting `VCPU_RUN_EXIT_KICK` (16) — never a host-vector
+  `ExternalInterrupt` (DQ-36-2(a)); "the current or next run
+  observes the kick" (P36-R2).
+- **The per-vector mint** — `SYS_INTERRUPT_MSI_BIND` (row 77,
+  A-36-2): the claim-authorized lazy `Interrupt` singleton per
+  MSI/MSI-X table index, kernel-authored remappable IRTEs over the
+  `IrteBand` (kernel-owned index band above the direct-mapped sid
+  ceiling, `SVT=ALL`/`SQ=FULL` on the real sid), the reserved IDT
+  vector band (`MSI_VECTOR_BASE`=152, `COUNT`=16), `SYS_IRQ_ACK`'s
+  MSI re-arm branch (edge semantics), and the `SYS_ERR_MSI_*` band
+  `MAX-16..18`.
+- **The guest-visible cap chain** — DQ-33-4's excision lifted at
+  36.4: authored MSI(`0x05`)/MSI-X(`0x11`) caps served by the shadow
+  (`MsiProgrammed`/`MsixMcForwarded` write policy), the real MSI-X
+  table reachable through the claim's IoMem (PASSTHROUGH, P36-R3),
+  and the bounded `SYS_DEVICE_CFG` extension arming Enable+Fmask —
+  the arm reaches silicon verbatim (`readback=0x80018411`) while
+  delivery stays the named K/HW leg on real silicon (36-K2).
+- **INTx authoring** — A-36-3 (36.5): MADT ISO records →
+  `Authored{gsi,trigger,polarity}` → the `Interrupt` cap's authored
+  dword → `SYS_INTERRUPT_BIND` programs the authored RTE
+  (`rte=authored(…)`, masked-on-bind preserved); n-32-1's
+  masked-level/edge conventions got their authored bindings.
+- **The claim-span contract class** — declared spans + resolve-time
+  preflight (36.2), the mint surface's precondition (DQ-36-6).
+
+`kernel/logs/r36-k/NOTES.md` is the verbatim K record (final form at
+36.7); the amendments are ratified in `R0_E1`'s Phase-36 block; the
+r36-7 sweep re-dispositioned every open carry. **Phase-37 direction:**
+the exit's gated halves — MSI/MSI-X delivery on real silicon +
+guest-observed kick ordering — are the named K legs (36-K1..36-K4);
+`containment_confirmed` on real silicon; n-35-1's queue-index fix is
+a 37.x lane; the roadmap's own Phase-37 agenda proceeds per the
+carries table.

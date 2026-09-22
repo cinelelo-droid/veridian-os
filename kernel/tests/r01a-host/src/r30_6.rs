@@ -339,7 +339,11 @@ mod tests {
             // A-32-4 — the reserved span narrowed to 76–79.
             "| 74 | `SYS_GMEM_MAP_IOMEM` (**ALLOCATED** — A-32-1, Phase 32.1)",
             "| 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1)",
-            "| 76–79 | reserved",
+            // Phase 36 (36.1/36.3): rows 76/77 allocated by A-36-1/
+            // A-36-2 — the reserved span narrowed to 78–79.
+            "| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1)",
+            "| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3)",
+            "| 78–79 | reserved",
         ] {
             assert!(
                 contract.contains(needle),
