@@ -101,14 +101,13 @@ commands =
   cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
     ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
 
-suite = 2659 passed / 1 failed / 19 ignored + 19 doctests (floor 2636 —
-  +18 pins this lane; never decreases). The 1 failure is PREEXISTING
-  red at base a541909a: r39_7::doc_tails_and_carries_record_the_39_7_state
-  asserts the 39.7 row is END of PLAN-PHASE39.md's ledger, but commit
-  0fb6ee84 (ancestor of the base, last toucher of that file) appended
-  the `| 39.6-corr |` row after it — fails identically on the clean
-  base; PLAN-PHASE39.md is byte-identical in this lane (39.8's file,
-  never touched).
+suite = 2673 passed / 0 failed / 19 ignored + 19 doctests (floor 2636 —
+  +18 pins this lane + upstream's U12 g-corr-2 merge at 75b88b83;
+  never decreases). Pre-rebase at a541909a the run was 2659/1/19 —
+  the 1 was r39_7's ledger-at-END pin red on 39.6-corr's later row;
+  the upstream merge healed it. Rebased onto origin/
+  hoplite/parion-f1e092d0 @75b88b83 (conflict: lib.rs mod blocks
+  only, both kept).
 
 artifacts =
   docs/audits/AUDIT-BRIEF-PHASE41-41.1.md (the deliverable: (a)–(m)
