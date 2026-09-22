@@ -473,8 +473,9 @@ mod tests {
         // Retype belt: an IoMem object whose phys is not page-shaped
         // refuses "invalid retype window" before the untyped consumes.
         // (The belt's AddressOverflow arm is unreachable via caps —
-        // `is_address_in_usable_ram` evaluates `phys + size` first and
-        // a wrap panics the add in a debug host build; disposition 3.)
+        // `is_address_in_usable_ram` evaluates `phys + size` first;
+        // since 39.8's minor-absorption the end is `checked_add` — a
+        // wrap is not-usable, never the panic edge; disposition 3.)
         let err = fabricate_iomem(&mut space, root, 40, 50, 0xD000_0800, 12, 12)
             .expect_err("a sub-page retype window refuses typed");
         assert_eq!(err, "invalid retype window");

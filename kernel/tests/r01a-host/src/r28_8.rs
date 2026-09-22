@@ -278,7 +278,7 @@ mod tests {
             "no block site may arm-then-block unconditionally"
         );
         assert!(
-            syscalls.matches("if !arm_ipc_timeout_from_frame(frame) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; }").count()
+            syscalls.matches("if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; }").count()
                 >= 10,
             "every blocking IPC site must take the refused-arm typed path"
         );

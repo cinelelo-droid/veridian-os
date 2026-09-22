@@ -321,9 +321,12 @@ mod tests {
             rows.len()
         );
         for row in &rows {
+            // Rows appended after 39.7 (the 39.8 sweep's own findings)
+            // carry their own mark instead — the check stays "every
+            // row carries a sweep mark", never "all 39.7".
             assert!(
-                row.contains("39.7"),
-                "carries row missing the 39.7 mark: {row}"
+                row.contains("39.7") || row.contains("39.8"),
+                "carries row missing a sweep mark: {row}"
             );
         }
         assert!(
@@ -354,9 +357,11 @@ mod tests {
             "the 39.7 ledger row is incomplete: {row}"
         );
         let tail_after = ledger.split("| 39.7 |").nth(1).unwrap_or("");
-        // Rows after 39.7 may only be the phase's closing rows —
-        // corrective rows merge after the numerically-last content row,
-        // then 39.8, then 39-rev; nothing else belongs in the tail.
+        // Stale-pin refresh per the 37.6 convention (39.8 — the same
+        // refresh upstream landed at 40.7): rows after 39.7 may only be
+        // the phase's closing rows — corrective rows merge after the
+        // numerically-last content row, then 39.8, then 39-rev;
+        // nothing else belongs in the tail.
         for row_id in tail_after.lines().filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next())) {
             assert!(
                 matches!(row_id, "39.6-corr" | "39.8" | "39-rev"),
