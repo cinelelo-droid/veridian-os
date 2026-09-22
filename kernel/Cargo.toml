@@ -95,16 +95,9 @@ virtio = ["pci", "iommu"]
 pci-program = ["pci", "virtio", "iommu-program"]
 storage-d1 = ["pci-program"]
 hypervisor-common = []
-# Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
-# transport + inprocess remain userland. Sealed source: b82993ae.
-guest-control = []
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
-hypervisor-smoke = ["hypervisor"]
-hypervisor-linux-smoke = ["hypervisor"]
-linux-guest-debug = ["hypervisor-linux-smoke"]
-linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock

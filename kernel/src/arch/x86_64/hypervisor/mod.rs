@@ -31,38 +31,6 @@ pub fn probe_auto() -> Result<HypervisorCapabilities, HypervisorError> {
     }
 }
 
-#[cfg(feature = "hypervisor-smoke")]
-pub fn launch_smoke_guest() -> Result<(), HypervisorError> {
-    match probe_auto()?.backend {
-        HypervisorBackendKind::IntelVmx => launch_vmx_smoke_guest(),
-        HypervisorBackendKind::AmdSvm => launch_svm_smoke_guest(),
-        HypervisorBackendKind::Unsupported => Err(HypervisorError::UnsupportedCpu),
-    }
-}
-
-#[cfg(feature = "hypervisor-linux-smoke")]
-pub fn launch_linux_guest_smoke()
--> Result<crate::arch::x86_64::vmx::LinuxGuestSmokeReport, HypervisorError> {
-    match probe_auto()?.backend {
-        HypervisorBackendKind::IntelVmx => {
-            crate::arch::x86_64::vmx::launch_linux_guest_smoke().map_err(HypervisorError::from)
-        }
-        HypervisorBackendKind::AmdSvm => {
-            #[cfg(feature = "hypervisor-svm")]
-            {
-                crate::arch::x86_64::svm::launch_linux_guest_smoke().map_err(HypervisorError::from)
-            }
-            #[cfg(not(feature = "hypervisor-svm"))]
-            {
-                Err(HypervisorError::UnsupportedBackendFeature(
-                    "svm backend not compiled",
-                ))
-            }
-        }
-        HypervisorBackendKind::Unsupported => Err(HypervisorError::UnsupportedCpu),
-    }
-}
-
 #[cfg(feature = "hypervisor-vmx")]
 fn probe_vmx_backend(vendor: CpuVendor) -> Result<HypervisorCapabilities, HypervisorError> {
     let vmx_supported = detect_vmx_support();
@@ -122,30 +90,6 @@ fn probe_svm_backend(vendor: CpuVendor) -> Result<HypervisorCapabilities, Hyperv
 fn probe_svm_backend(vendor: CpuVendor) -> Result<HypervisorCapabilities, HypervisorError> {
     crate::serial_println!("[HYP] selected backend=SVM unavailable: backend not compiled");
     let _ = vendor;
-    Err(HypervisorError::UnsupportedBackendFeature(
-        "svm backend not compiled",
-    ))
-}
-
-#[cfg(all(feature = "hypervisor-smoke", feature = "hypervisor-vmx"))]
-fn launch_vmx_smoke_guest() -> Result<(), HypervisorError> {
-    crate::arch::x86_64::vmx::launch_smoke_guest().map_err(HypervisorError::from)
-}
-
-#[cfg(all(feature = "hypervisor-smoke", not(feature = "hypervisor-vmx")))]
-fn launch_vmx_smoke_guest() -> Result<(), HypervisorError> {
-    Err(HypervisorError::UnsupportedBackendFeature(
-        "vmx backend not compiled",
-    ))
-}
-
-#[cfg(all(feature = "hypervisor-smoke", feature = "hypervisor-svm"))]
-fn launch_svm_smoke_guest() -> Result<(), HypervisorError> {
-    crate::arch::x86_64::svm::launch_smoke_guest().map_err(HypervisorError::from)
-}
-
-#[cfg(all(feature = "hypervisor-smoke", not(feature = "hypervisor-svm")))]
-fn launch_svm_smoke_guest() -> Result<(), HypervisorError> {
     Err(HypervisorError::UnsupportedBackendFeature(
         "svm backend not compiled",
     ))

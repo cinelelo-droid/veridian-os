@@ -38,10 +38,6 @@ mod vm;
 mod dma_domain;
 #[cfg(feature = "virtio")]
 mod virtio;
-// Phase 5: Guest Control Protocol no_std port (wire + state) from sealed
-// veridian-guest-control-proto-sandbox @ b82993ae. Feature-gated; dependency-free.
-#[cfg(feature = "guest-control")]
-mod guest_control;
 
 use veridian_shared::BootInfo;
 
@@ -1369,11 +1365,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         );
     }
 
-    #[cfg(all(
-        feature = "hypervisor",
-        not(feature = "hypervisor-smoke"),
-        not(feature = "hypervisor-linux-smoke")
-    ))]
+    #[cfg(feature = "hypervisor")]
     {
         match arch::x86_64::hypervisor::probe_auto() {
             Ok(caps) => {
@@ -1382,55 +1374,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
             Err(err) => {
                 kprintln!("[HYP] probe failed: {:?}", err);
                 panic!("[HYP] Explicit hypervisor probe failed");
-            }
-        }
-    }
-
-    #[cfg(feature = "hypervisor-smoke")]
-    {
-        match arch::x86_64::hypervisor::launch_smoke_guest() {
-            Ok(()) => {
-                kprintln!("[HYP] smoke guest completed");
-            }
-            Err(err) => {
-                kprintln!("[HYP] smoke guest failed: {:?}", err);
-                panic!("[HYP] Explicit hypervisor smoke failed");
-            }
-        }
-    }
-
-    #[cfg(feature = "hypervisor-linux-smoke")]
-    {
-        match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
-            Ok(report) => {
-                kprintln!(
-                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
-                    report.result,
-                    report.payload_present,
-                    report.vm_entry_attempted,
-                    report.vm_entry_failed,
-                    report.uart_output_seen,
-                    report.linux_version_seen,
-                    report.init_reached,
-                    report.guest_panic_seen,
-                    report.exit_count,
-                    report.cpuid_exits,
-                    report.io_exits,
-                    report.msr_exits,
-                    report.ept_violations,
-                    report.hlt_exits,
-                    report.unknown_exits,
-                    report.uart_bytes,
-                    report.uart_lines,
-                    report.failure_reason,
-                    report.first_unsupported_port,
-                    report.first_unsupported_msr,
-                    report.first_unknown_exit
-                );
-            }
-            Err(err) => {
-                kprintln!("[HYP-LINUX] smoke failed: {:?}", err);
-                panic!("[HYP-LINUX] Explicit Linux guest smoke failed");
             }
         }
     }
