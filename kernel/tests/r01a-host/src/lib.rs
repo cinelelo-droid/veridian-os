@@ -7472,6 +7472,15 @@ pub mod r37_1;
 // runner scores.
 pub mod r37_2;
 
+// ─── Phase 37.3 (p37/3-pins): the verdict-contract pins (host) — the
+// lifecycle transition matrix on the software lattice (fault → budget →
+// Quarantined; Quiescing+fault → Quarantined+unconfirmed per R-16-3;
+// the terminal no-op), fault-log/GETFAULT first-record semantics +
+// u64::MAX none-verdict, DEFAULT_FAULT_BUDGET=1 (A16-D-8), the A-16-5
+// reclaim gates (the Quarantined-unconfirmed wedge), the §4.6
+// notification-absent arm, and claim-drain ↔ fault interplay.
+pub mod r37_3;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging
