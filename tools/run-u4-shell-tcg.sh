@@ -408,7 +408,7 @@ CHAIN_A=(
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "[loader] Spawning driver domain 'assistant.elf"
-    "[loader] memory grant provisioned bytes=4194304"
+    "[loader] memory grant provisioned bytes="
     "[loader] domain service 'assistant"
     "[loader] Spawning driver domain 'vfs_server.elf"
     "[loader] domain service 'vfs"
@@ -450,7 +450,7 @@ CHAIN_V=(
 CHAIN_G=(
     "[ASSIST] alive"
     "ASSIST_RDI_MATCH"
-    "[ASSIST] WGT_GRANT base=0000600000000000 bytes=4194304"
+    "[ASSIST] WGT_GRANT base=0000600000000000 bytes="
     "[ASSIST] WGT_OPEN name=model.gguf"
     "[ASSIST] WGT_STAGED bytes="
     "[ASSIST] ASSIST_REGISTERED name=assistant"

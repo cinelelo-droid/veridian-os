@@ -46,6 +46,7 @@ use veridian_shared::d3_contract::{
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
+use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, entry_rdi, halt, lookup_service, park, print_dec,
     print_hex, register_service,
@@ -175,6 +176,148 @@ fn registry_probe(name: &str) -> bool {
         return false;
     }
     let _ = cnode_revoke(slot);
+    true
+}
+
+// ── pm spawn-door client legs (Track U.5) ────────────────────────
+
+/// Bind the `pm` door's requester epoch. `Some(ep)` carries a
+/// deposited door cap - the caller revokes `ep` after CLOSE.
+fn pm_open() -> Option<u64> {
+    let ep = lookup_service(REG, "pm", LOOKUP_RETRIES);
+    if ep == u64::MAX {
+        return None;
+    }
+    let mut w = [0u64; 8];
+    w[0] = sc::SPAWN_OP_HELLO;
+    w[1] = (sc::SPAWN_VERSION_MIN as u64) | ((sc::SPAWN_VERSION_MAX as u64) << 32);
+    for _ in 0..LOOKUP_RETRIES {
+        let reply = call_words(ep, &w);
+        let (class, _) = sc::spawn_reply_split(reply);
+        if class == sc::SPAWN_OP_ACK {
+            return Some(ep);
+        }
+        yield_now();
+    }
+    let _ = cnode_revoke(ep);
+    None
+}
+
+/// Epoch close + door-cap revoke - the sequential-requester handoff.
+fn pm_close(ep: u64) {
+    let _ = call_words(ep, &[sc::SPAWN_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    let _ = cnode_revoke(ep);
+}
+
+/// A pm ERR payload as a printable tag - the closed alphabet, printed
+/// verbatim so the log line and the wire code stay in lockstep.
+fn pm_err_tag(con: u64, code: u64) {
+    con_write(
+        con,
+        match code {
+            sc::SPAWN_ERR_MALFORMED => b"malformed" as &[u8],
+            sc::SPAWN_ERR_UNSUPPORTED_VERSION => b"unsupported-version",
+            sc::SPAWN_ERR_UNKNOWN_OP => b"unknown-op",
+            sc::SPAWN_ERR_NO_HELLO => b"no-hello",
+            sc::SPAWN_ERR_BUSY => b"busy",
+            sc::SPAWN_ERR_NO_SUCH_PROGRAM => b"no-such-program",
+            sc::SPAWN_ERR_POOL_EXHAUSTED => b"pool-exhausted",
+            sc::SPAWN_ERR_SPAWN_FAILED => b"spawn-failed",
+            sc::SPAWN_ERR_NO_SUCH_PID => b"no-such-pid",
+            sc::SPAWN_ERR_PROGRAM_TOO_LARGE => b"program-too-large",
+            _ => b"err",
+        },
+    );
+}
+
+/// `run <name>` - pm door RUN of `name.elf` as a pool program.
+fn cmd_run(con: u64, name: Option<&str>) {
+    let Some(name) = name else {
+        con_line(con, "run <name> - spawn name.elf through the pm door");
+        return;
+    };
+    let Some(ep) = pm_open() else {
+        con_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    let mut w = [0u64; 8];
+    w[0] = sc::SPAWN_OP_RUN;
+    let name_words = ServiceName::from_str(name).into_words();
+    w[1] = name_words[0];
+    w[2] = name_words[1];
+    w[3] = name_words[2];
+    w[4] = name_words[3];
+    let reply = call_words(ep, &w);
+    let (class, payload) = sc::spawn_reply_split(reply);
+    if class == sc::SPAWN_OP_ACK {
+        con_write(con, b"spawned ");
+        con_write(con, name.as_bytes());
+        con_write(con, b" pid=");
+        print_dec_sid(con, payload as u32);
+        con_line(con, " state=live");
+    } else {
+        con_write(con, b"run ");
+        con_write(con, name.as_bytes());
+        con_write(con, b": ");
+        pm_err_tag(con, payload);
+        con_write(con, b"\r\n");
+    }
+    pm_close(ep);
+}
+
+/// `ps` via the pm door's LIST pull - the process table, not the
+/// registry probe. Falls back to probes when `pm` is unbound (the U4
+/// behavior, kept as the honest degradation path).
+fn pm_ps(con: u64) -> bool {
+    let Some(ep) = pm_open() else {
+        return false;
+    };
+    let reply = call_words(ep, &[sc::SPAWN_OP_LIST, 0, 0, 0, 0, 0, 0, 0]);
+    let (class, count) = sc::spawn_reply_split(reply);
+    if class != sc::SPAWN_OP_ACK {
+        pm_close(ep);
+        return false;
+    }
+    con_line(con, "processes (pm door LIST):");
+    let total = count * sc::SPAWN_ROW_WORDS as u64;
+    let mut got = 0u64;
+    let mut row_buf = [0u64; 6];
+    while got < total {
+        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == u64::MAX {
+            break;
+        }
+        let (wc, _) = sc::spawn_reply_split(w);
+        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
+            break;
+        }
+        row_buf[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
+        got += 1;
+        if got % sc::SPAWN_ROW_WORDS as u64 == 0 {
+            let pid = row_buf[0];
+            let state = row_buf[1];
+            let mut name_bytes = [0u8; 32];
+            for i in 0..4 {
+                name_bytes[i * 8..i * 8 + 8]
+                    .copy_from_slice(&row_buf[2 + i].to_le_bytes());
+            }
+            let nlen = name_bytes
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(32);
+            con_write(con, b"  pid ");
+            print_dec_sid(con, pid as u32);
+            con_write(con, b" ");
+            con_write(con, if state == sc::SPAWN_STATE_LIVE {
+                b"live " as &[u8]
+            } else {
+                b"?    "
+            });
+            con_write(con, &name_bytes[..nlen]);
+            con_write(con, b"\r\n");
+        }
+    }
+    pm_close(ep);
     true
 }
 
@@ -509,18 +652,22 @@ fn print_dec_sid(con: u64, v: u32) {
 // ── command table ─────────────────────────────────────────────────
 
 const HELP_TEXT: &str =
-    "commands: help echo ls cat ask ps domains mounts hello quit";
+    "commands: help echo ls cat ask run ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
     con_line(con, "  ls <name> - D3_VFS has no enumerate op; probes a name");
     con_line(con, "  cat <name> - stream file bytes (8B-word tail pad)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
-    con_line(con, "  ps/domains - registry probe, not threads (R-U-6)");
+    con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
+    con_line(con, "  ps/domains - pm door LIST; registry-probe fallback");
     con_line(con, "  quit - release the console epoch and park (not a shutdown)");
 }
 
 fn cmd_ps(con: u64) {
+    if pm_ps(con) {
+        return;
+    }
     con_line(con, "domains by registry probe (no thread door - R-U-6):");
     for name in PROBE_NAMES {
         let up = registry_probe(name);
@@ -592,6 +739,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "ls" => cmd_ls(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cat" => cmd_cat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
         "quit" | "exit" => return false,
