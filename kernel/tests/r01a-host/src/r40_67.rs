@@ -284,7 +284,7 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                row_id == "40-rev" || row_id.starts_with("40."),
+                row_id.starts_with("40-") || row_id.starts_with("40."),
                 "unexpected ledger row after 40.7's: {row_id}"
             );
         }

@@ -252,6 +252,11 @@ Pinned as "what the kernel does" — amendments need not re-litigate:
 Recorded verbatim at freeze time. "Frozen at vN" means the wire's
 *served set* at freeze; growth inside a pinned window rides the wire's
 own amendment convention (the v2 precedent), never a silent reshape.
+The guard watches the values this section quotes: each `.rs` source
+below contributes its `pub const` surface to the derived manifest
+(Phase 40-rev-corr watch extension, ADR-0012) — a const drift fails
+the gate exactly like a §3 row drift; the wire's own version window
+stays contract-internal (P40-R1) and is *not* gated here.
 
 | Wire | Verdict | Version / window | Frozen content |
 |---|---|---|---|
@@ -295,7 +300,12 @@ own amendment convention (the v2 precedent), never a silent reshape.
   against the committed manifest and requires a §13 record row or a new
   `docs/ring0/decisions/` file when they differ; the
   `.github/workflows/abi-freeze.yml` step runs it in CI, and the `r40_4`
-  pins assert it stays armed.
+  pins assert it stays armed. Since Phase 40-rev-corr the watch set
+  includes every §7 `.rs` source's `pub const` surface and non-`pub`
+  fields inside the watched wire structs (ADR-0012) — a wire-const or
+  private-field drift now fails the gate, and the CI workflow
+  additionally runs the `abi_gates` host pins against arm-body
+  semantic drift.
 
 ## 9. F-22-1 discharge — verdict: **ratified-as-is**
 
@@ -329,7 +339,7 @@ gate as a new ABI surface; no new door is opened here.
 | F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm |
 | F-40-1-3 (L) | corrected in contract §9 feature list — 42/43 named under `pci-program`, 45 under `iommu-program`; §5 matrix pins the full per-row truth |
 | F-40-1-4 (M) | **pinned per-row in §5** — the freeze explicitly freezes the fail-open degrade shape; no corrective row named (the shape is the ratified wire) |
-| F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:317` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. (Re-dispositioned at 40.7 — **carried-to-owner: a 41.x corrective row**, the 40.5 sign-off's verbatim assignment; PLAN-PHASE40's Carries table names it.) |
+| F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:327` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. (Re-dispositioned at 40.7 — **carried-to-owner: a 41.x corrective row**, the 40.5 sign-off's verbatim assignment; PLAN-PHASE40's Carries table names it.) |
 | F-40-1-6 (L) | **closed at 40.4** — §3.6 row 74 now carries A-32-1's arg/gate text inline (A-38-1's `size_bits ∈ {12,21,30}` relaxation verbatim; verified against the `mod.rs` arm); recorded in §13 |
 | F-40-1-7 (I) | **closed at 40.4** — `shared/src/syscall_abi.rs`'s `//!` register-map extended from ~44 to all 74 allocated rows (+ the reserved set); doc-hygiene only — zero const drift, recorded in §13 |
 | F-40-1-8 (I) | recorded in §6 — drain prelude on 60–69 including reserved rows is part of the frozen observed wire |
@@ -382,6 +392,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | — freeze baseline — | Phase 40.2 (`dd71a12`) | the whole §2 set | zero post-freeze amendments at freeze point |
 | F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim | record-class: contract snapshot inline; no surface change |
 | F-40-1-7 discharge | Phase 40.4 | `shared/src/syscall_abi.rs` `//!` register-map | record-class: doc-hygiene; no const change |
+| m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: `tools/freeze_manifest.py` watch-set extension (§7 wire `.rs` `pub const` surface now extracted; `FIELD_RE` non-`pub` fields watched; `//`-comment const swallow fixed) + `.github/workflows/abi-freeze.yml` `abi_gates` CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched |
 
 ---
 
