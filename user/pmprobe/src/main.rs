@@ -1,13 +1,13 @@
 //! `user/pmprobe` — Track U-corr2 evidence, both pm findings at
 //! once:
 //!
-//!   * M-U2-3 caller-class gate: a spawned program's registry EP is
-//!     badged (M-U-2a), so the pm door EP it looks up arrives as a
-//!     badge-1 WRITE-only copy. RUN/KILL/BUDGET from that class are
-//!     the typed `forbidden` (code 14) — this program is the caller
-//!     the gate exists for.
+//!   * M-U2-3 caller-class gate: a spawned program's tid is
+//!     recorded on its pool band at RUN — the pm door sees the
+//!     kernel-delivered `sender_tid` and every RUN/KILL/BUDGET from
+//!     a live band's tid is the typed `forbidden` (code 14). This
+//!     program is the caller the gate exists for.
 //!   * M-U2-1 dead-epoch reclaim: it HELLOs (binding the epoch —
-//!     epoch-lifecycle stays open to badged callers), then exits
+//!     epoch-lifecycle stays open to the spawned class), then exits
 //!     WITHOUT `SPAWN_OP_CLOSE`. The shell's next pm command finds a
 //!     dead `bound_tid`, reclaims it (`pm epoch reclaimed dead-tid`),
 //!     and is admitted — not `busy` forever.
@@ -21,7 +21,7 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
-use libveridian::syscalls::{print, process_exit};
+use libveridian::syscalls::{print, process_exit, yield_now};
 use userland_rt::{
     call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, park, print_dec,
     print_hex,
@@ -78,13 +78,24 @@ pub extern "C" fn rust_entry() -> ! {
         park();
     }
 
-    // Bind the epoch — the badged class may still HELLO/CLOSE/LIST
+    // Bind the epoch — the spawned class may still HELLO/CLOSE/LIST
     // (bounded read lease; mutating ops are what the gate types).
+    // The shell that spawned us still holds its own epoch until its
+    // `run` leg CLOSES — HELLO retries on `busy` like every pm
+    // client's open loop.
     let mut w = [0u64; 8];
     w[0] = sc::SPAWN_OP_HELLO;
     w[1] = (sc::SPAWN_VERSION_MIN as u64) | ((sc::SPAWN_VERSION_MAX as u64) << 32);
-    let reply = call_words(ep, &w);
-    let (class, _) = sc::spawn_reply_split(reply);
+    let mut class = u64::MAX;
+    for _ in 0..512 {
+        let reply = call_words(ep, &w);
+        let (c, _) = sc::spawn_reply_split(reply);
+        class = c;
+        if class == sc::SPAWN_OP_ACK {
+            break;
+        }
+        yield_now();
+    }
     print("[PMPROBE] hello class=");
     print_dec(class);
     print("\n");

@@ -15,11 +15,11 @@
 //!   * M-U2-2: sessions-full admission sweeps before it refuses —
 //!     `bound_tid` per slot, proven-dead released exactly as its own
 //!     CLOSE would, journaled `d3 session reaped` on BOTH providers;
-//!   * M-U2-3: the caller-class gate is a badge, never a name — the
-//!     registry mints a WRITE-only copy carrying the caller's own
-//!     class badge (mint needs GRANT: the badge cannot be reminted
-//!     away), and the pm door types RUN/KILL/BUDGET from a badged
-//!     caller `forbidden`;
+//!   * M-U2-3: the caller-class gate is structural, never a name —
+//!     RUN records the spawned thread's tid on its pool band and the
+//!     door types RUN/KILL/BUDGET from a live band's tid `forbidden`
+//!     (a cap-carried badge was dropped: transfer needs GRANT and
+//!     GRANT is re-mintable — a cap badge is always forgeable);
 //!   * m-U2-6: `record`-returns-0 rolls the spawn back and types
 //!     `proc-table-full` — never a pid-less unkillable domain;
 //!   * m-U2-3/m-U2-4: tmpfs CLOSE replies `D3_OP_ACK` (the vfs m-U-7
@@ -67,18 +67,28 @@ mod tests {
         assert!(!door.contains("SYS_DEBUG"));
     }
 
-    // ── M-U2-3: caller-class gate + registry badge propagation ��─────
+    // ── M-U2-3: caller-class gate — tid class, never a name ────────
 
     #[test]
     fn ucorr2_pm_caller_class_gate() {
         let door = include_str!("../../../../init/src/spawn_door.rs");
-        // RUN/KILL/BUDGET from a badged (spawned-program-class)
-        // caller take the typed `forbidden` — the guarded arm sits
+        let pool = include_str!("../../../../init/src/loader/spawn_pool.rs");
+        // RUN records the spawned tid on the band (SYS_TCB_CREATE's
+        // return reaches the door through the out-param), every
+        // release clears it, and RUN/KILL/BUDGET from a live band's
+        // tid take the typed `forbidden` — the guarded arm sits
         // ahead of the unguarded dispatch.
+        assert!(door.contains("spawn_driver_domain(program, &spec, &mut spawn_tid)"));
+        assert!(door.contains("pool.record_tid(index, spawn_tid)"));
         assert!(door.contains("sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET"));
-        assert!(door.contains("out.badge != 0"));
+        assert!(door.contains("pool.tid_is_spawned(sender)"));
         assert!(door.contains("sc::SPAWN_ERR_FORBIDDEN"));
         assert_eq!(sc::SPAWN_ERR_FORBIDDEN, 14);
+        // The pool's class map: tid recorded, cleared on release,
+        // zero-tid never collides.
+        assert!(pool.contains("tids: [u64; MAX_SPAWNED_PROGRAMS]"));
+        assert!(pool.contains("record_tid"));
+        assert!(pool.contains("tid_is_spawned"));
         // The alphabet stayed closed: v2's appended band is
         // contiguous 11..=15 — FORBIDDEN/PROC_TABLE_FULL adjoin.
         assert_eq!(sc::SPAWN_ERR_CODES_V2.len(), 5);
@@ -86,29 +96,29 @@ mod tests {
             assert_eq!(*code, i as u64 + 11, "v2 err code {i} not contiguous");
         }
         // Epoch-lifecycle + read/pull ops are NOT in the gate arm —
-        // the lease stays open to the badged class.
-        assert!(!door.contains("SPAWN_OP_HELLO if out.badge"));
-        assert!(!door.contains("SPAWN_OP_CLOSE if out.badge"));
-        assert!(!door.contains("SPAWN_OP_LIST if out.badge"));
-        assert!(!door.contains("SPAWN_OP_STATUS if out.badge"));
-        assert!(!door.contains("SPAWN_OP_NEXT if out.badge"));
+        // the lease stays open to the spawned-program class.
+        assert!(!door.contains("SPAWN_OP_HELLO if pool.tid_is_spawned"));
+        assert!(!door.contains("SPAWN_OP_CLOSE if pool.tid_is_spawned"));
+        assert!(!door.contains("SPAWN_OP_LIST if pool.tid_is_spawned"));
+        assert!(!door.contains("SPAWN_OP_STATUS if pool.tid_is_spawned"));
+        assert!(!door.contains("SPAWN_OP_NEXT if pool.tid_is_spawned"));
+        // The gate is the tid class — the door never reads a badge
+        // or a name to reach it.
+        assert!(!door.contains("out.badge != 0"));
+        assert!(!door.contains("pmprobe"));
     }
 
     #[test]
-    fn ucorr2_registry_badge_propagation() {
-        let reg = include_str!("../../../../registry/src/main.rs");
-        // The lookup deposits a class-badged WRITE-only mint for a
-        // badged caller — the stored cap unchanged for badge-0.
-        assert!(reg.contains("lookup_cptr"));
-        assert!(reg.contains("caller_badge"));
-        assert!(reg.contains("cnode_mint"));
-        assert!(reg.contains("CapRights::WRITE"));
-        assert!(reg.contains("BADGED_MINT_BASE"));
-        // Never a name check — the mechanism is the badge.
-        assert!(!reg.contains("pmprobe"));
-        // REGISTER still refuses badged callers (M-U-2a stands).
-        assert!(reg.contains("out.badge != 0"));
+    fn ucorr2_spawn_tid_recorded_from_create() {
+        let loader = include_str!("../../../../init/src/loader.rs");
+        // SYS_TCB_CREATE's return (the thread's kernel tid) is the
+        // class mark's only source — captured at create, carried
+        // out through `spawn_tid`.
+        assert!(loader.contains("spawn_tid: &mut u64"));
+        assert!(loader.contains("let domain_tid = tcb_create(spec.tcb_slot, DDENV_MAP_VADDR)"));
+        assert!(loader.contains("*spawn_tid = domain_tid;"));
     }
+
 
     // ── M-U2-2: both providers sweep sessions-full ──────────────────
 

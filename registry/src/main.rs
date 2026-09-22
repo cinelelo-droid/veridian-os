@@ -3,31 +3,15 @@
 
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-use libveridian::syscalls::{cnode_mint, cnode_revoke, ipc_receive, ipc_reply_recv, print};
+use libveridian::syscalls::{cnode_revoke, ipc_receive, ipc_reply_recv, print};
 use libveridian::types::{
-    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_SLOT, CapRights, CapType, Capability,
-    MessageRegisters, RecvOutput,
+    CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
 
 const MAX_SERVICES: usize = 32;
 
-/// U-corr2 (M-U2-3): class-badged EP mints a badged LOOKUP caller
-/// receives instead of the stored cap — the requester's own class
-/// badge rides the copy, minted at WRITE rights so it cannot be
-/// reminted away in-domain (a mint needs the source's GRANT, which
-/// this copy never carries). Each service entry gets at most two
-/// badge mints (the only class badge in the system today is
-/// `DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE`); slots `4000+idx*2+k`,
-/// below the radix top and clear of the ≤48-slot deposit window
-/// (≤32 registered caps land at 16..47). A mint is a CDT child of
-/// the stored cap — it dies with the entry, never outlives it.
-const BADGED_MINT_BASE: u64 = 4000;
-
 struct Registry {
     services: [(ServiceName, u64); MAX_SERVICES],
-    /// Per-entry `(badge, slot)` mints — lazily minted on first
-    /// badged lookup, bounded at two distinct class badges.
-    badged_mints: [[(u64, u64); 2]; MAX_SERVICES],
     count: usize,
 }
 
@@ -35,7 +19,6 @@ impl Registry {
     const fn new() -> Self {
         Self {
             services: [(ServiceName([0; 32]), 0); MAX_SERVICES],
-            badged_mints: [[(0, 0); 2]; MAX_SERVICES],
             count: 0,
         }
     }
@@ -54,53 +37,6 @@ impl Registry {
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
                 return Some(self.services[i].1);
-            }
-        }
-        None
-    }
-
-    /// The cptr a LOOKUP deposits for `caller_badge`: the stored cap
-    /// itself for an unbadged caller; for a badged caller, a minted
-    /// WRITE-only copy carrying the caller's own class badge.
-    /// `None` when the mint fails or the entry has no slot left for
-    /// a new badge class (the bounded surface names its own limit).
-    fn lookup_cptr(&mut self, name: &ServiceName, caller_badge: u64) -> Option<u64> {
-        let target = name.to_str();
-        let mut idx = usize::MAX;
-        for i in 0..self.count {
-            if self.services[i].0.to_str() == target {
-                idx = i;
-                break;
-            }
-        }
-        if idx == usize::MAX {
-            return None;
-        }
-        if caller_badge == 0 {
-            return Some(self.services[idx].1);
-        }
-        for (k, mint) in self.badged_mints[idx].iter().enumerate() {
-            if mint.0 == caller_badge {
-                return Some(mint.1);
-            }
-            if mint.0 == 0 {
-                let slot = BADGED_MINT_BASE + idx as u64 * 2 + k as u64;
-                // The mint narrows to WRITE — the class-badged copy
-                // can call the service but never re-mint or forward
-                // the badge (both need GRANT).
-                if cnode_mint(
-                    self.services[idx].1,
-                    CHILD_CSPACE_SELF_SLOT,
-                    slot,
-                    CapRights::WRITE.0 as u64,
-                    caller_badge,
-                )
-                .is_err()
-                {
-                    return None;
-                }
-                self.badged_mints[idx][k] = (caller_badge, slot);
-                return Some(slot);
             }
         }
         None
@@ -167,19 +103,11 @@ pub extern "C" fn _start() -> ! {
             }
             OP_LOOKUP => {
                 if let Some(req) = LookupRequest::from_message(&msg) {
-                    // M-U2-3: the deposited EP copy carries the
-                    // caller's class badge — a spawned program's
-                    // registry EP is itself badged (M-U-2a), so every
-                    // service EP it receives arrives badged; services
-                    // and the shell ride the badge-0 path unchanged.
-                    match registry.lookup_cptr(&req.name, out.badge) {
-                        Some(cap) => {
-                            status = 0; // OK
-                            reply_cap = Some(cap);
-                        }
-                        None => {
-                            status = 1; // NOT_FOUND
-                        }
+                    if let Some(cap) = registry.lookup(&req.name) {
+                        status = 0; // OK
+                        reply_cap = Some(cap);
+                    } else {
+                        status = 1; // NOT_FOUND
                     }
                 } else {
                     status = 2; // BAD_REQUEST

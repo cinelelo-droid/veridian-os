@@ -173,9 +173,9 @@ pub const SPAWN_ERR_ALREADY_EXITED: u64 = 12;
 pub const SPAWN_ERR_KILL_FAILED: u64 = 13;
 
 /// `SPAWN_ERR_FORBIDDEN` `14` — an init-authority op (`RUN`/`KILL`/
-/// `BUDGET`) reached the door through a badged caller-class EP copy
-/// (the spawned-program class — M-U2-3). The badge rides the
-/// lookup-minted endpoint, never a name check.
+/// `BUDGET`) arrived from a caller whose kernel-delivered sender tid
+/// is a live program band's spawned tid (the spawned-program class —
+/// M-U2-3). The class mark is structural, never a name check.
 pub const SPAWN_ERR_FORBIDDEN: u64 = 14;
 
 /// `SPAWN_ERR_PROC_TABLE_FULL` `15` — RUN completed the spawn but
@@ -299,23 +299,29 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // NEVER reclaimed — `busy` stands for as long as it lives.
 //
 // M-U2-3 caller-class gate. `RUN`/`KILL`/`BUDGET` are init-
-// authority ops: a caller reaching the door through a badge-1
-// (spawned-program-class) endpoint copy earns `forbidden` typed,
-// never the op. The badge is the mechanism, never a name: the
-// registry mints each looked-up service-EP copy at the requester's
-// own class badge (a spawned program's registry EP is itself
-// badged — M-U-2a — so every EP it receives carries badge 1; the
-// mint is WRITE-only, so the badge cannot be reminted away
-// in-domain). Services and the shell ride the registry's badge-0
-// EP and are untouched. The epoch-lifecycle and read/pull ops
-// (HELLO/CLOSE/LIST/STATUS/NEXT) stay open to a badged caller: a
-// bound badged holder is a bounded read lease — non-mutating,
-// reclaimed on death by M-U2-1. The residual is named: a LIVE
-// badged holder still occupies the epoch for the duration of its
-// lease; that is a legitimate live lease, never a permanent brick
-// (its death is reclaimed, its ops cannot mutate). `forbidden` is
-// v2-appended code 14 — a badged caller on a v1-negotiated epoch
-// still earns it (the alphabet is closed globally, not per-epoch).
+// authority ops: a caller whose kernel-delivered `sender_tid` is a
+// live program band's spawned tid earns `forbidden` typed, never
+// the op. The mark is structural, never a name: RUN records the
+// spawned thread's `SYS_TCB_CREATE`-returned tid on the pool band;
+// the door matches `sender_tid` (kernel-written into the delivered
+// message — the caller cannot lie about its own tid) against the
+// live-band map; every band release clears the entry. A cap-
+// carried badge was considered and dropped: IPC transfer requires
+// GRANT on the deposited cap, and any cap carrying GRANT is
+// re-mintable by its holder — a badge minted onto a transferable
+// cap is always forgeable in-domain; the tid class cannot be
+// forged because the caller never authors it. Services, agents,
+// and the shell run no pool band — their tids never match, so the
+// unbadged path is untouched. The epoch-lifecycle and read/pull
+// ops (HELLO/CLOSE/LIST/STATUS/NEXT) stay open to a spawned-
+// program caller: a bound holder is a bounded read lease —
+// non-mutating, reclaimed on death by M-U2-1. The residual is
+// named: a LIVE spawned-program holder still occupies the epoch
+// for the duration of its lease; that is a legitimate live lease,
+// never a permanent brick (its death is reclaimed, its ops cannot
+// mutate). `forbidden` is v2-appended code 14 — a spawned-program
+// caller on a v1-negotiated epoch still earns it (the alphabet is
+// closed globally, not per-epoch).
 //
 // m-U2-6 proc-table bound. `record` returning 0 (table full) now
 // refuses the RUN typed `proc-table-full` and tears the spawned

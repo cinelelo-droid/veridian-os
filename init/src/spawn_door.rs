@@ -388,7 +388,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
 
     // The runtime-built spec — a claims-free ordinary domain:
     // `requests` empty, `service`/`platform_claim`/`sync`/`mem_grant`
-    ///`claim_span`/`aux_tcb` none, `registry_door` mints only the
+    //`claim_span`/`aux_tcb` none, `registry_door` mints only the
     // lookup-scoped service-client registry endpoint at child slot
     // 96 (badged — M-U-2a), and `grant_untyped` is OFF (M-U-2b: the
     // program holds no bootstrap untyped — the honest minimal for a
@@ -428,7 +428,8 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     }
     print("\n");
 
-    if !spawn_driver_domain(program, &spec) {
+    let mut spawn_tid = 0u64;
+    if !spawn_driver_domain(program, &spec, &mut spawn_tid) {
         pool.release(index);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_SPAWN_FAILED);
     }
@@ -446,6 +447,10 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
         pool.release(index);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_PROC_TABLE_FULL);
     }
+    // M-U2-3: the band's spawned tid joins the caller-class map —
+    // RUN's last step before the pid ACK. Every release path clears
+    // it (the map is bounded by the pool's own band count).
+    pool.record_tid(index, spawn_tid);
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
 }
 
@@ -648,15 +653,23 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         match op {
                             // M-U2-3 caller-class gate: RUN/KILL/
                             // BUDGET are init-authority ops — a caller
-                            // reaching the door through a badge-1
-                            // (spawned-program-class) endpoint copy
-                            // earns `forbidden` typed, never the op.
-                            // The badge rides the lookup-minted copy —
-                            // never a name check. Epoch-lifecycle and
-                            // read/pull ops stay open: a bound badged
-                            // holder is a bounded read lease.
+                            // whose kernel-delivered sender tid is a
+                            // live program band's spawned tid earns
+                            // `forbidden` typed, never the op. The
+                            // mark is structural, never a name check:
+                            // sender_tid is kernel-written on delivery
+                            // and the band map is the door's own
+                            // spawn record. (A cap-carried badge was
+                            // considered and dropped: IPC transfer
+                            // demands GRANT and GRANT is re-mintable,
+                            // so a badge on a transferable cap is
+                            // always forgeable in-domain — the tid
+                            // class cannot be.) Epoch-lifecycle and
+                            // read/pull ops stay open: a bound
+                            // spawned-program holder is a bounded
+                            // read lease.
                             sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET
-                                if out.badge != 0 =>
+                                if pool.tid_is_spawned(sender) =>
                             {
                                 pull.lapse();
                                 sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
