@@ -750,7 +750,8 @@ for ((i = 1; i <= repeat_n; i++)); do
         # 7) leg (b): `run fsbind` ×3 — each HELLOs vfs+tmpfs and exits
         #    unclosed: three dead leases beside filereader's live one
         #    (4/4 on both tables). Each run reaps the prior dead band
-        #    first (pool bound 2 — sequential by design).
+        #    first (pool bound 4 post-U11 — sequential by design; the
+        #    pool never binds here).
         printf 'run fsbind\n' >&8;  log "[u-corr2-inject] sent: run fsbind #1"
         while [[ $(cmd_count "$iter_log") -lt 5 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_count "$iter_log" "[FSBIND] exiting epochs-held" 1 "$deadline" || exit 0

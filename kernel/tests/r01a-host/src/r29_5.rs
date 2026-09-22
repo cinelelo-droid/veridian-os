@@ -340,7 +340,9 @@ mod tests {
     /// U.4's shell band 935..943 + staging 944..999 (the free band
     /// below the CPTR_CON_* rows at 1000), and U.6's tmpfs band
     /// 1130..1140 + staging 1140..1199 — the free band above the
-    /// spawn pool (1065..1129) and below the rodata window (1200).
+    /// door + the U11-freed old pool window (1059..1129 — the pool
+    /// territory relocated to 3760..3888) and below the rodata
+    /// window (1200).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
         let table = driver_domains_table();

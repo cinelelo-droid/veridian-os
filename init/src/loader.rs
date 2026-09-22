@@ -2221,9 +2221,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the blk-backed mount refuses typed-forever; its 64KiB arena is
     // internal bss, costing ~one spawned-domain of CDT headroom (the
     // U5 edge — recorded for disposition, not quietly grown).
-    // Slots: the free band above the spawn pool (1065..1129) and below
-    // the transient rodata window (1200). Pair 1130/1131; service
-    // staging tail 1132..1137 (the 892..897 pattern); anchor base 1138
+    // Slots: the free band above the door + the U11-freed old pool
+    // window (1059..1129 — the pool territory relocated to 3760..3888,
+    // leaving this span vacant) and below the transient rodata window
+    // (1200). Pair 1130/1131; service staging tail 1132..1137 (the
+    // 892..897 pattern); anchor base 1138
     // declared for shape uniformity but never minted (zero requests);
     // staging window 1140..1199 — the measured ELF demand is ~17
     // PT_LOAD pages (the 64KiB arena rides bss) + 4 stack + DDENV =
@@ -2276,8 +2278,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // CPTR_CON), but the U8 kill/status/budget surface grew the ELF's
     // real demand to 58 PT_LOAD+stack+DDENV — 3 over the band's 55.
     // No 58-slot window remains below the pool (CPTR_CON_* at
-    // 1000..1058, the door 1059..1064, the pool 1065..1129, CPTR_TEST
-    // rodata at 1200/1300, and the agent frame bands own
+    // 1000..1058, the door 1059..1064, the U5-vintage pool 1065..1129 —
+    // U11 later relocated the pool territory to 3760..3888, abutting
+    // this window's limit — CPTR_TEST rodata at 1200/1300, and the
+    // agent frame bands own
     // 1500..3500), so the window moves to the free top of the root
     // map: LLM worker floors cap at 3696, CPTR_SHELL rodata ends
     // ≤2094, INIT_ROOT_SLOTS=4096 — 3700..3760 is clear of every

@@ -449,11 +449,14 @@ mod tests {
             // shell staging (U.8 relocation): the U8 lifecycle
             // surface grew the ELF's demand to 59 — over the
             // CPTR-adjacent band's 55 — so the window moved to the
-            // free top band of the root map (3696..4096 clear of
-            // every declared span, band, and static row).
+            // free top band of the root map (3700..3759 clear of
+            // every declared span, band, and static row; the U11
+            // pool territory 3760..3888 abuts its limit).
             "stage_span:SlotSpan{base:3700,limit:3760,}",
-            // tmpfs staging (U.6): the free band above the spawn
-            // pool (1065..1129) and below the rodata window (1200).
+            // tmpfs staging (U.6): the free band above the door +
+            // the U11-freed old pool window (1059..1129 — the pool
+            // territory relocated to 3760..3888), below the rodata
+            // window (1200).
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {
             assert_eq!(

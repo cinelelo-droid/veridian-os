@@ -18,7 +18,7 @@
 #   `run missing`/`run registry` = no-such-program — M-U-1a binds
 #   `run` to user-*.elf members only, `cat nosuch` = not-found) →
 #   `run bye` (exit → reaped) → `run filereader` (parks epochs-held)
-#   → `run hello` (parks live — pool full) → `ps` → `kill <pid>` →
+#   → `run hello` (parks live — 2/4 bands held) → `ps` → `kill <pid>` →
 #   `ps` (the killed row beside the still-parked band) → `quit` —
 #   every declared manifest member chain-covered: the U10
 #   "recognizable OS" milestone.
@@ -364,7 +364,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — pool full), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — 2/4 bands held; the U11 pool no longer fills), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -587,7 +587,7 @@ CHAIN_K=(
 )
 # Causality edges across the streams — including the run sequencing:
 # the three demos run in injected order, each reaping its band before
-# the next RUN's sweep (pool=2 never binds here); the shell-side ask
+# the next RUN's sweep (pool=4 never binds here — the U11 raise); the shell-side ask
 # scripts only after the spawned ask exited; the live hello band
 # exists (spawn ACK → done → park) before its kill lands.
 ORDER_PAIRS=(
@@ -788,13 +788,14 @@ for ((i = 1; i <= repeat_n; i++)); do
         wait_marker "$iter_log" "[FR] parking epochs-held" "$deadline" || exit 0
         # 15) `run hello` — the claims-free domain that parks LIVE (it
         #     never SYS_PROCESS_EXITs, which is what makes its band
-        #     killable). Both pool bands are now held live at once.
-        printf 'run hello\n' >&8;  log "[inject] sent: run hello (parks live — the killable band; pool full)"
+        #     killable). Two of the 4 pool bands are now held live at
+        #     once (the U11 raise — the pool is no longer full here).
+        printf 'run hello\n' >&8;  log "[inject] sent: run hello (parks live — the killable band; 2/4 held)"
         while [[ $(cmd_count "$iter_log") -lt 17 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_marker "$iter_log" "[HELLO] done" "$deadline" || exit 0
         # 16) `ps` — the two live spawned rows + the spawn-bands footer
-        #     at full occupancy beside init + the service bands.
-        printf 'ps\n' >&8;  log "[inject] sent: ps (two live rows + bands used= at full occupancy)"
+        #     at 2/4 occupancy beside init + the service bands.
+        printf 'ps\n' >&8;  log "[inject] sent: ps (two live rows + bands used=2/4)"
         while [[ $(cmd_count "$iter_log") -lt 18 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 17) `kill <pid>` — the U8 lifecycle leg. The pid rides out of
         #     the log's single-write ` pid=N state=live` ACK (U8's

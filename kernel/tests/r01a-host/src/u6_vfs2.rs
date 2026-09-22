@@ -372,7 +372,9 @@ mod tests {
 
     /// tmpfs is claims-free and registers under its own name on the
     /// static domain row — slots staged in the free band above the
-    /// spawn pool (1065..1129) and below the rodata window (1200).
+    /// door + the U11-freed old pool window (1059..1129 — the pool
+    /// territory relocated to 3760..3888), below the rodata window
+    /// (1200).
     #[test]
     fn u6_tmpfs_loader_row_claims_free() {
         let loader = read_anchor(LOADER);

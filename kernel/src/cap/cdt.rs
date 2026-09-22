@@ -42,9 +42,10 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// ~554 peak with the transient demand-paging thread, ~10-13 per
 /// spawned program, 49 for the whole 96 MiB 2 MiB-frame grant — the
 /// arena sits ~24-27% used, and NO consumer is arena-bound: the
-/// spawn pool is band-territory-bound (2 bands at 1065..1129 fenced
-/// by the tmpfs domain at 1130) and grants are untyped-store-bound
-/// (24,576-page store cap). The draft-era "dies inside SYS_RETYPE"
+/// spawn pool is band-territory-bound (U11 raised it to 4 bands
+/// at 3760..3888 by relocating the territory to the radix-top free
+/// span — the arena was never the binding term) and grants are
+/// untyped-store-bound (24,576-page store cap). The draft-era "dies inside SYS_RETYPE"
 /// evidence ran under the old monolithic fabric whose dominant
 /// consumer was the assistant's 4 KiB-granularity grant (the 5 MiB
 /// declared grant ≈ 1,281 nodes); the hugepage ruling cut that to
