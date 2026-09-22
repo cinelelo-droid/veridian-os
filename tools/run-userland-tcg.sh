@@ -12,9 +12,16 @@
 # the whole userland surface, every marker checked in order):
 #   banner → `help` → `ls` (vfs + tmpfs namespaces) →
 #   `cat hello.txt` → `run fetch` → `run ask` → `run bench` →
-#   `ps` → `write` (tmpfs verbatim) → typed refusals
-#   (`write blk:` = read-only, `run missing` = no-such-program,
-#   `cat nosuch` = not-found) → `quit`.
+#   `ask '<prompt>'` shell-side (the G5-deferred second client — real
+#   tokens off the staged model) → `ps` → `write`/`cat` (tmpfs
+#   verbatim) → typed refusals (`write blk:` = read-only,
+#   `run missing`/`run registry` = no-such-program — M-U-1a binds
+#   `run` to user-*.elf members only, `cat nosuch` = not-found) →
+#   `run bye` (exit → reaped) → `run filereader` (parks epochs-held)
+#   → `run hello` (parks live — pool full) → `ps` → `kill <pid>` →
+#   `ps` (the killed row beside the still-parked band) → `quit` —
+#   every declared manifest member chain-covered: the U10
+#   "recognizable OS" milestone.
 # QEMU's `-chardev pipe` exposes COM1 as host FIFOs; each command
 # gates on the next `[SHELL] cmd=` marker or the spawned program's
 # exit marker — never wall-clock — so TCG jitter can't desync it.
@@ -357,13 +364,13 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing (no-such-program), cat nosuch.txt (not-found), quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — pool full), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
     echo "command=$full_cmd"
-    echo "note=TCG emulated-evidence for Track U.7 — 'the manifest-declared userland runs end-to-end: fetch reads hello.txt over D3_VFS, ask generates over ASSIST, bench runs a bounded loop; each exits clean' — not hardware, not a performance claim"
+    echo "note=TCG emulated-evidence for the Track U.10 'recognizable OS' milestone — 'one scripted serial boot reaches a live veridian> prompt and every surface command answers: help/ls/cat, the manifest's spawned demos (fetch/ask/bench), a shell-side ask answered with real tokens off the staged model, kill/ps lifecycle, write/cat on tmpfs, typed refusals' — not hardware, not a performance claim"
 } > "$cmd_side"
 
 # ── Ordered marker chains ────────────────────────────────────────────
@@ -486,9 +493,9 @@ CHAIN_T=(
     "[TMPFS] serving door=97"
 )
 # CHAIN_S: the shell's scripted session — first occurrences only, so
-# the three `run` dispatches chain as the first (fetch) and the demo
-# chains carry the later two. Commands: help, ls, cat, run, ps,
-# write, quit.
+# the repeated verbs chain as their first dispatch (`cmd=run` = run
+# fetch, `cmd=ps`/`cmd=write`/`cmd=cat` = the U7 sequence's, `cmd=ask`
+# = the shell-side ASSIST leg, `cmd=kill` = the lifecycle leg).
 CHAIN_S=(
     "[SHELL] SHELL_RDI_MATCH rdi="
     "[SHELL] SHELL_DDENV_CORROBORATED devices=0"
@@ -500,8 +507,10 @@ CHAIN_S=(
     "[SHELL] cmd=ls"
     "[SHELL] cmd=cat"
     "[SHELL] cmd=run"
+    "[SHELL] cmd=ask"
     "[SHELL] cmd=ps"
     "[SHELL] cmd=write"
+    "[SHELL] cmd=kill"
     "[SHELL] cmd=quit"
     "[SHELL] parked"
 )
@@ -537,9 +546,50 @@ CHAIN_D3=(
     "[BENCH] done"
     "[BENCH] exit"
 )
+# CHAIN_Y: user/bye — the wedge program (SYS_PROCESS_EXIT): alive →
+# registry probe → exit. Its dead band is what the next RUN's lazy
+# sweep reaps.
+CHAIN_Y=(
+    "[BYE] alive"
+    "[BYE] registry blk="
+    "[BYE] exit"
+)
+# CHAIN_F: user/filereader — the U6 second-requester program: alive →
+# corroborate → lookup both providers → bind BOTH epochs while the
+# shell holds its own → vfs read → (tmpfs exhaust legs) → park
+# epochs-held.
+CHAIN_F=(
+    "[FR] alive"
+    "[FR] domain-arm corroborated"
+    "[FR] lookup vfs="
+    "[FR] bound vfs="
+    "[FR] vfs hello.txt bytes="
+    "[FR] parking epochs-held"
+)
+# CHAIN_H: user/hello — the claims-free spawned domain that PARKS
+# live instead of exiting (the lane's killable band): alive →
+# corroborate → registry probe → done → park.
+CHAIN_H=(
+    "[HELLO] alive"
+    "[HELLO] domain-arm corroborated"
+    "[HELLO] registry blk="
+    "[HELLO] done"
+)
+# CHAIN_K: the U8 lifecycle leg on that live band — `kill <pid>` →
+# killed band → killed ACK → the killed-state proc row (`  pid N
+# kill hello` — 'kill' is the row's state word, served by the next
+# LIST pull).
+CHAIN_K=(
+    "[SHELL] cmd=kill"
+    "[SPAWN] killed band"
+    "killed pid="
+    "kill hello"
+)
 # Causality edges across the streams — including the run sequencing:
 # the three demos run in injected order, each reaping its band before
-# the next RUN's sweep (pool=2 never binds here).
+# the next RUN's sweep (pool=2 never binds here); the shell-side ask
+# scripts only after the spawned ask exited; the live hello band
+# exists (spawn ACK → done → park) before its kill lands.
 ORDER_PAIRS=(
     "[CONSOLE] irq4 armed|[CONSOLE] irq4 fired"
     "[CONSOLE] close ack|[SHELL] console hello ack ver=1"
@@ -552,7 +602,21 @@ ORDER_PAIRS=(
     "[FETCH] exit|[ASK] alive"
     "[ASK] exit|[BENCH] alive"
     "[BENCH] exit|[SHELL] cmd=ps"
+    "[SPAWN] run bye -> band|[BYE] alive"
+    "[BYE] exit|[FR] alive"
+    "[SPAWN] run filereader -> band|[FR] alive"
+    "[FR] parking epochs-held|[HELLO] alive"
+    "[SPAWN] run hello -> band|[HELLO] alive"
+    "[HELLO] done|killed pid="
+    "killed pid=|[SHELL] cmd=quit"
     "[SHELL] cmd=quit|[SHELL] parked"
+)
+# Assistant-only edges — scanned only when the assistant member
+# stages (the `--no-assistant` profile earns the typed absence
+# instead; the markers below don't exist on that wire).
+ORDER_PAIRS_ASSIST=(
+    "[ASK] exit|[SHELL] cmd=ask"
+    "[SHELL] cmd=ask|[SHELL] ask done bytes="
 )
 
 scan_chain() {
@@ -633,26 +697,26 @@ for ((i = 1; i <= repeat_n; i++)); do
         #    the UART is armed; it then CLOSES the epoch.
         if wait_marker "$iter_log" "[CONSOLE] irq4 armed" "$deadline"; then
             printf '\n' >&8
-            log "[u7-inject] fed LF to console evidence client (its READ poll closes the epoch fast)"
+            log "[inject] fed LF to console evidence client (its READ poll closes the epoch fast)"
         fi
         # 2) the shell owns the epoch once the first prompt is up;
         #    `pm` must also be published before `run` can bind it.
         wait_marker "$iter_log" "[SHELL] prompt up" "$deadline" || exit 0
         wait_marker "$iter_log" "[SPAWN] registered as pm" "$deadline" || exit 0
         # 3) `help` — the userland's self-description (the U4 surface).
-        printf 'help\n' >&8;  log "[u7-inject] sent: help"
+        printf 'help\n' >&8;  log "[inject] sent: help"
         while [[ $(cmd_count "$iter_log") -lt 1 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 4) `ls` — both namespaces enumerate (vfs: + tmpfs:).
-        printf 'ls\n' >&8;  log "[u7-inject] sent: ls"
+        printf 'ls\n' >&8;  log "[inject] sent: ls"
         while [[ $(cmd_count "$iter_log") -lt 2 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 5) `cat hello.txt` — the shell's own vfs read.
-        printf 'cat hello.txt\n' >&8;  log "[u7-inject] sent: cat hello.txt"
+        printf 'cat hello.txt\n' >&8;  log "[inject] sent: cat hello.txt"
         while [[ $(cmd_count "$iter_log") -lt 3 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         # 6) `run fetch` — the spawned vfs client reads hello.txt
         #    while the shell holds its own requester session
         #    (multi-requester post-U6). Gates on the exit marker so
         #    the band is reaped before the next run.
-        printf 'run fetch\n' >&8;  log "[u7-inject] sent: run fetch"
+        printf 'run fetch\n' >&8;  log "[inject] sent: run fetch"
         while [[ $(cmd_count "$iter_log") -lt 4 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_marker "$iter_log" "[FETCH] exit" "$deadline" || exit 0
         # 7) `run ask` — the spawned ASSIST client: one prompt, the
@@ -664,32 +728,88 @@ for ((i = 1; i <= repeat_n; i++)); do
         if [[ "$with_assistant" -eq 1 ]]; then
             wait_marker "$iter_log" "[ASSIST] serving door=97" "$deadline" || exit 0
         fi
-        printf 'run ask\n' >&8;  log "[u7-inject] sent: run ask"
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask"
         while [[ $(cmd_count "$iter_log") -lt 5 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
         # 8) `run bench` — the spawned compute loop.
-        printf 'run bench\n' >&8;  log "[u7-inject] sent: run bench"
+        printf 'run bench\n' >&8;  log "[inject] sent: run bench"
         while [[ $(cmd_count "$iter_log") -lt 6 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_marker "$iter_log" "[BENCH] exit" "$deadline" || exit 0
-        # 9) `ps` — the pm door's LIST pull after three spawned runs.
-        printf 'ps\n' >&8;  log "[u7-inject] sent: ps"
+        # 9) `ask '<prompt>'` — the shell's own ASSIST client leg (the
+        #    G5-deferred second client): one real prompt answered with
+        #    real tokens off the staged model. The NEXT pull can
+        #    outlive the 400ms reply deadline under TCG, so the leg
+        #    gates on its own done marker — or on the typed absence
+        #    when the profile staged no assistant.
+        printf 'ask Once upon a time\n' >&8;  log "[inject] sent: ask Once upon a time (shell-side ASSIST leg — real tokens off the staged model)"
         while [[ $(cmd_count "$iter_log") -lt 7 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 10) `write` — the tmpfs write path (R-U-4), 8B verbatim.
-        printf 'write tmp:hello.tmp AABBCCDD\n' >&8;  log "[u7-inject] sent: write tmp:hello.tmp AABBCCDD"
+        if [[ "$with_assistant" -eq 1 ]]; then
+            wait_marker "$iter_log" "[SHELL] ask done bytes=" "$deadline" || exit 0
+        else
+            wait_marker "$iter_log" "assistant not registered" "$deadline" || exit 0
+        fi
+        # 10) `ps` — the pm door's LIST pull after three spawned runs:
+        #     init + the service bands + U8's spawn-bands footer.
+        printf 'ps\n' >&8;  log "[inject] sent: ps"
         while [[ $(cmd_count "$iter_log") -lt 8 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'cat tmp:hello.tmp\n' >&8;  log "[u7-inject] sent: cat tmp:hello.tmp (8B verbatim)"
+        # 11) `write`/`cat` — the tmpfs write path (R-U-4), 8B verbatim.
+        printf 'write tmp:hello.tmp AABBCCDD\n' >&8;  log "[inject] sent: write tmp:hello.tmp AABBCCDD"
         while [[ $(cmd_count "$iter_log") -lt 9 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 11) typed refusals: write-path op on the ro provider,
-        #     a run of a non-manifest member, a read of a missing
-        #     file — each the wire's typed ERR, never a crash.
-        printf 'write blk:ro.tmp ZZ\n' >&8;  log "[u7-inject] sent: write blk:ro.tmp (typed read-only)"
+        printf 'cat tmp:hello.tmp\n' >&8;  log "[inject] sent: cat tmp:hello.tmp (8B verbatim)"
         while [[ $(cmd_count "$iter_log") -lt 10 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'run missing\n' >&8;  log "[u7-inject] sent: run missing (typed no-such-program)"
+        # 12) typed refusals: a write-path op on the ro provider, a run
+        #     of a non-manifest member AND of a service name — M-U-1a
+        #     binds `run` to user-<name>.elf members only, so
+        #     `run registry` earns the same `no-such-program` — and a
+        #     read of a missing file. Each the wire's typed ERR, never
+        #     a crash.
+        printf 'write blk:ro.tmp ZZ\n' >&8;  log "[inject] sent: write blk:ro.tmp (typed read-only)"
         while [[ $(cmd_count "$iter_log") -lt 11 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'cat nosuch.txt\n' >&8;  log "[u7-inject] sent: cat nosuch.txt (typed not-found)"
+        printf 'run missing\n' >&8;  log "[inject] sent: run missing (typed no-such-program)"
         while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 12) honest close — release the epoch, park (not shutdown).
-        printf 'quit\n' >&8;  log "[u7-inject] sent: quit"
+        printf 'run registry\n' >&8;  log "[inject] sent: run registry (service-ELF refusal — M-U-1a no-such-program)"
+        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'cat nosuch.txt\n' >&8;  log "[inject] sent: cat nosuch.txt (typed not-found)"
+        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 13) `run bye` — the wedge program: spawns, looks up `blk`,
+        #     exits via SYS_PROCESS_EXIT. Its band goes dead until the
+        #     next RUN's lazy sweep reaps it.
+        printf 'run bye\n' >&8;  log "[inject] sent: run bye (exit — dead band for the sweep)"
+        while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "[BYE] exit" "$deadline" || exit 0
+        # 14) `run filereader` — the U6 second-requester program: binds
+        #     vfs+tmpfs epochs while the shell holds its own requester
+        #     sessions, reads hello.txt, drives the tmpfs exhaust legs
+        #     (typed refusals), then PARKS epochs-held — it never
+        #     exits, a second live band. Comes after the write/cat legs
+        #     so the arena exhaustion can't turn them into refusals.
+        printf 'run filereader\n' >&8;  log "[inject] sent: run filereader (second requester — exhaust legs, parks epochs-held)"
+        while [[ $(cmd_count "$iter_log") -lt 16 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "[FR] parking epochs-held" "$deadline" || exit 0
+        # 15) `run hello` — the claims-free domain that parks LIVE (it
+        #     never SYS_PROCESS_EXITs, which is what makes its band
+        #     killable). Both pool bands are now held live at once.
+        printf 'run hello\n' >&8;  log "[inject] sent: run hello (parks live — the killable band; pool full)"
+        while [[ $(cmd_count "$iter_log") -lt 17 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "[HELLO] done" "$deadline" || exit 0
+        # 16) `ps` — the two live spawned rows + the spawn-bands footer
+        #     at full occupancy beside init + the service bands.
+        printf 'ps\n' >&8;  log "[inject] sent: ps (two live rows + bands used= at full occupancy)"
+        while [[ $(cmd_count "$iter_log") -lt 18 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 17) `kill <pid>` — the U8 lifecycle leg. The pid rides out of
+        #     the log's single-write ` pid=N state=live` ACK (U8's
+        #     splice hardening); the last one is hello's. Never
+        #     hardcoded.
+        live_pid="$(grep -aoE 'pid=[0-9]+' "$iter_log" | tail -n1 | grep -oE '[0-9]+' || true)"
+        printf 'kill %s\n' "${live_pid:-0}" >&8;  log "[inject] sent: kill ${live_pid:-0} (live hello band -> killed)"
+        while [[ $(cmd_count "$iter_log") -lt 19 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_marker "$iter_log" "killed pid=" "$deadline" || exit 0
+        # 18) `ps` — the killed-state row beside filereader's still-
+        #     parked live row.
+        printf 'ps\n' >&8;  log "[inject] sent: ps (killed row beside the still-parked band)"
+        while [[ $(cmd_count "$iter_log") -lt 20 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 19) honest close — release the epoch, park (not shutdown).
+        printf 'quit\n' >&8;  log "[inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
     ) &
     inject_pid=$!
@@ -702,32 +822,80 @@ for ((i = 1; i <= repeat_n; i++)); do
     wait "$inject_pid" 2>/dev/null || true
     wait "$cat_pid" 2>/dev/null || true
 
-    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; o_ok=0
-    scan_chain "A" "$i" "$iter_log" "${CHAIN_A[@]}" && a_ok=1 || true
-    scan_chain "R" "$i" "$iter_log" "${CHAIN_R[@]}" && r_ok=1 || true
-    scan_chain "B" "$i" "$iter_log" "${CHAIN_B[@]}" && b_ok=1 || true
-    scan_chain "V" "$i" "$iter_log" "${CHAIN_V[@]}" && v_ok=1 || true
+    # Deinterleaved scan view (n-U-2): COM1 is a single byte stream and
+    # every writer's complete print — kernel diagnostic OR userland —
+    # can be spliced mid-line inside another writer's line (observed:
+    # `[loader] domain service 'tmpfs` ... `' plumbed` split by a
+    # `[SCHED]` insert plus whole `[CONSOLE]` boot lines). A spliced
+    # insert always runs to EOL (`[TAG]...` + `\n`); the interrupted
+    # fragment resumes at the next line that does not open with `[`.
+    # Reconstruct: strip trailing `[TAG]...` inserts onto their own
+    # lines, buffer the non-whitespace-terminated fragment, and join it
+    # to its continuation. Whitespace-tail fragments (`veridian> `) are
+    # complete writes — emitted as their own lines so verbatim counts
+    # stay honest. Insert lines are emitted in place, so markers inside
+    # them still scan and chain order is preserved.
+    scan_log="${iter_log%.log}.scan.log"
+    awk '
+      {
+        line = $0
+        ins = ""
+        while (match(line, /\[[A-Za-z0-9_-]+\][^\[]*$/) && RSTART > 1 && substr(line, 1, RSTART - 1) !~ /^(\[[A-Za-z0-9_-]+\] *)+$/) {
+          ins = substr(line, RSTART) "\n" ins
+          line = substr(line, 1, RSTART - 1)
+        }
+        if (ins != "") {
+          pending = pending line
+          if (pending ~ /[ \t]$/) { print pending; pending = "" }
+          printf "%s", ins
+          next
+        }
+        if (pending != "") {
+          if (line ~ /^\[/) { print line; next }
+          print pending line
+          pending = ""
+          next
+        }
+        print line
+      }
+      END { if (pending != "") printf "%s\n", pending }
+    ' "$iter_log" > "$scan_log"
+
+    a_ok=0; r_ok=0; b_ok=0; v_ok=0; g_ok=0; c_ok=0; p_ok=0; x_ok=0; t_ok=0; s_ok=0; d1_ok=0; d2_ok=0; d3_ok=0; h_ok=0; k_ok=0; y_ok=0; f_ok=0; o_ok=0
+    scan_chain "A" "$i" "$scan_log" "${CHAIN_A[@]}" && a_ok=1 || true
+    scan_chain "R" "$i" "$scan_log" "${CHAIN_R[@]}" && r_ok=1 || true
+    scan_chain "B" "$i" "$scan_log" "${CHAIN_B[@]}" && b_ok=1 || true
+    scan_chain "V" "$i" "$scan_log" "${CHAIN_V[@]}" && v_ok=1 || true
     if [[ "$with_assistant" -eq 1 ]]; then
-        scan_chain "G" "$i" "$iter_log" "${CHAIN_G[@]}" && g_ok=1 || true
+        scan_chain "G" "$i" "$scan_log" "${CHAIN_G[@]}" && g_ok=1 || true
     else
         g_ok=1
     fi
-    scan_chain "C" "$i" "$iter_log" "${CHAIN_C[@]}" && c_ok=1 || true
-    scan_chain "P" "$i" "$iter_log" "${CHAIN_P[@]}" && p_ok=1 || true
-    scan_chain "X" "$i" "$iter_log" "${CHAIN_X[@]}" && x_ok=1 || true
-    scan_chain "T" "$i" "$iter_log" "${CHAIN_T[@]}" && t_ok=1 || true
-    scan_chain "S" "$i" "$iter_log" "${CHAIN_S[@]}" && s_ok=1 || true
-    scan_chain "D1" "$i" "$iter_log" "${CHAIN_D1[@]}" && d1_ok=1 || true
+    scan_chain "C" "$i" "$scan_log" "${CHAIN_C[@]}" && c_ok=1 || true
+    scan_chain "P" "$i" "$scan_log" "${CHAIN_P[@]}" && p_ok=1 || true
+    scan_chain "X" "$i" "$scan_log" "${CHAIN_X[@]}" && x_ok=1 || true
+    scan_chain "T" "$i" "$scan_log" "${CHAIN_T[@]}" && t_ok=1 || true
+    scan_chain "S" "$i" "$scan_log" "${CHAIN_S[@]}" && s_ok=1 || true
+    scan_chain "D1" "$i" "$scan_log" "${CHAIN_D1[@]}" && d1_ok=1 || true
     if [[ "$with_assistant" -eq 1 ]]; then
-        scan_chain "D2" "$i" "$iter_log" "${CHAIN_D2[@]}" && d2_ok=1 || true
+        scan_chain "D2" "$i" "$scan_log" "${CHAIN_D2[@]}" && d2_ok=1 || true
     else
         d2_ok=1
     fi
-    scan_chain "D3" "$i" "$iter_log" "${CHAIN_D3[@]}" && d3_ok=1 || true
+    scan_chain "D3" "$i" "$scan_log" "${CHAIN_D3[@]}" && d3_ok=1 || true
+    scan_chain "Y" "$i" "$scan_log" "${CHAIN_Y[@]}" && y_ok=1 || true
+    scan_chain "F" "$i" "$scan_log" "${CHAIN_F[@]}" && f_ok=1 || true
+    scan_chain "H" "$i" "$scan_log" "${CHAIN_H[@]}" && h_ok=1 || true
+    scan_chain "K" "$i" "$scan_log" "${CHAIN_K[@]}" && k_ok=1 || true
     o_ok=0
     for pair in "${ORDER_PAIRS[@]}"; do
-        scan_order_pair "$i" "$iter_log" "$pair" || o_ok=1
+        scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
     done
+    if [[ "$with_assistant" -eq 1 ]]; then
+        for pair in "${ORDER_PAIRS_ASSIST[@]}"; do
+            scan_order_pair "$i" "$scan_log" "$pair" || o_ok=1
+        done
+    fi
     [[ "$o_ok" -eq 0 ]] && echo "iter${i}_order_pairs=all_honored" >> "$cmd_side" || true
 
     # Fail-pattern scan — absence matters as much as marker presence.
@@ -753,8 +921,8 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
 
     # Corroboration detail: the wire bytes the script produced.
-    for detail in "[SHELL] write name=tmp:hello.tmp bytes=8" "read-only" "tag=read-only" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk" "[FETCH] ns=vfs path=hello.txt bytes=56" "[ASK] sid=" "[ASK] emitted=" "[BENCH] iters=4096" "[SPAWN] run fetch -> band" "[SPAWN] run ask -> band" "[SPAWN] run bench -> band" "no-such-program" "not-found" "processes (pm door LIST):" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
-        line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
+    for detail in "[SHELL] write name=tmp:hello.tmp bytes=8" "read-only" "tag=read-only" "[SHELL] ls ns=vfs" "[SHELL] ls ns=tmpfs" "VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk" "[FETCH] ns=vfs path=hello.txt bytes=56" "[ASK] sid=" "[ASK] emitted=" "[BENCH] iters=4096" "[SPAWN] run fetch -> band" "[SPAWN] run ask -> band" "[SPAWN] run bench -> band" "[SPAWN] run bye -> band" "[SPAWN] run filereader -> band" "[SPAWN] run hello -> band" "[BYE] exit" "[FR] bound vfs=" "[FR] parking epochs-held" "[SHELL] ask sid=" "[SHELL] ask done bytes=" "state=live" "killed pid=" "kill hello" "bands used=" "no-such-program" "not-found" "processes (pm door LIST):" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+        line="$(grep -anF "$detail" "$scan_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
         else
@@ -764,23 +932,29 @@ for ((i = 1; i <= repeat_n; i++)); do
     # Count-pinned evidence: one fetch, one ask, one bench — each
     # exit marker exactly once (the band reaped clean); the typed
     # refusals exactly once each.
-    echo "iter${i}_fetch_exit_count=$(grep -acF '[FETCH] exit' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_ask_exit_count=$(grep -acF '[ASK] exit' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_bench_exit_count=$(grep -acF '[BENCH] exit' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_fetch_ns_vfs_count=$(grep -acF '[FETCH] ns=vfs' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_ask_emitted_count=$(grep -acF '[ASK] emitted=' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_bench_done_count=$(grep -acF '[BENCH] done' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_spawned_run_count=$(grep -acF '[SPAWN] run ' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_no_such_program_count=$(grep -acF 'no-such-program' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_read_only_err_count=$(grep -acF 'tag=read-only' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_not_found_count=$(grep -acF 'tag=not-found' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_ls_vfs_count=$(grep -acF '[SHELL] ls ns=vfs' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_ls_tmpfs_count=$(grep -acF '[SHELL] ls ns=tmpfs' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_shell_cmd_count=$(grep -acF '[SHELL] cmd=' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_prompt_count=$(grep -acF 'veridian> ' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_rx_byte_count=$(grep -acF '[CONSOLE] rx byte=' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_busy_err_count=$(grep -acF 'reason=busy' "$iter_log" || true)" >> "$cmd_side"
-    echo "iter${i}_prompt_lapsed_count=$(grep -acF 'prompt-lapsed' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_fetch_exit_count=$(grep -acF '[FETCH] exit' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_ask_exit_count=$(grep -acF '[ASK] exit' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bench_exit_count=$(grep -acF '[BENCH] exit' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_fetch_ns_vfs_count=$(grep -acF '[FETCH] ns=vfs' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_ask_emitted_count=$(grep -acF '[ASK] emitted=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bench_done_count=$(grep -acF '[BENCH] done' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_spawned_run_count=$(grep -acF '[SPAWN] run ' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_shell_ask_done_count=$(grep -acF '[SHELL] ask done bytes=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_hello_done_count=$(grep -acF '[HELLO] done' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_killed_pid_count=$(grep -acF 'killed pid=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bands_used_count=$(grep -acF 'bands used=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bye_exit_count=$(grep -acF '[BYE] exit' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_fr_parking_count=$(grep -acF '[FR] parking epochs-held' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_no_such_program_count=$(grep -acF 'no-such-program' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_read_only_err_count=$(grep -acF 'tag=read-only' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_not_found_count=$(grep -acF 'tag=not-found' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_ls_vfs_count=$(grep -acF '[SHELL] ls ns=vfs' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_ls_tmpfs_count=$(grep -acF '[SHELL] ls ns=tmpfs' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_shell_cmd_count=$(grep -acF '[SHELL] cmd=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_prompt_count=$(grep -acF 'veridian> ' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_rx_byte_count=$(grep -acF '[CONSOLE] rx byte=' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_busy_err_count=$(grep -acF 'reason=busy' "$scan_log" || true)" >> "$cmd_side"
+    echo "iter${i}_prompt_lapsed_count=$(grep -acF 'prompt-lapsed' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_manifest_member_count=${#manifest_rows[@]}" >> "$cmd_side"
     echo "iter${i}_tar_member_count=${#tar_entries[@]}" >> "$cmd_side"
 
@@ -791,7 +965,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         else
             echo "iter${i}_timeout_status=not_timed_out"
         fi
-        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
+        if [[ "$a_ok" -eq 1 && "$r_ok" -eq 1 && "$b_ok" -eq 1 && "$v_ok" -eq 1 && "$g_ok" -eq 1 && "$c_ok" -eq 1 && "$p_ok" -eq 1 && "$x_ok" -eq 1 && "$t_ok" -eq 1 && "$s_ok" -eq 1 && "$d1_ok" -eq 1 && "$d2_ok" -eq 1 && "$d3_ok" -eq 1 && "$y_ok" -eq 1 && "$f_ok" -eq 1 && "$h_ok" -eq 1 && "$k_ok" -eq 1 && "$o_ok" -eq 0 ]]; then
             echo "iter${i}_marker_chains=all_present_in_order"
         else
             echo "iter${i}_marker_chains=BROKEN"
@@ -800,7 +974,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
-    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+    log "[QEMU] iteration $i exit=$status chains=$([[ $a_ok -eq 1 ]] && echo -n A || echo -n 'A!')$([[ $r_ok -eq 1 ]] && echo -n R || echo -n 'R!')$([[ $b_ok -eq 1 ]] && echo -n B || echo -n 'B!')$([[ $v_ok -eq 1 ]] && echo -n V || echo -n 'V!')$([[ $g_ok -eq 1 ]] && echo -n G || echo -n 'G!')$([[ $c_ok -eq 1 ]] && echo -n C || echo -n 'C!')$([[ $p_ok -eq 1 ]] && echo -n P || echo -n 'P!')$([[ $x_ok -eq 1 ]] && echo -n X || echo -n 'X!')$([[ $t_ok -eq 1 ]] && echo -n T || echo -n 'T!')$([[ $s_ok -eq 1 ]] && echo -n S || echo -n 'S!')$([[ $d1_ok -eq 1 ]] && echo -n D1 || echo -n 'D1!')$([[ $d2_ok -eq 1 ]] && echo -n D2 || echo -n 'D2!')$([[ $d3_ok -eq 1 ]] && echo -n D3 || echo -n 'D3!')$([[ $y_ok -eq 1 ]] && echo -n Y || echo -n 'Y!')$([[ $f_ok -eq 1 ]] && echo -n F || echo -n 'F!')$([[ $h_ok -eq 1 ]] && echo -n H || echo -n 'H!')$([[ $k_ok -eq 1 ]] && echo -n K || echo -n 'K!')$([[ $o_ok -eq 0 ]] && echo -n O || echo -n 'O!') log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi
