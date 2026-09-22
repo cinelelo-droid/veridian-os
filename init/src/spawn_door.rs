@@ -81,14 +81,14 @@ use veridian_shared::spawn_contract as sc;
 use veridian_shared::syscall_abi::FRAME_MAP_WRITE;
 
 use crate::loader::spawn_pool::{
-    self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_STACK_BASE, SPAWN_DOOR_STACK_PAGES,
-    SPAWN_DOOR_TCB_SLOT,
+    self, SpawnPool, SPAWN_DOOR_EP_SLOT, SPAWN_DOOR_PROBE_TCB_SLOT, SPAWN_DOOR_STACK_BASE,
+    SPAWN_DOOR_STACK_PAGES, SPAWN_DOOR_TCB_SLOT,
 };
 use crate::loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
 use crate::runtime::{
     cnode_revoke, frame_map, print, retype_endpoint, retype_frame_4k_into, retype_tcb,
-    tcb_configure, tcb_create, tcb_delete, tcb_set_priority, tcb_start,
+    tcb_bind_thread, tcb_configure, tcb_create, tcb_delete, tcb_set_priority, tcb_start,
 };
 use crate::tar::TarArchive;
 use crate::CPTR_REGISTRY_ENDPOINT;
@@ -388,7 +388,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
 
     // The runtime-built spec — a claims-free ordinary domain:
     // `requests` empty, `service`/`platform_claim`/`sync`/`mem_grant`
-    ///`claim_span`/`aux_tcb` none, `registry_door` mints only the
+    //`claim_span`/`aux_tcb` none, `registry_door` mints only the
     // lookup-scoped service-client registry endpoint at child slot
     // 96 (badged — M-U-2a), and `grant_untyped` is OFF (M-U-2b: the
     // program holds no bootstrap untyped — the honest minimal for a
@@ -428,12 +428,29 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     }
     print("\n");
 
-    if !spawn_driver_domain(program, &spec) {
+    let mut spawn_tid = 0u64;
+    if !spawn_driver_domain(program, &spec, &mut spawn_tid) {
         pool.release(index);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_SPAWN_FAILED);
     }
 
     let pid = proc_table::record(name_str, band.cnode_slot);
+    if pid == 0 {
+        // m-U2-6: the proc table is full — a pid-less domain could
+        // never be KILLed by pid, so the spawn rolls back through the
+        // same teardown the reap uses (TCB_DELETE on a live band is
+        // real, the revokes are tolerated, the row mark is a no-op
+        // when nothing was recorded) and the refusal is typed.
+        print("[SPAWN] run rolled back: proc-table full\n");
+        let _ = tcb_delete(band.tcb_slot);
+        revoke_band(band);
+        pool.release(index);
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_PROC_TABLE_FULL);
+    }
+    // M-U2-3: the band's spawned tid joins the caller-class map —
+    // RUN's last step before the pid ACK. Every release path clears
+    // it (the map is bounded by the pool's own band count).
+    pool.record_tid(index, spawn_tid);
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
 }
 
@@ -541,6 +558,17 @@ extern "C" fn spawn_door_server_entry() -> ! {
         "[SPAWN] registry register failed; serving unregistered\n"
     });
 
+    // M-U2-1: the door's tid-liveness probe — a scratch TCB retyped
+    // once into SPAWN_DOOR_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` on
+    // it resolves a tid to live-or-dead (fails iff the tid→thread
+    // table has no entry — the 28.7 reaper erased the thread); the
+    // retyped object's default priority 128 makes its priority-apply
+    // on a live thread the same-priority no-op the band-reap probe
+    // established. A failed retype leaves the door serving — the
+    // collision path then just reports `busy` (conservative, never
+    // a false reclaim).
+    let probe_tcb_armed = retype_tcb(SPAWN_DOOR_PROBE_TCB_SLOT) == 0;
+
     // The door thread owns the allocator — a local, not shared state.
     let mut pool = SpawnPool::new();
     let mut bound_tid: u64 = 0;
@@ -570,21 +598,39 @@ extern "C" fn spawn_door_server_entry() -> ! {
                     let ver_max = out.words[1] >> 32;
                     if out.words[2] != 0 || out.length < 3 {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
-                    } else if bound_tid != 0 && bound_tid != sender {
-                        sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
-                    } else if let Some(ver) = sc::spawn_negotiate_version(
-                        ver_min as u32,
-                        ver_max as u32,
-                    ) {
-                        bound_tid = sender;
-                        epoch_ver = ver as u64;
-                        pull.lapse();
-                        sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
                     } else {
-                        sc::spawn_reply(
-                            sc::SPAWN_OP_ERR,
-                            sc::SPAWN_ERR_UNSUPPORTED_VERSION,
-                        )
+                        // M-U2-1 dead-epoch reclaim: a HELLO colliding
+                        // with a bound epoch probes the bound holder's
+                        // liveness through the scratch TCB — a
+                        // PROVEN-dead tid frees the epoch and this
+                        // HELLO is admitted. A parked-but-alive holder
+                        // is a legitimate lease — parking is not death
+                        // — so `busy` stands while it lives.
+                        if bound_tid != 0
+                            && bound_tid != sender
+                            && probe_tcb_armed
+                            && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)
+                                == u64::MAX
+                        {
+                            print("[SPAWN] pm epoch reclaimed dead-tid\n");
+                            bound_tid = 0;
+                        }
+                        if bound_tid != 0 && bound_tid != sender {
+                            sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
+                        } else if let Some(ver) = sc::spawn_negotiate_version(
+                            ver_min as u32,
+                            ver_max as u32,
+                        ) {
+                            bound_tid = sender;
+                            epoch_ver = ver as u64;
+                            pull.lapse();
+                            sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
+                        } else {
+                            sc::spawn_reply(
+                                sc::SPAWN_OP_ERR,
+                                sc::SPAWN_ERR_UNSUPPORTED_VERSION,
+                            )
+                        }
                     }
                 }
                 sc::SPAWN_OP_CLOSE => {
@@ -605,6 +651,29 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         // The epoch's ops — a non-NEXT op lapses any
                         // armed pull before dispatching.
                         match op {
+                            // M-U2-3 caller-class gate: RUN/KILL/
+                            // BUDGET are init-authority ops — a caller
+                            // whose kernel-delivered sender tid is a
+                            // live program band's spawned tid earns
+                            // `forbidden` typed, never the op. The
+                            // mark is structural, never a name check:
+                            // sender_tid is kernel-written on delivery
+                            // and the band map is the door's own
+                            // spawn record. (A cap-carried badge was
+                            // considered and dropped: IPC transfer
+                            // demands GRANT and GRANT is re-mintable,
+                            // so a badge on a transferable cap is
+                            // always forgeable in-domain — the tid
+                            // class cannot be.) Epoch-lifecycle and
+                            // read/pull ops stay open: a bound
+                            // spawned-program holder is a bounded
+                            // read lease.
+                            sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET
+                                if pool.tid_is_spawned(sender) =>
+                            {
+                                pull.lapse();
+                                sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_FORBIDDEN)
+                            }
                             sc::SPAWN_OP_RUN => {
                                 pull.lapse();
                                 op_run(&out.words, &mut pool)

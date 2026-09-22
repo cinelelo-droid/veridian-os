@@ -224,12 +224,14 @@ mod tests {
 
     #[test]
     fn urev_pool_release_bounded_paths() {
-        // `release` serves exactly three paths — the failed-spawn
-        // rollback, the sweep's dead-band reap (M-U-1b), and U8's
-        // KILL live teardown (TCB_DELETE checked first); a live
+        // `release` serves exactly four paths — the failed-spawn
+        // rollback, the sweep's dead-band reap (M-U-1b), U8's
+        // KILL live teardown (TCB_DELETE checked first), and
+        // m-U2-6's proc-table-full rollback (a pid-less domain
+        // could never be KILLed, so the spawn rolls back); a live
         // program's band is still never released without a proof.
         let door = include_str!("../../../../init/src/spawn_door.rs");
-        assert_eq!(door.matches("pool.release(").count(), 3);
+        assert_eq!(door.matches("pool.release(").count(), 4);
         // The sweep's liveness probe is the same-priority
         // SYS_TCB_SET_PRIORITY no-op on the band TCB — an honest
         // signal (R-U-6 stands: no SYS_DEBUG door).

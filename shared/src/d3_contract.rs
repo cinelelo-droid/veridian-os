@@ -171,6 +171,35 @@ pub const D3_OP_CLOSE: u64 = 0x39;
 // — R-U-4). On the blk-backed `vfs` (read-only forever) each write op
 // is the typed `read-only` refusal — the refusal is on the wire, not
 // silent.
+//
+// ── U-corr2 — session-liveness sweep (M-U2-2) ─────────────────────
+//
+// The session table's only release path was the owner's own
+// `D3_OP_CLOSE` — a holder that died mid-epoch (a killed or exited
+// client) leaked its slot forever, and four leaks bricked every
+// client behind `sessions-full`. v2's admission now sweeps before it
+// refuses: on `sessions-full` the provider probes every bound
+// session's owning tid through a self-retyped scratch TCB —
+// `SYS_TCB_BIND_THREAD` fails iff the kernel's tid→thread table has
+// no entry for it (the 28.7 reaper erased the thread; the scratch
+// object's default priority 128 makes its priority-apply on a live
+// thread a true no-op — the same-priority probe class the spawn
+// pool's band reap established). A PROVEN-dead session is released
+// exactly as its owner's own `D3_OP_CLOSE` would: slot freed, owned
+// fds closed, armed pull lapsed, stage cleared — journaled
+// `d3 session reaped`. Admission then retries once; still full means
+// every holder is alive — the honest 5th-requester refusal stands.
+//
+// The dead-vs-parked distinction, verbatim: a session slot is
+// reclaimed only when its owning tid is proven dead by the liveness
+// probe; a parked-but-alive holder is a legitimate lease — parking
+// is not death. filereader's designed zombie parks ALIVE holding
+// vfs+tmpfs sessions: it survives every sweep, and a swept table
+// that still has no free slot still answers `sessions-full`.
+//
+// No wire change: the sweep is provider-internal. `sessions-full`,
+// `no-session`, and the whole op/err alphabet are unchanged — a
+// client cannot tell whether its admission followed a sweep.
 
 /// Client → provider: words `[op]` — enumerate the mounted namespace
 /// (VRD1FS is flat; the listing is its root entries). Replies

@@ -90,6 +90,14 @@ impl D3SessionTable {
         self.sessions.iter().filter(|s| s.is_some()).count()
     }
 
+    /// The tid bound at slot `idx` (`None` on a free slot) — the
+    /// sweep's read surface: U-corr2's sessions-full admission reaps
+    /// only sessions whose owning tid a liveness probe proves dead;
+    /// a parked-but-alive holder is a legitimate lease.
+    pub fn bound_tid(&self, idx: usize) -> Option<u64> {
+        self.sessions.get(idx).and_then(|s| s.as_ref().map(|s| s.tid))
+    }
+
     /// CLOSE: release the slot and return the session so the server can
     /// close the handles it still owns. `None` on a dead epoch — the
     /// caller still ACKs (idempotent teardown).

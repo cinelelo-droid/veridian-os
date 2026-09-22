@@ -172,6 +172,18 @@ pub const SPAWN_ERR_ALREADY_EXITED: u64 = 12;
 /// door doesn't own — transient, retry-legal).
 pub const SPAWN_ERR_KILL_FAILED: u64 = 13;
 
+/// `SPAWN_ERR_FORBIDDEN` `14` — an init-authority op (`RUN`/`KILL`/
+/// `BUDGET`) arrived from a caller whose kernel-delivered sender tid
+/// is a live program band's spawned tid (the spawned-program class —
+/// M-U2-3). The class mark is structural, never a name check.
+pub const SPAWN_ERR_FORBIDDEN: u64 = 14;
+
+/// `SPAWN_ERR_PROC_TABLE_FULL` `15` — RUN completed the spawn but
+/// the proc table could not record it (`record` returned 0): a
+/// pid-less domain would be unkillable, so the band is torn down
+/// and the refusal is typed (m-U2-6).
+pub const SPAWN_ERR_PROC_TABLE_FULL: u64 = 15;
+
 /// The service name the door registers under (`registry` OP_REGISTER).
 pub const SPAWN_SERVICE_NAME: &str = "pm";
 
@@ -217,11 +229,15 @@ pub const SPAWN_ERR_CODES_V1: [u64; 10] = [
 /// The v2 request ops — appended under the amendment convention.
 pub const SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET];
 
-/// The v2 ERR codes — the refusal alphabet stays contiguous 1..=13.
-pub const SPAWN_ERR_CODES_V2: [u64; 3] = [
+/// The v2 ERR codes — the refusal alphabet stays contiguous 1..=15
+/// (11..=13 at U8; `FORBIDDEN`/`PROC_TABLE_FULL` adjoin under the
+/// U-corr2 amendment).
+pub const SPAWN_ERR_CODES_V2: [u64; 5] = [
     SPAWN_ERR_NOT_SPAWNED,
     SPAWN_ERR_ALREADY_EXITED,
     SPAWN_ERR_KILL_FAILED,
+    SPAWN_ERR_FORBIDDEN,
+    SPAWN_ERR_PROC_TABLE_FULL,
 ];
 
 /// One BUDGET pull row — `[totals|band_index, live|used, ...]`; the
@@ -265,6 +281,53 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // take `unsupported-version`; the reply alphabet, row shapes, and
 // every v1 op's wire are unchanged.
 
+// ─── Track U-corr2 amendment (death-blind doors) ─────────────────
+//
+// M-U2-1 dead-epoch reclaim. A HELLO colliding with a bound epoch
+// (`bound_tid != sender`) probes the bound holder's liveness through
+// the door's scratch TCB — `SYS_TCB_BIND_THREAD` fails iff the
+// kernel's tid→thread table has no entry (the 28.7 reaper erased
+// the thread). The retyped object carries the default priority 128
+// every ring-3 domain already runs at, so the bind's priority-apply
+// on a live thread is the same-priority no-op the band-reap probe
+// established (M-U-1b). A PROVEN-dead holder frees the epoch and
+// this HELLO is admitted; the reclaim is journaled
+// `pm epoch reclaimed dead-tid`. A dying-but-not-yet-reaped holder
+// still reads live — the next HELLO catches it, the same
+// convergence class the band sweep documents. Parking is not
+// death: a parked-but-alive holder is a legitimate lease and is
+// NEVER reclaimed — `busy` stands for as long as it lives.
+//
+// M-U2-3 caller-class gate. `RUN`/`KILL`/`BUDGET` are init-
+// authority ops: a caller whose kernel-delivered `sender_tid` is a
+// live program band's spawned tid earns `forbidden` typed, never
+// the op. The mark is structural, never a name: RUN records the
+// spawned thread's `SYS_TCB_CREATE`-returned tid on the pool band;
+// the door matches `sender_tid` (kernel-written into the delivered
+// message — the caller cannot lie about its own tid) against the
+// live-band map; every band release clears the entry. A cap-
+// carried badge was considered and dropped: IPC transfer requires
+// GRANT on the deposited cap, and any cap carrying GRANT is
+// re-mintable by its holder — a badge minted onto a transferable
+// cap is always forgeable in-domain; the tid class cannot be
+// forged because the caller never authors it. Services, agents,
+// and the shell run no pool band — their tids never match, so the
+// unbadged path is untouched. The epoch-lifecycle and read/pull
+// ops (HELLO/CLOSE/LIST/STATUS/NEXT) stay open to a spawned-
+// program caller: a bound holder is a bounded read lease —
+// non-mutating, reclaimed on death by M-U2-1. The residual is
+// named: a LIVE spawned-program holder still occupies the epoch
+// for the duration of its lease; that is a legitimate live lease,
+// never a permanent brick (its death is reclaimed, its ops cannot
+// mutate). `forbidden` is v2-appended code 14 — a spawned-program
+// caller on a v1-negotiated epoch still earns it (the alphabet is
+// closed globally, not per-epoch).
+//
+// m-U2-6 proc-table bound. `record` returning 0 (table full) now
+// refuses the RUN typed `proc-table-full` and tears the spawned
+// band down — a pid-less domain could never be KILLed by pid, so
+// the spawn rolls back instead of recording nothing.
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,8 +360,11 @@ mod tests {
         for (i, op) in SPAWN_REQUEST_OPS_V2.iter().enumerate() {
             assert_eq!(*op, SPAWN_OP_DONE + 1 + i as u64);
         }
-        assert_eq!(SPAWN_ERR_CODES_V2.len(), 3);
+        assert_eq!(SPAWN_ERR_CODES_V2.len(), 5);
         assert_eq!(SPAWN_ERR_CODES_V2[0], SPAWN_ERR_CODES_V1[9] + 1);
+        for (i, code) in SPAWN_ERR_CODES_V2.iter().enumerate() {
+            assert_eq!(*code, 11 + i as u64);
+        }
     }
 
     #[test]

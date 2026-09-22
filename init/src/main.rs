@@ -2731,7 +2731,9 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // choreography (revoke/re-claim evidence) —
                         // `start_domain_choreo` no-ops for specs
                         // without a sync channel.
-                        if crate::loader::spawn_driver_domain(domain_data, spec) {
+                        let mut boot_tid = 0u64;
+                        if crate::loader::spawn_driver_domain(domain_data, spec, &mut boot_tid)
+                        {
                             crate::loader::start_domain_choreo(spec);
                             // U.5 (R-U-6): init's spawn records become
                             // the process table — boot domains record

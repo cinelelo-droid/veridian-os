@@ -2404,7 +2404,15 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
     let _ = cnode_revoke(spec.cnode_slot);
 }
 
-pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
+/// `spawn_tid` receives the bound thread's tid — `SYS_TCB_CREATE`'s
+/// return — on success (the pm door records it on the program band
+/// for the M-U2-3 caller-class gate; boot-time domain spawns leave
+/// the scratch to zero).
+pub fn spawn_driver_domain(
+    elf_data: &[u8],
+    spec: &DriverDomainSpec,
+    spawn_tid: &mut u64,
+) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
     print("'...\n");
@@ -2661,11 +2669,13 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     let stack_pages = DOMAIN_STACK_PAGES;
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - stack_pages * 4096;
-    if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
+    let domain_tid = tcb_create(spec.tcb_slot, DDENV_MAP_VADDR);
+    if domain_tid == u64::MAX {
         print("[loader] failed to create domain TCB thread\n");
         spawn_unwind(spec, spec.stage_span.base, 0, true);
         return false;
     }
+    *spawn_tid = domain_tid;
     if tcb_configure_rdi(
         spec.tcb_slot,
         ehdr.e_entry,

@@ -122,6 +122,15 @@ pub const DOMAIN_SERVICE_RSP_NOTIF_SLOT: u64 = 101;
 /// request interrupt-driven (Notification wait + IRQ_ACK).
 pub const DOMAIN_SERVICE_IRQ_NOTIF_SLOT: u64 = 102;
 
+/// U-corr2: the provider-local tid-liveness probe — a scratch TCB the
+/// domain retypes itself from its bootstrap Untyped (child slot 1);
+/// never minted by init. First slot past the minted service band —
+/// clear of the claim/`requests:` span (≤87), DOMAIN_DMA_EVIDENCE_SLOT
+/// (73), and the 16+ IPC deposit window (≤3 outstanding under the
+/// loop-top deposit revoke, m-U-1). vfs/tmpfs use it for the
+/// sessions-full sweep (M-U2-2).
+pub const DOMAIN_SERVICE_PROBE_TCB_SLOT: u64 = 103;
+
 /// 27.8 (F-4): the claim-evidence `SYS_DMA_DOMAIN_CREATE` destination.
 /// Deriving it as `handle_slot + 1` collided with the domain sync pair
 /// (67/68) on the authored (IRQ-bearing) claim shape — handle@66 →

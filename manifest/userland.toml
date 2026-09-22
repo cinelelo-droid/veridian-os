@@ -142,3 +142,27 @@ elf = "user-bench.elf"
 package = "bench"
 run = "bench"
 note = "u7 demo — bounded compute loop; [BENCH] iters=N done"
+
+[[member]]
+name = "fsbind"
+kind = "program"
+elf = "user-fsbind.elf"
+package = "fsbind"
+run = "fsbind"
+note = "u-corr2 — dead D3 leaseholder; exits unclosed holding vfs+tmpfs sessions"
+
+[[member]]
+name = "fsprobe"
+kind = "program"
+elf = "user-fsprobe.elf"
+package = "fsprobe"
+run = "fsprobe"
+note = "u-corr2 — post-sweep sessions admission readout on vfs+tmpfs"
+
+[[member]]
+name = "pmprobe"
+kind = "program"
+elf = "user-pmprobe.elf"
+package = "pmprobe"
+run = "pmprobe"
+note = "u-corr2 — badged pm gate (forbidden RUN/KILL/BUDGET) + dead-epoch reclaim"

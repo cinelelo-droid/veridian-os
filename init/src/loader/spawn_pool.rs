@@ -8,11 +8,14 @@
 //! Init's radix-12 root CNode occupancy is surveyed, not guessed:
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds sit
 //! at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
-//! the console band ends below them, the shell band opens at 2000,
-//! the virtio driver window is 2820, and the test-rodata windows
-//! (1200/1300) are transient validation slots freed before the spawn
-//! sequence runs. The door + pool therefore live in the one surveyed
-//! free span no declared structure covers: `1059..1193`.
+//! the console band ends below them, the shell's staging band sits at
+//! `3700..3760` (the U8 relocation — the door's M-U2-1 probe TCB at
+//! `944` rides the freed 944..999 window), the virtio driver window
+//! is 2820, and the test-rodata windows (1200/1300) are transient
+//! validation slots freed before the spawn sequence runs. The door +
+//! pool therefore live in the surveyed free span `1059..1129`; the
+//! tmpfs domain band runs `1130..1199` beside it (the U6 addition —
+//! provider rows, not pool bands).
 //!
 //!   * `1059` — the door's own endpoint;
 //!   * `1060` — the door thread's TCB;
@@ -59,6 +62,18 @@ pub const SPAWN_DOOR_STACK_BASE: u64 = 1061;
 /// spec frame is too deep for the kernel's single auto-provisioned
 /// page).
 pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
+
+/// Init-root slot of the door's tid-liveness probe — a scratch TCB
+/// the door retypes once at arm (M-U2-1): `SYS_TCB_BIND_THREAD` on it
+/// resolves a tid to live-or-dead (fails iff the tid→thread table
+/// has no entry), and its priority-apply on a live thread is the
+/// same-priority no-op the band-reap probe established — the retyped
+/// object carries the default priority 128 every ring-3 domain runs
+/// at. 944 sits inside the shell's U8-freed staging window
+/// (944..999, vacant since the 3700..3760 relocation — the
+/// service-tail anchors at 940..943 are minted but the window is
+/// surveyed free).
+pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool.
 pub const SPAWN_POOL_BASE: u64 = 1065;
@@ -148,6 +163,16 @@ pub enum PoolRefusal {
 /// map already relies on).
 pub struct SpawnPool {
     used: [bool; MAX_SPAWNED_PROGRAMS],
+    /// The spawned thread's tid per band — recorded at RUN success
+    /// from `SYS_TCB_CREATE`'s return, cleared on every release. The
+    /// pm door's caller-class gate (M-U2-3) reads this map: a caller
+    /// whose kernel-delivered `sender_tid` is a live band's tid is a
+    /// spawned program. The mark is unforgeable — `sender_tid` is
+    /// kernel-written into the delivered message and cap-carried
+    /// badges were proven forgeable (any IPC-transferable cap holds
+    /// GRANT, and GRANT is re-mintable — a badge minted onto a cap a
+    /// domain hands to you can always be minted away).
+    tids: [u64; MAX_SPAWNED_PROGRAMS],
     live: usize,
 }
 
@@ -155,6 +180,7 @@ impl SpawnPool {
     pub const fn new() -> Self {
         Self {
             used: [false; MAX_SPAWNED_PROGRAMS],
+            tids: [0; MAX_SPAWNED_PROGRAMS],
             live: 0,
         }
     }
@@ -193,7 +219,24 @@ impl SpawnPool {
     pub fn release(&mut self, index: usize) {
         if index < MAX_SPAWNED_PROGRAMS && self.used[index] {
             self.used[index] = false;
+            self.tids[index] = 0;
             self.live -= 1;
         }
+    }
+
+    /// Record the spawned thread's tid on band `index` (RUN's only
+    /// recording path — the `SYS_TCB_CREATE` return the door got).
+    pub fn record_tid(&mut self, index: usize, tid: u64) {
+        if index < MAX_SPAWNED_PROGRAMS {
+            self.tids[index] = tid;
+        }
+    }
+
+    /// Whether `tid` is a live band's spawned thread — the caller
+    /// class the pm door gates RUN/KILL/BUDGET on (M-U2-3). A
+    /// released band's zeroed tid can never collide with a real tid
+    /// (tids start at 1 and never reuse).
+    pub fn tid_is_spawned(&self, tid: u64) -> bool {
+        tid != 0 && self.tids.iter().any(|&t| t == tid)
     }
 }

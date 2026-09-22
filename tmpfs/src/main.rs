@@ -36,7 +36,7 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::DDENV_MAP_VADDR;
-use libveridian::syscalls::{cnode_revoke, print};
+use libveridian::syscalls::{cnode_revoke, print, retype, tcb_bind_thread};
 use veridian_shared::d3_contract::{
     d3_vfs_err, d3_vfs_val, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_NEXT,
     D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS, D3_VFS_ERR_BAD_HANDLE,
@@ -49,7 +49,11 @@ use veridian_shared::d3_contract::{
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+    DOMAIN_SERVICE_PROBE_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
+    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+};
+use veridian_shared::syscall_abi::{
+    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS,
 };
 use userland_rt::{
     corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
@@ -80,6 +84,10 @@ struct TFile {
     name: [u8; 32],
     name_len: u8,
     len: u64,
+    /// m-U2-2: per-slot generation — bumped each time a previously
+    /// free slot is claimed, so an fd opened on a DELETED file can
+    /// never alias to the new file that reuses its slot.
+    generation: u8,
 }
 
 const EMPTY_FILE: TFile = TFile {
@@ -87,6 +95,7 @@ const EMPTY_FILE: TFile = TFile {
     name: [0; 32],
     name_len: 0,
     len: 0,
+    generation: 0,
 };
 
 static mut FILES: [TFile; TMPFS_MAX_FILES] = [EMPTY_FILE; TMPFS_MAX_FILES];
@@ -98,6 +107,9 @@ static mut ARENA: [[u8; TMPFS_FILE_CAP]; TMPFS_MAX_FILES] =
 struct TFd {
     file: u8,
     cursor: u64,
+    /// Generation snapshot at open — `fd_get` requires it to still
+    /// match the slot's live generation (m-U2-2).
+    generation: u8,
 }
 
 static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
@@ -160,23 +172,79 @@ fn err_marker(op: u64, reason: &str) {
 }
 
 fn serve(door: u64) -> ! {
+    // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
+    // self-retyped once from the bootstrap Untyped. `SYS_TCB_BIND_
+    // THREAD` on it fails iff the tid→thread table has no entry for
+    // the probed tid; its priority-apply on a live thread is the
+    // same-priority no-op (retype default 128 = every ring-3
+    // domain's priority). Unarmed → no sweep → sessions-full stands
+    // (conservative: nothing reclaimed without proof).
+    let probe_armed = retype(
+        CSPACE_BOOTSTRAP_UNTYPED_SLOT,
+        DOMAIN_SERVICE_PROBE_TCB_SLOT,
+        CAP_TYPE_TCB,
+        TCB_SIZE_BITS as u64,
+        1,
+    ) == 0;
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
+        // m-U2-4: deposit hygiene is loop-top, not HELLO-only —
+        // every message may deposit ≤3 caps (the wire reserve
+        // carries no authority) and the domain CNode is bounded, so
+        // each message's deposits are freed before dispatch.
+        if out[12] > 0 {
+            let _ = cnode_revoke(out[13]);
+            for i in 1..out[12].min(3) {
+                let _ = cnode_revoke(out[13 + i as usize]);
+            }
+        }
         let tid = out[0];
         let sess = unsafe { &mut *(&raw mut SESS) };
         let reply = match w0 {
             D3_VFS_HELLO => {
-                // A HELLO is a message, not a cap deposit — revoke any
-                // it carried (the console leg's slot-leak hygiene).
-                if out[12] > 0 {
-                    let _ = cnode_revoke(out[13]);
-                }
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
-                    Err(code) => {
-                        err_marker(w0, "sessions-full");
-                        d3_vfs_err(code)
+                    Err(_) => {
+                        // U-corr2 (M-U2-2): admission sweeps dead
+                        // holders before refusing — a killed/exited
+                        // client leaks its slot forever otherwise. A
+                        // PROVEN-dead tid's session is released
+                        // exactly as its own CLOSE would (slot, owned
+                        // fds, armed pull, stage); a parked-but-alive
+                        // holder is a legitimate lease — parking is
+                        // not death — so a still-full table still
+                        // answers sessions-full.
+                        if probe_armed {
+                            for idx in 0..D3_VFS_MAX_SESSIONS {
+                                if let Some(dead_tid) = sess.bound_tid(idx) {
+                                    if tcb_bind_thread(
+                                        DOMAIN_SERVICE_PROBE_TCB_SLOT,
+                                        dead_tid,
+                                    )
+                                    .is_err()
+                                    {
+                                        if sess.release(idx).is_some() {
+                                            let tfds = unsafe { &mut *(&raw mut TFDS) };
+                                            for h in 0..D3_VFS_MAX_FDS {
+                                                tfds[idx][h] = None;
+                                            }
+                                        }
+                                        unsafe {
+                                            (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+                                        }
+                                        print("[TMPFS] d3 session reaped\n");
+                                    }
+                                }
+                            }
+                        }
+                        match sess.bind(tid) {
+                            Ok(_) => D3_OP_ACK,
+                            Err(code) => {
+                                err_marker(w0, "sessions-full");
+                                d3_vfs_err(code)
+                            }
+                        }
                     }
                 }
             }
@@ -232,12 +300,14 @@ fn file_index(name: &[u8]) -> Option<usize> {
 /// Allocate a fd in session `idx` for file `f` — the wire fd is the
 /// TFDS slot index (0-based, like the blk provider's fd index).
 fn fd_alloc(sess: &mut D3SessionTable, idx: usize, f: usize) -> Result<u64, u64> {
+    let generation = unsafe { &*(&raw const FILES) }[f].generation;
     let tfds = unsafe { &mut *(&raw mut TFDS) };
     for h in 0..D3_VFS_MAX_FDS {
         if tfds[idx][h].is_none() {
             tfds[idx][h] = Some(TFd {
                 file: f as u8,
                 cursor: 0,
+                generation,
             });
             // Session slots record handle+1 so fd 0 stays a real fd
             // (0 is the table's empty sentinel).
@@ -258,7 +328,10 @@ fn fd_get(sess: &D3SessionTable, idx: usize, fd: u64) -> Option<TFd> {
     let tfds = unsafe { &*(&raw const TFDS) };
     let tf = tfds[idx][fd as usize]?;
     let files = unsafe { &*(&raw const FILES) };
-    if files[tf.file as usize].used {
+    let file = &files[tf.file as usize];
+    // Live check AND generation match — a deleted slot that was
+    // re-created must not answer a stale fd's ops (m-U2-2).
+    if file.used && file.generation == tf.generation {
         Some(tf)
     } else {
         None
@@ -315,6 +388,10 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                         files[f].name = name;
                         files[f].name_len = nlen as u8;
                         files[f].len = 0;
+                        // m-U2-2: claiming a slot bumps its
+                        // generation — fds bound to the previous
+                        // occupant fail the generation check from now on.
+                        files[f].generation = files[f].generation.wrapping_add(1);
                         f
                     }
                     None => {
@@ -405,7 +482,10 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             let tfds = unsafe { &mut *(&raw mut TFDS) };
             tfds[idx][fdv as usize] = None;
             sess.drop_fd(idx, fdv + 1);
-            0
+            // m-U2-3: the close replies a proper ACK-class word —
+            // the vfs parity fix (m-U-7) — a literal `0` is below
+            // every reply class.
+            D3_OP_ACK
         }
         // The flat listing — same 6-word dirent rows as vfs:
         // [name0..3, byte_len, type].
