@@ -7771,6 +7771,14 @@ pub mod r40_2;
 // registry codecs) and the syscall_abi mirror→real-file swap.
 pub mod r40_3;
 
+// ─── Phase 40.4: the amendment-gated freeze guard pins (row 40.4) ─────
+// The guard's own structural assertions: the derived manifest exists
+// with the frozen-set membership counts (77 members / 75 arms / 74
+// rows / 6 reserved), the diff gate exists executable and CI-wired,
+// and the freeze doc's §13 amendment record (the gate's marker) is
+// present. Pins assert the guard is armed — never its full content.
+pub mod r40_4;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the

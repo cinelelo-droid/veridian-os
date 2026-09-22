@@ -1,0 +1,19 @@
+name: abi-freeze
+
+# Phase 40.4 — the amendment-gated ABI freeze guard. Re-derives the frozen
+# surface and requires an amendment marker (ABI-FREEZE-1.0.md §13 row or a new
+# docs/ring0/decisions/ file) when it differs from the committed manifest.
+# The same check is runnable standalone: tools/check-abi-freeze.sh
+
+on:
+  push:
+    branches: [main, master, 'hoplite/**', 'p40/**']
+  pull_request:
+
+jobs:
+  freeze-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check ABI freeze guard
+        run: tools/check-abi-freeze.sh
