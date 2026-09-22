@@ -1,0 +1,175 @@
+r37-3-pins — phase 37.3 lane (p37/3-pins)
+
+timestamp=2026-09-22T06:20Z
+runner=devin (lane 37.3 — THE verdict-contract pins (host): the
+  lifecycle transition matrix, fault-log/GETFAULT semantics, the
+  A16-D-8 budget, the A-16-5 reclaim gates incl. the n-35-2 wedge,
+  the §4.6 notification-absent arm, and claim-drain ↔ fault
+  interplay — pins assert contract, never log replay)
+base=hoplite/parion-f1e092d0@045053a (37.2 milestone + architect
+  dispositions merged — [P37-FAULT] chain + `pt fault recorded`
+  milestone + the monotonic `|=` containment flag)
+branch=p37/3-pins
+commit=phase37 37.3: the verdict-contract pins — kernel/tests
+  r37_3 x18 host pins on the software lattice + structural pins
+  on the unreachable arms; ledger row 37.3
+
+file_set=
+  kernel/tests/r01a-host/src/r37_3.rs (new, 18 tests)
+  kernel/tests/r01a-host/src/lib.rs (mod seat)
+  kernel/logs/solo-integration/r37-3-pins.cmd.txt (this file)
+  PLAN-PHASE37.md (ledger row 37.3)
+  ZERO kernel/src changes — host-pin lane by rule; every gap is a
+  flag, not a fix.
+
+pin_list (kernel/tests/r01a-host/src/r37_3.rs — 18 tests):
+matrix (the lifecycle transition matrix on the software lattice):
+  matrix_created_fault_quarantines — Created → fault →
+    Quarantined at the default budget; fail-closed unconfirmed on
+    the lattice (no iommu-program backend); the fault record lands
+    verbatim.
+  matrix_active_fault_quarantines — the map door lands Active for
+    real (Created→Active on first map), then the same arm
+    quarantines.
+  matrix_quiesced_fault_keeps_committed_containment — the quiesce
+    door lands Quiesced+confirmed; the fault joins the shared
+    Created|Active|Quiesced|Faulted arm and the monotonic |=
+    carries the committed flag into the terminal — confirmed
+    Quarantined stays reclaim-eligible (reclaim_pins=None).
+  matrix_quiescing_fault_quarantines_unconfirmed — R-16-3: a
+    fault mid-quiesce aborts the attempt → Quarantined+unconfirmed
+    (never consults budget, never runs the quarantine proof);
+    reclaim_pins=DomainNotEligible.
+  matrix_terminal_refault_is_noop_flag_preserved — re-fault on
+    the Quarantined arm: lifecycle no-op, count still increments,
+    head preserved, unconfirmed flag preserved (never re-confirms
+    — the wedge's re-fault posture; the planted-true twin is
+    r37_2's refault_preserves_the_committed_flag).
+  matrix_faulted_sub_budget_then_threshold_quarantine — budget=2:
+    first fault → Faulted (transient, unconfirmed), second reaches
+    fault_count>=budget → Quarantined. The gate is the threshold,
+    not a first-fault rule.
+fault-log / GETFAULT:
+  fault_log_capacity_and_head_preserved — MAX_DMA_FAULT_LOG=4
+    capacity; 3 faults → len==1, the first record verbatim (the
+    head-preserved ordering — push-if-empty by contract).
+  getfault_first_record_and_none_verdict — lattice: Ok(None) on
+    unfaulted, Ok(Some(first)) after a fault, same head after a
+    refault; source pin: the door arm writes the typed record to
+    RSI/RDX/R10 then Ok(None)=>u64::MAX — the none-verdict wire
+    shape.
+budget:
+  default_fault_budget_is_one — DEFAULT_FAULT_BUDGET=1 verbatim on
+    a minted domain (A16-D-8: first-fault bound).
+reclaim gates (A-16-5):
+  reclaim_pin_gate_matches_lifecycle_table — reclaim_pins on the
+    planted lifecycle table: Created/Active/Quiescing/Faulted/
+    Quarantined-unconfirmed → DomainNotEligible; Quiesced and
+    Quarantined+confirmed → None.
+  unconfirmed_quarantine_wedges_confirmed_and_quiesced_free —
+    drain end of the gate: faulted domain → Quarantined+unconfirmed
+    → enqueue → drain retains (freed=0, re-enqueued, still wedged);
+    plant confirmed → same drain frees; a Quiesced orphan frees
+    through the already-eligible claim arm. The n-35-2 wedge
+    posture end-to-end.
+  teardown_gates_name_the_same_eligible_set — source pin:
+    dma_domain_teardown_preflight (Quiesced→continue /
+    Quarantined-if-confirmed→continue / _→Err("DmaDomain not
+    quiesced: quiesce before revocation") — R-16-1 zero mutation)
+    and free_dma_domain's fallback (_→quarantine in place → count
+    → refuse).
+notification-absent (§4.6):
+  notification_absent_arm_skips_signal — domain.notification=None
+    (fresh, unwired): a fault quarantines while a cohabiting
+    Notification object stays untouched (word=0 — the arm never
+    ran). Planting Some(id) shows the arm live: it fires even on
+    the terminal re-fault arm and delivers exactly
+    word0=reason + label=domain_id (no caps).
+  notification_bind_is_unwired — fresh field is None; source pins:
+    `notification: None` init in dma_domain.rs; the Option-gated
+    arm (if let Some → notification_mut → word0+label pack →
+    signal_and_consume); the §4.6 bind door's home rows 67–69 stay
+    the reserved SYS_ERR_DMA_UNSUPPORTED arm (DQ-37-2(a)
+    GETFAULT-only).
+claim-drain ↔ fault:
+  drain_retains_midflight_lifecycles — a Quiescing or Faulted
+    entry is retained by the claim gate (freed=0, lifecycle
+    untouched, re-enqueued) — the drain never drives a mid-flight
+    state.
+  claimed_entry_is_owned_work — test_force_claimed(handle) →
+    enqueue_pending_reclaim(same generation) → AlreadyQueued
+    (owned work never re-queues behind its drainer); a different
+    generation still enqueues (the stale claim self-drops).
+  post_free_fault_delivery_absorbed — a Created orphan drains to
+    free, then process_fault on the freed id is a silent no-op —
+    the mid-teardown delivery posture (DID binding outlives the
+    object).
+  commit_gates_revalidate_live_lifecycle — source pin: both
+    commit sites gate on live==claim.pre_lifecycle before
+    writeback (kernel_quiesce_dma_domain door side;
+    complete_drain_entry's !live_pre → re-enqueue + flag + no
+    commit arm) and the claim gate's eligibility table + Retain.
+
+unreachable_cells_and_coverage_notes=
+  (1) Created|Active|Quiesced|Faulted → Quarantined+CONFIRMED via
+      the quarantine verdict — the `+confirmed` half of the plan's
+      matrix row is unreachable on the software lattice: the
+      `iommu-program` arm of dma_domain_attempt_quarantine is
+      cfg'd out in the host build, so every lattice quarantine
+      fails closed (`containment_confirmed=false`). Coverage: the
+      TCG milestone records the confirmed chain verbatim
+      (`[P37-FAULT] quarantine domain=2 … containment_confirmed=true`
+      + `pt fault recorded …` in kernel/logs/r37-2/ptvblk-ir1/);
+      r37_2's planted-flag pin + r37_3's
+      matrix_quiesced_fault_keeps_committed_containment pin the
+      flag-monotonicity half on the lattice. Pins here assert the
+      transition + the honest fail-closed flag — never a planted
+      confirm posing as the quarantine verdict.
+  (2) A fault landing INSIDE the claim→commit window — the
+      live_pre divergence arm is unreachable on the single-
+      threaded lattice: between claim_drain_entry's snapshot and
+      complete_drain_entry's commit only the snapshot-local
+      kernel_quiesce_dma_domain_unlocked runs, and the sole
+      producer (quiesce_attached_hardware_leg's closing
+      drain_faults_for_space) is not(test)+triple-feature gated.
+      Coverage: commit_gates_revalidate_live_lifecycle structure-
+      pins both commit gates + the claim table; the ordered cells
+      (fault→Quarantined→drain retains; drain→free→fault absorbed;
+      claimed-entry queue ownership; mid-flight Retain)
+      triangulate the same contract on the lattice.
+  (3) Quiescing+fault — driven on a planted pre-state: the
+      software path never commits `Quiescing` to the live object
+      (it exists only inside a claim window / the hardware
+      quiesce leg). The pin drives the R-16-3 match arm's live
+      outcome on the planted state — the arm itself, not a
+      comment; recorded per the lane constraint.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm —
+    clean.
+  host suite (neutral cwd, RUST_MIN_STACK): **2376/0/19** + 19
+    doctests (2358 base + 18 r37_3).
+
+flags_for_architect=
+  (1) The fault_log's effective depth is 1, not 4 — the write arm
+      is push-if-empty (`if domain.fault_log.is_empty()`), so the
+      4-deep capacity holds only the first record by contract
+      ("the first fault is never overwritten"). The scope's
+      "4-deep" pins as the capacity verbatim + the head-preserved
+      ordering; recorded here, not silently extended.
+  (2) The notification arm is lifecycle-arm-independent: a re-
+      fault on the terminal Quarantined arm still signals a bound
+      notification (notif_id is read before the match). Pinned
+      as the contract (§4.6 word0+label semantics); if §4.6 means
+      "signal only on the transition" that is a spec flag, not a
+      pin gap — the r37_3 pin asserts what the code does.
+  (3) The wedged entry's re-enqueue is observable only as
+      pending_reclaim_len()==1 — whether the claim gate's Retain
+      or the drain tail's orphan sweep re-queued it is not
+      distinguishable on the lattice (both feed the same queue);
+      the wedge outcome itself is pinned live either way.
+timestamp_end=2026-09-22T06:30Z
