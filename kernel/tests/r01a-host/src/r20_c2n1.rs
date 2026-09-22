@@ -354,7 +354,13 @@ mod tests {
 
         let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
-        let window = &sched_src[dt..(dt + 9000).min(sched_src.len())];
+        // The function grew (U10's bound-object unbind) — size the window
+        // to the next `pub fn` so the tri-state arms stay in scope.
+        let end = sched_src[dt + 1..]
+            .find("pub fn ")
+            .map(|n| dt + 1 + n)
+            .unwrap_or(sched_src.len());
+        let window = &sched_src[dt..end.min(sched_src.len())];
         assert!(
             window.contains("vspace_registration_state")
                 && window.contains("VSpaceRegistration::Destroyed")
