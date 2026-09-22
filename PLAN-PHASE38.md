@@ -1,0 +1,541 @@
+# PLAN-PHASE38 — the LDD-display phase: QEMU's emulated GPU + input endpoint set claimed by `vmm` and driven guest-visible through the same claim → DDENV → cfg-shadow → BAR-mirror → DMA-domain → MSI-X chain any endpoint rides — with the A-32-1 `size_bits==12` relaxation landed as amendment **A-38-1** so VRAM-class BARs claim at all — while "stock Linux `virtio_gpu`/`virtio_input` drive them + the framebuffer console" (K) and the RX 7600 bare-metal leg (HW) record run-ready and park per the roadmap row's own clause (adopted roadmap, reconciled to the merged tree)
+
+**Base:** `hoplite/parion-f1e092d0` @ `7cd9539` (Phase 37 in flight —
+37.1 journal + 37.2 TCG containment milestone + 37.3 verdict pins +
+37.4 run-ready record + 37.5 doc tails + 37.6 dispositions merged;
+37-rev pending). Host suite at base: **2391/0/19 + 19 doctests** (the
+count never decreases).
+
+**Track:** R0.8 + ARCH-DECISION-3's *apps* row — the eleventh phase of
+`PLAN-ROADMAP-PHASES-28-42.md` (row 38; the file is absent at HEAD by
+construction — read verbatim from `487ce77`). TCG-first with every
+hardware/guest-executing leg recorded run-ready
+(`kernel/logs/r38-hw/NOTES.md` for the bare-metal campaign legs,
+`kernel/logs/r38-k/NOTES.md` for the K set — both self-labeled "not
+evidence"); the box has no KVM, QEMU 6.2 TCG lacks
+`nrip-save`/`invtsc` (MissingInvariantTsc — DQ-29-1 answered: **no
+guest executes under TCG**, so the roadmap's "K (T if DQ-29-1)"
+parenthetical resolves K for every leg that requires guest
+instructions), and no AMD/GPU silicon exists on this box. What TCG
+*can* execute is the pt-leg-established mechanism half: claim →
+DDENV corroboration → shadow → mirror → attach → bind → detach —
+none of which executes a guest instruction (the pt/ptvblk legs'
+settled class: the VMM is the domain that runs; the Vm/vcpu family
+objects exist, their NPT is real, the vcpu never runs).
+
+**Why now:** Phase 37 lands the containment verdict end-to-end on the
+emulated VT-d backend — the kernel's answer to "a device DMAs out of
+bounds" is proven. What remains unproven for the display/input class
+is the *claim surface itself*: a GPU's BARs are 64-bit prefetchable
+VRAM-sized windows with a ROM BAR — shapes the current claim cannot
+express at all (`MAX_CLAIM_IOMEM_PAGES`=72 per-page caps; a 256 MiB
+window is 65536 pages — terminally over the budget *and* the
+radix-12 child-CNode's slot capacity; the refusal is a plan-time
+`ClaimError::Failed`, not a runtime edge). ARCH-DECISION-3 §3 names
+"Large `IoMem` windows / 2 MiB NPT leaves for GPU BARs (Phase 38)"
+verbatim as the kernel's anticipated gain, and ARCH-DECISION-4 (G4)
+names the same machinery as the accelerator path's prerequisite. The
+phase's point is the *relaxation plus the new device class*, not a
+re-run of the e1000/vblk class on a new BDF.
+
+**The two halves stay honest.** The roadmap's 38.1 is one sentence
+carrying two evidence classes: "claimed by `vmm`, passed through" is
+mechanism — TCG-executable today on the emulated `virtio-gpu-pci` +
+`virtio-keyboard`/`virtio-tablet` set (real cfg reads, real authored
+caps, real NPT writes, real domain gates). "Stock Linux drives them;
+a Buildroot framebuffer console appears in the QEMU window" is guest
+execution — K-parked verbatim, never promoted by the T half
+(R-LDD-9: emulated devices passed through are mechanism tests; they
+say nothing about any real silicon, and a leg the guest never
+executes says nothing about the guest).
+
+**The relaxation is the claim's shape, not a workaround.** A-38-1
+changes the mint from per-page to per-extent-chunk: one `IoMem`
+object per maximal aligned power-of-two chunk of a declared window
+(size_bits ∈ {12, 21, 30} — 4 KiB / 2 MiB / 1 GiB where the tables
+allow; sub-2 MiB windows mint exactly as today), the
+`gmem_map_iomem` granule gate admits the larger shapes, and the NPT
+backend gains the PS-bit leaf levels (`svm.rs` has 4 KiB-leaf walks
+only — `map_4k_inner`/`unmap_4k`/`translate`; no 2 MiB machinery
+exists). Small-BAR records (e1000's 68 pages, vblk's window) mint
+identically — the pt/ptvblk byte streams are the non-regression
+floor. The DDENV slot-occupancy contract (`cap_slot` = first slot,
+run = `len/4096` consecutive) is contract-frozen v1 and must move to
+v2 (per-chunk occupancy) — a data-contract change, never an ABI row.
+
+**The boot GPU is never a run target.** The roadmap's 38.3 subject is
+the box owner's RX 7600 (Navi 33) — per `r37-hw`'s sacrificial
+inventory, it is *the boot GPU*, not a sacrificial device: a
+passthrough run against it strands the owner's console. The leg
+records run-ready verbatim with the provisioning question flagged
+for the box owner (a sacrificial dGPU or a USB-attached adapter is
+the honest substitute; the xHCI companion half rides the same leg);
+no lane ever plans a run that takes the user's display.
+
+**What Phase 38 produces:**
+
+1. The A-38-1 machinery (38.1): chunk-granular `IoMem` mints for
+   BAR-class extents, the NPT/EPT PS-bit leaf levels, the DDENV v2
+   occupancy contract, and the ROM-BAR authoring + shadow row — the
+   whole `size_bits==12` restriction lifted where the record's real
+   extent demands it.
+2. The TCG `ptgpu` milestone (38.2): `virtio-gpu-pci` +
+   `virtio-keyboard-pci`/`virtio-tablet-pci` claimed by `vmm` at
+   their *real* default shapes (the GPU's 256 MiB hostmem window
+   claimed as chunks, mirrored as large leaves where aligned) →
+   cfg shadow → mirror → domain → attach → MSI-X binds → detach →
+   re-claim — verbatim marker chain, 3-run determinism, both
+   `intremap` postures.
+3. The contract pins (38.3): host-pinned mint-chunk enumeration,
+   size-bits gate matrix, leaf-level selection/translate/unmap
+   across levels, DDENV v2 layout, ROM shadow class, budget
+   semantics, 4 KiB-path non-regression.
+4. The run-ready record (38.4): `kernel/logs/r38-hw/` — roadmap
+   38.3 verbatim (RX 7600 + xHCI) cross-referenced to r37-hw's
+   campaign, with the single-boot-GPU provisioning flag; +
+   `kernel/logs/r38-k/` — the carried inventory + this phase's
+   K-parked legs (Linux drives `virtio_gpu`/`virtio_input` → the
+   framebuffer console; the apps layer; MSI-X on the GPU).
+5. The doc row + the recipe (38.5/38.6): the CRIT-DECAY (c)
+   exception recorded — input/display never exported over vsock,
+   no native consumer, serial stays the native UI surface; and
+   `tools/linux-guest/` authored per DQ-38-5 / DQ-LDD-4's
+   disposition.
+6. Doc tails + carries + dispositions (38.7/38.8): `IOMMU_STATE`,
+   `HYPERVISOR_STATE`, `HARDWARE_SUPPORT_POLICY` (the Navi-33 row
+   question — DQ-38-7), `RING0_ROADMAP` close-out, every open carry
+   re-dispositioned, minors absorbed.
+
+Rulings marked **PROPOSED** await architect ratification — see the
+Sign-off block.
+
+## Normative inputs (binding)
+
+- The roadmap's Phase-38 text verbatim
+  (`PLAN-ROADMAP-PHASES-28-42.md` @ `487ce77`, rows 487–508 — file
+  absent at HEAD): *"Phase 38 — GPU, display, input via the LDD:
+  'applications live in Linux'. Track: the apps half of the Linux
+  objective. VeridianOS never grows a GPU driver, a compositor, a
+  font stack or an input stack (INV-POSIX + R-RM-1); Linux inside
+  the LDD owns the display and runs applications. VeridianOS's own
+  UI surface stays the serial/`console` service."* — **38.1**
+  "Emulated leg: QEMU `virtio-gpu-pci` + `virtio-keyboard/mouse`
+  claimed by `vmm`, passed through; stock Linux
+  `virtio_gpu`/`virtio_input` drive them; a Buildroot framebuffer
+  console appears in the QEMU window" (K (T if DQ-29-1));
+  **38.2** "Passthrough completeness for GPUs: 64-bit prefetchable
+  BARs, VRAM-sized windows → A-32-1 relaxation of the
+  `size_bits==12` window restriction **as an amendment** (large
+  IoMem windows, 2 MiB NPT leaves), ROM BAR shadow" (H+K);
+  **38.3** "Hardware leg (RX 7600, Navi 33): full GPU + xHCI
+  passthrough, `amdgpu` in the guest, display output on the
+  physical monitor; HARDWARE_SUPPORT_POLICY Navi-33 policy row
+  honoured (reset behaviour: no FLR-less re-provision claims)"
+  (HW); **38.4** "Input/display are **not** exported back over
+  vsock — there is no native consumer; recorded as the CRIT-DECAY
+  (c) exception: VeridianOS boots and recovers without a GPU
+  (serial)" (doc); **38.5** "User-visible deliverable: a Buildroot
+  (or Alpine) userland with a terminal/desktop of the user's
+  choice runs as 'the apps layer'; image build recipe under
+  `tools/linux-guest/`" (K/HW). **Exit:** "38.1 on K; 38.3 on HW
+  when 37 has run; 38.2 amendment ratified." **Out of scope:** "GPU
+  sharing between guests; native rendering of any kind; audio (same
+  pattern, deferred until a device is available)."
+- The roadmap's Phase-39 text (rows 510–532, same reach — read so
+  38 never swallows it): R0.11 hardening + in-kernel device-model
+  removal (`hypervisor-linux-smoke`, `linux-guest-*`,
+  `guest-control` die at 39.4 — Phase 38 must not add anything
+  Phase 39 then removes; the `tools/linux-guest/` recipe is a
+  *build* tool, not an in-kernel model — the distinction the
+  recipe's shape must keep).
+- `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` — R-LDD-1
+  (no new native drivers — the GPU is claimed/passed, never driven
+  natively), R-LDD-3 (stock virtio only — `virtio-gpu` /
+  `virtio-input` are named members of the allowed set),
+  R-LDD-6 ("display and input are consumed *inside* the guest and
+  are not exported back over vsock" — the roadmap's 38.4 text
+  verbatim, already normative), R-LDD-8 (one LDD — the GPU/input
+  claims land in the same `vmm` domain), R-LDD-9 (evidence classes
+  H/T/K/HW; parked legs recorded verbatim, self-labeled "not
+  evidence"), §3 gains-list ("Large `IoMem` windows / 2 MiB NPT
+  leaves for GPU BARs (Phase 38)"), **DQ-LDD-4** (guest
+  distribution — "Buildroot for 28–37; decide at 38 entry" —
+  dispositioned this phase at 38.6).
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row 74
+  `SYS_GMEM_MAP_IOMEM` (A-32-1's contract — the `size_bits==12`
+  claimable-shape the relaxation amends), row 75 `SYS_DEVICE_CFG`
+  (+ the bounded msix-mc extension), row 77
+  `SYS_INTERRUPT_MSI_BIND`, rows 71–79 allocation table (76/77
+  consumed; 72 parked A-30-1; 78–79 reserved).
+- `PLAN-PHASE32.md` §Amendments — **A-32-1 verbatim**: one
+  claim-minted IoMem page (`size_bits==12` — "the only claimable
+  shape, 26.5") per `GMEM_MAP_IOMEM` call into the guest NPT as a
+  UC leaf; gates IoMem+WRITE+valid CDT+`owner_cspace_root==caller`+
+  P32-R7 exclusivity. DQ-32-6 adopt: per-page slices, declared
+  extent honest bound; "full-BAR coverage + `MAX_MMIO_WINDOWS`
+  revisit" = the named Phase-33 residual that 33.3's whole-extent
+  authoring landed — the *remaining* residual is the claim-mint
+  granule this phase takes.
+- `kernel/src/cap/space.rs` — the `size_bits==12` enforcement
+  sites: `MAX_CLAIM_IOMEM_PAGES`=72 (:1076 — the e1000's 68-page
+  budget + slack); the claim-mint loop (:2844–2880 — one
+  `ClaimSlot::IoMem{phys, size_bits:12}` push per page,
+  `ClaimError::Failed` on over-budget — terminally unsatisfiable
+  for a window whose `len/4096` exceeds the budget or the CNode
+  radix); the IoMem retype gate (:1742–1752 —
+  `size_bits != FRAME_OBJECT_SIZE_BITS_4K` → "IoMem retype expects
+  size_bits=12"); `gmem_map_iomem` (:5864 —
+  `frame.size_bits() != FRAME_OBJECT_SIZE_BITS_4K` → "iomem map
+  serves 4 KiB pages only"; owner-root + exclusivity gates).
+- `kernel/src/platform/iommu_wiring.rs` — `EndpointBarProbe` +
+  `bar_extent` + `author_bar_window` (:422–720): the record layer
+  is **already 64-bit + whole-extent ready** — Mem64 masks decode
+  from the next slot, one `MmioWindow` per BAR covering the whole
+  probed extent, atomic-per-BAR (never a partial prefix). The
+  restriction is entirely claim/mint/map-side — no record-layer
+  change is needed for "64-bit prefetchable BARs, VRAM-sized
+  windows"; what is needed is the ROM-BAR offset (`0x30`) outside
+  the `0x10..0x24` probe range.
+- `kernel/src/main.rs` :860–945 — the 33.3 arm/read/restore probe
+  (MSE|BME masked during the all-ones arm; full original dwords
+  restored; a refused write leaves `masks[i]=0` → `BarUnsized`).
+  The ROM-BAR probe extends this shape to `0x30` with the
+  enable-bit caveat (bit 0 of the ROM BAR dword enables decode —
+  the armed probe value must keep it clear so a transient
+  ROM-decode never aliases a firmware-decoded window; n-33-3's
+  posture verbatim).
+- `kernel/src/arch/x86_64/svm.rs` :560–700 — the NPT walks
+  (`map_4k_inner`/`unmap_4k`/`translate`/`map_range_4k`) install
+  4 KiB leaves only; no PS-bit PDE/PDPTE leaf machinery exists —
+  the leaf-level work is genuinely new (VMX's EPT twin gets the
+  same machinery compile-verified — never claimed on TCG beyond
+  the SVM path the emulated backend selects).
+- `kernel/src/vm.rs` — `map_iomem_4k` (:675 — EXEC refused,
+  `map_range_typed` uc=true), `map_range_typed` (:715 — interval
+  coalescing + tracker preflight + `backend_map_range` :884 → Svm
+  `npt.map_range_4k` / Vmx ept / ModelOnly); the per-mapping
+  tracker (`GmemMapping.len_pages`) re-expresses per-leaf
+  granularity where the map installs >4 KiB leaves.
+- `shared/src/ddenv.rs` — the frozen v1 contract:
+  `DdenvMmio{phys_base, len, cap_slot}` with occupancy "one IoMem
+  cap per PAGE — `cap_slot` names the first page's slot and the run
+  occupies `len/4096` consecutive slots";
+  `device_window_len` = Σ pages + irq + dma + handle;
+  `DDENV_MAX_DEVICES`=8, `DDENV_MAX_MMIO`=4. A chunk-granular mint
+  changes occupancy semantics → `DDENV_VERSION` 2 (any field-level
+  change is a new version — the layout asserts are source-pinned).
+- `vmm_smoke/src/pt/mod.rs` — the pt model surface post-36.4:
+  `PtDoor` (device_cfg_read/write_command/write_msix_mc,
+  interrupt_msi_bind, gmem_map_iomem/unmap, dma_*,
+  interrupt_bind, irq_ack, vm_inject, frame_free, anchor_revoke),
+  `ClaimSet`/`ClaimedWindow` (expanded to page granularity —
+  `MAX_CLAIM_WINDOWS`=72, gains len/granule fields under v2),
+  `InventoryMmio`, `IOAPIC_GPA`.
+- `vmm_smoke/src/pt/cfgshadow.rs` — the 256 B shadow: BAR_COUNT=6,
+  BarKind::Mem64 decoded, authored MSI(`0x05`)/MSI-X(`0x11`) caps
+  post-36.4 (`MsiProgrammed`/`MsixMcForwarded`,
+  `MSIX_MC_DOOR_MASK=0xC000_0000`), curated-BAR excision
+  (`declared_len==0` → `Excised`); **no ROM-BAR (`0x30`) row
+  exists** — an offset-0x30 access falls to the read-only/histogram
+  arms today.
+- `vmm_smoke/src/pt/barmirror.rs` — per-page `gmem_map_iomem`
+  mirror leg (re-expresses per-chunk under v2; the mirror's
+  guest-GPA placement honors the device's own BAR programming
+  verbatim).
+- `vmm_smoke/src/pt/msi.rs` — the `Msi` model (bind→program→
+  notify→ack on authored remappable entries; the MSI(0x05) authored
+  pair stays the m-36-2 dead letter — a Navi33 GPU carries both
+  MSI and MSI-X; the MSI-only path stays the recorded posture
+  unless a leg proves otherwise).
+- `init/src/loader.rs` — the spec-request convention: record-id =
+  PCI-BDF packed `dev<<11` (e1000 `0x1000`@40, vblk `0x1800`@120 —
+  so `virtio-gpu-pci` at `addr=4.0` → `0x2000`, `addr=5.0` →
+  `0x2800`, `addr=6.0` → `0x3000`); `VMM_SYNC` 112/113 above the
+  grown e1000 window; `VMM_CLAIM_SPAN` `32..127` ptvblk / `32..111`
+  pt / `32..33` non-pt — a `ptgpu` profile's requests sit at
+  base_slots ≥128 and the span re-declares to cover them
+  (36.2's contract machinery: `check_window` orders
+  ChildBounds→SpanEscape→ReservedSlot→WindowOverlap;
+  `stage_demand_fits` preflights).
+- `docs/ring0/IOMMU_STATE.md` — the gates table + the Phase-37
+  tail (fault handling TCG-proven end-to-end on the emulated VT-d
+  backend; the AMD-Vi rows stay the F-15 gap). Phase-38's tail
+  records the leaf-level machinery + the GPU-class claim surface
+  on the emulated backend — the silicon reading stays parked.
+- `docs/ring0/HARDWARE_SUPPORT_POLICY.md` — the tier matrix +
+  the 37.5 emulated-VT-d promotion tail. **No literal "Navi-33
+  row" exists** — the roadmap names one verbatim; the kernel's
+  Navi33 policy surface is `kernel/src/pci/topology.rs`
+  (`NAVI33_DEVICE_IDS`, `discover_gpu_candidates`,
+  `GpuConfidence` — RING0_SCOPE.md:30 flags it as machine-specific
+  policy that must leave the kernel). Interpretation flagged for
+  the architect — DQ-38-7.
+- `kernel/logs/r37-hw/NOTES.md` — the parked campaign: Ryzen 5
+  7500F AM5 + RX 7600 Navi 33 as the box's **boot GPU** (38.3's
+  subject; never a run target without owner provisioning);
+  sacrificial asks xHCI-function or spare-NVMe, never the boot
+  disk, never the RX 7600; legs 37-HW-1..5 with verbatim TCG-floor
+  chains. The GPU leg cross-references, never duplicates.
+- `kernel/logs/r37-k/NOTES.md` — the promoted K inventory
+  (K-1..K5 + A-29-1 + §9.5 + F-22-9 + 31-K*/32-K*/33-K*/34-K*/
+  35-K*/36-K*/K-36-*/37-K*) — the r38-k record carries it forward
+  and adds this phase's K legs.
+- `tools/run-r35-pt-tcg.sh` + `tools/run-r37-2-tcg.sh` — runner
+  conventions: TCG + `qemu64,+svm,+npt` + `-machine q35` +
+  `-device intel-iommu,intremap={0,1}` both postures; pinned BDFs
+  (e1000e `addr=2.0`, virtio-blk-pci `addr=3.0` with
+  `disable-legacy=on,iommu_platform=on`); `--init-features`
+  selects the claim profile; marker-chain checker; timeout-124
+  designed exit; `*.log` gitignored → evidence force-added.
+- QEMU 6.2 device surface verified live on this box:
+  `virtio-gpu-pci` exists (defaults: `max_hostmem=268435456` =
+  256 MiB = 65536 pages — the over-budget case verbatim;
+  `rombar=1` — a real ROM BAR is present; `vectors=3`;
+  `blob=false`), `virtio-keyboard-pci` / `virtio-tablet-pci` /
+  `virtio-mouse-pci` / `virtio-vga` all present (the roadmap's
+  "virtio-keyboard/mouse" names resolve to the `-pci` forms).
+- `docs/ring0/R0_6_IOMMU_DESIGN.md` §5 — reached per the brief's
+  pointer; §5's actual content is the IR boundary (DQ-4 region),
+  not the IoMem-window text — the `size_bits==12` restriction the
+  roadmap names lives in A-32-1's row-74 contract text plus the
+  cap/space.rs sites above; recorded verbatim so the provenance
+  stays honest.
+- `tools/linux-guest/` — **absent at base** (verified): DQ-31-8's
+  carried item ("the image recipe reaches the first K-capable
+  phase") arrives at its owner phase here; what exists = the carry
+  and the r37-k NOTES' expected outputs
+  (`target/linux-guest/{bzImage,initramfs.cpio}` +
+  `tools/run-qemu-linux-kvm.sh --linux-guest-smoke` shape) —
+  nothing else.
+
+## Provisional-row allocation (verified against the merged tree)
+
+| Row | Name | Amendment | Phase | Status |
+|---|---|---|---|---|
+| 71 | `SYS_VCPU_REGS` | A-29-1 | 29 | ALLOCATED |
+| 72 | `SYS_VCPU_SREGS` | A-30-1 | — | named-reserved; parked (DQ-31-3) — trigger still unmet (no K box) |
+| 73 | `SYS_GMEM_MAP_RANGE` | A-30-2 | 30 | ALLOCATED |
+| 74 | `SYS_GMEM_MAP_IOMEM` | A-32-1 | 32 | ALLOCATED — **contract text amended by A-38-1 this phase** (mint granule + leaf levels; same row, same door) |
+| 75 | `SYS_DEVICE_CFG` | A-32-4 | 32 | ALLOCATED |
+| 76 | `SYS_VCPU_KICK` | A-36-1 | 36 | ALLOCATED |
+| 77 | `SYS_INTERRUPT_MSI_BIND` | A-36-2 | 36 | ALLOCATED |
+| 78–79 | reserved | — | — | never allocate without an amendment |
+
+**Zero ABI rows consumed.** The relaxation amends row 74's contract
+text (what `IoMem` shapes the claim may mint + which leaf levels the
+map may install), never a new verb — A-38-1 files an amendment block
+against the existing row, same convention as the Phase-36 appends.
+The door surface is already sufficient: row 75 covers cfg reads +
+bounded msix-mc writes, row 77 covers MSI binds; the ROM-BAR window
+is claim/mirror machinery, not a door. The DDENV v2 occupancy
+change is a data contract (versioned layout), not an ABI row. Rows
+67–69 stay `SYS_ERR_DMA_UNSUPPORTED` reserved verbatim per
+DQ-37-2(a); rows 78–79 stay reserved.
+
+## Rulings
+
+| ID | Ruling (PROPOSED — architect ratifies) |
+|---|---|
+| P38-R1 | Enter on the Phase-37-closed base (`7cd9539` or later). P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10/P32-R1..R11/P33-R1..R7/P34-R1..R5/P35-R1..R5/P36-R1..R6/P37-R1..R8 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status tails + the delegated ABI append excepted). The park doctrine carries — every HW/guest-executing leg is recorded run-ready in `kernel/logs/r38-hw/NOTES.md` / `kernel/logs/r38-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on the box. |
+| P38-R2 | **The milestone is the guest-visible surface, not the claim.** A claim that mints caps but never surfaces a coherent virtual endpoint under-proves "claimed *and passed through*": the TCG leg must drive the full per-device chain — DDENV corroborate → 256 B cfg shadow (cap chain walked, MSI/MSI-X authored, BARs shadowed incl. the 64-bit prefetchable windows + the ROM posture) → BAR mirror into the guest NPT at the guest-programmed GPA (large chunks install large leaves) → DMA-domain mint + identity `dma_map` + `attach=Ok` (INV-PT-1 bookkeeping) → MSI-X bind/program/arm → detach → teardown + gen-2 re-claim. A leg that claims without the surface is a partial record, verbatim — never promoted. |
+| P38-R3 | **The relaxation changes the mint shape, not the contract's honesty.** The chunk-granular mint applies only where the record's extent demands it; a window of ≤4 KiB-aligned small extent mints per-page exactly as today — the e1000/vblk claim windows' byte streams stay the non-regression floor. The `Quarantined`-not-quiesceable posture, the owner-root gate, P32-R7 exclusivity, the bounded-demand contract — every existing gate applies to the new shape unchanged; a large window relaxes the granule, never the authority. |
+| P38-R4 | **Class honesty per R-LDD-9.** TCG proves the emulated mechanism chain end-to-end (real cfg reads, real authored caps, real NPT/EPT-path writes, real domain gates) — and nothing else: no guest executes (MissingInvariantTsc), so "stock Linux drives them + framebuffer console" is K verbatim and the RX 7600 leg is HW verbatim. A leg never promotes by class; a parked leg is recorded run-ready, never absent. |
+| P38-R5 | **Zero rows allocated; the amendment is contract text, not surface.** A-38-1 appends against row 74; rows 67–69 keep `SYS_ERR_DMA_UNSUPPORTED` per DQ-37-2(a); rows 78–79 stay reserved. DDENV v2 is a versioned data-contract change — every DDENV-consuming reader (vmm legs, the tcg demo claim) is re-pinned against v2 and the v1 readers' refusals recorded verbatim. |
+| P38-R6 | **Never plan a run that takes the owner's display.** The RX 7600 is the campaign box's boot GPU — the HW leg records run-ready with the provisioning question named (sacrificial dGPU / USB-attached GPU / xHCI-only subset), and no step assumes the provisioning resolved. |
+| P38-R7 | Lane discipline (P36-R5/P37-R7 shape carried): one commit per step `phase38 38.X:`; sidecar per step `kernel/logs/solo-integration/r38-*-*.cmd.txt`; ledger rows here only, appended at table end; no `cargo fmt --all`; no PR — the lane branch is the deliverable; `git pull --rebase` before push; disjoint file ownership (38.1 `kernel/src` relaxation machinery + `shared/ddenv` + `kernel/tests` pins; 38.2 `vmm_smoke` + `init` spec + runner + logs; 38.3 `kernel/tests` pins; 38.4 `kernel/logs/`; 38.5/38.6 doc/tools; 38.7 `docs/` + policy; 38.8 dispositions). |
+| P38-R8 | The phase's exit gate is **38-rev** — the internal adversarial + fidelity review row. Phase close requires the review signed *and* H/T legs green; K/HW legs pending never block close. |
+
+## Amendments named by this plan
+
+| ID | Row | Content (PROPOSED) |
+|---|---|---|
+| **A-38-1 — `SYS_GMEM_MAP_IOMEM` contract relaxation** (the A-32-1 relaxation) | 74 — contract text append | The claim may mint `IoMem` objects at `size_bits > 12` covering aligned power-of-two chunks of a declared window — granule per DQ-38-3 ((a) maximal aligned pow2 chunks: a 256 MiB-aligned 256 MiB window mints ONE `size_bits=28` object; edges degrade to 2 MiB / 4 KiB chunks — or (b) uniform 2 MiB + 4 KiB edges). `gmem_map_iomem` accepts `size_bits ∈ {12, 21, 30}` and installs the matching leaf level (PDE-PS / PDPTE-PS) where *both* the object's phys base and the guest GPA are leaf-aligned; misaligned requests fail typed, never silently split. Unmap/translate handle leaves at every level; the per-mapping tracker re-expresses leaf granularity; owner-root + exclusivity + WRITE gates unchanged. DDENV moves to v2: `DdenvMmio` occupancy becomes per-chunk (reserved bytes name the chunking — `cap_slot` still names the window's first cap; the run length is the chunk count, not `len/4096`). The ROM BAR gains an authored window + shadow row per DQ-38-4. Ratification text lands in `R0_E1` as a recorded Phase-38 amendment block (the same append convention A-36-1/A-36-2 used); A-32-1's own block is never rewritten. |
+| **A-30-1 `SYS_VCPU_SREGS` (row 72)** | named, not consumed | Stays parked — DQ-31-3's trigger (first K-capable phase opens) has not fired; the append point stays reserved. |
+
+## Steps
+
+| Step | Description | Evidence | Depends on |
+|---|---|---|---|
+| 38.1 | **A-38-1 machinery — the relaxation's kernel half.** `kernel/src/cap/space.rs`: the claim-mint plan enumerates extent chunks instead of pages — a `ClaimSlot::IoMem` per maximal aligned pow2 chunk (or the DQ-38-3(b) uniform granule), the budget re-expressed as chunk count (72 stays the bound on *mints*, not pages — a 256 MiB aligned window mints 1 object), the retype `size_bits` gate admits {12,21,30}, `gmem_map_iomem`'s granule gate admits the leaf levels; `kernel/src/arch/x86_64/svm.rs` + the vmx twin: PS-bit leaf install/walk/unmap/translate at PD and PDPTE levels where both sides align; `kernel/src/vm.rs`: `map_iomem_*` selects leaf level per object granule + alignment, tracker records leaf shape; `kernel/src/platform/iommu_wiring.rs` + `main.rs`: the ROM-BAR (`0x30`) probe joins the arm/read/restore leg (enable bit held clear in the armed write) and authors a window when a device carries one; `shared/src/ddenv.rs`: v2 layout — occupancy semantics per-chunk, version bump, frozen-layout asserts re-pinned; `init/src/loader.rs`: corroborate path writes v2. The 4 KiB path is the non-regression floor — every small-BAR claim mints identically to today's tree. | **H** | — |
+| 38.2 | **The TCG `ptgpu` milestone.** `init` gains the `ptgpu` profile (feature `ptgpu` extends the vmm spec's request set — the GPU record `0x2000` + the input records `0x2800`/`0x3000` at base_slots ≥128; `VMM_CLAIM_SPAN` re-declares to cover); `vmm_smoke/src/pt_leg.rs` gains the ptgpu arc (DDENV detect → per-device cfg shadow incl. authored MSI-X + Mem64 BARs + ROM row → mirror at guest GPA → domain mint + `dma_map` + `attach=Ok` → MSI-X bind/program/arm via rows 77/75 → notify → detach → teardown + gen-2 re-claim) — marker family `pt gpu …` / `pt inp …` verbatim per link; `vmm_smoke/src/pt/cfgshadow.rs` gains the ROM-BAR row + the prefetchable-BAR shadow cells; `barmirror` consumes the chunk-granular claim set; `msi.rs` rides the GPU's MSI-X table verbatim through the claim IoMem. Runner `tools/run-r38-2-tcg.sh` cloned from `run-r37-2-tcg.sh`: `-device virtio-gpu-pci,addr=4.0,disable-legacy=on,iommu_platform=on` + `virtio-keyboard-pci,addr=5.0` + `virtio-tablet-pci,addr=6.0` (QEMU 6.2 inventory verified; `-display none` headless); grid `ptgpu` × `intremap`{1,0} + `pt`/`ptvblk` non-regression cells; 3-run determinism; verbatim marker-chain check. QEMU's own emulated devices are mechanism tests only (R-LDD-9) — the leg asserts the machinery chain, never a silicon claim. | **T** (+ the 38.1/38.3 pins) | 38.1 |
+| 38.3 | **The contract pins (host).** `kernel/tests` pins `r38_3`: the mint-chunk enumeration (aligned pow2 decomposition of a window — boundary cells: exact-2 MiB, exact-1 GiB, sub-4 KiB tail, mixed-alignment window); the size-bits gate matrix (retype/map accept {12,21,30}, refuse others); leaf-level selection + translate/unmap correctness across levels; DDENV v2 layout asserts (sizes/offsets frozen, occupancy = chunk count); the claim budget re-expressed (72 mints covers a 256 MiB window as 1 chunk); exclusivity/coalesce on large windows; the ROM-BAR authoring verdicts (enabled-bit-held-clear probe, `BarUnsized`/absent cells); `gmem_map_iomem` misalignment refusals; the 4 KiB per-page path's byte-identical non-regression. | **H** | 38.1 |
+| 38.4 | **The parked campaign + K run-ready record (doc).** `kernel/logs/r38-hw/NOTES.md`: roadmap 38.3 verbatim as **38-HW-1..N** — RX 7600 Navi 33 full GPU + xHCI passthrough, `amdgpu` in the guest, physical-monitor display, the reset-behaviour policy ("no FLR-less re-provision claims") — every prerequisite re-pointed at the landed mechanisms (the claim arc post-A-38-1, the ptgpu surface, the MSI-X legs), **cross-referenced to `r37-hw` verbatim** (the RX 7600 is that campaign's named subject — never duplicated) and carrying the provisioning flag front and center: the box's single GPU is the owner's boot GPU — a run needs a sacrificial dGPU / USB-attached adapter / the xHCI-only subset; the file records the question, never assumes the answer. `kernel/logs/r38-k/NOTES.md`: the r37-k inventory promoted verbatim + this phase's K legs — **38-K-1** Linux drives `virtio_gpu`/`virtio_input` → Buildroot framebuffer console (the roadmap 38.1 guest half), **38-K-2** the apps-layer run on the `tools/linux-guest` image (roadmap 38.5's boot half), **38-K-3** MSI-X delivery through the GPU's table on real silicon, **38-K-4** the 2 MiB/1 GiB leaf path under a running guest (translation exercised by the guest's own access — the K-only half of 38.1's machinery). | doc | 38.1–38.3 |
+| 38.5 | **The doc row — input/display never exported (doc).** The roadmap's 38.4 verbatim: input/display are not exported back over vsock — no native consumer exists (R-LDD-6 is already normative; this lands it as the recorded CRIT-DECAY (c) exception: VeridianOS boots and recovers without a GPU — the serial/`console` service is the native UI surface, the native `virtio_blk_driver` stays the recovery provider per DQ-LDD-3). Lands as a status tail on the owning doc surface — never normative text. | doc | — |
+| 38.6 | **`tools/linux-guest/` — the image recipe (doc + build tooling).** DQ-31-8's carry reaches its owner phase: author the recipe — Buildroot defconfig + initramfs assembly + the `vbridge` static binary packaging + the documented expected outputs (`target/linux-guest/{bzImage,initramfs.cpio}`, the `tools/run-qemu-linux-kvm.sh --linux-guest-smoke` shape r37-k names). Host-side build validation is permissible evidence-of-recipe (the image compiles); the boot itself is K — recorded as 38-K-2 run-ready, never claimed. Per DQ-38-5/DQ-LDD-4's disposition; the recipe contains zero in-kernel device models (39.4's removal boundary stays clean). | doc (+ host-side build check) | — |
+| 38.7 | **Doc tails + policy + carries sweep (doc + structural H pins).** (i) `IOMMU_STATE.md` Phase-38 tail — the leaf-level machinery + GPU-class claim surface marked TCG-proven on the emulated backend; AMD-Vi rows stay F-15. (ii) `HYPERVISOR_STATE` tail — the NPT leaf levels + zero ABI rows consumed. (iii) `HARDWARE_SUPPORT_POLICY` — the Navi-33 row question resolved per DQ-38-7 (records exactly what exists: the kernel's candidate-discovery policy + the reset rule + no silicon run claimed). (iv) `RING0_ROADMAP` Phase-37 close-out + Phase-38 direction sentence. (v) Carries sweep — every open finding re-dispositioned (the carries table). Pins `r38_7` (structural). | doc + **H** | 38.1–38.6 |
+| 38.8 | **Dispositions + hygiene.** (i) any 38.1–38.7 minors absorbed verbatim; (ii) the m-36-2 MSI(0x05) dead-letter re-dispositioned against the GPU's cap set (MSI+MSI-X both present on a GPU-class device — whether the MSI path stays dead-letter or a leg proves it); (iii) Phase-37-close items noted verbatim if still in flight at base; (iv) ledger completeness sweep. Pins `r38_8` (structural). | **H**+doc | 38.1–38.7 |
+| 38-rev | **Internal adversarial + fidelity review** (the exit gate — P38-R8): the relaxation's honesty (does a chunk mint cover exactly the declared extent? does a misaligned window degrade chunk-granular never silently coalesce? does the leaf-level walk translate every byte of a large-leaf mapping? does the DDENV v2 occupancy lie to any reader?); the milestone's provenance (the shadow's guest view vs the real cfg read; the mirror's GPA placement vs the device's own BAR program; the detached endpoint's window freed generation-exact); the run-ready records' honesty (the provisioning flag present, never assumed away); the ROM shadow's claim about real bytes. | review | 38.1–38.8 |
+
+**Verification gates every implementation step names** (the standing
+set): `cargo check -p veridian-kernel --target x86_64-unknown-none` +
+the milestone triple `r02b-i1-logical-topology,pci-program,
+iommu-program-confirm` (+ `virtio`/`hypervisor-svm` where the leg
+needs it) + `-p veridian-shared -p init -p libveridian -p vmm_smoke
+-p vfs_server`; host suite `cd /tmp && RUST_MIN_STACK=16777216 cargo
+test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+Cargo.toml` — entry baseline **2391/0/19** at `7cd9539`; the suite
+count never decreases.
+
+## Carries — open deferrals + findings dispositioned
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| **The roadmap's Phase-38 hardware leg** (38.3: RX 7600 Navi 33 full GPU + xHCI passthrough, `amdgpu` in the guest, physical-monitor display, the no-FLR-less-re-provision reset policy) | roadmap 38 | **HW-parked run-ready — 38-HW** verbatim at 38.4, cross-referenced to `r37-hw`'s campaign (the RX 7600 is its named subject), with the single-boot-GPU provisioning flag recorded per P38-R6. The phase's TCG milestone is 38.1's mechanism half — recorded, not conflated. |
+| **The roadmap's Phase-38 guest half** (38.1's "stock Linux `virtio_gpu`/`virtio_input` drive them; a Buildroot framebuffer console appears in the QEMU window"; 38.5's apps layer) | roadmap 38 | **K-parked run-ready — 38-K-1/38-K-2** verbatim at 38.4. DQ-29-1's answer holds (no guest executes under TCG — MissingInvariantTsc); the recipe lands host-side at 38.6, the boot is K. |
+| A-30-1 row 72 (`SYS_VCPU_SREGS`) | DQ-31-3 | **Parked** — trigger unmet (still no K box); the append point stays reserved. |
+| Rows 67–69 / 78–79 | DQ-37-2(a) / allocation table | **Reserved verbatim** — zero rows consumed this phase; the A-38-1 relaxation appends against row 74's existing contract, never a new row. |
+| `s5.1-ir` gate (`IR_TABLE_MAX_SID` widening — IOAPIC-source sid `0xff00 > 2047`) | 27.1/28.4 | **Unchanged** — an R0_6 amendment; the HW campaign decides whether IR space ever exceeds sid space. |
+| **G-19-1 reclaim thread** (dedicated reclaim context; storm evidence) | P19/P20; DQ-35-2(a) | **Carried, unchanged** — the storm evidence cannot exist on this box (TCG MissingInvariantTsc; `-smp` unreachable); K/HW-parked. |
+| **m-36-2 — the MSI(`0x05`) dead letter** (the authored MSI pair has no publishing leg; e1000-MSI structurally unarmable) | 36-rev corrective | **Re-dispositioned at 38.8** — "re-open only when a device requires the MSI message-write path": a GPU-class device carries MSI *and* MSI-X; the ptgpu leg's MSI-X binds are the authored path; whether plain-MSI stays dead-letter is pinned against the GPU's real cap set this phase. |
+| MSI delivery on real silicon | roadmap 36 exit / 37.5 re-disposition | **Carried verbatim** — the silicon leg joins 37-HW-5 / r37-k **36-K2**; the GPU's MSI-X delivery on silicon is 38-K-3 / 38-HW. |
+| F-15 — the AMD-Vi backend gap (blocked-DTE `Ok(())`, no event-log drain, no `IntRemapEn`; `amd_vi.rs` targets QEMU-10.x) | prior | **Unchanged** — the ptgpu milestone runs on the emulated **intel-iommu** backend; the AMD-Vi gap stays the parked campaign's verbatim substance. |
+| **`tools/linux-guest/` absence** (the image recipe) | DQ-31-8 | **Reaches its owner phase** — 38.6 authors the recipe (host-side build check permissible; the boot leg is 38-K-2, never claimed). |
+| **DQ-LDD-4 — the guest distribution** | ARCH-DECISION-3 open-questions | **Dispositioned at DQ-38-5** — "decide at 38 entry": the recommended answer is Buildroot (the standing default; Alpine adds a package-repo + musl runtime for zero mechanism gain on the golden path). |
+| `SYS_VIRTIO_*` OwningRoot check; DQ-27-8; F-13; 28.6 deferrals; F-30-05-3; N9; 31.2/31.3 pins; n-31-6 `STORE_CHUNK` | prior DQs/reviews | **Left open — carried unchanged**; nothing in the ptgpu milestone ratifies them. |
+| Forced-exit doorbell honesty row; I.3B multi-AP KVM HOLD; 25.12 HW run; 24.7 external review | prior | **Unchanged** — same missing K/HW substrate / user-owned. |
+| F-22-12 (`DmarHwSmoke`); F-22-1 (`SIGHW`); G-19-2b | P22/P19 | **Left open** — roadmap 39/37–41 as before; 39.5's disposition venue. |
+| n-32-1/n-32-2 (IOAPIC eoi/masked-edge; straddling cfg writes; flat-file IOAPIC shape) | 32-rev | **Carried verbatim** — K-settled at first K boot. |
+| n-34-2 in-flight-DMA residual (VT-d invalidation does not fence posted writes) | 34-rev | **Unchanged** — documented-unfenceable; the bounded-poll + fault-probe posture stands (the fault-probe half ran end-to-end at 37.2). |
+| n-35-1 (`armed_notify_for_bdf` queue-index signature) | 35-rev / 37.6 | **Landed at 37.6** — `armed_queue_idx` recorded at arm time, `armed_notify_for_bdf` returns the armed index, both deterministic fault-probe legs doorbell it; recorded verbatim at base `7cd9539`. |
+| Claim-window/claim-span contract class | P33-R4 / 36.2 | **Held** — the ptgpu profile's span re-declaration is the contract machinery doing its job (36.2's `check_window`/preflight; the grown window's interior slots defended verbatim). |
+| Phase-37 in-flight row (37-rev review — 37.6 landed at `7cd9539` before branch time) | base state | **Noted, not gated** — 38.1 machinery is independent of 37-rev's review outcome; the base advances to whatever `hoplite/parion-f1e092d0` carries at branch time (P38-R1). |
+| Navi33 policy surface (`pci/topology.rs` `NAVI33_DEVICE_IDS`/`discover_gpu_candidates`/`GpuConfidence` — machine-specific, must leave the kernel per RING0_SCOPE.md:30) | RING0_SCOPE / RING0_COMPONENT_INVENTORY | **Carried verbatim** — the policy's *documentation* lands at 38.7 (DQ-38-7); the policy's *relocation out of the kernel* is Phase-39/R0.11-territory, never silently folded here. |
+
+## Design questions (provisional — flagged for architect disposition)
+
+- **DQ-38-1 What is TCG-executable on roadmap 38.1.** **(a) the
+  ptgpu mechanism leg — claim → shadow → mirror → domain → attach →
+  MSI-X → detach → re-claim on the emulated GPU + input set —
+  recommended**: every link is door-level machinery the pt/ptvblk
+  legs already established as TCG-class (no guest instruction
+  executes — the Vm/NPT family objects are real, the vcpu never
+  runs); the roadmap's "(T if DQ-29-1)" resolves K for the guest
+  half only. **(b) K-park the whole of 38.1** — the roadmap's
+  literal read under DQ-29-1's answer; rejected: it leaves a new
+  device class's claim machinery unexercised where the settled
+  precedent says TCG proves it. **(c) TCG on the input devices
+  only, GPU claim post-relaxation** — a weaker (a): the input
+  BARs are small-BAR class, proving nothing over e1000/vblk;
+  kept as the recorded fallback if the relaxation slips.
+- **DQ-38-2 A-38-1's scope and ordering.** **(a) land the machinery
+  first, then the milestone on the real device shape —
+  recommended**: the relaxation is *why* the GPU claim exists —
+  virtio-gpu-pci's default `max_hostmem=268435456` (256 MiB =
+  65536 pages) is terminally unclaimable today (over the 72-mint
+  budget AND the child-CNode's slot capacity — the refusal is
+  plan-time `ClaimError::Failed`, not an edge). The milestone then
+  exercises the relaxed contract end-to-end; this is the roadmap's
+  own pairing (38.2 exists because GPUs need it), merely re-ordered
+  — the same convention 36 used (the claim-span contract landed
+  before the mint surface grew). **(b) keep roadmap order — TCG leg
+  first on a bounded device shape** (`max_hostmem` curated ≤ the
+  72-page budget, or input-only): the leg proves the e1000-class
+  claim again on new BDFs, and the real GPU claim becomes a re-run
+  inside the same phase — two TCG passes for one milestone.
+  **(c) ratify A-38-1's text only (named-not-consumed)** — the
+  roadmap's exit wants the amendment *ratified*, which (c)
+  satisfies in letter, but the GPU stays unclaimable all phase and
+  38.1's TCG half reduces to (c)'s input devices — rejected unless
+  the machinery's scope proves larger than a single phase.
+- **DQ-38-3 The mint granule inside A-38-1.** **(a) maximal aligned
+  power-of-two chunks — recommended**: one `IoMem` object per
+  maximal aligned pow2 run of the declared extent (a 256 MiB-aligned
+  256 MiB BAR mints a single `size_bits=28` cap; an unaligned edge
+  degrades to 2 MiB/4 KiB chunks); the record's window semantics
+  carry unchanged; cap count stays minimal; the leaf level follows
+  the object's granule naturally. **(b) uniform 2 MiB + 4 KiB
+  edges** — every large cap is a PD leaf (simpler model invariant)
+  but a 1 GiB-aligned window pays 512 caps where one PDPTE-PS leaf
+  would do, and forfeits the 1 GiB level entirely. **(c) one cap
+  per window** (`size_bits = ceil_log2(len)`) — degenerate where a
+  window isn't pow2-aligned end-to-end; (a) subsumes it for the
+  aligned case.
+- **DQ-38-4 The ROM-BAR posture.** **(a) authored ROM window +
+  shadow row — recommended**: extend the `0x10..0x24` probe to
+  `0x30` with the enable bit held clear in the armed write (a
+  transient ROM-decode never aliases a live window — n-33-3's
+  posture); a device carrying a ROM authors a window the claim
+  mints and the mirror maps UC — the guest reads real ROM bytes
+  (the emulated virtio-gpu carries `rombar=1`, so the path is
+  exercised this phase; a guest that needs VBIOS gets the real
+  bytes). **(b) curated excision** — the shadow's `declared_len==0`
+  `Excised` machinery advertises no ROM; zero new machinery, but
+  the guest-visible answer is "no ROM" forever — honest but
+  under-delivers the roadmap's "ROM BAR shadow" verbatim.
+- **DQ-38-5 `tools/linux-guest/` + DQ-LDD-4.** **(a) author the
+  Buildroot recipe this phase — recommended**: the recipe
+  (defconfig + initramfs + `vbridge` packaging + documented
+  outputs) is build tooling — authoring it is not the DQ-30-3
+  authored-but-unexecutable shape since the *recipe* runs
+  host-side (the image compiles; the boot is what's K). Discharges
+  DQ-31-8's carry at its owner phase and DQ-LDD-4 with Buildroot —
+  the standing default; Alpine adds a package-repo + musl runtime
+  for zero mechanism gain on the golden path (the "(or Alpine)"
+  parenthetical stays recorded). **(b) carry to the first
+  K-capable phase** — defers the recipe itself; the phase then
+  records only the intent verbatim.
+- **DQ-38-6 The RX 7600 provisioning question.** **(a) record the
+  leg run-ready with the flag named — recommended**: the box's
+  single GPU is the owner's boot GPU — passthrough strands the
+  console; the record names the substitutes verbatim (sacrificial
+  dGPU / USB-attached GPU / the xHCI-only subset as a partial leg)
+  and the box owner decides. **(b) plan the run against the boot
+  GPU** — rejected: P38-R6; the roadmap's own reset-behaviour
+  policy extends to provisioning honesty — never claim a run the
+  box can't survive.
+- **DQ-38-7 The "Navi-33 policy row" ambiguity.** The roadmap's
+  38.3 names a "HARDWARE_SUPPORT_POLICY Navi-33 policy row" —
+  **no such row exists** in the file (the tier matrix + the
+  emulated-VT-d promotion tail only); the Navi33 policy surface is
+  kernel code (`pci/topology.rs`). **(a) interpret + author —
+  recommended**: 38.7's policy tail records what exists verbatim
+  (the kernel's candidate-discovery policy + the reset rule "no
+  FLR-less re-provision claims") as a Navi-33 status row,
+  promote-exactly-what-ran discipline intact (nothing ran → the
+  row records the run-ready posture, not a tier claim); the
+  policy's kernel-side relocation stays Phase-39 territory.
+  **(b) defer the row to the HW leg's run** — the policy file
+  gains nothing until silicon evidence exists; the roadmap's own
+  "when 37 has run" proviso already parks the silicon half.
+- **DQ-38-8 Ordering vs Phase-37 close.** Does anything here gate
+  on 37.6/37-rev? The plan's read: **no** — 38.1's machinery is
+  independent of Phase-37's remaining doc-level work; the base
+  takes whatever `hoplite/parion-f1e092d0` carries at branch time
+  and the carries table records the in-flight rows verbatim.
+  Flagged for confirmation, not silently assumed.
+
+## Out of scope
+
+Any guest instruction executing (all guest-observation legs
+K-parked, run-ready — DQ-29-1's answer; P38-R4); any hardware
+execution (the RX 7600 leg, MSI-X on silicon, the physical monitor —
+parked run-ready, 38-HW); the boot GPU as a run target (P38-R6);
+GPU sharing between guests and native rendering of any kind (the
+roadmap's own out-of-scope, verbatim); audio (the roadmap's
+deferred-until-a-device clause); a second LDD or per-class split
+(R-LDD-8 — a 1.x topic); the `hypervisor-linux-smoke`/`linux-guest-*`/
+`guest-control` in-kernel model removal (Phase 39's subject — the
+`tools/linux-guest` recipe is build tooling, never an in-kernel
+model); Navi33 policy code relocation out of the kernel
+(RING0_SCOPE — Phase 39/R0.11 territory); queue-IOVA validation at
+the virtio door (P37-R3 — a separate hardening pass); a force-
+reclaim door for wedged domains (DQ-37-3(a) posture); rows
+67–69/72/78–79; `cargo fmt --all`; `docs/ring0/` normative text
+(status tails + the delegated ABI append excepted); ledger rows in
+PLAN-PHASE36 (closed) and PLAN-PHASE37 (its own lanes'); a
+"GPU driver" or any native datapath for the claimed devices
+(R-LDD-1 — claimed/passed, never driven).
+
+## Ledger
+
+| Step | Outcome | Status | Commit |
+|---|---|---|---|
+| 38-plan | **Plan draft — the LDD-display phase.** Read order executed: `PLAN-PHASE37.md` + `PLAN-PHASE36.md` in full (the format — ruling-table shape P3x-R*, DQ style, ledger, sign-off block, carries-table conventions; the carries rows naming Phase-38 territory — the MSI(0x05) dead-letter "re-open when a device requires it", DQ-31-8's `tools/linux-guest` carry "to the first K-capable phase", DQ-LDD-4 "decide at 38 entry"); the roadmap verbatim via `git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md` (file absent at HEAD by construction) — Phase 38 rows 487–508 (quoted verbatim in Normative inputs: 38.1 emulated leg "K (T if DQ-29-1)"; 38.2 the A-32-1 `size_bits==12` relaxation "as an amendment" (large IoMem windows, 2 MiB NPT leaves, ROM BAR shadow) H+K; 38.3 RX 7600 Navi 33 + xHCI, `amdgpu` in guest, physical monitor, "no FLR-less re-provision claims" HW; 38.4 input/display never exported — CRIT-DECAY (c) doc; 38.5 Buildroot-or-Alpine apps layer + recipe under `tools/linux-guest/` K/HW; exit "38.1 on K; 38.3 on HW when 37 has run; 38.2 amendment ratified"; out-of-scope GPU sharing/native rendering/audio) + Phase 39 rows 510–532 (R0.11 hardening + in-kernel device-model removal — read so 38 never swallows it; the `tools/linux-guest` recipe is build tooling, not a 39.4-removal target); `docs/ring0/IOMMU_STATE.md` in full (gates table — fault-handling TCG-proven post-37.5; AMD-Vi rows stay F-15; the Phase-36/37 tails); `docs/ring0/HARDWARE_SUPPORT_POLICY.md` in full (tier matrix + the 37.5 emulated-VT-d promotion tail — **no literal "Navi-33 policy row" exists** → DQ-38-7 ambiguity flag); `docs/ring0/R0_6_IOMMU_DESIGN.md` §5 (reached per the brief's pointer — §5 is the IR boundary/DQ-4 region, not the IoMem-window text; the `size_bits==12` restriction lives in A-32-1's row-74 contract + the cap/space.rs sites — provenance recorded verbatim); `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` in full (R-LDD-1 no new native drivers; R-LDD-3 stock virtio incl. `virtio-gpu`/`virtio-input` named; R-LDD-6 the not-exported-over-vsock text the roadmap's 38.4 quotes; R-LDD-8 one LDD; R-LDD-9 classes; §3 gains-list "Large `IoMem` windows / 2 MiB NPT leaves for GPU BARs (Phase 38)" verbatim — the charter's own anticipation; DQ-LDD-4 "decide at 38 entry"); `PLAN-PHASE32.md` (A-32-1 verbatim + DQ-32-6 adopt — the "only claimable shape" restrict this phase lifts); `kernel/src/cap/space.rs` (the enforcement sites — `MAX_CLAIM_IOMEM_PAGES`=72 :1076; the per-page mint loop :2844-2880 pushing `ClaimSlot::IoMem{phys,size_bits:12}` with `ClaimError::Failed` on over-budget; the retype gate :1742-1752 "IoMem retype expects size_bits=12"; `gmem_map_iomem` :5864 "iomem map serves 4 KiB pages only" + owner-root + P32-R7 exclusivity); `kernel/src/platform/iommu_wiring.rs` (`EndpointBarProbe`/`bar_extent`/`author_bar_window` :422-720 — the record layer already decodes Mem64 masks and authors whole-extent windows atomic-per-BAR; the restriction is entirely claim/mint/map-side; the ROM offset `0x30` sits outside the `0x10..0x24` probe); `kernel/src/main.rs` :860-945 (the 33.3 arm/read/restore probe — MSE|BME masked during arm, originals restored — the ROM-BAR probe's shape + the enable-bit-held-clear caveat); `kernel/src/arch/x86_64/svm.rs` :560-700 (`map_4k_inner`/`unmap_4k`/`translate`/`map_range_4k` — 4 KiB-leaf walks only; **no PS-bit leaf machinery exists** — genuinely new work); `kernel/src/vm.rs` (`map_iomem_4k` :675 → `map_range_typed` :715 → `backend_map_range` :884; per-mapping tracker `len_pages` re-expresses per-leaf); `shared/src/ddenv.rs` in full (contract-frozen v1 — `DdenvMmio{phys_base,len,cap_slot}` occupancy "one IoMem cap per PAGE … `len/4096` consecutive slots"; `device_window_len` Σ pages + irq + dma + handle; a chunk mint changes occupancy → `DDENV_VERSION` 2 — a data-contract change, never an ABI row); `vmm_smoke/src/pt_leg.rs` + `vmm_smoke/src/pt/` (the phase order ddenv→cfg→iomem→mirror→dma→irq→teardown→msi→choreo; `PtDoor` post-36.4 surface incl. `device_cfg_write_msix_mc` + `interrupt_msi_bind`; `ClaimedWindow` per-page expansion + `MAX_CLAIM_WINDOWS`=72; `cfgshadow` BAR_COUNT=6 + Mem64 + authored MSI/MSI-X — **no ROM-BAR row**; `barmirror` per-page; `msi` model + the m-36-2 MSI dead-letter posture; record-id = `dev<<11` packed — GPU `addr=4.0`→`0x2000`); `init/src/loader.rs` (spec requests — e1000 `0x1000`@40, vblk `0x1800`@120, `VMM_SYNC` 112/113, `VMM_CLAIM_SPAN` `32..127`/`32..111`/`32..33`; the 36.2 check_window/preflight contract the grown span rides); `tools/linux-guest/` (**absent — verified**; the DQ-31-8 carry + the r37-k expected-outputs record stand in for it); `tools/run-r35-pt-tcg.sh` + `tools/run-r37-2-tcg.sh` (runner conventions — TCG `qemu64,+svm,+npt` + q35 + `intel-iommu,intremap={0,1}` grid + pinned BDFs + `--init-features` profile selection + marker-chain checker + timeout-124 designed exit); `kernel/logs/r37-hw/NOTES.md` in full (the campaign — RX 7600 = the box's boot GPU, sacrificial asks xHCI/spare-NVMe never-boot-disk never-RX-7600; 37-HW-1..5 verbatim legs; the emulated-AMD-Vi option note); `kernel/logs/r37-k/NOTES.md` (the promoted K inventory + 37-K1/37-K2; the convention blocks); the carries tables in PLAN-PHASE36/37 (re-points into 38 territory mapped above). QEMU 6.2 device surface verified live: `virtio-gpu-pci` present (`max_hostmem`=256 MiB default = 65536 pages — terminally unclaimable under the 72-mint per-page contract verbatim; `rombar=1`; `vectors=3`; `blob=false`), `virtio-keyboard-pci`/`virtio-tablet-pci`/`virtio-mouse-pci`/`virtio-vga` all present. Milestone recommended (DQ-38-1..8): the TCG ptgpu chain on the emulated GPU + input set at their real default shapes after A-38-1 lands — claim → DDENV → cfg shadow (authored MSI-X, Mem64 + prefetchable BARs, ROM row) → mirror into the guest NPT (large chunks → large leaves) → domain → attach → MSI-X bind/program/arm → detach → re-claim, verbatim markers, 3-run determinism, both intremap postures; the Linux-drives-it half K-parked as 38-K-1; the RX 7600 leg HW-parked run-ready with the provisioning flag. Step count: 8 implementation/verification/doc rows + 38-rev exit gate. | done | `phase38 plan:` |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase38: PLAN-PHASE38 draft` |
+| ARCHITECT (rulings P38-R1..R8, amendment A-38-1, DQ-38-1..8 dispositions) | PENDING |
+| RE-REVIEWER | — |
