@@ -1,0 +1,56 @@
+# tools/linux-guest/defconfig — Buildroot defconfig for the VeridianOS
+# LDD guest image (Phase 38.6; DQ-38-5(a) ratified — Buildroot over
+# Alpine, discharging DQ-LDD-4's "decide at 38 entry" and DQ-31-8's
+# carry to the first K-capable phase).
+#
+# Pinned: buildroot-2026.08 (released 2026-09-04, tarball sha256 recorded
+# in build.sh — a released version >7 days old). `build.sh` stages this
+# file as `configs/veridian_ldd_defconfig` inside the Buildroot tree.
+#
+# Device scope (ARCH-DECISION-3 R-LDD-3): stock upstream Linux only —
+# no out-of-tree modules, no patches, no project-authored kernel code.
+# The guest-side device transport is standard virtio (console, vsock,
+# net, blk, gpu, input) plus the stock `e1000e` for the claimed-NIC
+# passthrough legs; the actual device enables live in
+# `board/veridian-ldd/linux.fragment` (applied by build.sh).
+
+BR2_x86_64=y
+
+# Self-contained internal toolchain (uClibc-ng) — fully static output,
+# so the initramfs carries no dynamic loader. Kernel headers follow the
+# kernel built below, never a divergent distro set.
+BR2_TOOLCHAIN_BUILDROOT_UCLIBC=y
+BR2_STATIC_LIBS=y
+BR2_KERNEL_HEADERS_AS_KERNEL=y
+
+BR2_TARGET_GENERIC_HOSTNAME="veridian-ldd"
+BR2_TARGET_GENERIC_ISSUE="VeridianOS LDD guest"
+BR2_INIT_BUSYBOX=y
+BR2_PACKAGE_BUSYBOX=y
+
+# Kernel — the Buildroot-pinned latest series inside the 2026.08 pin
+# (resolves to linux 7.1.13; the resolved version is recorded verbatim
+# by build.sh). x86_64 arch defconfig + the LDD device fragment.
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_LATEST_VERSION=y
+BR2_LINUX_KERNEL_USE_DEFCONFIG=y
+BR2_LINUX_KERNEL_DEFCONFIG="x86_64"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="board/veridian-ldd/linux.fragment"
+BR2_LINUX_KERNEL_BZIMAGE=y
+BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
+
+# Rootfs — an uncompressed `newc` cpio IS the whole root filesystem
+# (initramfs); the runner's payload validator requires raw `070701`
+# bytes, so no compression. No tar/ext2 artifacts.
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_NONE=y
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# Guest userspace staging: the /init LDD persona + the vsock probe get
+# laid over the busybox rootfs by the overlay and the post-build hook.
+BR2_ROOTFS_OVERLAY="board/veridian-ldd/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="board/veridian-ldd/post-build.sh"
+
+# Buildroot's own package hashes are verified on download — the recipe's
+# supply-chain posture matches the tarball pin.
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
