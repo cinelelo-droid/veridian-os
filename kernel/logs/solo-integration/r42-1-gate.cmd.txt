@@ -1,0 +1,112 @@
+r42-1-gate — phase 42.1 lane (p42/1-gate-audit)
+
+timestamp=2026-09-22T22:55Z
+runner=devin (lane 42.1 — the R0.x gate audit (doc+H))
+base=hoplite/parion-f1e092d0 @ 2b04972b at branch cut (41-rev SOUND
+  merged b786377f; the architect's sign-off 2b04972b — R0.13
+  CLOSED-with-named-carry. In flight at branch state: 39.2-corr,
+  G-corr-3, 42.3 (tools/release.sh absent at HEAD) — this lane
+  touches none of their never-touch sets)
+branch=p42/1-gate-audit
+commits=phase42 42.1: (<=2 — see git log)
+
+scope_walked =
+  PLAN-PHASE42.md row 42.1 verbatim :101 + rulings P42-R1..R8
+    :73–78 (P42-R1 the verdict trichotomy; P42-R3 K-leg doctrine —
+    a K-parked leg never re-opens a CLOSED row; P42-R4 preconditions
+    (a) R0.13 dispositioned CLOSED-with-named-carry 2b04972b —
+    landed, (b) F-40-1-5 owner resolved — 41-corr landed 1b71a17d,
+    (c) m-38-2 DQ-41-3 verdict landed — "41-corr or a 42.x row"
+    verbatim; P42-R7 lane discipline) + DQ-42-1..5 :91–95
+    (DQ-42-1(a) R0.1..R0.13 verbatim + pre-R0.1 provenance cited;
+    DQ-42-5(a) in-flight cells recorded, never pre-staged) +
+    the ## Carries table :109–147 + the ## Ledger tail.
+  docs/ring0/RING0_ROADMAP.md (1088 lines — every R0.x row + every
+    named sub-row section :89–400 + the phase close-out tails
+    :424–1088, the audit's claimed-state input).
+  PLAN-PHASE{19..42}.md sign-offs + carries tables — each phase's
+    own record reconciled into the consolidated carry table.
+  docs/ring0/{R0_13_PLATFORM_MATRIX,ABI-FREEZE-1.0,
+    HARDWARE_SUPPORT_POLICY,HYPERVISOR_STATE,IOMMU_STATE,
+    RING0_COMPONENT_INVENTORY,KERNEL_INVARIANTS}.md — the state
+    documents' tails + the 14-invariant table :28–41.
+  docs/audits/AUDIT-{BRIEF,REPORT}-PHASE39-39.2.md — the cycle's
+    findings-filed verdict (F-39-2-A + F-39-2-B, both MAJOR).
+  REVIEW-INTERNAL-PHASE{39,40,41}-2026-09-22.md — SOUND verdicts
+    re-derived (39-rev + rev-corr; 40-rev 0c/0M/2m/2n; 41-rev
+    0c/0M/1m/3n).
+  kernel/logs/r41-k/NOTES.md (3883 lines — the two-vendor run-ready
+    silicon record; AMD 36 active + 6 closed-as-moot; Intel KI-1..7;
+    HW-AMD 38-HW-1..4; HW-Intel HWI-1/2).
+
+gates_re-derived_at_HEAD =
+  tools/check-abi-freeze.sh -> PASS: frozen surface identical to
+    committed manifest (exit 0)
+  host suite -> 2858 passed / 0 failed / 19 ignored + 19 doctests
+    (RUST_MIN_STACK=16777216, neutral cwd /tmp; the 41-rev floor
+    2853 + r39_2_audit x5 at 324c0fe1 = 2858 re-derived exactly)
+  cargo check -p veridian-kernel --target x86_64-unknown-none -> clean
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features iommu-program -> clean
+  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+    --target x86_64-unknown-none -> clean
+
+verdict_distribution =
+  milestones: CLOSED-verbatim x1 (R0.8); CLOSED-with-named-carry x9
+    (R0.1, R0.2, R0.5, R0.6, R0.9, R0.10, R0.11, R0.12, R0.13);
+    carried-into-1.x x3 (R0.3, R0.4, R0.7).
+  sub-rows: CLOSED-verbatim x18; carried-into-1.x x3 (R0.1B.4
+    SharedFrame, R0.2B, R0.2B-I.3B).
+  consolidated carry table: 31 rows — 14 open, 3 in-flight,
+    3 named bounds, 11 record-only/discharged-or-landed.
+
+in_flight_rows_recorded_verbatim (branch state 2b04972b — never
+pre-staged, never "done"):
+  - **39.2-corr** — the corrective for F-39-2-A (SYS_VIRTIO_DMA_MAP
+    no SLPT/frame retention, MAJOR) + F-39-2-B (STORE_CHUNK wrap
+    panic, MAJOR) — in flight; never-touch verbatim:
+    kernel/src/syscall/, kernel/src/iommu/,
+    kernel/virtio-blk-driver/ (ABSENT at HEAD — the driver's path
+    is crates/virtio-blk-driver; recorded verbatim),
+    conformance/fuzz/, PLAN-PHASE39.md.
+  - **G-corr-3** — G-rev-3 REVISE 0c/1M/5m/4n
+    (REVIEW-INTERNAL-TRACKG3-2026-09-22.md; M-G3-1 transcript
+    starvation TMPFS_MAX_FILES=8; m-G3-5 ASCR-forgery consequence)
+    — in flight; never-touch verbatim: assistant/, userland_rt/,
+    conformance/assist/, shell/, user/ask.
+  - **42.3** — tools/release.sh absent at 2b04972b (the lane builds
+    it); recorded as absent.
+  - **m-38-2** — honestly open at "a 42.x row" (DQ-41-3(a) verbatim
+    at PLAN-PHASE41:358; the 41-corr subject was F-40-1-5 —
+    m-38-2's re-offer target resolves to a 42.x row).
+  - **silicon legs** — parked run-ready r41-k (user-owned
+    provisioning, DQ-RM-6 verbatim; a logistics state, not a lane).
+
+dispositions_table =
+  | # | surfaced | disposition |
+  | 1 | r21_2 xcpu_4_orphan_epoch_cas_never_loses_a_setter timing-
+      flaky (drain-post-marking n=0 race; TEST_LOCK PoisonError
+      cascade -> 75 unrelated tests fail; code byte-identical to
+      41-rev's green run) | finding A-42-1-1 — the architect
+      dispositions at 42.6 (minor absorb or corrective) |
+  | 2 | HYPERVISOR_STATE parity-matrix body rows pre-date the 39.4
+      removal ("Per-CPU, VM e vCPU objects: Missing/Scaffold" vs
+      the landed R0.5 object model) — current posture carried in
+      the doc's own phase tails | finding A-42-1-2 — the architect
+      dispositions at 42.6 (doc-status tail or 42.2 caveat) |
+
+flags =
+  - suite flake observed live this lane (one full-suite run failed
+    76 via the PoisonError cascade; isolated re-runs pass,pass,
+    fail,pass,pass; final floor re-run clean 2858/0/19) — the
+    "0 failures" gate's reading of a flaky run is A-42-1-1's
+    subject; a failing run is never a silent regression.
+  - PLAN-PHASE42's own 42.1 snapshot records svm.rs 1604 /
+    vmx.rs 1610; at 2b04972b they measure 1602/1608 — a 2-line
+    plan-time measurement drift, mechanism verbatim; not a defect
+    (the 42.2 statement's own numbers are the fresh count).
+  - lane never-touch path `kernel/virtio-blk-driver/` does not
+    exist at HEAD — actual path `crates/virtio-blk-driver` —
+    recorded verbatim at branch state per DQ-42-5(a).
+  - no unnamed deferrals found; no row's evidence failed to
+    re-derive (one flaky pin, A-42-1-1, recorded).

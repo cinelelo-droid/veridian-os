@@ -8011,6 +8011,14 @@ pub mod r_g_rev3;
 // drift/moot-cite record, and this lane's ledger row at END.
 pub mod r39_2_audit;
 
+// ─── Phase 42.1 (p42/1-gate-audit): the R0.x gate-audit structural pins —
+// every R0.1..R0.13 milestone row + named sub-row audited (name-diff vs
+// the roadmap empty), the trichotomy respected, CLOSED-verbatim evidence
+// chains non-empty, the consolidated carry table complete, the in-flight
+// rows at branch state, the 14-invariant cross-check, the sidecar fields,
+// and this lane's ledger row at END.
+pub mod r42_1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
