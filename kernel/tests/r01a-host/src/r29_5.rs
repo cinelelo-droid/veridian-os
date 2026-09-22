@@ -392,7 +392,7 @@ mod tests {
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
-            (944, 999, "shell staging (U.4)"),
+            (3700, 3760, "shell staging (U.8 relocation — demand 58 outgrew 944..999)"),
             (1130, 1140, "tmpfs pair + service tail + declared anchor (U.6)"),
             (1140, 1199, "tmpfs staging (U.6)"),
         ];
@@ -427,7 +427,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:944,limit:999,}",
+            "stage_span:SlotSpan{base:3700,limit:3760,}",
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

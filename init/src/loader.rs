@@ -2097,10 +2097,17 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests); staging window 944..999 — the ELF's real demand is
-    // 45 PT_LOAD pages + 4 stack + DDENV = 50 slots (the first TCG
-    // leg measured it: 'staging demand 50'), so the band takes every
-    // free slot below the CPTR_CON_* rows.
+    // requests). Staging window 3700..3760 — U8 relocation: the
+    // window was 944..999 (demand 50 at U.4, every free slot below
+    // CPTR_CON), but the U8 kill/status/budget surface grew the ELF's
+    // real demand to 58 PT_LOAD+stack+DDENV — 3 over the band's 55.
+    // No 58-slot window remains below the pool (CPTR_CON_* at
+    // 1000..1058, the door 1059..1064, the pool 1065..1129, CPTR_TEST
+    // rodata at 1200/1300, and the agent frame bands own
+    // 1500..3500), so the window moves to the free top of the root
+    // map: LLM worker floors cap at 3696, CPTR_SHELL rodata ends
+    // ≤2094, INIT_ROOT_SLOTS=4096 — 3700..3760 is clear of every
+    // declared span, band, and static row.
     DriverDomainSpec {
         elf_name: "shell.elf",
         registry_door: false,
@@ -2108,8 +2115,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 936,
         anchor_base: 943,
         stage_span: SlotSpan {
-            base: 944,
-            limit: 999,
+            base: 3700,
+            limit: 3760,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

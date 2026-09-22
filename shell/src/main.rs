@@ -291,6 +291,32 @@ fn build_dec_tail(buf: &mut [u8], prefix: &[u8], v: u64) -> usize {
     n + d.len()
 }
 
+/// Append decimal `v` at cursor `n` — line composition for the
+/// single-write rows the scripted session greps whole (SCHED prints
+/// splice between con_write calls, never inside one).
+fn push_dec(buf: &mut [u8], n: usize, v: u64) -> usize {
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let d = &num[i..];
+    buf[n..n + d.len()].copy_from_slice(d);
+    n + d.len()
+}
+
+/// Append `s` at cursor `n`.
+fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
+    buf[n..n + s.len()].copy_from_slice(s);
+    n + s.len()
+}
+
 /// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
 #[inline(never)]
 fn cmd_run(con: u64, name: Option<&str>) {
@@ -318,8 +344,9 @@ fn cmd_run(con: u64, name: Option<&str>) {
         // the SCHED interleave for the scripted session's grep.
         let mut tail = [0u8; 48];
         let n = build_dec_tail(&mut tail, b" pid=", payload);
-        tail[n..n + 12].copy_from_slice(b" state=live\r\n");
-        con_write(con, &tail[..n + 12]);
+        let live = b" state=live\r\n";
+        tail[n..n + live.len()].copy_from_slice(live);
+        con_write(con, &tail[..n + live.len()]);
     } else {
         con_write(con, b"run ");
         con_write(con, name.as_bytes());
@@ -414,10 +441,13 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
         .iter()
         .position(|&b| b == 0)
         .unwrap_or(32);
-    con_write(con, b"  pid ");
-    print_dec_sid(con, pid as u32);
-    con_write(con, b" ");
-    con_write(con, if state == sc::SPAWN_STATE_LIVE {
+    // The whole row rides ONE write: `  pid N kill hello` must grep
+    // whole — SCHED prints splice between con_write calls.
+    let mut line = [0u8; 80];
+    let n = push_str(&mut line, 0, b"  pid ");
+    let n = push_dec(&mut line, n, pid);
+    let n = push_str(&mut line, n, b" ");
+    let n = push_str(&mut line, n, if state == sc::SPAWN_STATE_LIVE {
         b"live " as &[u8]
     } else if state == sc::SPAWN_STATE_EXITED {
         b"exit "
@@ -426,8 +456,9 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
     } else {
         b"?    "
     });
-    con_write(con, &name_bytes[..nlen]);
-    con_write(con, b"\r\n");
+    let n = push_str(&mut line, n, &name_bytes[..nlen]);
+    let n = push_str(&mut line, n, b"\r\n");
+    con_write(con, &line[..n]);
 }
 
 /// U8: the BUDGET pull's per-command arm - pull `count` rows of
@@ -504,32 +535,37 @@ fn pm_budget(con: u64, ep: u64) {
         return;
     }
     // totals row: [max, live, stride, stage_slots, pool_base, pool_limit]
-    con_write(con, b"spawn bands used=");
-    print_dec_sid(con, buf[1] as u32);
-    con_write(con, b"/");
-    print_dec_sid(con, buf[0] as u32);
-    con_write(con, b" stage=");
-    print_dec_sid(con, buf[3] as u32);
-    con_write(con, b"-slots region=");
-    print_dec_sid(con, buf[4] as u32);
-    con_write(con, b"..");
-    print_dec_sid(con, buf[5] as u32);
-    con_write(con, b"\r\n");
+    // Each line rides ONE write — `bands used=L/T` greps whole.
+    let mut line = [0u8; 96];
+    let n = push_str(&mut line, 0, b"spawn bands used=");
+    let n = push_dec(&mut line, n, buf[1]);
+    let n = push_str(&mut line, n, b"/");
+    let n = push_dec(&mut line, n, buf[0]);
+    let n = push_str(&mut line, n, b" stage=");
+    let n = push_dec(&mut line, n, buf[3]);
+    let n = push_str(&mut line, n, b"-slots region=");
+    let n = push_dec(&mut line, n, buf[4]);
+    let n = push_str(&mut line, n, b"..");
+    let n = push_dec(&mut line, n, buf[5]);
+    let n = push_str(&mut line, n, b"\r\n");
+    con_write(con, &line[..n]);
     // band rows: [index, used, cnode, tcb, stage_base, stage_limit]
     for i in 1..got / sc::SPAWN_BUDGET_ROW_WORDS {
         let r = &buf[i * sc::SPAWN_BUDGET_ROW_WORDS..i * sc::SPAWN_BUDGET_ROW_WORDS + 6];
-        con_write(con, b"  band ");
-        print_dec_sid(con, r[0] as u32);
-        con_write(con, if r[1] == 1 {
+        let mut line = [0u8; 80];
+        let n = push_str(&mut line, 0, b"  band ");
+        let n = push_dec(&mut line, n, r[0]);
+        let n = push_str(&mut line, n, if r[1] == 1 {
             b" used " as &[u8]
         } else {
             b" free "
         });
-        con_write(con, b"stage=");
-        print_dec_sid(con, r[4] as u32);
-        con_write(con, b"..");
-        print_dec_sid(con, r[5] as u32);
-        con_write(con, b"\r\n");
+        let n = push_str(&mut line, n, b"stage=");
+        let n = push_dec(&mut line, n, r[4]);
+        let n = push_str(&mut line, n, b"..");
+        let n = push_dec(&mut line, n, r[5]);
+        let n = push_str(&mut line, n, b"\r\n");
+        con_write(con, &line[..n]);
     }
     con_line(con, "  untyped watermark: kernel-internal (no init-readable surface)");
 }

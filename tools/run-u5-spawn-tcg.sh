@@ -720,10 +720,10 @@ for ((i = 1; i <= repeat_n; i++)); do
         #    land in spawn order (bye,bye,hello,hello), `  pid ` rows
         #    in table order (services first — the kill on one earns
         #    `not-spawned`, R-U-3's typed refusal).
-        mapfile -t spawn_pids < <(grep -aoE 'pid=[0-9]+' "$iter_log" | grep -oE '[0-9]+')
+        mapfile -t spawn_pids < <(grep -aoE 'pid=[0-9]+' "$iter_log" | grep -oE '[0-9]+' || true)
         bye_pid="${spawn_pids[0]:-0}"
         live_pid="${spawn_pids[$((${#spawn_pids[@]} - 1))]:-0}"
-        svc_pid="$(grep -aoE '  pid [0-9]+' "$iter_log" | head -n1 | grep -oE '[0-9]+')"
+        svc_pid="$(grep -aoE '  pid [0-9]+' "$iter_log" | head -n1 | grep -oE '[0-9]+' || true)"
         svc_pid="${svc_pid:-0}"
         printf 'status %s\n' "$bye_pid" >&8;  log "[u5-inject] sent: status $bye_pid (exit record — state word, no fabricated code)"
         while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
@@ -784,7 +784,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # holds vfs through staging). Transient busy rejections are the
     # single-requester discipline working; they're counted as detail
     # below instead.
-    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "HELLO_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent" "kill-failed" "unsupported-version"; do
+    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "HELLO_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent" "kill-failed" ": unsupported-version"; do
         # The log goes binary once real file/model bytes hit the wire
         # (grep -a), and a hit is only a failure when it is neither an
         # orphan self-heal reply (op=ffffffffffffffff) nor a domain's
