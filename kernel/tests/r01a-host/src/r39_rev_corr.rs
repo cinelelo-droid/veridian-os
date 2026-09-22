@@ -208,10 +208,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            saw.last().map(String::as_str),
-            Some("39-rev-corr"),
-            "the 39-rev-corr row must append at END: {saw:?}"
+        // Stale-pin refresh (39.2-cycle): the audit cycle's own row
+        // appends after this lane's — the corr row stays the last
+        // *corrective* tail, with 39.2-cycle the allowed closer.
+        assert!(
+            matches!(
+                saw.last().map(String::as_str),
+                Some("39-rev-corr") | Some("39.2-cycle")
+            ),
+            "the 39-rev-corr row must close the corrective tail (39.2-cycle may follow): {saw:?}"
         );
         assert!(!corr_row.is_empty(), "the 39-rev-corr row is missing");
         for needle in [
