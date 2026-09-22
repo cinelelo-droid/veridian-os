@@ -4800,7 +4800,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
             let idx = cap.object_ref as usize;
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
@@ -4829,6 +4829,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // correct; the domain-scoped plan is tighter.
                         if crate::iommu::flush_iotlb_domain(domain).is_err() {
                             return u64::MAX;
+                        }
+                        // 41-corr (F-40-1-5): the unmap that just
+                        // succeeded invalidated this device's recorded
+                        // window — retire the stale `entry.window`
+                        // inside the same table hold (the record's
+                        // lifecycle completing under the same authority
+                        // that registered it). Failure arms return
+                        // before this; a failed unmap keeps the window
+                        // live, and the record with it.
+                        if let Some(e) = table[idx].as_mut() {
+                            e.clear_window_on_unmap(iova, len);
                         }
                     }
                     None => return u64::MAX,

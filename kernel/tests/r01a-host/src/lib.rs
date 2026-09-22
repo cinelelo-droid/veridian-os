@@ -7932,6 +7932,19 @@ pub mod r41_5;
 // machine-checked with this row at END. Naming, never fixing.
 pub mod r41_6;
 
+// ─── Phase 41-corr (p41/corr): the F-40-1-5 `entry.window` corrective ──
+// The freeze §10 known-divergence closed: SYS_VIRTIO_DMA_UNMAP's success
+// path retires the recorded window (the get_or_insert slot the unmap
+// invalidated) through VirtioDeviceEntry::clear_window_on_unmap inside
+// the arm's table hold; failure arms never reach the clear. Pins source-
+// probe the arm (unmap → flush → clear ordering, fail-closed branches
+// untouched), exercise the claim→unmap→re-claim arc host-side (the
+// re-claim reads the fresh window, never the stale one), pin the
+// exact-match lifecycle predicate against disjoint/partial clears,
+// confirm the manifest surface byte-identical (no §13 amendment), and
+// machine-check the TCG bound (zero in-tree unmap consumers — the leg
+// is a named carry, not fabricated).
+pub mod r41_corr;
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
