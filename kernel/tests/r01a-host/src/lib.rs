@@ -7567,6 +7567,14 @@ pub mod g8_hugepage;
 // malformed-wire evidence legs.
 pub mod g_corr;
 
+// ─── Track G.9 (ai/g9-multiturn): multi-turn conversation + persisted
+// history — the v2 contract-internal wire extension (SAVE past the
+// reply band, closed HELLO flag alphabet, RESUME knob), the bounded
+// turn-history store with named eviction, the tmpfs transcript
+// round-trip via the D3 write path, the strict untrusted-parse
+// refusals, and both clients' multi-turn shapes.
+pub mod g9_multiturn;
+
 // ─── Track G10 (ai/g10-cdt): the CDT-node ceiling — cost model
 // measured under the full fabric (arena ~24-27% used; the operative
 // ceilings are band territory and the untyped store cap), bound

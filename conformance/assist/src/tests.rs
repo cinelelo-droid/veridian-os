@@ -65,3 +65,19 @@ fn sticky_pull_fails_lapse_legs() {
     assert!(case_failed(&verdicts[..n], "err-lapses-pull"));
     assert!(case_failed(&verdicts[..n], "reset-clears-state"));
 }
+
+/// A provider that answers SAVE on a v1-negotiated epoch must fail
+/// the v2-gate leg — the op alphabet is version-bound.
+#[test]
+fn save_on_v1_fails_refusal_leg() {
+    let (verdicts, n) = run_with_mutation(Mutation::SaveOnV1);
+    assert!(case_failed(&verdicts[..n], "save-on-v1-refusal"));
+}
+
+/// A provider that accepts unknown HELLO flag bits must fail the
+/// closed-alphabet leg — flags are a closed v2 alphabet.
+#[test]
+fn loose_flags_fails_closed_leg() {
+    let (verdicts, n) = run_with_mutation(Mutation::LooseHelloFlags);
+    assert!(case_failed(&verdicts[..n], "hello-flags-closed"));
+}

@@ -124,15 +124,61 @@
 //!
 //! ── Versioning ────────────────────────────────────────────────────
 //!
-//! `ASSIST_VERSION = 1` is the only version. HELLO `w[1]` = client's
-//! `ver_min | ver_max<<32` window; overlap with the server's window
-//! negotiates per `assist_negotiate_version` (max-of-intersection, VB1
-//! rule). No overlap → `ERR UNSUPPORTED_VERSION`. `w[2]` offers a
-//! features mask; v1 defines no features (`ASSIST_FEATURES_V1 = 0`) —
-//! the negotiated mask under VB1's AND rule is always 0, so the
-//! SESSION reply carries only the sid. A future version that needs a
+//! `ASSIST_VERSION = 2` is the pinned version; the server window is
+//! `[1, 2]`. HELLO `w[1]` = client's `ver_min | ver_max<<32` window;
+//! overlap with the server's window negotiates per
+//! `assist_negotiate_version` (max-of-intersection, VB1 rule). No
+//! overlap → `ERR UNSUPPORTED_VERSION`. `w[2]` offers a features mask;
+//! v1 defines no features (`ASSIST_FEATURES_V1 = 0`) — the negotiated
+//! mask under VB1's AND rule is always 0, so the SESSION reply
+//! carries only the sid. A future version that needs a
 //! negotiated-version reply adds it to the v2 alphabet rather than
 //! overloading this payload — the field is frozen as sid.
+//!
+//! ── The v2 amendment (Track G.9 — contract-internal extension) ────
+//!
+//! Same amendment convention D3's own v1.1 used: every existing op's
+//! wire shape is frozen; new ops append past the reply alphabet, and
+//! a v1-negotiated epoch refuses them `unsupported-version`. This is
+//! a domain wire addition, not an ABI row.
+//!
+//! **Conversation state (v2).** A v2 session carries a bounded
+//! turn history — role-tagged `(user, assistant)` text pairs stored
+//! domain-side, ChatML-shaped when the loaded model is a
+//! merge-table/BPE codec (the `<|im_start|>`/`<|im_end|>` splice
+//! table) and prose-spliced under SPM. On a v2 session, `PROMPT` /
+//! `PROMPT_COMMIT` text is the *user turn*: the domain renders the
+//! surviving history plus the new turn into one decode splice — the
+//! oldest whole turns evict when the splice would exceed the KV
+//! context window (`RingKvCache.capacity_tokens`, the grant-derived
+//! `ctx_cap` the model load prints) — eviction is always whole-turn,
+//! never mid-token. The model's emitted answer appends to history.
+//! `RESET` clears history with the KV. A v1 session keeps the v1
+//! paper semantics verbatim — a bare prompt splice, no history.
+//!
+//! **HELLO `w[3]` flags word (v2).** Reserved zero in v1; a v1-
+//! negotiated epoch refuses a nonzero flags word `malformed` (same
+//! reserved-word rule as the sid field's high half). Under v2 the
+//! defined bit is `ASSIST_FLAG_RESUME` (bit 0): mint the session
+//! with the persisted transcript reloaded — an absent transcript
+//! mints an empty history; a malformed one is a typed `malformed`
+//! refusal (the file is untrusted input — every parsed length is
+//! bound-checked before use); a persistence-backend failure is
+//! `fault`. Unknown flag bits are `malformed` — the flag alphabet
+//! is closed.
+//!
+//! **`SAVE` (v2, op 0x5e).** `w[1]=sid`. The session's transcript
+//! (magic `ASCR`, a format byte, the packed turn pairs,
+//! `ASSIST_MAX_TRANSCRIPT_BYTES`-bounded) is written through the
+//! provider's declared persistence path — the tmpfs domain's
+//! ordinary D3 write ops, never a kernel door. Replies `ACK |
+//! bytes<<32`; a transcript over the file bound is `oversize`, a
+//! backend failure `fault`, and on a v1-negotiated epoch the op
+//! itself is `unsupported-version`. Session end (CLOSE, epoch-lapse
+//! eviction) auto-persists any nonempty v2 history on the same path.
+//!
+//! `w[4..8]` on HELLO remain reserved-zero (a nonzero reserved word
+//! is `malformed`, the same shape rule).
 
 // ── Wire geometry ───────────────────────────────────────────────────
 
@@ -161,12 +207,26 @@ pub const ASSIST_MAX_OUT_BYTES: u32 = 2048;
 pub const ASSIST_MAX_NEW_TOKENS: u32 = 256;
 
 /// Contract version this module pins.
-pub const ASSIST_VERSION: u16 = 1;
+pub const ASSIST_VERSION: u16 = 2;
 /// Version window this build serves (inclusive both ends).
 pub const ASSIST_VERSION_MIN: u16 = 1;
-pub const ASSIST_VERSION_MAX: u16 = 1;
+pub const ASSIST_VERSION_MAX: u16 = 2;
 /// Features defined in v1: none — mask exists for forward shape only.
 pub const ASSIST_FEATURES_V1: u32 = 0;
+
+/// HELLO `w[3]` flags word, v2 bit 0: mint the session with the
+/// persisted transcript reloaded (bounded, malformed-file → typed
+/// `malformed` refusal). The flag alphabet is closed — any other bit
+/// is `malformed`.
+pub const ASSIST_FLAG_RESUME: u64 = 1 << 0;
+/// The closed HELLO flags alphabet — v2 knows only RESUME.
+pub const ASSIST_FLAGS_KNOWN: u64 = ASSIST_FLAG_RESUME;
+
+/// Bound on the serialized transcript a session persists — the
+/// tmpfs provider's own per-file bound (8 KiB), declared here so the
+/// SAVE payload stays honest: a transcript over this bound is
+/// `oversize`, never silently truncated.
+pub const ASSIST_MAX_TRANSCRIPT_BYTES: u32 = 8192;
 
 // ── Op alphabet (request ops; reply-only alphabet follows) ──────────
 //
@@ -210,6 +270,14 @@ pub const ASSIST_OP_RESET: u64 = 0x56;
 /// foreign-owner sid → `ERR BUSY`.
 pub const ASSIST_OP_CLOSE: u64 = 0x57;
 
+/// Persist the session's transcript. `w[1]=sid` (same shape/rule
+/// cells as every sid op). v2 only — a v1-negotiated epoch refuses
+/// it `unsupported-version`. Reply `ACK | transcript_bytes<<32` —
+/// the transcript is bounded by `ASSIST_MAX_TRANSCRIPT_BYTES`; an
+/// over-bound history is `oversize`, a persistence-backend failure
+/// `fault`.
+pub const ASSIST_OP_SAVE: u64 = 0x5e;
+
 /// Reply only: pull cursor exhausted / zero-length output.
 pub const ASSIST_OP_DONE: u64 = 0x58;
 /// Reply only: affirmative without payload.
@@ -224,7 +292,8 @@ pub const ASSIST_OP_ERR: u64 = 0x5c;
 /// `class|payload` word (the low 8 bytes are stage data).
 pub const ASSIST_OP_WORD: u64 = 0x5d;
 
-/// Every request-side op, in wire order.
+/// Every v1 request-side op, in wire order. Frozen — the v2
+/// amendment never rewrites v1's alphabet.
 pub const ASSIST_REQUEST_OPS_V1: [u64; 8] = [
     ASSIST_OP_HELLO,
     ASSIST_OP_PROMPT,
@@ -235,6 +304,12 @@ pub const ASSIST_REQUEST_OPS_V1: [u64; 8] = [
     ASSIST_OP_RESET,
     ASSIST_OP_CLOSE,
 ];
+
+/// The v2 request-op extension — appended past the reply alphabet
+/// per the amendment rule. A v1-negotiated epoch refuses these
+/// `unsupported-version`, not `unknown-op`: the code point is
+/// allocated, the negotiated epoch is the gate.
+pub const ASSIST_REQUEST_OPS_V2: [u64; 1] = [ASSIST_OP_SAVE];
 
 /// Reply-alphabet ops — never legal as a request `w[0]`.
 pub const ASSIST_REPLY_OPS_V1: [u64; 6] = [
@@ -300,10 +375,12 @@ pub const fn assist_reply_split(word: u64) -> (u64, u32) {
     (word & 0xffff_ffff, (word >> 32) as u32)
 }
 
-/// Is `w[0]` a legal request op?
+/// Is `w[0]` a legal request op? The union of every negotiated
+/// version's alphabet — v2's ops are known code points; the
+/// negotiated epoch, not the alphabet, gates them.
 #[inline]
 pub fn assist_op_known(op: u64) -> bool {
-    ASSIST_REQUEST_OPS_V1.contains(&op)
+    ASSIST_REQUEST_OPS_V1.contains(&op) || ASSIST_REQUEST_OPS_V2.contains(&op)
 }
 
 /// Does this op carry a session id at `w[1]`? (All except HELLO.)
@@ -322,6 +399,7 @@ const fn assist_op_known_const(op: u64) -> bool {
             | ASSIST_OP_ABORT
             | ASSIST_OP_RESET
             | ASSIST_OP_CLOSE
+            | ASSIST_OP_SAVE
     )
 }
 
@@ -382,6 +460,7 @@ pub const fn assist_op_name(op: u64) -> &'static str {
         ASSIST_OP_ABORT => "ABORT",
         ASSIST_OP_RESET => "RESET",
         ASSIST_OP_CLOSE => "CLOSE",
+        ASSIST_OP_SAVE => "SAVE",
         ASSIST_OP_DONE => "DONE",
         ASSIST_OP_ACK => "ACK",
         ASSIST_OP_SESSION => "SESSION",
@@ -398,16 +477,27 @@ mod tests {
 
     #[test]
     fn op_alphabets_disjoint_and_banded() {
-        for &op in ASSIST_REQUEST_OPS_V1.iter().chain(ASSIST_REPLY_OPS_V1.iter()) {
-            assert!(op >= 0x50 && op <= 0x5d, "op {op:#x} outside the 0x50 band");
+        for &op in ASSIST_REQUEST_OPS_V1
+            .iter()
+            .chain(ASSIST_REQUEST_OPS_V2.iter())
+            .chain(ASSIST_REPLY_OPS_V1.iter())
+        {
+            assert!(op >= 0x50 && op <= 0x5e, "op {op:#x} outside the 0x50 band");
         }
         for &r in &ASSIST_REPLY_OPS_V1 {
             assert!(!assist_op_known(r), "reply op {r:#x} leaked into request alphabet");
         }
-        let mut sorted = ASSIST_REQUEST_OPS_V1;
+        let mut all: Vec<u64> = ASSIST_REQUEST_OPS_V1.to_vec();
+        all.extend_from_slice(&ASSIST_REQUEST_OPS_V2);
+        let mut sorted = all.clone();
         sorted.sort();
         sorted.dedup();
-        assert_eq!(sorted.len(), ASSIST_REQUEST_OPS_V1.len(), "dup request op");
+        assert_eq!(sorted.len(), all.len(), "dup request op");
+        // v2's extension sits past the reply alphabet — never inside
+        // v1's band and never colliding with a reply code point.
+        for &op in &ASSIST_REQUEST_OPS_V2 {
+            assert!(op > 0x5d, "v2 op {op:#x} inside the v1 band");
+        }
     }
 
     #[test]
@@ -434,10 +524,19 @@ mod tests {
     #[test]
     fn negotiation_is_vb1() {
         assert_eq!(assist_negotiate_version(1, 1), Some(1));
-        assert_eq!(assist_negotiate_version(0, 9), Some(1));
-        assert_eq!(assist_negotiate_version(2, 9), None);
+        assert_eq!(assist_negotiate_version(0, 9), Some(2));
+        assert_eq!(assist_negotiate_version(1, 2), Some(2));
+        assert_eq!(assist_negotiate_version(2, 2), Some(2));
+        assert_eq!(assist_negotiate_version(2, 9), Some(2));
         assert_eq!(assist_negotiate_version(3, 2), None);
+        assert_eq!(assist_negotiate_version(3, 3), None);
         assert_eq!(assist_negotiate_features(0xffff_ffff), ASSIST_FEATURES_V1);
+    }
+
+    #[test]
+    fn flags_alphabet_is_closed() {
+        assert_eq!(ASSIST_FLAG_RESUME & !ASSIST_FLAGS_KNOWN, 0);
+        assert_eq!(ASSIST_FLAGS_KNOWN, 1);
     }
 
     #[test]
@@ -453,8 +552,14 @@ mod tests {
 
     #[test]
     fn sid_ops_cover_everything_but_hello() {
-        for &op in &ASSIST_REQUEST_OPS_V1 {
+        for &op in ASSIST_REQUEST_OPS_V1
+            .iter()
+            .chain(ASSIST_REQUEST_OPS_V2.iter())
+        {
             assert_eq!(assist_op_has_sid(op), op != ASSIST_OP_HELLO);
         }
+        assert!(assist_op_known(ASSIST_OP_SAVE));
+        assert!(!assist_op_known(0x5f));
+        assert!(!assist_op_known(0x60));
     }
 }

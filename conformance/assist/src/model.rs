@@ -1,16 +1,20 @@
 //! The reference contract implementation — leg-0's provider-under-test.
 //!
-//! `AssistModel` implements the paper definition of ASSIST v1: the
+//! `AssistModel` implements the paper definition of ASSIST v2: the
 //! session table (bounded, LRU-evicting), the tid ownership binding,
 //! the prompt stage and the armed output pull with the full lapse
-//! table. It shares no code with the `assistant` domain — where they
-//! diverge, the domain is wrong by definition.
+//! table, plus the v2 layer — bounded turn history, SAVE/persist, and
+//! the RESUME knob. It shares no code with the `assistant` domain —
+//! where they diverge, the domain is wrong by definition.
 //!
-//! Generation here is a deterministic contract stub: `emit(prompt) =
-//! min(max_new, 8)` ids `fnv1a(prompt) + i*7 (mod vocab)`, rendered as
-//! `t<3-digit decimal> ` per id — the same render alphabet the domain's
-//! stub uses, so both produce wire-shaped text. Leg 0 pins shape and
-//! discipline, never weights.
+//! Generation here is a deterministic contract stub: `emit(prompt,
+//! hist) = min(max_new, 8)` ids `fnv1a(hist‖prompt) + i*7 (mod
+//! vocab)`, rendered as `t<3-digit decimal> ` per id — the same render
+//! alphabet the domain's stub uses, so both produce wire-shaped text.
+//! Hashing the whole context makes context-carriage observable on the
+//! wire: a second turn's emission provably differs from a fresh
+//! session's on the same text. Leg 0 pins shape and discipline,
+//! never weights.
 
 use veridian_shared::assist_contract::*;
 
@@ -24,6 +28,8 @@ const OUT_MAX: usize = ASSIST_MAX_OUT_BYTES as usize;
 const MODEL_EMIT: usize = 8;
 /// Stub vocab bound for generated ids (matches the domain's stub).
 const MODEL_VOCAB: u32 = 264;
+/// One turn: (prompt bytes, emission bytes).
+type Turn = (Vec<u8>, Vec<u8>);
 
 struct ModelSession {
     sid: u32,
@@ -35,6 +41,13 @@ struct ModelSession {
     out_len: usize,
     out_off: usize,
     armed: bool,
+    /// Negotiated wire version — SAVE + history append ride it.
+    ver: u16,
+    /// The bounded turn history (bounded by the transcript store:
+    /// the paper contract's ctx bound is an engine detail — the
+    /// model's honest bound is the serialized transcript cap, same
+    /// accounting shape the domain uses).
+    hist: Vec<Turn>,
 }
 
 /// Contract mutations — the suite's self-check that a leg actually
@@ -50,6 +63,10 @@ pub enum Mutation {
     NoBusyOnForeign,
     /// The armed pull survives a non-NEXT op — no lapse.
     StickyPull,
+    /// SAVE answers on a v1-negotiated session — no v2 gate.
+    SaveOnV1,
+    /// Unknown HELLO flags are accepted — no closed flag alphabet.
+    LooseHelloFlags,
 }
 
 pub struct AssistModel {
@@ -57,10 +74,22 @@ pub struct AssistModel {
     next_sid: u32,
     clock: u64,
     mutation: Mutation,
+    /// The persisted transcript — the tmpfs file's paper equivalent.
+    saved: Option<Vec<Turn>>,
 }
 
 fn err(code: u32) -> u64 {
     assist_reply(ASSIST_OP_ERR, code)
+}
+
+/// The serialized transcript size — the domain's on-disk accounting:
+/// an 8B `ASCR` header plus each turn's 4B length pair + u + a bytes.
+fn transcript_bytes(hist: &[Turn]) -> usize {
+    let mut n = 8usize;
+    for (u, a) in hist {
+        n = n.saturating_add(4usize.saturating_add(u.len()).saturating_add(a.len()));
+    }
+    n
 }
 
 impl AssistModel {
@@ -74,6 +103,7 @@ impl AssistModel {
             next_sid: 0,
             clock: 0,
             mutation,
+            saved: None,
         }
     }
 
@@ -115,12 +145,25 @@ impl AssistModel {
 
     /// The model's deterministic stub generation: ids land in the
     /// output stage rendered `t<id> `; the wire sees staged bytes.
+    /// The v2 hash covers the whole context (history + prompt) so a
+    /// second turn's emission is provably context-dependent. The
+    /// answered turn then appends to history — verbatim, whole-turn.
     fn generate(&mut self, si: usize, max_new: u32) -> u64 {
         let s = self.sessions[si].as_mut().unwrap();
         let mut h: u32 = 0x811c_9dc5;
-        for &b in &s.prompt[..s.prompt_len] {
+        let mut mix = |b: u8| {
             h ^= b as u32;
             h = h.wrapping_mul(0x0100_0193);
+        };
+        if s.ver >= 2 {
+            for (u, a) in &s.hist {
+                for &b in u.iter().chain(a.iter()) {
+                    mix(b);
+                }
+            }
+        }
+        for &b in &s.prompt[..s.prompt_len] {
+            mix(b);
         }
         let emit = (max_new as usize).min(MODEL_EMIT);
         let mut len = 0usize;
@@ -135,6 +178,19 @@ impl AssistModel {
         }
         s.out_len = len;
         s.out_off = 0;
+        if s.ver >= 2 {
+            let u = s.prompt[..s.prompt_len].to_vec();
+            let a = s.out[..len].to_vec();
+            s.hist.push((u, a));
+            // The honest bound — whole turns only; eviction on the
+            // serialized-transcript cap named the same way the domain
+            // names its ctx bound.
+            while transcript_bytes(&s.hist) > ASSIST_MAX_TRANSCRIPT_BYTES as usize
+                && !s.hist.is_empty()
+            {
+                s.hist.remove(0);
+            }
+        }
         if len == 0 {
             return assist_reply(ASSIST_OP_DONE, 0);
         }
@@ -151,15 +207,36 @@ impl AssistModel {
             if vmin > vmax {
                 return err(ASSIST_ERR_MALFORMED);
             }
-            if assist_negotiate_version(vmin, vmax).is_none() {
+            let Some(ver) = assist_negotiate_version(vmin, vmax) else {
                 return err(ASSIST_ERR_UNSUPPORTED_VERSION);
+            };
+            let flags = w[3];
+            if flags & !ASSIST_FLAGS_KNOWN != 0
+                && !matches!(self.mutation, Mutation::LooseHelloFlags)
+            {
+                return err(ASSIST_ERR_MALFORMED);
             }
+            if ver < 2 && flags != 0 {
+                return err(ASSIST_ERR_MALFORMED);
+            }
+            if w[4] | w[5] | w[6] | w[7] != 0 {
+                return err(ASSIST_ERR_MALFORMED);
+            }
+            // Idempotent under resend: a bound tid's re-HELLO returns
+            // its live sid rather than minting a new session.
             if let Some(si) = self.find_owner(tid) {
                 let tick = self.tick();
                 self.sessions[si].as_mut().unwrap().tick = tick;
                 let sid = self.sessions[si].as_ref().unwrap().sid;
                 return assist_reply(ASSIST_OP_SESSION, sid);
             }
+            // RESUME loads the persisted transcript before the mint —
+            // absent is an empty load, not a refusal.
+            let resume = if ver >= 2 && flags & ASSIST_FLAG_RESUME != 0 {
+                self.saved.clone().unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let si = self.alloc_slot();
             let tick = self.tick();
             self.next_sid += 1;
@@ -174,6 +251,8 @@ impl AssistModel {
                 out_len: 0,
                 out_off: 0,
                 armed: false,
+                ver,
+                hist: resume,
             });
             return assist_reply(ASSIST_OP_SESSION, sid);
         }
@@ -268,9 +347,27 @@ impl AssistModel {
             ASSIST_OP_ABORT => assist_reply(ASSIST_OP_ACK, 0),
             ASSIST_OP_RESET => {
                 s.prompt_len = 0;
+                s.hist.clear();
                 assist_reply(ASSIST_OP_ACK, 0)
             }
+            ASSIST_OP_SAVE => {
+                if s.ver < 2 && !matches!(self.mutation, Mutation::SaveOnV1) {
+                    return err(ASSIST_ERR_UNSUPPORTED_VERSION);
+                }
+                if s.hist.is_empty() {
+                    return assist_reply(ASSIST_OP_ACK, 0);
+                }
+                let n = transcript_bytes(&s.hist);
+                if n > ASSIST_MAX_TRANSCRIPT_BYTES as usize {
+                    return err(ASSIST_ERR_OVERSIZE);
+                }
+                self.saved = Some(s.hist.clone());
+                assist_reply(ASSIST_OP_ACK, n as u32)
+            }
             ASSIST_OP_CLOSE => {
+                if s.ver >= 2 && !s.hist.is_empty() {
+                    self.saved = Some(s.hist.clone());
+                }
                 self.sessions[si] = None;
                 assist_reply(ASSIST_OP_ACK, 0)
             }

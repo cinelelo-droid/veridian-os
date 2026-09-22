@@ -211,7 +211,7 @@ fn c_hello_version<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
 
 fn c_hello_version_reject<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
     expect_err(
-        hello(l, 0xA102, 2, 9)?,
+        hello(l, 0xA102, 3, 9)?,
         ASSIST_ERR_UNSUPPORTED_VERSION,
         "disjoint window did not refuse",
     )?;
@@ -219,7 +219,17 @@ fn c_hello_version_reject<L: AssistLink>(l: &mut L) -> Result<(), &'static str> 
         hello(l, 0xA102, 0, 0)?,
         ASSIST_ERR_UNSUPPORTED_VERSION,
         "zero window did not refuse",
-    )
+    )?;
+    // The v2 window intersects: max-of-intersection mints a v2 session.
+    let mut cl = Cleanup::new(l);
+    let sid = expect_class(
+        hello(cl.link, 0xA102, 2, 9)?,
+        ASSIST_OP_SESSION,
+        "v2 window did not mint",
+    )?;
+    cl.track(0xA102, sid);
+    cl.close_all();
+    Ok(())
 }
 
 fn c_hello_malformed_window<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
@@ -714,10 +724,241 @@ fn c_sid_field_shape<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
     Ok(())
 }
 
+// ── v2 legs — the G9 contract-internal extension ────────────────────
+
+/// HELLO with an explicit flags word (w[3]).
+fn hello_flags<L: AssistLink>(
+    l: &mut L,
+    tid: u64,
+    vmin: u16,
+    vmax: u16,
+    flags: u64,
+) -> Result<u64, &'static str> {
+    call(
+        l,
+        tid,
+        &[
+            ASSIST_OP_HELLO,
+            vmin as u64 | ((vmax as u64) << 32),
+            0,
+            flags,
+            0,
+            0,
+            0,
+            0,
+        ],
+    )
+}
+
+/// Mint a v2 session (window 1..2 negotiates max=2).
+fn open2<L: AssistLink>(
+    cl: &mut Cleanup<L>,
+    tid: u64,
+    flags: u64,
+) -> Result<u32, &'static str> {
+    let w = hello_flags(cl.link, tid, 1, 2, flags)?;
+    let sid = expect_class(w, ASSIST_OP_SESSION, "v2 HELLO did not mint a session")?;
+    cl.track(tid, sid);
+    Ok(sid)
+}
+
+/// PROMPT + full pull; returns the pulled wire words verbatim
+/// (tail pad zeroed — the stage is 8-aligned by contract).
+fn turn<L: AssistLink>(
+    l: &mut L,
+    tid: u64,
+    sid: u32,
+    text: &[u8],
+    max_new: u32,
+) -> Result<[u64; 32], &'static str> {
+    let _len = prompt(l, tid, sid, text, max_new)?;
+    let mut buf = [0u8; 4096];
+    let pulled = pull_all(l, tid, sid, &mut buf)?;
+    let mut words = [0u64; 32];
+    let take = core::cmp::min(pulled, 32 * 8);
+    for i in 0..take / 8 {
+        let mut b = [0u8; 8];
+        b.copy_from_slice(&buf[i * 8..i * 8 + 8]);
+        words[i] = u64::from_le_bytes(b);
+    }
+    Ok(words)
+}
+
+fn c_save_on_v1_refusal<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open(&mut cl, 0xA120)?; // v1 epoch — window 1..1
+    expect_err(
+        call(
+            cl.link,
+            0xA120,
+            &[ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0],
+        )?,
+        ASSIST_ERR_UNSUPPORTED_VERSION,
+        "SAVE on a v1 epoch did not refuse unsupported-version",
+    )?;
+    cl.close_all();
+    Ok(())
+}
+
+fn c_hello_flags_closed<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    // Unknown flag bits are a shape error on the closed v2 alphabet.
+    expect_err(
+        hello_flags(l, 0xA121, 1, 2, 2)?,
+        ASSIST_ERR_MALFORMED,
+        "unknown HELLO flag bit accepted",
+    )?;
+    // A v1-negotiated epoch refuses any nonzero flag word — the field
+    // was reserved-zero under v1.
+    expect_err(
+        hello_flags(l, 0xA121, 1, 1, ASSIST_FLAG_RESUME)?,
+        ASSIST_ERR_MALFORMED,
+        "flag on a v1 window accepted",
+    )?;
+    // The reserved tail words w[4..8] stay reserved-zero.
+    let mut w = [0u64; 8];
+    w[0] = ASSIST_OP_HELLO;
+    w[1] = 1 | (2 << 32);
+    w[4] = 1;
+    expect_err(
+        call(l, 0xA121, &w)?,
+        ASSIST_ERR_MALFORMED,
+        "dirty HELLO tail word accepted",
+    )
+}
+
+fn c_save_empty_ack<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA122, 0)?;
+    // Nothing to persist — ACK|0 names it rather than refusing.
+    let n = expect_class(
+        call(
+            cl.link,
+            0xA122,
+            &[ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0],
+        )?,
+        ASSIST_OP_ACK,
+        "SAVE empty did not ACK",
+    )?;
+    if n != 0 {
+        return Err("SAVE empty reported nonzero bytes");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_multiturn_context<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA123, 0)?;
+    let _ = turn(cl.link, 0xA123, sid, b"alpha one", 8)?;
+    let with_hist = turn(cl.link, 0xA123, sid, b"beta two", 8)?;
+    let sid2 = open2(&mut cl, 0xA124, 0)?;
+    let fresh = turn(cl.link, 0xA124, sid2, b"beta two", 8)?;
+    if with_hist == fresh {
+        return Err("second turn ignored the open history");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_reset_clears_history<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA125, 0)?;
+    let _ = turn(cl.link, 0xA125, sid, b"alpha one", 8)?;
+    let _ = expect_class(
+        call(
+            cl.link,
+            0xA125,
+            &[ASSIST_OP_RESET, sid as u64, 0, 0, 0, 0, 0, 0],
+        )?,
+        ASSIST_OP_ACK,
+        "RESET did not ACK",
+    )?;
+    let after = turn(cl.link, 0xA125, sid, b"beta two", 8)?;
+    let sid2 = open2(&mut cl, 0xA126, 0)?;
+    let fresh = turn(cl.link, 0xA126, sid2, b"beta two", 8)?;
+    if after != fresh {
+        return Err("RESET left history riding the next turn");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_save_roundtrip_resume<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA127, 0)?;
+    let _ = turn(cl.link, 0xA127, sid, b"alpha one", 8)?;
+    let reply = call(
+        cl.link,
+        0xA127,
+        &[ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let saved = expect_class(reply, ASSIST_OP_ACK, "SAVE did not ACK")?;
+    if saved == 0 || saved > ASSIST_MAX_TRANSCRIPT_BYTES {
+        return Err("SAVE byte count out of the transcript bound");
+    }
+    // The saved transcript is [alpha]. The same session's next turn on
+    // "beta two" is the reference emission f([alpha]‖beta) — the
+    // resumed session must reproduce it exactly.
+    let want = turn(cl.link, 0xA127, sid, b"beta two", 8)?;
+    let sid_fresh = open2(&mut cl, 0xA128, 0)?;
+    let fresh = turn(cl.link, 0xA128, sid_fresh, b"beta two", 8)?;
+    let sid_res = open2(&mut cl, 0xA129, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA129, sid_res, b"beta two", 8)?;
+    if resumed != want {
+        return Err("resumed context diverged from the saved transcript");
+    }
+    if resumed == fresh {
+        return Err("resumed session lost the saved transcript");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_close_autosave_resume<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA12a, 0)?;
+    let _ = turn(cl.link, 0xA12a, sid, b"alpha one", 8)?;
+    // CLOSE persists a nonempty transcript — no explicit SAVE.
+    let _ = call(
+        cl.link,
+        0xA12a,
+        &[ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let sid_fresh = open2(&mut cl, 0xA12b, 0)?;
+    let fresh = turn(cl.link, 0xA12b, sid_fresh, b"beta two", 8)?;
+    let _ = call(
+        cl.link,
+        0xA12b,
+        &[ASSIST_OP_CLOSE, sid_fresh as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let sid_res = open2(&mut cl, 0xA12c, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA12c, sid_res, b"beta two", 8)?;
+    if resumed == fresh {
+        return Err("CLOSE did not persist the transcript");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_resume_absent_fresh<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    // No transcript saved yet — RESUME mints an empty session rather
+    // than refusing: the absent file is the honest no-history case.
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA12d, ASSIST_FLAG_RESUME)?;
+    let out = turn(cl.link, 0xA12d, sid, b"beta two", 8)?;
+    let sid2 = open2(&mut cl, 0xA12e, 0)?;
+    let fresh = turn(cl.link, 0xA12e, sid2, b"beta two", 8)?;
+    if out != fresh {
+        return Err("absent-transcript RESUME invented history");
+    }
+    cl.close_all();
+    Ok(())
+}
+
 // ── Driver ──────────────────────────────────────────────────────────
 
 /// The leg count — the pin order below is the rendered table order.
-pub const CASE_COUNT: usize = 25;
+pub const CASE_COUNT: usize = 33;
 
 /// Helper so `run_all` stays a plain loop of named invocations — the
 /// verdict order is the table order, pinned by `expected/`.
@@ -763,6 +1004,17 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "two-session-interleave", c_two_session_interleave);
     run_case!(l, v, "post-done-lapse", c_post_done_lapse);
     run_case!(l, v, "sid-field-shape", c_sid_field_shape);
+    // The v2 legs. `resume-absent-fresh` must run before any leg whose
+    // v2 session closes with turns — a v2 CLOSE auto-persists, so the
+    // transcript store is empty only until the first such close.
+    run_case!(l, v, "resume-absent-fresh", c_resume_absent_fresh);
+    run_case!(l, v, "save-on-v1-refusal", c_save_on_v1_refusal);
+    run_case!(l, v, "hello-flags-closed", c_hello_flags_closed);
+    run_case!(l, v, "save-empty-ack", c_save_empty_ack);
+    run_case!(l, v, "multiturn-context", c_multiturn_context);
+    run_case!(l, v, "reset-clears-history", c_reset_clears_history);
+    run_case!(l, v, "save-roundtrip-resume", c_save_roundtrip_resume);
+    run_case!(l, v, "close-autosave-resume", c_close_autosave_resume);
     v.n
 }
 

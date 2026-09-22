@@ -1,4 +1,4 @@
-ASSIST-CONF v1 provider=model
+ASSIST-CONF v2 provider=model
 no-hello-bad-sid	PASS
 hello-version-window	PASS
 hello-version-reject	PASS
@@ -24,4 +24,12 @@ eviction-lru	PASS
 two-session-interleave	PASS
 post-done-lapse	PASS
 sid-field-shape	PASS
-summary	pass=25 fail=0 skip=0
+resume-absent-fresh	PASS
+save-on-v1-refusal	PASS
+hello-flags-closed	PASS
+save-empty-ack	PASS
+multiturn-context	PASS
+reset-clears-history	PASS
+save-roundtrip-resume	PASS
+close-autosave-resume	PASS
+summary	pass=33 fail=0 skip=0
