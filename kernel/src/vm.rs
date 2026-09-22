@@ -2047,6 +2047,273 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
     }
 }
 
+// ─── Phase 41.2 (P41-R4, DQ-41-5): the VMX → `VmExit` decode model ───
+//
+// The `r29_4` shape verbatim on the other vendor: `VM_VMX_EXIT_REASON_*`
+// twin consts + `VmxExitRecord` + a total `vmx_exit_reason_to_vmexit`,
+// mirroring the SVM decode's shape exactly — the same venue, so the
+// contract stays singular. The model is the Intel column's named
+// placeholder (DQ-41-2): it proves decode-contract parity only — every
+// exit reason the VMX mechanism can raise maps totally into the shared
+// `VmExit` taxonomy with the same field semantics `svm_exitcode_to_vmexit`
+// pins — plus descriptor/intercept/leaf coverage parity host-side. The
+// bound is written here verbatim so a reader cannot over-read it: the
+// model never proves VMX executes, never proves a vmlaunch,
+// never substitutes for the K-Intel column.
+//
+// `handle_vmexit` stays the unwired skeleton (DQ-41-5(b)) — the model is
+// the contract the K-Intel carrier plugs into, never a dispatched path.
+// Zero ABI consumption (P41-R2): the model only *produces* the frozen
+// 16-variant `VmExit`; a real VMX reason with no honest variant lands
+// `Unknown{raw}` carrying the raw word — never a panic, never a silent
+// resume, never an invented variant. A reason that cannot map into the
+// taxonomy honestly is a parity-gap row, not a new variant.
+//
+// The `VM_VMX_EXIT_REASON_*` constants are numeric twins of `vmx.rs`'s
+// private `EXIT_REASON_*` table plus the un-named reasons the
+// provisioned control surface can raise (the 41.1 census §4(h) set) —
+// vmx.rs is not host-mountable, so `r41_2` pins the literals against
+// vmx.rs's source to keep the two tables in lockstep.
+
+/// Twin of `vmx.rs::EXIT_REASON_CPUID`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_CPUID: u64 = 10;
+/// Twin of `vmx.rs::EXIT_REASON_HLT`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_HLT: u64 = 12;
+/// Twin of `vmx.rs::EXIT_REASON_IO_INSTRUCTION`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_IO_INSTRUCTION: u64 = 30;
+/// Twin of `vmx.rs::EXIT_REASON_RDMSR`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_RDMSR: u64 = 31;
+/// Twin of `vmx.rs::EXIT_REASON_WRMSR`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_WRMSR: u64 = 32;
+/// Twin of `vmx.rs::EXIT_REASON_EPT_VIOLATION`.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_EPT_VIOLATION: u64 = 48;
+/// An exception or NMI raised during guest execution (Intel reason 0);
+/// the exception/NMI split rides the exit-interruption-info word.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI: u64 = 0;
+/// A physical host interrupt arrived during guest execution (reason 1).
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT: u64 = 1;
+/// Triple fault (reason 2) — the SVM `EXIT_SHUTDOWN` twin.
+#[allow(dead_code)] // host-pinned + K-Intel carrier only
+pub const VM_VMX_EXIT_REASON_TRIPLE_FAULT: u64 = 2;
+/// CR access (reason 28) — masked 0 in the provisioned controls today;
+/// the expressible alphabet names it, the decode honestly leaves it,
+/// twin of the SVM table's unmapped CR window.
+#[allow(dead_code)]
+pub const VM_VMX_EXIT_REASON_CR_ACCESS: u64 = 28;
+/// VM-entry failure — invalid guest state (reason 33; `reason` bit 31
+/// is set on the full word). A launch error, never a guest exit.
+#[allow(dead_code)]
+pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_GUEST_STATE: u64 = 33;
+/// VM-entry failure — MSR load (reason 34; `reason` bit 31 set).
+#[allow(dead_code)]
+pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_MSR_LOAD: u64 = 34;
+/// VM-entry failure — machine-check during entry (reason 41).
+#[allow(dead_code)]
+pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_MACHINE_CHECK: u64 = 41;
+/// EPT misconfiguration (reason 49) — an EPT programming error: a
+/// kernel bug, never a guest access, twin of `VM_SVM_EXIT_INVALID`'s
+/// verdict. Falls through to `Unknown{raw}` in the table; the named
+/// constant exists for the pin test and the K-Intel log.
+#[allow(dead_code)]
+pub const VM_VMX_EXIT_REASON_EPT_MISCONFIG: u64 = 49;
+
+/// The #VMEXIT record `vmexit_stub`'s carrier reads from the VMCS (plus
+/// the `VmExitFrame`'s guest GPRs — VMX never saves GPRs in the VMCS),
+/// projected into a plain struct so the translation is host-testable —
+/// `vmx.rs` cannot mount under `r01a-host`. Field sources are named
+/// verbatim to their VMCS_RO/GUEST encodings; `Option` fields carry the
+/// census's "field not decodable on VMX yet" verdict (PG-41-1-8/9): the
+/// encoding is absent from `vmx.rs`'s VMCS set today, so the record
+/// reports `None` instead of fabricating a value.
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // `reason`/`instruction_len`/`guest_rip` ride for the K legs
+pub struct VmxExitRecord {
+    /// `VMCS_RO_VM_EXIT_REASON` (0x4402) — the full word, entry-failure
+    /// flag at bit 31 included.
+    pub reason: u64,
+    /// `reason & 0xffff` — the basic exit reason the table dispatches on.
+    pub basic_reason: u64,
+    /// `VMCS_RO_EXIT_QUALIFICATION` (0x6400) — I/O port/size/direction,
+    /// EPT access bits + guest-linear validity, CR-access fields.
+    pub qualification: u64,
+    /// `VMCS_RO_VM_EXIT_INSTRUCTION_LEN` (0x440c) — the post-exit length
+    /// the advance-rip arithmetic consumes (the NRIP twin).
+    pub instruction_len: u64,
+    /// `VMCS_GUEST_RIP` (0x681e) — guest RIP at the exit.
+    pub guest_rip: u64,
+    /// `VMCS_RO_GUEST_PHYSICAL_ADDRESS` (0x2400) — the fault GPA for
+    /// `EptViolation`.
+    pub guest_physical_address: u64,
+    /// `VMCS_RO_VM_EXIT_INTERRUPTION_INFO` (0x4404) — `None` records
+    /// PG-41-1-8 verbatim: the encoding is not provisioned in `vmx.rs`
+    /// yet, so the reason-0 exception/NMI split is not decodable on
+    /// VMX yet.
+    pub interruption_info: Option<u64>,
+    /// `VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE` (0x4406) — the error
+    /// word the reason-0 exception split consumes when the info word's
+    /// bit 11 says the CPU delivered one; `None` until the encoding
+    /// lands (same absence class as `interruption_info`).
+    pub interruption_error_code: Option<u64>,
+    /// `VMCS_RO_GUEST_LINEAR_ADDRESS` (0x640a) — `None` records
+    /// PG-41-1-9 verbatim: `EptViolation.gva` stays `None` until the
+    /// encoding lands, even when qualification bit 7 marks it valid.
+    pub guest_linear_address: Option<u64>,
+    /// Guest `RAX` (the `VmExitFrame` slot) — CPUID leaf / the I/O-OUT
+    /// value / a WRMSR's low half.
+    pub rax: u64,
+    /// Guest `RCX` — CPUID subleaf / the MSR index.
+    pub rcx: u64,
+    /// Guest `RDX` — a WRMSR's high half.
+    pub rdx: u64,
+    /// Host LAPIC vector resolved for an external-interrupt exit (the
+    /// line the carrier stub parked), or `0` when nothing was pending —
+    /// twin of `SvmExitRecord::vector`.
+    pub vector: u8,
+}
+
+/// The single, total VMX basic-reason → `VmExit` mapping — the twin of
+/// `svm_exitcode_to_vmexit` (P41-R4/DQ-41-5). Every reason maps to
+/// exactly one variant; an unmapped, masked-off, launch-failure, or
+/// malformed record becomes `Unknown{raw}` — never a panic, never a
+/// silent resume, never an invented variant.
+#[allow(dead_code)] // the K-Intel carrier wires this; r41_2 pins it host-side
+pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
+    match record.basic_reason {
+        VM_VMX_EXIT_REASON_CPUID => VmExit::Cpuid {
+            leaf: record.rax as u32,
+            subleaf: record.rcx as u32,
+        },
+        VM_VMX_EXIT_REASON_HLT => VmExit::Halt,
+        VM_VMX_EXIT_REASON_IO_INSTRUCTION => {
+            let qual = record.qualification;
+            // I/O qualification word (Intel SDM): access size one-hot at
+            // bits [2:0] (0→1B, 1→2B, 3→4B), bit 3 = IN (clear means
+            // OUT), port at [31:16] — the layout `io_width`/`io_port`/
+            // `io_is_input` pins at vmx.rs:820–835.
+            let size = match qual & 0x7 {
+                0 => 1u8,
+                1 => 2,
+                3 => 4,
+                // A malformed size field is reported as `Unknown`
+                // carrying the word verbatim — the table never invents
+                // a size (twin of the SVM IOIO verdict).
+                _ => return VmExit::Unknown { raw: qual },
+            };
+            let write = (qual & (1 << 3)) == 0;
+            VmExit::Io {
+                port: ((qual >> 16) & 0xffff) as u16,
+                size,
+                write,
+                value: if write {
+                    record.rax & ((1u64 << (size as u64 * 8)) - 1)
+                } else {
+                    0
+                },
+            }
+        }
+        VM_VMX_EXIT_REASON_RDMSR | VM_VMX_EXIT_REASON_WRMSR => {
+            // The MSR index lives in guest RCX; a write's value is
+            // guest RDX:RAX — the reason bit is the direction (twin of
+            // the SVM exitinfo1 bit-0 rule).
+            let write = record.basic_reason == VM_VMX_EXIT_REASON_WRMSR;
+            VmExit::Msr {
+                index: record.rcx as u32,
+                write,
+                value: if write {
+                    (record.rdx << 32) | (record.rax & 0xffff_ffff)
+                } else {
+                    0
+                },
+            }
+        }
+        VM_VMX_EXIT_REASON_EPT_VIOLATION => {
+            let qual = record.qualification;
+            // EPT-violation qualification (Intel SDM): bits [0/1/2] =
+            // the attempted data read / data write / instruction fetch;
+            // bit 7 = a guest-linear address was reported.
+            let access = if (qual & (1 << 2)) != 0 {
+                MemAccess::Exec
+            } else if (qual & (1 << 1)) != 0 {
+                MemAccess::Write
+            } else {
+                MemAccess::Read
+            };
+            VmExit::EptViolation {
+                gpa: record.guest_physical_address,
+                gva: if (qual & (1 << 7)) != 0 {
+                    // Valid per the word, but still `None` while the
+                    // 0x640a encoding is absent (PG-41-1-9).
+                    record.guest_linear_address
+                } else {
+                    None
+                },
+                access,
+            }
+        }
+        VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI => {
+            // The exception/NMI split needs the exit-interruption-info
+            // word; `None` carries the PG-41-1-8 verdict — the encoding
+            // is not provisioned, so the row reports the reason verbatim
+            // instead of inventing a vector.
+            let Some(info) = record.interruption_info else {
+                return VmExit::Unknown {
+                    raw: record.basic_reason,
+                };
+            };
+            if (info & (1 << 31)) == 0 {
+                return VmExit::Unknown { raw: info };
+            }
+            let vector = (info & 0xff) as u8;
+            match (info >> 8) & 0x7 {
+                // External interrupt delivered through the exception
+                // exit class.
+                0 => VmExit::ExternalInterrupt { vector },
+                // NMI — the fixed-vector twin of `VM_SVM_EXIT_NMI`.
+                2 => VmExit::ExternalInterrupt { vector: 2 },
+                // Hardware/software exception classes carry the vector;
+                // the error code rides the 0x4406 word when info bit 11
+                // says the CPU delivered one (`None` while the encoding
+                // is unprovisioned — the not-decodable verdict).
+                3 | 4 | 5 | 6 => VmExit::Exception {
+                    vector,
+                    error_code: if (info & (1 << 11)) != 0 {
+                        record.interruption_error_code
+                    } else {
+                        None
+                    },
+                },
+                // Reserved types — report the word verbatim.
+                _ => VmExit::Unknown { raw: info },
+            }
+        }
+        VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT => VmExit::ExternalInterrupt {
+            // The architectural vector when the info word exists, else
+            // the stub-resolved LAPIC line (the SVM arm's `vector`
+            // semantics).
+            vector: record
+                .interruption_info
+                .map(|info| (info & 0xff) as u8)
+                .unwrap_or(record.vector),
+        },
+        VM_VMX_EXIT_REASON_TRIPLE_FAULT => VmExit::Shutdown,
+        // Everything else lands here carrying the full `reason` word:
+        // the masked-off CR-access window (28), the vmentry-failure
+        // triple (33/34/41 — a launch error, never a guest exit), the
+        // EPT-misconfig row (49 — an EPT programming error the taxonomy
+        // honestly calls a kernel bug, twin of `VM_SVM_EXIT_INVALID`'s
+        // verdict), and every unallocated code the VMCS could report.
+        _ => VmExit::Unknown { raw: record.reason },
+    }
+}
+
 /// Fold an `SvmError` into the `VmmError` taxonomy for the run arm —
 /// capability gaps keep their name; everything else is a probe failure.
 #[cfg(feature = "hypervisor-svm")]
