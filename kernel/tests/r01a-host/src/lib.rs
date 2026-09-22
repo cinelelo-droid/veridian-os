@@ -7716,6 +7716,18 @@ pub mod r39_7;
 // absence (R-U-6).
 pub mod track_u8;
 
+// ─── Track U.12 (track-u/12-bulkread): A-U12-BULK — the U6 carry
+// closed: `D3_VFS_READ_BULK` = 0x4A additive under the ASSIST
+// alphabet, `D3_BULK_MAX` = 4096 measured honest (8× the chunked
+// window, 2× the blk provider's own 4-sector reply band, 16 KiB of
+// per-session stage inside the declared staging spans), the contract
+// amendment block, both vfs-band providers serving the op on the
+// READ gates with the band clamp + typed-refusal wildcard, the
+// shell's bulk-first cat with its unknown-op fallback + round-trip
+// counters, the rt drain helper, the spawned evidence program, and
+// the U12 runner's interleave ORDER_PAIRS.
+pub mod u12_bulkread;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
