@@ -1,0 +1,98 @@
+timestamp_start=2026-09-22T15:17:52+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u5-g10-final/logs/track-u5-spawn-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u5-g10-final/logs/track-u5-spawn-tcg.com1.in, guest TX drained from kernel/logs/solo-integration/u5-g10-final/logs/track-u5-spawn-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, status <bye> (exit record), kill <svc> (not-spawned R-U-3), kill <live hello> (killed pid=), ps (kill row + bands used=), status <killed> (dead record serves), status 999 (no-such-pid), kill <dead> (already-exited), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 15:17:52 up 24 min,  0 users,  load average: 2.28, 1.63, 0.87
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u5-g10-final/logs/track-u5-spawn-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/solo-integration/u5-g10-final/esp -drive file=kernel/logs/solo-integration/u5-g10-final/disks/u5_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/solo-integration/u5-g10-final/ovmf/OVMF_VARS-u5.fd -display none
+note=TCG emulated-evidence for Track U.5 — 'run hello reaches the pm spawn door; a real claims-free domain runs; the pool refuses typed at exhaustion'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@548 -> [CONSOLE] irq4 fired@992
+iter1_order_pair_ok=[CONSOLE] close ack@1002 -> [SHELL] console hello ack ver=1@1004
+iter1_order_pair_ok=[SHELL] prompt up@1010 -> [SHELL] cmd=help@1069
+iter1_order_pair_ok=[D3] blk provider registered@449 -> [VFS] blk provider endpoint ok@564
+iter1_order_pair_ok=[D3] vfs registered@938 -> [ASSIST] WGT_OPEN name=model.gguf@962
+iter1_order_pair_ok=[SPAWN] registered as pm@563 -> [SHELL] cmd=run@1224
+iter1_order_pair_ok=[SPAWN] door thread armed@530 -> [SPAWN] registered as pm@563
+iter1_order_pair_ok=[SHELL] cmd=quit@3114 -> [SHELL] parked@3121
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=malformed:8703:[ASSIST] ERR op=0000000000000053 reason=malformed
+iter1_detail_found=commands: help echo ls cat stat tail
+iter1_detail_found=no-such-program
+iter1_detail_found=state=live
+iter1_detail_found=pool-exhausted
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=live 
+iter1_detail_found=exit 
+iter1_detail_found=[SPAWN] registered as pm
+iter1_detail_found=[SPAWN] run hello -> band
+iter1_detail_found=[SPAWN] run bye -> band 0
+iter1_detail_found=[SPAWN] reaped band
+iter1_detail_found=[BYE] alive
+iter1_detail_found=[BYE] exit
+iter1_detail_found=[HELLO] alive
+iter1_detail_found=[HELLO] domain-arm corroborated
+iter1_detail_found=[HELLO] registry blk=
+iter1_detail_found=[HELLO] done
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=bands used=
+iter1_detail_found=untyped watermark
+iter1_detail_found=kill hello
+iter1_detail_found=[SPAWN] killed band
+iter1_detail_found=killed pid=
+iter1_detail_found=not-spawned
+iter1_detail_found=no-such-pid
+iter1_detail_found=already-exited
+iter1_spawn_run_hello_count=2
+iter1_spawn_run_bye_band0_count=2
+iter1_reaped_band_count=2
+iter1_bye_alive_count=2
+iter1_bye_exit_count=2
+iter1_exited_row_count=8
+iter1_hello_alive_count=2
+iter1_hello_corroborated_count=2
+iter1_hello_regblk_count=2
+iter1_hello_done_count=2
+iter1_pool_exhausted_count=2
+iter1_no_such_program_count=2
+iter1_pm_list_count=4
+iter1_live_row_state_count=30
+iter1_state_live_ack_count=4
+iter1_pid_row_count=39
+iter1_bands_used_count=4
+iter1_killed_pid_count=1
+iter1_killed_band_count=1
+iter1_kill_hello_row_count=2
+iter1_not_spawned_count=1
+iter1_no_such_pid_count=1
+iter1_already_exited_count=1
+iter1_status_cmd_count=3
+iter1_kill_cmd_count=3
+iter1_prompt_count=20
+iter1_rx_byte_count=157
+iter1_busy_err_count=56
+iter1_shell_cmd_count=20
+iter1_registered_probe_count=11
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=4239114d88d5029f6c8ba62a8d7f883291569d4ee44f248912e21291c29f88af
