@@ -7503,6 +7503,14 @@ pub mod r37_5;
 // the PLAN-PHASE37 carries/ledger dispositions.
 pub mod r37_6;
 
+// ─── Phase 37-rev (p37/rev): the review's ruling pins — delivery
+// provenance stamp-keyed, the drain's three-arm contract with the
+// journal-before-mutation order, the fail-closed CE re-point, the
+// notification no-writer cell, the single teardown eligibility table
+// across claim/pins/free/preflight, the 37.6 probe-index plumbing, the
+// DQ-37-2(a) reserved-row tail, and the fault-arc shape.
+pub mod p37_rev;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

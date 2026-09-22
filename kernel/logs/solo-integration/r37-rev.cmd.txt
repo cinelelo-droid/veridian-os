@@ -1,0 +1,85 @@
+# r37-rev — Phase 37 internal adversarial + fidelity review lane (P37-R8)
+#
+# Tasking: PLAN-PHASE37.md row 37-rev — verify the merged Phase-37 diff
+#   (045053a~1..HEAD @ 7cd9539, all of 37.1–37.6 landed) across the nine
+#   axes: forced-fault honesty vs raw r37-2-* logs, delivery provenance,
+#   verdict idempotence (the |= monotonic write), the A-16-5 teardown
+#   gate at the real reclaim sites, notification-absent arm honesty,
+#   DQ-37-1..6 dispositions, diff hygiene vs plan scope, evidence
+#   verbatim + suite non-decrease, and 37.6's n-35-1 probe-index fix.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 7cd9539. Branch p37/rev.
+# Read+pin only: report REVIEW-INTERNAL-PHASE37-2026-09-19.md at repo
+#   root + pins kernel/tests/r01a-host/src/p37_rev.rs (×10) + this
+#   sidecar + the 37-rev ledger row. One commit `phase37 rev:`.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p37/rev origin/hoplite/parion-f1e092d0        # 7cd9539
+git log 045053a~1..HEAD --stat                              # whole-diff read
+# per-file reads at this head:
+#   kernel/src/iommu/intel_vtd.rs   (:1644 quarantine_device_context lo/hi/fence,
+#                                  :1698 drain_unit_faults three-arm match,
+#                                  journal-before-process_fault order)
+#   kernel/src/iommu/fault.rs       (:84 fault_record_to_dma id=BDF+1 pack,
+#                                  :107 context_domain_did present-guards)
+#   kernel/src/iommu/mod.rs         (:1293 armed_notify_for_bdf call,
+#                                  :1354 notify_queue(queue_idx) probe leg)
+#   kernel/src/virtio/handoff.rs    (:334 mark_queue_armed→indexed(0) delegate,
+#                                  :383 armed_notify_for_bdf first-ACTIVE armed,
+#                                  :466 revoke probe leg queue_idx)
+#   kernel/src/cap/space.rs         (:1330 alloc first-is_none slot, :4124 quiesce,
+#                                  :4266 claim_drain_entry, :4558 by_iommu_did,
+#                                  :4577 process_fault |= + arms, :4605/4666 notif,
+#                                  :5405 detach, :8784 reclaim_pins,
+#                                  :9569 free_dma_domain, :9653 preflight)
+#   kernel/src/dma_domain.rs        (:156 notification:None, :181 bind_iommu_did)
+#   kernel/src/syscall/mod.rs       (:136 drain boundary, :4496 rsi epilogue,
+#                                  :5264 GETFAULT arm, :5319 rows 67-69)
+#   kernel/src/syscall/abi.rs       (66/67/68/69/78/79 rows verbatim)
+#   vmm_smoke/src/pt_leg.rs         (:1119 vblk_fault_arc full body, :1215 arm,
+#                                  :1279 settle, :2163 vblk()-gate)
+#   init/src/loader.rs, PLAN-PHASE37.md, docs/ring0/* tails, prior sidecars
+grep -nE "P37-FAULT|pt fault|drain unresolved|context (programmed|cleared)|\
+DMA_DOMAIN_CREATE|DmaDomain not quiesced" \
+    kernel/logs/r37-2/ptvblk-ir1/r37-2-pttcg.log  # milestone chain verbatim :
+    #   605/611/612/615/626/630/632/635-642/647/649/650/651/653/655/656/657/
+    #   659/660/662/665/666/669-672/680 — every ledgered line reproduced
+grep -c SYS_DMA_DOMAIN_CREATE .../r37-2-pttcg.log   # 3 (id=1 :519 freed →
+    #   recycled :591 proven by reprint; id=1 :591 gen-2 Quiesced; id=2 :626
+    #   fault Quarantined+confirmed — both live domains eligible at :680)
+grep -rn sever kernel/logs/r37-2/                    # 0 hits (journal true)
+grep -rn "DmaDomain not quiesced" kernel/logs/r37-2/ # :680 + r35-nonreg
+    #   r35-3-pttcg.log:681 — byte-identical, pre-existing control
+grep -rn "notify_queue(.*0)" kernel/src/iommu/mod.rs kernel/src/virtio/handoff.rs
+    #   0 hits — no literal queue-0 probe survives either leg
+grep -rn "notification" kernel/src/dma_domain.rs kernel/src/cap/space.rs
+    #   init None + Option-gated read only; zero Some writers
+
+## Host gates (re-run on this lane's tree)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none   # Finished 2.64s
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features "r02b-i1-logical-topology,pci-program,iommu-program-confirm" \
+    -p veridian-shared -p init -p libveridian -p vmm_smoke    # Finished 10.84s
+    #   warnings only both legs
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+    #   2401 passed / 0 failed / 19 ignored + 19 doctests
+    #   (2391 pre-lane base + 10 p37_rev pins; never decreased)
+
+## Verdict
+
+SOUND — 0 critical / 0 major / 1 minor / 3 notes.
+m-37-1: the "unresolved arm never touches the CE" clause overstates —
+  the pass's device-quarantine leg re-points any present CE (that's how
+  did=Some(1) resolved at :605); literally true only for did=None.
+  Prose-only; the code is stronger than the clause. n-37-1: TCG refault
+  drains unresolved on the dead CE — |= preservation is r37_2-lattice
+  only (ledger honest). n-37-2: the confirmed-Quarantined free is never
+  TCG-observed — :680 preflight aborts on an ineligible non-fault domain
+  (byte-identical r35-nonreg control); refusal leg TCG-verbatim, free
+  arm lattice-only. n-37-3: ledger suite labels 2382/2387 stale vs
+  measured 2391 (track-u interleave; r37-6 sidecar self-documents).
+Full findings + per-axis evidence: REVIEW-INTERNAL-PHASE37-2026-09-19.md.
