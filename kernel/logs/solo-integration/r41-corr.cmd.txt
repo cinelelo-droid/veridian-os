@@ -139,8 +139,8 @@ ptvblk_nonreg =
     tcg_bound — never fabricated).
 
 suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
-  (from /tmp; RUST_MIN_STACK=16777216) — 2820/0/19 + 19 doctests
-  (+10 r41_corr pins; floor 2810 met — 2820 ≥ 2810), 0 failures.
+  (from /tmp; RUST_MIN_STACK=16777216) — 2831/0/19 + 19 doctests
+  (+10 r41_corr pins over the 41.6-merged base; floor 2810 met — 2831 ≥ 2810), 0 failures.
   tools/check-abi-freeze.sh → PASS exit 0.
   cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
   workspace feature check → clean.
