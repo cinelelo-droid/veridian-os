@@ -192,9 +192,16 @@ mod tests {
             r2b.contains("fe000f6e") && r2b.contains("150a230c"),
             "38.2b row does not record the landed commit: {r2b}"
         );
-        // this row lands at END — the last 38.* row before Sign-off
+        // this row lands at END of the implementation rows — the
+        // 38-rev close-gate row then appended after it (stale-pin
+        // refresh per the 37.6 convention)
         let last = saw.last().expect("ledger rows absent");
-        assert_eq!(last, "38.8", "the 38.8 row must append at END: {saw:?}");
+        assert_eq!(last, "38-rev", "the 38-rev row must append at END: {saw:?}");
+        assert_eq!(
+            saw.get(saw.len() - 2).map(String::as_str),
+            Some("38.8"),
+            "the 38.8 row must close the implementation rows: {saw:?}"
+        );
 
         for needle in [
             // the hygiene record verbatim
