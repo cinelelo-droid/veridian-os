@@ -163,12 +163,14 @@ mod tests {
     }
 
     /// The guest_control fuzz corpus was mined (row 39.3's transfer
-    /// duty): the retiring harness still exists at source, and the
-    /// README names which case families carried.
+    /// duty): the corpus lives domain-side and the README names which
+    /// case families carried. Post-39.4 the retiring harness is removed
+    /// with the era — re-anchored to the domain-side corpus per the
+    /// delta table.
     #[test]
     fn r39_3_guest_control_mining_recorded() {
-        let gc = read_anchor("kernel/src/guest_control/fuzz_harness.rs");
-        assert!(gc.contains("SplitMix64") || gc.contains("splitmix"));
+        let prng = read_anchor("conformance/fuzz/src/prng.rs");
+        assert!(prng.contains("SplitMix64"), "the transferred PRNG carries SplitMix64 verbatim");
         let readme = read_anchor("conformance/fuzz/README.md");
         assert!(readme.contains("guest_control"));
     }

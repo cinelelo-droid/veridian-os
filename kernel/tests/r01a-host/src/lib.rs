@@ -6662,9 +6662,9 @@ pub fn untyped_h(space: &cap::space::CapabilitySpace, id: u64) -> cap::capabilit
     live_h(space, cap::capability::CapType::Untyped, id)
 }
 
-// Phase 12 / R0.5 B2: pure VmExit decode-model over the backends' captured
-// exit-record layout (kernel types are not host-reachable — honest form).
-pub mod r05_vmexit_decode;
+// Phase 12 / R0.5 B2 (r05_vmexit_decode) retired with the 39.4 removal —
+// its subjects (the in-kernel smoke-guest dispatch + ioio/port-io decode
+// models) were removed with the era. Named row in the ledger delta table.
 
 // Phase 14 / R0.5 A1: host tests for the Vm-family capability/object
 // model — authority gate (A1-D1), CDT ancestry, legal-rights mask.

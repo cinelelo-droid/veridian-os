@@ -118,7 +118,10 @@ mod tests {
             "87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34",
             "target/linux-guest/bzImage",
             "target/linux-guest/initramfs.cpio",
-            "run-qemu-linux-kvm.sh --linux-guest-smoke",
+            // 39.4: the K-leg consumer is recorded retired-verbatim —
+            // the mode string stays in the record (never a live path).
+            "retired by Phase 39.4",
+            "kept-test-infrastructure",
         ] {
             assert!(
                 script.contains(needle),

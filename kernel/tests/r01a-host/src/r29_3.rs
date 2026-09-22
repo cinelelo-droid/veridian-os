@@ -64,16 +64,17 @@ mod tests {
         }
     }
 
-    /// The standing no-byte-advance ruling is load-bearing: svm.rs still
-    /// carries typed `MissingCapability("nrips")` refusals (the in-kernel
-    /// smoke paths and the Linux path all name the capability).
+    /// The standing no-byte-advance ruling is load-bearing: a typed
+    /// `MissingCapability("nrips")` refusal survives. Post-39.4 the
+    /// smoke/Linux legs are gone; the surviving site is the door-side
+    /// run gate in vm.rs (P29-R5), re-anchored here per the delta table.
     #[test]
     fn nrips_refusal_sites_present() {
-        let svm = read_anchor("kernel/src/arch/x86_64/svm.rs");
-        let count = svm.matches("MissingCapability(\"nrips\")").count();
+        let vm = read_anchor("kernel/src/vm.rs");
+        let count = vm.matches("MissingCapability(\"nrips\")").count();
         assert!(
-            count >= 2,
-            "svm.rs should carry >=2 `MissingCapability(\"nrips\")` refusals, found {count}"
+            count >= 1,
+            "vm.rs should carry the door-side `MissingCapability(\"nrips\")` refusal, found {count}"
         );
     }
 
