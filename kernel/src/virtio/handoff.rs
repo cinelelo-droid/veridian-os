@@ -364,26 +364,28 @@ pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>)> {
     None
 }
 
-/// Phase 35.1 / P35-R3 + DQ-35-3(a): the held-drain's disarm leg — the
-/// second `queue_armed` writer (`mark_queue_armed` is the first). An
-/// ACTIVE entry naming `bdf` with an armed queue has `queue_armed`
-/// cleared AND `iommu_domain` cut — the pair the `dma_map_and_record`
+/// Phase 35.1 / P35-R3 + DQ-35-3(a) + m-35-2: the held-drain's disarm
+/// leg — the second `queue_armed` writer (`mark_queue_armed` is the
+/// first). EVERY ACTIVE entry naming `bdf` has `queue_armed` cleared
+/// AND `iommu_domain` cut — the pair the `dma_map_and_record`
 /// Some-check and the release liveness gate both read — in one
-/// table-lock hold. `true` = an armed entry was disarmed; `false` =
-/// nothing active-and-armed names `bdf` (the disarm leg is absent — a
-/// live binding with no armed consumer has nothing to disarm). The
-/// entry stays active and the notify-offset record stays: drain is not
-/// revoke — a later claim's attach re-stamps the domain and re-arms the
-/// queue.
+/// table-lock hold. The stamp cut is decoupled from `queue_armed`: an
+/// unarmed-but-stamped entry may not keep a map channel into a retired
+/// domain (the m-34-1 park-path un-stamp's rationale). `true` = an
+/// entry was disarmed or a stamp was cut; `false` = nothing active
+/// names `bdf` (the disarm leg is absent — a live binding with no
+/// active consumer has nothing to disarm). The entry stays active and
+/// the notify-offset record stays: drain is not revoke — a later
+/// claim's attach re-stamps the domain and re-arms the queue.
 #[cfg(any(feature = "iommu-program", test))]
 pub fn disarm_queue_for_bdf(bdf: Bdf) -> bool {
     let mut table = VIRTIO_DEVICES.lock();
     let mut disarmed = false;
     for slot in table.iter_mut().flatten() {
-        if slot.bdf == bdf && slot.active && slot.queue_armed {
+        if slot.bdf == bdf && slot.active {
+            disarmed |= slot.queue_armed;
             slot.queue_armed = false;
-            slot.iommu_domain = None;
-            disarmed = true;
+            disarmed |= slot.iommu_domain.take().is_some();
         }
     }
     disarmed
@@ -429,14 +431,22 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
                 e.bar_phys,
                 e.queue_notify_offset,
                 e.device.common_cfg.map(|c| c.offset),
+                e.bdf,
             )
         });
         match info {
-            Some((true, bar_phys, Some(notify_off), _common)) => {
+            Some((true, bar_phys, Some(notify_off), _common, bdf)) => {
                 crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, 0)?;
                 let mut observed = false;
+                // m-35-1: a nonzero fault record admits only when its
+                // FRCD requester-id names THIS device — a foreign or
+                // stale record keeps polling within the same budget.
+                let requester =
+                    crate::iommu::intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
                 for _ in 0..4_000_000u32 {
-                    if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {
+                    if let Some(snapshot) =
+                        crate::iommu::nonzero_fault_snapshot(Some(requester))
+                    {
                         crate::serial_println!(
                             "[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts={:#010x} frcd={:#x}:{:#x}",
                             snapshot.0,

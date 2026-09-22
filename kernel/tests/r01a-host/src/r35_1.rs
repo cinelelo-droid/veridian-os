@@ -556,7 +556,10 @@ mod tests {
             drain_tail,
             "crate::virtio::transport::mmio::notify_queue(bar,notify_off,0)",
         );
-        let poll = pos(drain_tail, "self.nonzero_fault_snapshot()");
+        let poll = pos(
+            drain_tail,
+            "self.nonzero_fault_snapshot(Some(requester))",
+        );
         let drain_pass = pos(drain_tail, "self.drain_faults(space)");
         let detach = pos(drain_tail, "self.detach_and_deprogram(live_did,bdf)");
         let journal = pos(drain_tail, "[P35-DRAIN]bdf={}old_did={}new_did={}");
@@ -582,10 +585,12 @@ mod tests {
     }
 
     /// The disarm leg is the second `queue_armed` writer — pinned: it
-    /// fires only on active-and-armed entries and clears both
-    /// `queue_armed` and the `iommu_domain` stamp in one table-lock hold.
-    /// Live: an unarmed active entry is NOT disarmed (returns false,
-    /// stamp intact) — the handshake exists only while armed.
+    /// fires on EVERY active entry naming `bdf` and clears both
+    /// `queue_armed` and the `iommu_domain` stamp in one table-lock
+    /// hold (m-35-2: the stamp cut is decoupled from `queue_armed` —
+    /// an unarmed-but-stamped entry may not keep a map channel into a
+    /// retired domain). Live: an unarmed STAMPED entry IS disarmed —
+    /// the stamp is cut and the leg reports the change.
     #[test]
     fn disarm_is_the_second_queue_armed_writer() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -609,36 +614,47 @@ mod tests {
                 .iommu_domain = Some(DmaDomainId(CAPLESS));
         }
         assert!(
-            !disarm_queue_for_bdf(target),
-            "unarmed — the disarm leg is absent (only-while-armed)"
+            disarm_queue_for_bdf(target),
+            "unarmed-but-stamped — the stamp cut fires (m-35-2)"
         );
         assert_eq!(
             with_entry(handle, |e| e.iommu_domain),
-            Some(Some(DmaDomainId(CAPLESS))),
-            "an unarmed entry's stamp is untouched"
+            Some(None),
+            "the stale stamp is cut — no map channel into a retired DID"
         );
 
-        // Arm it through the real writer → disarm fires.
+        // Re-stamp + arm it through the real writers → disarm fires.
+        {
+            let mut table = VIRTIO_DEVICES.lock();
+            table[handle as usize]
+                .as_mut()
+                .expect("entry")
+                .iommu_domain = Some(DmaDomainId(CAPLESS));
+        }
         mark_queue_armed(handle, 0x50).expect("arm queue");
         assert!(disarm_queue_for_bdf(target));
         assert_eq!(with_entry(handle, |e| e.queue_armed), Some(false));
         assert_eq!(with_entry(handle, |e| e.iommu_domain), Some(None));
         assert!(
             !disarm_queue_for_bdf(target),
-            "a second disarm is a no-op — the leg is absent post-disarm"
+            "a second disarm is a no-op — nothing left to clear"
         );
         reset_devices();
 
-        // The source shape: active && queue_armed only, both writes in
-        // one hold.
+        // The source shape: every active entry, both writes in one hold
+        // — the gate never conjuncts `queue_armed` (m-35-2).
         let src = read_anchor(HANDOFF_RS);
         let flat_src = flat(&src);
         let f = pos(&flat_src, "fndisarm_queue_for_bdf(bdf:Bdf)->bool");
         let body = &flat_src[f..f + 1200.min(flat_src.len() - f)];
-        let gate = pos(body, "slot.bdf==bdf&&slot.active&&slot.queue_armed");
+        let gate = pos(body, "slot.bdf==bdf&&slot.active{");
         let clear = pos(body, "slot.queue_armed=false;");
-        let cut = pos(body, "slot.iommu_domain=None;");
-        assert!(gate < clear && clear < cut, "armed-gate → clear → stamp cut");
+        let cut = pos(body, "slot.iommu_domain.take()");
+        assert!(
+            !body.contains("slot.active&&slot.queue_armed"),
+            "the stamp cut is decoupled from queue_armed (m-35-2)"
+        );
+        assert!(gate < clear && clear < cut, "active-gate → clear → stamp cut");
     }
 
     /// The AMD-Vi arm stays bookkeeping-only via the shared tail —

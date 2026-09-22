@@ -1350,8 +1350,15 @@ impl IommuManager {
             Some((bar, notify_off)) => {
                 let mut observed = false;
                 if crate::virtio::transport::mmio::notify_queue(bar, notify_off, 0).is_ok() {
+                    // m-35-1: the poll admits only a fault recorded
+                    // against THIS device's requester-id — a foreign or
+                    // stale record keeps polling within the same budget.
+                    let requester =
+                        intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
                     for _ in 0..4_000_000u32 {
-                        if let Some((fsts, lo, hi)) = self.nonzero_fault_snapshot() {
+                        if let Some((fsts, lo, hi)) =
+                            self.nonzero_fault_snapshot(Some(requester))
+                        {
                             crate::serial_println!(
                                 "[P35-PROBE] bdf={} fsts={:#010x} frcd={:#x}:{:#x}",
                                 bdf,
@@ -1569,9 +1576,16 @@ impl IommuManager {
 
     /// The manager-held form of `nonzero_fault_snapshot` — the same
     /// FSTS/FRCD scan across Intel units — for callers already holding
-    /// SMOKE_MANAGER (the held drain's bounded probe poll).
+    /// SMOKE_MANAGER (the held drain's bounded probe poll). m-35-1:
+    /// when `requester` names a source-id, a nonzero hit whose FRCD
+    /// hi-qword requester-id does not match is SKIPPED — the record
+    /// belongs to a different device and the caller's poll keeps its
+    /// budget instead of admitting a foreign fault.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
-    pub(crate) fn nonzero_fault_snapshot(&self) -> Option<(u32, u64, u64)> {
+    pub(crate) fn nonzero_fault_snapshot(
+        &self,
+        requester: Option<u16>,
+    ) -> Option<(u32, u64, u64)> {
         for unit in self.units.iter() {
             if unit.backend != IommuBackendKind::IntelVtd {
                 continue;
@@ -1581,6 +1595,11 @@ impl IommuManager {
             };
             if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(unit.register_base, &caps) {
                 if fsts != 0 || lo != 0 || hi != 0 {
+                    if requester.map_or(false, |sid| {
+                        u64::from(sid) != hi & intel_encoding::FRCD_SID_MASK
+                    }) {
+                        continue;
+                    }
                     return Some((fsts, lo, hi));
                 }
             }
@@ -1851,14 +1870,28 @@ fn is_page_aligned(value: u64) -> bool {
 }
 
 /// Thread-safe wrapper for mapping an IOVA range in a DMA domain.
+/// m-35-2: `bdf` re-validates inside the manager hold — the DID the
+/// caller read door-side must still be `bdf`'s live assignment, else a
+/// stale `iommu_domain` stamp would plant guest IOVAs into a domain the
+/// device no longer resolves (the flagged split-read map channel).
 pub fn map_domain_iova(
+    bdf: Bdf,
     domain: DmaDomainId,
     iova: Iova,
     hpa: Hpa,
     len: u64,
     perms: DmaPerms,
 ) -> Result<(), IommuError> {
-    SMOKE_MANAGER.lock().map_iova(domain, iova, hpa, len, perms)
+    let mut manager = SMOKE_MANAGER.lock();
+    #[cfg(any(feature = "iommu-program", test))]
+    {
+        if manager.assignment_domain(bdf) != Some(domain) {
+            return Err(IommuError::PermissionDenied);
+        }
+    }
+    #[cfg(not(any(feature = "iommu-program", test)))]
+    let _ = bdf;
+    manager.map_iova(domain, iova, hpa, len, perms)
 }
 
 /// Thread-safe wrapper for unmapping an IOVA range in a DMA domain.
@@ -2290,6 +2323,18 @@ pub fn drain_faults() -> fault::DrainStats {
     SMOKE_MANAGER.lock().drain_faults(&mut space)
 }
 
+/// P35-R2 + m-35-3: the closing drain pass for callers already holding
+/// CAP_SPACE (the quiesce door, the claim's deferred drain point) —
+/// the same per-Intel-unit pass as `drain_faults`, delivered through
+/// the caller's own hold so the lock order stays
+/// CAP_SPACE → SMOKE_MANAGER verbatim.
+#[cfg(feature = "iommu-program")]
+pub fn drain_faults_for_space(
+    space: &mut crate::cap::space::CapabilitySpace,
+) -> fault::DrainStats {
+    SMOKE_MANAGER.lock().drain_faults(space)
+}
+
 /// Realized IR state of the Intel unit at `register_base` — `None` when
 /// no such unit exists. `apply_dmar_inventory` calls this at install to
 /// publish the manager's program outcome onto the frozen inventory
@@ -2307,7 +2352,9 @@ pub fn ir_state_for_unit(register_base: u64) -> Option<IommuIrState> {
 
 
 /// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
+/// m-35-1: `requester` scopes the hit to the record's FRCD hi-qword
+/// source-id — a mismatched record is skipped, never satisfied.
 #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
-pub fn nonzero_fault_snapshot() -> Option<(u32, u64, u64)> {
-    SMOKE_MANAGER.lock().nonzero_fault_snapshot()
+pub fn nonzero_fault_snapshot(requester: Option<u16>) -> Option<(u32, u64, u64)> {
+    SMOKE_MANAGER.lock().nonzero_fault_snapshot(requester)
 }
