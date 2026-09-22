@@ -1,0 +1,264 @@
+# p37-plan — PLAN-PHASE37 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE37.md for architect ratification — Phase 37
+# of the adopted roadmap (PLAN-ROADMAP-PHASES-28-42.md @ 487ce77 —
+# file absent at HEAD by construction, read verbatim from origin).
+# The roadmap row is "Hardware campaign I (AMD): bare-metal boot,
+# AMD-Vi programming, first real device in an LDD" — reconcile it to
+# the merged tree: containment lands inside 37.3 (containment_
+# confirmed + fault injection via unmapped DMA →
+# SYS_DMA_DOMAIN_GETFAULT), the row's own clause parks the hardware
+# half ("parked, not skipped, and 38 proceeds on the emulated leg
+# only"). Weigh the TCG-provable containment milestone — an out-of-
+# bounds DMA from an assigned device faults typed at the IOMMU and
+# the domain's containment verdict records it — vs what stays
+# K/HW-parked; disposition the sweep items (reclaim-thread carry,
+# OwningRoot, DQ-27-8, F-13/F-15, 28.6 deferrals) honestly. One
+# commit 'phase37 plan:'; branch p37/plan; no PR; never
+# cargo fmt --all; never ledger rows in closed plans.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ fac9497 (Phase 36 in flight —
+# 36.1 kick + 36.2 claim-span + 36.3 MSI_BIND row 77 + 36.5 INTx
+# merged; 36.4 vmm-MSI running; 36.6/36.7/36-rev pending; host
+# baseline 2272/0/19 + 19 doctests).
+# Deliverable: PLAN-PHASE37.md only + this sidecar. No PR/merge.
+
+## Steps performed
+
+git checkout hoplite/parion-f1e092d0
+git pull --ff-only   # fac9497 — Phase-36 in-flight head (clean)
+git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md > /tmp/roadmap-28-42.md
+#   (the roadmap doc lives on the roadmap branch, not the integration
+#   branch — same reach path the p36-plan sidecar used)
+git checkout -b p37/plan
+
+## Normative inputs read (all of it)
+
+- PLAN-PHASE36.md in full (format + ruling style + ledger + sign-off
+  conventions; the carries-table rows naming Phase-37 territory
+  verbatim — "containment_confirmed on real silicon → Phase 37",
+  "MSI delivery on real silicon; guest-observed kick ordering →
+  Phase 37/K", "s5.1-ir / IR_TABLE_MAX_SID widening → Phase 37/HW",
+  "F-22-12; F-22-1; G-19-2b → roadmap 39/37–41")
+- REVIEW-INTERNAL-PHASE35-2026-09-21.md (SOUND 0c/0M/3m/3n — m-35-1
+  probe verdict not requester-scoped, m-35-2 disarm_queue_for_bdf
+  skips active-unarmed stamped entries, m-35-3 claimed-but-absent
+  door-side closing drain pass — all ratified to land at 36.6,
+  pending merge at base; n-35-1..3 recorded — n-35-2 is the
+  Quarantined-unconfirmed wedge window)
+- kernel/logs/r36-k/NOTES.md in full (carried K legs K-1..K5,
+  31-K*/32-K*/33-K*/34-K*/35-K* + 36-K1 resident-kick + 36-K2
+  kick-under-load; the KVM runner block; n-32-1 IOAPIC eoi/
+  masked-edge + n-32-2 straddling-write conventions — the inventory
+  r37-k promotes verbatim)
+- docs/ring0/RING0_ROADMAP.md (Phase-36 close-out direction)
+- /tmp/roadmap-28-42.md Phase-37..39 rows verbatim: 37 = "Hardware
+  campaign I (AMD): bare-metal boot, AMD-Vi programming, first real
+  device in an LDD" — 37.1 logistics+safety (doc; UEFI media,
+  serial-over-USB/UEFI console, IOMMU enabled in firmware,
+  sacrificial device — USB ctrl or spare NVMe, never the boot
+  disk); 37.2 bare-metal boot + IVRS + boot_selftest (HW); 37.3
+  AMD-Vi DTE/IOTLB/IR on silicon + containment_confirmed=true +
+  fault injection via deliberately unmapped DMA →
+  SYS_DMA_DOMAIN_GETFAULT (HW); 37.4 vmm LDD sacrificial
+  passthrough + Linux drive + BLK-CONF-if-NVMe (HW); 37.5 MSI-X
+  delivery on silicon (HW); 37.6 HARDWARE_SUPPORT_POLICY promote
+  exactly-what-ran (doc); exit = 37.2–37.4 logs archived, IOMMU_STATE
+  + HYPERVISOR_STATE rewritten from evidence, hardware-unavailable
+  → parked not skipped; 38 = GPU/display/input via the LDD
+  ("applications live in Linux"); 39 = R0.11 hardening + ring-0
+  device-model removal.
+- kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — R-LDD-8/9
+  (evidence classes H/T/K/HW; parked legs recorded pending verbatim,
+  self-labeled "not evidence")
+- docs/ring0/R0_6_IOMMU_DESIGN.md — §4.2/§4.5 (fail-closed
+  first-fault domain-kill + device-quarantine ordering: read →
+  re-point → domain invalidate → log → ack); §4.6 (owner MAY
+  register a Notification; word0+label only, no caps — ADR-0010);
+  §3.2 quiesce sequence + A-16-5 (teardown = Quiesced or
+  Quarantined+containment_confirmed); Option-4 synchronous-handler
+  rejection
+- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md + shared/src/syscall_abi.rs
+  — the DMA block rows 60–69 (GETFAULT=66 already exists; 67–69
+  SYS_DMA_RESERVED_*); rows 71–79 verified at fac9497 (71 VCPU_REGS,
+  72 VCPU_SREGS parked A-30-1/DQ-31-3, 73/74/75 allocated, 76
+  VCPU_KICK allocated A-36-1, 77 INTERRUPT_MSI_BIND allocated
+  A-36-2, 78–79 reserved — this phase consumes zero)
+- kernel/src/iommu/ — intel_vtd.rs:1698 drain_unit_faults (FRCD →
+  quarantine_device_context → fault_scoped_invalidate →
+  fault_record_to_dma → space.dma_domain_process_fault → FRCD.F
+  release → FSTS ack; DrainStats delivered/marked/unresolved);
+  fault.rs (FAULT_DRAIN_PASS_BUDGET=8, FAULT_DRAIN_DOMAIN_BUDGET=
+  MAX_DMA_FAULT_LOG=4, classify_reason Translation<0x20+
+  0x30-0x3F/InterruptRemap 0x20-0x2F/ScalablePasid, pack_fault_
+  reason, drain_order, fsts_ack_mask, DomainDrainBudget); mod.rs
+  (attach_and_program_device — Intel programs context; AmdVi arm is
+  a bookkeeping Ok(()) under blocked DTE — F-15-2 mod.rs:1946;
+  attach refuses at the §5.1 IR gate under intremap=0;
+  quarantine_domain/quiesce_domain_devices — the shared CE-clear;
+  drain_held_binding lattice; IrteBand/release_msi_route — 36.3);
+  amd_vi.rs (targets "QEMU 10.x amd-iommu model"; box is QEMU 6.2 —
+  amd-iommu device exists but backend is half-built: no event-log
+  drain, no IntRemapEn — the F-15 carry)
+- kernel/src/cap/space.rs — dma_domain_process_fault :4512
+  (Quiescing+fault → Quarantined+unconfirmed per R-16-3;
+  Created/Active/Quiesced/Faulted → fault_count ≥ budget →
+  dma_domain_attempt_quarantine :4620 → Quarantined +
+  containment_confirmed=success; signals domain.notification only
+  when set — never set today); dma_domain_by_iommu_did :4493;
+  dma_domain_get_fault :4650 (fault_log.first()); kernel_quiesce_
+  dma_domain_unlocked :637 (Quarantined is NOT a quiesceable
+  pre-state — teardown rides the reclaim gate); A-16-5 gates :7698/
+  :8690-8698/:9554-9582; claim-drain lattice :4036-4305
+- kernel/src/dma_domain.rs — lifecycle enum; containment_confirmed
+  (A-16-5, emulated-VT-d proof per DQ-35-5(a)); fault_log 4-deep;
+  DEFAULT_FAULT_BUDGET=1 (A16-D-8); notification Option (unwired);
+  iommu_domain DID stamp
+- kernel/src/syscall/mod.rs — drain_faults at every DMA-family door
+  boundary :135-141 (rows 60–69 — GETFAULT drains first);
+  SYS_VIRTIO_SETUP_QUEUE :4462 (raw r10/r8/r9 IOVAs written verbatim
+  into the BAR common cfg — the door never vets queue addresses);
+  SYS_VIRTIO_NOTIFY doorbell; SYS_DMA_DOMAIN_* door shapes;
+  RESERVED_67–69 not-implemented arms
+- kernel/src/virtio/transport.rs:339 — mmio::setup_queue writes
+  QueueSel/size/desc/avail/used + enable; notify_queue writes the
+  u16 doorbell
+- vmm_smoke/src/pt_leg.rs — the ptvblk arc (gen-1 live →
+  anchor-revoke → gen-2 claim → drain_held_binding → attach →
+  quiesce → detach — the live-domain posture); vblk_live (PHASE4-
+  held virtio_dma_map + virtio_setup_queue + virtio_notify —
+  PT_LIVE_VADDR=0x40020000 is the identity-IOVA convention);
+  dma_domain_getfault leg :864 ("pt dma fault recorded reason=…
+  iova=… id=…" / "pt dma getfault none"); the 36.3 MSI leg
+  (PT_MSI_BADGE_*, PT_MSI_CAP_*); pt/ mod.rs PtDoor surface;
+  cfgshadow MSI/MSI-X excision still in tree at base (36.4 in
+  flight un-excises)
+- docs/ring0/IOMMU_STATE.md — the Phase-15-era gates table
+  (exclusive ownership, lifecycle, map/unmap, IOTLB, fault
+  handling, IR, reset/quarantine, recovery, controlled HW test);
+  the fault-handling gate flips TCG-proven at 37.5; AMD-Vi rows
+  stay the F-15 gap
+- kernel/logs/solo-integration/storm-tcg-attempts.cmd.txt —
+  MissingInvariantTsc: -smp 4 unreachable → the reclaim-thread
+  storm evidence and this phase's contended fault-drain/domain-
+  overlap storms stay K-parked
+- tools/run-r35-pt-tcg.sh — the runner shape (grid N× intremap
+  {0,1} × {pt,ptvblk}, marker-chain checker); QEMU 6.2 intel-iommu
+  DMA translation is always on (only intremap toggles — QEMU ≥7.x
+  has dma-translation; the box's 6.2 does not)
+- git log/branch sweep at fac9497 — 36.4 (vmm-MSI) running
+  elsewhere; no 36.6/36.7 branches yet; m-35 minors pending merge
+
+## TCG-reachability judgment (the milestone decision)
+
+- The containment chain exists end-to-end on the merged tree but
+  its live-domain half never ran anywhere: P35-PROBE's TCG drain
+  recorded fsts=0x2 / frcd=0x40020000:0xc000000600000018 with
+  delivered=0, unresolved=1 — the faulting device sat on the
+  boot-held domain (capless DID; no DmaDomain object resolves).
+  The milestone is the delivered half: DID resolves →
+  dma_domain_process_fault → Quarantined+containment_confirmed →
+  GETFAULT typed record → the A-16-5 reclaim gate.
+- The forced fault needs no new door: SYS_VIRTIO_SETUP_QUEUE's
+  raw desc/avail/used IOVA args are written verbatim into the
+  device (the kernel never promised to vet queue addresses — a
+  guest pointing its queue out of bounds is exactly the threat
+  model). Arm queue 0 on the live-attached gen-2 vblk claim at an
+  IOVA outside every mapped window → SYS_VIRTIO_NOTIFY → QEMU's
+  virtio device DMA-reads → VT-d translation fault → FRCD. Same
+  fault class P35-PROBE proved TCG generates, now on a live DID.
+  DQ-37-1: (a) recommended; (b) unmap-then-doorbell fallback;
+  (c) guest bogus-MSI write — depends on 36.4 + MSI-X enable reach
+  (36.3 recorded enable above the cfg door's reach).
+- intremap=0 is the refusal cell verbatim: attach refuses at the
+  §5.1 IR gate, no live domain exists, the leg exits cleanly. The
+  milestone is intremap=1-only.
+- The §4.6 owner-notification surface is unwired end-to-end
+  (domain.notification never set). DQ-37-2: (a) stay GETFAULT-only
+  — the roadmap names GETFAULT verbatim; (b) name A-37-1
+  SYS_DMA_DOMAIN_SET_NOTIFY on DMA-reserved row 67 (never 78–79)
+  and wire the signal arm.
+- n-35-2's unconfirmed-quarantine wedge — DQ-37-3: (a) stays
+  recorded fail-closed by design (wedging is the designed safe
+  terminal of a failed containment attempt); (b) a force-reclaim
+  door is a new cap surface outside this phase's scope.
+- The AMD leg's honest class — DQ-37-4: (a) emulated-VT-d milestone
+  + the campaign parked run-ready (recommended — QEMU 6.2 ships
+  amd-iommu and pt legs need no vmrun, so emulated-AMD is not
+  impossible, but the backend is half-built — attach noop under
+  blocked DTE, no event-log drain, no IntRemapEn, amd_vi.rs targets
+  QEMU-10.x; building it converts the phase into an AMD-backend
+  implementation phase and proves nothing extra about the verdict);
+  (b) build the AMD-Vi backend half this phase; (c) park everything
+  — rejected, the emulated leg is provable now.
+- Debt weighed vs the milestone: G-19-1 reclaim thread's storm
+  evidence cannot exist on this box (MissingInvariantTsc) — carried
+  unchanged, K/HW-parked, now co-located with the fault-drain storm
+  legs in r37-k. OwningRoot ratified no (DQ-26-3); DQ-27-8, F-13,
+  28.6 residuals — carried unchanged; F-15's substance is the
+  AMD-Vi backend gap the parked campaign names. m-35-1..3 landed at
+  36.6 (pending merge). n-35-1..3 recorded. Claim-window debt
+  decided at 36.2. s5.1-ir/IR_TABLE_MAX_SID widening stays an
+  R0_6 amendment the HW campaign decides. Rows 72/78–79 unchanged.
+  36.4 vmm-MSI in flight — the milestone does not gate on it.
+- Nothing in the phase gates on K or HW (DQ-37-6): the fault-
+  forcing leg, drain delivery, verdict, and reclaim gate are all
+  stock-TCG reachable; every HW leg is run-ready verbatim; storm
+  legs K-parked.
+
+## Findings driving the proposed step list
+
+- Zero ABI rows consumed. GETFAULT=66 exists (the roadmap's named
+  fault surface verbatim); containment_confirmed is an object field
+  not a door; the verdict is journal+GETFAULT observable. The only
+  candidate door — the §4.6 bind — is conditional on DQ-37-2(b)
+  and names DMA-reserved 67, never the 78–79 reserve.
+- The deliverable delta is small and honest: (i) journal markers on
+  the delivered path — today drain unresolved/mark print but a
+  delivered record is silent; [P37-FAULT] lands the chain verbatim;
+  (ii) the vmm forced-fault leg; (iii) host-pinned verdict contract;
+  (iv) the run-ready r37-hw/r37-k records; (v) doc tails + policy +
+  carries.
+- Milestone recommended: an out-of-bounds DMA access from an
+  assigned device faults typed at the IOMMU and the domain's
+  containment verdict records it — GETFAULT returns the typed
+  (reason, iova, attachment_id) record, the domain lands
+  Quarantined+containment_confirmed on the emulated-VT-d proof, and
+  the confirmed-Quarantined reclaim gate holds. Step count: 5
+  implementation/verification/doc rows + 37-rev exit gate (36's
+  exact shape).
+- DQs flagged: DQ-37-1 forced-fault mechanism (a: unmapped-IOVA
+  queue arm + doorbell); DQ-37-2 §4.6 notification surface (a:
+  GETFAULT-only); DQ-37-3 unconfirmed wedge (a: stays fail-closed);
+  DQ-37-4 AMD leg's class (a: emulated milestone + parked
+  campaign); DQ-37-5 milestone scope (a: delivered verdict +
+  GETFAULT + teardown eligibility); DQ-37-6 nothing gates on K/HW.
+
+## Artifacts
+
+- PLAN-PHASE37.md (draft; rulings P37-R1..R8 PROPOSED pending
+  architect sign-off; A-37-1 conditional on DQ-37-2(b); DQ-37-1..6
+  provisional with recommendations; ledger = the 37-plan row only;
+  37-rev row gates phase close)
+- kernel/logs/solo-integration/p37-plan.cmd.txt (this file)
+
+## Verification
+
+Planning artifact only — no implementation code touched. Every
+line-number citation in the plan re-verified against the merged
+tree at fac9497 this session (cap/space.rs :637/:4036-4305/:4493/
+:4512/:4620/:4650/:7698/:8690-8698/:9554-9582; iommu/intel_vtd.rs
+:1698; iommu/fault.rs budgets+classify; iommu/mod.rs :1211/:1594/
+:1610/:1946 + attach IR-gate refusals; amd_vi.rs model note;
+dma_domain.rs :31 + lifecycle/fields; syscall/mod.rs :135-141/
+:4462 + RESERVED_67–69 arms; virtio/transport.rs :339;
+libveridian/syscalls.rs :424/:453/:489/:496/:1349/:1400;
+vmm_smoke/pt_leg.rs :864/:935-1001 + PT_LIVE_* consts; pt/
+cfgshadow.rs :84-86). ABI row table re-verified at fac9497 (76/77
+ALLOCATED, 72 parked, 78–79 reserved, 66 GETFAULT, 67–69
+RESERVED_*). QEMU 6.2 device inventory checked — amd-iommu +
+intel-iommu both present; amd-iommu lacks the QEMU-10.x surface
+amd_vi.rs targets. Host suite baseline 2272/0/19 + 19 doctests
+(from the g3-runner fix commit at base). Roadmap rows read
+verbatim from origin 487ce77 — the file is absent from the
+integration branch by construction.
