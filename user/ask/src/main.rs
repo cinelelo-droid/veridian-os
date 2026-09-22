@@ -161,7 +161,7 @@ fn ask_turn(ep: u64, sid: u32, text: &[u8], tag: &str) -> u64 {
             match core::str::from_utf8(&b) {
                 Ok(s) => print(s),
                 Err(_) => print("<nutf8>"),
-            }
+            };
             got += 8;
             stale = 0;
         }

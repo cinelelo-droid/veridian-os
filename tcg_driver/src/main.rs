@@ -290,7 +290,7 @@ extern "C" fn rust_entry() -> ! {
             print("status=");
             print_hex(status as u64);
         }
-        Err(()) => print("typed-err"),
+        Err(()) => { print("typed-err"); },
     }
     print("\n");
 

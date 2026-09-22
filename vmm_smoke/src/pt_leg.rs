@@ -972,14 +972,14 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
             print("@");
             print_u64(irq.cap_slot);
         }
-        None => print(" irq=none"),
+        None => { print(" irq=none"); },
     }
     match set.dma_authority {
         Some(slot) => {
             print(" dma@");
             print_u64(slot);
         }
-        None => print(" dma=none"),
+        None => { print(" dma=none"); },
     }
     print(" handle@");
     print_u64(set.device_handle);
@@ -1146,8 +1146,8 @@ fn vblk_live(v: DdenvDevice) {
         PT_LIVE_VADDR + PT_LIVE_OFF_AVAIL,
         PT_LIVE_VADDR + PT_LIVE_OFF_USED,
     ) {
-        Ok(_) => print("[vmm_smoke] pt vblk live armed\n"),
-        Err(()) => print("[vmm_smoke] pt vblk live arm refused\n"),
+        Ok(_) => { print("[vmm_smoke] pt vblk live armed\n"); },
+        Err(()) => { print("[vmm_smoke] pt vblk live arm refused\n"); },
     }
 }
 
@@ -1208,7 +1208,7 @@ fn vblk_arc(v: DdenvDevice) {
         Ok(()) => {
             print("[vmm_smoke] pt vblk attach=Ok\n");
             match door().dma_quiesce(PT_DMA_DOMAIN_SLOT) {
-                Ok(()) => print("[vmm_smoke] pt vblk quiesce=Ok\n"),
+                Ok(()) => { print("[vmm_smoke] pt vblk quiesce=Ok\n"); },
                 Err(code) => {
                     print("[vmm_smoke] pt vblk quiesce refused rc=");
                     print_hex(code);
@@ -1216,7 +1216,7 @@ fn vblk_arc(v: DdenvDevice) {
                 }
             }
             match door().dma_detach(PT_DMA_DOMAIN_SLOT, handle) {
-                Ok(()) => print("[vmm_smoke] pt vblk detach=Ok\n"),
+                Ok(()) => { print("[vmm_smoke] pt vblk detach=Ok\n"); },
                 Err(code) => {
                     print("[vmm_smoke] pt vblk detach refused rc=");
                     print_hex(code);
@@ -1242,7 +1242,7 @@ fn vblk_arc(v: DdenvDevice) {
 #[inline(never)]
 fn vblk_arc_settle() {
     match door().dma_quiesce(PT_DMA_DOMAIN_SLOT) {
-        Ok(()) => print("[vmm_smoke] pt vblk gen2 quiesce=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt vblk gen2 quiesce=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt vblk gen2 quiesce refused rc=");
             print_hex(code);
@@ -1315,7 +1315,7 @@ fn vblk_fault_arc(v: DdenvDevice) {
     let _ = virtio_notify(handle, 0);
     vblk_fault_getfault("preattach");
     match door().dma_attach(PT_FAULT_DOMAIN_SLOT, handle) {
-        Ok(()) => print("[vmm_smoke] pt fault attach=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault attach=Ok\n"); },
         Err(code) => {
             // intremap=0 lands here verbatim — the §5.1 IR gate
             // refuses pre-drain; the leg exits cleanly on the settle.
@@ -1341,7 +1341,7 @@ fn vblk_fault_arc(v: DdenvDevice) {
     // their own verdicts; the confirmed-Quarantined domain reclaims
     // through A-16-5 at the domain teardown.
     match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
-        Ok(()) => print("[vmm_smoke] pt fault quiesce=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault quiesce=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault quiesce refused rc=");
             print_hex(code);
@@ -1349,7 +1349,7 @@ fn vblk_fault_arc(v: DdenvDevice) {
         }
     }
     match door().dma_detach(PT_FAULT_DOMAIN_SLOT, handle) {
-        Ok(()) => print("[vmm_smoke] pt fault detach=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault detach=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault detach refused rc=");
             print_hex(code);
@@ -1524,7 +1524,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
         0x1000,
         GMAP_RW,
     ) {
-        Ok(()) => print("[vmm_smoke] pt fault2 map=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault2 map=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault2 map refused rc=");
             print_hex(code);
@@ -1549,7 +1549,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
     };
     if reattached {
         match door().dma_detach(PT_FAULT_DOMAIN_SLOT, handle) {
-            Ok(()) => print("[vmm_smoke] pt fault2 detach=Ok\n"),
+            Ok(()) => { print("[vmm_smoke] pt fault2 detach=Ok\n"); },
             Err(code) => {
                 print("[vmm_smoke] pt fault2 detach refused rc=");
                 print_hex(code);
@@ -1557,7 +1557,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
             }
         }
         match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
-            Ok(()) => print("[vmm_smoke] pt fault2 settle quiesce=Ok\n"),
+            Ok(()) => { print("[vmm_smoke] pt fault2 settle quiesce=Ok\n"); },
             Err(code) => {
                 print("[vmm_smoke] pt fault2 settle quiesce refused rc=");
                 print_hex(code);
@@ -1602,7 +1602,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
         }
     }
     match door().dma_attach(PT_FAULT2_DOMAIN_SLOT, handle) {
-        Ok(()) => print("[vmm_smoke] pt fault2 reattach=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault2 reattach=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault2 reattach refused rc=");
             print_hex(code);
@@ -1619,7 +1619,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
     let _ = virtio_notify(handle, 0);
     vblk_fault2_getfault("refault");
     match door().dma_quiesce(PT_FAULT2_DOMAIN_SLOT) {
-        Ok(()) => print("[vmm_smoke] pt fault2 quiesce=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault2 quiesce=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault2 quiesce refused rc=");
             print_hex(code);
@@ -1627,7 +1627,7 @@ fn vblk_fault2_arc(v: DdenvDevice) {
         }
     }
     match door().dma_detach(PT_FAULT2_DOMAIN_SLOT, handle) {
-        Ok(()) => print("[vmm_smoke] pt fault2 re-detach=Ok\n"),
+        Ok(()) => { print("[vmm_smoke] pt fault2 re-detach=Ok\n"); },
         Err(code) => {
             print("[vmm_smoke] pt fault2 re-detach refused rc=");
             print_hex(code);
@@ -1677,7 +1677,7 @@ fn msi_phase() {
             print("\n");
             // SYS_IRQ_ACK on an MSI cap = re-arm of the binding slot.
             match msi_dev().ack(door(), 0) {
-                Some(Ok(())) => print("[vmm_smoke] pt msi e1000 ack re-armed\n"),
+                Some(Ok(())) => { print("[vmm_smoke] pt msi e1000 ack re-armed\n"); },
                 Some(Err(_)) | None => {
                     print("[vmm_smoke] pt msi e1000 ack refused\n");
                 }
@@ -1690,7 +1690,7 @@ fn msi_phase() {
                 PT_MSI_BADGE_E1000,
                 PT_MSI_CAP_DUP,
             ) {
-                Ok(_) => print("[vmm_smoke] pt msi e1000 dup NOT refused\n"),
+                Ok(_) => { print("[vmm_smoke] pt msi e1000 dup NOT refused\n"); },
                 Err(rc) => {
                     print("[vmm_smoke] pt msi e1000 dup refused rc=");
                     print_hex(rc);
@@ -1713,8 +1713,8 @@ fn msi_phase() {
                 let v1 = shadow().write(door(), u16::from(cap) + 4, 4, addr);
                 print("[vmm_smoke] pt msi e1000 cap addr write verdict=");
                 match v1 {
-                    Ok(v) => print(verdict_name(v)),
-                    Err(_) => print("Err"),
+                    Ok(v) => { print(verdict_name(v)); },
+                    Err(_) => { print("Err"); },
                 }
                 print("\n");
                 let v2 = shadow().write(
@@ -1725,8 +1725,8 @@ fn msi_phase() {
                 );
                 print("[vmm_smoke] pt msi e1000 cap data write verdict=");
                 match v2 {
-                    Ok(v) => print(verdict_name(v)),
-                    Err(_) => print("Err"),
+                    Ok(v) => { print(verdict_name(v)); },
+                    Err(_) => { print("Err"); },
                 }
                 print("\n");
             }
@@ -1796,8 +1796,8 @@ fn msi_vblk(v: DdenvDevice) {
                 }
             }
             match virtio_notify(handle, 0) {
-                Ok(()) => print("[vmm_smoke] pt msi vblk doorbell ok\n"),
-                Err(()) => print("[vmm_smoke] pt msi vblk doorbell refused\n"),
+                Ok(()) => { print("[vmm_smoke] pt msi vblk doorbell ok\n"); },
+                Err(()) => { print("[vmm_smoke] pt msi vblk doorbell refused\n"); },
             }
             // 36.8 (M-36-1 TCG leg): the parked sid-indexed IRTE's
             // armed probe — index = own sid into table entry 1, then
@@ -2143,8 +2143,8 @@ fn msi_vblk_parked_probe(v: &DdenvDevice, handle: u64, msix_cap: u16) {
     // entry 1's crafted index (sid) → IRTE[sid] present+verified →
     // vector 253. The gate's journal is the kernel's verbatim answer.
     match virtio_notify(handle, 0) {
-        Ok(()) => print("[vmm_smoke] pt msi vblk parked doorbell ok\n"),
-        Err(()) => print("[vmm_smoke] pt msi vblk parked doorbell refused\n"),
+        Ok(()) => { print("[vmm_smoke] pt msi vblk parked doorbell ok\n"); },
+        Err(()) => { print("[vmm_smoke] pt msi vblk parked doorbell refused\n"); },
     }
 }
 
@@ -3115,9 +3115,9 @@ fn irq_phase() {
     }
     match ioapic_dev().notify(door(), page) {
         Ok(NotifyOutcome::Coalesced { .. }) => {
-            print("[vmm_smoke] pt ioapic second notify coalesced\n")
+            print("[vmm_smoke] pt ioapic second notify coalesced\n");
         }
-        _ => print("[vmm_smoke] pt ioapic second notify NOT coalesced\n"),
+        _ => { print("[vmm_smoke] pt ioapic second notify NOT coalesced\n"); },
     }
     match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
         Ok(EoiOutcome::Acked { pins }) => {
@@ -3125,13 +3125,13 @@ fn irq_phase() {
             print_hex(u64::from(pins));
             print("\n");
         }
-        _ => print("[vmm_smoke] pt ioapic eoi NOT acked\n"),
+        _ => { print("[vmm_smoke] pt ioapic eoi NOT acked\n"); },
     }
     match ioapic_dev().notify(door(), page) {
         Ok(NotifyOutcome::Injected { .. }) => {
-            print("[vmm_smoke] pt ioapic re-inject ok\n")
+            print("[vmm_smoke] pt ioapic re-inject ok\n");
         }
-        _ => print("[vmm_smoke] pt ioapic re-inject NOT delivered\n"),
+        _ => { print("[vmm_smoke] pt ioapic re-inject NOT delivered\n"); },
     }
     // ── 36.5 (A-36-3) authored-trigger legs ────────────────────────
     // n-32-1's conventions keyed on the authored trigger mode: a masked
@@ -3142,7 +3142,7 @@ fn irq_phase() {
     //    clean (irr set → the assert would report Coalesced).
     match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
         Ok(EoiOutcome::Acked { .. }) => {}
-        _ => print("[vmm_smoke] pt ioapic authored drain eoi NOT acked\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored drain eoi NOT acked\n"); },
     }
     // 2. Masked level RTE (authored INTx shape): assert while masked →
     //    Masked, pend latched.
@@ -3157,7 +3157,7 @@ fn irq_phase() {
             print_hex(u64::from(ioapic_dev().pending()));
             print("\n");
         }
-        _ => print("[vmm_smoke] pt ioapic authored masked-level NOT masked\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored masked-level NOT masked\n"); },
     }
     // 3. Unmask (level RTE): the pended assertion delivers on the next
     //    notify — level self-heals on re-assert, no fresh device action.
@@ -3171,11 +3171,11 @@ fn irq_phase() {
             print_hex(u64::from(ioapic_dev().pending()));
             print("\n");
         }
-        _ => print("[vmm_smoke] pt ioapic authored masked-level NOT delivered\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored masked-level NOT delivered\n"); },
     }
     match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
         Ok(EoiOutcome::Acked { .. }) => {}
-        _ => print("[vmm_smoke] pt ioapic authored level eoi NOT acked\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored level eoi NOT acked\n"); },
     }
     // 4. Masked edge RTE (ISA-style authored shape): assert while
     //    masked → Masked, nothing latched — n-32-1's drop convention.
@@ -3189,7 +3189,7 @@ fn irq_phase() {
             print_hex(u64::from(ioapic_dev().pending()));
             print("\n");
         }
-        _ => print("[vmm_smoke] pt ioapic authored masked-edge NOT masked\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored masked-edge NOT masked\n"); },
     }
     // 5. Unmasked edge: a fresh assert injects per notify (no pend, no
     //    in-flight) — the authored-edge delivery arm.
@@ -3199,9 +3199,9 @@ fn irq_phase() {
     }
     match ioapic_dev().notify(door(), page) {
         Ok(NotifyOutcome::Injected { .. }) => {
-            print("[vmm_smoke] pt ioapic authored edge re-assert injected\n")
+            print("[vmm_smoke] pt ioapic authored edge re-assert injected\n");
         }
-        _ => print("[vmm_smoke] pt ioapic authored edge re-assert NOT delivered\n"),
+        _ => { print("[vmm_smoke] pt ioapic authored edge re-assert NOT delivered\n"); },
     }
 }
 

@@ -530,6 +530,8 @@ pub(crate) fn tcb_configure(
 /// TCB_CONFIGURE with an explicit initial RDI (extended arg6/R9) — the
 /// R0.8 §3 entry-register delivery channel used by driver-domain spawns
 /// to hand the DDENV page vaddr to the child's first instruction.
+/// Rides the libveridian sibling — the frozen R9 arg is expressible
+/// there, so no private `syscall7` arm remains here.
 pub(crate) fn tcb_configure_rdi(
     tcb_cptr: u64,
     entry: u64,
@@ -538,18 +540,14 @@ pub(crate) fn tcb_configure_rdi(
     cspace_root_cptr: u64,
     initial_rdi: u64,
 ) -> u64 {
-    unsafe {
-        syscall7(
-            SYS_TCB_CONFIGURE,
-            tcb_cptr,
-            entry,
-            user_stack_top,
-            vspace_root,
-            cspace_root_cptr,
-            initial_rdi,
-            0,
-        )
-    }
+    libveridian::syscalls::tcb_configure_rdi(
+        tcb_cptr,
+        entry,
+        user_stack_top,
+        vspace_root,
+        cspace_root_cptr,
+        initial_rdi,
+    )
 }
 
 pub(crate) fn tcb_start(tcb_cptr: u64) -> u64 {

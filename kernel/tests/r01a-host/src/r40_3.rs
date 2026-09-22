@@ -32,6 +32,9 @@
 //! update these pins, so they surface the change: the frozen
 //! `initial_rdi`/`dest_cnode` args the wrappers cannot express, and
 //! the `()`-typed returns that drop the frozen wake/copyout codes.
+//! wfix-1 resolved F-40-3-1 (`tcb_configure_rdi` carries R9) and
+//! F-40-3-3/3-4 (`ipc_send`/`print` return the code) — the pins now
+//! record the fixed emission; F-40-3-2 (dest_cnode) remains open.
 
 #[cfg(test)]
 mod tests {
@@ -214,7 +217,7 @@ mod tests {
     fn row1_ipc_send_register_map() {
         let src = read_anchor(SYSCALLS_RS);
         for needle in [
-            "inout(\"rax\") SYS_SEND => _",
+            "inout(\"rax\") SYS_SEND => ret",
             "inout(\"rdi\") endpoint",
             "inout(\"rsi\") msg.words[0]",
             "inout(\"rdx\") msg.info.label",
@@ -488,22 +491,29 @@ mod tests {
     }
 
     /// Known divergences pinned as state (findings F-40-3-1..4 in the
-    /// brief): the frozen `initial_rdi` arg (row 17 R9) is
-    /// inexpressible — `tcb_configure` rides `syscall()`, which
-    /// zeroes R9; rows 50/51/59 hardwire `dest_cnode` = 0 (root); and
-    /// `ipc_send`/`print` return `()`, dropping the frozen wake and
-    /// copyout codes. A fix or amendment that resolves one must touch
-    /// this pin.
+    /// brief): wfix-1 CLOSED F-40-3-1/3-3/3-4 — `ipc_send`/`print`
+    /// return the wire code and `tcb_configure_rdi` carries the frozen
+    /// R9 arg6 via `syscall7` — so the fixed emission is pinned (a
+    /// regression trips this, not a silent flip). F-40-3-2 remains
+    /// OPEN — rows 50/51/59 still hardwire `dest_cnode` = 0 (root) —
+    /// pinned in its current shape until the `_into` siblings land.
     #[test]
     fn known_divergences_are_pinned_as_state() {
         let src = read_anchor(SYSCALLS_RS);
+        // Closed by wfix-1 — pinned in the fixed shape.
         for needle in [
-            "pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {",
-            "pub fn print(s: &str) {",
+            "pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) -> u64 {",
+            "pub fn print(s: &str) -> u64 {",
+            "pub fn tcb_configure_rdi(",
+            "SYS_TCB_CONFIGURE,\n",
+        ] {
+            assert!(src.contains(needle), "wfix-1 resolution missing: {needle}");
+        }
+        // Still open (F-40-3-2) — pinned current state.
+        for needle in [
             "SYS_VM_CREATE, authority_cptr, 0, dest_slot, backend_hint, 0",
             "SYS_VCPU_CREATE, vm_cptr, 0, dest_slot, 0, 0",
             "SYS_VM_DERIVE_GMEM, vm_cptr, 0, dest_slot, 0, 0",
-            "SYS_TCB_CONFIGURE,\n",
         ] {
             assert!(src.contains(needle), "divergence state changed: {needle}");
         }

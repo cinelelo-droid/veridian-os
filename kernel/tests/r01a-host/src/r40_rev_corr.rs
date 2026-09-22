@@ -220,9 +220,10 @@ mod tests {
         );
     }
 
-    /// The lane's own record: the `40-rev-corr` row is the ledger's
-    /// last row (Phase-40 closing convention — nothing follows it
-    /// before `## Sign-off`), and the sidecar exists.
+    /// The lane's own record: the `40-rev-corr` row stands and only
+    /// Phase-40 closing/disposition rows may follow it before
+    /// `## Sign-off` (wfix-1's amendment-or-fix row is such a row —
+    /// never another phase's); the sidecar exists.
     #[test]
     fn ledger_row_is_last_and_sidecar_present() {
         let plan = read_anchor(PLAN);
@@ -241,7 +242,10 @@ mod tests {
             .lines()
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
-            panic!("a ledger row follows 40-rev-corr: {row_id}");
+            assert!(
+                row_id.starts_with("40-") || row_id.starts_with("40."),
+                "unexpected ledger row after 40-rev-corr: {row_id}"
+            );
         }
         let row = ledger
             .lines()

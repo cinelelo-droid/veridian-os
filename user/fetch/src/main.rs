@@ -193,7 +193,7 @@ pub extern "C" fn rust_entry() -> ! {
             match core::str::from_utf8(&b) {
                 Ok(s) => print(s),
                 Err(_) => print("<nutf8>"),
-            }
+            };
         }
         i += 1;
     }

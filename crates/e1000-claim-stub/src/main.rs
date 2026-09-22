@@ -225,7 +225,7 @@ extern "C" fn rust_entry() -> ! {
             print_hex(status as u64);
             print("\n");
         }
-        Err(_) => print("[E1000] E1000_HANDLE_PROBE inert\n"),
+        Err(_) => { print("[E1000] E1000_HANDLE_PROBE inert\n"); },
     }
 
     print("[E1000] E1000_CLAIM_OK gen=");
