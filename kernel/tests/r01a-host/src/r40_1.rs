@@ -1,0 +1,297 @@
+//! Phase 40.1 (p40/1-syscalltable): the syscall-table 0–79 census
+//! (H, audit) — structural `read_anchor` pins asserting the
+//! machine-derived row census, the reserved-row return classes, the
+//! feature-gate placements, and the `SyscallFrame` register shape.
+//! Zero functional change, zero ABI rows allocated or retired
+//! (P40-R4); every pin here asserts a fact that must *survive* the
+//! 40.2 freeze verbatim — an unamended change to any of them fails
+//! loud, which is the freeze's job.
+//!
+//! The census these pins encode (docs/audits/
+//! AUDIT-BRIEF-PHASE40-40.1.md): 80 rows; 74 implemented
+//! (0–66, 70, 71, 73–77); 3 reserved-typed (67–69 →
+//! `SYS_ERR_DMA_UNSUPPORTED` via the alternation arm); 3
+//! reserved-unknown (72, 78, 79 → `u64::MAX` via `_`); 6 dual-named
+//! rows (71, 73–77 `SYS_DEVICE_RESERVED_*` aliases); 2
+//! named-not-consumed verb slots (A-30-1 @72, A-37-1 @67) with no
+//! const ever allocated.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::read_anchor;
+    use std::collections::BTreeMap;
+
+    const DISPATCH_RS: &str = "kernel/src/syscall/mod.rs";
+    const SHARED_ABI_RS: &str = "shared/src/syscall_abi.rs";
+    const KERNEL_ABI_RS: &str = "kernel/src/syscall/abi.rs";
+
+    /// All `SYS_*` names mentioned at arm-pattern position in the
+    /// dispatch block. Arm patterns sit at exactly eight spaces of
+    /// indentation (`        SYS_… => {`, or a `|`-chain continuation);
+    /// body lines are deeper and never contribute.
+    fn dispatch_arm_members(src: &str) -> Vec<String> {
+        let lines: Vec<&str> = src.lines().collect();
+        let start = lines
+            .iter()
+            .position(|l| l.contains("let ret = match syscall_num"))
+            .expect("dispatch match must exist");
+        let end = lines[start..]
+            .iter()
+            .position(|l| l.starts_with("        _ => {"))
+            .map(|p| start + p)
+            .expect("unknown-syscall arm must exist");
+        let mut out = Vec::new();
+        for line in &lines[start..end] {
+            if !line.starts_with("        ") || line.starts_with("         ") {
+                continue;
+            }
+            let bytes = line.as_bytes();
+            let mut i = 0;
+            while let Some(pos) = line[i..].find("SYS_") {
+                let s = i + pos;
+                let mut e = s + 4;
+                while e < bytes.len()
+                    && (bytes[e].is_ascii_alphanumeric() || bytes[e] == b'_')
+                {
+                    e += 1;
+                }
+                out.push(line[s..e].to_string());
+                i = e;
+            }
+        }
+        out
+    }
+
+    /// The whole arm set: exactly 77 arm-pattern members — the 74
+    /// implemented rows plus the 67|68|69 reserved alternation. Any
+    /// silent allocation or retirement trips this pin, which is the
+    /// freeze's machine tripwire.
+    #[test]
+    fn dispatch_arm_set_is_the_frozen_77() {
+        let src = read_anchor(DISPATCH_RS);
+        let members = dispatch_arm_members(&src);
+        assert_eq!(members.len(), 77, "arm members: {members:?}");
+        let expected: Vec<&str> = vec![
+            "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
+            "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
+            "SYS_CSPACE_ROOT_RADIX", "SYS_TCB_CREATE",
+            "SYS_PROCESS_EXIT", "SYS_TCB_DELETE", "SYS_TCB_BIND_CURRENT",
+            "SYS_TCB_BIND_THREAD", "SYS_TCB_SET_PRIORITY",
+            "SYS_TCB_SUSPEND", "SYS_TCB_RESUME", "SYS_TCB_CONFIGURE",
+            "SYS_TCB_START", "SYS_THREAD_ID", "SYS_THREAD_ARG0",
+            "SYS_PRINT", "SYS_YIELD", "SYS_CNODE_MINT", "SYS_CNODE_MOVE",
+            "SYS_CNODE_REVOKE", "SYS_SIGNAL", "SYS_WAIT",
+            "SYS_TCB_SET_FAULT_HANDLER", "SYS_TCB_FAULT_GET_SNAPSHOT",
+            "SYS_TCB_FAULT_REPLY", "SYS_VSPACE_CREATE",
+            "SYS_VSPACE_MAP_FRAME", "SYS_IOPORT_ENABLE",
+            "SYS_INTERRUPT_BIND", "SYS_CALL", "SYS_REPLY_RECV",
+            "SYS_POLICY_INJECT", "SYS_IRQ_ACK", "SYS_TCB_MIGRATE",
+            "SYS_SET_AFFINITY", "SYS_VSPACE_MAP_ANON",
+            "SYS_VIRTIO_SETUP_QUEUE", "SYS_VIRTIO_NOTIFY",
+            "SYS_VIRTIO_READ_ISR", "SYS_VIRTIO_GET_STATUS",
+            "SYS_VIRTIO_SET_STATUS", "SYS_VIRTIO_DMA_MAP",
+            "SYS_VIRTIO_DMA_UNMAP", "SYS_VIRTIO_BIND",
+            "SYS_VIRTIO_ROUNDTRIP_RESULT", "SYS_VM_CREATE",
+            "SYS_VCPU_CREATE", "SYS_VM_DERIVE_GMEM", "SYS_GMEM_MAP",
+            "SYS_GMEM_MAP_IOMEM", "SYS_GMEM_UNMAP",
+            "SYS_VM_INJECT_INTERRUPT", "SYS_VM_SET_MSR_INTERCEPT",
+            "SYS_VM_SET_IO_INTERCEPT", "SYS_VCPU_RUN", "SYS_VCPU_PAUSE",
+            "SYS_VCPU_KICK", "SYS_GMEM_MAP_RANGE", "SYS_VCPU_REGS",
+            "SYS_DMA_DOMAIN_CREATE", "SYS_DMA_MAP", "SYS_DMA_UNMAP",
+            "SYS_DMA_DOMAIN_QUIESCE", "SYS_DMA_DOMAIN_GETFAULT",
+            "SYS_DMA_ATTACH_DEVICE", "SYS_DMA_DETACH_DEVICE",
+            "SYS_DMA_RESERVED_67", "SYS_DMA_RESERVED_68",
+            "SYS_DMA_RESERVED_69", "SYS_DEVICE_CLAIM",
+            "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
+        ];
+        assert_eq!(expected.len(), 77);
+        let mut got = members.clone();
+        got.sort();
+        let mut want = expected.clone();
+        want.sort();
+        assert_eq!(got, want);
+    }
+
+    /// The reserved-unknown rows: `SYS_DEVICE_RESERVED_{72,78,79}`
+    /// exist as consts but must never appear at arm position — they
+    /// fall to `_` → `u64::MAX` (A-30-1 parks 72; 78–79 are the last
+    /// free slots; all amendment-gated).
+    #[test]
+    fn reserved_unknown_rows_stay_unarmed() {
+        let src = read_anchor(DISPATCH_RS);
+        let members = dispatch_arm_members(&src);
+        for name in [
+            "SYS_DEVICE_RESERVED_72",
+            "SYS_DEVICE_RESERVED_78",
+            "SYS_DEVICE_RESERVED_79",
+        ] {
+            assert!(!members.iter().any(|m| m == name), "{name} armed");
+        }
+    }
+
+    /// The two named-not-consumed verb slots have no const allocated —
+    /// the names live in docs only (A-30-1 `SYS_VCPU_SREGS`, A-37-1
+    /// `SYS_DMA_DOMAIN_SET_NOTIFY`); allocating either is an amendment
+    /// that must land a const + arm in the same step.
+    #[test]
+    fn named_not_consumed_verbs_have_no_const() {
+        for rel in [SHARED_ABI_RS, KERNEL_ABI_RS] {
+            let src = read_anchor(rel);
+            for name in ["SYS_VCPU_SREGS", "SYS_DMA_DOMAIN_SET_NOTIFY"] {
+                assert!(
+                    !src.contains(&format!("pub const {name}")),
+                    "{name} must not exist as a const in {rel}"
+                );
+            }
+        }
+    }
+
+    /// The reserved-typed alternation: `SYS_DMA_RESERVED_{67,68,69}`
+    /// share one arm returning `SYS_ERR_DMA_UNSUPPORTED` — a different
+    /// fail-closed code than the `_`-arm rows, pinned verbatim.
+    #[test]
+    fn reserved_typed_arm_returns_dma_unsupported() {
+        let src = read_anchor(DISPATCH_RS);
+        let lines: Vec<&str> = src.lines().collect();
+        let arm = lines
+            .iter()
+            .position(|l| l.contains("SYS_DMA_RESERVED_69 => {"))
+            .expect("reserved alternation arm must exist");
+        let window: String = lines[arm..arm + 12].join("\n");
+        assert!(
+            window.contains("SYS_ERR_DMA_UNSUPPORTED"),
+            "reserved arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window}"
+        );
+    }
+
+    /// The `_` arm is the generic fail-closed path: `u64::MAX`.
+    #[test]
+    fn unknown_arm_returns_u64_max() {
+        let src = read_anchor(DISPATCH_RS);
+        let lines: Vec<&str> = src.lines().collect();
+        let arm = lines
+            .iter()
+            .position(|l| l.starts_with("        _ => {"))
+            .expect("unknown-syscall arm must exist");
+        let window: String = lines[arm..arm + 12].join("\n");
+        assert!(
+            window.contains("u64::MAX"),
+            "unknown arm must return u64::MAX:\n{window}"
+        );
+    }
+
+    /// Feature-gate placement on the door rows: every virtio arm is
+    /// `#[cfg(feature = "virtio")]`-gated; row 48 additionally requires
+    /// `pci-program`; row 39 is `vspace-map-anon`-gated. The gate is on
+    /// the line immediately above each arm.
+    #[test]
+    fn feature_gates_sit_on_their_arms() {
+        let src = read_anchor(DISPATCH_RS);
+        let lines: Vec<&str> = src.lines().collect();
+        let find_arm = |name: &str| -> usize {
+            lines
+                .iter()
+                .position(|l| {
+                    l.starts_with("        ")
+                        && !l.starts_with("         ")
+                        && l.contains(name)
+                        && l.contains("=>")
+                })
+                .unwrap_or_else(|| panic!("arm {name} not found"))
+        };
+        for name in [
+            "SYS_VIRTIO_SETUP_QUEUE",
+            "SYS_VIRTIO_NOTIFY",
+            "SYS_VIRTIO_READ_ISR",
+            "SYS_VIRTIO_GET_STATUS",
+            "SYS_VIRTIO_SET_STATUS",
+            "SYS_VIRTIO_DMA_MAP",
+            "SYS_VIRTIO_DMA_UNMAP",
+            "SYS_VIRTIO_BIND",
+        ] {
+            let i = find_arm(name);
+            assert!(
+                lines[i - 1].contains("feature = \"virtio\""),
+                "{name} arm must be virtio-gated (prev: {})",
+                lines[i - 1]
+            );
+        }
+        let i48 = find_arm("SYS_VIRTIO_ROUNDTRIP_RESULT");
+        let gate = lines[i48 - 1];
+        assert!(
+            gate.contains("feature = \"virtio\"")
+                && gate.contains("feature = \"pci-program\"")
+                && gate.contains("all("),
+            "row 48 must carry the dual all() gate: {gate}"
+        );
+        // Row 39's gate sits inside the arm body (pattern is
+        // unconditional; `cfg`/`cfg(not)` pick the impl vs the
+        // feature-disabled `u64::MAX` branch).
+        let i39 = find_arm("SYS_VSPACE_MAP_ANON");
+        let body: String = lines[i39..i39 + 120].join("\n");
+        assert!(
+            body.contains("feature = \"vspace-map-anon\"")
+                && body.contains("not(feature = \"vspace-map-anon\")"),
+            "row 39 arm must carry the vspace-map-anon cfg pair"
+        );
+    }
+
+    /// The const-table census (shared twin): 86 `SYS_*` row consts
+    /// covering exactly rows 0..=79 densely; the dual-named rows are
+    /// exactly {71, 73, 74, 75, 76, 77}.
+    #[test]
+    fn const_table_census_86_names_80_rows() {
+        let src = read_anchor(SHARED_ABI_RS);
+        let mut rows: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+        for line in src.lines() {
+            let t = line.trim();
+            let Some(rest) = t.strip_prefix("pub const SYS_") else {
+                continue;
+            };
+            let Some(colon) = rest.find(':') else { continue };
+            let name = &rest[..colon];
+            if name.starts_with("ERR") {
+                continue;
+            }
+            let Some(eq) = rest.find('=') else { continue };
+            let val_str = rest[eq + 1..]
+                .trim_end_matches(';')
+                .trim();
+            let Ok(v) = val_str.parse::<u64>() else { continue };
+            rows.entry(v).or_default().push(name.to_string());
+        }
+        let total: usize = rows.values().map(Vec::len).sum();
+        assert_eq!(total, 86, "row consts: {rows:#?}");
+        assert_eq!(rows.len(), 80, "distinct rows");
+        for r in 0..=79u64 {
+            assert!(rows.contains_key(&r), "row {r} missing");
+        }
+        let dual: Vec<u64> = rows
+            .iter()
+            .filter(|(_, v)| v.len() == 2)
+            .map(|(r, _)| *r)
+            .collect();
+        assert_eq!(dual, vec![71, 73, 74, 75, 76, 77]);
+    }
+
+    /// `SyscallFrame` carries no `r11` field — R11 is clobbered by the
+    /// `syscall` instruction and never captured (contract §1); the
+    /// freeze pins the register file, so the frame shape is census
+    /// evidence.
+    #[test]
+    fn syscall_frame_has_no_r11() {
+        let src = read_anchor(KERNEL_ABI_RS);
+        let start = src
+            .find("pub struct SyscallFrame {")
+            .expect("SyscallFrame must exist");
+        let end = src[start..].find('}').map(|p| start + p).unwrap();
+        let body = &src[start..end];
+        assert!(!body.contains("r11:"), "SyscallFrame must not carry r11");
+        for f in [
+            "rax:", "rdx:", "rsi:", "rdi:", "rbx:", "rbp:", "r8:",
+            "r9:", "r10:", "r12:", "r13:", "r14:", "r15:",
+        ] {
+            assert!(body.contains(f), "SyscallFrame missing {f}");
+        }
+    }
+}
