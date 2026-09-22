@@ -92,18 +92,21 @@ mod tests {
         assert_in_order(
             &load,
             &[
+                // Codec dispatch reads the tokenizer/meta FIRST (G7):
+                // the carve math depends on the codec family, so the
+                // tokenizer probe precedes `GgufModel::load`.
                 "GgufFile::parse",
+                "f.tokenizer()",
+                "b\"llama\"",
+                "ASSISTANT_WEIGHT_BYTES", // the KV carve bound check
                 "GgufModel::load",
                 "GgufArena{row:",
                 "ScratchPlan::for_config",
-                "f.tokenizer()",
-                "b\"llama\"",
-                "tokenizer.ggml.scores",
                 "collect_str_into",
+                "MODEL_EOS",
+                "tokenizer.ggml.scores",
                 "SpmVocab::new",
                 "SpmTokenizer::new",
-                "MODEL_EOS",
-                "ASSISTANT_WEIGHT_BYTES", // the KV carve bound check
                 "KV_OFF",
                 "KV_BUF_WORDS",
                 "*(&rawmutMODEL)=Some(model)",
@@ -112,8 +115,9 @@ mod tests {
         for marker in [
             "reason=gguf-load",
             "reason=vocab-over-cap",
-            "reason=scratch-over-cap",
+            "reason=dims-meta",
             "reason=tk-model-not-spm",
+            "reason=tk-model-not-bpe",
             "reason=tk-fields",
             "reason=tk-len",
             "reason=kv-over-grant",
@@ -147,10 +151,12 @@ mod tests {
             src.contains("fail_on_context_full:true"),
             "R-AI-4: the ring refuses over-capacity, never wraps"
         );
-        assert!(
-            src.contains("usize::MAX"),
-            "ctx capacity is the model's own context_length"
-        );
+        // G7: ctx capacity is `ctx_cap` — the model's context_length
+        // when the grant's slack carries it, the carve-bounded value
+        // otherwise (slack/per_tok — every byte inside the grant).
+        for token in ["ctx_cap", "slack/per_tok", "scratch_const"] {
+            assert!(src.contains(token), "grant-bounded ctx missing {token}");
+        }
     }
 
     /// The wire path is the real codec now: encode via SpmTokenizer
@@ -161,15 +167,34 @@ mod tests {
         let src = flat(&read_anchor(ASSISTANT_SRC));
         let enc = between(&src, "fnencode_prompt(", "fnrender_out(");
         assert!(
-            enc.contains("tk.encode_into(bytes,syms,ids,true)"),
-            "encode runs the real SPM BPE with BOS"
+            enc.contains("t.encode_into(bytes,syms,ids,true)"),
+            "SPM path: encode runs the score-merge codec with BOS"
+        );
+        assert!(
+            enc.contains("encode_bpe_spliced(t,bytes,syms,ids)"),
+            "BPE path: the ChatML splice drives encode"
         );
         let ren = between(&src, "fnrender_out(", "fngenerate(");
         assert!(ren.contains("decode_into"), "decode emits real text");
         let ev = between(&src, "fnevidence_session()", "ASSIST_EVIDENCE_PASS");
+        // The SPM leg's prompt lives in `prompt_req` (extracted — the
+        // BPE leg shares the pull); pin the canonical opener there.
+        let preq = between(&src, "fnprompt_req(sid:u32)", "fnsend_prompt_chunks");
         assert!(
-            ev.contains("b\"Onceuponatime\"") && ev.contains("(48<<32)"),
-            "the evidence prompt is the stories260k canonical opener, 48 tokens"
+            preq.contains("b\"Onceuponatime\"") && preq.contains("(48<<32)"),
+            "the SPM evidence prompt is the stories260k canonical opener, 48 tokens"
+        );
+        // The BPE leg drives the fully-templated ChatML string over
+        // PROMPT_CHUNK + COMMIT — the caller templating, the domain
+        // splicing CONTROL specials verbatim.
+        assert!(
+            ev.contains("b\"<|im_start|>user\\nWhatis2+2?<|im_end|>\\n<|im_start|>assistant\\n\""),
+            "the instruct prompt is the templated ChatML question"
+        );
+        assert!(
+            ev.contains("send_prompt_chunks(sid,prompt)")
+                && ev.contains("ac::ASSIST_OP_PROMPT_COMMIT"),
+            "the instruct leg stages via chunked prompt + commit"
         );
         assert!(
             src.contains("print(\"ids=\")"),

@@ -70,13 +70,16 @@ pub mod claim_span;
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
-    // G4 declared-grant contract (mirrors shared/src/syscall_abi.rs).
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [
+        24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047,
+        1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058,
+    ];
+    // G4/G7 declared-grant contract (mirrors shared/src/syscall_abi.rs).
     pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
     pub const AGENT_MEM_POOL_BYTES: u64 =
         AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
     pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
-    pub const ASSISTANT_WEIGHT_BYTES: u64 = AGENT_MEM_SLOT_BYTES;
+    pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
 
     // §3.7 row 70 target namespaces + access encodings (24.5a).
     pub const DEVICE_NS_PCI_BDF: u64 = 0;

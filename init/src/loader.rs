@@ -69,13 +69,19 @@ const FRAME_ALLOC_START: u64 = 500;
 /// frame-band base is the bound that bites first.
 const AGENT_MAX_IDX: u64 = 3;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
-/// G4 (R-AI-4): per-spec grant store — the CNode that holds a domain
+/// G4 (R-AI-4): per-spec grant stores — the CNodes that hold a domain
 /// grant's frame caps for the domain's lifetime. The child gets mapped
 /// memory, never caps; the caps live here because a revoked frame's
 /// mappings die with it (`unmap_frame_translations` runs on the
 /// reclaim pass). `provision_zeroed_region` follows the same retention
 /// model — one store CNode per region in the `PROVISION_STORE` band.
-const GRANT_STORE_CNODE_SLOT: u64 = 498;
+///
+/// G7 (R-AI-4 profile budget): a 96 MiB grant is 24,576 pages — six
+/// radix-12 stores. Page `p` parks in `GRANT_STORE_CNODE_SLOTS[p/4096]`
+/// at slot `p%4096`. Slot 498 keeps its audit-listed role for the first
+/// store (≤16 MiB grants behave exactly as before); the overflow stores
+/// 892..896 sit in the free run 890..999 of the r28_1 band audit.
+const GRANT_STORE_CNODE_SLOTS: [u64; 6] = [498, 892, 893, 894, 895, 896];
 /// Agent-heap provision stores: one CNode per `provision_zeroed_region`
 /// call holds that region's per-page frame caps for the mapping's
 /// lifetime — the cap must outlive the mapping, so the revoke that used
@@ -91,9 +97,12 @@ const PROVISION_STORE_LIMIT: u64 = 260;
 static PROVISION_STORE_NEXT: AtomicUsize =
     AtomicUsize::new(PROVISION_STORE_BASE as usize);
 /// Store capacity: the kernel caps CNode retypes at radix 12 → 4096
-/// frame caps = 16 MiB of grant pages; the validator pins the bound.
+/// frame caps per store = 16 MiB of grant pages; the validator pins
+/// `GRANT_MAX_PAGES` = six stores (96 MiB — the assistant's declared
+/// profile budget) at the [`GRANT_STORE_CNODE_SLOTS`] band.
 const GRANT_STORE_RADIX_BITS: u64 = 12;
-const GRANT_MAX_PAGES: u64 = 1 << GRANT_STORE_RADIX_BITS;
+const GRANT_MAX_PAGES: u64 =
+    GRANT_STORE_CNODE_SLOTS.len() as u64 * (1 << GRANT_STORE_RADIX_BITS);
 /// 29.7c (29-rev F-29-03): the agent frame-band stride and the staging
 /// demand's fixed terms — the idx bound alone admits an agent whose
 /// band cannot hold it (idx 3's run ends at a populated Llm worker
@@ -462,11 +471,20 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
 fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
     let pages = size / 4096;
-    if retype_cnode_into(GRANT_STORE_CNODE_SLOT, GRANT_STORE_RADIX_BITS) == u64::MAX {
-        print("[loader] grant store cnode retype failed\n");
-        return false;
-    }
     for p in 0..pages {
+        // One radix-12 store per 4096-page run — `mem_grant_in_band`
+        // caps `pages` at GRANT_MAX_PAGES, so the index never leaves
+        // the GRANT_STORE_CNODE_SLOTS band.
+        let store_idx = (p >> 12) as usize;
+        let store_slot = GRANT_STORE_CNODE_SLOTS[store_idx];
+        let in_store = p & 4095;
+        if in_store == 0
+            && retype_cnode_into(store_slot, GRANT_STORE_RADIX_BITS) == u64::MAX
+        {
+            print("[loader] grant store cnode retype failed\n");
+            revoke_grant_stores(store_idx);
+            return false;
+        }
         let page_vaddr = base + p * 4096;
         let mut placed = false;
         let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
@@ -484,7 +502,7 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
         if !placed {
             print("[loader] agent-memory untypeds exhausted\n");
-            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            revoke_grant_stores(store_idx + 1);
             return false;
         }
         if frame_map(
@@ -494,13 +512,13 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         ) == u64::MAX
         {
             print("[loader] failed scratch map for domain grant\n");
-            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            revoke_grant_stores(store_idx + 1);
             return false;
         }
         unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
         if frame_unmap(AGENT_MEM_GRANT_SLOT) == u64::MAX {
             print("[loader] failed scratch unmap for domain grant\n");
-            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            revoke_grant_stores(store_idx + 1);
             return false;
         }
         if vspace_map_frame(
@@ -511,18 +529,27 @@ fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
         ) == u64::MAX
         {
             print("[loader] failed to map grant page into child vspace\n");
-            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            revoke_grant_stores(store_idx + 1);
             return false;
         }
         // The cap moves into the store BEFORE the next page's retype
         // reuses the slot — the object stays alive, the mapping stands.
-        if cnode_move(AGENT_MEM_GRANT_SLOT, GRANT_STORE_CNODE_SLOT, p) == u64::MAX {
+        if cnode_move(AGENT_MEM_GRANT_SLOT, store_slot, in_store) == u64::MAX {
             print("[loader] failed to park grant frame cap\n");
-            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            revoke_grant_stores(store_idx + 1);
             return false;
         }
     }
     true
+}
+
+/// Revoke the first `upto` grant stores — the fail-arm unwind for a
+/// partially provisioned grant (parked caps die, the mappings they
+/// backed unmap on reclaim).
+fn revoke_grant_stores(upto: usize) {
+    for &slot in GRANT_STORE_CNODE_SLOTS.iter().take(upto) {
+        cnode_revoke(slot);
+    }
 }
 
 /// F2 (PLAN-PHASE8 8.6): the agent's kind is an EXPLICIT parameter. The

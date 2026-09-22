@@ -325,7 +325,7 @@ mod tests {
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
-        let occupied: [(u64, u64, &str); 45] = [
+        let occupied: [(u64, u64, &str); 47] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -360,7 +360,9 @@ mod tests {
             (643, 652, "assistant domain stride 643..651 (G4: above vfs's real 600..642 stage span)"),
             (704, 832, "assistant staging band 704..831"),
             (833, 890, "vmm_smoke staging band 833..889 (36.2 relocation)"),
+            (892, 897, "G7 grant-store CNode band 892..896 (96 MiB grant's overflow stores)"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
+            (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
             (1300, 1340, "test-echo rodata staging 1300..1339"),
             (1500, 1600, "llm frame staging (idx-1 stride floor 1500)"),

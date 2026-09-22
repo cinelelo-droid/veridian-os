@@ -17,6 +17,7 @@ pub struct MergeRule {
 }
 
 /// How [`BpeVocab::find_token`] searches the token table.
+#[derive(Clone, Copy)]
 pub enum VocabIndex<'a> {
     /// O(V) scan — always correct, fine for small/fixture vocabs.
     Linear,
@@ -54,10 +55,36 @@ impl<'a> BpeVocab<'a> {
             return Err(TokenizerError::BufferTooSmall);
         }
 
+        // A caller-supplied sorted index is validated BEFORE merge
+        // resolution so the probe can use it: without this, M merges
+        // resolve through three O(V) `find_token` scans each — for a
+        // 128k-token vocab that is ~10^10 compares, infeasible under TCG.
+        if let VocabIndex::Sorted(idx) = &index {
+            // Sortedness + range are O(V); a permutation guarantee can't be
+            // proven cheaply in-place — build indexes with
+            // [`build_sorted_index`], which is correct by construction.
+            if idx.len() != tokens.len() {
+                return Err(TokenizerError::IndexInvalid);
+            }
+            let mut prev: Option<&[u8]> = None;
+            for &id in idx.iter() {
+                if id as usize >= tokens.len() {
+                    return Err(TokenizerError::IndexInvalid);
+                }
+                let t = tokens[id as usize];
+                if let Some(p) = prev {
+                    if p > t {
+                        return Err(TokenizerError::IndexInvalid);
+                    }
+                }
+                prev = Some(t);
+            }
+        }
+
         let mut probe = Self {
             tokens,
             merges: &[],
-            index: VocabIndex::Linear,
+            index,
             bos,
             eos,
         };
@@ -98,30 +125,7 @@ impl<'a> BpeVocab<'a> {
         }
         let merges: &'a [MergeRule] = merges;
 
-        if let VocabIndex::Sorted(idx) = &index {
-            // Sortedness + range are O(V); a permutation guarantee can't be
-            // proven cheaply in-place — build indexes with
-            // [`build_sorted_index`], which is correct by construction.
-            if idx.len() != tokens.len() {
-                return Err(TokenizerError::IndexInvalid);
-            }
-            let mut prev: Option<&[u8]> = None;
-            for &id in idx.iter() {
-                if id as usize >= tokens.len() {
-                    return Err(TokenizerError::IndexInvalid);
-                }
-                let t = tokens[id as usize];
-                if let Some(p) = prev {
-                    if p > t {
-                        return Err(TokenizerError::IndexInvalid);
-                    }
-                }
-                prev = Some(t);
-            }
-        }
-
         probe.merges = merges;
-        probe.index = index;
         Ok(probe)
     }
 
@@ -159,14 +163,27 @@ impl<'a> BpeVocab<'a> {
     }
 
     fn find_token_concat(&self, a: &[u8], b: &[u8]) -> Option<u32> {
-        // concat is ≤ a couple dozen bytes; compare without allocation by
-        // checking candidates that share the `a` prefix length.
-        for (i, t) in self.tokens.iter().enumerate() {
-            if t.len() == a.len() + b.len() && t.starts_with(a) && t.ends_with(b) {
-                return Some(i as u32);
+        // Merge parts are token strings — their concat is bounded by the
+        // vocab's longest token; 512 covers every real table.
+        let total = a.len() + b.len();
+        match &self.index {
+            VocabIndex::Sorted(idx) if total <= 512 => {
+                let mut key = [0u8; 512];
+                key[..a.len()].copy_from_slice(a);
+                key[a.len()..total].copy_from_slice(b);
+                let ord = idx
+                    .binary_search_by(|&id| self.tokens[id as usize].cmp(&key[..total]));
+                ord.ok().map(|i| idx[i])
+            }
+            _ => {
+                for (i, t) in self.tokens.iter().enumerate() {
+                    if t.len() == total && t.starts_with(a) && t.ends_with(b) {
+                        return Some(i as u32);
+                    }
+                }
+                None
             }
         }
-        None
     }
 
     /// Merge rule for adjacent pair `(left, right)`, if any.

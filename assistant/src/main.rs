@@ -38,7 +38,10 @@ use assistant_decode::{
     StopReason,
 };
 use assistant_model::GgufFile;
-use assistant_tokenizer::{SpmTokenizer, SpmVocab, VocabIndex};
+use assistant_tokenizer::{
+    build_sorted_index, BpeTokenizer, BpeVocab, MergeRule, PretokenizerKind, SpmTokenizer,
+    SpmVocab, TokenizerError, VocabIndex,
+};
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::{ServiceName, OP_LOOKUP};
 use libveridian::syscalls::{
@@ -93,18 +96,23 @@ userland_rt::domain_entry!();
 // domain's declared memory — carving engine state out of it is the
 // honest accounting, every byte inside ASSISTANT_WEIGHT_BYTES).
 
-/// Vocab-slot caps — the stories260k fixture is 512; a larger vocab
-/// fails closed at load (a wider static is a spec change, not a silent
-/// truncation).
+/// Vocab-slot caps — the SPM (score-merge) path keeps its statics at
+/// this bound; a wider SPM vocab fails closed at load (a wider static
+/// is a spec change, not a silent truncation).
 const VOCAB_CAP: usize = 512;
-/// Scratch f32 budget — `ScratchPlan::for_config` is checked against it
-/// at provider start (stories260k plans to 1516).
-const SCRATCH_WORDS: usize = 2048;
+/// Byte-level BPE path (G7): the token/index/merge tables live in the
+/// grant carve, not statics — this cap bounds the accepted vocab; the
+/// real bound is the carve fit below.
+const BPE_VOCAB_CAP: usize = 65536;
+/// CONTROL-typed token ids collected at load for the chat-template
+/// splice (SmolLM2's `<|im_start|>`/`…` specials) — the log's verbatim
+/// evidence of which strings splice.
+const SPECIAL_CAP: usize = 128;
 /// Dequant row arena bound — the widest weight-row input dim this
-/// model class carries (ffn_down reads `hidden` = 172 here).
-const ROW_WORDS: usize = 512;
+/// model class carries (SmolLM2 ffn_down reads `hidden` = 1536).
+const ROW_WORDS: usize = 2048;
 /// Second SwiGLU hidden buffer (`gate`/`up` land separately).
-const FF2_WORDS: usize = 512;
+const FF2_WORDS: usize = 2048;
 /// Byte length of the region reserved for the KV rings — validated
 /// against the parsed config before a session opens.
 const MAX_LIVE: usize = ASSIST_MAX_SESSIONS as usize;
@@ -127,8 +135,19 @@ static mut STAGED: Option<&'static [u8]> = None;
 static EMBEDDED_MODEL: &[u8] =
     include_bytes!("../../assist_engine/fixtures/tiny-llama.gguf");
 static mut MODEL: Option<GgufModel<'static>> = None;
-static mut TOKENIZER: Option<SpmTokenizer<'static>> = None;
+/// The domain's codec — SPM for the `llama` score-merge vocabs (the
+/// stories-class models), byte-level BPE for `gpt2`/`smollm` merge
+/// tables (the G7 instruct models). One static, one dispatch.
+static mut TOKENIZER: Option<DomainTokenizer> = None;
 static mut MODEL_EOS: u32 = 0;
+/// CONTROL-typed ids (the chat-template specials the templated prompt
+/// string splices against) — collected at load, `SPECIAL_N` live.
+static mut SPECIAL_IDS: [u32; SPECIAL_CAP] = [0; SPECIAL_CAP];
+static mut SPECIAL_N: usize = 0;
+/// Forward scratch carve — byte offset into the grant plus f32 word
+/// count, published by `load_real_model` (`usize::MAX` = unarmed).
+static mut SCRATCH_OFF: usize = usize::MAX;
+static mut SCRATCH_LEN: usize = 0;
 /// KV carve: byte offset into the grant where the rings start, and
 /// the f32 words in ONE key or value buffer (layers*kv_heads*hd*ctx).
 static mut KV_OFF: usize = 0;
@@ -139,7 +158,6 @@ static mut KV_BUF_WORDS: usize = 0;
 /// mapped writable+user in this domain, so the stack stays inside the
 /// same budget the weights and KV rings draw from).
 const PROVIDER_STACK_BYTES: usize = 128 * 1024;
-static mut SCRATCH_ARENA: [f32; SCRATCH_WORDS] = [0.0; SCRATCH_WORDS];
 static mut ROW_BUF: [f32; ROW_WORDS] = [0.0; ROW_WORDS];
 static mut FF2_BUF: [f32; FF2_WORDS] = [0.0; FF2_WORDS];
 static mut TOK_TOKS: [&'static [u8]; VOCAB_CAP] = [&[]; VOCAB_CAP];
@@ -150,6 +168,29 @@ static mut TOK_TYPES: [i32; VOCAB_CAP] = [0; VOCAB_CAP];
 static mut SYMS: [u32; PROMPT_MAX + 2] = [0; PROMPT_MAX + 2];
 static mut PROMPT_IDS: [u32; PROMPT_MAX + 1] = [0; PROMPT_MAX + 1];
 static mut OUT_IDS: [u32; MAX_NEW] = [0; MAX_NEW];
+
+/// Byte window into the grant carve.
+fn grant_u8(off: usize) -> *mut u8 {
+    (ASSISTANT_WEIGHT_BASE as usize + off) as *mut u8
+}
+fn grant_slice<T: Copy>(off: usize, len: usize) -> &'static mut [T] {
+    unsafe { core::slice::from_raw_parts_mut(grant_u8(off) as *mut T, len) }
+}
+
+/// Tokenizer enum dispatch — identical signatures on both codecs.
+enum DomainTokenizer {
+    Spm(SpmTokenizer<'static>),
+    Bpe(BpeTokenizer<'static>),
+}
+
+impl DomainTokenizer {
+    fn decode_into(&self, ids: &[u32], out: &mut [u8]) -> Result<usize, TokenizerError> {
+        match self {
+            Self::Spm(t) => t.decode_into(ids, out),
+            Self::Bpe(t) => t.decode_into(ids, out),
+        }
+    }
+}
 
 /// A live ASSIST session (DQ-AI-4): domain-owned state — prompt stage,
 /// output stage + pull cursor, and the Engine holding this session's
@@ -186,6 +227,15 @@ static mut SVC_REQ_MBX: [u64; 8] = [0; 8];
 static mut SVC_RSP_MBX: [u64; 8] = [0; 8];
 
 const REGISTER_RETRIES: u32 = 64;
+/// Deadline armed on control ops (registry lookup, HELLO/OPEN/READ/
+/// CLOSE): a dropped reply retries instead of parking the caller.
+const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
+/// The staging pull loop runs UNARMED (timeout 0 = block on reply): on
+/// TCG each armed call costs ~4.6 ms of timer-queue push + serial
+/// marker — ~23 M calls for a 92 MiB stage is the run's whole budget.
+/// A wedged stream is bounded by the runner's QEMU timeout instead; the
+/// wire shape is unchanged (NEXT pulls were already the unbounded leg).
+const PULL_TIMEOUT_US: u64 = 0;
 
 // ── Wire helpers ────────────────────────────────────────────────────
 
@@ -307,15 +357,158 @@ fn lapse_pull(s: &mut Session) {
 
 // ── Generation (real BPE codec + real GGUF forward) ─────────────────
 
-/// Encode the staged prompt through the model's SPM vocab — BOS
-/// prepended, `▁` for space, byte-fallback for unseen bytes.
-/// `PROMPT_IDS` holds at most PROMPT_MAX+1 ids; an encode failure is
-/// `None` (the caller answers ERR, never a partial prompt).
+/// The grant-carved forward arena — `SCRATCH_LEN` f32s at `SCRATCH_OFF`,
+/// published by `load_real_model` after the plan bound is known.
+fn scratch_arena() -> Option<&'static mut [f32]> {
+    let off = unsafe { SCRATCH_OFF };
+    if off == usize::MAX {
+        return None;
+    }
+    Some(grant_slice(off, unsafe { SCRATCH_LEN }))
+}
+
+/// The SPM evidence prompt — "Once upon a time" (16 bytes, the
+/// stories260k canonical opener) as an inline PROMPT request.
+fn prompt_req(sid: u32) -> [u64; 8] {
+    let mut req = [0u64; 8];
+    req[0] = ac::ASSIST_OP_PROMPT;
+    req[1] = sid as u64;
+    req[2] = 16 | (48 << 32); // byte_len=16, max_new=48
+    let mut tail = [0u8; 40];
+    tail[..16].copy_from_slice(b"Once upon a time");
+    for i in 0..5 {
+        let mut w8 = [0u8; 8];
+        w8.copy_from_slice(&tail[i * 8..i * 8 + 8]);
+        req[3 + i] = u64::from_le_bytes(w8);
+    }
+    req
+}
+
+/// PROMPT_CHUNK wire: 40B per call, byte offset in word2 — FAILs park.
+/// The final chunk is zero-padded to 40 (the stage area is the bounded
+/// prompt window; `total_len` at COMMIT picks the real bytes).
+fn send_prompt_chunks(sid: u32, bytes: &[u8]) {
+    let mut off = 0usize;
+    while off < bytes.len() {
+        let n = (bytes.len() - off).min(40);
+        let mut c = [0u64; 8];
+        c[0] = ac::ASSIST_OP_PROMPT_CHUNK;
+        c[1] = sid as u64;
+        c[2] = off as u64;
+        let mut w8 = [0u8; 40];
+        w8[..n].copy_from_slice(&bytes[off..off + n]);
+        for i in 0..5 {
+            let mut b = [0u8; 8];
+            b.copy_from_slice(&w8[i * 8..i * 8 + 8]);
+            c[3 + i] = u64::from_le_bytes(b);
+        }
+        if mbx_call(&c) != assist_reply(ac::ASSIST_OP_ACK, 0) {
+            print("[ASSIST] FAIL reason=chunk\n");
+            park();
+        }
+        off += n;
+    }
+}
+
+/// Re-arm a session for the abort-lapse leg — the codec's own wire
+/// shape (inline SPM prompt; a one-chunk BPE commit).
+fn arm_short_prompt(sid: u32, is_bpe: bool) {
+    if is_bpe {
+        let short = b"<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n";
+        send_prompt_chunks(sid, short);
+        let _ = mbx_call(&[
+            ac::ASSIST_OP_PROMPT_COMMIT,
+            sid as u64,
+            (short.len() as u64) | (4 << 32),
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+    } else {
+        let _ = mbx_call(&prompt_req(sid));
+    }
+}
+
+/// Encode the staged prompt through the model's vocab — SPM path
+/// prepends BOS and uses `▁`/byte-fallback; the BPE path splices
+/// CONTROL specials verbatim (ChatML) and adds no BOS (the model
+/// declares add_bos_token=false). `PROMPT_IDS` holds at most
+/// PROMPT_MAX+1 ids; an encode failure is `None` (the caller answers
+/// ERR, never a partial prompt).
 fn encode_prompt(bytes: &[u8]) -> Option<usize> {
     let tk = unsafe { (*(&raw const TOKENIZER)).as_ref()? };
     let syms = unsafe { &mut *(&raw mut SYMS) };
     let ids = unsafe { &mut *(&raw mut PROMPT_IDS) };
-    tk.encode_into(bytes, syms, ids, true).ok()
+    match tk {
+        DomainTokenizer::Spm(t) => t.encode_into(bytes, syms, ids, true).ok(),
+        DomainTokenizer::Bpe(t) => encode_bpe_spliced(t, bytes, syms, ids),
+    }
+}
+
+/// Byte-level BPE over the fully-templated prompt string — chat markup
+/// (`<|im_start|>`, `<|im_end|>`, …) is matched against the model's
+/// CONTROL-typed vocab entries and emitted verbatim; each text span
+/// between them is ordinary BPE. Same contract llama.cpp's
+/// special-token splice implements, no contract change — the caller's
+/// string is still what gets tokenized.
+fn encode_bpe_spliced(
+    tk: &BpeTokenizer,
+    bytes: &[u8],
+    syms: &mut [u32],
+    ids: &mut [u32],
+) -> Option<usize> {
+    let n_spec = unsafe { SPECIAL_N };
+    let specials = unsafe { &*(&raw const SPECIAL_IDS) };
+    let mut n = 0usize;
+    let mut seg = 0usize;
+    let mut pos = 0usize;
+    while pos < bytes.len() {
+        if let Some((id, slen)) = special_at(tk, &specials[..n_spec], bytes, pos) {
+            if seg < pos {
+                n += tk
+                    .encode_into(&bytes[seg..pos], syms, &mut ids[n..], false)
+                    .ok()?;
+            }
+            if n >= ids.len() {
+                return None;
+            }
+            ids[n] = id;
+            n += 1;
+            pos += slen;
+            seg = pos;
+        } else {
+            pos += 1;
+        }
+    }
+    if seg < bytes.len() {
+        n += tk
+            .encode_into(&bytes[seg..], syms, &mut ids[n..], false)
+            .ok()?;
+    }
+    Some(n)
+}
+
+/// Longest CONTROL-token match at `pos` (specials can prefix one
+/// another — longest wins, the standard splice rule).
+fn special_at(
+    tk: &BpeTokenizer,
+    specials: &[u32],
+    bytes: &[u8],
+    pos: usize,
+) -> Option<(u32, usize)> {
+    let mut best: Option<(u32, usize)> = None;
+    for &id in specials {
+        if let Some(s) = tk.vocab().token_str(id) {
+            if bytes[pos..].starts_with(s)
+                && best.map_or(true, |(_, l)| s.len() > l)
+            {
+                best = Some((id, s.len()));
+            }
+        }
+    }
+    best
 }
 
 /// Detokenize emitted ids into the output stage as raw text — BYTE
@@ -327,7 +520,9 @@ fn render_out(ids: &[u32], out: &mut [u8]) -> usize {
         return 0;
     };
     let mut len = 0usize;
-    let mut piece = [0u8; 32];
+    // Real BPE tokens can exceed a couple dozen bytes — merged URLs,
+    // markup. A piece that would overflow `out` truncates the tail.
+    let mut piece = [0u8; 128];
     for &id in ids {
         let n = match tk.decode_into(core::slice::from_ref(&id), &mut piece) {
             Ok(n) => n,
@@ -355,18 +550,22 @@ fn generate(si: usize, max_new: u32) -> u64 {
     let out_ids = unsafe { &mut *(&raw mut OUT_IDS) };
     let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
     let plan = ScratchPlan::for_config(model.config()).unwrap();
-    let arena = unsafe { &mut *(&raw mut SCRATCH_ARENA) };
-    let mut scratch = match Scratch::new(&plan, arena) {
-        Ok(s) => s,
-        Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
+    let outcome = {
+        let Some(arena) = scratch_arena() else {
+            return err_reply(0, ac::ASSIST_ERR_FAULT);
+        };
+        let mut scratch = match Scratch::new(&plan, arena) {
+            Ok(s) => s,
+            Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
+        };
+        s.engine.generate(
+            model,
+            &ids[..n_ids],
+            max_new as usize,
+            out_ids,
+            &mut scratch,
+        )
     };
-    let outcome = s.engine.generate(
-        model,
-        &ids[..n_ids],
-        max_new as usize,
-        out_ids,
-        &mut scratch,
-    );
     match outcome {
         Err(_) => err_reply(0, ac::ASSIST_ERR_FAULT),
         Ok(o) if o.emitted == 0 && o.stop == StopReason::ContextFull => {
@@ -810,7 +1009,7 @@ fn stage_weights() {
         }
         let mut window_words = 0usize;
         loop {
-            let w = call_words(vfs_ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+            let w = userland_rt::call_words_deadline(vfs_ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
             if w == D3_OP_DONE {
                 break;
             }
@@ -934,24 +1133,49 @@ fn evidence_session() {
     }
     print("[ASSIST] T3 rehello-idempotent ok\n");
 
-    // PROMPT inline ("Once upon a time" — 16 bytes, the stories260k
-    // canonical opener) + pull the real detokenized text stream.
-    let mut req = [0u64; 8];
-    req[0] = ASSIST_OP_PROMPT;
-    req[1] = sid as u64;
-    req[2] = 16 | (48 << 32); // byte_len=16, max_new=48
-    let mut tail = [0u8; 40];
-    tail[..16].copy_from_slice(b"Once upon a time");
-    for i in 0..5 {
-        let mut w8 = [0u8; 8];
-        w8.copy_from_slice(&tail[i * 8..i * 8 + 8]);
-        req[3 + i] = u64::from_le_bytes(w8);
-    }
-    let r = mbx_call(&req);
-    let (class, out_len) = assist_reply_split(r);
-    if class != ASSIST_OP_TOKEN || out_len == 0 {
-        print("[ASSIST] FAIL reason=prompt\n");
-        park();
+    // PROMPT + pull the real detokenized text stream. The codec picks
+    // the leg: SPM models take the inline stories-class opener; BPE
+    // models get the fully-templated ChatML instruct prompt over the
+    // chunked wire (PROMPT_CHUNK carries 40B per call).
+    let is_bpe = matches!(
+        unsafe { &*(&raw const TOKENIZER) },
+        Some(DomainTokenizer::Bpe(_))
+    );
+    let out_len;
+    if is_bpe {
+        let prompt: &[u8] =
+            b"<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n";
+        print("[ASSIST] T4i instruct-prompt bytes=");
+        print_dec(prompt.len() as u64);
+        print("\n");
+        send_prompt_chunks(sid, prompt);
+        // max_new 16: prompt ~16 ids + 16 generated stays inside the
+        // grant-carved context — the answer ("4"/short sentence +
+        // <|im_end|>) fits well under it.
+        let r = mbx_call(&[
+            ac::ASSIST_OP_PROMPT_COMMIT,
+            sid as u64,
+            (prompt.len() as u64) | (16 << 32),
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        let (class, olen) = assist_reply_split(r);
+        if class != ASSIST_OP_TOKEN || olen == 0 {
+            print("[ASSIST] FAIL reason=prompt\n");
+            park();
+        }
+        out_len = olen;
+    } else {
+        let r = mbx_call(&prompt_req(sid));
+        let (class, olen) = assist_reply_split(r);
+        if class != ASSIST_OP_TOKEN || olen == 0 {
+            print("[ASSIST] FAIL reason=prompt\n");
+            park();
+        }
+        out_len = olen;
     }
     print("[ASSIST] T4 prompt armed len=");
     print_dec(out_len as u64);
@@ -996,7 +1220,7 @@ fn evidence_session() {
 
     // Chunked prompt: splice "veridian" (8B) + COMMIT → TOKEN armed.
     let mut c = [0u64; 8];
-    c[0] = ASSIST_OP_PROMPT_CHUNK;
+    c[0] = ac::ASSIST_OP_PROMPT_CHUNK;
     c[1] = sid as u64;
     c[2] = 0; // byte_off
     let mut w8 = [0u8; 40];
@@ -1006,7 +1230,7 @@ fn evidence_session() {
         b.copy_from_slice(&w8[i * 8..i * 8 + 8]);
         c[3 + i] = u64::from_le_bytes(b);
     }
-    if mbx_call(&c) != assist_reply(ASSIST_OP_ACK, 0) {
+    if mbx_call(&c) != assist_reply(ac::ASSIST_OP_ACK, 0) {
         print("[ASSIST] FAIL reason=chunk\n");
         park();
     }
@@ -1024,7 +1248,7 @@ fn evidence_session() {
 
     // ABORT lapses a pull mid-stream; RESET clears session state;
     // CLOSE then re-CLOSE is idempotent.
-    let _ = mbx_call(&req); // re-arm
+    arm_short_prompt(sid, is_bpe);
     if mbx_call(&[ASSIST_OP_ABORT, sid as u64, 0, 0, 0, 0, 0, 0])
         != assist_reply(ASSIST_OP_ACK, 0)
     {
@@ -1080,9 +1304,22 @@ fn evidence_session() {
 
 /// Build the real model + tokenizer over the staged blob (provider
 /// thread only). Fail-closed at every step — a malformed file, an
-/// unsupported arch, a vocab over VOCAB_CAP, or a KV region that
+/// unsupported arch, a vocab over its cap, or a carve layout that
 /// wouldn't fit the grant each print a named marker and leave MODEL
 /// empty (generation then answers `no-model`).
+///
+/// Grant layout (G7 — the 96 MiB profile budget):
+///   [0, blob_end)                        the staged GGUF
+///   [blob_end, scratch_off)              BPE tables (token refs,
+///                                        sorted index, merges) —
+///                                        empty under SPM
+///   [scratch_off, kv_off)                forward scratch (`plan.total`
+///                                        f32s)
+///   [kv_off, WEIGHT-PROVIDER_STACK)      per-session KV rings
+///   [WEIGHT-PROVIDER_STACK, WEIGHT)      provider stack (top band)
+/// `ctx_cap` is the slack-derived context bound: the model's declared
+/// context_length wins when it fits; the grant's remainder bounds it
+/// otherwise — never a silent wrap (fail_on_context_full).
 fn load_real_model(blob: &'static [u8]) {
     let f = match GgufFile::parse(blob) {
         Ok(f) => f,
@@ -1091,9 +1328,89 @@ fn load_real_model(blob: &'static [u8]) {
             return;
         }
     };
+    let tk = match f.tokenizer() {
+        Ok(t) => t,
+        Err(_) => {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-meta\n");
+            return;
+        }
+    };
+    // The llama.* dims drive the carve math — read before the model
+    // exists. All are u32 scalars in every real instruct GGUF; anything
+    // else fails closed here.
+    let meta_u32 = |key: &[u8]| f.get_u32(key).ok().flatten();
+    let (Some(n_layers), Some(kv_heads), Some(n_heads), Some(dim), Some(hidden), Some(model_ctx)) = (
+        meta_u32(b"llama.block_count"),
+        meta_u32(b"llama.attention.head_count_kv"),
+        meta_u32(b"llama.attention.head_count"),
+        meta_u32(b"llama.embedding_length"),
+        meta_u32(b"llama.feed_forward_length"),
+        meta_u32(b"llama.context_length"),
+    ) else {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=dims-meta\n");
+        return;
+    };
+    let (Some(toks), Some(bos), Some(eos)) = (tk.tokens, tk.bos, tk.eos) else {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-fields\n");
+        return;
+    };
+    // Codec family: `llama` + score arrays = SPM; merges array + `gpt2`
+    // = byte-level BPE. Anything else fails named.
+    let is_bpe = tk.merges.is_some();
+    if is_bpe && tk.model != Some(b"gpt2".as_slice()) {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-model-not-bpe\n");
+        return;
+    }
+    if !is_bpe && tk.model != Some(b"llama".as_slice()) {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-model-not-spm\n");
+        return;
+    }
+    let vocab = toks.len;
+    let vocab_cap = if is_bpe { BPE_VOCAB_CAP } else { VOCAB_CAP };
+    if vocab > vocab_cap || vocab == 0 {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=vocab-over-cap\n");
+        return;
+    }
+    if n_heads == 0 || dim as usize % n_heads as usize != 0 {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=dims-meta\n");
+        return;
+    }
+    let head_dim = (dim / n_heads) as usize;
+
+    // ── Carve layout + grant-bounded context ──
+    let grant = ASSISTANT_WEIGHT_BYTES as usize;
+    let blob_end = (blob.len() + 4095) & !4095;
+    let merges_n = tk.merges.map(|m| m.len).unwrap_or(0);
+    // BPE tables: token refs (8B each), sorted index (4B each), merges
+    // (16B MergeRule each).
+    let tk_bytes = if is_bpe {
+        vocab * 8 + vocab * 4 + merges_n * 16
+    } else {
+        0
+    };
+    let scratch_off = (blob_end + tk_bytes + 4095) & !4095;
+    // Scratch's ctx-independent fields, in bytes.
+    let scratch_const = (2 * dim as usize
+        + 2 * n_heads as usize * head_dim
+        + 2 * kv_heads as usize * head_dim
+        + hidden as usize
+        + vocab)
+        * 4;
+    // Per context token: one scores word + 2 KV rings × MAX_LIVE.
+    let per_tok =
+        MAX_LIVE * 2 * n_layers as usize * kv_heads as usize * head_dim * 4 + 4;
+    let slack = grant
+        .saturating_sub(PROVIDER_STACK_BYTES)
+        .saturating_sub(scratch_off)
+        .saturating_sub(scratch_const);
+    let ctx_cap = (slack / per_tok).min(model_ctx as usize);
+    if ctx_cap == 0 {
+        print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
+        return;
+    }
     let model = match GgufModel::load(
         blob,
-        usize::MAX, // the file's own context_length is the ring capacity
+        ctx_cap,
         GgufArena {
             row: unsafe { &mut *(&raw mut ROW_BUF) },
             ff2: unsafe { &mut *(&raw mut FF2_BUF) },
@@ -1106,8 +1423,8 @@ fn load_real_model(blob: &'static [u8]) {
         }
     };
     let cfg = *model.config();
-    if cfg.vocab > VOCAB_CAP {
-        print("[ASSIST] ASSIST_MODEL_ABSENT reason=vocab-over-cap\n");
+    if cfg.vocab != vocab {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-len\n");
         return;
     }
     let plan = match ScratchPlan::for_config(&cfg) {
@@ -1117,41 +1434,98 @@ fn load_real_model(blob: &'static [u8]) {
             return;
         }
     };
-    if plan.total > SCRATCH_WORDS {
-        print("[ASSIST] ASSIST_MODEL_ABSENT reason=scratch-over-cap\n");
+    let kv_off = (scratch_off + plan.total * 4 + 4095) & !4095;
+    let kv_words = cfg.n_layers * cfg.kv_heads * cfg.head_dim * cfg.context;
+    let kv_total = MAX_LIVE * 2 * kv_words * 4;
+    // The provider stack occupies the grant's top page-band — the KV
+    // rings must stay strictly below it.
+    if kv_off + kv_total > grant - PROVIDER_STACK_BYTES {
+        print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
         return;
     }
 
-    // Tokenizer (DQ-AI-3 in-domain): the SPM `llama` vocab — real
-    // scores drive the merge order; byte pieces cover unseen bytes.
-    let tk = match f.tokenizer() {
-        Ok(t) => t,
-        Err(_) => {
-            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-meta\n");
+    if is_bpe {
+        // Token refs + sorted index + merge rules carve into the grant
+        // at tk offsets — the file's own strings stay borrowed.
+        let toks_carve: &mut [&'static [u8]] = grant_slice(blob_end, vocab);
+        if toks.collect_str_into(toks_carve).is_err() {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-collect\n");
             return;
         }
-    };
-    if tk.model != Some(b"llama".as_slice()) || tk.merges.is_some() {
-        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-model-not-spm\n");
-        return;
-    }
-    let (Some(toks), Some(scores), Some(types), Some(bos), Some(eos)) = (
-        tk.tokens,
-        f.get_array(b"tokenizer.ggml.scores").ok().flatten(),
-        tk.token_types,
-        tk.bos,
-        tk.eos,
-    ) else {
-        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-fields\n");
-        return;
-    };
-    if toks.len != cfg.vocab || scores.len != cfg.vocab || types.len != cfg.vocab {
-        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-len\n");
-        return;
-    }
-    {
+        let idx_carve: &mut [u32] = grant_slice(blob_end + vocab * 8, vocab);
+        if build_sorted_index(toks_carve, idx_carve).is_err() {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-index\n");
+            return;
+        }
+        let merges_arr = tk.merges.unwrap();
+        // merge_strs is transient — the KV head region is unwritten
+        // until the first session's forward, so it doubles as the
+        // resolution workspace.
+        let strs_carve: &mut [&'static [u8]] = grant_slice(kv_off, merges_n);
+        if merges_arr.collect_str_into(strs_carve).is_err() {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-merges\n");
+            return;
+        }
+        let rules_carve: &mut [MergeRule] =
+            grant_slice(blob_end + vocab * 12, merges_n);
+        let bv = match BpeVocab::new(
+            toks_carve,
+            strs_carve,
+            rules_carve,
+            VocabIndex::Sorted(idx_carve),
+            Some(bos),
+            Some(eos),
+        ) {
+            Ok(v) => v,
+            Err(_) => {
+                print("[ASSIST] ASSIST_MODEL_ABSENT reason=bpe-vocab\n");
+                return;
+            }
+        };
+        // Chat-template splice table: CONTROL-typed ids.
+        let specials = unsafe { &mut *(&raw mut SPECIAL_IDS) };
+        let mut n_spec = 0usize;
+        if let Some(types) = tk.token_types {
+            if types.len == vocab {
+                for (i, it) in types.iter().enumerate() {
+                    if let Ok(assistant_model::GgufScalar::I32(t)) = it {
+                        if t == 3 && n_spec < SPECIAL_CAP {
+                            specials[n_spec] = i as u32;
+                            n_spec += 1;
+                        }
+                    }
+                }
+            }
+        }
+        unsafe {
+            *(&raw mut SPECIAL_N) = n_spec;
+        }
+        let pretok = tk
+            .pre
+            .map(PretokenizerKind::from_gguf_pre)
+            .unwrap_or(PretokenizerKind::None);
+        unsafe {
+            *(&raw mut TOKENIZER) =
+                Some(DomainTokenizer::Bpe(BpeTokenizer::new(bv, pretok)));
+            *(&raw mut MODEL_EOS) = eos;
+        }
+    } else {
+        // SPM (DQ-AI-3 in-domain): the `llama` score-merge vocab —
+        // real scores drive the merge order; byte pieces cover unseen
+        // bytes.
+        let (Some(scores), Some(types)) = (
+            f.get_array(b"tokenizer.ggml.scores").ok().flatten(),
+            tk.token_types,
+        ) else {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-fields\n");
+            return;
+        };
+        if scores.len != vocab || types.len != vocab {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-len\n");
+            return;
+        }
         let t_toks = unsafe { &mut *(&raw mut TOK_TOKS) };
-        if toks.collect_str_into(&mut t_toks[..cfg.vocab]).is_err() {
+        if toks.collect_str_into(&mut t_toks[..vocab]).is_err() {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-collect\n");
             return;
         }
@@ -1175,10 +1549,10 @@ fn load_real_model(blob: &'static [u8]) {
                 }
             }
         }
-        let vocab = match SpmVocab::new(
-            &t_toks[..cfg.vocab],
-            &t_scores[..cfg.vocab],
-            Some(&t_types[..cfg.vocab]),
+        let sv = match SpmVocab::new(
+            &t_toks[..vocab],
+            &t_scores[..vocab],
+            Some(&t_types[..vocab]),
             VocabIndex::Linear,
             Some(bos),
             Some(eos),
@@ -1190,24 +1564,14 @@ fn load_real_model(blob: &'static [u8]) {
             }
         };
         unsafe {
-            *(&raw mut TOKENIZER) = Some(SpmTokenizer::new(vocab));
+            *(&raw mut TOKENIZER) = Some(DomainTokenizer::Spm(SpmTokenizer::new(sv)));
             *(&raw mut MODEL_EOS) = eos;
         }
     }
 
-    // The KV region lives in the grant TAIL — the file bytes hold the
-    // low end, the rings carve from the first aligned page after them.
-    // Bound-checked against the declared budget: no fit, no service.
-    let kv_words = cfg.n_layers * cfg.kv_heads * cfg.head_dim * cfg.context;
-    let kv_off = (blob.len() + 4095) & !4095;
-    let kv_total = MAX_LIVE * 2 * kv_words * 4;
-    // The provider stack occupies the grant's top page-band — the KV
-    // rings must stay strictly below it.
-    if kv_off + kv_total > ASSISTANT_WEIGHT_BYTES as usize - PROVIDER_STACK_BYTES {
-        print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
-        return;
-    }
     unsafe {
+        *(&raw mut SCRATCH_OFF) = scratch_off;
+        *(&raw mut SCRATCH_LEN) = plan.total;
         *(&raw mut KV_OFF) = kv_off;
         *(&raw mut KV_BUF_WORDS) = kv_words;
         *(&raw mut MODEL) = Some(model);
@@ -1232,6 +1596,12 @@ fn load_real_model(blob: &'static [u8]) {
     print_dec(cfg.hidden as u64);
     print(" ctx=");
     print_dec(cfg.context as u64);
+    print(" codec=");
+    print(if is_bpe { "bpe" } else { "spm" });
+    print(" specials=");
+    print_dec(unsafe { SPECIAL_N } as u64);
+    print(" tk_bytes=");
+    print_dec(tk_bytes as u64);
     print(" kv_bytes=");
     print_dec(kv_total as u64);
     print(" stack_bytes=");

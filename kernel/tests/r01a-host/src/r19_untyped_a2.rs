@@ -59,15 +59,15 @@ mod tests {
             log
         );
 
-        // The SystemManager root carries 7 order-10 PMM-owned untypeds:
-        // 1 bootstrap + 1 frame + 5 agent-memory slots.
+        // The SystemManager root carries 26 order-10 PMM-owned untypeds:
+        // 1 bootstrap + 1 frame + 24 agent-memory slots (G7 pool raise).
         let owned_calls: Vec<_> = log
             .iter()
             .filter(|(_addr, order, res)| *order == 10 && res.is_ok())
             .collect();
         assert_eq!(
             owned_calls.len(),
-            7,
+            26,
             "expected 7 PMM-owned untyped frees, got {:?}",
             log
         );
