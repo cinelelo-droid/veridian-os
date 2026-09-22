@@ -1,0 +1,519 @@
+# PLAN-PHASE41 — the R0.13 multiplatform matrix phase: the code-derived parity inventory over the surviving post-removal hypervisor mechanism, the host-side VMX static verifier (decode-contract parity against the shared `VmExit` taxonomy — the Intel column's named placeholder, never claimed green), the TCG SVM regression grid as the matrix's one live column, and the r41-k silicon record re-pointing the parked K/HW inventory at its named vendor columns with the Intel leg set authored run-ready (adopted roadmap, reconciled to the merged tree)
+
+**Base:** `hoplite/parion-f1e092d0` @ `af0031c5` (the post-removal,
+post-freeze head — 39.4's mechanism-shrink landed (`svm.rs`
+4160→1604, `vmx.rs` 4096→1610), 40.4's freeze artifact +
+amendment-gated CI guard landed (`docs/ring0/ABI-FREEZE-1.0.md` +
+`tools/freeze_manifest.py` + `tools/check-abi-freeze.sh` +
+`conformance/abi-freeze-1.0.manifest.txt` + the workflow), 39.6's
+fault campaign merged with two live FINDINGS carried, 40.1's census
+and 40.3's wrapper audit closed) — while **in flight at branch
+time**: U12 (`shared/src/d3_contract.rs`, `shared/src/vfs_contract.rs`,
+`vfs_server/`, `userland_rt/`, `shell/`, `tmpfs/`), G-corr-2
+(`assistant/`, `shared/src/assist_contract.rs`, `conformance/assist/`,
+`tools/run-g9-tcg.sh`), and 39.6-corr (`kernel/src/cap/space.rs`,
+`kernel/tests/r01a-host/src/r39_6.rs`, `tools/run-r39-6-tcg.sh`) —
+their sets are this phase's never-touch list verbatim (P41-R7).
+Host suite at base: **2636/0/19 + 19 doctests** (verified this lane
+— the count never decreases; P41-R6 carries the delta-table
+convention).
+
+**Track:** R0.13 verbatim — `docs/ring0/RING0_ROADMAP.md` row :27
+"| R0.13 | Matriz multiplataforma | Intel/AMD regressions | Kernel
+1.0 |" — the fourteenth phase of the roadmap (row 41; the file is
+absent at HEAD by construction — read verbatim from `487ce77`).
+The roadmap's own Phase-41 track line reads "*R0.4 + R0.7 runtime
+rows + R0.13*" — the phase also carries the R0.4 parity row
+(":18 `Paridade Intel VMX/EPT | hardware Intel evidence | Claims de
+paridade`") and the R0.7 row (":21 `Intel VT-d | mesmos gates +
+hardware`") insofar as the matrix *records* their postures — it
+discharges neither: both rows' gates are hardware evidence this
+phase cannot produce.
+
+**Why now.** The roadmap sequenced the matrix after the freeze on
+purpose: with R0.12 landed, the wire surface the backends serve is
+pinned verbatim (rows 50–59 VM + 71/73/74/76 + the
+`VCPU_RUN_EXIT_*` alphabet frozen at `ABI-FREEZE-1.0.md`), so the
+matrix's subject is *mechanism fidelity* — does the surviving
+hypervisor mechanism hold on both vendors — never ABI drift.
+The post-removal tree is the honest audit base the phase needs:
+39.4 left only R0_5 mechanism (vmentry contract, VMCB/VMCS setup,
+exit-dispatch skeleton, NPT/EPT leaves, intercept machinery, probe
+surfaces) — there is no in-kernel guest model left to confuse the
+parity question with. And every `HYPERVISOR_STATE` status note since
+Phase 29 ends on the same sentence — "*VMX rows unchanged
+(Phase-41 Intel matrix)*": the VMX column has been named this
+phase's subject nine times verbatim; this is where it lands.
+
+**The matrix's honesty boundary is the phase's first ruling
+(P41-R2):** without an Intel host the matrix is a *mechanism-fidelity*
+matrix, not a parity claim — its columns are evidence-classed
+verbatim and never promoted by adjacency: **TCG-SVM** is the one
+live column (emulated SVM evidence — the surviving pt grid plus the
+vmentry-gate refusal surface); **H** is the Intel column's named
+placeholder (the VMX static verifier — decode-contract parity
+provable host-side); **KVM-AMD**/**HW-AMD**/**KVM-Intel**/**HW-Intel**
+stay parked run-ready verbatim (the r39-k/r38-hw inventories
+re-pointed, the Intel legs authored) — every unpromoted cell reads
+"not run — gated on X" per the roadmap's exit verbatim. A static
+verifier that *pretended* to be the column is exactly the dishonest
+shape the phase exists to prevent (DQ-41-2).
+
+**What Phase 41 produces** (the roadmap's five rows verbatim,
+reconciled to the tree — the mapping is recorded per row so the
+roadmap text is never laundered):
+
+1. **41.1** — the parity inventory (doc+H): every `cfg`-split or
+   vendor-specific decision point in the surviving mechanism
+   enumerated from code, not docs — the matrix's row set. The
+   roadmap's 41.1 (VMX runtime parity legs) re-points here: its
+   legs become Intel-column entries in 41.4's record, their
+   *subjects* enumerated in this census.
+2. **41.2** — the host-side parity harness (H): the VMX static
+   verification set — the `VmxExitRecord`/`vmx_exit_reason_to_vmexit`
+   decode model + `VM_VMX_EXIT_REASON_*` twins in `vm.rs` (the
+   `r29_4`/`VM_SVM_EXIT_*` shape verbatim), machine-checked against
+   the shared `VmExit` contract; plus the descriptor/intercept/leaf
+   parity pins. The Intel column's named placeholder (DQ-41-2).
+3. **41.3** — the TCG SVM regression grid (T — the live column):
+   the surviving pt*/ptvblk/ptgpu grid × `intremap`{0,1} re-run on
+   the `hypervisor-svm` feature set + the vmentry-gate legs (the
+   run arm's typed `nrips` refusal + the door surface). Every cell
+   lands a log.
+4. **41.4** — the silicon column (doc): `kernel/logs/r41-k/NOTES.md`
+   authored as two named vendor columns — AMD = the r39-k inventory
+   promoted verbatim (re-pointed at the surviving mechanism);
+   Intel = the authored K-Intel set (the roadmap's verbatim legs +
+   the mechanism-level twins the census maps). Gated on
+   user-provisioned silicon, recorded run-ready — never claimed.
+   The roadmap's 41.2 (`vmclear` doorbell) and 41.4 (I.3B) fold
+   here.
+5. **41.5** — the published matrix + dispositions + doc tails
+   (doc+H): `docs/ring0/R0_13_PLATFORM_MATRIX.md` authored — every
+   cell evidenced (log/pin cited) or named "not run — gated on X"
+   verbatim; `HARDWARE_SUPPORT_POLICY` Tier rows written from the
+   matrix only; `HYPERVISOR_STATE`/`IOMMU_STATE` status tails;
+   m-38-2's disposition lands per DQ-41-3; the carries sweep.
+   The roadmap's 41.3 (the regression matrix) + 41.5 (Tier rows)
+   land here.
+6. **41.6** — dispositions + hygiene (H+doc): minors absorbed;
+   in-flight rows recorded verbatim; ledger completeness; `r41_6`
+   pins.
+7. **41-rev** — internal adversarial + fidelity review (the exit
+   gate per P41-R8).
+
+## Normative inputs (binding)
+
+- **The roadmap's Phase-41 text verbatim** — file absent at HEAD
+  by construction (`git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md`,
+  rows 552–573):
+
+  > **Phase 41 — R0.13: multi-platform matrix (Intel VMX/EPT +
+  > VT-d runtime)**
+  >
+  > **Track:** R0.4 + R0.7 runtime rows + R0.13. **Everything
+  > Intel is gated on an Intel host** (none in the project today —
+  > options: a rented bare-metal Intel machine, or nested-VMX KVM
+  > in a cloud instance for the K class; both are logistics
+  > decisions for the user).
+  >
+  > **Steps**
+  >
+  > - **41.1** VMX runtime parity for `vmm`: bare payload (Phase
+  >   29) then Linux `/init` (Phase 30) under VMX; EPT identity
+  >   DMA + VT-d attach (Phase 32) with `--intremap 1` on a newer
+  >   QEMU and on hardware — **K-Intel/HW-Intel**
+  > - **41.2** Cross-CPU `vmclear` doorbell (R0_5 §9 Intel
+  >   deferral) — **K-Intel**
+  > - **41.3** Regression matrix: {TCG, KVM-AMD, KVM-Intel,
+  >   HW-AMD, HW-Intel} × {native blk, LDD blk, LDD net,
+  >   lifecycle, IR posture} — a table with a log per cell or an
+  >   explicit "not run" — **mixed**
+  > - **41.4** I.3B multi-AP KVM evidence (the long-standing
+  >   HOLD) re-attempted on both vendors — **K**
+  > - **41.5** HARDWARE_SUPPORT_POLICY: Tier rows written from
+  >   the matrix only — **doc**
+  >
+  > **Exit:** matrix published; every cell either evidenced or
+  > named "not run — gated on X". No Tier 1 claim without both
+  > vendors on HW.
+
+  The milestone is the roadmap's exit verbatim: *"matrix
+  published; every cell either evidenced or named 'not run —
+  gated on X'. No Tier 1 claim without both vendors on HW."* —
+  the exit **permits** the empty-column matrix the tree's reality
+  produces; it forbids claiming past it.
+- **The roadmap's Phase-42 text** — the boundary read so 41 never
+  swallows it: 42 is Kernel-1.0 readiness (42.1 gate audit —
+  this phase's matrix is *input* to it, never a substitute;
+  42.5's note names SharedFrame/multi-vCPU/audio/second-LDD the
+  1.x candidates). The R0.4/R0.7 rows' hardware gates are also
+  this phase's recorded carries — the matrix records them, the
+  phase does not close them.
+- **`docs/ring0/RING0_ROADMAP.md`** — R0.13 row :27 verbatim +
+  the R0.4 row :18 ("hardware Intel evidence | Claims de
+  paridade" — the parity-claim blocker the placeholder must never
+  fake) + R0.7 row :21 ("mesmos gates + hardware").
+- **`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md`** — the
+  RATIFIED-AMENDED common contract the parity is measured
+  against: the `Vm`/`Vcpu`/`GuestMemory` object model (§1), the
+  per-backend teardown table (:149/:151 — `vmclear` per-VMCS vs
+  VMCB-page free + ASID retire + the recorded "no `EFER.SVME`
+  restore" gap), §9.6's per-VMCS `vmclear` + `last_cpu` currency
+  (the doorbell deferral roadmap-41.2 names), the F-14-A/F-14-B
+  currency corrections (:675), the IOMMU_STATE-named deferral
+  set (real `vmlaunch`/`vmrun`, INVEPT/ASID flush, cross-CPU
+  `vmclear`, multi-AP §9 teardown — `IOMMU_STATE.md`:107).
+- **`docs/ring0/HYPERVISOR_STATE.md`** — the baseline parity
+  matrix (:38–51, pre-removal vintage) whose refresh this phase
+  owns as a status tail (the doc's own "Atualizar quando"
+  convention), plus the Phase-39 note verbatim: svm.rs 4160→1604
+  / vmx.rs 4096→1610, the kept-mechanism list, and the suite
+  re-baseline 2536→2530→2559. The doc's E3 audit section carries
+  the launch/configure divergences' dispositions (F-E3-3/4/5 —
+  backend-private fields recorded in the R0_5 §4 table).
+- **`kernel/src/arch/x86_64/svm.rs` at `af0031c5`** (1604 lines)
+  — the surviving AMD mechanism verified: VMCB control offsets
+  :62–82 + save offsets :85–107; intercept bits :109–118
+  (`SVM_INTERCEPT_{CPUID,HLT,IOIO,MSR,SHUTDOWN,VMRUN}` +
+  `SVM_INTERCEPT_{INTR,NMI}`); exit alphabet :121–127
+  (`SVM_EXIT_{CPUID 0x072, HLT 0x078, IOIO 0x07b, MSR 0x07c,
+  SHUTDOWN 0x07f, NPF 0x400, INVALID MAX}`); NPT leaf machinery
+  :139–160 (P/W/U/PWT/PCD/NX/PS, the 4K/2M/1G addr masks,
+  `MAX_NPT_TABLE_PAGES=192`) + `NptPerms` incl. `uc()` :359–405 +
+  `Npt::{map_4k,map_leaf,unmap_leaf,map_range_4k,translate,ncr3}`
+  :431–774; `VmcbPage` accessors + `set_intercepts_basic` +
+  `set_guest_boot_real_mode`/`set_guest_segments_real_mode`
+  :808–1174; `init_bsp_probe`/`validate_vm_cr`/`enable_svme`/
+  `write_vm_hsave_pa`/`svm_vmrun_stub`/`lapic_exit_vector`
+  :1176/:1246/:1318/:1335/:1359/:1483; `SvmInterceptBitmaps` +
+  `MSRPM_RANGE_*` (3 ranges, 2 bits/MSR, `BadBitmap` on the
+  reserved 4th; IOPM direction-blind) :1505–1604.
+- **`kernel/src/arch/x86_64/vmx.rs` at `af0031c5`** (1610 lines)
+  — the surviving Intel mechanism verified: capability MSRs
+  :60–74 (VMX_BASIC/ctls/true-ctls/EPT_VPID_CAP); control bits
+  :89–95 (CPUID/HLT/UNCOND_IO exiting, secondary EPT +
+  unrestricted, host-address-space-size); EPT machinery :97–120
+  (R/W/X + UC/WB memory-type, `EPT_PERM_MEM_UC` bit 63, PS + the
+  2M/1G masks, EPTP WB/4-level/AD, `MAX_EPT_TABLE_PAGES=160` —
+  the budget const diverges from NPT's 192, a census row); VMCS
+  field encodings :122–224 (ctrl/guest/host/ro split);
+  `EXIT_REASON_*` :226–231 (CPUID 10, HLT 12, IO 30, RDMSR 31,
+  WRMSR 32, EPT_VIOLATION 48); `VmExitContext::read` :807–836
+  (reason + basic_reason low-16 + qualification + instr_len +
+  guest_rip + gpa — the decode inputs the VMX arm already
+  captures, incl. the IO qualification decode `io_port`/
+  `io_is_input`/`io_width`); `init_bsp_probe`/`init_bsp_vmxon`/
+  `prepare_bsp_for_vmxon`/`configure_vmcs_{host_state,
+  execution_controls}`/`vmxoff_bsp`/`restore_bsp_controls_locked`
+  :838/:890/:950/:1013/:1078/:1279/:1299 — the VMXON lifecycle
+  kept-mechanism, provisioned and uncalled post-removal;
+  `handle_vmexit` :1151 reduced to the `vmexit_stub`→handler
+  skeleton (context read + serial-print + `VmExitAction::Stop`)
+  — **no VMX→`VmExit` decode exists** (41.2's subject);
+  `vmexit_stub`/`vmlaunch_entry`/`vmresume_failed` :1163/:1231/
+  :1269 (the entry-contract pair).
+- **`kernel/src/vm.rs` at `af0031c5`** (2444 lines) — the shared
+  contract layer, already host-mounted (`r01a-host` lib.rs:6623):
+  the unified `VmExit` taxonomy :381–400 — 16 variants
+  (Halt/Io/Msr/Cpuid/Exception/EptViolation/Npf/Shutdown/
+  InvalidInstruction/ExternalInterrupt/Timer/
+  NestedPagingFailure/Debug/Pause/Kick/Unknown) — + `MemAccess`
+  + `encode()` :412–455 emitting the frozen `VCPU_RUN_EXIT_*`
+  alphabet; the SVM decode surface verbatim —
+  `VM_SVM_EXIT_*` twins :1900–1925, `SvmExitRecord` :1933,
+  `svm_exitcode_to_vmexit` :1962 (total — unmapped →
+  `Unknown{raw}`, never panic, never silent resume); the run
+  arms — `svm_vcpu_run` :2077 (K-complete, NRIPS/NP gates
+  fail-closed before any guest state) vs the VMX arm's
+  `"VMX vmlaunch is host-gated in A3"` refusal :1457; the
+  perms twins `ept_perms_for`/`npt_perms_for` :883–921; the
+  intercept split — `Vm::{set_msr_intercept,set_io_intercept}`
+  :1219/:1265 apply live into `SvmInterceptBitmaps` on SVM but
+  stage `staged_msr_intercepts`/`staged_io_intercepts` :513/:515
+  for VMX (`take_staged_controls` :1325 — "VMX keeps the staged
+  model until its vmlaunch leg" :1237); the cfg-split state
+  enums `VmBackendState`/`VcpuBackendState`/`GmemBackendState`
+  :288–343; `provision_vcpu_state` :1830 (the DQ-30-1(b) boot
+  call both backends serve).
+- **The freeze guard's watch set** — `tools/freeze_manifest.py`
+  verbatim: `shared/src/syscall_abi.rs` +
+  `kernel/src/syscall/{abi.rs,mod.rs}` + `ABI-FREEZE-1.0.md` +
+  `docs/ring0/decisions/`. `kernel/src/vm.rs` is **unwatched** —
+  the 41.2 decode model lands amendment-free (P41-R2: it changes
+  no frozen shape — it consumes the frozen alphabet, never adds
+  to it).
+- **`kernel/logs/r39-k/NOTES.md` + `kernel/logs/r38-hw/NOTES.md`**
+  — the parked inventories verbatim: the promoted K set (K-1..K-5
+  + the A-29-1 traversal + §9.5, **31-K1..6 closed-as-moot** per
+  DQ-39-9(a), **32-K1..5/33-K1..3/34-K1/35-K1/36-K1/38-K-1
+  re-pointed**, 38-K-2 + 36-K2..4 + 37-K1/2 + K-36-1/2 +
+  38-K-3/4 unchanged, 39-K-1..5 the phase's own) — all AMD-box;
+  the HW set 38-HW-1..4 (RX 7600; P38-R6 provisioning flag);
+  DQ-29-1's bound verbatim (TCG `qemu64,+svm,+npt` advertises
+  svm+npt, never nrip-save — every SVM runtime row stays
+  host-gated K) — and the DQ-RM-6 carry (hardware campaign owner:
+  the user; the roadmap parks, never skips).
+- **The TCG live-column surface verified** — `tools/run-r30-1-tcg.sh`
+  (+`-r30-2`/`-r30-6`): `hypervisor-svm` under TCG proves the run
+  arm's typed refusal (`SYS_VCPU_RUN` → `MissingCapability("nrips")`
+  → `SYS_ERR_VM_UNSUPPORTED`; `[VM] SYS_VCPU_RUN: nrips` +
+  `[VMM] VCPU_RUN refused: nrips`) + the `SYS_VCPU_REGS` door
+  chain on the created-but-refused vcpu; `tools/run-r39-6-tcg.sh`
+  family: the 6-cell pt/ptvblk/ptgpu × `intremap`{0,1} grid — the
+  39.4 non-regression shape (`marker_chains` byte-comparable
+  against `kernel/logs/r38-2b/` baselines, `kernel/logs/
+  r39-4-tcg/` the post-removal evidence). No VMX TCG leg can
+  exist — QEMU TCG cannot emulate VT-x for a guest (the DQ-29-1
+  bound's vendor twin — recorded verbatim, never probed-around).
+- **m-38-2 verbatim** (the 38-rev ledger row, PLAN-PHASE38:554):
+  DDENV corroborate keys `dma_authority_slot` on
+  `rec.has_dma_scope != 0` (`shared/src/ddenv.rs`:351–355) +
+  `device_window_len` keys the same bit (`shared/src/
+  inventory.rs`:267–271) while the claim mints it on
+  `dma_scope().is_some() && dma_covered` (`kernel/src/cap/
+  space.rs`:~2909) — an uncovered-but-dma-scoped PCI record
+  reports a one-slot occupancy swap; fail-closed downstream
+  (`ddenv-window-incomplete`), unreachable on TCG, pre-existing
+  v1 shape — "corrective row belongs to a future lane". This
+  phase is that lane's first candidate — DQ-41-3 dispositions it.
+- **The I.3B HOLD surface** — `docs/ring0/
+  R0_10_CONCURRENCY_CONTRACT.md` (:207 the verified-edge table's
+  KVM-gated row; :601 XCPU-7; :594 L-IRQ-1) + `IOMMU_STATE.md`
+  :105–107 — the multi-AP evidence TCG cannot produce
+  (`-smp` unreachable, MissingInvariantTsc); roadmap-41.4's
+  re-attempt lands as a 41.4 leg on **both** vendor columns.
+- **`PLAN-PHASE39.md`/`PLAN-PHASE40.md`** — the format + the
+  ruling chain this phase carries (the park doctrine P39-R1/R4
+  shape; the kept-mechanism verdict rows; the delta-table
+  accounting; the in-flight-sets discipline).
+
+## Matrix-column allocation
+
+| Column | Evidence class | Cells this phase | Verdict |
+|---|---|---|---|
+| TCG-SVM (`hypervisor-svm` under QEMU TCG, `qemu64,+svm,+npt`) | T — emulated | The surviving pt/ptvblk/ptgpu × `intremap`{0,1} grid + the vmentry-gate family (run-refusal + door chain) | **Live** — 41.3 re-runs it; every cell a log |
+| Host-parity (the VMX static verifier + parity pins) | H — host-testable | Decode-contract parity: every `VmExit` variant reachable from the VMX alphabet; descriptor/intercept/leaf parity | **Placeholder** — the Intel column's named stand-in; proves contract parity, proves nothing about execution (P41-R4) |
+| KVM-AMD (the AMD nested-KVM box) | K | The r39-k inventory promoted verbatim — K-1..K-5 + A-29-1 + §9.5 + 32-K*/33-K*/34-K1/35-K1/36-K*/37-K*/38-K*/39-K* at their DQ-39-9 dispositions | **Parked run-ready** — user-provisioned (DQ-RM-6); recorded, never claimed |
+| KVM-Intel (nested-VMX KVM or rented bare-metal) | K-Intel | The authored Intel set: the roadmap's 41.1 legs verbatim + `vmclear` doorbell + the mechanism-level Intel twins the census maps | **Parked run-ready, authored this phase** — "not run — gated on Intel silicon" verbatim |
+| HW-AMD (bare metal, RX 7600 campaign) | HW | 38-HW-1..4 promoted verbatim | **Parked run-ready** — user-provisioned |
+| HW-Intel | HW | The hardware halves of the roadmap's 41.1 legs (EPT identity DMA + VT-d attach `--intremap 1` on hardware) | **Parked run-ready** — "not run — gated on Intel silicon" verbatim |
+
+## Rulings
+
+| ID | Ruling (PROPOSED — architect ratifies) |
+|---|---|
+| **P41-R1** | **Enter on the post-removal/post-freeze base** (`af0031c5` or later — U12, G-corr-2, 39.6-corr in flight at branch time; the base advances to whatever `hoplite/parion-f1e092d0` carries at implementation time). The P27..P40 ruling chain carries verbatim: contracts normative — the doc wins over the code on conflict; contract files additive-only; no hardware claims (TCG proves the emulated path only; QEMU/TCG evidence never reads as hardware evidence); `docs/ring0/` normative text not edited (status tails excepted); benchmark wins recorded, never claimed; the park doctrine carries verbatim — every guest-executing or silicon leg is recorded run-ready in `kernel/logs/r41-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on a box. |
+| **P41-R2** | **The matrix's subject is mechanism fidelity — zero ABI surface.** The freeze already pinned the wire the backends serve (rows 50–59 + 71/73/74/76 + the `VCPU_RUN_EXIT_*` alphabet); the phase authors **zero ABI changes, zero amendments** — the decode model consumes the frozen alphabet, never adds to it; `vm.rs` sits outside the freeze guard's watch set, so 41.2's additions are plain implementation code. If any leg's correct execution would touch a frozen shape (a wire field, a `VCPU_RUN_EXIT_*` encoding), the leg refuses and files the finding as a carry — the matrix measures mechanism, it never re-opens the freeze. |
+| **P41-R3** | **Class honesty per column.** Every matrix cell carries its evidence class verbatim (T emulated / H host-pin / K / HW); a cell never promotes by adjacency, a parked leg never reads as evidence, and the Intel column's H placeholder **never claims the column** — the roadmap's exit text applies verbatim ("every cell either evidenced or named 'not run — gated on X'"). No Tier 1 claim without both vendors on HW — the HARDWARE_SUPPORT_POLICY rows are written from the matrix only. |
+| **P41-R4** | **The static verifier's bound is named.** The 41.2 harness proves *decode-contract parity* — that the VMX mechanism's exit alphabet maps totally into the shared `VmExit` taxonomy with the same field semantics the SVM decode pins — plus descriptor/intercept/leaf coverage parity host-side. It is a compile-time-equivalent proof of the contract surface and **nothing more**: it never proves VMX executes, never proves a vmlaunch correct, never substitutes for the K-Intel column. The bound is written verbatim into the harness's own artifact so a reader cannot over-read it (DQ-41-2's named-placeholder rule). |
+| **P41-R5** | **The silicon columns re-point, never re-park-silently.** 41.4's record assigns every parked leg to its named vendor column: the AMD column is the r39-k promotion verbatim (31-K1..6 stay recorded closed-as-moot — DQ-39-9 verdicts are never re-litigated); the Intel column is authored — the roadmap's verbatim legs plus the census-derived mechanism twins — each leg carrying trigger + carrier + verdict family + its provisioning gate. A leg whose subject genuinely has no Intel twin records "no vendor twin — <reason>" rather than inventing one; a leg that can only ever run on one vendor is named single-vendor, never silently dropped. |
+| **P41-R6** | **Suite-floor + accounting honesty.** The "count never decreases" convention records — the phase adds `r41_*` pins (the census pins, the verifier's decode/parity pins, the grid/doc structural pins); the floor re-baselines upward through named rows only, the P39-R3/P40-R6 delta-table shape carried. Every pin is real exercised-or-structural coverage, never `assert!(true)` filler — 41-rev verifies. |
+| **P41-R7** | **Lane discipline** (the P40-R7 shape carried): one commit per step `phase41 41.X:`; sidecar per step under `kernel/logs/solo-integration/` (`r41-*-*.cmd.txt`); ledger rows appended at this table's end only — never in other phases' plans; no `cargo fmt --all`; no PR — the lane branch is the deliverable; `git pull --rebase` before push. Disjoint file ownership: 41.1 the census artifact + `r41_1` pins; 41.2 `kernel/src/vm.rs` (the decode model + twins) + `r41_2` pins — **never** `svm.rs`/`vmx.rs` bodies (the mechanism is the subject under measurement, never edited to fit it — drift is recorded, not fixed in passing); 41.3 `tools/` runner dispositions + `kernel/logs/r41-3/`; 41.4 `kernel/logs/r41-k/`; 41.5 the matrix doc + `docs/` status tails + `HARDWARE_SUPPORT_POLICY` rows + `r41_5`; 41.6 dispositions + `r41_6`. **Never touches the in-flight sets**: U12's (`shared/src/d3_contract.rs`/`vfs_contract.rs`, `vfs_server/`, `userland_rt/`, `shell/`, `tmpfs/`), G-corr-2's (`assistant/`, `shared/src/assist_contract.rs`, `conformance/assist/`, `tools/run-g9-tcg.sh`), 39.6-corr's (`kernel/src/cap/space.rs`, `kernel/tests/r01a-host/src/r39_6.rs`, `tools/run-r39-6-tcg.sh`) — the last is exactly why m-38-2's mint side is out of lane reach (DQ-41-3). |
+| **P41-R8** | **Exit gate = 41-rev + the architect's sign-off** — the review signed and the H/T legs green; K/HW legs pending never block close (the matrix's unpromoted columns are its *content*, not its defect). `RING0_ROADMAP`'s R0.13 row's verdict (CLOSED vs carried-into-42.1) is the architect's call at sign-off — the phase publishes the matrix; the row names regressions the Intel column cannot yet evidence, so the honest record is the published matrix with its gates named, not a claimed parity (DQ-41-8). |
+
+## Amendments named by this plan
+
+**Zero consumed; zero drafted.** The phase allocates no ABI row,
+no error code, no wire op, no cap type; the 41.2 decode model is
+implementation code consuming the frozen `VCPU_RUN_EXIT_*`
+alphabet — never a frozen-surface change. If an implementation
+leg discovers a correct execution requires a frozen-surface
+delta, it stops and files the carry — the freeze's amendment gate
+(the 40.4 machinery) is the only path, and this phase never
+drives it (P41-R2).
+
+## Steps
+
+| Step | Description | Evidence | Depends on |
+|---|---|---|---|
+| **41.1** | **The parity inventory (doc+H) — the matrix's row set derived from code.** A machine-derived census (the 40.1 shape) of every `cfg`-split or vendor-specific decision point in the surviving mechanism, each cited file:line: (a) backend selection + the cfg twins (`VmmBackend`, `VmBackendState`/`VcpuBackendState`/`GmemBackendState` :288–343, `provision_vcpu_state` :1830); (b) probes (`svm::init_bsp_probe`+`validate_vm_cr` vs `vmx::init_bsp_probe`+`check_vmx_feature_control` — asymmetric capability surfaces); (c) enable paths (EFER.SVME+HSAVE vs CR4.VMXE+VMXON lifecycle); (d) state objects (`VmcbPage` control/save offsets vs `Vmcs` field encodings — the VMCB↔VMCS coverage map); (e) entry contracts (`svm_vmrun_stub`+`SvmExitFrame`+VMSAVE/VMLOAD host state vs `vmlaunch_entry`+`vmexit_stub`+`VmExitFrame`+manual `IA32_KERNEL_GS_BASE` pair + the RFLAGS caller-clobbered caveat F-E3-2); (f) second-level tables (`Npt`/`NptPerms` PWT/PCD/NX/UC vs `Ept`/`EptPerms` MT/UC-bit63/AD — incl. `MAX_NPT_TABLE_PAGES=192` vs `MAX_EPT_TABLE_PAGES=160` and the flush-posture divergence: SVM `TLB_CONTROL`/`FLUSH_BY_ASID` decode kept vs INVEPT absent/host-gated-A4 verbatim); (g) intercept machinery (`SvmInterceptBitmaps` live IOPM/MSRPM + MISC1/2 bits vs the VMX staged lists + `configure_vmcs_execution_controls` surface — the IOPM direction-blind note carries verbatim); (h) the exit alphabets (SVM_EXIT_* 0x072/0x078/0x07b/0x07c/0x07f/0x400/0x40–0x5f/0x60/0x61/0x64/MAX vs EXIT_REASON_* 10/12/30/31/32/48 + basic_reason + the exception/NMI/external-interrupt reasons the bitmap surface implies) mapped into the 16-variant `VmExit` taxonomy — incl. where the taxonomy itself forks vendor-shaped (`EptViolation` vs `Npf`); (i) decode symmetry — `svm_exitcode_to_vmexit` total+host-pinned vs **absent** on VMX (`handle_vmexit` is the print+Stop skeleton — the asymmetry 41.2 closes); (j) run gates — `nrips`+NP fail-closed before state vs the VMX arm's "host-gated in A3" refusal; (k) injection (`INT_CTL`/V_IRQ window/`set_int_vector` vs `staged_inject`/`VM_ENTRY_INTR_INFO`); (l) host-state save/restore (HSA vs VMCS host fields + the manual GS pair); (m) teardown (the recorded "no `EFER.SVME` restore" gap vs `vmclear`/`vmxoff` — the R0_5 §9 deferral). Every row lands a verdict: parity-held / parity-gap-named / single-vendor / K-parked. | The census artifact (`docs/audits/` or the matrix doc's row section); `r41_1` structural pins (the alphabet sets, the cfg-twin census, the budget-const divergence recorded); sidecar `r41-1-*.cmd.txt` | — |
+| **41.2** | **The host-side parity harness (H) — the VMX static verifier.** The `r29_4` shape verbatim on the other vendor: `VM_VMX_EXIT_REASON_*` twin consts + `VmxExitRecord` (the fields `VmExitContext::read` already captures — reason/basic_reason/qualification/instruction_len/guest_rip/gpa — plus the record fields the taxonomy's variants need, each named to its VMCS_RO/GUEST source) + `vmx_exit_reason_to_vmexit` — a **total** decode in `kernel/src/vm.rs`: every exit reason the VMX mechanism can raise maps to exactly one `VmExit` variant (CPUID 10→`Cpuid`, HLT 12→`Halt`, IO 30→`Io` via the pinned qualification layout, RDMSR 31/WRMSR 32→`Msr`, EPT_VIOLATION 48→`EptViolation` incl. access-bit decode → `MemAccess`, exception/NMI + external-interrupt + triple-fault reason families → `Exception`/`ExternalInterrupt`/`Shutdown` per the record's fields); unmapped/malformed → `Unknown{raw}` — never panic, never silent resume. **Not wired to `handle_vmexit`** — the model lands as the decode contract the K-Intel carrier plugs into (DQ-41-5). Plus the parity pins: perms-twin coverage (`ept_perms_for`/`npt_perms_for` symmetric over the GMAP_PERM_* alphabet + `uc()`), PS-leaf parity (map/translate/unmap on both), the staged-intercept surface ↔ `SvmInterceptBitmaps` coverage census, the VMCB↔VMCS field-coverage census vs the shared vcpu-state contract, the entry-contract pair pinned (frame field order, stub symbols). `r41_2` pins: twin-drift vs `vmx.rs` literals (the r29_4 pattern — `read_anchor` source pinning), decode totality + variant reachability (every `VmExit` variant reachable from ≥1 vendor's alphabet), qualification-layout vectors (incl. malformed → `Unknown`), the boundary pin — the model produces `VmExit`, never a `VCPU_RUN_EXIT_*` the freeze doesn't already pin. | `vm.rs` additions; `kernel/tests/r01a-host/src/r41_2.rs`; the harness bound written verbatim in the module header; sidecar | 41.1 |
+| **41.3** | **The TCG SVM regression grid (T) — the live column.** The surviving grid re-run verbatim on `hypervisor-svm`: (a) the mechanism grid — `pt`/`ptvblk`/`ptgpu` × `intremap`{0,1} (the 39.4 non-regression shape — `marker_chains` byte-comparable against the r38-2b/r39-4-tcg baselines); (b) the vmentry-gate family — the run arm's typed refusal (`[VM] SYS_VCPU_RUN: nrips` / `[VMM] VCPU_RUN refused: nrips` → `SYS_ERR_VM_UNSUPPORTED`) + the `SYS_VCPU_REGS` door chain on the created-but-refused vcpu (the run-r30-1/2/6 legs' shape — re-run under their surviving carriers or the current equivalent, named verbatim); every cell lands its log under `kernel/logs/r41-3/` with `*.log` force-added per convention; every cell's bound recorded verbatim (TCG = emulated SVM-only; `nrip-save` absent — the refusal IS the cell's verdict; no guest executes — DQ-29-1's answer stands). | `kernel/logs/r41-3/` logs + marker tables; `r41_3` structural pins (the runner set armed, the cell roster); sidecar | 41.1 |
+| **41.4** | **The silicon column (doc) — the run-ready record.** `kernel/logs/r41-k/NOTES.md` authored with **two named vendor columns** (DQ-41-4): **AMD** — the r39-k inventory promoted verbatim: K-1..K-5 (+ the A-29-1 traversal + §9.5), 32-K1..5/33-K1..3/34-K1/35-K1/36-K1/38-K-1 at their re-pointed shapes, 38-K-2/36-K2..4/37-K1/2/K-36-1/2/38-K-3/4 unchanged, 39-K-1..5, each leg's kernel prerequisite re-named at the surviving mechanism (the r39-k carrier notes carry); 31-K1..6 recorded **closed-as-moot** verbatim — never re-parked. **Intel** — the authored K-Intel set: the roadmap's 41.1 legs verbatim (VMX runtime parity for `vmm` — the bare-payload shape then the domain-side `tools/linux-guest` /init form under VMX, since the in-kernel linux-guest consumer is gone; EPT identity-DMA + VT-d attach with `intremap=1` on a newer QEMU and on hardware); the cross-CPU `vmclear` doorbell (R0_5 §9's Intel deferral verbatim — the `last_cpu` currency the contract already tracks); **I.3B re-attempted on both vendors** (roadmap-41.4 verbatim — the multi-AP KVM evidence, AMD column + Intel column separately named); the mechanism-level Intel twins the census maps where a semantic twin exists (the VMX run-gate typed refusal observed, the exit-matrix legs mirroring K-2's traversal where the 41.2 decode gives the expected table). Each Intel leg: trigger + carrier + verdict family + the provisioning gate verbatim ("not run — gated on Intel silicon"; nested-VMX KVM or rented bare-metal — the roadmap's logistics note, DQ-RM-6's owner answer: the user). The r38-hw campaign (38-HW-1..4) promotes verbatim into the HW-AMD column; the HW-Intel half named. | `kernel/logs/r41-k/NOTES.md`; `r41_4` structural pins (the two-column roster, every leg named, no leg silently dropped vs the r39-k set); sidecar | 41.1, 41.2 |
+| **41.5** | **The published matrix + dispositions + doc tails (doc+H).** `docs/ring0/R0_13_PLATFORM_MATRIX.md` authored (the ABI-FREEZE-1.0.md authored-artifact precedent): the column set {TCG-SVM, KVM-AMD, KVM-Intel, HW-AMD, HW-Intel} × the 41.1 row set — every cell either evidenced (log/pin cited) or named "not run — gated on X" verbatim; the roadmap's exit text quoted in the header. `HARDWARE_SUPPORT_POLICY` Tier rows written **from the matrix only** (no Tier 1 claim without both vendors on HW — verbatim); `HYPERVISOR_STATE` + `IOMMU_STATE` status tails (the parity matrix's pre-removal rows re-stated honestly against the post-removal mechanism — the doc's "Atualizar quando" convention); m-38-2's disposition lands per DQ-41-3; every open carry re-dispositioned verbatim (the Carries table); `r41_5` structural pins. | The matrix artifact; status tails; the carries table updated; pins; ledger row | 41.2–41.4 |
+| **41.6** | **Dispositions + hygiene (H+doc).** 41.1–41.5's minor findings absorbed; the in-flight rows (U12, G-corr-2, 39.6-corr) recorded verbatim at whatever state the branch carries — never pre-staged; ledger completeness sweep (every row closed or carry-named); `r41_6` pins. | Ledger tail; pins; sidecar | 41.1–41.5 |
+| **41-rev** | **Internal adversarial + fidelity review (review — the exit gate).** Verifies per P41-R8: the census's completeness (every cfg-split/vendor decision point has a verdict row — nothing escaped the inventory); the verifier's honesty (the decode is total; every `VmExit` variant reachable; the placeholder never claims execution; the bound text is in the artifact); the live column's honesty (TCG cells are refusal/mechanism evidence, never guest claims); the silicon record's honesty (every promoted leg verbatim at its DQ-39-9 disposition, every Intel leg gated-named, no leg silently dropped — the 31-K* closed-moot rows stay closed); the matrix's honesty (every cell evidenced-or-named; no Tier claim the matrix doesn't carry); the carries' honesty (nothing laundered); the in-flight rows' state quoted verbatim. | Review artifact + verdict; ledger row | 41.1–41.6 |
+
+The standing verification set applies to every implementation
+row, unchanged from the P27..P40 chain: `cargo check -p
+veridian-kernel --target x86_64-unknown-none` (and the
+multi-crate workspace check), the host suite from a neutral cwd
+— `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml` — the
+count never decreases (P41-R6); `*.log` files are gitignored and
+force-added when they are evidence. Every row lands one commit +
+one sidecar (P41-R7).
+
+## Carries
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| The AMD K-leg inventory — K-1..K-5 (+ A-29-1 traversal + §9.5), 32-K1..5, 33-K1..3, 34-K1, 35-K1, 36-K1..4, K-36-1/2, 37-K1/2, 38-K-1..4, 39-K-1..5 | r38-k → r39-k promotion chain | **Re-pointed this phase** — 41.4 promotes them verbatim into the AMD column of `r41-k` (the matrix's owner is this phase; they are no longer just parked — they are the AMD column's named content). |
+| 31-K1..31-K6 | DQ-39-9(a) | **Closed-as-moot, recorded verbatim** — never re-parked, never re-litigated; the closure stands at 41.4. |
+| 38-HW-1..4 (RX 7600 bare-metal campaign; P38-R6 provisioning flag) | 38.5 / r38-hw | **Re-pointed** into the HW-AMD column — parked run-ready verbatim. |
+| The Intel silicon gate (nested-VMX KVM or rented bare-metal; DQ-RM-6 owner = user) | roadmap-41 block | **Named on every Intel-column cell** — the phase never holds open waiting on the box; the gate is the cell's own text. |
+| The I.3B HOLD (multi-AP KVM evidence; TCG `-smp` unreachable, MissingInvariantTsc) | R0_10/R0_2B chain | **Re-attempt named on both vendors** at 41.4 (roadmap-41.4 verbatim); the HOLD stays a HOLD until evidence lands — never promoted by the re-attempt's existence. |
+| The VMX-run-arm deferral ("VMX vmlaunch is host-gated in A3", `vm.rs`:1457) + the R0_5 §9 deferral set (real `vmlaunch`/`vmrun`, INVEPT/ASID flush, cross-CPU `vmclear`, multi-AP §9 teardown) | `vm.rs` / `IOMMU_STATE.md`:107 | **Partially discharged statically, carried for execution** — 41.2 lands the decode contract host-side; the execution legs are the Intel column verbatim. The `EFER.SVME`-no-restore gap records verbatim. |
+| **m-38-2** DDENV corroborate-vs-mint precondition divergence | 38-rev | **Disposition per DQ-41-3** — recommended: carried verbatim with the boundary recorded (the mint side is 39.6-corr's `space.rs`; the corroborate-side fix needs the coverage verdict visible to the record — a frozen-wire question; neither direction is lane-clean this phase). |
+| FINDING-39-6-1 (Quarantined-domain attach resurrects — `space.rs` lifecycle read) + FINDING-39-6-2 (refused quiesce strips `post_containment_confirmed`) | 39.6 | **Carried verbatim** — 39.6-corr's lane owns the corrective rows; this phase records, never touches. |
+| A-30-1 `SYS_VCPU_SREGS` row 72 named-parked (DQ-31-3 trigger — a K box serving sregs — still unmet; its trigger IS an Intel/AMD-column leg class) | Phase 30 | **Carried verbatim** — recorded named-parked; the matrix's K columns are the class of evidence its trigger needs, so the trigger is now column-named (KVM-AMD or KVM-Intel), still unmet. |
+| Rows 67–69/78–79 reserved; `MAX-19`+ reserved; cap type 12 SharedFrame deferred (42.5's named 1.x venue) | DQ-37-2(a) / the table / §9 | **Stay verbatim** — zero allocation this phase (P41-R2). |
+| The promoted freeze artifacts (ABI-FREEZE-1.0.md + manifest + guard) | 40.2/40.4 | **Carried verbatim** — the guard stays armed; this phase's diff must pass it unamended (zero ABI deltas authored). |
+| 39.2 external-audit HOLD cycle | Phase 39.2 | Outstanding — the cycle's verdict is its own; the matrix never fabricates CONFORMANT. |
+| s5.1-ir interrupt-remap gate; MSI delivery on real silicon; F-15 AMD-Vi gap | earlier legs | **Carried verbatim / column-named** — MSI-on-silicon folds into the HW columns; the IR gate posture stays verbatim. |
+| G-track + U-track carries (ASSIST pull-generation tag — post-freeze amendment class; CDT ceiling; n-G-4; m-G-6/m-G-7; LDD-bridge oracle K-parked; `IPC_TIMEOUT_ARMED` throttle; n-U-2; vfs-v2 bulk-read note) | the G/U ledgers | **Carried verbatim** — recorded, never preempted (39.3-fuzz's zero findings; the G-corr-2/U12 lanes in flight). |
+| Navi33 policy surface (DQ-39-5) | 39.7 | Carried verbatim under its own venue. |
+| vbridge daemon source absent (`VBRIDGE_ELF` staging) | vbridge record | Carried — rides to the first K-capable phase; the **wire** is frozen regardless. |
+| n-34-2 in-flight-DMA residual; claim-window/claim-span contract class; n-32-1/n-32-2; fb+PS/2 fixture; F-13; 28.6 deferrals; F-30-05-3; N9; 31.2/31.3 pins; n-31-6 `STORE_CHUNK`; forced-exit doorbell honesty; the 25.12 HW run; the 24.7 external review | earlier legs | **Carried verbatim** — venue is each carry's own; the matrix records, never absorbs. |
+| The in-flight lanes — U12, G-corr-2, 39.6-corr | this branch | Recorded verbatim at whatever state the branch carries — **this phase never touches their sets** (P41-R7). |
+
+## Design questions
+
+- **DQ-41-1** What "multiplatform" honestly means without Intel
+  silicon. **(a) Mechanism-fidelity matrix — recommended:** the
+  phase produces a matrix whose columns are evidence-classed
+  verbatim — TCG-SVM live (T), the VMX static verifier (H —
+  named placeholder), the K/HW columns parked run-ready —
+  because the freeze made the ABI stable; what remains to prove
+  is that the *mechanism* holds on both vendors, and the honest
+  present-tense answer is "SVM: emulated-mechanism + K-parked;
+  VMX: contract-parity-proven + never-run". **(b) Defer the
+  phase until Intel silicon exists** — rejected: the roadmap
+  sequenced it now, the TCG/H columns are real work, and the
+  parked columns are *more* honest as named cells than as an
+  absent phase. **(c) Claim parity from the verifier** —
+  rejected: class laundering; a contract-equality proof is not
+  an execution claim.
+- **DQ-41-2** Whether the VMX static verifier counts as the
+  Intel column's honest placeholder. **(a) Yes — named as such,
+  never claimed green — recommended (the architect's lean
+  accepted):** the verifier proves decode-contract parity —
+  every exit reason the VMX mechanism can raise lands in the
+  shared `VmExit` taxonomy with pinned field semantics — which
+  is exactly the divergence class that would otherwise rot
+  silently while TCG exercises SVM only; the column's cells
+  record "H-verified contract parity; not run — gated on Intel
+  silicon" verbatim. **(b) Count the column green** — rejected:
+  proven contract ≠ executed path. **(c) No VMX work until
+  silicon** — rejected: the decode contract exists today in
+  prose only (the skeleton's print+Stop); leaving it unpinned
+  lets the two vendors' alphabets diverge unobserved — the
+  matrix's whole point.
+- **DQ-41-3** m-38-2's ownership (the DDENV corroborate-vs-mint
+  precondition divergence). **(a) Carried verbatim with the
+  boundary recorded — recommended:** the finding's own note says
+  "corrective row belongs to a future lane" and 41 is the next
+  lane, but the lane-clean check fails today on both plausible
+  fix directions — the mint-side alignment lives in
+  `kernel/src/cap/space.rs` (39.6-corr's never-touch file), and
+  the corroborate-side alignment needs the coverage verdict
+  visible where `shared/src/ddenv.rs`/`inventory.rs` walk the
+  record (the record is a frozen DDENV-v2 wire — surfacing the
+  verdict is an amendment-class question this phase never
+  drives). The honest disposition: the carry row names both
+  directions and the gating condition verbatim — re-offered to
+  the architect if they rule a corroborate-side-only fix legal.
+  **(b) Absorb in 41.5's dispositions** — rejected today for the
+  boundary reasons above; never silently half-fixed.
+- **DQ-41-4** The silicon record's shape. **(a) One
+  `kernel/logs/r41-k/NOTES.md` with two named vendor columns —
+  recommended:** AMD = the r39-k promotion verbatim (the
+  single-file promotion convention carried), Intel = the
+  authored leg set; the matrix reads the file's columns
+  directly. **(b) Separate r41-k-amd / r41-k-intel files** —
+  rejected: splits the two-column comparison the phase exists to
+  publish; the single file's column split is the record.
+- **DQ-41-5** The VMX decode model's landing shape. **(a) The
+  `r29_4` shape verbatim in `vm.rs` — recommended:** twins +
+  record + total decode in the host-mounted contract layer
+  (where `svm_exitcode_to_vmexit` lives — parity of venue keeps
+  the contract singular), pinned by `r41_2` source anchors +
+  executed decode vectors; **never wired to `handle_vmexit`**
+  this phase — the vmlaunch arm stays host-gated verbatim, the
+  model is the contract the K-Intel carrier plugs into.
+  **(b) Wire it into `handle_vmexit` now** — rejected: dispatch
+  code no leg can exercise is the dead-code shape the removal
+  just eliminated. **(c) Keep the decode in the test crate** —
+  rejected: a test-local decode invites a second truth; the
+  contract layer is the venue.
+- **DQ-41-6** The published matrix's venue. **(a)
+  `docs/ring0/R0_13_PLATFORM_MATRIX.md` authored artifact —
+  recommended:** the ABI-FREEZE-1.0.md precedent — a named
+  artifact the exit's "matrix published" can point at, with
+  status tails citing it from `HYPERVISOR_STATE`/`IOMMU_STATE`/
+  `HARDWARE_SUPPORT_POLICY`/`RING0_ROADMAP` where lane-clean.
+  **(b) Plan-file only** — rejected: the roadmap's exit is a
+  published matrix; a plan row isn't where a reader finds it.
+  **(c) Rewrite `HYPERVISOR_STATE`'s parity matrix in place** —
+  rejected: normative bodies untouched; status tails are the
+  convention.
+- **DQ-41-7** The TCG column's cell set. **(a) The surviving
+  grid + the vmentry-gate family — recommended:** the
+  pt/ptvblk/ptgpu × `intremap`{0,1} mechanism grid *plus* the
+  run-gate/door-surface legs — the refusal path is the SVM
+  column's only observable vmentry evidence and belongs on the
+  matrix. **(b) Mechanism grid only** — rejected: a matrix
+  column without its vmentry-gate cells under-reports the one
+  hypervisor surface TCG actually exercises.
+- **DQ-41-8** The R0.13 roadmap row's verdict at phase end.
+  **(a) Recorded verbatim — the architect disposes at
+  sign-off — recommended:** the phase delivers the published
+  matrix; the row's own text names "Intel/AMD regressions" and
+  the exit allows gated cells — whether that state is CLOSED or
+  carried-into-42.1's gate audit is the architect's call, never
+  the lane's. **(b) Lane self-closes the row** — rejected: the
+  Intel column is parked; self-closing launders the gate.
+- **DQ-41-9** Ordering vs the in-flight lanes. **(a) Nothing
+  gates — recommended:** the phase's subject (hypervisor
+  mechanism fidelity + the matrix record) is disjoint from
+  U12's vfs/userland set, G-corr-2's assist set, and
+  39.6-corr's cap-space set; the never-touch lists are verbatim
+  in P41-R7; in-flight rows recorded at whatever state the
+  branch carries (m-38-2's boundary depends on 39.6-corr's file
+  — recorded, not waited on). Flagged for the architect's
+  confirmation since the lanes overlap in calendar time (the
+  DQ-40-8 shape).
+
+## Out of scope
+
+- Any guest execution — TCG cannot run a guest under either
+  vendor's model (SVM: `nrip-save` absent, DQ-29-1 stands; VMX:
+  TCG cannot emulate VT-x); every such leg is K/HW-named.
+- Any hardware execution — the K/HW columns are authored and
+  parked, never run (user-provisioned silicon, DQ-RM-6).
+- Wiring the VMX run path — `handle_vmexit` stays the kept
+  skeleton; the 41.2 decode is a contract model, never a
+  dispatched path (DQ-41-5(b)).
+- Any ABI change or amendment — zero rows, zero codes, zero wire
+  edits; the frozen surface is consumed, never touched
+  (P41-R2); the freeze guard's diff must stay silent.
+- Editing `svm.rs`/`vmx.rs` to fit the matrix — the mechanism is
+  the subject under measurement; divergence is recorded, never
+  normalized in passing (P41-R7).
+- Authoring N1, the ASSIST pull-generation tag's v2 fix,
+  SharedFrame, multi-vCPU guests, audio, a second LDD — the
+  frozen/deferred venues are verbatim elsewhere.
+- m-38-2's *fix* — the disposition is the phase's, the
+  corrective is DQ-41-3's boundary's.
+- The never-touch sets — U12's, G-corr-2's, 39.6-corr's
+  (P41-R7 verbatim).
+- Tier claims the matrix doesn't carry — no Tier 1 without both
+  vendors on HW (the roadmap exit verbatim).
+- `cargo fmt --all`; `docs/ring0/` normative text (status tails
+  excepted); ledger rows in other phases' plans; a PR (the lane
+  branch is the deliverable; the architect ratifies at merge).
+
+## Ledger
+
+| Step | Outcome | Status | Commit |
+|---|---|---|---|
+| 41-plan | **Plan draft — the R0.13 multiplatform matrix phase.** Read order executed: the roadmap verbatim via `git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md` (file absent at HEAD by construction) — Phase-41 rows 552–573 quoted verbatim in Normative inputs (41.1 VMX runtime parity bare-payload→/init→EPT-identity-DMA+VT-d-attach `intremap=1` K-Intel/HW-Intel; 41.2 cross-CPU `vmclear` doorbell R0_5 §9 deferral K-Intel; 41.3 regression matrix {TCG,KVM-AMD,KVM-Intel,HW-AMD,HW-Intel}×{native blk,LDD blk,LDD net,lifecycle,IR posture} log-per-cell-or-"not run"; 41.4 I.3B multi-AP both vendors; 41.5 HARDWARE_SUPPORT_POLICY Tier rows from the matrix only; exit "matrix published; every cell either evidenced or named 'not run — gated on X'. No Tier 1 claim without both vendors on HW") + the Intel-host logistics note verbatim (none in the project — rented bare-metal or nested-VMX KVM, user-owned) + Phase-42 read for the boundary (the matrix is 42.1's input, never its substitute); `docs/ring0/RING0_ROADMAP.md` (R0.13 :27 + R0.4 :18 parity-claims blocker + R0.7 :21); `docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` (RATIFIED-AMENDED — the §1 object model, the per-backend teardown rows :149/:151, §9.6 `vmclear`+`last_cpu`, the F-14 corrections); `docs/ring0/HYPERVISOR_STATE.md` full (the pre-removal parity matrix :38–51, the E3 dispositions, the Phase-39 removal note verbatim — kept-mechanism list + 4160→1604/4096→1610 + the re-baseline) + `IOMMU_STATE.md`:105–107 (the deferral set I.3B names verbatim) + `HARDWARE_SUPPORT_POLICY.md` (the Tier table — Tier 1 = real hardware tested, the matrix's claim bound); `docs/ring0/ABI-FREEZE-1.0.md` + `tools/freeze_manifest.py` (the watch set — shared/syscall_abi + kernel/syscall/{abi,mod} + the freeze doc + decisions/; `vm.rs` unwatched → the decode model lands amendment-free); the surviving mechanism verified at `af0031c5`: **svm.rs** 1604 (VMCB offsets :62–107, intercept bits :109–118, SVM_EXIT_* :121–127, NPT consts/perms/leaves :139–774, VmcbPage :808–1174, probe/enable/stub :1176–1483, SvmInterceptBitmaps+MSRPM_RANGE_* :1505–1604 — IOPM direction-blind + 3-range MSRPM `BadBitmap`), **vmx.rs** 1610 (capability MSRs :60–74, control bits :89–95, EPT consts :97–120 incl. MAX_EPT_TABLE_PAGES=160, VMCS encodings :122–224, EXIT_REASON_* :226–231, VmExitContext::read+io_* decode :807–836, probe/VMXON/host-state/vmxoff :838–1309, `handle_vmexit` skeleton :1151 — **no VMX→VmExit decode exists**), **vm.rs** 2444 (the 16-variant `VmExit` :381–400 + `encode` :412–455, `VM_SVM_EXIT_*` twins :1900–1925 + `SvmExitRecord` :1933 + total `svm_exitcode_to_vmexit` :1962, `svm_vcpu_run` :2077 K-complete vs the VMX arm's "host-gated in A3" refusal :1457, `ept_perms_for`/`npt_perms_for` :883–921, staged VMX intercepts :513/:515 + `take_staged_controls` :1325, the cfg-twin state enums :288–343, `provision_vcpu_state` :1830, `set_*_intercept` live-SVM/staged-VMX split :1219–1314); `kernel/logs/r39-k/NOTES.md` + `r38-hw/NOTES.md` (the promoted K inventory + DQ-39-9(a) dispositions verbatim — 31-K* closed-as-moot, 32-K*/33-K*/34-K1/35-K1/36-K1/38-K-1 re-pointed, mechanism legs unchanged, 39-K-1..5; the RX-7600 HW set; DQ-29-1's bound: TCG `qemu64,+svm,+npt`, never nrip-save, never VT-x — all SVM runtime rows host-gated K) + the TCG surface (`run-r30-1/2/6-tcg.sh` the vmentry-gate refusal + door-chain shape; `run-r39-6-tcg.sh` the 6-cell grid — the 39.4 non-regression convention, `r39-4-tcg/` logs); m-38-2 re-verified verbatim (`ddenv.rs`:351–355 `has_dma_scope`-only + `inventory.rs`:267–271 vs `space.rs` ~:2909 `dma_scope && dma_covered` — the one-slot swap; `space.rs` is 39.6-corr's file — DQ-41-3); `PLAN-PHASE39/40` (the format + the park doctrine + the freeze precedent + the carries + the DQ-40-8 ordering shape). Host suite verified this lane **2636/0/19 + 19 doctests**; `cargo check -p veridian-kernel --target x86_64-unknown-none` clean + the 4-crate workspace check clean. Milestone + P41-R1..R8 + DQ-41-1..9 drafted PROPOSED. | done | `phase41 plan:` |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase41: PLAN-PHASE41 draft` |
+| ARCHITECT (rulings P41-R1..R8, DQ-41-1..9 dispositions) | — |
+| RE-REVIEWER | — |
