@@ -193,6 +193,19 @@
 //!
 //! `w[4..8]` on HELLO remain reserved-zero (a nonzero reserved word
 //! is `malformed`, the same shape rule).
+//!
+//! ── Track G.11 (client-executed tool-use) ────────────────────────
+//!
+//! Tool-use is a CLIENT-side convention, not a wire feature: the
+//! model's emitted text may carry a `[[tool:..]]` tag which the
+//! *calling client* parses and executes through its own vfs/
+//! registry/pm doors, splicing the result back as an ordinary
+//! `t\n`-prefixed PROMPT turn. The wire gains zero new ops — the
+//! splice is opaque prompt bytes and the u-role record carries it
+//! verbatim on every negotiated epoch, so no v3 amendment exists.
+//! The convention's grammar, budget, and bounds live in
+//! `assist_toolcall.rs`; this file's alphabet, windows, and bounds
+//! are unchanged.
 
 // ── Wire geometry ───────────────────────────────────────────────────
 

@@ -38,6 +38,7 @@ use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::ServiceName;
 use libveridian::syscalls::{cnode_revoke, print, yield_now};
 use veridian_shared::assist_contract as ac;
+use veridian_shared::assist_toolcall as tc;
 use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
@@ -53,7 +54,7 @@ use veridian_shared::slot_layout::{
 use veridian_shared::spawn_contract as sc;
 use userland_rt::{
     call_words, corroborate_ddenv_zero, entry_rdi, halt, lookup_service, park, print_dec,
-    print_hex, register_service,
+    print_hex, register_service, toolcall,
 };
 
 #[panic_handler]
@@ -86,13 +87,6 @@ const LOOKUP_RETRIES: u32 = 256;
 /// on `busy` until that leg CLOSES. Generous headroom: the client's
 /// bound is 1<<22 polls when no byte is staged.
 const HELLO_RETRIES: u32 = 1 << 22;
-/// `ask` token budget - bounded wall-clock per prompt on TCG.
-const ASK_MAX_NEW: u64 = 32;
-/// Yield spins covering a TCG-paced generate after a lapsed PROMPT —
-/// the door is synchronous, so the pull arms only once it returns.
-const ASK_SETTLE_SPINS: u32 = 65536;
-/// Bound on ERR/lapsed NEXT legs inside one pull drain.
-const ASK_STALE_MAX: u32 = 64;
 /// Yield spins between idle READ polls — every SYS_CALL arms a sched
 /// deadline the kernel logs to COM1, so an unthrottled NONE-loop
 /// floods the wire and starves TCG peers past reply deadlines. Bytes
@@ -1264,31 +1258,19 @@ fn cmd_tail(con: u64, name: Option<&str>) {
 /// the conversation outlives the command.
 static mut ASK_SID: u32 = 0;
 
-/// `ask <text>` — the shell's conversation session: a persistent v2
-/// sid (minted with RESUME on first use — the persisted transcript
-/// continues whatever the last save left), PROMPT (inline ≤40B or
-/// chunked), NEXT pull, SAVE, no close. Every refusal is the wire's
-/// typed ERR, surfaced as-is.
+/// Bind the persistent conversation session — the `ask`/`tool`/
+/// `toolrep` verbs all share this sid. Probe the live sid (a
+/// non-consuming ABORT answers bad-sid once the epoch lapsed), else
+/// mint — RESUME first so a persisted transcript continues the
+/// conversation, a typed refusal falling back to a fresh v2 session.
+/// `Some((ep, sid))` owns the door cap; the caller revokes.
 #[inline(never)]
-fn cmd_ask(con: u64, text: Option<&str>) {
-    let Some(text) = text else {
-        con_line(con, "usage: ask <prompt text>");
-        return;
-    };
-    if text.is_empty() || text.len() > ac::ASSIST_MAX_PROMPT_BYTES as usize {
-        con_line(con, "ask: prompt empty or over the 1024B stage bound");
-        return;
-    }
+fn ask_bind(con: u64) -> Option<(u64, u32)> {
     let ep = lookup_service(REG, "assistant", LOOKUP_RETRIES);
     if ep == u64::MAX {
         con_line(con, "ask: assistant not registered");
-        return;
+        return None;
     }
-    // The persistent conversation sid: probe the live one (a
-    // non-consuming ABORT answers bad-sid once the epoch lapsed),
-    // else mint — RESUME first so a persisted transcript continues
-    // the conversation, a typed refusal falling back to a fresh v2
-    // session.
     let mut sid = unsafe { *(&raw mut ASK_SID) };
     if sid != 0 {
         let probe = call_words(ep, &[ac::ASSIST_OP_ABORT, sid as u64, 0, 0, 0, 0, 0, 0]);
@@ -1319,7 +1301,7 @@ fn cmd_ask(con: u64, text: Option<&str>) {
                 print_dec_sid(con, s);
                 con_line(con, ")");
                 let _ = cnode_revoke(ep);
-                return;
+                return None;
             }
             sid = s;
         }
@@ -1330,122 +1312,13 @@ fn cmd_ask(con: u64, text: Option<&str>) {
     print("[SHELL] ask sid=");
     print_dec(sid as u64);
     print("\n");
-    // PROMPT: inline ≤40B; longer prompts splice via CHUNK+COMMIT.
-    // `lapsed` marks a reply that never came back inside the 400ms
-    // call deadline: the door is synchronous, so the generate is still
-    // running on its thread and the pull arms when it finishes — a
-    // settle-then-drain recovers what a naive retry would shred (a
-    // NEXT sent mid-generate pends past the deadline, then gets served
-    // anyway and its orphaned reply silently advances the pull cursor).
-    let bytes = text.as_bytes();
-    let mut armed = false;
-    let mut lapsed = false;
-    if bytes.len() <= 40 {
-        let mut w = [0u64; 8];
-        w[0] = ac::ASSIST_OP_PROMPT;
-        w[1] = sid as u64;
-        w[2] = bytes.len() as u64 | (ASK_MAX_NEW << 32);
-        let payload = unsafe {
-            core::slice::from_raw_parts_mut(w[3..].as_mut_ptr().cast::<u8>(), 40)
-        };
-        payload[..bytes.len()].copy_from_slice(bytes);
-        let reply = call_words(ep, &w);
-        let (class, code) = ac::assist_reply_split(reply);
-        armed = class == ac::ASSIST_OP_TOKEN;
-        if !armed {
-            if reply == u64::MAX || reply == u64::MAX - 1 {
-                lapsed = true;
-                print("[SHELL] ask prompt-lapsed\n");
-                con_line(con, "ask: prompt leg lapsed the reply deadline");
-            } else {
-                con_write(con, b"ask: PROMPT refused (ERR ");
-                print_dec_sid(con, code);
-                con_line(con, ")");
-            }
-        }
-    } else {
-        let mut chunks_ok = true;
-        for (off, chunk) in bytes.chunks(40).enumerate() {
-            let mut w = [0u64; 8];
-            w[0] = ac::ASSIST_OP_PROMPT_CHUNK;
-            w[1] = sid as u64;
-            w[2] = (off * 40) as u64;
-            let payload = unsafe {
-                core::slice::from_raw_parts_mut(w[3..].as_mut_ptr().cast::<u8>(), 40)
-            };
-            payload[..chunk.len()].copy_from_slice(chunk);
-            let reply = call_words(ep, &w);
-            let (class, _) = ac::assist_reply_split(reply);
-            if class != ac::ASSIST_OP_ACK {
-                con_line(con, "ask: PROMPT_CHUNK refused (ERR)");
-                chunks_ok = false;
-                break;
-            }
-        }
-        if chunks_ok {
-            let mut w = [0u64; 8];
-            w[0] = ac::ASSIST_OP_PROMPT_COMMIT;
-            w[1] = sid as u64;
-            w[2] = bytes.len() as u64 | (ASK_MAX_NEW << 32);
-            let reply = call_words(ep, &w);
-            let (class, code) = ac::assist_reply_split(reply);
-            armed = class == ac::ASSIST_OP_TOKEN;
-            if !armed {
-                if reply == u64::MAX || reply == u64::MAX - 1 {
-                    lapsed = true;
-                    print("[SHELL] ask prompt-lapsed\n");
-                    con_line(con, "ask: commit leg lapsed the reply deadline");
-                } else {
-                    con_write(con, b"ask: PROMPT_COMMIT refused (ERR ");
-                    print_dec_sid(con, code);
-                    con_line(con, ")");
-                }
-            }
-        }
-    }
-    // NEXT pull: WORD replies are raw stage bytes until DONE (compared
-    // whole-word — a mid-pull value whose low half matches a reply op
-    // is protocol-ambiguous by contract). On a lapsed prompt the door
-    // finishes generate first, so a yield settle covers it; NEXTs that
-    // still land early get an instant bad-state ERR that consumes
-    // nothing, retried a bounded few times.
-    let mut got = 0u64;
-    if armed || lapsed {
-        if lapsed {
-            for _ in 0..ASK_SETTLE_SPINS {
-                let _ = yield_now();
-            }
-        }
-        let mut stale = 0u32;
-        loop {
-            let w = call_words(ep, &[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0]);
-            if w == ac::ASSIST_OP_DONE {
-                break;
-            }
-            if w & 0xffff_ffff == ac::ASSIST_OP_ERR
-                || w == u64::MAX
-                || w == u64::MAX - 1
-            {
-                stale += 1;
-                if stale > ASK_STALE_MAX {
-                    if lapsed {
-                        con_line(con, "ask: pull never armed (generate dropped)");
-                    }
-                    break;
-                }
-                let _ = yield_now();
-                continue;
-            }
-            con_write(con, &w.to_le_bytes());
-            got += 8;
-            stale = 0;
-        }
-        let _ = con_write(con, b"\r\n");
-    }
-    // The sid persists — this conversation's turns carry into the
-    // next `ask`. SAVE keeps the transcript current for the resume
-    // knob; a refused save is named on the console, never fatal to
-    // the answered turn.
+    Some((ep, sid))
+}
+
+/// SAVE the persistent transcript — the tool turns (`t\n` records)
+/// ride the same per-sid file as ordinary turns (G-corr-2 semantics).
+#[inline(never)]
+fn ask_save(con: u64, ep: u64, sid: u32) {
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0]);
     let (class, saved) = ac::assist_reply_split(reply);
     if class == ac::ASSIST_OP_ACK {
@@ -1457,9 +1330,134 @@ fn cmd_ask(con: u64, text: Option<&str>) {
         print_dec_sid(con, saved);
         con_line(con, ")");
     }
+}
+
+/// `ask <text>` — the shell's conversation session: prompt, pull,
+/// then the G.11 tool loop scans the emission for a `[[tool:..]]`
+/// tag — a parsed call executes read-only through the shell's own
+/// vfs/registry/pm doors and splices `t\n<call>\n<result>` back as
+/// the next turn, on the ordinary wire — zero new ops, the assistant
+/// domain stays claims-free. `TOOL_LIVE tag=` records whether the
+/// live model's emission carried a real call (parsed) or only
+/// chatted (prose — the honest bound, never faked). The sid persists
+/// (no close) so the conversation continues across commands.
+#[inline(never)]
+fn cmd_ask(con: u64, text: Option<&str>) {
+    let Some(text) = text else {
+        con_line(con, "usage: ask <prompt text>");
+        return;
+    };
+    if text.is_empty() || text.len() > ac::ASSIST_MAX_PROMPT_BYTES as usize {
+        con_line(con, "ask: prompt empty or over the 1024B stage bound");
+        return;
+    }
+    let Some((ep, sid)) = ask_bind(con) else {
+        return;
+    };
+    let mut emit = [0u8; ac::ASSIST_MAX_OUT_BYTES as usize];
+    let mut res = [0u8; tc::TOOL_RESULT_MAX];
+    let mut callb = [0u8; tc::TOOL_CALL_MAX];
+    let mut turn = [0u8; ac::ASSIST_MAX_PROMPT_BYTES as usize];
+    let mut sink = |b: &[u8]| {
+        let _ = con_write(con, b);
+    };
+    let t = toolcall::assist_turn(ep, sid, text.as_bytes(), &mut emit, &mut sink);
+    let _ = con_write(con, b"\r\n");
+    if t.lapsed {
+        print("[SHELL] ask prompt-lapsed\n");
+        con_line(con, "ask: prompt leg lapsed the reply deadline");
+    }
+    if t.refused != 0 {
+        con_write(con, b"ask: PROMPT refused (ERR ");
+        print_dec_sid(con, t.refused);
+        con_line(con, ")");
+    }
+    let out = toolcall::tool_loop(
+        ep,
+        sid,
+        t.captured,
+        &toolcall::Emit::Model,
+        "SHELL",
+        &mut emit,
+        &mut res,
+        &mut callb,
+        &mut turn,
+        &mut sink,
+    );
+    print("[SHELL] TOOL_LIVE tag=");
+    print(if out.calls > 0 { "parsed" } else { "prose" });
+    print(" calls=");
+    print_dec(out.calls as u64);
+    print("\n");
+    ask_save(con, ep, sid);
     let _ = cnode_revoke(ep);
     print("[SHELL] ask done bytes=");
-    print_dec(got);
+    print_dec(t.pulled + out.pulled);
+    print("\n");
+}
+
+/// `tool <call>` / `toolrep <call>` — the G.11 scripted emitter: the
+/// canned `[[tool:<call>]]` text flows the identical
+/// parse→exec→splice→pull path a model emission would — only the
+/// emit step is scripted (the test double the machinery legs run on).
+/// `toolrep` re-emits the tag every round until TOOL_BUDGET binds —
+/// the named-budget leg. The real turns and the tool records land in
+/// the same persistent sid's transcript.
+#[inline(never)]
+fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: tool <call> | toolrep <call>");
+        return;
+    };
+    if arg.is_empty() || arg.len() + 9 > tc::TOOL_TAG_MAX + 9 {
+        con_line(con, "tool: call empty or over the tag bound");
+        return;
+    }
+    let mut script = [0u8; 128];
+    let mut slen = 0usize;
+    for part in [b"[[tool:" as &[u8], arg.as_bytes(), b"]]"] {
+        if slen + part.len() <= script.len() {
+            script[slen..slen + part.len()].copy_from_slice(part);
+            slen += part.len();
+        }
+    }
+    let Some((ep, sid)) = ask_bind(con) else {
+        return;
+    };
+    print("[SHELL] TOOL_EMIT scripted tag=\"");
+    print(arg);
+    print("\"\n");
+    let mut emit = [0u8; ac::ASSIST_MAX_OUT_BYTES as usize];
+    let mut res = [0u8; tc::TOOL_RESULT_MAX];
+    let mut callb = [0u8; tc::TOOL_CALL_MAX];
+    let mut turn = [0u8; ac::ASSIST_MAX_PROMPT_BYTES as usize];
+    let mut sink = |b: &[u8]| {
+        let _ = con_write(con, b);
+    };
+    let mode = if repeat {
+        toolcall::Emit::Every(&script[..slen])
+    } else {
+        toolcall::Emit::Once(&script[..slen])
+    };
+    let out = toolcall::tool_loop(
+        ep,
+        sid,
+        0,
+        &mode,
+        "SHELL",
+        &mut emit,
+        &mut res,
+        &mut callb,
+        &mut turn,
+        &mut sink,
+    );
+    let _ = con_write(con, b"\r\n");
+    ask_save(con, ep, sid);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] tool done calls=");
+    print_dec(out.calls as u64);
+    print(" bytes=");
+    print_dec(out.pulled);
     print("\n");
 }
 
@@ -1481,7 +1479,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask run kill status ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask tool toolrep run kill status ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -1592,6 +1590,10 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "append" => cmd_append(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "rm" => cmd_rm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
+        "toolrep" => {
+            cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), true)
+        }
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),
         "status" => cmd_status(con, arg),

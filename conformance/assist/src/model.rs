@@ -69,6 +69,9 @@ pub enum Mutation {
     SaveOnV1,
     /// Unknown HELLO flags are accepted — no closed flag alphabet.
     LooseHelloFlags,
+    /// The persist path silently drops `t\n` (tool-turn) records —
+    /// the transcript cannot carry the G.11 convention's turns.
+    DropToolTurns,
 }
 
 pub struct AssistModel {
@@ -94,6 +97,22 @@ fn transcript_bytes(hist: &[Turn]) -> usize {
         n = n.saturating_add(4usize.saturating_add(u.len()).saturating_add(a.len()));
     }
     n
+}
+
+/// The history a persist commits — under `DropToolTurns` the tool
+/// turns (`t\n`-prefixed u-records, the G.11 splice convention)
+/// silently drop out of the transcript. In-session replays keep
+/// them, so the divergence is observable exactly at RESUME — the
+/// shape the tool-turn-persists leg pins.
+fn persist_hist(mutation: Mutation, hist: &[Turn]) -> Vec<Turn> {
+    if matches!(mutation, Mutation::DropToolTurns) {
+        hist.iter()
+            .filter(|(u, _)| !u.starts_with(b"t\n"))
+            .cloned()
+            .collect()
+    } else {
+        hist.to_vec()
+    }
 }
 
 impl AssistModel {
@@ -371,12 +390,14 @@ impl AssistModel {
                 }
                 // An empty transcript still commits its header — the
                 // file exists, so `ACK | bytes` names 8 (m-G2-1).
-                self.saved.insert(s.owner, s.hist.clone());
+                self.saved
+                    .insert(s.owner, persist_hist(self.mutation, &s.hist));
                 assist_reply(ASSIST_OP_ACK, n as u32)
             }
             ASSIST_OP_CLOSE => {
                 if s.ver >= 2 && !s.hist.is_empty() {
-                    self.saved.insert(s.owner, s.hist.clone());
+                    self.saved
+                        .insert(s.owner, persist_hist(self.mutation, &s.hist));
                 }
                 self.sessions[si] = None;
                 assist_reply(ASSIST_OP_ACK, 0)

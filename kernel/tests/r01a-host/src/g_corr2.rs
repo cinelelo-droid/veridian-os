@@ -104,7 +104,7 @@ mod tests {
         for x in [
             "saved:BTreeMap<u64,Vec<Turn>>",
             "self.saved.get(&tid).cloned().unwrap_or_default()",
-            "self.saved.insert(s.owner,s.hist.clone());",
+            "self.saved.insert(s.owner,persist_hist(self.mutation,&s.hist))",
         ] {
             assert!(m.contains(x), "model missing {x}");
         }
@@ -112,12 +112,12 @@ mod tests {
         for x in [
             "resume-owner-isolation",
             "ifn!=8",
-            "CASE_COUNT:usize=34",
+            "CASE_COUNT:usize=40",
         ] {
             assert!(c.contains(x), "cases missing {x}");
         }
         let e = read_anchor(EXPECTED);
-        assert!(e.contains("summary\tpass=34 fail=0"));
+        assert!(e.contains("summary\tpass=40 fail=0"));
     }
 
     /// m-G2-2: the runner gates are occurrence-exact — nth-indexed

@@ -267,13 +267,15 @@ mod tests {
             "close-autosave-resume",
             "resume-absent-fresh",
             "resume-owner-isolation",
-            "CASE_COUNT:usize=34",
+            // CASE_COUNT grows as later lanes append legs — G.11
+            // added the six tool-convention legs (34 → 40).
+            "CASE_COUNT:usize=40",
         ] {
             assert!(c.contains(m), "cases missing {m}");
         }
         let e = read_anchor(EXPECTED);
         assert!(e.contains("ASSIST-CONF v2 provider=model"));
-        assert!(e.contains("summary\tpass=34 fail=0"));
+        assert!(e.contains("summary\tpass=40 fail=0"));
     }
 
     /// The TCG runner exists, runs the manifest through the same
