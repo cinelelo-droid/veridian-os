@@ -109,3 +109,50 @@ at `kernel/logs/r37-hw/NOTES.md` (with the carried K inventory in
 promote-exactly-what-ran policy applies when that campaign executes —
 one board, one firmware version, one device, and no tier claim beyond
 exactly that.
+
+## Phase 38 — the Navi-33 policy row question, resolved (2026-09-22, PLAN-PHASE38 38.7, DQ-38-7(a) — status text only)
+
+The roadmap's 38.3 names a "HARDWARE_SUPPORT_POLICY Navi-33 policy
+row". **No literal Navi-33 policy row exists** in this file — the
+matrix above carries no AMD GPU row, and Phase 38 ran no silicon
+leg, so no row is added or promoted. DQ-38-7 resolved **(a)**:
+record the honest "Navi-33 row" — what actually exists is:
+
+- **The kernel's candidate-discovery policy surface** —
+  `kernel/src/pci/topology.rs`: `NAVI33_DEVICE_IDS` (0x7480, 0x7481,
+  0x7483, 0x7487, 0x7489, 0x7490, 0x7491, 0x7493 — the Navi 33 DID
+  family, RX 7600 class), `AMD_VENDOR_ID` 0x1002 + display class
+  0x03 matching, `discover_gpu_candidates` producing
+  `GpuCandidate{bdf, vendor_id, device_id, class, confidence}` over
+  `GpuConfidence::{ExactNavi33, AmdDisplayController,
+  AssociatedFunction, UnknownAmdDevice}` bounded at
+  `MAX_GPU_CANDIDATES=16`. It is a *candidate discovery* policy —
+  it names which AMD functions the kernel treats as GPU-class for
+  the claim arc; it is not a support-tier claim.
+- **The reset rule** — "no FLR-less re-provision claims": the
+  kernel authors no FLR for a GPU-class endpoint, so a
+  teardown/re-provision ends at the honest terminal —
+  `Failed`-needs-hardware-reset (the verbatim refusal standing
+  since 35.3) — **never** a claim that an FLR-less reset
+  re-provisioned the device. Verbatim record at
+  `kernel/logs/r38-hw/NOTES.md` 38-HW-4.
+
+**No silicon tier claim.** Nothing ran on the RX 7600 — the
+bare-metal campaign (38-HW-1..4: full GPU + xHCI passthrough,
+`amdgpu` in the guest, physical-monitor display, the reset
+proviso) is recorded **run-ready — never executed** at
+`kernel/logs/r38-hw/NOTES.md`, cross-referenced to `r37-hw`'s
+campaign (the RX 7600 is its named subject) with the P38-R6
+provisioning flag: the campaign box's single RX 7600 is the
+owner's boot GPU — a run needs a sacrificial dGPU, a USB-attached
+adapter, or the xHCI-only subset. Phase 38's evidence is TCG-class
+(the 38.2 ptgpu milestone on the emulated `intel-iommu` backend)
+and host-pin class (`r38_1`/`r38_3`); the table above gains no
+row.
+
+**The policy's relocation is not this phase's.** `topology.rs`'s
+Navi33 surface is machine-specific policy living in kernel code —
+`docs/ring0/RING0_SCOPE.md` lists it under the explicit migration
+candidates; moving it out of the kernel is **Phase-39 / R0.11
+territory** (PLAN-PHASE38 DQ-38-7(a) verbatim), never silently
+folded into 38.

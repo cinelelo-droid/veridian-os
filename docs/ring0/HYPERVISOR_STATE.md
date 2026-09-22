@@ -412,3 +412,51 @@ TCG, MissingInvariantTsc); the bare-metal AMD campaign records
 run-ready verbatim in `kernel/logs/r37-hw/NOTES.md` per the roadmap
 row's own parked-not-skipped clause (user-owned provisioning). VMX
 rows unchanged (Phase-41 Intel matrix).
+
+## Phase-38 status note (2026-09-22, PLAN-PHASE38 38.7 — status text only)
+
+Phase 38 is the LDD-display phase — it **consumed zero ABI rows**
+(A-38-1 appended contract text to row 74, the `IoMem`/`MmioWindow`
+row; rows 67–69, 72 and 78–79 stay reserved verbatim; `notification:
+Option` still never set) and landed the **PS-bit leaf machinery** —
+the NPT's first non-4 KiB leaves:
+
+- `kernel/src/arch/x86_64/svm.rs` — **landed**: `NPT_PS` turns a PD
+  or PDPT slot into a leaf — `map_iomem`'s `21 | 30` arm installs a
+  PD-PS (2 MiB) or PDPTE-PS (1 GiB) leaf via `map_ps_leaf`; walks
+  and linear translates terminate on PS leaves; unmap is
+  leaf-atomic at all three levels; a 4 KiB unmap refusing on a PS
+  leaf is typed, never a silent split; the 4 KiB floor is
+  untouched — mixed-granule neighbors never fuse.
+- `kernel/src/arch/x86_64/vmx.rs` — **compile-verified twin**: the
+  same leaf-write/translate/unmap arms under the EPT table;
+  compile-only (TCG selects the SVM backend) — VMX rows unchanged
+  (Phase-41 Intel matrix).
+- `kernel/src/vm.rs` — `map_iomem` is the door
+  (`SYS_GMEM_MAP_IOMEM`): `size_bits ∈ {12,21,30}` → PT / PD-PS /
+  PDPTE-PS; EXEC refused up front, then both-ends leaf-alignment —
+  a misaligned `gpa`/`hpa` fails `InvalidGpa` typed;
+  `backend_map_range` carries `granule_bits` into the bound
+  second-level table; every guest mapping journals its granule.
+- The data contract moved — **DDENV v2** (`DDENV_VERSION=2`,
+  `chunk_count` occupancy per window) — a data-contract change, not
+  an ABI row; the v1 block fails the version handshake typed.
+
+Exercised under TCG on the ptgpu set (38.2): the mirror installed
+the gpu's BAR1 as `leaves=1` and BAR4 as `leaves=4` — the 256 MiB
+`max_hostmem` window minting as 128 × 2 MiB chunks under
+`MAX_CLAIM_IOMEM_MINTS=192` (never `size_bits=28`, never 256
+per-page caps). Host-pinned: `r38_3` ×22 (all three levels
+round-trip; 253 non-admitted `size_bits` refuse verbatim on both the
+retype and map gates — EXEC-before-granule order; DDENV v2
+offset-frozen wire + v1 handshake refusal).
+
+All SVM runtime rows stay **host-gated (K)** verbatim — the carried
+inventory is promoted to `kernel/logs/r38-k/NOTES.md` and gains
+**38-K-4** (the NPT leaf path under a running guest — the guest
+walks its device mappings through the 2 MiB leaves while
+`virtio_gpu` runs — requires K, never claimed here). The bare-metal
+RX 7600 campaign records run-ready verbatim in
+`kernel/logs/r38-hw/NOTES.md` (38-HW-1..4 — user-owned
+provisioning; the boot GPU stays untouched per P38-R6). VMX rows
+unchanged (Phase-41 Intel matrix).

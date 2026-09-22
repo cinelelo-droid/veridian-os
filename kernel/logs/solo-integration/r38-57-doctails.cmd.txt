@@ -54,3 +54,109 @@ gates_38.5=
   base e56ed7b (doc-only — count held; r38_7's ≤3 structural pins
   land with the 38.7 commit per the lane's own gate).
   No code changes. No TCG runs claimed (doc lane).
+
+=== 38.7 — doc tails + carries sweep ===============================
+
+commit_prefix=phase38 38.7:
+doc_tails=
+  docs/ring0/IOMMU_STATE.md — "## Atualização da Phase 38 — claim
+    IoMem chunk-granular + milestone ptgpu (status; sem nova norma)":
+    what-38-added table, every line evidence-classed (H=r38_1/r38_3
+    host-pins; T=TCG emulated intel-iommu; K/HW run-ready never
+    claimed): chunk mint {12,21,30}+MAX_CLAIM_IOMEM_MINTS=192, PS
+    leaves (svm landed/vmx compile-only), ROM probe 0x30 arm
+    0xFFFF_FFFE, ptgpu surface. Gates-table cells annotated on rows
+    1/3/6/7 with the exercised links — NO disposition flipped
+    (attach=Ok never reached: typed refusal rc=0xfffffffffffffff8
+    VirtioDevice entry not found — 38.2b in flight).
+  docs/ring0/HYPERVISOR_STATE.md — "## Phase-38 status note": the
+    PS-bit leaf machinery (arch/x86_64/svm.rs NPT_PS/map_ps_leaf
+    landed; vmx.rs compile-verified twin; vm.rs map_iomem door +
+    backend_map_range granule dispatch); zero ABI rows (A-38-1 text
+    against row 74; DDENV v2 data contract); exercised T
+    (leaves=4 gpu bar4); r38-k/r38-hw cross-referenced.
+  docs/ring0/HARDWARE_SUPPORT_POLICY.md — "## Phase 38 — the Navi-33
+    policy row question, resolved (DQ-38-7(a))": no literal Navi-33
+    row exists; the real surface is kernel/src/pci/topology.rs
+    (NAVI33_DEVICE_IDS x8, discover_gpu_candidates, GpuConfidence
+    x4, MAX_GPU_CANDIDATES=16) + the reset rule (no FLR-less
+    re-provision claims — Failed-needs-hardware-reset the honest
+    terminal); no silicon run, no tier row; relocation out of the
+    kernel = Phase-39/RING0_SCOPE territory.
+  docs/ring0/RING0_ROADMAP.md — "## Phase-37 close-out and Phase-38
+    direction": Phase 37 CLOSED (37-rev SOUND, merge d7f1e9fd);
+    Phase 38 in-flight rows landed named; Phase-39 direction = the
+    Navi33 policy relocation.
+
+carries_sweep=
+  all 20 plan rows re-dispositioned at 38.7 + 4 newly-named rows
+  (24 total, every disposition marked 38.7). Named dispositions:
+  tools/linux-guest = DISCHARGED at 38.6 (commit aaf66027, merge
+    0fad4c5f; bzImage 14517248B sha256
+    b04fa054d6e21146bf604ef0bfc9dbadcd43c93247b056fde22f2887bc1bf14c;
+    initramfs.cpio 1881600B sha256
+    2241508d39bfc0cae7e0bbc0d22633f7e5f897e37b336845d457ec63c3d4f57f;
+    buildroot-2026.08 sha256 87aaca41...581c34; linux 7.1.13;
+    119 package stages, real 12m53.487s; boot stays 38-K-2).
+  DQ-LDD-4 = RESOLVED — DQ-38-5(a) ratified Buildroot; 38.6 landed.
+  m-36-2 MSI(0x05) dead letter = STILL CLOSED — the exercised set
+    authored MSI-X 0x11 only (authored=0x0x98:0x0x11, gpu +5x capid
+    9, rom=0x0/pref=0x10 on all three — no 0x05 cap exists to write
+    the MSI pair into); MSI-X binds rode the claimed IoMem (gpu
+    vectors=3 bound+armed mc=0x80000000/readback=0x80028411; inputs
+    vectors=2 refused BandExhausted rc=...ee); nothing required the
+    MSI message-write path; a Navi33 GPU carries both MSI+MSI-X on
+    silicon — the real cap set is the 38-HW leg's subject.
+  size_bits==12 restriction = DISCHARGED at 38.1 — A-38-1 ratified
+    + landed ({12,21,30}; 256MiB@1GiB-aligned mints 128x2MiB caps
+    under MAX_CLAIM_IOMEM_MINTS=192, never size_bits=28; 4KiB floor
+    byte-identical; 253 non-admitted refuse verbatim; EXEC-before-
+    granule; 193rd mint ClaimError::Failed zero side-effects).
+  vbridge daemon source = CARRIED — second half of DQ-31-8; absent,
+    VBRIDGE_ELF staged, recorded never fabricated; DQ-30-3 shape.
+  in-init fb+PS/2 shell = CARRIED — display-profile fixture
+    (ARCH-DECISION-5 U4); the 38.5 record makes it never-a-consumer.
+  38.2b attach-completion = IN FLIGHT — the parallel lane owns
+    kernel/src/virtio + vmm_smoke; the typed-refusal chain stays
+    the honest record; attach=Ok never claimed.
+  Phase-37 in-flight row = re-dispositioned — 37.6 at 7cd9539,
+    37-rev SOUND merged d7f1e9fd; this lane branched e56ed7b.
+  Navi33 policy surface = dispositioned — documentation landed per
+    DQ-38-7(a); relocation stays Phase-39/R0.11 verbatim.
+  Remaining rows = Confirmed at 38.7 unchanged (HW leg run-ready,
+    guest half run-ready, A-30-1 parked, rows 67-69/78-79 reserved
+    + zero ABI rows consumed all phase, s5.1-ir unchanged, G-19-1
+    carried, MSI-on-silicon carried, F-15 unchanged, misc opens
+    unchanged, forced-exit/I.3B/25.12/24.7 unchanged, F-22-12/
+    F-22-1/G-19-2b open, n-32-1/2 carried, n-34-2 unchanged,
+    n-35-1 landed at 37.6, claim-window/span held — ptgpu span
+    re-declaration 32..160 the contract machinery doing its job).
+
+pins=r38_7 x3 — structural read_anchor only (doc claims anchored):
+  1. r38_5_crit_decay_record_landed_under_r_ldd_6 — the record sits
+     under R-LDD-6 before R-LDD-7 with the verbatim exception text.
+  2. doc_tails_record_the_phase_38_state — the four docs' needles,
+     honest evidence classes, the typed refusal verbatim, DQ-38-7(a)
+     surfaces, no-tier assertion, Phase-37 CLOSED.
+  3. carries_sweep_records_the_38_7_dispositions — every row marked
+     38.7 (24), the named dispositions verbatim (shas cited), ledger
+     rows 38.5 then 38.7 at END before Sign-off.
+
+gates_38.7=
+  cargo check -p veridian-kernel --target x86_64-unknown-none =
+  clean (kernel untouched — verify only);
+  host suite = 2502 passed / 0 failed / 19 ignored + 19 doctests
+  (2499 floor + 3 r38_7) — the lane's >=2499 gate held.
+  No code changes. No TCG runs claimed (doc lane).
+
+flags_for_architect=
+  1. 38.2b attach-completion lane in flight at push time — this
+     lane recorded its file-ownership boundary verbatim (never
+     touched kernel/src/virtio or vmm_smoke) and re-dispositioned
+     the typed-refusal chain as the standing record.
+  2. vbridge stays the carried DQ-31-8 second half — the recipe
+     half discharged; the daemon source is absent-staged
+     (VBRIDGE_ELF), never fabricated.
+  3. The MSI(0x05) dead letter is recorded still-closed against the
+     emulated cap set — a Navi33's real MSI+MSI-X pair is the
+     38-HW leg's subject, not this lane's.

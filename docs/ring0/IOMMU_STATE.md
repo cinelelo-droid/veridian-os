@@ -51,13 +51,13 @@ Fixar o limite atual de AMD-Vi, VT-d e DMA comum antes de qualquer passthrough. 
 
 | Gate | Disposição | Justificação essencial |
 |---|---|---|
-| 1. ownership exclusivo | Partially implemented | `DmaDomain` cap existe (`capability.rs:147-156` + `cap/space.rs`); re-atribuição segue §6.6 (quiesce+detach); DTE por dispositivo AMD continua sem implementação. Ver `F-15-1`, `F-15-2`, `F-15-3`. |
+| 1. ownership exclusivo | Partially implemented | `DmaDomain` cap existe (`capability.rs:147-156` + `cap/space.rs`); re-atribuição segue §6.6 (quiesce+detach); DTE por dispositivo AMD continua sem implementação. Ver `F-15-1`, `F-15-2`, `F-15-3`. 38.2 ptgpu (TCG): a via mintou para a classe GPU/input — `records` 0x2000/0x2800/0x3000 nos slots 136/144/152, `VMM_CLAIM_SPAN` 32..160, domínio por BDF, re-claim `gen=2` live; `attach=Ok` nunca alcançado — recusa tipada `Door rc=0xfffffffffffffff8` (handoff não registado — o lane 38.2b em curso). Disposição inalterada. |
 | 2. domain lifecycle | Partially implemented | `DmaDomain` é objeto CSpace/CDT (`cap/space.rs`) com teardown rank `Vcpu→Vm→DmaDomain→GuestMemory`; hardware teardown continua host-gated. Ver `F-15-4`, `F-15-5`. |
-| 3. map/unmap | Partially implemented | `SYS_DMA_MAP`/`UNMAP` expõem o contrato; a programação de page-table continua atrás de `iommu-program`. Ver `F-15-2`, `F-15-6`. |
+| 3. map/unmap | Partially implemented | `SYS_DMA_MAP`/`UNMAP` expõem o contrato; a programação de page-table continua atrás de `iommu-program`. Ver `F-15-2`, `F-15-6`. 38.2 ptgpu (TCG): BARs GPU-class multi-chunk mapeados pelo mesmo contrato — gpu bar1 `leaves=1`, bar4 `leaves=4` a 2 MiB (A-38-1). |
 | 4. IOTLB invalidation | Partially implemented | Flush global existe; invalidação por domínio/IOVA continua design-gated. Ver `F-15-7`. |
 | 5. fault handling | Implemented — TCG-proven end-to-end no backend VT-d emulado (Phase 37) | A cadeia completa executou na milestone 37.2 (QEMU 6.2 `intel-iommu`): FRCD → delivered → `Quarantined`+`containment_confirmed` → registo tipado `SYS_DMA_DOMAIN_GETFAULT` → elegibilidade A-16-5 — o *veredicto*, não só o registo. Faltas em silício real continuam host-gated (a campanha AMD estacionada, 37-HW-3). Ver `F-15-8`. |
-| 6. interrupt remapping | Missing | IR/IntRemapEn não modelado; MSI/MSI-X circula sem tradução; `dma_domain_attach_device` recusa fechado. Ver `F-15-9`. |
-| 7. reset/quarantine | Partially implemented | Quiesce + quarantine on teardown implementados; API per-device reset/quarantine continua por implementar. Ver `F-15-10`. |
+| 6. interrupt remapping | Missing | IR/IntRemapEn não modelado; MSI/MSI-X circula sem tradução; `dma_domain_attach_device` recusa fechado. Ver `F-15-9`. 38.2 ptgpu (TCG): MSI-X via IoMem claimado — gpu `vectors=3` bound+armed (`mc=0x80000000`/`readback=0x80028411`), inputs `vectors=2` recusam `BandExhausted rc=…ee`; IRTEs authored no VT-d emulado, `IntRemapEn` AMD continua não modelado. |
+| 7. reset/quarantine | Partially implemented | Quiesce + quarantine on teardown implementados; API per-device reset/quarantine continua por implementar. Ver `F-15-10`. 38.2 ptgpu (TCG): teardown `steps=13` por device + re-claim `gen=2` exercidos na classe GPU/input. |
 | 8. recovery | Missing | Recreate via CDT revoke está disponível; `recover`/`reset` explícito e notificação ao dono continuam por implementar. Ver `F-15-11`. |
 | 9. hardware test controlado | Partially implemented | `selftest.rs` + host tests cobrem codificação e parsing; evidência real de atribuição AMD-Vi está host-gated. Ver `F-15-12`. |
 
@@ -378,3 +378,44 @@ contrato do veredicto correm em host (`r37_3` ×18) e os pins
 estruturais desta cauda em `r37_5`. A sandbox continua **QEMU/TCG**;
 nenhum suporte de hardware, passthrough em silício ou AMD-Vi em
 runtime é afirmado.
+
+## Atualização da Phase 38 — claim IoMem chunk-granular + milestone ptgpu (status; sem nova norma)
+
+**O que a Phase 38 adicionou** — cada linha nomeia a sua classe de
+evidência: **H** = host-pin `r38_*` (`r38_1`/`r38_3`); **T** = TCG
+sob o backend `intel-iommu` emulado (QEMU 6.2, grid 7/7,
+determinismo 3-run); **K**/**HW** registados run-ready em
+`kernel/logs/`, nunca afirmados.
+
+| Item | Superfície | Evidência |
+|---|---|---|
+| Claim IoMem chunk-granular (A-38-1) | `ddenv::iomem_chunk_size_bits` ∈ {12,21,30} (4 KiB/2 MiB/1 GiB); `MAX_CLAIM_IOMEM_MINTS=192`; `MAX_DEVICE_BINDINGS` 128→256; oráculo byte-identical no per-page path | **H** (`r38_3` ×22 — 253 `size_bits` não admitidos recusados verbatim nos dois gates; 193.º mint → `ClaimError::Failed` sem efeitos; DDENV v2 `chunk_count` occupancy) + **T** (janelas por-chunk na milestone) |
+| Folhas PS-bit (NPT/EPT) | `svm.rs` landed — PD-PS 2 MiB + PDPTE-PS 1 GiB (install/translate/unmap onde gpa E phys leaf-align; `InvalidGpa` tipado; piso 4 KiB intacto); `vmx.rs` gémeo compile-only | **H** (round-trips nos três níveis; vizinhos mistos nunca fundem) + **T** (gpu bar4 = 4 chunks → `leaves=4` via barmirror) |
+| Probe ROM BAR (`0x30`) | `ROM_BAR_INDEX=6`; arm authored `0xFFFF_FFFE` (enable bit CLEAR — nunca 0x1); `BarAbsent`/`BarUnsized`/`BarUnaligned` tipados | **H** (ordem mask→arm→read→rom→bars→command pinada; truth-table) + **T** (`rom=0x0` verbatim — QEMU sem option ROM; e1000 lê `0xfff80000`) |
+| Superfície ptgpu (milestone 38.2) | cadeia por-device ddenv→cfg shadow (`authored=0x0x98:0x0x11` MSI-X apenas; gpu `+ 5 x capid 9`; `pref=0x10` nos três, BAR4)→mirror→dma domain→attach→MSI-X→teardown→gen2 | **T** apenas — sob `intel-iommu` emulado × `intremap` 0/1 |
+
+**A verdade da milestone, verbatim**: `attach` recusou nos três
+devices sob ambos os postos intremap — `Door rc=0xfffffffffffffff8`
+(`VirtioDevice entry not found`: a handoff table do broker leva só
+o `vblk`@00:03.0 do boot_selftest; o kernel-side
+`virtio::handoff::register_device` é o lane **38.2b em curso**).
+`intremap=0` (ECAP.IR=0) recusa pre-drain `rc=…f9` com zero sever
+markers. MSI-X gpu `vectors=3` bound+armed (`idx=0..2
+addr=0xfee01f{d0,b0,90}`; `mc=0x80000000`/`readback=0x80028411`);
+inputs `vectors=2` recusam `BandExhausted rc=0xffffffffffffffee`
+(os IRQs authored 10/11 colidem com gpu/e1000 — FLAG 2). `rom=0x0`
+nos três. Teardown `steps=13` por device (`D x2/I x5/R x2/F x3`);
+gen-2 re-claim live (`gen=8` kbd, `gen=9` tab). **Nenhuma linha da
+tabela de gates vira disposição** — `attach=Ok` nunca alcançado; os
+elos dos gates 1/3/6/7 exercidos sobre a classe GPU/input ficam
+registados nas justificações acima.
+
+**As linhas AMD-Vi continuam o gap F-15** — a milestone correu no
+backend VT-d emulado; DTE/event-log/`IntRemapEn` por-silício
+continuam não construídos. Os registos K/HW ficam run-ready —
+`kernel/logs/r38-k/NOTES.md` (38-K-1 Linux dirige
+`virtio_gpu`+input+framebuffer console; 38-K-3 MSI-X em silício;
+38-K-4 leaf path sob guest running) e `kernel/logs/r38-hw/NOTES.md`
+(38-HW-1..4, RX 7600) — nunca afirmados. A sandbox continua
+**QEMU/TCG**; nenhum suporte de hardware, passthrough em silício ou
+AMD-Vi em runtime é afirmado.
