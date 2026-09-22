@@ -7678,6 +7678,14 @@ pub mod track_u8;
 // structural pins where the host can't reach.
 pub mod r38_2;
 
+// ─── Phase 38-rev (p38/rev): the review's ruling pins — the single
+// chunk enumerator serving claim mint + DDENV corroborate + the vmm
+// mirror, DDENV v2's wire + v1 refusal, the ROM 0x30 arm/read/restore
+// order, the MSI-X two-bit door, the fresh-broker registration split,
+// the RECLAIMED gen packing, the PS-leaf gates, and this review's
+// ledger row at END.
+pub mod r38_rev;
+
 // ─── Track U.10 (track-u/10-milestone): the "Recognizable OS"
 // milestone — the runner exists/executable and scripts every
 // manifest member's leg, the quickstart names the runner path

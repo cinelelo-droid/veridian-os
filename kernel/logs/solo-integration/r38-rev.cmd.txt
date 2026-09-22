@@ -1,0 +1,128 @@
+# r38-rev — Phase 38 internal adversarial + fidelity review lane (P38-R8)
+#
+# Tasking: PLAN-PHASE38.md row 38-rev — verify the merged Phase-38 diff
+#   (all of 38.1–38.8 + 38.2b landed; head 0978ca22 at review open)
+#   across the nine axes: chunk-enumeration honesty vs 38.3's pins,
+#   DDENV v2 fidelity (v1 refusal typed; records-vs-mints semantics),
+#   the ROM 0x30 probe order, the MSI-X bounded mc write + vectors=3 +
+#   honest BandExhausted, 38.2b attach-completion honesty (unclaimed →
+#   no handle; fresh-broker issued_dma stays false), re-claim gen
+#   packing, NPT/EPT PS-leaf fidelity, suite/delta integrity incl. 3
+#   disposition spot-checks, and verbatim raw-log reproduction.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 0978ca22. Branch p38/rev.
+# Read+pin only: report REVIEW-INTERNAL-PHASE38-2026-09-22.md at repo
+#   root + pins kernel/tests/r01a-host/src/r38_rev.rs (×8) + this
+#   sidecar + the 38-rev ledger row at END + the r38_8 END-pin refresh
+#   (stale-pin convention per 37.6: `38.8` closes the implementation
+#   rows, `38-rev` is last). One commit `phase38 rev:`.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p38/rev origin/hoplite/parion-f1e092d0        # 0978ca22
+git log --oneline -25 HEAD                                  # phase range
+#   + interleaved ai g-corr merge 8c0ed114 (+12 pins) — own ledger
+# per-file reads at this head:
+#   shared/src/ddenv.rs          (all — :27 DDENV_VERSION=2, :81 table,
+#                                 :88-98 picker, :103-112 enumerator,
+#                                 :325-355 corroborate slot layout,
+#                                 :351 has_dma_scope dma slot)
+#   shared/src/inventory.rs      (:255-275 resolve window_len keyed on
+#                                 has_dma_scope — the m-38-2 twin site)
+#   kernel/src/cap/space.rs      (:1084 MAX_CLAIM_IOMEM_MINTS=192,
+#                                 :1136-1147 claim_handoff_index +
+#                                 CLAIM_HANDLE_TAG, :2782-2788
+#                                 dma_covered gate, :2869-2960 claim
+#                                 plan + mint loop cursor, :2909
+#                                 `dma_scope && dma_covered` mint gate,
+#                                 :3215 out-of-mask refusal, :3399-3489
+#                                 msi bind + band alloc, :4782+ attach
+#                                 lattice, :7700 is_address_in_usable_ram)
+#   kernel/src/arch/x86_64/svm.rs(:230-889 — NPT_PS/masks/table-pages,
+#                                 map_leaf→map_ps_leaf align+live-slot
+#                                 refusals, unmap_4k PS refuse,
+#                                 unmap_leaf leaf-atomic, translate PS)
+#   kernel/src/vm.rs             (:701-721 map_iomem EXEC→granule→align,
+#                                 :801-813 coalesce incl granule_bits,
+#                                 :1043-1123 interior-split unmap_4k,
+#                                 :5892 door granule gate)
+#   kernel/src/main.rs           (:815-1014 — ROM_BAR_ARM_VALUE
+#                                 0xFFFF_FFFE, command masked, arm →
+#                                 read → rom restore → bars → command)
+#   kernel/src/pci/ecam.rs       (:395-446 door_cfg_write_msix_mc RMW)
+#   kernel/src/syscall/abi.rs    (:219-240 MSIX_MSG_CTRL_DOOR_MASK,
+#                                 :520-624 vector band + registry)
+#   kernel/src/iommu/intel_ir.rs (:36-164 ir_table_size_sel, IrteBand
+#                                 top-down, capacity=min(entries-base,64))
+#   kernel/src/iommu/intel_vtd.rs(:968-1070 band init 252/256, program)
+#   kernel/src/iommu/mod.rs      (:825-904 msi_bind_route → band alloc
+#                                 → CapacityFull → BandExhausted;
+#                                 release frees)
+#   kernel/src/virtio/boot_selftest.rs (all — :323-463 register_claim_
+#                                 facing_virtio: per-BDF idempotent,
+#                                 inventory-bounded deliver_mmio, fresh
+#                                 local broker per device → PHASE2_BROKER
+#                                 issued_dma untouched)
+#   kernel/src/platform/device_tree.rs (:122-133 MmioWindow 4KiB invariant)
+#   init/src/loader.rs           (:3620-3804 — reclaim_bits gen2<<8 +
+#                                 g<<(16+8*rpos), PT_I2D_RECLAIMED send)
+#   vmm_smoke/src/pt_leg.rs      (:35-234 constants incl PT_GEN_SHIFT=8,
+#                                 PT_MSIX_ARM=0x80000000; :984 ddenv-
+#                                 window-incomplete fail-closed;
+#                                 :2564-2673 ptgpu_msi_leg)
+#   vmm_smoke/src/pt/mod.rs      (:133 pt_chunk_size_bits mirror, :225
+#                                 MAX_CLAIM_WINDOWS=INVENTORY_MAX_MMIO)
+#   userland_rt/src/lib.rs       (:99 ddenv.version == DDENV_VERSION gate)
+#   docs/ring0/HYPERVISOR_STATE.md :415-462, IOMMU_STATE.md :56/:382-393
+#   PLAN-PHASE38.md              (full — every row, ruling, DQ, ledger)
+#   kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md (R-LDD-*) 
+#   prior REVIEW-INTERNAL-PHASE36/37 + r37-rev sidecar (convention)
+grep -nE "ddenv corroborated|leaves=|attach=|detach=|vectors=|bound idx|\
+arm mc=|refused|QUIESCE|IRTE cleared" \
+    kernel/logs/r38-2b/ptgpu-ir1/r38-2-pttcg.r{1,2,3}.log
+    #   every ledgered line reproduced — see report evidence appendix;
+    #   gpu ddenv :518 names mmio=5 → 5×4KiB chunks (136-140),
+    #   irq=10@141 dma@142 handle@143; mirror leaves=1 :620 / leaves=4
+    #   :627 are 4KiB installs; attach=Ok :645 / detach=Ok :670;
+    #   vectors=3 :647; bound idx=0/1/2 :650/:654/:658; arm :661;
+    #   QUIESCE did=2 :665 / did=3 / did=4; IRTE cleared 255..252 :780+
+grep -rn "NPT map leaf" kernel/logs/r38-2b/ptgpu-ir1/
+    #   0 hits — TCG never installed a PS leaf (m-38-1 evidence)
+grep -rn "attach refused" kernel/logs/r38-2b/ptgpu-ir0/*.log
+    #   intremap=0 pre-drain rc=0xfffffffffffffff9 verbatim
+grep -rn "MAX_CLAIM_IOMEM_PAGES" kernel/tests/r01a-host/src/
+    #   r33_3.rs:336 — stale comment only (n-38-1)
+git diff --stat origin/hoplite/parion-f1e092d0~25..HEAD  # range hygiene
+    #   lane-owned files only + declared interleaves; no fmt mass hunks
+
+## Host gates (re-run on this lane's tree)
+
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+    #   2530 passed / 0 failed / 19 ignored + 19 doctests at review open
+    #   (2515 38.8 floor + r38_8×3 + ai g-corr×12 interleave; arithmetic
+    #   re-derived from git log — the 2530 count is this review's own
+    #   ledger record)
+    #   → 2538 / 0 / 19 + 19 at gate (2530 + 8 r38_rev pins)
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r38_rev)
+    #   8/8 after the ledger row lands (the ledger-placement pin reads
+    #   this review's own row at END — same convention as p37_rev)
+
+## Verdict
+
+SOUND — 0 critical / 0 major / 2 minor / 2 notes.
+m-38-1: HYPERVISOR_STATE.md:445-448 attaches the host-pinned 128×2 MiB
+  enumeration to TCG exercise — the committed gpu ddenv line names
+  5×4KiB chunks and zero `NPT map leaf` lines exist; IOMMU_STATE.md:393
+  T-cell adjacently misleading on the PS-bit row. Prose-only.
+m-38-2: DDENV corroborate emits dma_authority_slot keyed on
+  has_dma_scope while the claim mints it on (dma_scope && dma_covered)
+  — an uncovered-but-dma-scoped PCI record reports a one-slot swap
+  (occupancy lies); fail-closed downstream, unreachable on TCG,
+  pre-existing v1 shape.
+n-38-1: stale MAX_CLAIM_IOMEM_PAGES comment at r33_3.rs:336.
+n-38-2: is_address_in_usable_ram phys+size unchecked add — unreachable
+  on x86_64; 38.8's surfaced-to-38-rev disposition agrees.
+Full findings + per-axis evidence: REVIEW-INTERNAL-PHASE38-2026-09-22.md.
