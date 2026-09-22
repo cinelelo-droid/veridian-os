@@ -1038,3 +1038,26 @@ its companion amendment file; the row's blocker column
 R0.13** — the multi-platform matrix; `PLAN-PHASE41.md` ratified
 (`a541909a`), "no Tier 1 claim without both vendors on HW"
 verbatim.
+||||||| parent of 0f1edbf3 (phase39 39.8: the doc+structural half — DQ-39-9(a) re-point records appended verbatim at r37-k/r38-k END (6 moot / 11+12 re-pointed per inventory, every leg named at its surviving carrier); carries sweep — all 28 rows re-dispositioned at 39.8 + 8 phase-new rows (F-40-1-5→41.x, F-40-3-1/3→post-freeze amendment-or-fix lane, m-38-2→post-freeze DDENV-schema corrective, FINDING-39-6-1/2 closed 0fb6ee8, m-38-1 record-only); phase-close tails (RING0_ROADMAP close-out naming 39-rev + IOMMU/HYPERVISOR_STATE tails + TRACK-U discharge note); r39_8 x7 structural pins; r28-svc TCG evidence (attributed ARMED lines on the scripted leg); ledger row at END; sidecar r39-8-dispositions.cmd.txt)
+
+## Phase-39 close-out (2026-09-22, PLAN-PHASE39 39.8 — status text only)
+
+**Phase 39 — the R0.11 hardening / Ring-0 device-model removal
+phase: all substantive rows landed; the exit gate is 39-rev.**
+Every content row is recorded done in `PLAN-PHASE39.md`'s ledger:
+39.1 (ddenv freeze-prep), 39.2 (audit brief), 39.3 (the fuzz
+campaign), 39.4 THE REMOVAL, 39.5 (F-22-12 pinned host-structural +
+F-22-1 dispositioned — closed at its named owner, 40.2's
+ratified-as-is), 39.6 (the lifecycle fault-injection campaign),
+39.6-corr (FINDING-39-6-1/2 closed at `0fb6ee8`), 39.7 (the Navi33
+policy relocated to `tools/navi33_candidates.py` + the carries
+sweep), and 39.8 (the final dispositions). **39.8 discharged the
+phase's named carry**: `IPC_TIMEOUT_ARMED` now emits once per door
+at the IPC door's own boundary carrying
+`door=<name> ep=<cptr> domain=<vspace-root>` verbatim — TCG-proven
+(`kernel/logs/r39-8/`); `is_address_in_usable_ram`'s unchecked add
+landed `checked_add` (`1b09b7e1`); the orphaned linux-guest K legs
+all re-pointed per DQ-39-9(a) verbatim; every open carry
+re-dispositioned at its owner. **39-rev is the exit gate** — the
+internal adversarial + fidelity review over the phase (the audit
+HOLD stands verbatim at it: brief delivered, cycle pending).

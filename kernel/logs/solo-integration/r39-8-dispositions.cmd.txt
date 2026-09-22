@@ -1,0 +1,132 @@
+# r39-8 — the final dispositions + carries sweep + orphaned K-leg
+# re-points sidecar. Branch p39/8-dispositions off
+# hoplite/parion-f1e092d0 (base head 0fb6ee84 — every substantive
+# row landed: 39.1–39.7 + 39.6-corr; Phase 40's landed 40.1–40.4
+# rows also in base). Two commits `phase39 39.8:` — commit 1 the
+# code + re-aimed pins, commit 2 the doc records + pins.
+
+## (i) IPC_TIMEOUT_ARMED — the phase's named carry, discharged
+
+TRACK-U disp.4 → TRACK-U close-carry (1) → PLAN-PHASE38:411 →
+PLAN-PHASE39:423 → this row. The armed line now emits ONCE PER DOOR
+at the IPC door's own boundary:
+
+```
+[SCHED] IPC_TIMEOUT_ARMED idx={} deadline={} door={} ep={} domain={:#x}
+[SCHED] IPC_TIMEOUT_REFUSED idx={} deadline={} door={} ep={} domain={:#x}
+```
+
+- `door`/`ep` resolved at the door boundary in the syscall
+  dispatcher: `arm_ipc_timeout_from_frame(frame, syscall_num)` →
+  `ipc_door_name(door)` (`SYS_SEND`/`SYS_RECV`/`SYS_CALL`/
+  `SYS_REPLY_RECV`; a stray tags `IPC_DOOR` honestly) + `frame.rdi`
+  (the EP cptr). `frame.rax` is already clobbered at the Blocked-arm
+  site (mod.rs Blocked arm), so the door travels by parameter — 14
+  call sites updated verbatim.
+- `domain=<vspace-root>` — the arming thread's `tcb.vspace_root`
+  PA, the kernel-side domain identity. Named-honest: the domain's
+  NAME lives in init's proc table, unreachable without a
+  `SYS_DEBUG_*` door (R-U-6); a recycled root aliases — the dedup
+  is a throttle heuristic, never an identity claim.
+- `IPC_ARMED_DOORS` `[Option<(u64,&'static str)>; 128]` dedup:
+  (vspace, door) printed once; repeats silent; a full table fails
+  verbose — the bound throttles repeats, never silences an
+  unrecorded door. `IPC_TIMEOUT_REFUSED` stays per-event — a
+  refused arm is evidence, never throttle-eligible.
+- `IPC_TIMEOUT_FIRED` untouched (the carry names the armed line).
+
+### TCG proof — the attributed line on a scripted leg
+
+`./tools/run-r28-svc-tcg.sh --run-root kernel/logs/r39-8` — the
+multi-domain leg (vblk + vfs + registry + tcg_driver). Verbatim
+from `kernel/logs/r39-8/logs/r28-5-svc-tcg.log`:
+
+```
+[SCHED] IPC_TIMEOUT_ARMED idx=4 deadline=1008001 door=SYS_CALL ep=51 domain=0xbf71000
+[SCHED] IPC_TIMEOUT_ARMED idx=11 deadline=473001 door=SYS_CALL ep=96 domain=0x2ad4000
+[SCHED] IPC_TIMEOUT_ARMED idx=9 deadline=522001 door=SYS_CALL ep=96 domain=0x2ac8000
+```
+
+Three distinct `domain=` tags (three spawned domains), one line per
+(domain, door) — the flood is gone and every survivor carries its
+attribution. `IPC_TIMEOUT_FIRED` still present. **Honest bound**:
+the leg's marker chain BROKEN at this base — the scripted
+expectations (`handle=65`/`dma_auth=64`/`slot=69`) predate the
+tree's current cap layout (script last touched at 32.2
+`fa923c64`; observed `handle=70`/`dma_auth=69`/`slot=73`) and a
+`reason=vfs-read-range` refusal fired on the scripted client leg —
+pre-existing drift unrelated to this lane (the diff adds no cap
+mints, no vfs/svc changes; it cannot shift slot numbers or read
+ranges). The attribution proof stands on the armed lines verbatim.
+
+## The wrapped-window minor
+
+`is_address_in_usable_ram` (`space.rs:7741`): `phys_addr + size`
+wrapped → the end compared small → a garbage window could
+false-positive inside a low region (and panic a debug build's
+addition — the 38.3 observation). `checked_add` → `false`:
+unrepresentable windows are not-usable, fail-closed.
+
+## (ii) K-leg re-points — DQ-39-9(a) records
+
+Appended verbatim at END of `kernel/logs/r37-k/NOTES.md` +
+`kernel/logs/r38-k/NOTES.md` — per-leg tables:
+
+- 31-K1..31-K6 → **closed-as-moot** (subjects were the deleted
+  in-kernel model stack; no domain-side equivalent).
+- 32-K1..32-K5 → **carrier-changed** (the phase-39 launch block —
+  the r30-k carrier on `tools/run-r39-6-tcg.sh`'s pt/ptvblk
+  initramfs build).
+- 33-K1..3/34-K1/35-K1/36-K1 (+38-K-1 in r38-k) →
+  **subject-re-formed** (Buildroot/`tools/linux-guest` through the
+  surviving claim + vmm surface — the 38-K-2 carrier).
+- K-1..5/§9.5/F-22-9/K-36-1/2/36-K2..4/37-K1/2 (+38-K-2/3/4) →
+  **unchanged** mechanism/silicon legs.
+
+Counts: r37-k 6 moot / 11 re-pointed; r38-k 6 moot / 12 re-pointed.
+r39-k's DQ-39-9(a) table stands as the promoted twin.
+
+## (iii) Carries sweep — every row re-dispositioned at 39.8
+
+28 open rows swept + 8 phase-new appended: IPC_TIMEOUT_ARMED +
+is_address_in_usable_ram landed-closed `1b09b7e1`; F-22-1 closed at
+its named owner (40.2 ratified-as-is); audit HOLD stands at 39-rev;
+F-40-1-5 → the 41.x follow-up its known-divergence clause names;
+F-40-3-1/3 → the post-freeze 41.x amendment-or-fix lane; m-38-2 → a
+post-freeze DDENV-schema corrective lane (amendment-class);
+FINDING-39-6-1/2 → landed-closed `0fb6ee8`; m-38-1 → record-only;
+the r39_7 stale-pin refresh → record-only, flagged for 39-rev.
+AI-PILLAR scanned — all carries G-track-owned, none owned here
+(record-only).
+
+## Commands
+
+```
+git checkout -b p39/8-dispositions  # off hoplite/parion-f1e092d0 @ 0fb6ee84
+cargo check -p veridian-kernel --target x86_64-unknown-none          # clean
+cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx   # clean
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml -- r28_3 r28_4 r28_8 r36_7 r38_3 r38_8 r39_7   # 69/0 scoped
+./tools/run-r28-svc-tcg.sh --run-root kernel/logs/r39-8              # TCG leg (above)
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml   # full suite — count in ledger
+```
+
+## Flags for 39-rev
+
+- The r39_7 END pin needed a stale-pin refresh at this lane's base
+  (the 39.6-corr row landed after `| 39.7 |` without a pin update —
+  the 37.6 convention applied; later-step rows only).
+- The r28-svc scripted expectations are stale vs the tree's cap
+  layout (pre-existing at base — a leg-maintenance note, not this
+  lane's mechanism).
+- The external audit HOLD stands verbatim — 39-rev's venue.
+
+# --- post-rebase reconciliation (40.6 c879e1a2 / 40.7 409e8a67 merged 9477093b) ---
+# Rebased onto 9477093b. Conflicts: r39_7.rs (upstream refreshed the same END pin —
+# kept their matches!() impl verbatim + my convention note), TRACK-U + the three
+# ring0 tails + RING0_ROADMAP (append-at-END collisions — both sides kept).
+# Reconciliations: m-38-2 owner now "Phase 41 DQ-41-3 (41.5)" verbatim (40.7's
+# verbatim name — my "post-freeze DDENV-schema corrective lane" was the same
+# class pre-name); carry (5) of the TRACK-U close block (vfs-v2 bulk-read op)
+# LANDED at U.12 37660186/9927ce27 — note updated; sha refs 8047ca12->1b09b7e1.
+# 40.6 already wrote its own "Phase-39 close-out + Phase-40 direction" section —
+# both sections stand (40.6's from Phase-40's view, 39.8's the phase-internal one).

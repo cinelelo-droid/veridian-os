@@ -1,0 +1,63 @@
+timestamp_start=2026-09-22T19:41:12+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=360
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 19:41:12 up 35 min,  0 users,  load average: 0.94, 0.37, 0.13
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/r39-8/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq -drive file=kernel/logs/r39-8/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r39-8/ovmf/OVMF_VARS-r28-5.fd -display none
+note=TCG emulated-evidence for the 28.5 scaffolding-retirement milestone (claims-free vfs domain mounting blk over direct endpoint IPC + revoke-under-service tail + emulated IOMMU); not hardware, not a performance claim
+iter1_chainA_marker_out_of_order=[PCI] device bdf=0000:00:03.0@135
+iter1_chainA=broken
+iter1_chainAr=present_in_order
+iter1_chainB_marker_missing=[D3] client read via server: PASS
+iter1_chainB_marker_missing=[D3] svc legs done
+iter1_chainB_marker_missing=[init-svc] anchor revoked
+iter1_chainB_marker_missing=[D3] svc revoke window open
+iter1_chainB_marker_missing=[D3] svc probe: claim handle dead
+iter1_chainB_marker_missing=reason=device-io
+iter1_chainB_marker_missing=[D3] svc probe: dead-window door ERR: PASS
+iter1_chainB_marker_missing=[init-svc] re-claim gen=
+iter1_chainB_marker_missing=[D3] svc re-claim gen=
+iter1_chainB_marker_missing=[D3] svc probe: gen-2 handle live
+iter1_chainB_marker_missing=[D3] svc probe: gen-2 door PASS
+iter1_chainB_marker_missing=[D3] service continuity resumed gen=
+iter1_chainB_marker_missing=[init-svc] service continuity confirmed; choreography complete
+iter1_chainB=broken
+iter1_chainV=present_in_order
+iter1_chainC=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@426 -> [VFS] alive@455
+iter1_order_pair_ok=[D3] blk provider registered@592 -> blk door resolved@599
+iter1_order_pair_unresolved=[D3] vfs registered -> [D3] client read via server: PASS (a@747 b@missing)
+iter1_fail_pattern=FAIL:806:[D3] FAIL reason=vfs-read-range
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_missing=handle=65
+iter1_detail_missing=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_missing=slot=69
+iter1_detail_found=00007ffffd000000
+iter1_detail_found=client_ep=
+iter1_detail_found=reason=no-hello
+iter1_detail_found=reason=unknown-op
+iter1_detail_found=reason=oversized-range
+iter1_detail_missing=reason=device-io
+iter1_detail_missing=[init-svc] re-claim gen=
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_client_leg_count=0
+iter1_domain_spawned_count=3
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=4c3c5118400c563225ff4666e8000c7fd30ac1ad53e78dcf4ba4e571de19715d
+timestamp_end=2026-09-22T19:47:13+00:00
+exit_status=1

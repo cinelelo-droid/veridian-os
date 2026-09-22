@@ -2530,3 +2530,50 @@ pointer.
   throttle → a hygiene carry; the in-init fb+PS/2 shell stays as
   the display-profile fixture (TRACK-U); `s5.1-ir` / A-30-1 /
   G-19-1 unchanged per the carries table.
+
+## Phase-39.4 removal re-points — DQ-39-9(a) records (appended at 39.8)
+
+Phase 39.4 (**THE REMOVAL**) deleted the in-kernel device-model set —
+`kernel/src/guest_control/` whole, the `linux-guest-*` /
+`hypervisor-smoke` / `linux-guest-embedded-payload` features, the
+svm.rs/vmx.rs in-kernel model regions (the launch machinery, the
+guest-serving UART/CMOS/PCI-CF8/ACPI-PM/MTRR models, the embedded
+bzImage payload) — and `tools/run-qemu-linux-kvm.sh` lost the
+`--linux-guest-smoke` consumer profile. Every leg in this inventory
+whose *subject* was the deleted in-kernel machinery, or whose
+*carrier* was the dead `linux-guest-smoke` profile / the
+`hypervisor-linux-smoke` feature, is dispositioned per DQ-39-9(a) —
+**re-pointed at the domain-side equivalent where one exists, or
+closed-as-moot where none does** — never silently dropped. The leg
+bodies above stay verbatim (the historical record — they name the
+carriers as they stood when authored); **this table is the
+authoritative re-point record for this inventory**, verbatim per leg:
+
+| Leg | 39.8 disposition |
+| --- | --- |
+| **31-K1** (hvc0 console path — `console=hvc0` cmdline, `/init` arrival via hvc0) | **ORPHANED — closed-as-moot.** Its subject was the in-kernel virtio-console model live under the removed `vmm_smoke` `linux-guest-smoke` mode + the embedded bzImage payload + the `hypervisor-linux-smoke`/`linux-guest-embedded-payload` features; no domain-side equivalent exists — the domain-side boot story is `tools/linux-guest` + `vmm_smoke`'s domain-side machinery (the 38-K-2 form), which does not exercise the deleted intercept model. Recorded closed verbatim, not dropped. |
+| **31-K2** (AF_VSOCK stream connect CID 3 → 2:1024) | **ORPHANED — closed-as-moot.** Same reason — the vsock conn ran inside the in-kernel linux-guest model stack; nothing on the surviving domain-side surface speaks the leg's wire. |
+| **31-K3** (VB1 HELLO → OPEN → PING/PONG over the vsock conn) | **ORPHANED — closed-as-moot.** Same reason. |
+| **31-K4** (transport reset recovery) | **ORPHANED — closed-as-moot.** Same reason. |
+| **31-K5** (virtio-pci enumeration at CF8/CFC — the P31-R2 intercept program) | **ORPHANED — closed-as-moot.** Its subject was the deleted CF8/CFC intercept emulation — the in-kernel PCI-CF8 model is gone whole. |
+| **31-K6** (`Npf`-only-on-notify-pages histogram gate — the P31-R2 check) | **ORPHANED — closed-as-moot.** Same reason — the gated histogram measured the deleted intercept machinery. |
+| **32-K1** (the bare payload reads the passed-through e1000 `STATUS` at the guest-chosen BAR GPA) | **RE-POINTED — carrier changes.** The leg's subject (claim → real `vmrun` on a passed-through e1000 with authored caps) survives verbatim — the mechanism lives in `handoff.rs` + the vmm; Ring-0 device models were never part of it. Carrier: the phase-39 launch block — the r30-k carrier shape on `tools/run-r39-6-tcg.sh`'s pt/ptvblk initramfs build; the linux-guest-smoke consumer profile is gone; the leg's own `-machine q35 -device intel-iommu` block is unchanged. |
+| **32-K2** (the INTx chain end-to-end — e1000 asserts → Interrupt notification → RTE decode → `VM_INJECT_INTERRUPT` → guest EOI → `IRQ_ACK`) | **RE-POINTED — carrier changes.** Same carrier as 32-K1; the chain's mechanism (authored IRTE + INTx decode + injection) is guest-model-independent. |
+| **32-K3** (the attach attempt under K + the §6.5 status question) | **RE-POINTED — carrier changes.** Same carrier as 32-K1; attach is the claim surface's own mechanism. |
+| **32-K4** (the UC-leaf read-back — PWT\|PCD landed) | **RE-POINTED — carrier changes.** Same carrier as 32-K1; UC-leaf machinery is kept R0_5 mechanism. |
+| **32-K5** (teardown/re-claim under a live guest) | **RE-POINTED — carrier changes.** Same carrier as 32-K1; the guest is the bare payload, never the removed model stack. |
+| **33-K1** (stock-Linux `e1000e` probe under the curated model) | **RE-POINTED — subject re-formed.** The in-kernel model half is gone; the domain-side equivalent is a Buildroot/`tools/linux-guest` image driven through the surviving claim + vmm surface (the 38-K-2 carrier) observing the same verdicts where a domain-side analogue exists — the `e1000e` probe reads the real passed-through device either way. Where the leg named an in-kernel model detail with no domain-side twin, the record stands honest; the K run reports both readings verbatim. |
+| **33-K2** (the roadmap's blk-provider chain — the literal milestone) | **RE-POINTED — subject re-formed.** Same — the blk-chain analogue rides the domain-side carrier. |
+| **33-K3** (teardown/re-claim under the driver-grade model) | **RE-POINTED — subject re-formed.** Same. |
+| **34-K1** (the LDD `net` provider + the N1 frame-service contract) | **RE-POINTED — subject re-formed.** The provider-chain half that rode the in-kernel guest is re-formed on the 38-K-2 carrier; the contract text is guest-independent and stays verbatim. |
+| **35-K1** (lifecycle under live services — the roadmap's Phase-35 text) | **RE-POINTED — subject re-formed.** The live-services lifecycle verdicts ride the domain-side carrier. |
+| **36-K1** (the roadmap's Phase-36 guest legs) | **RE-POINTED — subject re-formed.** Same. |
+| **K-1..K-5**, **§9.5**, **F-22-9**, **K-36-1/K-36-2**, **36-K2..36-K4**, **37-K1/37-K2** | **UNCHANGED** — mechanism/silicon legs (refusal gate, `vmrun` exit matrix, kick/pause/teardown on a real Vm, bulk-map sanity, currency cleanliness, wrapper coverage, kick ordering, MSI/INTx delivery, authored IRTEs, fault storms) — never dependent on the removed models. |
+
+Net for this inventory: **6 legs closed-as-moot** (31-K1..31-K6),
+**11 re-pointed** (32-K1..32-K5 carrier-changed; 33-K1, 33-K2, 33-K3,
+34-K1, 35-K1, 36-K1 subject-re-formed), the rest unchanged. The
+re-pointed legs' K runs land under the phase-39 carrier recorded at
+`kernel/logs/r39-k/NOTES.md` — its DQ-39-9(a) table is this
+inventory's promoted twin; nothing here is silently dropped or
+silently re-carried.
