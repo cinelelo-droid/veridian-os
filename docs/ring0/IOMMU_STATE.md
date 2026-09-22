@@ -497,3 +497,34 @@ run-ready — `kernel/logs/r38-k/NOTES.md`,
 `kernel/logs/r38-hw/NOTES.md` — nunca afirmadas. A sandbox
 continua **QEMU/TCG**; nenhum suporte de hardware, passthrough
 em silício ou AMD-Vi em runtime é afirmado.
+||||||| parent of 0f1edbf3 (phase39 39.8: the doc+structural half — DQ-39-9(a) re-point records appended verbatim at r37-k/r38-k END (6 moot / 11+12 re-pointed per inventory, every leg named at its surviving carrier); carries sweep — all 28 rows re-dispositioned at 39.8 + 8 phase-new rows (F-40-1-5→41.x, F-40-3-1/3→post-freeze amendment-or-fix lane, m-38-2→post-freeze DDENV-schema corrective, FINDING-39-6-1/2 closed 0fb6ee8, m-38-1 record-only); phase-close tails (RING0_ROADMAP close-out naming 39-rev + IOMMU/HYPERVISOR_STATE tails + TRACK-U discharge note); r39_8 x7 structural pins; r28-svc TCG evidence (attributed ARMED lines on the scripted leg); ledger row at END; sidecar r39-8-dispositions.cmd.txt)
+
+## Fecho da Phase 39 (PLAN-PHASE39 39.8 — apenas texto de status)
+
+- **Todas as linhas substantivas aterrissadas; o gate de saída é o
+  39-rev.** Cada linha do ledger do `PLAN-PHASE39.md` marca `done`;
+  o carry nomeado da fase (`IPC_TIMEOUT_ARMED`) descarregou em
+  `1b09b7e1` — a linha armed emite uma vez por door na fronteira do
+  próprio IPC door, com `door=`/`ep=`/`domain=<vspace-root>`
+  verbatim (a etiqueta named-honest; o NOME do domínio vive no proc
+  table do init — R-U-6); `is_address_in_usable_ram` ganhou
+  `checked_add` na mesma commit.
+- **As pernas K órfãs re-apontadas** — as tabelas DQ-39-9(a)
+  aterrissaram verbatim no fim de `kernel/logs/r37-k/NOTES.md` +
+  `kernel/logs/r38-k/NOTES.md` (31-K1..6 fechadas-como-moot;
+  32-K1..5 carrier-trocado para o bloco de lançamento da phase-39;
+  33-K1..3/34-K1/35-K1/36-K1/38-K-1 sujeito-re-formado na imagem
+  Buildroot/`tools/linux-guest` sobre o carrier 38-K-2; todas as
+  pernas de mecanismo/silício inalteradas). Nenhuma perna aponta
+  silenciosamente para maquinaria apagada.
+- **O sweep de carries re-disposicionou tudo** — F-22-1 fechado no
+  seu dono nomeado (40.2, ratified-as-is); F-40-1-5 → o follow-up
+  41.x nomeado; F-40-3-1/3 → a faixa amendment-or-fix pós-freeze;
+  m-38-2 → uma faixa corretiva de esquema DDENV pós-freeze
+  (classe-amendment); o HOLD da auditoria externa fica verbatim no
+  39-rev. Zero ABI rows; a contagem da suite re-baselined — o
+  registo final é o ledger + o sidecar da lane.
+- As linhas AMD-Vi continuam o gap F-15; as campanhas K/HW ficam
+  run-ready — nunca afirmadas. A sandbox continua **QEMU/TCG**;
+  nenhum suporte de hardware, passthrough em silício ou AMD-Vi em
+  runtime é afirmado.

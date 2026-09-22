@@ -2458,7 +2458,28 @@ fn evict_stale_timer_events(q: &mut CoreQueue) {
 /// timeout resume.
 /// Callers treat `true` as armed-or-unneeded (r15 == 0 never reaches
 /// here; no current thread means no wait exists to bound).
-pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
+///
+/// 39.8 (PLAN-PHASE39 39.8(i) — the `IPC_TIMEOUT_ARMED` disposition,
+/// TRACK-U disp.4 / the U4 carry owned verbatim by this phase): the
+/// armed line is emitted ONCE PER DOOR at the IPC door's own
+/// boundary — the first armed wait a domain takes through a given IPC
+/// door prints the attributed line; repeat arms through the same door
+/// stay silent (a debug-output throttle, not mechanism — under TCG
+/// IPC the un-attributed flood drowned COM1 and a throttled survivor
+/// carried no context). The tag is named-honest: the domain's NAME
+/// lives in init's proc table — unreachable from the scheduler
+/// without a SYS_DEBUG_* door (R-U-6) — so the line carries the
+/// context the kernel does have verbatim: `door`/`ep` resolved at the
+/// door boundary by the syscall dispatcher, and `domain=<vspace-root>`
+/// — the arming thread's VSpace root, the kernel-side domain
+/// identity. A recycled vspace root aliases to the same tag — the
+/// dedup is a throttle heuristic, never an identity claim.
+/// `IPC_TIMEOUT_REFUSED` stays per-event — a refused arm is evidence,
+/// never throttle-eligible repetition.
+static IPC_ARMED_DOORS: Mutex<[Option<(u64, &'static str)>; 128]> =
+    Mutex::new([const { None }; 128]);
+
+pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else { return true };
     let mut q = CORE_QUEUES[cpu].lock();
@@ -2471,7 +2492,7 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
         wait_seq,
     })
     .is_ok();
-    if let Some(entry) = THREADS[idx].lock().as_mut() {
+    let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {
         if pushed {
             entry.tcb.ipc_deadline = deadline;
             entry.tcb.ipc_wait_seq = wait_seq;
@@ -2482,19 +2503,44 @@ pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
             // IPC leftovers exactly as a drained deadline would.
             entry.tcb.ipc_timed_out = true;
         }
-    }
+        entry.tcb.vspace_root
+    } else {
+        PhysAddr::ZERO
+    };
     drop(q);
     if pushed {
-        crate::serial_println!(
-            "[SCHED] IPC_TIMEOUT_ARMED idx={} deadline={}",
-            idx,
-            deadline
-        );
+        let emit = {
+            let mut seen = IPC_ARMED_DOORS.lock();
+            let key = (vspace.as_u64(), door);
+            if seen.iter().flatten().any(|s| *s == key) {
+                false
+            } else {
+                // A full table fails verbose — the bound throttles
+                // repeats, it never silences a door it cannot record.
+                if let Some(slot) = seen.iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(key);
+                }
+                true
+            }
+        };
+        if emit {
+            crate::serial_println!(
+                "[SCHED] IPC_TIMEOUT_ARMED idx={} deadline={} door={} ep={} domain={:#x}",
+                idx,
+                deadline,
+                door,
+                ep,
+                vspace.as_u64()
+            );
+        }
     } else {
         crate::serial_println!(
-            "[SCHED] IPC_TIMEOUT_REFUSED idx={} deadline={}",
+            "[SCHED] IPC_TIMEOUT_REFUSED idx={} deadline={} door={} ep={} domain={:#x}",
             idx,
-            deadline
+            deadline,
+            door,
+            ep,
+            vspace.as_u64()
         );
     }
     pushed

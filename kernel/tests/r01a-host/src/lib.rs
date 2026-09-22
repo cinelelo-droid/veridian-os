@@ -7739,6 +7739,15 @@ pub mod r39_6c;
 // + ledger-at-END. Structural pins only.
 pub mod r39_7;
 
+// ─── Phase 39.8 (p39/8-dispositions): the final dispositions +
+// carries sweep + orphaned K-leg re-points — the IPC_TIMEOUT_ARMED
+// discharge (attributed once-per-door print + the IPC_ARMED_DOORS
+// dedup), the is_address_in_usable_ram checked end, the DQ-39-9(a)
+// re-point records in r37-k/r38-k, every carry row re-dispositioned,
+// the phase-close tails, and the ledger completeness machine-check.
+// Structural pins only.
+pub mod r39_8;
+
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
 // the reply alphabet, VB1 version window [1,2], the contiguous 1..=13

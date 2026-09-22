@@ -7742,9 +7742,16 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     let boot_info = unsafe { crate::BOOT_INFO };
     if let Some(info) = boot_info {
         let regions = info.memory_map.regions();
+        // A wrapping `phys + size` end would compare small — the window
+        // could false-positive inside a low region (and the add itself
+        // panics debug builds). Checked end: an unrepresentable window
+        // is never usable.
+        let Some(window_end) = phys_addr.checked_add(size) else {
+            return false;
+        };
         for region in regions {
             if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                if phys_addr >= region.start && phys_addr + size <= region.start + region.size {
+                if phys_addr >= region.start && window_end <= region.start + region.size {
                     return true;
                 }
             }

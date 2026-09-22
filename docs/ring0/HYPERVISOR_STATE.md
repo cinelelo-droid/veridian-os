@@ -552,3 +552,34 @@ the bare-metal RX 7600 campaign stays recorded run-ready at
 GPU untouched per P38-R6). VMX rows unchanged (Phase-41 Intel
 matrix). **No gate disposition flips** — the freeze is
 ABI-surface, never silicon.
+||||||| parent of 0f1edbf3 (phase39 39.8: the doc+structural half — DQ-39-9(a) re-point records appended verbatim at r37-k/r38-k END (6 moot / 11+12 re-pointed per inventory, every leg named at its surviving carrier); carries sweep — all 28 rows re-dispositioned at 39.8 + 8 phase-new rows (F-40-1-5→41.x, F-40-3-1/3→post-freeze amendment-or-fix lane, m-38-2→post-freeze DDENV-schema corrective, FINDING-39-6-1/2 closed 0fb6ee8, m-38-1 record-only); phase-close tails (RING0_ROADMAP close-out naming 39-rev + IOMMU/HYPERVISOR_STATE tails + TRACK-U discharge note); r39_8 x7 structural pins; r28-svc TCG evidence (attributed ARMED lines on the scripted leg); ledger row at END; sidecar r39-8-dispositions.cmd.txt)
+
+## Phase-39 close-out tail (PLAN-PHASE39 39.8 — status text only)
+
+- **All substantive rows landed; 39-rev is the named exit gate.**
+  The removal + corrective + relocation + dispositions rows all
+  carry `done` in `PLAN-PHASE39.md`'s ledger; the phase's named
+  carry (`IPC_TIMEOUT_ARMED`) discharged at `1b09b7e1` — the armed
+  line emits once per door with `door=`/`ep=`/`domain=<vspace-root>`
+  verbatim (the named-honest domain tag; the domain's NAME is
+  init-side per R-U-6).
+- **m-38-1 record** (38-rev minor): the "128 × 2 MiB chunks"
+  arithmetic attached to the TCG-exercise sentence above (:445-448)
+  stays verbatim as the historical text — the honest reading: it is
+  the host-pinned large-page arithmetic, NOT the TCG-observed leaf
+  shape (the gpu ddenv line reports `mmio=5` = 5×4 KiB chunks and
+  `leaves=4` = 4×4 KiB installs). Prose disposition recorded
+  verbatim per the 38-rev note — the historical sentence is not
+  rewritten.
+- **The K inventory's orphaned legs re-pointed** — the DQ-39-9(a)
+  tables landed verbatim at `kernel/logs/r37-k/NOTES.md` +
+  `kernel/logs/r38-k/NOTES.md` ends (31-K1..6 closed-as-moot;
+  32-K1..5 carrier-changed to the phase-39 launch block;
+  33-K1..3/34-K1/35-K1/36-K1/38-K-1 subject-re-formed at the
+  Buildroot/`tools/linux-guest` + 38-K-2 carrier; every
+  mechanism/silicon leg unchanged). No leg silently points at
+  deleted machinery.
+- **Suite re-baselined again** — the 39.8 lane's pins + refreshes
+  ride on the Phase-40-landed base (2636/0/19 + 19 doctests at the
+  40.4 record); the final count is the lane's ledger + sidecar
+  record. All SVM/VMX runtime rows stay **host-gated (K)** verbatim.
