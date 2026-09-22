@@ -190,7 +190,7 @@ EXECUTE).
 | 70 | `SYS_DEVICE_CLAIM` | RDI=packed target (ns 63:56; reserved-zero 55:48; id 47:0), RSI=target CNode, RDX=base slot, R10=access, R8=anchor slot; **R9/R12–R15 must be 0 — fail-closed checked** (`SYS_ERR_CLAIM_INVALID`) | 0 + **RDX=claim_generation** | MAX-11..15; MAX | SystemManager root profile; all-or-nothing mint set; anchor-CDT release | §3.7 + §3.6.9a |
 | 71 | `SYS_VCPU_REGS` (A-29-1) | RDI=vcpu, RSI=op(0..3), RDX=reg_id(0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | 0 + **RDX=value** (ops 0/3) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; `VCPU_REG_END`=19 closed-extensible | §3.7 |
 | 73 | `SYS_GMEM_MAP_RANGE` (A-30-2) | RDI=gmem, RSI=window CNode, RDX=gpa_base in / pages out, R10=perms, R8=page_count, R9=slot_base | 0 + **RDX=pages committed** | MAX-3/4/5; MAX plumbing | GuestMemory+WRITE; window CNode+WRITE; ≤1 interval/call; unwind on partial failure | §3.7 |
-| 74 | `SYS_GMEM_MAP_IOMEM` (A-32-1) | per `PLAN-PHASE32.md` §Amendments (normative text — F-40-1-6 carries its inlining to 40.4) | per A-32-1 | MAX-3/4/5 | GuestMemory-class; owner gate per A-32-1 | §3.7 |
+| 74 | `SYS_GMEM_MAP_IOMEM` (A-32-1 + A-38-1 text) | RDI=gmem, RSI=iomem, RDX=gpa(aligned), R10=perms(`GMAP_PERM_READ\|WRITE`; EXEC refused) | 0 | MAX-3/4/5 | GuestMemory+WRITE; IoMem+WRITE; CDT valid; `owner_cspace_root == caller root` (live claim generation); P32-R7 exclusivity — a second `GuestMemory` on the hpa → typed refusal | §3.7 + A-32-1/A-38-1 — one claim-minted IoMem object at its granule (`size_bits ∈ {12,21,30}`) installed UC (PWT\|PCD); `SYS_GMEM_UNMAP`(gpa) removes |
 | 75 | `SYS_DEVICE_CFG` (A-32-4 + 36.4 bounded extension) | RDI=device, RSI=offset(<0x1000 dword-aligned), RDX=dir(0/1), R10=value | 0 + **RDX=dword** (dir 0) | MAX | VirtioDevice claim handle; write mask = COMMAND/STATUS pair (`0x0407`) or MSI-X msg-ctrl (`0xC000_0000`) only; ownership gate; journaled | §3.7 |
 | 76 | `SYS_VCPU_KICK` (A-36-1) | RDI=vcpu | 0 | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; latch + kick IPI 254 for resident; coalesce on re-kick; `VCPU_RUN_EXIT_KICK`=16 | §3.7 |
 | 77 | `SYS_INTERRUPT_MSI_BIND` (A-36-2) | RDI=device, RSI=table index, RDX=notification(WRITE), R10=badge, R9=out_slot | 0 + **RDX=msg addr, R8=msg data** | MAX-16..18; MAX-15; MAX | VirtioDevice+WRITE owner-gated; Notification+WRITE; out_slot empty; singleton Interrupt cap mint; edge semantics | §3.7 + §7 |
@@ -289,9 +289,13 @@ own amendment convention (the v2 precedent), never a silent reshape.
 - Contract-internal wires (§7) grow inside their negotiated windows
   under their own convention; a *new window* or a reshape of a pinned
   set is a major amendment through this gate.
-- **The enforcement guard lands in Phase 40.4** — this freeze text is
-  the statement it enforces; the arm-count and needle assertions in
-  `r40_2` are the structural pins in the meantime.
+- **The enforcement guard landed in Phase 40.4** —
+  `tools/check-abi-freeze.sh` diffs the derived surface
+  (`tools/freeze_manifest.py` → `conformance/abi-freeze-1.0.manifest.txt`)
+  against the committed manifest and requires a §13 record row or a new
+  `docs/ring0/decisions/` file when they differ; the
+  `.github/workflows/abi-freeze.yml` step runs it in CI, and the `r40_4`
+  pins assert it stays armed.
 
 ## 9. F-22-1 discharge — verdict: **ratified-as-is**
 
@@ -326,8 +330,8 @@ gate as a new ABI surface; no new door is opened here.
 | F-40-1-3 (L) | corrected in contract §9 feature list — 42/43 named under `pci-program`, 45 under `iommu-program`; §5 matrix pins the full per-row truth |
 | F-40-1-4 (M) | **pinned per-row in §5** — the freeze explicitly freezes the fail-open degrade shape; no corrective row named (the shape is the ratified wire) |
 | F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:317` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. |
-| F-40-1-6 (L) | owned by 40.4 (contract snapshot inlines row 74's PLAN-PHASE32 normative text) |
-| F-40-1-7 (I) | owned by 40.4 (`syscall_abi.rs` doc-map coverage) |
+| F-40-1-6 (L) | **closed at 40.4** — §3.6 row 74 now carries A-32-1's arg/gate text inline (A-38-1's `size_bits ∈ {12,21,30}` relaxation verbatim; verified against the `mod.rs` arm); recorded in §13 |
+| F-40-1-7 (I) | **closed at 40.4** — `shared/src/syscall_abi.rs`'s `//!` register-map extended from ~44 to all 74 allocated rows (+ the reserved set); doc-hygiene only — zero const drift, recorded in §13 |
 | F-40-1-8 (I) | recorded in §6 — drain prelude on 60–69 including reserved rows is part of the frozen observed wire |
 | F-40-1-9 (I) | no action — 86-name/80-row twin census is deliberate; `abi_gates` pins parity |
 | F-40-1-10 (L) | corrected in contract §3.2 intro — row 48's dual gate named; §5 pins it |
@@ -362,6 +366,22 @@ implemented / reserved-typed / reserved-unknown by its return shape,
 and diff the served set against `libveridian` + raw-`syscall` call
 sites. Method + full per-row arm map:
 `docs/audits/AUDIT-BRIEF-PHASE40-40.1.md` §2–§5, reproduction appendix.
+
+## 13. Amendment record
+
+The gate §8 describes is enforced mechanically: when the derived surface
+(`tools/freeze_manifest.py` → `conformance/abi-freeze-1.0.manifest.txt`)
+differs from the committed manifest, `tools/check-abi-freeze.sh` requires
+a marker — a new row in this table naming the touched surface, or a new
+`ARCH-DECISION`-style file under `docs/ring0/decisions/` — and fails
+otherwise. A legitimate amendment lands its record here *with* the
+change, then regenerates the committed manifest as its own bookkeeping.
+
+| Record | Landed | Surface touched | Disposition |
+|---|---|---|---|
+| — freeze baseline — | Phase 40.2 (`dd71a12`) | the whole §2 set | zero post-freeze amendments at freeze point |
+| F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim | record-class: contract snapshot inline; no surface change |
+| F-40-1-7 discharge | Phase 40.4 | `shared/src/syscall_abi.rs` `//!` register-map | record-class: doc-hygiene; no const change |
 
 ---
 

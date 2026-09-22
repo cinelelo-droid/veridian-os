@@ -65,8 +65,27 @@
 //! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VSPACE_CREATE` | — | — | — | — | — | — | — | pml4 / MAX |
+//! | `SYS_VSPACE_MAP_FRAME` | fr_cptr | vspace_phys | vaddr | flags | — | — | — | 0 / MAX |
+//! | `SYS_IOPORT_ENABLE` | tcb_cptr | ioport | — | — | — | — | — | 0 / MAX |
+//! | `SYS_INTERRUPT_BIND` | intr_cptr | notif_cptr | badge | — | — | — | — | 0 / MAX |
+//! | `SYS_CALL` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | reply word0 / MAX |
+//! | `SYS_REPLY_RECV` | ep_cptr | word0 | label | — | — | num_caps | caps_ptr | next word0 / MAX |
+//! | `SYS_POLICY_INJECT` | policy_cptr | rules_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_IRQ_ACK` | intr_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_MIGRATE` | policy_cptr | tid | cpu | — | — | — | — | 0 / MAX |
+//! | `SYS_SET_AFFINITY` | tcb_cptr | cpu_mask | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VSPACE_MAP_ANON` | vaddr | size | flags | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_SETUP_QUEUE` | dev_cptr | queue_idx | queue_size | desc_iova | avail_iova | used_iova | — | notify_off / MAX |
+//! | `SYS_VIRTIO_NOTIFY` | dev_cptr | queue_idx | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_READ_ISR` | dev_cptr | — | — | — | — | — | — | isr / MAX |
+//! | `SYS_VIRTIO_GET_STATUS` | dev_cptr | — | — | — | — | — | — | status / MAX |
+//! | `SYS_VIRTIO_SET_STATUS` | dev_cptr | status | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_DMA_MAP` | dev_cptr | vaddr | len | perms | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_DMA_UNMAP` | dev_cptr | iova | len | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_PROCESS_EXIT` | — | — | — | — | — | — | — | noreturn / MAX |
 //! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
@@ -80,6 +99,22 @@
 //! | `SYS_VM_SET_MSR_INTERCEPT` | vm_cptr | msr | flags | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_SET_IO_INTERCEPT` | vm_cptr | port | flags | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_DERIVE_GMEM` | vm_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_DOMAIN_CREATE` | auth_cptr | dest_cn | dest_slot | — | — | — | — | domain id / MAX |
+//! | `SYS_DMA_DOMAIN_QUIESCE` | domain_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_MAP` | domain_cptr | iova | frame_cptr | len | perms | — | — | 0 / MAX |
+//! | `SYS_DMA_UNMAP` | domain_cptr | iova | len | — | — | — | — | 0 / MAX |
+//! | `SYS_DMA_ATTACH_DEVICE` | domain_cptr | — | — | — | dev_cptr | — | — | 0 / MAX |
+//! | `SYS_DMA_DETACH_DEVICE` | domain_cptr | — | — | — | dev_cptr | — | — | 0 / MAX |
+//! | `SYS_DMA_DOMAIN_GETFAULT` | domain_cptr | — | — | — | — | — | — | 0 (RSI=reason RDX=iova R10=attach id) / MAX |
+//! | `SYS_DEVICE_CLAIM` | target | dest_cn | base_slot | access | anchor_slot | — | — | 0 (RDX=claim_gen) / MAX |
+//! | `SYS_VCPU_REGS` | vcpu_cptr | op | reg_id | val_in | — | — | — | 0 (RDX=value, ops 0/3) / MAX |
+//! | `SYS_DEVICE_CFG` | dev_cptr | offset | dir | value | — | — | — | 0 (RDX=dword, dir 0) / MAX |
+//! | `SYS_INTERRUPT_MSI_BIND` | dev_cptr | tbl_idx | notif_cptr | badge | out_slot | — | — | 0 (RDX=msg addr, R8=msg data) / MAX |
+//!
+//! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
+//! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
+//! reserved-ignored. Reserved rows take no args: 67–69 return
+//! `SYS_ERR_DMA_UNSUPPORTED`; 72, 78–79 return `u64::MAX`.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
