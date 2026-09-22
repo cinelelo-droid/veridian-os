@@ -7876,6 +7876,16 @@ pub mod r41_2;
 // exists), and the ledger/sidecar convention per P41-R7.
 pub mod r41_3;
 
+// ─── Phase 41.4 (p41/4-silicon): the silicon column (doc) ─────────────
+// Structural pins over kernel/logs/r41-k/NOTES.md — the two-column
+// run-ready record (DQ-41-4(a)): the AMD column's r39-k promotion
+// verbatim (the moot set recorded closed-as-moot, never re-parked),
+// the authored K-Intel set carrying trigger+carrier+verdict+gate per
+// leg ("not run — gated on Intel silicon" verbatim), the named
+// `no vendor twin — <reason>` records (P41-R5), and the HW-AMD/HW-Intel
+// halves. Nothing asserted here is evidence — every leg is K/HW-pending.
+pub mod r41_4;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
