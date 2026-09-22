@@ -436,5 +436,5 @@ cascade; the MSI-cap un-excision (36.4's in-flight lane).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase37: PLAN-PHASE37 draft` |
-| ARCHITECT (rulings P37-R1..R8, conditional amendment A-37-1, DQ-37-1..6 dispositions) | — |
+| ARCHITECT (rulings P37-R1..R8, conditional amendment A-37-1, DQ-37-1..6 dispositions) | **RATIFIED** — P37-R1..R8 binding. DQ dispositions: DQ-37-1 **(a)** armed queue at unmapped IOVA + doorbell (the verbatim threat-model scenario; (b) is the recorded fallback only if QEMU never reads the programmed addresses; (c) stretch, 36.4-dependent); DQ-37-2 **(a)** GETFAULT-only — A-37-1 stays named-not-consumed, row 67 untouched, 78–79 stay reserved; DQ-37-3 **(a)** the Quarantined-unconfirmed wedge is the designed fail-closed terminal — pinned at 37.3, no force-reclaim door this phase; DQ-37-4 **(a)** emulated-VT-d milestone + bare-metal AMD campaign parked run-ready in `r37-hw/NOTES.md` per the roadmap's own parked-not-skipped clause — the amd_vi backend half is NOT built this phase; DQ-37-5 **(a)** full verdict chain — typed fault → domain verdict → GETFAULT surface → A-16-5 reclaim gate holds; DQ-37-6 **confirmed** — nothing gates on K/HW. Zero ABI rows consumed. |
 | RE-REVIEWER | — |
