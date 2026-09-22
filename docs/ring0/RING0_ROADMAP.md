@@ -914,3 +914,50 @@ clause ("parked, not skipped, and 38 proceeds on the emulated leg
 only"), Phase 38 — GPU, display and input via the LDD — proceeds on
 the emulated leg (38.1's QEMU virtio-gpu/virtio-input passthrough
 leg); the 37-HW campaign stays run-ready until the AMD box exists.
+
+## Phase-37 close-out and Phase-38 direction (2026-09-22, PLAN-PHASE38 38.7 — status text only)
+
+**Phase 37 — the containment-verdict phase: CLOSED.** The 37-rev
+internal review returned **SOUND** (0c/0M/1m/3n —
+`REVIEW-INTERNAL-PHASE37-2026-09-19.md`, merge `d7f1e9fd`): the
+emulated-VT-d milestone reproduced verbatim from the committed
+evidence (`kernel/logs/r37-2/ptvblk-ir1/`), the verdict-contract
+pins (`r37_3` ×18) and structural pins (`r37_5`/`r37_6`/`p37_rev`)
+hold; the single minor (m-37-1) is prose-only — the designed §4.5
+containment is stronger than the clause; n-37-1..3 recorded. The
+bare-metal AMD campaign stays parked run-ready verbatim
+(`r37-hw`/`r37-k`) per the roadmap row's own clause — user-owned
+provisioning.
+
+**Phase 38 — the LDD-display phase (in flight).** `PLAN-PHASE38.md`
+(rulings P38-R1..R8; amendment **A-38-1** ratified — row-74 contract
+text appended, zero ABI rows consumed; dispositions DQ-38-1..8 all
+(a)-ratified). Landed at this tail: **38.1** the A-38-1 machinery —
+chunk-granular IoMem claim mint (`ddenv::iomem_chunk_size_bits`
+{12,21,30}; `MAX_CLAIM_IOMEM_MINTS=192`; DDENV v2 occupancy) + the
+PS-bit leaf machinery (`arch/x86_64/svm.rs` landed; `vmx.rs`
+compile-only twin) + the authored `0x30` ROM-BAR probe (enable bit
+held clear); **38.2** the TCG ptgpu milestone — 7/7 cells green,
+3-run determinism, both intremap postures: per-device chain
+ddenv→cfg shadow (authored MSI-X `0x11` only, ROM row `rom=0x0`)→
+barmirror chunk leaves (gpu bar1 `leaves=1`, bar4 `leaves=4`)→
+dma domain→**attach refused `Door rc=0xfffffffffffffff8`**
+(`VirtioDevice entry not found` — the broker handoff table carries
+only boot_selftest's vblk; the kernel-side registration lanes are
+the **38.2b attach-completion lane in flight**)→MSI-X via claimed
+IoMem (gpu `vectors=3` bound+armed; inputs `vectors=2` refuse
+`BandExhausted rc=…ee`)→teardown `steps=13`→gen-2 re-claim live;
+**38.3** the contract pins (`r38_3` ×22); **38.4** the parked
+campaign + K run-ready records (`r38-hw` 38-HW-1..4 / `r38-k`
+inventory + 38-K-1..4); **38.6** the `tools/linux-guest/` Buildroot
+recipe — image host-built to completion (bzImage sha256
+`b04fa054…`, initramfs `2241508d…`, linux 7.1.13, real 12m53s) —
+evidence-of-recipe only, the boot stays 38-K-2; **38.5** the
+CRIT-DECAY (c) exception record — input/display never exported over
+vsock, no native consumer, serial stays the native UI surface
+(`ARCH-DECISION-3` R-LDD-6 bookkeeping tail). **Phase-39 direction:**
+the relocation of the machine-specific Navi33 candidate-discovery
+policy out of the kernel is Phase-39/R0.11 territory
+(DQ-38-7(a)); the 37/38-HW campaigns stay run-ready until the AMD
+box exists — P38-R6 never plans a run that takes the owner's
+display.

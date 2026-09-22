@@ -135,6 +135,33 @@ chain (vblk claim → `virtio_blk` → `/dev/vda` → `vbridge` export →
 D3 → `vfs` mount) stays K-parked run-ready as 33-K2 in
 `kernel/logs/r33-k/NOTES.md`.
 
+*Status (bookkeeping — Phase-38 38.5, 2026-09-22; normative text
+unchanged):* the roadmap's Phase-38.4 doc row landed verbatim — the
+**CRIT-DECAY (c) exception is recorded**: input and display are
+**never exported back over the vsock/LDD surface**. The guest never
+sees keystrokes or pixels it did not produce; there is no native
+consumer for an exported display — VeridianOS's own UI surface is
+the serial/`console` service and **COM1 stays the native UI surface
+verbatim**, so an export door would publish into void. The exception
+class is CRIT-DECAY **(c)** — *required for boot or recovery without
+Linux present*: (c) is what forces the native `virtio_blk_driver` to
+exist (recovery needs block I/O), but the boot/recovery *UI* without
+Linux is serial — VeridianOS boots and recovers without a GPU
+verbatim, so display/input never becomes (c)-required and the
+function never migrates back. The security argument is the
+boundary's own: per R-LDD-4 a compromised guest reaches its own
+RAM, its `DmaDomain`, its vsock peer, and services it publishes —
+an exported display or keystroke channel would hand it the host's
+UI surface — a reach the LDD trust boundary never grants, so
+input/display exfiltration stays outside it. R-LDD-1
+adjacency: the GPU/input endpoints are claimed and passed through,
+never driven natively — and never *consumed* natively either; the
+TCG `virtio-gpu-pci`/`virtio-keyboard-pci`/`virtio-tablet-pci` legs
+(38.2) exist to exercise the claim → cfg-shadow → BAR-mirror →
+DMA-domain machinery on a second device class, **not to be served**
+— no input/display export door was added this phase and none is
+planned.
+
 ### R-LDD-7 — The CRIT-DECAY procedure (executable form)
 For each function `F` published by an LDD (`blk`, `net`, …):
 1. A conformance suite `F-CONF` exists *before* any second provider

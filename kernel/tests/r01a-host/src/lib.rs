@@ -7628,6 +7628,11 @@ pub mod r38_1;
 // shadow class, budget semantics, and 4 KiB-path non-regression.
 pub mod r38_3;
 pub mod r38_6;
+// Phase 38.5+38.7 (p38/57-doctails): the CRIT-DECAY (c) exception
+// record under ARCH-DECISION-3's R-LDD-6 + the doc tails on the four
+// status docs + the PLAN-PHASE38 carries sweep re-dispositioned at
+// 38.7 + the ledger rows at END — structural read_anchor pins only.
+pub mod r38_7;
 
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
