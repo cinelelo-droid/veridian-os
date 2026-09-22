@@ -8,6 +8,7 @@ members = [
     "assistant",
     "userland_rt",
     "user/hello",
+    "user/bye",
     "console",
     "shell",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",

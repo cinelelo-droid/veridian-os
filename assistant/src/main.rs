@@ -45,7 +45,8 @@ use assistant_tokenizer::{
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::{ServiceName, OP_LOOKUP};
 use libveridian::syscalls::{
-    print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait, yield_now,
+    cnode_revoke, print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait,
+    yield_now,
 };
 use libveridian::types::{
     MessageRegisters, RecvOutput, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
@@ -1681,6 +1682,16 @@ extern "C" fn provider_server() -> ! {
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
+        // m-U-1: every message may deposit ≤3 caps — the wire
+        // reserve carries no authority and the domain CNode is
+        // bounded, so each message's deposits are freed before
+        // dispatch on every arm (the door previously revoked none).
+        if out[12] > 0 {
+            let _ = cnode_revoke(out[13]);
+            for i in 1..out[12].min(3) {
+                let _ = cnode_revoke(out[13 + i as usize]);
+            }
+        }
         let mut w = [0u64; 8];
         w.copy_from_slice(&out[4..12]);
         w[0] = w0;

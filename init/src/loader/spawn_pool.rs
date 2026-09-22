@@ -110,10 +110,14 @@ pub const fn program_band(index: u64) -> ProgramBand {
 }
 
 /// The typed refusal the pool reports — v1's whole lattice is
-/// exhaustion (acquire on a full pool). `release` exists ONLY for the
-/// failed-spawn rollback (unwind already reclaimed the objects);
-/// lifecycle reaping is U8's wire — a live program's band is never
-/// reissued.
+/// exhaustion (acquire on a full pool). `release` serves exactly two
+/// paths: the failed-spawn rollback (unwind already reclaimed the
+/// objects) and the RUN-time lazy sweep that reaps a DEAD domain's
+/// band (U-rev M-U-1b — the sweep's liveness probe fails only after
+/// the exit path's reaper erased the thread, so the band's objects
+/// are inert before release). A live program's band is still never
+/// reissued — the sweep is the only reclaim authority and it reaps
+/// dead bands only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PoolRefusal {
     /// No free program band.
@@ -160,10 +164,13 @@ impl SpawnPool {
         Err(PoolRefusal::Exhausted)
     }
 
-    /// Return band `index` — the failed-spawn rollback path only (a
+    /// Return band `index` — the failed-spawn rollback path (a
     /// `spawn_driver_domain` refusal already unwound its objects; the
-    /// band rejoins the pool). Releasing a live program's band is not
-    /// a U5 operation — process teardown is U8's.
+    /// band rejoins the pool) and the RUN-time sweep's dead-band reap
+    /// (the domain's TCB no longer resolves — its objects were
+    /// revoked door-side first). Releasing a live program's band is
+    /// still not an operation — the sweep probes dead-only before
+    /// calling this.
     pub fn release(&mut self, index: usize) {
         if index < MAX_SPAWNED_PROGRAMS && self.used[index] {
             self.used[index] = false;

@@ -1,0 +1,384 @@
+lane=track-u/rev-corrective — U-rev REVISE dispositions (M-U-1, M-U-2, m-U-1..7)
+report=REVIEW-INTERNAL-TRACK-U-2026-09-22.md — verdict REVISE (0c/2M/7m/9n)
+base=hoplite/parion-f1e092d0 @ 731ad9c
+runs=two: run-u5-spawn-tcg.sh verbatim (wedge + refusal + narrowed-mint cells) and run-u4-shell-tcg.sh non-regression; raw logs under kernel/logs/track-u-corrective/
+gate_cargo_check_1=cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+gate_cargo_check_2=cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell --features r02b-i1-logical-topology,pci-program,iommu-program-confirm: clean
+gate_host_suite=2357 passed / 0 failed / 19 ignored (+19 doctests) — base 2344, never decreased (+13)
+
+#################################################################
+# RUN 1 — run-u5-spawn-tcg.sh (verbatim sidecar)                  #
+#################################################################
+
+timestamp_start=2026-09-22T05:43:30+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u-corrective.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u-corrective/track-u-corrective.com1.in, guest TX drained from kernel/logs/track-u-corrective/track-u-corrective.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 05:43:30 up 35 min,  0 users,  load average: 0.89, 0.91, 0.50
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u-corrective.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/uc-esp2 -drive file=/tmp/u5-disks/u5_d1.20725.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u5.wNcQTC.fd -display none
+note=TCG emulated-evidence for Track U.5 — 'run hello reaches the pm spawn door; a real claims-free domain runs; the pool refuses typed at exhaustion'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@489 -> [CONSOLE] irq4 fired@1084
+iter1_order_pair_ok=[CONSOLE] close ack@1093 -> [SHELL] console hello ack ver=1@1096
+iter1_order_pair_ok=[SHELL] prompt up@1102 -> [SHELL] cmd=help@1192
+iter1_order_pair_ok=[D3] blk provider registered@582 -> [VFS] blk provider endpoint ok@597
+iter1_order_pair_ok=[D3] vfs registered@956 -> [ASSIST] WGT_OPEN name=model.gguf@969
+iter1_order_pair_ok=[SPAWN] registered as pm@522 -> [SHELL] cmd=run@1276
+iter1_order_pair_ok=[SPAWN] door thread armed@484 -> [SPAWN] registered as pm@522
+iter1_order_pair_ok=[SHELL] cmd=quit@2342 -> [SHELL] parked@2349
+iter1_order_pairs=all_honored
+iter1_detail_found=commands: help echo ls cat ask run
+iter1_detail_found=no-such-program
+iter1_detail_found=state=live
+iter1_detail_found=pool-exhausted
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=live 
+iter1_detail_found=exit 
+iter1_detail_found=[SPAWN] registered as pm
+iter1_detail_found=[SPAWN] run hello -> band
+iter1_detail_found=[SPAWN] run bye -> band 0
+iter1_detail_found=[SPAWN] reaped band
+iter1_detail_found=[BYE] alive
+iter1_detail_found=[BYE] exit
+iter1_detail_found=[HELLO] alive
+iter1_detail_found=[HELLO] domain-arm corroborated
+iter1_detail_found=[HELLO] registry blk=
+iter1_detail_found=[HELLO] done
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_spawn_run_hello_count=2
+iter1_spawn_run_bye_band0_count=2
+iter1_reaped_band_count=2
+iter1_bye_alive_count=2
+iter1_bye_exit_count=2
+iter1_exited_row_count=5
+iter1_hello_alive_count=2
+iter1_hello_corroborated_count=2
+iter1_hello_regblk_count=2
+iter1_hello_done_count=2
+iter1_pool_exhausted_count=2
+iter1_no_such_program_count=2
+iter1_pm_list_count=3
+iter1_live_row_state_count=23
+iter1_state_live_ack_count=4
+iter1_pid_row_count=27
+iter1_prompt_count=14
+iter1_rx_byte_count=101
+iter1_busy_err_count=85
+iter1_shell_cmd_count=13
+iter1_registered_probe_count=11
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=63ee0d769fc8ac36e4bd1f74a5078a2f30ebaf95b7feb7e343d5d17ad6e7c62e
+timestamp_end=2026-09-22T06:08:31+00:00
+exit_status=0
+
+#################################################################
+# RUN 2 — run-u4-shell-tcg.sh non-regression (verbatim sidecar) #
+#################################################################
+
+timestamp_start=2026-09-22T06:39:55+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u4-nonregression.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u-corrective/track-u4-nonregression.com1.in, guest TX drained from kernel/logs/track-u-corrective/track-u4-nonregression.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt-gated: help, echo, ps, mounts, ls hello.txt, cat hello.txt, ask 'Once upon a time', quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 06:39:55 up  1:32,  0 users,  load average: 0.11, 0.45, 0.82
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u-corrective/track-u4-nonregression.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u4-esp-uc2 -drive file=/tmp/u4-disks/u4_d1.43269.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u4.8t8j5m.fd -display none
+note=TCG emulated-evidence for Track U.4 — 'a real command set reaches the native shell domain over the console wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@486 -> [CONSOLE] irq4 fired@1102
+iter1_order_pair_ok=[CONSOLE] close ack@1110 -> [SHELL] console hello ack ver=1@1112
+iter1_order_pair_ok=[SHELL] prompt up@1118 -> [SHELL] cmd=help@1210
+iter1_order_pair_ok=[D3] blk provider registered@584 -> [VFS] blk provider endpoint ok@600
+iter1_order_pair_ok=[D3] vfs registered@958 -> [ASSIST] WGT_OPEN name=model.gguf@972
+iter1_order_pair_ok=[ASSIST] serving door=97@9557 -> [SHELL] cmd=ask@9932
+iter1_order_pair_ok=[SHELL] cmd=quit@10171 -> [SHELL] parked@10178
+iter1_order_pairs=all_honored
+iter1_detail_found=commands: help echo ls cat ask run
+iter1_detail_found=u4 shell live
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=VRD1FS ro
+iter1_detail_found=vfs epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_prompt_count=9
+iter1_rx_byte_count=88
+iter1_busy_err_count=90
+iter1_shell_cmd_count=8
+iter1_registered_probe_count=13
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=2d675cbafc74a7cec9305fffa65f43d9746b5ddc097cf188db9f5d1ca0005b41
+timestamp_end=2026-09-22T07:04:55+00:00
+exit_status=0
+
+
+=================================================================
+= Track U corrective lane report (U-rev REVISE dispositions)      =
+=================================================================
+lane=track-u/rev-corrective
+base=hoplite/parion-f1e092d0 @ 731ad9c (review report merged)
+
+M-U-1a_disposition=RUN operand bound to `user-<name>.elf`. The
+user-*.elf initramfs member class IS the declared program manifest:
+no stricter manifest table exists in init — DRIVER_DOMAINS is the
+service table, not a program manifest. `run registry`/`run
+vfs_server` resolve to absent user-*.elf members and get the typed
+`no-such-program` refusal, never a service spawn. Verbatim:
+`[SHELL] cmd=run` -> `no-such-program` for `registry` (and
+`missing`). Runner stages hello/bye as user-hello.elf/user-bye.elf.
+
+M-U-1b_disposition=lazy sweep, RUN entry point (recorded choice —
+the door's other calls, LIST/STATUS, are read-only pulls; RUN is the
+single mutating call so the sweep rides there). reap_dead_bands()
+probes each used band's domain TCB with a same-priority
+SYS_TCB_SET_PRIORITY — the kernel early-returns Ok (no-op) on a
+live thread and fails inside bound_tcb_thread_idx once the 28.7
+exit path's post-switch reaper has erased the thread (u64::MAX =
+dead). Dead band teardown: tcb_delete (tolerated), cnode_revoke on
+tcb/cnode/stage-span slots, proc row -> SPAWN_STATE_EXITED (new
+contract state 2), pool.release, `[SPAWN] reaped band N`. The dying-
+but-not-yet-reaped window still reads live and is caught by the
+next RUN — honest, bounded, no SYS_DEBUG door (R-U-6 stands).
+
+wedge_verbatim=
+  cmd4 `run bye`    -> `[SPAWN] run bye -> band 0` -> `[BYE] alive`
+                       -> `spawned [BYE] registry blk=0000000000000010`
+                       -> `[BYE] exit` -> `[A3] process exit: thread 20 exiting`
+  cmd5 `run bye`    -> `[SPAWN] reaped band 0` -> `[SPAWN] run bye -> band 0`
+                       (band 0 reused — the wedge, pinned x2)
+  cmd7 `run hello`  -> `[SPAWN] reaped band 0` (bye2's band) ->
+                       `[SPAWN] run hello -> band 0`
+  ps rows           -> `exit` x5 across three LIST pulls
+                       (iter1_exited_row_count=5; both bye rows flip,
+                       hellos stay live)
+counts: spawn_run_bye_band0_count=2 reaped_band_count=2
+bye_alive_count=2 bye_exit_count=2 hello_*=2 pool_exhausted=2
+no_such_program=2 pm_list=3
+
+M-U-2a_disposition=spawned registry EP mint keeps WRITE rights but
+carries badge DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE=1 (shared/
+slot_layout.rs); the registry refuses OP_REGISTER from a badged
+caller with status 5 REGISTER_DENIED. LOOKUP stays open to both
+badge classes — verbatim `[BYE] registry blk=0000000000000010` and
+`[HELLO] registry blk=0000000000000010` prove lookup through the
+badged mint. The mint lacks GRANT, so the badge cannot be reminted
+away inside the domain. (A rights-only cut cannot express
+lookup-vs-register — both need WRITE to SYS_CALL; the badged mint +
+registry-side refusal is the honest channel.)
+
+M-U-2b_disposition=grant_untyped: false on the spawned spec — no
+bootstrap untyped mint at all. A lookup-only program needs zero
+retype authority; the honest minimal is absence, and no sub-range
+split was needed. `run hello` still runs end-to-end on the
+narrowed mints (alive/corroborated/registry blk=/done x2).
+
+m-U-1_disposition=cap-deposit revoke hoisted ahead of dispatch on
+every reply-bound door: spawn_door revoke_deposits() covers
+cap_slots[0..extra_caps_count); console/vfs/assistant free
+out[13..15] before dispatch; registry revokes all deposits on every
+path except cap_slots[0] on a successful REGISTER (which is
+adopted). The u_rev pin asserts coverage on all five doors.
+
+m-U-2_disposition=console rx thread calls uart_drain_rx() a second
+time AFTER irq_ack(CPTR_UART_IRQ) — a byte arriving between drain
+and ACK on the edge-triggered line can have its edge swallowed by
+the mask/unmask cycle; the post-ACK drain pins the window closed
+(`let late = uart_drain_rx();` + [CONSOLE] late= print).
+
+m-U-3_disposition=loader preflight refuses spec.aux_tcb whose
+child_slot != spec.reserved_slot (`spec.reserved_slot !=
+Some(aux.child_slot)` -> spawn denied), same class as the other
+spec-field checks.
+
+m-U-4_disposition=console HELLO arm splits classes: stray
+reserved/bits stay `malformed`; an empty version window
+(ver_min > ver_max) is `unsupported-version` — the truthful ERR
+class, same family every door uses.
+
+m-U-5_disposition=shell con_read returns three-way ConRead
+{Byte,None,Err}: CONSOLE_OP_BYTE->Byte, CONSOLE_OP_NONE->None,
+anything else (BUSY / dead epoch / any ERR class)->Err(payload).
+A nonzero read_err_streak prints `[SHELL] con_read ERR=` once per
+streak on the debug channel — a foreign-session BUSY is reported
+as error, never "no byte".
+
+m-U-6_disposition=vfs staged read bytes are epoch-scoped: RD_LEN=0
+and RD_OFF=0 on HELLO-bind and on D3_OP_CLOSE, so a new session's
+NEXT-first pull cannot serve the prior session's staged tail.
+
+m-U-7_disposition=D3_VFS_CLOSE replies D3_OP_ACK (was the literal
+word 0 — outside the reply alphabet).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm: clean
+  host suite: 2357 passed / 0 failed / 19 ignored (+19 doctests)
+    — base was 2344, never decreased (+13: 5 new u_rev pins +
+    8 pins rewritten for the landed fixes)
+  TCG u5 spawn runner (verbatim above): all chains present_in_order,
+    all order pairs honored, 0 detail_missing, wedge + refusal +
+    narrowed-mint + exhaustion cells all green
+  TCG u4 shell runner (non-regression): see second sidecar block
+
+u_rev_pins=kernel/tests/r01a-host/src/u_rev.rs — rewritten for the
+landed fixes: RUN guard keeps charset+traversal pins plus the
+user-/.elf member derivation; release now exactly 2 bounded
+callsites (failed-spawn rollback + RUN-entry sweep) with the
+tcb_set_priority liveness-probe pin; deposit-revoke coverage pin
+across spawn/console/vfs/assistant/registry; aux_tcb<->reserved_slot
+preflight pin; narrowed-mint pins (DOMAIN_SERVICE_REGISTRY_CLIENT_
+BADGE, grant_untyped: false, out.badge != 0 refusal); rx post-ACK
+drain pin (irq_ack then uart_drain_rx); vfs epoch-scoped staging
+pins (RD_LEN = 0 on bind+close, D3_OP_ACK on close); ConRead
+three-way pin; bye added to the init-only-spawn and no-SYS_DEBUG
+pinned surfaces.
+
+fix_inside_the_lane=first TCG pass exposed a proc_table wart this
+lane introduced: mark_exited's first-match find hit the reaped
+band's OLD exited row after band reuse (rows are append-only,
+band_base repeats), leaving the just-reaped domain's live row
+unflipped (ps showed 1 exit row where 2 dead programs should each
+have one). mark_exited now targets the band's still-live row — at
+most one exists (reap marks before release; failed spawns record
+no row). Second TCG pass shows exited_row_count=5 (1+2+2), the
+honest count.
+
+ruling_requests=none blocking. Two records for the architect's
+posture: (1) the sweep's liveness probe is a same-priority
+SYS_TCB_SET_PRIORITY no-op — the cheapest true check the kernel
+exposes; a dying-but-not-reaped thread still answers live and is
+caught by the next RUN (documented in the contract + door docs).
+(2) The u4/u5 fabric's `[CONSOLE] ... reason=busy` line is already
+excluded from fail-pattern scans; shell con_read ERR reports ride
+the same debug channel and were excluded on the same basis.
+
+=================================================================
+= n-U-1..9 verbatim (REVIEW-INTERNAL-TRACK-U-2026-09-22.md)       =
+=================================================================
+### n-U-1 (note) — U2 is the only row without a committed raw TCG log
+
+`track-u2`'s evidence is sidecar-transcribed
+(`kernel/logs/solo-integration/track-u2.cmd.txt:123-124`: "iter1
+exit=124, iter1_blkconf_verdict=PASS — all 28 conformance legs") — no
+`kernel/logs/track-u2/` raw log exists in-repo. The claims reproduce
+from the sidecar text; the verbatim-artifact class every other row
+carries is absent.
+
+Disposition: record-only — re-staging the run is the corrective
+lane's option, not a fidelity defect.
+
+### n-U-2 (note) — kernel SYS_PRINT keeps writing COM1 after the domain's UART claim — "claim-owned once bound" is not TX-exclusive
+
+R-U-2's letter says UART is claim-owned once bound; observed
+verbatim, kernel debug lines interleave inside shell output
+post-claim — `commands: help echo ls cat ask ps domains mounts[SCHED]
+IPC_TIMEOUT_ARMED idx=12 deadline=1957096`
+(`track-u4/track-u4-shell-tcg.log:2454`) and `parking (not a
+sh[SCHED] IPC_TIMEOUT_ARMED` (`:310812`). Functionally harmless —
+it's what makes the TCG evidence legible — but the literal ruling
+isn't what runs.
+
+Disposition: record-only — the corrective lane can either gate
+kernel prints post-claim or the architect amends the posture; the
+interleave is also the current evidence channel.
+
+### n-U-3 (note) — proc rows are optimistic `STATE_LIVE`; no death observation exists
+
+`init/src/proc_table.rs` records at spawn and never revisits — parked
+and dead domains both report `state=live` (verbatim ×2 in the U5
+log). Contract-documented ("state=live is the only thing the table
+can honestly corroborate") — recorded carry to U8's lifecycle wire;
+feeds the M-U-1 wedge shape.
+
+### n-U-4 (note) — `ask` silent stale-break leaves the pull arm hot when the epoch isn't lapsed
+
+`shell/src/main.rs:613-619` — the bounded-stale NEXT drain breaks
+silently at >64 stale replies while `!lapsed`; `armed` stays set and
+a later `ask` re-enters the same ASSIST epoch mid-cursor. Bounded,
+not wrong-session (sid-scoped cursor makes that impossible —
+verified), but the arm surviving a silent break is a latent state
+edge.
+
+### n-U-5 (note) — `platform_claim` spec fields carry no device-identity authorization
+
+The IoPort/Interrupt mints (`loader.rs:2682-2716`,
+`claim_span::check_window` on `{base, +2}`) authorize *position* —
+the claim is whatever the spec table declares; there is no inventory
+↔ device-identity proof that the claimed window is a real device
+entry. Consistent with the trusted spec-table channel — recorded so
+the U3 "architect call" stays visible.
+
+### n-U-6 (note) — spawned-domain runtime appetite is unbounded within the granted untyped
+
+The ALL-rights bootstrap untyped (M-U-2) additionally lets a spawned
+program retype to CDT-arena exhaustion from inside — the DoS shape is
+memory-objects only (no IoPort/Interrupt masters in the child's
+cspace, so no hardware path) but it wedges the shared arena the rest
+of the spawn fabric depends on. Recorded with M-U-2's disposition.
+
+### n-U-7 (note) — `console_contract`'s in-file tests were unbuildable dead code — fixed minimally to mount them
+
+`shared/src/console_contract.rs` shipped a test calling
+`array.dedup()` — a `Vec`-only method; the module was never mounted
+in any suite, so the file's own tests had never compiled anywhere.
+This lane fixes the dead line (`sorted.windows(2).all(|w| w[0] !=
+w[1])`) and mounts the contract — its 5 in-file tests now run under
+the counted suite.
+
+### n-U-8 (note) — lane-start base drift: prompt's 2318 vs measured HEAD 2327
+
+Base given as 2318; `git stash` + re-run measures **2327** at HEAD —
++9 from later pin lanes between the cited figure and today. Suite now
+2344 (+17 = 12 u_rev pins + 5 mounted contract tests). No test was
+weakened; every addition asserts, none relaxes.
+
+### n-U-9 (note) — IRQ-4 binds authored masked; no pre-arm spurious fire
+
+Consistent with the U3 sidecar's claim: bind leaves the line masked
+(`idt.rs:183` delivery-mask + `SYS_IRQ_ACK` unmask discipline); the
+first byte's edge is the first delivery. Verification note only.

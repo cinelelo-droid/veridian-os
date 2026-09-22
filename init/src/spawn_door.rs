@@ -9,21 +9,43 @@
 //!
 //! ## What RUN does
 //!
-//! `RUN{name}` resolves `name.elf` in the still-mapped initramfs tar —
-//! the **in-image stage channel** of the plan text, chosen over the
-//! vfs OPEN+READ path deliberately: vfs is a single-requester door and
-//! a lapsed READ mid-pull is unrecoverable (the orphaned reply
-//! advances the cursor — the U4 ledger's named hazard), the 400ms
-//! call deadline sits under TCG latency, and the tar is already
-//! mapped. The vfs bulk-read carry stays U-later's work. With bytes
-//! in hand the door preflights `elf_demand_pages + 5 <= stage_span`
-//! (the typed `program-too-large` refusal), acquires a pool band
-//! (the typed `pool-exhausted` refusal), builds a claims-free
-//! `DriverDomainSpec` — `requests=&[]`, `platform_claim=None`,
-//! `service=None`, `registry_door=true` (the program is a service
-//! *client*: registry endpoint at child slot 96, no door of its
-//! own) — and runs the same `spawn_driver_domain` the static rows
-//! use. Success records the proc-table row and replies `ACK|pid`;
+//! `RUN{name}` resolves `user-<name>.elf` in the still-mapped
+//! initramfs tar — the **in-image stage channel** of the plan text,
+//! chosen over the vfs OPEN+READ path deliberately: vfs is a
+//! single-requester door and a lapsed READ mid-pull is unrecoverable
+//! (the orphaned reply advances the cursor — the U4 ledger's named
+//! hazard), the 400ms call deadline sits under TCG latency, and the
+//! tar is already mapped. The vfs bulk-read carry stays U-later's
+//! work. U-rev M-U-1a: the operand set is the declared `user-*.elf`
+//! program manifest — there is no stricter manifest table in init,
+//! the member-name class IS the manifest — so `run registry` or
+//! `run vfs_server` resolves `user-registry.elf`, finds nothing, and
+//! earns the typed `no-such-program` refusal, never a service spawn.
+//!
+//! U-rev M-U-1b: RUN is also the pool's lazy death reap — before the
+//! band acquire, every used band's domain TCB is probed for liveness
+//! (the same-priority `SYS_TCB_SET_PRIORITY` no-op: the kernel
+//! early-returns Ok for a live thread, but `bound_tcb_thread_idx`
+//! fails once the post-switch reaper erased the exited thread →
+//! `u64::MAX` = dead; a dying-but-not-yet-reaped thread reads live
+//! and the next RUN catches it — the 28.7 exit contract is the reap
+//! source, not the optimistic proc-row state). A dead band's objects
+//! are revoked and released back to the pool, and its proc row flips
+//! to `SPAWN_STATE_EXITED`.
+//!
+//! With bytes in hand the door preflights `elf_demand_pages + 5 <=
+//! stage_span` (the typed `program-too-large` refusal), acquires a
+//! pool band (the typed `pool-exhausted` refusal), builds a
+//! claims-free `DriverDomainSpec` — `requests=&[]`,
+//! `platform_claim=None`, `service=None`, `grant_untyped=false`
+//! (U-rev M-U-2b: a spawned program holds NO retype authority — the
+//! bootstrap untyped mint is absent entirely, the honest minimal a
+//! lookup-only program needs), `registry_door=true` (the program is
+//! a service *client*: a lookup-scoped, WRITE+badged registry
+//! endpoint at child slot 96 — U-rev M-U-2a, badge
+//! `DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE` — no door of its own) —
+//! and runs the same `spawn_driver_domain` the static rows use.
+//! Success records the proc-table row and replies `ACK|pid`;
 //! a spawn refusal rolls the band back and replies `spawn-failed`.
 //!
 //! `userland_rt` spawned programs print through the kernel debug
@@ -47,7 +69,7 @@ use crate::loader::{elf_demand_pages, spawn_driver_domain, DriverDomainSpec};
 use crate::proc_table;
 use crate::runtime::{
     cnode_revoke, frame_map, print, retype_endpoint, retype_frame_4k_into, retype_tcb,
-    tcb_configure, tcb_create, tcb_set_priority, tcb_start,
+    tcb_configure, tcb_create, tcb_delete, tcb_set_priority, tcb_start,
 };
 use crate::tar::TarArchive;
 use crate::CPTR_REGISTRY_ENDPOINT;
@@ -63,6 +85,12 @@ const DOOR_STACK_TOP: u64 = DOOR_STACK_VADDR + SPAWN_DOOR_STACK_PAGES * 0x1000;
 /// Flattened pull-stream capacity — `PROC_TABLE_MAX` rows ×
 /// `SPAWN_ROW_WORDS` (a LIST can only ever stage live rows).
 const PULL_WORDS_CAP: usize = crate::proc_table::PROC_TABLE_MAX * sc::SPAWN_ROW_WORDS;
+
+/// The scheduling priority `spawn_driver_domain` assigns a domain
+/// TCB (loader.rs `tcb_set_priority(spec.tcb_slot, 128)`) — the
+/// sweep's liveness probe re-sets the same value, which the kernel
+/// early-returns as a true no-op for a live thread.
+const SPAWNED_DOMAIN_PRIORITY: u64 = 128;
 
 /// The initramfs range the door resolves `name.elf` against —
 /// installed by `arm_spawn_door` before the thread starts; the mapping
@@ -171,20 +199,80 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
     Some(len)
 }
 
-/// The RUN op — resolve → preflight → acquire → spawn → record.
+/// U-rev (M-U-1b): the lazy death reap, run on every RUN before
+/// the band acquire (the sweep's single recorded entry point —
+/// LIST/STATUS stay read-only views; a dead program's row reads
+/// `live` until the next RUN reaps it, recorded as optimistic).
+///
+/// The liveness probe: `SYS_TCB_SET_PRIORITY` on the band's domain
+/// TCB with the priority the spawn already assigned. For a live
+/// thread the kernel early-returns Ok on an unchanged priority — a
+/// true no-op (no requeue, no mutation). Once SYS_PROCESS_EXIT's
+/// reaper has erased the thread (`THREADS[idx] = None`),
+/// `bound_tcb_thread_idx` fails and the syscall returns `u64::MAX` —
+/// the dead signal. A dying-but-not-yet-reaped thread still probes
+/// live; the next RUN's sweep catches it.
+fn reap_dead_bands(pool: &mut SpawnPool) {
+    for index in 0..spawn_pool::MAX_SPAWNED_PROGRAMS {
+        if !pool.is_used(index) {
+            continue;
+        }
+        let band = spawn_pool::program_band(index as u64);
+        if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) != u64::MAX {
+            continue; // live (or dying-not-yet-reaped — next sweep)
+        }
+        // The bound thread is gone — the band's objects are inert.
+        // Best-effort teardown in the spawn-unwind order: TCB_DELETE
+        // (its last-binder VSpace reclaim is a no-op here — the exit
+        // path already destroyed both roots), then a tolerated
+        // revoke on every band slot (empty-slot revoke is a no-op).
+        let _ = tcb_delete(band.tcb_slot);
+        let _ = cnode_revoke(band.tcb_slot);
+        let _ = cnode_revoke(band.cnode_slot);
+        for slot in band.stage_span.base..band.stage_span.limit {
+            let _ = cnode_revoke(slot);
+        }
+        proc_table::mark_exited(band.cnode_slot);
+        pool.release(index);
+        print("[SPAWN] reaped band ");
+        let digit = [b'0' + index as u8];
+        if let Ok(s) = core::str::from_utf8(&digit) {
+            print(s);
+        }
+        print("\n");
+    }
+}
+
+/// m-U-1: every received message may carry ≤3 deposited caps — the
+/// wire reserve carries no authority and init's root CNode is
+/// bounded, so each message's deposits are revoked before dispatch
+/// (the HELLO-arm-only revoke leaked a slot per non-HELLO deposit).
+fn revoke_deposits(out: &RecvOutput) {
+    for i in 0..out.extra_caps_count.min(3) {
+        let _ = cnode_revoke(out.cap_slots[i as usize]);
+    }
+}
+
+/// The RUN op — sweep → resolve → preflight → acquire → spawn → record.
 /// Runs entirely inside the door thread, which owns `pool`.
 fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
+    reap_dead_bands(pool);
+
     let mut name = [0u8; 32];
     let name_len = match decode_name(words, &mut name) {
         Some(n) => n,
         None => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
     };
 
-    // `<name>.elf` against the still-mapped initramfs.
+    // `user-<name>.elf` against the still-mapped initramfs — the
+    // declared program-manifest bound (M-U-1a): only `user-` members
+    // are spawnable; a service name decodes but resolves to an absent
+    // member, never a spawn.
     let mut member = [0u8; 40];
-    member[..name_len].copy_from_slice(&name[..name_len]);
-    member[name_len..name_len + 4].copy_from_slice(b".elf");
-    let member_str = match core::str::from_utf8(&member[..name_len + 4]) {
+    member[..5].copy_from_slice(b"user-");
+    member[5..5 + name_len].copy_from_slice(&name[..name_len]);
+    member[5 + name_len..5 + name_len + 4].copy_from_slice(b".elf");
+    let member_str = match core::str::from_utf8(&member[..5 + name_len + 4]) {
         Ok(s) => s,
         Err(_) => return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED),
     };
@@ -226,9 +314,13 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     // The runtime-built spec — a claims-free ordinary domain:
     // `requests` empty, `service`/`platform_claim`/`sync`/`mem_grant`
     ///`claim_span`/`aux_tcb` none, `registry_door` mints only the
-    // service-client registry endpoint at child slot 96. `elf_name`
-    // is a `&'static` shape field — the real program name rides the
-    // proc row and the [SPAWN] log; the spec field is metadata.
+    // lookup-scoped service-client registry endpoint at child slot
+    // 96 (badged — M-U-2a), and `grant_untyped` is OFF (M-U-2b: the
+    // program holds no bootstrap untyped — the honest minimal for a
+    // domain that retypes nothing; a shared-arena retype draw can
+    // never leak through it). `elf_name` is a `&'static` shape field
+    // — the real program name rides the proc row and the [SPAWN]
+    // log; the spec field is metadata.
     let spec = DriverDomainSpec {
         elf_name: "spawned-program.elf",
         registry_door: true,
@@ -236,7 +328,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
         tcb_slot: band.tcb_slot,
         anchor_base: band.anchor_base,
         stage_span: band.stage_span,
-        grant_untyped: true,
+        grant_untyped: false,
         requests: &[],
         claim_span: SlotSpan::EMPTY,
         reserved_slot: None,
@@ -327,6 +419,9 @@ extern "C" fn spawn_door_server_entry() -> ! {
             continue;
         }
         loop {
+            // m-U-1: every message's deposits are revoked ahead of
+            // dispatch — the reserve carries no authority on any op.
+            revoke_deposits(&out);
             let op = out.words[0];
             let sender = out.sender_tid;
 
@@ -334,12 +429,6 @@ extern "C" fn spawn_door_server_entry() -> ! {
             // every other op needs the bound epoch.
             let reply: u64 = match op {
                 sc::SPAWN_OP_HELLO => {
-                    // A deposited cap is accepted and revoked — the
-                    // wire reserve carries no authority.
-                    let caps = out.extra_caps_count.min(3);
-                    for i in 0..caps {
-                        let _ = cnode_revoke(out.cap_slots[i as usize]);
-                    }
                     let ver_min = out.words[1] & 0xffff_ffff;
                     let ver_max = out.words[1] >> 32;
                     if out.words[2] != 0 || out.length < 3 {
