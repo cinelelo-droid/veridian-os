@@ -463,3 +463,59 @@ RX 7600 campaign records run-ready verbatim in
 `kernel/logs/r38-hw/NOTES.md` (38-HW-1..4 — user-owned
 provisioning; the boot GPU stays untouched per P38-R6). VMX rows
 unchanged (Phase-41 Intel matrix).
+
+## Phase-39 status note (2026-09-22, PLAN-PHASE39 39.7 — status text only)
+
+Phase 39 is the R0.11 hardening / Ring-0 device-model removal phase —
+it **consumed zero ABI rows** and removed the Phase-7-era in-kernel
+device-model set:
+
+- `kernel/src/arch/x86_64/svm.rs` — **4160→1604**: the smoke island (`SvmSmokeGuest`, `SvmExitSnapshot`,
+  `SvmSmokeObserved`, `SvmIoioExit`), `SvmInitReport`,
+  `SvmHost.vmcb`, `SvmPage.fill`/`copy_from`, the contiguous
+  `init_bsp_svm`/`prepare_vmcb_*_smoke`/`launch_*_smoke_guest`/
+  `run_svm_smoke_guest`/`handle_svm_{cpuid,ioio,npf}_exit` block,
+  `read_tsc`, dead `SvmError` variants, and every
+  SMOKE_/LINUX_/UART/PIC/PIT/CMOS/PS2/PC_SPEAKER/PCI_CONFIG/ACPI_PM
+  const.
+- `kernel/src/arch/x86_64/vmx.rs` — **4096→1610**: `MOCK_BZIMAGE`,
+  `GuestPage`, `GuestKind`, `LinuxGuestResult`/`LinuxGuestSmokeReport`,
+  `VirtualUart16550`, `PortIoExit`, `GuestMemory`, the
+  `LinuxPayload*`/`BzImageHeader`/`LinuxGuestLayout`/
+  `PreparedLinuxGuest` stack, `emulate_linux_cpuid`,
+  `handle_linux_msr_exit`, `emulate_linux_pio`, `cmos_value`,
+  `pci_config_absent_value`, `configure_vmcs_{guest,linux_guest}_state`,
+  `handle_port_io_exit`, `vmlaunch_linux_entry`, the dead `VmxError`
+  variants. `handle_vmexit` reduced to the `vmexit_stub`→handler
+  contract — read `VmExitContext`, serial-print,
+  `VmExitAction::Stop`.
+- **KEPT mechanism verbatim** (P39-R2 — never silently kept): the
+  vmentry contract (`svm_vmrun_stub`, `vmexit_stub`, `vmxoff_bsp`,
+  `vmlaunch_entry`, `vmresume_failed`), VMCB/VMCS setup including
+  the DQ-30-1(b) vcpu-create boot call, the VMXON lifecycle, the
+  NPT/EPT leaf machinery (`map_4k`/`map_ps_leaf`/`unmap_leaf`/
+  `translate`, UC-leaf emission `NPT_PWT|NPT_PCD`), the
+  exit-dispatch skeleton, and the probe machinery
+  (`SVM_FEATURE_NRIP` decode kept). Feature flags removed:
+  `guest-control`, `linux-guest-debug`, `linux-guest-embedded-payload`,
+  `hypervisor-linux-smoke`, `hypervisor-smoke`; kept:
+  `hypervisor{,-common,-svm,-vmx}`.
+- **Suite re-baselined** — 2536→2530 at `fc2da91` (−6 =
+  `r05_vmexit_decode` retired-named; three re-anchors pass in
+  place; the 84 `guest_control` `#[cfg(test)]` tests retired with
+  the module and were never part of the floor) → 2565→2559
+  post-rebase — every movement named in the
+  `kernel/logs/solo-integration/r39-4-removal.cmd.txt` delta table.
+  No silent decrease.
+- 39.7 carried the Navi33 policy's own tail out of the kernel —
+  the candidate-discovery surface left `kernel/src/pci/topology.rs`
+  for `tools/navi33_candidates.py` (DQ-39-5(a); kernel keeps BDF
+  enumeration + claim surface only).
+
+All SVM runtime rows stay **host-gated (K)** verbatim — the carried
+inventory stays promoted at `kernel/logs/r38-k/NOTES.md`; the
+bare-metal RX 7600 campaign stays recorded run-ready at
+`kernel/logs/r38-hw/NOTES.md` (user-owned provisioning; the boot
+GPU untouched per P38-R6). VMX rows unchanged (Phase-41 Intel
+matrix). **No gate disposition flips** — the hardware-gate rows
+keep their verbatim posture.

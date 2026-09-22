@@ -7687,6 +7687,16 @@ pub mod r38_8;
 // wire review — zero ABI rows, P39-R5). Structural pins only.
 pub mod r39_5;
 
+// ─── Phase 39.7 (p39/7-navi33): the Navi33 relocation + doc tails ───
+// The policy surface out of kernel/src/pci/topology.rs (mechanism
+// only — BDF enumeration + claim surface), its new verbatim home in
+// tools/navi33_candidates.py (the r38-hw GPU-selection consumer
+// named), the IOMMU adjacencies gone with it (the harness-only
+// covers/IommuCoverage under the quiesce gate), the Phase-39 doc
+// tails on all five doc surfaces, and the 39.7 carries sweep marks
+// + ledger-at-END. Structural pins only.
+pub mod r39_7;
+
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
 // the reply alphabet, VB1 version window [1,2], the contiguous 1..=13

@@ -35,3 +35,14 @@ Separar mecanismo privilegiado de política e identificar migrações obrigatór
 ## Limitações, decisões pendentes e atualização
 
 Definir a capability de device/DMA e os exits que podem ser encaminhados a Ring 3. Atualizar ao mover código, adicionar driver ou alterar feature gate.
+
+## Phase-39 status note — the Navi33 policy migrated (status tail only)
+
+A linha "Política Navi33" acima regista o estado da baseline R0.0
+auditada. Na Phase 39.7 (PLAN-PHASE39, DQ-39-5(a)) a política
+saiu de `kernel/src/pci/topology.rs` para
+`tools/navi33_candidates.py` — o kernel mantém só o mecanismo
+(enumeracao BDF + claim surface). As outras linhas de candidatos
+ficam verbatim; a Phase 39.4 tambem removeu a superficie de
+emulacao guest referida nas linhas vmx.rs/svm.rs acima (o
+registo da baseline fica).
