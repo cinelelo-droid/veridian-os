@@ -3391,6 +3391,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // lock). This is called unconditionally; the inner backstop below is kept.
     crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
 
+    // A cap-space TCB object bound to this thread records only the table
+    // index — the index is about to be freed and may carry a different
+    // thread before the binding is cleared, so identity (the object's
+    // registry id) is captured while the thread still occupies it.
+    // `delete_thread` may still fail-closed below, and the binding must
+    // stay intact for a live thread, so the clear itself waits until
+    // after the erase lands. CAP_SPACE is taken here with no scheduler
+    // locks held — the same discipline as the purge above.
+    let bound_tcb_object = crate::cap::space::tcb_object_bound_to_thread(thread_idx);
+
     loop {
         let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();
@@ -3488,6 +3498,15 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+
+        // The index is free: clear the stale cap-space binding so a
+        // `bound_tcb_thread_idx` on the dead thread's TCB cap fails
+        // instead of resolving to whichever thread later occupies the
+        // index. Identity-scoped — a re-bound object is not touched;
+        // CAP_SPACE is taken with no scheduler locks held.
+        if let Some(object_ref) = bound_tcb_object {
+            crate::cap::space::unbind_tcb_object_if_bound_to(object_ref, thread_idx);
+        }
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.

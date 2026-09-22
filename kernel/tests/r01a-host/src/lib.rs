@@ -7663,6 +7663,12 @@ pub mod track_u8;
 // structural pins where the host can't reach.
 pub mod r38_2;
 
+// ─── Track U.10 (track-u/10-milestone): the "Recognizable OS"
+// milestone — the runner exists/executable and scripts every
+// manifest member's leg, the quickstart names the runner path
+// verbatim with the honest T-class boundary, and the README's Boot
+// section resolves to both.
+pub mod track_u10;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

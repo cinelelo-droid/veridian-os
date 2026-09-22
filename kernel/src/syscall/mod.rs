@@ -1350,7 +1350,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Ok(())
                     }
                     Some(_) => Err("TCB object binding changed during delete"),
-                    None => Err("TCB object is not bound to any thread"),
+                    // `delete_thread` clears the binding by object
+                    // identity on the erase path — a `None` here is the
+                    // already-torn-down state, not an unbound object.
+                    None => Ok(()),
                 });
             match clear_result {
                 Some(Ok(())) => 0,

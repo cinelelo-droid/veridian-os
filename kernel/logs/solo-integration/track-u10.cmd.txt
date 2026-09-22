@@ -1,0 +1,119 @@
+timestamp_start=2026-09-22T12:36:58+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/track-u10.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/track-u10.com1.in, guest TX drained from kernel/logs/solo-integration/track-u10.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, ls, cat hello.txt, run fetch, run ask, run bench, ask 'Once upon a time' (shell-side ASSIST leg), ps, write tmp:hello.tmp + cat (verbatim), write blk:ro.tmp (read-only), run missing + run registry (no-such-program — M-U-1a), cat nosuch.txt (not-found), run bye (exit — reaped band), run filereader (second requester — parks epochs-held), run hello (parks live — pool full), ps (live rows + bands used=), kill <pid-from-log> (killed band), ps (killed row beside still-parked), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 12:36:58 up  1:52,  0 users,  load average: 0.57, 1.15, 1.21
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/track-u10.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u10-esp -drive file=/tmp/u7-disks/u7_d1.57626.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u7.2HjLEB.fd -display none
+note=TCG emulated-evidence for the Track U.10 'recognizable OS' milestone — 'one scripted serial boot reaches a live veridian> prompt and every surface command answers: help/ls/cat, the manifest's spawned demos (fetch/ask/bench), a shell-side ask answered with real tokens off the staged model, kill/ps lifecycle, write/cat on tmpfs, typed refusals' — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainD1=present_in_order
+iter1_chainD2=present_in_order
+iter1_chainD3=present_in_order
+iter1_chainY=present_in_order
+iter1_chainF=present_in_order
+iter1_chainH=present_in_order
+iter1_chainK=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@508 -> [CONSOLE] irq4 fired@973
+iter1_order_pair_ok=[CONSOLE] close ack@990 -> [SHELL] console hello ack ver=1@994
+iter1_order_pair_ok=[SHELL] prompt up@1004 -> [SHELL] cmd=help@1063
+iter1_order_pair_ok=[D3] blk provider registered@610 -> [VFS] blk provider endpoint ok@621
+iter1_order_pair_ok=[D3] vfs registered@987 -> [ASSIST] WGT_OPEN name=model.gguf@995
+iter1_order_pair_ok=[SPAWN] door thread armed@515 -> [SPAWN] registered as pm@548
+iter1_order_pair_ok=[TMPFS] serving door=97@534 -> [SHELL] cmd=help@1063
+iter1_order_pair_ok=[SHELL] cmd=run@1565 -> [FETCH] alive@1575
+iter1_order_pair_ok=[FETCH] exit@1608 -> [ASK] alive@7830
+iter1_order_pair_ok=[ASK] exit@8085 -> [BENCH] alive@8155
+iter1_order_pair_ok=[BENCH] exit@8159 -> [SHELL] cmd=ps@8466
+iter1_order_pair_ok=[SPAWN] run bye -> band@9075 -> [BYE] alive@9080
+iter1_order_pair_ok=[BYE] exit@9086 -> [FR] alive@9163
+iter1_order_pair_ok=[SPAWN] run filereader -> band@9158 -> [FR] alive@9163
+iter1_order_pair_ok=[FR] parking epochs-held@10246 -> [HELLO] alive@10302
+iter1_order_pair_ok=[SPAWN] run hello -> band@10297 -> [HELLO] alive@10302
+iter1_order_pair_ok=[HELLO] done@10309 -> killed pid=@10535
+iter1_order_pair_ok=killed pid=@10535 -> [SHELL] cmd=quit@10749
+iter1_order_pair_ok=[SHELL] cmd=quit@10749 -> [SHELL] parked@10756
+iter1_order_pair_ok=[ASK] exit@8085 -> [SHELL] cmd=ask@8218
+iter1_order_pair_ok=[SHELL] cmd=ask@8218 -> [SHELL] ask done bytes=@8432
+iter1_order_pairs=all_honored
+iter1_detail_found=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_found=read-only
+iter1_detail_found=tag=read-only
+iter1_detail_found=[SHELL] ls ns=vfs
+iter1_detail_found=[SHELL] ls ns=tmpfs
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk
+iter1_detail_found=[FETCH] ns=vfs path=hello.txt bytes=56
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[BENCH] iters=4096
+iter1_detail_found=[SPAWN] run fetch -> band
+iter1_detail_found=[SPAWN] run ask -> band
+iter1_detail_found=[SPAWN] run bench -> band
+iter1_detail_found=[SPAWN] run bye -> band
+iter1_detail_found=[SPAWN] run filereader -> band
+iter1_detail_found=[SPAWN] run hello -> band
+iter1_detail_found=[BYE] exit
+iter1_detail_found=[FR] bound vfs=
+iter1_detail_found=[FR] parking epochs-held
+iter1_detail_found=[SHELL] ask sid=
+iter1_detail_found=[SHELL] ask done bytes=
+iter1_detail_found=state=live
+iter1_detail_found=killed pid=
+iter1_detail_found=kill hello
+iter1_detail_found=bands used=
+iter1_detail_found=no-such-program
+iter1_detail_found=not-found
+iter1_detail_found=processes (pm door LIST):
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_fetch_exit_count=1
+iter1_ask_exit_count=1
+iter1_bench_exit_count=1
+iter1_fetch_ns_vfs_count=1
+iter1_ask_emitted_count=1
+iter1_bench_done_count=1
+iter1_spawned_run_count=6
+iter1_shell_ask_done_count=1
+iter1_hello_done_count=1
+iter1_killed_pid_count=1
+iter1_bands_used_count=3
+iter1_bye_exit_count=1
+iter1_fr_parking_count=1
+iter1_no_such_program_count=2
+iter1_read_only_err_count=1
+iter1_not_found_count=1
+iter1_ls_vfs_count=1
+iter1_ls_tmpfs_count=1
+iter1_shell_cmd_count=21
+iter1_prompt_count=21
+iter1_rx_byte_count=234
+iter1_busy_err_count=50
+iter1_prompt_lapsed_count=2
+iter1_manifest_member_count=14
+iter1_tar_member_count=13
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=3b0ffa60eaddd65159818ba18aec4fb12f0621b5f8490582964d433c0e73a4c9
+timestamp_end=2026-09-22T13:01:59+00:00
+exit_status=0

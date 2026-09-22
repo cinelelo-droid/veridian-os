@@ -3,6 +3,24 @@
 > **Alpha / research artifact — private publication.** VeridianOS is under active
 > development and is not production-ready.
 
+VeridianOS is an x86_64 capability-based microkernel (`no_std` Rust) with a
+native service-domain userland — registry, virtio-blk driver, vfs/tmpfs
+providers, serial console, shell, and assistant run as separate ring-3
+domains spawned through the pm door.
+
+## Boot it
+
+One command builds the image and boots it under QEMU TCG to a scripted
+`veridian>` session:
+
+```sh
+tools/run-userland-tcg.sh --log kernel/logs/track-u10-boot.log --esp /tmp/veridian-esp
+```
+
+Prerequisites, expected output, and the honesty boundary (scripted TCG
+evidence — no KVM, no hardware claims) are in
+[docs/QUICKSTART.md](docs/QUICKSTART.md).
+
 ## Phase status
 
 R-2 remains in progress. This repository publishes the complete local branch and
