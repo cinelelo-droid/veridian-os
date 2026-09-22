@@ -7809,6 +7809,18 @@ pub mod r40_4;
 // the U12 runner's interleave ORDER_PAIRS.
 pub mod u12_bulkread;
 
+// ─── Phase 41.1 (p41/1-inventory): the parity-inventory pins ──────────
+// The machine-derived census of AUDIT-BRIEF-PHASE41-41.1.md asserted
+// structurally: the 55 hypervisor `#[cfg]` decision points in vm.rs,
+// the three cfg-twin state enums, the exit-alphabet arities (7 SVM /
+// 12 twins / 6 VMX reasons / 16 VmExit / 16 frozen codes), the decode
+// symmetry (SVM total, VMX absent), staged-vs-live intercept/inject
+// splits, the named divergences (192-vs-160 budgets, len==0 verdicts,
+// detach arms, no-EFER-restore), and the provisioned-uncalled VMX
+// primitive set. Executed coverage on the host-mounted `VmExit::encode`
+// + `svm_exitcode_to_vmexit`; `read_anchor` source pins elsewhere.
+pub mod r41_1;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the

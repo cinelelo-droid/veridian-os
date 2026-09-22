@@ -1,0 +1,134 @@
+r41-1-inventory — phase 41.1 lane (p41/1-inventory)
+
+timestamp=2026-09-22T19:35Z
+runner=devin (lane 41.1 — the parity inventory (doc+H): the
+  machine-derived census of every cfg-split/vendor-specific decision
+  point in the surviving post-removal mechanism — the matrix's row set;
+  brief + pins land, the mechanism doesn't change)
+base=hoplite/parion-f1e092d0@a541909a (PLAN-PHASE41 ratified — row
+  41.1 read verbatim :330 + P41-R1..R8 :306–313; pulled first, head
+  verified a541909 at lane start)
+branch=p41/1-inventory
+commits=phase41 41.1: (≤2 — see git log)
+
+scope_walked =
+  PLAN-PHASE41.md row 41.1 (a)–(m) verbatim + rulings + ledger tail;
+  docs/ring0/HYPERVISOR_STATE.md (the pre-removal parity matrix :38–51,
+  the E3 dispositions — F-E3-2 RFLAGS caller-clobbered + manual
+  IA32_KERNEL_GS_BASE pair — the Phase-39 removal record: svm 4160→1604,
+  vmx 4096→1610, kept-mechanism verbatim list).
+  Mechanism files (prompt said kernel/src/hypervisor/{svm,vmx,vm}.rs —
+  that path does not exist; the real set the plan itself cites):
+    kernel/src/arch/x86_64/svm.rs 1604 — 21 VMCB_CONTROL_* :62–82 +
+    23 VMCB_SAVE_* :85–107 + 8 SVM_INTERCEPT_* :109–118 + 7 SVM_EXIT_*
+    :121–127; Npt/NptPerms/PS leaves :139–774; VmcbPage :808–1174;
+    init_bsp_probe/validate_vm_cr/enable_svme/write_vm_hsave_pa
+    :1176–1356; svm_vmrun_stub :1359; ensure_bsp_host_svm :1458;
+    SvmInterceptBitmaps :1514–1604 (IOPM 16KiB direction-blind, MSRPM
+    3-range BadBitmap).
+    kernel/src/arch/x86_64/vmx.rs 1610 — capability MSRs :60–74;
+    control bits :89–95; EPT consts :97–120 (MAX_EPT_TABLE_PAGES=160
+    :232); VMCS encodings :122–224 (21 ctrl + 5 RO + 54 guest + 20
+    host); EXIT_REASON_* :226–231 (6 named); Ept/EptPerms :302–796;
+    probe/FEATURE_CONTROL/prepare/vmxon/host-state/exec-ctls :838–1114;
+    handle_vmexit skeleton :1151; vmlaunch_entry :1231; vmxoff_bsp
+    :1279; instruction wrappers :1468–1606.
+    kernel/src/vm.rs 2444 — VmmBackend :74; cfg-twin state enums
+    :288–343; 16-variant VmExit :381–400 + encode :410–455; staged
+    fields :513–535; ept/npt perm maps :882–924; map/unmap dispatch
+    :932–1123; inject/intercept doors :1178–1317; take_staged_controls
+    :1325 (dead-marked, zero callers); VcpuObject::run :1346–1493
+    (VMX→"VMX vmlaunch is host-gated in A3" :1457 vs SVM→svm_vcpu_run);
+    detach :1577–1636; probe_backend :1659–1758; provision_* :1765–1872;
+    VM_SVM_EXIT_* twins :1900–1925; svm_exitcode_to_vmexit :1962–2048
+    (total); svm_vcpu_run :2077–2201 (np/nrips/BSP gates +
+    ensure_bsp_host_svm + per-entry VMCB writes + INTR-armed kick fold);
+    VCPU_REGS door :2203–2444 (Vmx→"vmx register door is host-gated").
+    kernel/src/arch/x86_64/hypervisor/{mod,cpu,backend}.rs — the boot
+    dispatch surface (probe_auto/select_backend/CpuVendor + legacy
+    7-variant GuestExit trait — no door consumer).
+    kernel/src/main.rs:1367 (cfg(hypervisor) probe_auto banner-or-panic);
+    kernel/src/arch/x86_64/mod.rs:12/25/32 (module gates);
+    kernel/src/arch/x86_64/smp.rs:2355–2373 (VCPU_KICK_IPI_VECTOR=254
+    + send_vcpu_kick_ipi — svm-only caller vm.rs:1563);
+    kernel/src/cap/space.rs:5739–5741 (staged fields init empty) +
+    :6179–6256 (vcpu_run_prepare plumbing).
+  tools/freeze_manifest.py — the watch set (shared/syscall_abi +
+    kernel/syscall/{abi,mod} + ABI-FREEZE-1.0.md + decisions/): vm.rs
+    is OUTSIDE it — amendment-free per P41-R2 (the frozen edge is only
+    the VCPU_RUN_EXIT_* alphabet, abi.rs:377–407).
+
+census_method (machine-derived) =
+  1. `grep -n '#\[cfg('` over vm.rs/arch/main.rs/smp.rs — 55 hypervisor
+     decision points in vm.rs (22 vmx + 25 svm + 3 not-vmx + 4 not-svm
+     + 1 not-common) + 6 outside = 61 total.
+  2. per-area source walk for (a)–(m): const-block arities, enum
+     variants, fn presence/absence.
+  3. call-site census per fn (`grep -rn`) — the provisioned-uncalled
+     set is grep-verified: init_bsp_vmxon, vmxoff_bsp,
+     prepare_bsp_for_vmxon (1 caller inside the uncalled set),
+     configure_vmcs_host_state, configure_vmcs_execution_controls,
+     vmlaunch_entry, advance_guest_rip, take_staged_controls.
+  4. twin checks: npt_perms_for/ept_perms_for byte-identical modulo
+     backend names (9-arm match); NptPerms/EptPerms 8+1 method surface.
+  5. absence claims via negative-grep on the affirmative remaining set
+     (VMCS_CTRL_/RO_/GUEST_/HOST_ full lists; no IO_BITMAP/MSR_BITMAP/
+     VPID/INTERRUPTION_INFO/LINEAR_ADDRESS/invept).
+
+census_result =
+  Decision points: 55 in vm.rs / 61 total. cfg-twin enums: 3 ×
+  {ModelOnly,Vmx,Svm}. Alphabets: VmExit 16 ↔ VCPU_RUN_EXIT_* 16
+  (frozen); SVM_EXIT_* 7 + VM_SVM_EXIT_* 12 twins; EXIT_REASON_* 6.
+  Decode: SVM total (0..=0x500 swept) / VMX absent (zero VmExit::
+  refs in vmx.rs). VMCB 21+23 offsets vs VMCS 21+5+54+20 encodings.
+  Parity-gap census: 18 rows PG-41-1-1..18 (9 primary/9 secondary) —
+  the 41.2 checklist verbatim in the brief §5; vendor-structural
+  divergences: 11 classes (never defects).
+
+commands =
+  git checkout -b p41/1-inventory (off hoplite/parion-f1e092d0
+    @a541909a, pulled first)
+  grep/rg census per the method block above
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml r41_1
+    → 18/18 pass (new pins)
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx → clean
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+
+suite = 2659 passed / 1 failed / 19 ignored + 19 doctests (floor 2636 —
+  +18 pins this lane; never decreases). The 1 failure is PREEXISTING
+  red at base a541909a: r39_7::doc_tails_and_carries_record_the_39_7_state
+  asserts the 39.7 row is END of PLAN-PHASE39.md's ledger, but commit
+  0fb6ee84 (ancestor of the base, last toucher of that file) appended
+  the `| 39.6-corr |` row after it — fails identically on the clean
+  base; PLAN-PHASE39.md is byte-identical in this lane (39.8's file,
+  never touched).
+
+artifacts =
+  docs/audits/AUDIT-BRIEF-PHASE41-41.1.md (the deliverable: (a)–(m)
+    tables + the 18-row parity-gap checklist + verdict summary)
+  kernel/tests/r01a-host/src/r41_1.rs + lib.rs mod block (18 pins)
+  PLAN-PHASE41.md ledger row 41.1 (appended at END of ## Ledger)
+  kernel/logs/solo-integration/r41-1-inventory.cmd.txt (this file)
+
+flags_for_41.2 =
+  - PG-41-1-1 is the central row: no VmExit producer on the VMX path;
+    the decode model + VmExitContext record extension (0x4404
+    INTERRUPTION_INFO, 0x640a LINEAR_ADDRESS) are 41.2's surface —
+    DQ-41-5, untouched here.
+  - PG-41-1-4's verdict is "refused, not staged": the staged lists
+    have zero producers; the doors refuse verbatim ("not implemented
+    in A2"). The matrix must not read staged state as progress.
+  - PG-41-1-12 is not vendor-structural: MAX_NPT_TABLE_PAGES=192 vs
+    MAX_EPT_TABLE_PAGES=160 is a software budget — record honestly.
+  - Every VMX primitive is provisioned-uncalled (grep-verified); the
+    SVM enable chain is reachable via svm_vcpu_run→ensure_bsp_host_svm.
+    The EFER.SVME no-restore gap stands (single write site, set-only).
+  - r29_4 keeps its totality/ordering pins; r41_1 asserts the census
+    (counts, absences, divergences) — overlap intentional, zero edits.
