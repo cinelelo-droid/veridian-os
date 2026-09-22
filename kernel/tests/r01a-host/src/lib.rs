@@ -7446,6 +7446,16 @@ pub mod r36_7;
 // placement. Structural pins + the same-index dedupe behavioral pin.
 pub mod r36_8;
 
+// ─── Phase 37.1 (p37/1-journal): the delivered-verdict journal — the
+// drain's delivered arm gains the verbatim [P37-FAULT] chain (record →
+// DID → domain → lifecycle transition → `Quarantined` +
+// containment_confirmed), the per-unit delivered/marked/unresolved
+// stats line prints at the door boundary, and `attempt_quarantine`
+// journals the verdict where the proof commits. Journal-marker presence
+// pins plus the lattice cells the milestone rides (`classify_reason`,
+// `pack_fault_reason`, drain budgets, `DrainStats` accounting).
+pub mod r37_1;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

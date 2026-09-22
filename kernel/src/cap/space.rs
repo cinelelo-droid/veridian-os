@@ -4646,6 +4646,17 @@ impl CapabilitySpace {
             if next_lifecycle == crate::dma_domain::DmaDomainLifecycle::Quarantined {
                 domain.containment_confirmed = containment_confirmed;
             }
+            // P37-R2/R5: the delivered record's lifecycle outcome is part
+            // of the verbatim chain — the transition plus the committed
+            // containment flag state.
+            crate::serial_println!(
+                "[P37-FAULT] domain={} lifecycle {:?} -> {:?} fault_count={} containment_confirmed={}",
+                domain_id,
+                lifecycle,
+                next_lifecycle,
+                fault_count,
+                domain.containment_confirmed
+            );
 
             // §4.6 owner notification: word0 (reason) + label (domain hint),
             // no capability slots.
@@ -4695,17 +4706,33 @@ impl CapabilitySpace {
         // Without a programmed backend the transition is not provable.
         #[cfg(feature = "iommu-program")]
         {
-            match domain.iommu_domain {
+            let confirmed = match domain.iommu_domain {
                 Some(did) => manager
                     .quarantine_domain(crate::iommu::DmaDomainId(did))
                     .is_ok(),
                 None => domain.attached_devices.is_empty(),
-            }
+            };
+            // P37-R2/R4: the containment verdict journals where the
+            // proof commits — the CE re-point + domain-scoped flush
+            // outcome, verbatim.
+            crate::serial_println!(
+                "[P37-FAULT] quarantine domain={} did={:?} containment_confirmed={}",
+                domain_id,
+                domain.iommu_domain,
+                confirmed
+            );
+            confirmed
         }
 
         #[cfg(not(feature = "iommu-program"))]
         {
-            let _ = domain_id;
+            // No programmed backend exists to prove the hardware half —
+            // the verdict fails closed and the journal says so.
+            crate::serial_println!(
+                "[P37-FAULT] quarantine domain={} did={:?} containment_confirmed=false",
+                domain_id,
+                domain.iommu_domain
+            );
             false
         }
     }
