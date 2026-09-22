@@ -925,6 +925,57 @@ pub fn device_cfg_write_command(device_cptr: u64, value: u32) -> Result<(), u64>
     .map(|_| ())
 }
 
+/// A-36-2 (row 77) `SYS_INTERRUPT_MSI_BIND` — mint a lazy per-vector
+/// singleton `Interrupt` cap bound to an authored MSI/MSI-X route.
+///
+/// `device_cptr` is the claim-minted device handle, `table_index` the
+/// MSI/MSI-X table entry to bind (≤0x7FF), `notification_cptr` the
+/// Notification cap the delivery signals, `badge` the asserted bits,
+/// `out_slot` the caller's destination CNode slot for the minted cap.
+///
+/// On success returns `(message_addr, message_data)` — the
+/// remappable-format dword pair the caller publishes into the device's
+/// MSI/MSI-X entry so its writes route through the authored IRTE.
+/// Errors carry the typed refusal band (`SYS_ERR_MSI_*`) or `u64::MAX`
+/// plumbing.
+pub fn interrupt_msi_bind(
+    device_cptr: u64,
+    table_index: u64,
+    notification_cptr: u64,
+    badge: u64,
+    out_slot: u64,
+) -> Result<(u32, u32), u64> {
+    let mut ret: u64;
+    let mut addr: u64;
+    let mut data: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_INTERRUPT_MSI_BIND => ret,
+            inout("rdi") device_cptr => _,
+            inout("rsi") table_index => _,
+            // rdx carries the notification cptr in and the message
+            // address out — kernel-written across the boundary.
+            inout("rdx") notification_cptr => addr,
+            inout("r10") badge => _,
+            inout("r9") out_slot => _,
+            lateout("r8") data,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        Ok((addr as u32, data as u32))
+    } else {
+        Err(ret)
+    }
+}
+
 // ── R0.8 driver-domain / VMM consuming surface (Phase 24.5e — F-22-9) ──
 //
 // The F-22-9 deferral (contract §9): every verb a driver domain or VMM

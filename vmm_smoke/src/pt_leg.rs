@@ -69,8 +69,9 @@ use libveridian::syscalls::{
     cnode_copy, cnode_revoke, device_cfg, device_cfg_read, device_cfg_write_command,
     dma_attach_device, dma_detach_device, dma_domain_create, dma_domain_getfault,
     dma_domain_quiesce, dma_map, dma_unmap, gmem_map, gmem_map_iomem, gmem_unmap,
-    interrupt_bind, irq_ack, print, process_exit, signal, virtio_dma_map,
-    virtio_get_status, virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait,
+    interrupt_bind, interrupt_msi_bind, irq_ack, print, process_exit, signal,
+    virtio_dma_map, virtio_get_status, virtio_notify, virtio_setup_queue,
+    vm_inject_interrupt, vspace_map_frame, wait,
 };
 use libveridian::{
     DEVICE_CFG_DIR_WRITE, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
@@ -111,6 +112,19 @@ const PT_TMP_FRAME_SLOT: u64 = 119;
 /// between the grown claim window (40..110) and the relocated
 /// doorbells (112/113).
 const PT_LIVE_FRAME_SLOT: u64 = 111;
+/// 36.3 (A-36-2 / row 77): the MSI leg's own slots — above every
+/// claim window (the ptvblk vblk window ends at 126); the door
+/// mints the singleton `Interrupt` caps here.
+const PT_MSI_CAP_SLOT: u64 = 130;
+const PT_MSI_CAP_SLOT2: u64 = 131;
+const PT_MSI_CAP_DUP: u64 = 132;
+/// Notification badges the MSI deliveries assert — outside every
+/// choreo word (REVOKED/RECLAIMED/… live below bit 8) so a real MSI
+/// can never alias the handshake, same discipline as the ioapic leg.
+const PT_MSI_BADGE_E1000: u64 = 1 << 40;
+const PT_MSI_BADGE_VBLK: u64 = 1 << 41;
+/// vmm-side vaddr the vblk MSI-X table page is mapped at.
+const PT_MSIX_VADDR: u64 = 0x4003_0000;
 /// The drain cell's live-drive constants — mirrored verbatim from
 /// `shared/src/g3_contract.rs` (vmm_smoke carries no veridian-shared
 /// dep): the claim-authorized DMA window every consumer maps (the
@@ -396,6 +410,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64) {
     dma_phase(gmem_cptr);
     irq_phase();
     teardown_phase();
+    msi_phase();
     choreo_phase(gmem_cptr);
 }
 
@@ -1030,6 +1045,246 @@ fn vblk_arc_settle() {
     }
 }
 
+// ── 36.3 (A-36-2, ABI row 77): the `SYS_INTERRUPT_MSI_BIND` leg ─────
+//
+// The verbatim refusal matrix rides the e1000's tagged-inert handle
+// (DMAR-joined record declares `PciMsi` — kind-level pass): under
+// intremap=0 / a missing covering unit the door refuses by name;
+// under intremap=1 the mint lands and the kernel journal prints
+// `IRTE authored … index … vector …`, the IRQ_ACK arm re-arms the
+// binding, and a duplicate (claim, index) bind refuses verbatim.
+// The ptvblk half adds the DQ-36-7(a) stretch: the authored
+// remappable pair is written into the real MSI-X table through the
+// claim's IoMem window and the armed queue's doorbell rung — the
+// bound notification's badge, if QEMU ever delivers it, lands in the
+// choreo's accumulated `i2d_seen` (MSI-X Enable/Function-Mask sit
+// above the cfg door's PCI_COMMAND reach, so non-firing is the
+// documented floor — recorded verbatim, never fabricated).
+static mut PT_MSI_MINTED: u8 = 0;
+
+fn msi_minted() -> u8 {
+    unsafe { *ptr::addr_of!(PT_MSI_MINTED) }
+}
+fn msi_mark_minted(bit: u8) {
+    unsafe {
+        let slot = ptr::addr_of_mut!(PT_MSI_MINTED);
+        *slot |= bit;
+    }
+}
+
+#[inline(never)]
+fn msi_phase() {
+    let handle = set().device_handle;
+    match interrupt_msi_bind(handle, 0, PT_I2D_SLOT, PT_MSI_BADGE_E1000, PT_MSI_CAP_SLOT) {
+        Ok((addr, data)) => {
+            msi_mark_minted(1);
+            print("[vmm_smoke] pt msi e1000 bound addr=");
+            print_hex(u64::from(addr));
+            print(" data=");
+            print_hex(u64::from(data));
+            print("\n");
+            // SYS_IRQ_ACK on an MSI cap = re-arm of the binding slot.
+            match irq_ack(PT_MSI_CAP_SLOT) {
+                Ok(()) => print("[vmm_smoke] pt msi e1000 ack re-armed\n"),
+                Err(rc) => {
+                    print("[vmm_smoke] pt msi e1000 ack refused rc=");
+                    print_hex(rc);
+                    print("\n");
+                }
+            }
+            // The (claim, table_index) dedupe refusal, verbatim.
+            match interrupt_msi_bind(
+                handle,
+                0,
+                PT_I2D_SLOT,
+                PT_MSI_BADGE_E1000,
+                PT_MSI_CAP_DUP,
+            ) {
+                Ok(_) => print("[vmm_smoke] pt msi e1000 dup NOT refused\n"),
+                Err(rc) => {
+                    print("[vmm_smoke] pt msi e1000 dup refused rc=");
+                    print_hex(rc);
+                    print("\n");
+                }
+            }
+        }
+        Err(rc) => {
+            print("[vmm_smoke] pt msi e1000 refused rc=");
+            print_hex(rc);
+            print("\n");
+        }
+    }
+    if let Some(v) = *vblk() {
+        msi_vblk(v);
+    }
+}
+
+/// The ptvblk half — the working handle's bind (index 1 = the queue
+/// vector), the MSI-X table write, the doorbell drive.
+#[inline(never)]
+fn msi_vblk(v: DdenvDevice) {
+    let handle = u64::from(v.handle_slot);
+    match interrupt_msi_bind(handle, 1, PT_I2D_SLOT, PT_MSI_BADGE_VBLK, PT_MSI_CAP_SLOT2) {
+        Ok((addr, data)) => {
+            msi_mark_minted(2);
+            print("[vmm_smoke] pt msi vblk bound addr=");
+            print_hex(u64::from(addr));
+            print(" data=");
+            print_hex(u64::from(data));
+            print("\n");
+            msi_vblk_table_write(&v, handle, addr, data);
+            match virtio_notify(handle, 0) {
+                Ok(()) => print("[vmm_smoke] pt msi vblk doorbell ok\n"),
+                Err(()) => print("[vmm_smoke] pt msi vblk doorbell refused\n"),
+            }
+        }
+        Err(rc) => {
+            print("[vmm_smoke] pt msi vblk refused rc=");
+            print_hex(rc);
+            print("\n");
+        }
+    }
+}
+
+/// DQ-36-7(a): write the authored remappable `{addr, data}` into the
+/// real MSI-X table entry through the claim's IoMem window. The
+/// table's BAR is located via `device_cfg_read` on the MSI-X cap's
+/// BIR/offset (cap chain walked through the cfg door) — every step's
+/// outcome is verbatim, a miss is never a leg failure.
+#[inline(never)]
+fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, addr: u32, data: u32) {
+    // MSI-X cap chain walk: cfg dword at 0x34 is the cap pointer
+    // (byte-addressed — read the containing dword and mask).
+    let mut cap = match device_cfg_read(handle, 0x34) {
+        Ok(dw) => (dw & 0xFF) as u8,
+        Err(rc) => {
+            print("[vmm_smoke] pt msi vblk cfg cap-ptr refused rc=");
+            print_hex(rc);
+            print("\n");
+            return;
+        }
+    };
+    let mut msix_off: Option<u16> = None;
+    for _ in 0..32 {
+        if cap == 0 {
+            break;
+        }
+        let off = u16::from(cap) & !3;
+        let dw = match device_cfg_read(handle, u64::from(off)) {
+            Ok(d) => d,
+            Err(_) => break,
+        };
+        let shift = u32::from(cap & 3) * 8;
+        if ((dw >> shift) & 0xFF) == 0x11 {
+            msix_off = Some(u16::from(cap));
+            break;
+        }
+        cap = ((dw >> (shift + 8)) & 0xFF) as u8;
+    }
+    let Some(msix_cap) = msix_off else {
+        print("[vmm_smoke] pt msi vblk msix cap absent\n");
+        return;
+    };
+    // MSI-X cap layout: byte0 id, byte1 next, bytes2-3 msg-ctrl,
+    // dword+4 = table BIR+offset.
+    let table_dw = match device_cfg_read(handle, u64::from(msix_cap) + 4) {
+        Ok(d) => d,
+        Err(rc) => {
+            print("[vmm_smoke] pt msi vblk msix table-dw refused rc=");
+            print_hex(rc);
+            print("\n");
+            return;
+        }
+    };
+    let bir = table_dw & 7;
+    let table_offset = table_dw & !7;
+    if bir != 1 {
+        print("[vmm_smoke] pt msi vblk msix bir=");
+        print_u64(u64::from(bir));
+        print(" (fixture expects 1 — recorded verbatim)\n");
+    }
+    // The BAR dword for the table BAR — the claim's windows came from
+    // the probed BAR extents, so the covering window's IoMem cap is
+    // found by matching phys_base.
+    let bar_reg = 0x10u16 + (bir as u16) * 4;
+    let bar_base = match device_cfg_read(handle, u64::from(bar_reg)) {
+        Ok(d) => u64::from(d & 0xFFFF_FFF0),
+        Err(rc) => {
+            print("[vmm_smoke] pt msi vblk bar read refused rc=");
+            print_hex(rc);
+            print("\n");
+            return;
+        }
+    };
+    let table_phys = bar_base + u64::from(table_offset);
+    let page_phys = table_phys & !0xFFF;
+    let count = (v.mmio_count as usize).min(v.mmio.len());
+    let mut table_slot: Option<u64> = None;
+    for w in v.mmio[..count].iter() {
+        if w.cap_slot == DDENV_SLOT_NONE {
+            continue;
+        }
+        if page_phys >= w.phys_base && page_phys < w.phys_base + w.len {
+            table_slot = Some(u64::from(w.cap_slot) + (page_phys - w.phys_base) / 4096);
+            break;
+        }
+    }
+    let Some(slot) = table_slot else {
+        print("[vmm_smoke] pt msi vblk msix table unclaimed\n");
+        return;
+    };
+    let rc = vspace_map_frame(slot, PT_MSIX_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        print("[vmm_smoke] pt msi vblk msix map refused rc=");
+        print_hex(rc);
+        print("\n");
+        return;
+    }
+    // Entry 1 at table+16: {message_addr, message_data, vector_ctrl}.
+    // vector_ctrl bit0 = masked — leave the device-side enable
+    // unreachable (the cfg door covers PCI_COMMAND only) and record
+    // the written pair verbatim.
+    let base = PT_MSIX_VADDR + (table_phys & 0xFFF) + 16;
+    unsafe {
+        (base as *mut u32).write_volatile(addr);
+        ((base + 4) as *mut u32).write_volatile(data);
+        ((base + 8) as *mut u32).write_volatile(0);
+    }
+    let rd = unsafe { (base as *mut u32).read_volatile() };
+    print("[vmm_smoke] pt msi vblk msix table[1] wrote addr=");
+    print_hex(u64::from(addr));
+    print(" data=");
+    print_hex(u64::from(data));
+    print(" readback=");
+    print_hex(u64::from(rd));
+    print("\n");
+}
+
+/// The choreo's tail verdict — the bound notifications' badge bits as
+/// they landed (or not) in `i2d_seen`.
+fn msi_verdict(i2d_seen: u64) {
+    if msi_minted() == 0 {
+        return;
+    }
+    print("[vmm_smoke] pt msi observed badges=");
+    print_hex((i2d_seen >> 40) & 0x3);
+    print("\n");
+    // Claim-death probe: a minted MSI cap is a CDT child of the
+    // handle edge — the anchor sweep must have killed it.
+    if msi_minted() & 1 != 0 {
+        let dead = irq_ack(PT_MSI_CAP_SLOT).is_err();
+        print("[vmm_smoke] pt msi cap dead=");
+        print_u64(dead as u64);
+        print("\n");
+    }
+    if msi_minted() & 2 != 0 {
+        let dead = irq_ack(PT_MSI_CAP_SLOT2).is_err();
+        print("[vmm_smoke] pt msi vblk cap dead=");
+        print_u64(dead as u64);
+        print("\n");
+    }
+}
+
 /// Phase F — Interrupt leg: BIND on the authored line + the IOAPIC
 /// notify/EOI chain through the real notification object.
 #[inline(never)]
@@ -1331,6 +1586,7 @@ fn choreo_phase(gmem_cptr: u64) {
     if let Some(v) = *vblk() {
         vblk_arc(v);
     }
+    msi_verdict(i2d_seen);
     signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);
     print("[vmm_smoke] pt leg complete\n");
 }

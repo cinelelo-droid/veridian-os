@@ -28,7 +28,7 @@ use self::bounds::BoundsError;
 use self::intel_caps::VtdUnitCaps;
 use crate::platform::device_tree::IommuIrState;
 use self::scope::UnitScope;
-#[cfg(feature = "iommu-program")]
+#[cfg(any(feature = "iommu-program", test))]
 use self::scope::{CoveringResolution, resolve_device_backend};
 pub use self::domain::{
     AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
@@ -129,6 +129,12 @@ pub struct IommuUnit {
     /// sequence completes and records each programmed source-id. Absent
     /// (the default) means the §5.1 attach gate fails closed on this unit.
     pub ir: IommuIrState,
+    /// A-36-2 / DQ-36-4(a): the kernel-owned MSI/MSI-X IRTE index band —
+    /// the free tail of this unit's direct-mapped table above the largest
+    /// scoped source-id, populated at IR-enable (`enable_unit_ir`).
+    /// `IrteBand::empty()` on IR-absent and `include_all` units — no
+    /// direct-mapped tail exists there, so every allocation refuses.
+    pub irte_band: intel_ir::IrteBand,
 }
 
 impl IommuUnit {
@@ -150,6 +156,7 @@ impl IommuUnit {
             intel_caps: None,
             cmd_tail: 0,
             ir: IommuIrState::absent(),
+            irte_band: intel_ir::IrteBand::empty(),
         }
     }
 
@@ -787,8 +794,9 @@ impl IommuManager {
     }
 
     /// Every unit's scope view, in `units` order — the input to
-    /// `scope::resolve_covering`.
-    #[cfg(feature = "iommu-program")]
+    /// `scope::resolve_covering`. Mounted under `test` too: the MSI
+    /// door's band leg is host-pinned through `msi_bind_route`.
+    #[cfg(any(feature = "iommu-program", test))]
     fn unit_scopes(&self) -> Vec<UnitScope<'_>, MAX_IOMMU_UNITS> {
         let mut views = Vec::new();
         for unit in self.units.iter() {
@@ -799,12 +807,88 @@ impl IommuManager {
 
     /// The single unit that owns `bdf` under scope-exact rules
     /// (GAP-25-6): uncovered and conflicting claims both fail closed.
-    #[cfg(feature = "iommu-program")]
+    #[cfg(any(feature = "iommu-program", test))]
     pub(crate) fn covering_unit_index(&self, bdf: Bdf) -> Result<usize, IommuError> {
         match scope::resolve_covering(self.unit_scopes().as_slice(), bdf) {
             CoveringResolution::Unit(index) => Ok(index),
             CoveringResolution::Uncovered => Err(IommuError::UnsupportedIommu),
             CoveringResolution::Conflicting => Err(IommuError::ConflictingIommuCoverage),
+        }
+    }
+
+    /// A-36-2 (`SYS_INTERRUPT_MSI_BIND`, DQ-36-4(a)): claim-authorized
+    /// MSI/MSI-X route creation — allocate one slot of the covering
+    /// unit's IRTE band (the free tail above the direct-mapped source-id
+    /// ceiling) and author the delivery payload there. The sid-indexed
+    /// parked attach entry is never touched (P36-R3) and `note_sid` is
+    /// NOT recorded: the `ir.sids` set tracks direct-mapped slots only.
+    ///
+    /// Fail closed on every edge: no covering unit, a non-Intel cover,
+    /// IR unarmed, no IR table, or an empty band all refuse before any
+    /// state moves. Under `iommu-program` the hardware write + IEC run
+    /// inside `intel_vtd::program_msi_irte`; under host `test` the band
+    /// bookkeeping alone is exercised (the volatile path is absent).
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn msi_bind_route(
+        &mut self,
+        bdf: Bdf,
+        vector: u8,
+        dest_id: u32,
+        table_index: u16,
+    ) -> Result<crate::syscall::MsiRoute, IommuError> {
+        let unit_index = self.covering_unit_index(bdf)?;
+        let unit = &self.units[unit_index];
+        if unit.backend != IommuBackendKind::IntelVtd {
+            return Err(IommuError::UnsupportedIommu);
+        }
+        if !unit.ir.is_enabled() {
+            return Err(IommuError::UnsafeToEnable);
+        }
+        let table_base = unit
+            .tables
+            .intel_ir
+            .ok_or(IommuError::ProgramGuardFailed)?
+            .base
+            .as_u64();
+        let index = self.units[unit_index]
+            .irte_band
+            .alloc()
+            .ok_or(IommuError::CapacityFull)?;
+        #[cfg(feature = "iommu-program")]
+        if let Err(err) =
+            intel_vtd::program_msi_irte(self, unit_index, bdf, index, vector, dest_id)
+        {
+            // The band slot is claim-scoped state — a refused hardware
+            // write must not strand it.
+            self.units[unit_index].irte_band.free(index);
+            return Err(err);
+        }
+        #[cfg(not(feature = "iommu-program"))]
+        let _ = dest_id;
+        Ok(crate::syscall::MsiRoute {
+            unit_index,
+            irte_index: index,
+            table_index,
+            table_base,
+            vector: u16::from(vector),
+        })
+    }
+
+    /// Inverse of `msi_bind_route`: unprogram the authored IRTE (when the
+    /// program surface is compiled) and return the band index to the
+    /// free list. Idempotent for an out-of-band or missing index — the
+    /// release path runs under claim teardown where a half-written
+    /// route must still unwind cleanly. `unit_index`/`irte_index` are
+    /// self-describing: a detached or never-programmed unit frees the
+    /// band bookkeeping and skips the volatile writes.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub fn release_msi_route(&mut self, route: &crate::syscall::MsiRoute) {
+        #[cfg(feature = "iommu-program")]
+        {
+            let _ = intel_vtd::unprogram_msi_irte(self, route.unit_index, route.irte_index);
+        }
+        if let Some(unit) = self.units.get_mut(route.unit_index) {
+            unit.irte_band.free(route.irte_index);
         }
     }
 
@@ -1982,6 +2066,64 @@ pub fn unprogram_irte_for_attach(lease: GateIrteLease) {
         return;
     }
     let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+}
+
+/// A-36-2 thread-safe entry for `SYS_INTERRUPT_MSI_BIND`'s route leg —
+/// `IommuManager::msi_bind_route` carries the refusal lattice and the
+/// authored-IRTE write. The caller holds CAP_SPACE; the lock order
+/// stays CAP_SPACE → SMOKE_MANAGER (the `drain_held_binding`
+/// precedent).
+#[cfg(any(feature = "iommu-program", test))]
+pub fn msi_bind_route(
+    bdf: crate::pci::device::Bdf,
+    vector: u8,
+    dest_id: u32,
+    table_index: u16,
+) -> Result<crate::syscall::MsiRoute, IommuError> {
+    SMOKE_MANAGER
+        .lock()
+        .msi_bind_route(bdf, vector, dest_id, table_index)
+}
+
+/// A-36-2 teardown leg — claim-death sweep + mint unwind: unprogram the
+/// authored IRTE (index-selective IEC inside) and return the band slot.
+/// Runs under the caller's CAP_SPACE hold; SMOKE_MANAGER stays a leaf.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn release_msi_route(route: &crate::syscall::MsiRoute) {
+    SMOKE_MANAGER.lock().release_msi_route(route);
+}
+
+/// A-36-2 ISR-side quiesce: the dead-notification evict cannot take
+/// SMOKE_MANAGER (interrupt context — the interrupted syscall may hold
+/// it), so it writes the authored entry's present bit off directly via
+/// the route's cached table base. Best-effort dampening — a stale IEC
+/// line may deliver once more into a now-unbound vector; the real
+/// teardown (IEC + band free) lands at claim teardown.
+#[cfg(feature = "iommu-program")]
+pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
+    #[cfg(target_os = "none")]
+    unsafe {
+        let slots = (route.table_base + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u64;
+        core::ptr::write_volatile(slots.add(route.irte_index as usize * 2), 0);
+    }
+    #[cfg(not(target_os = "none"))]
+    let _ = route;
+}
+
+/// cfg(test) host-harness seam — the `CLAIM_TEST_DEVICE_TREE` analogue
+/// for the IOMMU manager: door-level pins need a covering unit whose IR
+/// state they author themselves.
+#[cfg(test)]
+pub fn test_install_iommu_unit(unit: IommuUnit) {
+    let mut manager = SMOKE_MANAGER.lock();
+    let _ = manager.push_unit(unit);
+}
+
+/// cfg(test) host-harness seam: reset the live manager between pins —
+/// units and their band state are fixture, not residue.
+#[cfg(test)]
+pub fn test_reset_iommu_manager() {
+    *SMOKE_MANAGER.lock() = IommuManager::new();
 }
 
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of

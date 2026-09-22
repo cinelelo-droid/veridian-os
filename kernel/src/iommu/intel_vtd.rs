@@ -35,7 +35,8 @@ use super::intel_encoding::{
     context_entry_offset, decode_frcd, ecap_qi, encode_ccmd_domain,
     encode_ccmd_global, encode_context_entry, encode_frcd_release, encode_iqa,
     encode_iotlb_domain, encode_iotlb_global, encode_iotlb_page, encode_irta,
-    encode_irte_fixed, encode_qi_cc_domain, encode_qi_cc_global, encode_qi_iec_global,
+    encode_irte_authored, encode_irte_fixed, encode_qi_cc_domain, encode_qi_cc_global,
+    encode_qi_iec_global,
     encode_qi_iec_index, encode_qi_iotlb_domain, encode_qi_iotlb_global,
     encode_qi_iotlb_page, encode_qi_wait_sw, encode_root_entry,
     encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri, gcmd_write, iotlb_iaig,
@@ -1044,6 +1045,16 @@ fn enable_unit_ir(
             base: table,
             size_sel,
         });
+        // A-36-2 (DQ-36-4(a)): the MSI door's allocatable band is the
+        // direct-mapped table's tail above the largest scoped source-id
+        // — `max_sid + 1 .. entries`, top-down. An include_all unit's
+        // `max_sid` IS the table ceiling, so its band is empty by
+        // construction; the sid-indexed parked entries sit below the
+        // band and are never part of it (P36-R3).
+        unit.irte_band = intel_ir::IrteBand::new(
+            u32::from(max_sid) + 1,
+            super::intel_encoding::irta_entry_count(size_sel),
+        );
         unit.tables.intel_invq = Some(IntelInvQueue {
             queue_base,
             status_base,
@@ -1265,6 +1276,94 @@ pub(crate) fn unprogram_device_irte(
         bdf,
         sid,
         index
+    );
+    Ok(())
+}
+
+/// A-36-2 / DQ-36-4(a): author the MSI door's delivery payload at a
+/// kernel-owned BAND index — `encode_irte_authored` (`SVT=ALL`/
+/// `SQ=FULL` against the device's real source-id, fixed delivery,
+/// physical `dest_id`, the door's reserved-band `vector`). The write
+/// order and IEC discipline are `program_device_irte`'s verbatim
+/// (hi-then-lo, then index-selective invalidation); the sid-indexed
+/// parked entry is NEVER touched — a band index equal to the device's
+/// own sid is a program-guard violation, not an overwrite (P36-R3).
+///
+/// No `note_sid`: the `ir.sids` set tracks direct-mapped attach slots;
+/// band occupancy lives on `unit.irte_band`, owned by the caller.
+#[cfg(feature = "iommu-program")]
+pub fn program_msi_irte(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    bdf: Bdf,
+    index: u32,
+    vector: u8,
+    dest_id: u32,
+) -> Result<(), IommuError> {
+    let (base, entries) = {
+        let unit = &manager.units[unit_index];
+        if !unit.ir.is_enabled() {
+            return Err(IommuError::UnsafeToEnable);
+        }
+        let table = unit.tables.intel_ir.ok_or(IommuError::ProgramGuardFailed)?;
+        (table.base, table.entries())
+    };
+    if index >= entries {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    let sid = vtd_source_id(bdf.bus, bdf.device, bdf.function);
+    if index == sid as u32 {
+        // The band can never legally name the direct-mapped slot — its
+        // alloc starts at `max_sid + 1`. Treat a hit as a broken guard.
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    let [lo, hi] = encode_irte_authored(sid, vector, dest_id);
+    unsafe {
+        let slots = (base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        core::ptr::write_volatile(slots.add(index as usize * 2 + 1), hi);
+        core::ptr::write_volatile(slots.add(index as usize * 2), lo);
+    }
+    fence(Ordering::SeqCst);
+    iec_invalidate_irte(manager, unit_index, index as u16)?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] IRTE authored bdf={} sid={:#x} index={} vector={:#x} table={:#x}",
+        bdf,
+        sid,
+        index,
+        vector,
+        base.as_u64()
+    );
+    Ok(())
+}
+
+/// Inverse of `program_msi_irte` for claim teardown / mint unwind:
+/// present-bit-off first (a not-present entry can never deliver a stale
+/// remappable route), then the binding qword, then the same
+/// index-selective IEC the program path ran. No sid bookkeeping — the
+/// band index never entered `ir.sids`.
+#[cfg(feature = "iommu-program")]
+pub(crate) fn unprogram_msi_irte(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    index: u32,
+) -> Result<(), IommuError> {
+    let Some(table) = manager.units[unit_index].tables.intel_ir else {
+        return Ok(());
+    };
+    if index >= table.entries() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    unsafe {
+        let slots = (table.base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        core::ptr::write_volatile(slots.add(index as usize * 2), 0);
+        core::ptr::write_volatile(slots.add(index as usize * 2 + 1), 0);
+    }
+    fence(Ordering::SeqCst);
+    iec_invalidate_irte(manager, unit_index, index as u16)?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] IRTE cleared+IEC index={} table={:#x}",
+        index,
+        table.base.as_u64()
     );
     Ok(())
 }

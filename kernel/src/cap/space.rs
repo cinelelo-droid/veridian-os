@@ -935,6 +935,66 @@ impl ClaimError {
     }
 }
 
+/// The typed failure surface of `SYS_INTERRUPT_MSI_BIND` (A-36-2, ABI
+/// row 77). Every refusal class maps to its own return code — the vmm
+/// distinguishes "no interrupt-remapping posture" from "band full"
+/// without probing, and the door NEVER falls back to a compat-format
+/// message (P36-R3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MsiBindError {
+    /// `SYS_ERR_MSI_IR_ABSENT` — no covering unit, a non-Intel cover,
+    /// IR not armed, or the unit has no IR table.
+    IrAbsent,
+    /// `SYS_ERR_MSI_BAND_EXHAUSTED` — the covering unit's IRTE band, the
+    /// reserved MSI vector band, or the binding registry has no slot.
+    BandExhausted,
+    /// `SYS_ERR_MSI_KIND_ABSENT` — the claim's device record declares no
+    /// MSI/MSI-X interrupt source (e.g. an INTx-only device).
+    KindAbsent,
+    /// `SYS_ERR_DEVICE_UNKNOWN` — the handle's target is dead or
+    /// resolves to no live record (the `device_cfg` polarity).
+    Unknown,
+    /// `SYS_ERR_CLAIM_INVALID` — malformed arguments: an out-of-band
+    /// table index, an occupied destination slot, or a duplicate
+    /// `(claim, table_index)` binding.
+    Invalid(&'static str),
+    /// `u64::MAX` — cap/rights plumbing failures, same polarity as
+    /// `device_cfg` (dead cap, missing right, foreign claim owner).
+    CapPlumbing(&'static str),
+}
+
+impl MsiBindError {
+    /// The ABI row-77 return value.
+    pub(crate) fn as_return_code(self) -> u64 {
+        match self {
+            Self::IrAbsent => crate::syscall::SYS_ERR_MSI_IR_ABSENT,
+            Self::BandExhausted => crate::syscall::SYS_ERR_MSI_BAND_EXHAUSTED,
+            Self::KindAbsent => crate::syscall::SYS_ERR_MSI_KIND_ABSENT,
+            Self::Unknown => crate::syscall::SYS_ERR_DEVICE_UNKNOWN,
+            Self::Invalid(_) => crate::syscall::SYS_ERR_CLAIM_INVALID,
+            Self::CapPlumbing(_) => u64::MAX,
+        }
+    }
+}
+
+/// What a successful `SYS_INTERRUPT_MSI_BIND` hands back (A-36-2): the
+/// remappable-format message the caller publishes into the device's
+/// MSI/MSI-X entry so its writes route through the authored IRTE.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MsiBindOutcome {
+    /// `encode_remappable_msi_address(index, false)` — the 32-bit
+    /// message address (the 64-bit write's high dword is zero).
+    pub message_addr: u32,
+    /// The message data payload — `VTD_IR_MSI_DATA` (remappable format
+    /// carries no data bits).
+    pub message_data: u32,
+    /// The authored IRTE band index — journal/debug evidence.
+    pub irte_index: u32,
+    /// The reserved-band IDT vector the minted cap names — the
+    /// singleton value the door's `Interrupt` cap encodes.
+    pub vector: u16,
+}
+
 /// The decoded §3.7 packed claim target (RDI).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ClaimTarget {
@@ -2752,8 +2812,9 @@ impl CapabilitySpace {
 
         // 6. The install plan, in §2.2 window order: IoMem per declared
         // MMIO window, one singleton Interrupt per declared ISA source
-        // (§5: MSI/MSI-X sources deliver no cap until a contract
-        // amendment names the path), DEVICE_DMA authority iff the
+        // (§5: MSI/MSI-X sources deliver no cap from the claim — the
+        // named path is now ABI row 77 `SYS_INTERRUPT_MSI_BIND`, A-36-2,
+        // minted door-side per vector), DEVICE_DMA authority iff the
         // record declares a DMA scope and (PCI endpoints — P25-R6) an
         // IOMMU unit's scope covers the device, then the pure
         // VirtioDevice handle. A namespace-2 claim installs only the record's
@@ -3127,6 +3188,317 @@ impl CapabilitySpace {
     ) -> Result<u64, ClaimError> {
         Err(ClaimError::CapPlumbing(
             "device cfg door needs the PCI/virtio profile",
+        ))
+    }
+
+    /// A-36-2 (ABI row 77, `SYS_INTERRUPT_MSI_BIND`): the mint door —
+    /// `(device_handle, table_index, notification, badge, out_slot)` →
+    /// a lazy per-vector singleton `Interrupt` cap installed in the
+    /// caller's `out_slot`, bound to an authored remappable IRTE.
+    ///
+    /// Authority is the `device_cfg` shape verbatim: handle CDT
+    /// liveness, then `binding_of`/`owner_of` — the caller's root must
+    /// own the claim generation the handle is bound to. The typed
+    /// refusal matrix (`MsiBindError`) keeps "IR unarmed", "band
+    /// exhausted", "unclaimed/foreign device", and "cap kind absent"
+    /// distinct — and the door NEVER substitutes a compat-format
+    /// message for a refused remappable route (P36-R3).
+    ///
+    /// On success the caller publishes `{message_addr, message_data}`
+    /// into the device's MSI/MSI-X entry (DQ-36-7: that write-back is
+    /// the delivery stretch — the bound notification observes whatever
+    /// the hardware actually delivers). The minted cap is a CDT child
+    /// of the handle's edge + claim-bound via `ownership::bind_cap`, so
+    /// `irq_ack_allowed`, the dead-notification reap, and the
+    /// claim-death sweep all reach it unchanged.
+    #[cfg(any(feature = "virtio", test))]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn interrupt_msi_bind(
+        &mut self,
+        root_cnode: ObjectHandle,
+        device_cptr: u64,
+        table_index: u64,
+        notification_cptr: u64,
+        badge: u64,
+        out_slot: u64,
+    ) -> Result<MsiBindOutcome, MsiBindError> {
+        if table_index > 0x7FF {
+            return Err(MsiBindError::Invalid(
+                "MSI-X table index exceeds the 11-bit bound",
+            ));
+        }
+        let table_index = table_index as u16;
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(MsiBindError::CapPlumbing("CSpace root is dead or recycled"));
+        }
+        let cap = self
+            .lookup_slot_cap(root_cnode.id, device_cptr)
+            .ok_or(MsiBindError::CapPlumbing("MSI bind cap not found"))?;
+        if cap.cap_type != CapType::VirtioDevice {
+            return Err(MsiBindError::CapPlumbing(
+                "MSI bind cap is not a device handle",
+            ));
+        }
+        if !cap.has_right(CapRights::WRITE) {
+            return Err(MsiBindError::CapPlumbing("MSI bind cap missing WRITE"));
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
+            return Err(MsiBindError::CapPlumbing("MSI bind cap is dead"));
+        }
+        // Owner match (the device_cfg gate): the cap's bound claim must
+        // name THIS device, be live, and be owned by the caller's root.
+        let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
+            .ok_or(MsiBindError::CapPlumbing("MSI bind cap is not claim-bound"))?;
+        let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
+        match ownership::owner_of(&device) {
+            Some((live_gen, owner)) if live_gen == bound_gen && owner == caller_packed => {}
+            _ => {
+                return Err(MsiBindError::CapPlumbing(
+                    "caller does not own the claim generation",
+                ));
+            }
+        }
+        let bdf = if cap.object_ref & CLAIM_HANDLE_TAG != 0 {
+            match decode_claim_target(cap.object_ref & !CLAIM_HANDLE_TAG)
+                .map_err(|_| MsiBindError::Invalid("MSI bind handle encodes no claim target"))?
+            {
+                ClaimTarget::Device(DeviceId::Pci(pci_bdf)) => crate::pci::device::Bdf {
+                    segment: pci_bdf.segment(),
+                    bus: pci_bdf.bus(),
+                    device: pci_bdf.device(),
+                    function: pci_bdf.function(),
+                },
+                _ => {
+                    return Err(MsiBindError::Invalid(
+                        "MSI bind handle resolves a non-PCI target",
+                    ));
+                }
+            }
+        } else {
+            match crate::virtio::handoff::with_entry(cap.object_ref, |e| (e.active, e.bdf)) {
+                Some((true, bdf)) => bdf,
+                Some((false, _)) => return Err(MsiBindError::Unknown),
+                None => {
+                    return Err(MsiBindError::CapPlumbing(
+                        "MSI bind handle names no handoff entry",
+                    ));
+                }
+            }
+        };
+
+        // Cap-kind check (kind-level, not per-index): the claim's device
+        // record must declare an MSI or MSI-X interrupt source
+        // somewhere — on its PM-2 link or in the §1.2 resource list. An
+        // INTx-only record is `KindAbsent`, never a silent INTx bind.
+        let declares_msi = claim_inventory_tree()
+            .and_then(|tree| tree.device(&device))
+            .map(|record| {
+                matches!(
+                    record.interrupt_source(),
+                    InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
+                ) || record
+                    .resources()
+                    .irq_sources()
+                    .any(|src| {
+                        matches!(
+                            src,
+                            InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
+                        )
+                    })
+            })
+            .unwrap_or(false);
+        if !declares_msi {
+            return Err(MsiBindError::KindAbsent);
+        }
+
+        let notification_cap = self
+            .lookup_slot_cap(root_cnode.id, notification_cptr)
+            .ok_or(MsiBindError::CapPlumbing("MSI bind notification not found"))?;
+        if notification_cap.cap_type != CapType::Notification
+            || !notification_cap.has_right(CapRights::WRITE)
+        {
+            return Err(MsiBindError::CapPlumbing(
+                "MSI bind notification is not a writable Notification cap",
+            ));
+        }
+        if !self.cap_usable(&notification_cap) {
+            return Err(MsiBindError::CapPlumbing("MSI bind notification is dead"));
+        }
+        let out_slot = usize::try_from(out_slot)
+            .map_err(|_| MsiBindError::Invalid("MSI bind destination slot does not fit"))?;
+        self.destination_slot_is_empty(root_cnode.id, out_slot)
+            .map_err(MsiBindError::Invalid)?;
+
+        // Without the program surface no unit can arm IR — every bind
+        // is IR-absent (the door's argument checks above stay live so
+        // the refusal matrix is identical across profiles).
+        #[cfg(not(any(feature = "iommu-program", test)))]
+        return Err(MsiBindError::IrAbsent);
+        #[cfg(any(feature = "iommu-program", test))]
+        {
+            // DQ-36-5(a): one reserved-band vector per minted binding —
+            // allocate before the route so a refused band leaves no
+            // half-published state.
+            let vector = crate::syscall::msi_vector_alloc().ok_or(MsiBindError::BandExhausted)?;
+            let claim_key = (device, bound_gen);
+            {
+                let registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                // Dedupe on (claim, table_index): a second mint of the
+                // same MSI/MSI-X entry under the same claim refuses
+                // rather than aliasing two vectors to one table slot.
+                let duplicate = registry.iter().flatten().any(|bound| {
+                    bound.claim == Some(claim_key)
+                        && bound
+                            .msi
+                            .map_or(false, |route| route.table_index == table_index)
+                });
+                let room = registry.iter().any(Option::is_none);
+                if duplicate || !room {
+                    drop(registry);
+                    crate::syscall::msi_vector_free(vector);
+                    return Err(if duplicate {
+                        MsiBindError::Invalid(
+                            "MSI table index is already bound under this claim",
+                        )
+                    } else {
+                        MsiBindError::BandExhausted
+                    });
+                }
+            }
+            let route = match crate::iommu::msi_bind_route(
+                bdf,
+                vector as u8,
+                0, // physical destination = BSP (the fixture's only cpu)
+                table_index,
+            ) {
+                Ok(route) => route,
+                Err(err) => {
+                    crate::syscall::msi_vector_free(vector);
+                    return Err(match err {
+                        crate::iommu::IommuError::CapacityFull => MsiBindError::BandExhausted,
+                        _ => MsiBindError::IrAbsent,
+                    });
+                }
+            };
+            {
+                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                let mut placed = false;
+                for slot in registry.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(crate::syscall::BoundInterrupt {
+                            irq: vector,
+                            notification: notification_cap.clone(),
+                            badge,
+                            claim: Some(claim_key),
+                            msi: Some(route),
+                        });
+                        placed = true;
+                        break;
+                    }
+                }
+                if !placed {
+                    drop(registry);
+                    crate::iommu::release_msi_route(&route);
+                    crate::syscall::msi_vector_free(vector);
+                    return Err(MsiBindError::BandExhausted);
+                }
+            }
+            // Mint: singleton encoding `(v << 16) | v` — the cap IS the
+            // vector, so `irq_ack_allowed` and the singleton rule apply
+            // verbatim. CDT child of the handle's edge.
+            let minted = Capability::new(
+                CapType::Interrupt,
+                CapRights::ALL,
+                (u64::from(vector) << 16) | u64::from(vector),
+            );
+            let installed = match self.insert_derived_cap(
+                root_cnode.id,
+                out_slot,
+                minted,
+                cap.cdt_node,
+                cap.cdt_gen,
+            ) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    Self::unwind_msi_route(vector, claim_key);
+                    crate::iommu::release_msi_route(&route);
+                    crate::syscall::msi_vector_free(vector);
+                    return Err(MsiBindError::CapPlumbing(err));
+                }
+            };
+            // Claim-bind the minted edge so the ack gate and the
+            // claim-death sweep treat it as claim-owned.
+            if ownership::bind_cap(installed.cdt_node, installed.cdt_gen, device, bound_gen)
+                .is_err()
+            {
+                if let Some(cnode) = self.cnode_mut(root_cnode.id) {
+                    cnode.remove(out_slot);
+                }
+                CDT.lock().revoke(installed.cdt_node);
+                Self::unwind_msi_route(vector, claim_key);
+                crate::iommu::release_msi_route(&route);
+                crate::syscall::msi_vector_free(vector);
+                return Err(MsiBindError::CapPlumbing("MSI bind claim linkage failed"));
+            }
+            ownership::note_bound_cap_use(installed.cdt_node, installed.cdt_gen);
+            crate::serial_println!(
+                "[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf={} index={} irte={} vector={:#x} addr={:#x}",
+                bdf,
+                table_index,
+                route.irte_index,
+                vector,
+                crate::iommu::intel_encoding::encode_remappable_msi_address(
+                    route.irte_index as u16,
+                    false,
+                )
+            );
+            Ok(MsiBindOutcome {
+                message_addr: crate::iommu::intel_encoding::encode_remappable_msi_address(
+                    route.irte_index as u16,
+                    false,
+                ),
+                message_data: crate::iommu::intel_encoding::VTD_IR_MSI_DATA,
+                irte_index: route.irte_index,
+                vector,
+            })
+        }
+    }
+
+    /// MSI-bind unwind helper: drop the registry entry a partially
+    /// minted route left behind (claim + vector identify it uniquely).
+    #[cfg(any(feature = "virtio", test))]
+    fn unwind_msi_route(
+        vector: u16,
+        claim_key: (DeviceId, u32),
+    ) {
+        let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+        for slot in registry.iter_mut() {
+            let hit = slot.as_ref().map_or(false, |bound| {
+                bound.irq == vector && bound.claim == Some(claim_key)
+            });
+            if hit {
+                *slot = None;
+                break;
+            }
+        }
+    }
+
+    /// Non-virtio profiles mint no claim handles — the MSI door cannot
+    /// resolve, fail-closed on the plumbing band (same polarity as
+    /// `device_cfg`).
+    #[cfg(not(any(feature = "virtio", test)))]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn interrupt_msi_bind(
+        &mut self,
+        _root_cnode: ObjectHandle,
+        _device_cptr: u64,
+        _table_index: u64,
+        _notification_cptr: u64,
+        _badge: u64,
+        _out_slot: u64,
+    ) -> Result<MsiBindOutcome, MsiBindError> {
+        Err(MsiBindError::CapPlumbing(
+            "MSI bind door needs the PCI/virtio profile",
         ))
     }
 

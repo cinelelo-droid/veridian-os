@@ -200,6 +200,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim,
+                msi: None,
         };
         let mut registry = BOUND_INTERRUPTS.lock();
         let slot = registry
@@ -286,6 +287,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim: Some((device0(), gen1)),
+            msi: None,
         };
         assert!(
             !irq_ack_allowed(&stale_entry, &irq_cap_gen1),
@@ -377,6 +379,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim: Some((DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 9), 1)),
+            msi: None,
         };
         let gen2 = claim_dev0(&mut space, &caller_cap, cptr, GEN2_ANCHOR_SLOT);
         let irq_cap_gen2 = space

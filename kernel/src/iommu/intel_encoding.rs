@@ -963,6 +963,18 @@ pub const fn encode_irte_fixed(source_id: u16, vector: u8, dest_id: u32) -> [u64
     )
 }
 
+/// A-36-2 (DQ-36-4(a)): the door-authored IRTE — identical delivery
+/// shape to `encode_irte_fixed` (fixed mode, edge, physical dest,
+/// `SVT=ALL`/`SQ=FULL` bound to the device's real source-id) but
+/// written at a kernel-owned *band* index with the caller's
+/// reserved-band `vector`, not at the sid-indexed parked slot.
+/// Semantic alias, not a different format: keeping a named constructor
+/// lets the pin suite and readers distinguish "attach park" from
+/// "MSI-bind authored" at the type level.
+pub const fn encode_irte_authored(source_id: u16, vector: u8, dest_id: u32) -> [u64; 2] {
+    encode_irte_fixed(source_id, vector, dest_id)
+}
+
 /// Remappable MSI/MSI-X address format (spec Fig "Interrupt Address") — a
 /// device programmed with this address raises an IR-indexed request.
 /// `index` is the interrupt index (0..0xFFFF); `sub_valid` sets SHV.
