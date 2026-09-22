@@ -1,0 +1,190 @@
+r37-5-doctails — phase 37.5 lane (p37/5-doctails)
+
+timestamp=2026-09-22T06:55Z
+runner=devin (lane 37.5 — doc tails + policy + carries (doc +
+  structural H pins): the docs/ring0 status tails, the
+  HARDWARE_SUPPORT_POLICY record, the PLAN-PHASE37 carries sweep,
+  the r37_5 structural pins, and this sidecar — doc lane by rule)
+base=hoplite/parion-f1e092d0@e4238e7 (37.1 journal + 37.2 TCG
+  milestone + 37.3 pins + 37.4 hw/k records all merged)
+branch=p37/5-doctails
+commit=phase37 37.5: doc tails + policy + carries — IOMMU_STATE
+  gate 5 TCG-proven + Phase-37 tail (verbatim [P37-FAULT] chain +
+  DQ-37-2(a) GETFAULT-only record); HYPERVISOR_STATE Phase-37 note
+  (zero ABI rows consumed); HARDWARE_SUPPORT_POLICY emulated-VT-d
+  promotion (no silicon tier); RING0_ROADMAP Phase-36 close-out +
+  Phase-37 direction; carries sweep all-rows + §4.6 row; pins r37_5
+  ×6. Zero kernel/src, zero vmm_smoke.
+
+file_set=
+  docs/ring0/IOMMU_STATE.md (gate 5 fault-handling row flipped
+    TCG-proven end-to-end naming containment_confirmed; the
+    Atualização da Phase 37 tail quoting the verbatim milestone
+    chain + the DQ-37-2(a) record; the AMD-Vi DTE/event-log/IR
+    rows stay the F-15 gap, parked cross-referencing r37-hw/ and
+    r37-k/)
+  docs/ring0/HYPERVISOR_STATE.md (Phase-37 status note — Phase 36
+    consumed rows 76/77; Phase 37 consumed zero ABI rows and
+    landed the containment verdict on the emulated backend; SVM
+    surface untouched; K inventory promoted to r37-k)
+  docs/ring0/HARDWARE_SUPPORT_POLICY.md (Phase-37 section — the
+    emulated-VT-d promotion: QEMU 6.2 TCG intel-iommu; "No silicon
+    tier claim"; bare-metal AMD campaign run-ready at r37-hw,
+    parked per the roadmap row's own clause; 37.6's
+    promote-exactly-what-ran applies when the campaign executes)
+  docs/ring0/RING0_ROADMAP.md (Phase-36 close-out — CLOSED,
+    36-rev REVISE discharged by 36.8 — + Phase-37 direction
+    sentence, matching the per-phase convention)
+  PLAN-PHASE37.md (carries sweep — all 16 prior rows
+    re-dispositioned at 37.5 + the §4.6 notification-surface row
+    (17 total); ledger row 37.5 filled at END)
+  kernel/tests/r01a-host/src/r37_5.rs (new — 6 structural pins,
+    registered after r37_3)
+  kernel/tests/r01a-host/src/lib.rs (pub mod r37_5; comment)
+  kernel/logs/solo-integration/r37-5-doctails.cmd.txt (this file)
+  ZERO kernel/src, ZERO vmm_smoke — doc lane by rule.
+
+doc_tails=
+  IOMMU_STATE.md gained the "Atualização da Phase 37 — o veredicto
+    de contenção provado em TCG (status; sem nova norma)" tail and
+    the gate-5 row now reads "Implemented — TCG-proven end-to-end
+    no backend VT-d emulado (Phase 37)" naming
+    containment_confirmed; the tail quotes the verbatim milestone
+    chain ([P37-FAULT] delivered unit=0 frcd=0 sid=0x0018
+    did=Some(3) domain=2 class=Translation reason=0x0106
+    iova=0x8400000 → quarantine domain=2 containment_confirmed=true
+    → lifecycle Active -> Quarantined → drain delivered=1 →
+    pt fault recorded reason=262 iova=0x8400000 id=25 →
+    quiesce refused rc=…f8 → detach=Ok → settle quiesce refused)
+    and records DQ-37-2(a) verbatim — A-37-1
+    SYS_DMA_DOMAIN_SET_NOTIFY stays named-not-consumed, rows
+    67–69 keep SYS_ERR_DMA_UNSUPPORTED, 78–79 stay reserved,
+    notification: Option never set; the F-15 AMD-Vi rows park
+    with the campaign (r37-hw NOTES.md, 37-HW-3; r37-k 36-K2).
+  HYPERVISOR_STATE.md gained "Phase-37 status note (2026-09-22,
+    PLAN-PHASE37 37.5 — status text only)" — Phase 36 consumed
+    ABI rows 76/77; Phase 37 consumed zero ABI rows and landed
+    the containment verdict on the emulated VT-d backend; the
+    SVM surface untouched; the K inventory promoted verbatim to
+    r37-k (37-K1/37-K2 the phase's own); VMX rows unchanged.
+  HARDWARE_SUPPORT_POLICY.md gained "## Phase 37 — the
+    emulated-VT-d containment promotion" — records exactly what
+    ran (QEMU 6.2 TCG intel-iommu, the verbatim chain), "No
+    silicon tier claim", the bare-metal AMD campaign run-ready
+    at r37-hw/NOTES.md parked per the roadmap row's own clause,
+    and the deferred 37.6 promote-exactly-what-ran hook.
+  RING0_ROADMAP.md gained "Phase-36 close-out and Phase-37
+    direction" — "Phase 36 — the interrupt-door completion phase:
+    CLOSED" (36-rev REVISE discharged by the 36.8 corrective;
+    rows 76/77 consumed; suite 2264→2272) + "Phase 37 — the
+    containment-verdict phase (in flight — the TCG milestone
+    landed)" + the Phase-38 direction sentence (emulated leg
+    only, per the row's exit clause).
+
+carries_sweep (PLAN-PHASE37.md ## Carries — 17 rows, every row
+  re-dispositioned at 37.5):
+  - the roadmap's Phase-37 hardware campaign — Confirmed at 37.5
+    (run-ready record stands verbatim: r37-hw 37-HW-1..5 + r37-k)
+  - containment_confirmed on real silicon — Confirmed at 37.5
+    (emulated-VT-d proof landed verbatim at 37.2; real-silicon
+    reading stays 37-HW-3)
+  - MSI on real silicon + guest-observed kick ordering —
+    Re-dispositioned at 37.5 → 37-HW-5 = r37-k 36-K2 verbatim;
+    guest ordering stays r37-k K-36-1/K-36-2
+  - s5.1-ir gate (IR_TABLE_MAX_SID) — Confirmed at 37.5
+    (unchanged; 37.2 ran verbatim under the gate)
+  - A-30-1 row 72 SYS_VCPU_SREGS — Confirmed at 37.5 (trigger
+    unmet; row untouched)
+  - Rows 78–79 — Re-dispositioned at 37.5 (conditional resolved
+    DQ-37-2(a) GETFAULT-only; amendment never drafted)
+  - NEW: the §4.6 owner-notification surface — Dispositioned at
+    37.5 (DQ-37-2(a) GETFAULT-only; notification: Option<u64>
+    never set; pinned honest by r37_3's notification-absent arm
+    + r37_5's structural pins)
+  - G-19-1 reclaim thread + storm evidence — Confirmed at 37.5
+    (storm legs verbatim in r37-k 37-K1/37-K2)
+  - prior-DQs/reviews row (F-13/F-15, 28.6 a+b, F-30-05-3, N9,
+    31.2/31.3 pins, n-31-6) — Confirmed at 37.5 (F-15 substance
+    stays the parked campaign verbatim; emulated-AMD-Vi option
+    note recorded-never-claimed per DQ-37-4(a))
+  - forced-exit doorbell / I.3B multi-AP HOLD / 25.12 HW run /
+    24.7 external review — Confirmed at 37.5 (unchanged)
+  - tracked-per-phase document/ABI/milestone row — Confirmed at
+    37.5 (campaign record stands verbatim at r37-hw)
+  - n-32-1 authored-trigger conventions — Confirmed at 37.5
+    (carry verbatim in r37-k's convention block)
+  - posted-write fenceability row — Confirmed at 37.5 (the
+    fault-probe half ran end-to-end at 37.2 on the emulated
+    backend; the posted-write window stays documented-
+    unfenceable)
+  - m-35-1..3 landed-at-36.6 row — Confirmed at 37.5 (merged
+    into the integration base before 37.1; pending no longer)
+  - n-35 findings row — Re-dispositioned at 37.5 (n-35-2 stays
+    the fail-closed terminal by design verbatim, pinned at
+    37.3; n-35-1's armed_notify_for_bdf signature question stays
+    carried to its named 37.x lane; n-35-3 recorded posture)
+  - claim-window/claim-span contract class (P33-R4) — Confirmed
+    at 37.5 (landed at 36.2 and held verbatim — the 37.2
+    lane's stage_span 833→832 accommodation was the declared-
+    span contract doing its job; architect-accepted)
+  - 36.4 vmm-MSI in-flight row — Re-dispositioned at 37.5
+    (landed at base: readback=0x80018411, badges=0x0; the
+    guest-bogus-MSI stretch stays DQ-37-1(c); silicon leg is
+    37-HW-5 / r37-k 36-K2)
+
+pin_list (kernel/tests/r01a-host/src/r37_5.rs — 6 structural):
+  - r37_hw_record_stands_run_ready_verbatim — leg headers
+    37-HW-1..5, honesty labels (HW-pending, not-evidence,
+    parked-not-skipped), sacrificial constraints, the TCG chain
+    quoted, the emulated-AMD-Vi note, the carries block.
+  - r37_k_inventory_promoted_and_storm_legs_recorded — every
+    carried leg id keeps its K-pending label + 37-K1/37-K2 +
+    36-K2 (the 37-HW-5 cross-ref) + carries re-affirmed.
+  - doc_tails_record_the_landed_state — IOMMU_STATE (gate row +
+    tail + DQ-37-2(a) verbatim + F-15 parked; prior tails
+    survive), HYPERVISOR_STATE (zero-ABI-row note), the
+    HARDWARE_SUPPORT_POLICY Phase-37 section (emulated-VT-d; no
+    "Tier 1"), RING0_ROADMAP (Phase-36 closed + Phase-37
+    direction; prior tails survive).
+  - carries_sweep_records_the_37_5_dispositions — 17 rows, every
+    disposition marked and 37.5-stamped; the named needles.
+  - abi_rows_stay_reserved_and_notification_unwired — both ABI
+    twins keep SYS_DMA_RESERVED_67/68/69 and never name
+    SYS_DMA_DOMAIN_SET_NOTIFY; the dispatch arm keeps
+    SYS_ERR_DMA_UNSUPPORTED; R0_E1 reserved rows stand;
+    dma_domain.rs keeps notification: None.
+  - plan_ledger_row_37_5_landed_at_end — 37.5 row after 37.4,
+    before 37.6, naming the lane's surfaces + sidecar.
+
+honesty_boundary=
+  Doc lane — status text only; every tail records what ran
+  (TCG, QEMU 6.2 intel-iommu) and names the silicon campaign
+  run-ready-never-claimed. The conditional §4.6 amendment was
+  resolved DQ-37-2(a) at plan sign-off and is recorded verbatim —
+  never drafted.
+
+flags_for_architect=
+  none-blocking: the carries table gained a NEW row — "the §4.6
+  owner-notification surface" (origin R0.6 §4.6; plan DQ-37-2) —
+  to carry the DQ-37-2(a) GETFAULT-only disposition on its own
+  named row rather than folding it into Rows 78–79. If the
+  architect would rather it fold back, that is a ruling, not a
+  lane call. n-35-1's armed_notify_for_bdf signature question was
+  left carried to its named 37.x lane verbatim (the plan text
+  names no step) — flagged, not guessed.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    — clean (warnings only, unchanged from base)
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm — clean (tmpfs crate absent — dropped per
+    lane brief)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml
+    — test result: ok. 2382 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out (+ 19 doctests) = 2376 + 6 r37_5
+
+timestamp_end=2026-09-22T07:05Z

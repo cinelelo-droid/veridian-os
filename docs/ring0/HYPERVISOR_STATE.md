@@ -380,3 +380,35 @@ provisioning). VMX rows unchanged (Phase-41 Intel matrix).
   authored INTx on a real APIC) — run-ready verbatim in
   `kernel/logs/r36-k/NOTES.md` (the AMD nested-KVM box is still
   user-owned). VMX rows unchanged (Phase-41 Intel matrix).
+
+## Phase-37 status note (2026-09-22, PLAN-PHASE37 37.5 — status text only)
+
+Phase 37 is the containment-verdict phase — it **consumed zero ABI
+rows** (Phase 36 consumed rows 76/77; rows 67–69, 72 and 78–79 stay
+reserved verbatim — DQ-37-2(a) resolved GETFAULT-only, so A-37-1
+`SYS_DMA_DOMAIN_SET_NOTIFY` stays named-not-consumed) and landed the
+containment verdict on the emulated VT-d backend: the 37.2 TCG
+milestone (`ptvblk` + `intremap=1`, `tools/run-r37-2-tcg.sh`,
+`kernel/logs/r37-2/ptvblk-ir1/`) armed the live-attached domain's
+queue at the unmapped IOVA `0x8400000`, doorbelled, and the
+door-boundary drain delivered the FRCD record verbatim —
+`[P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3) domain=2
+class=Translation reason=0x0106 iova=0x8400000` → `[P37-FAULT]
+quarantine domain=2 did=Some(3) containment_confirmed=true` →
+`lifecycle Active -> Quarantined` → `SYS_DMA_DOMAIN_GETFAULT`
+returning the typed record (`pt fault recorded reason=262
+iova=0x8400000 id=25`) → A-16-5 reclaim eligibility exercised
+verbatim (`pt fault quiesce refused rc=…f8` — Quarantined is not
+quiesceable — `pt fault detach=Ok` → settle refused). The SVM
+surface is untouched — no run/exit/kick semantics changed; the
+phase's only kernel line was the monotonic `containment_confirmed
+|=` write (`dma_domain_process_fault`, re-fault idempotence). All
+SVM runtime rows stay **host-gated (K)** verbatim — the carried
+inventory is promoted to `kernel/logs/r37-k/NOTES.md` (K-1..K5,
+§9.5, F-22-9, 31-K*/32-K*/33-K*/34-K1/35-K1/36-K1..K4,
+K-36-1/K-36-2, plus this phase's **37-K1** contended fault-drain
+storm and **37-K2** domain-overlap storm — `-smp` unreachable on
+TCG, MissingInvariantTsc); the bare-metal AMD campaign records
+run-ready verbatim in `kernel/logs/r37-hw/NOTES.md` per the roadmap
+row's own parked-not-skipped clause (user-owned provisioning). VMX
+rows unchanged (Phase-41 Intel matrix).

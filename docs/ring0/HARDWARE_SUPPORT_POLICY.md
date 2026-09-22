@@ -82,3 +82,30 @@ See `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
 ### R0.2B-I.3A-F
 **CLOSED.** Invariant TSC required. CPUID 0x15/0x16 preferred; HPET temporary
 enable only when both frequency leaves are absent. No HpetClock.
+
+## Phase 37 — the emulated-VT-d containment promotion (2026-09-22, PLAN-PHASE37 37.5 — status text only)
+
+This section records exactly what ran. Phase 37 promoted the IOMMU
+containment path on the **emulated-VT-d** backend only — QEMU 6.2 TCG
+`intel-iommu` (no KVM, no silicon): a guest-shaped out-of-bounds DMA
+armed on the live-attached domain faulted at the emulated IOMMU and the
+full verdict chain executed verbatim — FRCD record → door-boundary
+drain **delivered** → `Quarantined` + `containment_confirmed=true` →
+`SYS_DMA_DOMAIN_GETFAULT` typed record → A-16-5 reclaim eligibility
+(`kernel/logs/solo-integration/r37-2-tcg.cmd.txt`, evidence
+`kernel/logs/r37-2/ptvblk-ir1/`). No runtime AMD-Vi leg ran — the
+`amd_vi` backend's per-device DTE / event-log / `IntRemapEn` half stays
+the F-15 gap.
+
+**No silicon tier claim.** Nothing here promotes any hardware tier:
+no bare-metal boot ran and no AMD-Vi evidence exists, so the table
+above gains no row — `containment_confirmed` reports the emulated-VT-d
+proof only (DQ-35-5(a)/P37-R4). The roadmap's Phase-37 bare-metal AMD
+campaign (legs 37.1–37.5) is recorded **run-ready — never executed** —
+at `kernel/logs/r37-hw/NOTES.md` (with the carried K inventory in
+`kernel/logs/r37-k/NOTES.md`), parked per the roadmap row's own clause:
+"If hardware is unavailable, the phase is **parked, not skipped**, and
+38 proceeds on the emulated leg only." Roadmap step 37.6's
+promote-exactly-what-ran policy applies when that campaign executes —
+one board, one firmware version, one device, and no tier claim beyond
+exactly that.
