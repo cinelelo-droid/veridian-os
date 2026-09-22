@@ -7806,6 +7806,12 @@ pub mod r40_4;
 // `read_anchor` pins only, zero ABI rows (P40-R4/R5).
 pub mod r40_67;
 
+// ─── Phase 40-rev (p40/rev): the exit-gate review's pins — report
+// presence + verdict, the 40-rev ledger row's END position and
+// completeness, the sidecar's fields, findings-tally consistency.
+// Structural `read_anchor` pins only, zero ABI rows.
+pub mod r40_rev;
+
 // ─── Track U.12 (track-u/12-bulkread): A-U12-BULK — the U6 carry
 // closed: `D3_VFS_READ_BULK` = 0x4A additive under the ASSIST
 // alphabet, `D3_BULK_MAX` = 4096 measured honest (8× the chunked
