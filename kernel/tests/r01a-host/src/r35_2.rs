@@ -136,7 +136,7 @@ mod tests {
         );
         let leg = pos(
             door_body,
-            "quiesce_attached_hardware_leg(&mutclaim,iommu_did,crate::dma_domain::DmaDomainLifecycle::Quiesced,)",
+            "quiesce_attached_hardware_leg(&mutclaim,iommu_did,crate::dma_domain::DmaDomainLifecycle::Quiesced,self,)",
         );
         let fallback = pos(
             door_body,
@@ -245,7 +245,7 @@ mod tests {
         );
         let leg = pos(
             claim_body,
-            "claim.hardware_quiesce=Some(quiesce_attached_hardware_leg(&mutclaim,domain.iommu_domain,crate::dma_domain::DmaDomainLifecycle::Quarantined,))",
+            "claim.hardware_quiesce=Some(quiesce_attached_hardware_leg(&mutclaim,domain.iommu_domain,crate::dma_domain::DmaDomainLifecycle::Quarantined,self,))",
         );
         assert!(
             push < init_none && init_none < gate && gate < leg,

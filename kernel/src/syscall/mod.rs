@@ -5723,11 +5723,18 @@ fn dma_map_and_record(
     perms: crate::iommu::DmaPerms,
 ) -> u64 {
     use crate::virtio::handoff::{record_window, DmaWindow};
-    let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
-        Some(Some(d)) => d,
+    // m-35-2: stamp + bdf read in one table-lock hold — `map_domain_iova`
+    // re-validates `bdf`'s live assignment inside the manager hold, so a
+    // stamp cut between the two reads can never land a guest IOVA into a
+    // retired domain.
+    let (domain, bdf) = match crate::virtio::handoff::with_entry(handle, |e| {
+        (e.iommu_domain, e.bdf)
+    }) {
+        Some((Some(d), b)) => (d, b),
         _ => return u64::MAX,
     };
     if crate::iommu::map_domain_iova(
+        bdf,
         domain,
         crate::iommu::Iova(vaddr),
         crate::iommu::Hpa(hpa),

@@ -1,0 +1,291 @@
+r36-6-dispositions — phase 36.6 lane (p36/6-dispositions)
+
+timestamp=2026-09-22T02:30Z
+runner=devin (lane 36.6 — dispositions + hygiene: the phase-35 minors
+  land per DQ-36-9(a), n-35-1..3 recorded verbatim, 36.x minors
+  absorbed, r36_6 host pins)
+base=hoplite/parion-f1e092d0@966bd8e (36.1–36.5 merged)
+branch=p36/6-dispositions
+commit=phase36 36.6: phase-35 dispositions — requester-scoped fault
+  snapshots, the every-active-entry stamp cut + in-hold map
+  re-validation, the door-side closing drain pass, cap@0x0x fix
+
+fix_shape=
+  m-35-1 (requester scoping) — kernel/src/iommu/mod.rs:
+    `nonzero_fault_snapshot(&self, requester: Option<u16>)` — a
+    nonzero hit's FRCD hi-qword requester-id is compared against the
+    caller's sid (`hi & intel_encoding::FRCD_SID_MASK`); a mismatched
+    record `continue`s the scan instead of admitting a foreign or
+    stale fault. Both probe call sites thread their own bdf's
+    `vtd_source_id(bus,dev,func)`: the held drain's bounded poll in
+    `drain_held_binding` (`self.nonzero_fault_snapshot(Some(requester))`)
+    and the PHASE4 revoke probe in `virtio/handoff.rs::revoke_device`
+    (`crate::iommu::nonzero_fault_snapshot(Some(requester))`). The
+    free wrapper delegates the requester through the manager hold.
+    `None` = legacy unscoped behavior (host-suite callers unaffected).
+  m-35-2 (stale-stamp map channel) — kernel/src/virtio/handoff.rs +
+    iommu/mod.rs + syscall/mod.rs:
+    `disarm_queue_for_bdf` now gates `slot.bdf == bdf && slot.active`
+    (armed or not) and ORs `slot.iommu_domain.take().is_some()` into
+    the report — the stamp cut is decoupled from `queue_armed`, so a
+    stamped-but-never-armed entry can no longer resolve a retired
+    domain (the flagged map channel closes; matches the m-34-1
+    park-path un-stamp rationale). The OPTIONAL second half of the
+    fix shape also landed (the safer read): `map_domain_iova` gains a
+    `bdf` parameter and re-validates `assignment_domain(bdf) ==
+    Some(domain)` inside the SAME SMOKE_MANAGER hold before the map
+    leg (stamped-but-unassigned → PermissionDenied) — the split-read
+    TOCTOU is closed on both halves. `dma_map_and_record` reads
+    stamp+bdf in ONE VIRTIO_DEVICES table-lock hold
+    (`with_entry(handle, |e| (e.iommu_domain, e.bdf))`) and threads
+    `bdf` into the map door; VIRTIO_DEVICES → SMOKE_MANAGER order is
+    preserved (manager-held code already locks VIRTIO_DEVICES via
+    `armed_notify_for_bdf`, never the reverse).
+  m-35-3 (the closing drain pass lands — (a) of the flagged choice,
+    the safer read) — kernel/src/cap/space.rs + iommu/mod.rs:
+    `quiesce_attached_hardware_leg` gains `space: &mut CapabilitySpace`
+    and runs `crate::iommu::drain_faults_for_space(space)` STRICTLY
+    AFTER `quiesce_domain_devices` and BEFORE the claim's post_*
+    writes — unconditionally (success or DID-absent failure; the
+    drain consumes whatever the CE-clear window recorded either way).
+    A new free wrapper `drain_faults_for_space(space)` delegates
+    `SMOKE_MANAGER.lock().drain_faults(space)` — required because the
+    free `drain_faults()` self-locks CAP_SPACE and would deadlock
+    under the door's hold; the wrapper keeps the CAP_SPACE →
+    SMOKE_MANAGER order verbatim. Both call sites pass `self`
+    (`...Quiesced, self,)` at the door / `...Quarantined, self,)` at
+    `claim_drain_entry`; the borrow ends by NLL before `self` is
+    re-borrowed). `kernel_quiesce_dma_domain`'s post_* write-back is
+    now live_pre-guarded — `if domain.lifecycle == claim.pre_lifecycle`
+    — so a fault the closing drain delivered (Quiesced → Faulted /
+    Quarantined per `dma_domain_process_fault`) keeps its verdict
+    instead of being overwritten by the claim's post state. This
+    mirrors `complete_drain_entry`'s existing live_pre discipline and
+    is vacuous under the non-milestone cfg (the leg and the fault
+    walk are both unreachable). The P35-R2 wording needs no
+    narrowing — the ratified proof's third conjunct now runs.
+
+n-35-1..3 (recorded verbatim from REVIEW-INTERNAL-PHASE35-2026-09-21.md):
+
+  n-35-1 (note) — the probe doorbells queue index 0 unconditionally:
+    `mod.rs:1268`: `notify_queue(bar, notify_off, 0)` — the armed
+    queue's index is never threaded through `armed_notify_for_bdf`
+    (only `bar_phys`+`notify_off` are returned). A consumer armed on a
+    nonzero queue yields a doorbell the device ignores → no DMA → no
+    fault → 4M-poll timeout → `HardwareTimeout` though the binding
+    genuinely drained. Denied-but-intact still lands (the always-run
+    detach), and the refusal self-heals: post-detach the assignment
+    reads blocked, so a retry attach short-circuits `Ok`. TCG only
+    ever arms queue 0, so this stays unexercised in evidence. Fix
+    shape: carry the queue index in `armed_notify_for_bdf`'s return
+    (or probe every armed index).
+    DISPOSITION: recorded, not landed — the 36.6 row owns m-minors;
+    the fix touches the armed_notify signature + callers (a 37.x
+    lane).
+
+  n-35-2 (note) — wedge closure is scoped to Created|Active
+    pre-states; Quarantined-unconfirmed/Faulted attached domains
+    retain forever: `claim_drain_entry` (`space.rs:3819-3829`)
+    returns `Retain` for any non-eligible lifecycle outside
+    `Created|Active` — the hardware leg never retries a domain that
+    entered `Quarantined`+unconfirmed while attached (a failed
+    fault-path quarantine, or a pre-35 software quiesce refusal)
+    before revoke, nor `Faulted`/`Quiescing`. That is fail-closed and
+    arguably correct — an unproven containment must not free — but
+    "the permanent-wedge arm closes" (35.2 ledger, P35-R2 context)
+    covers only the newly-reachable class; the unconfirmed-quarantine
+    subclass stays wedged by construction. Worth one line in the
+    carries table if a later phase owns it; no code change required
+    for the claim to be honest.
+    DISPOSITION: recorded, by-design — carry line noted for the
+    architect's carries table.
+
+  n-35-3 (note) — transient attach refusal window between
+    anchor-death and reclaim processing: a gen-2 attach landing after
+    the anchor revoke but before the deferred drain frees the doomed
+    `DmaDomainObject` still sees `dma_domain_by_iommu_did(live_did)`
+    resolve Some → skips the drain → fails closed at
+    `assign_device`'s re-point legality (`space.rs:4636-4645` →
+    `mod.rs` assign lattice). Self-heals at the next drain point
+    (`SYS_PROCESS_EXIT`/`SYS_CNODE_REVOKE`/`drain_pending_reclaim`
+    callers) — the object is freed, the DID becomes capless, the
+    retry drains. Documented posture; only noted because the
+    DQ-35-4(a) cell interleaves re-claim→attach *after* the revoke
+    handshake completed, so the window is real but unexercised.
+    DISPOSITION: recorded, self-healing posture — no code change.
+
+36.x minors — landed vs dispositioned:
+
+  LANDED — r36-4's flagged `cap@0x0x98` double-0x cosmetic: the vmm
+    cap-chain walk printed a literal `cap@0x`/`:` ahead of
+    `print_hex`, which already emits the `0x` prefix →
+    `cap@0x0x98:0x0x11`. Now `print("cap@"); print_hex(cap); print(":");
+    print_hex(id)` → `cap@0x98:0x11` verbatim (the runner's `cap@0x`
+    grep prefix still matches). Exercised in evidence this lane:
+    `pt msi vblk chain cap@0x98:0x11 cap@0x84:0x9 …` below.
+  DISPOSITIONED (record-only) — the covering-unit-absent cell note
+    (r36-3): stays host-pinned per the r36-3 note — a device whose
+    DMAR scope names no covering IOMMU unit is refuse-path evidence,
+    not a code defect; no code change (the host pin stays as the
+    disposition).
+  DISPOSITIONED (record-only) — r36-1's vector-254 non-blocking flag:
+    the IRTE index-254 authored entry is the reserved last slot —
+    non-blocking by the lane's own flag; no code change this phase.
+  DISPOSITIONED (architect-ruling carried, not code) — r36-5's three
+    flags: (1) hand-minted Interrupt singletons off the 0xFF0000 range
+    cap bind with the fixed shape (no authored bits) — named, not
+    hard-failed; (2) the mint() badge-mask discards upper badge bits
+    on Interrupt mints — deliberate forge-path closure, flagged for
+    the record; (3) `dest` authored 0 unconditionally (UP shape;
+    MADT ISOs carry no destination field).
+  No other minors were flagged in the r36-1..r36-5 sidecars/ledger
+  rows for this step.
+
+host_pins=r36_6 ×4 (kernel/tests/r01a-host/src/r36_6.rs):
+  requester_scoped_snapshot_skips_foreign_records — the signature,
+    the `hi & FRCD_SID_MASK` compare → `continue` → `return Some`
+    ordered anchor inside the hit arm; the held drain's
+    `vtd_source_id(bdf…)` → `Some(requester)` poll before
+    `drain_faults(space)`; the free wrapper's verbatim delegation;
+    the revoke probe's `crate::iommu::` scoped call (structural on
+    both probe sites — a wrong-requester FRCD is skipped).
+  stamped_unarmed_entry_is_disarmed_and_map_revalidates — LIVE on the
+    mounted VIRTIO_DEVICES table (r35_1 fixture idiom): an active
+    entry stamped but never armed reports `disarm_queue_for_bdf` =
+    true with the stamp cut (Some(None)); a clean unarmed entry is a
+    no-op; `map_domain_iova` on an unattributed pair refuses
+    PermissionDenied inside the manager hold. Structural half:
+    stamp+bdf in one hold at `dma_map_and_record`; the
+    `assignment_domain` re-validation strictly before `map_iova`.
+  closing_drain_pass_lands_inside_the_leg_hold — the leg signature
+    gains `space:&mut CapabilitySpace`; the
+    `quiesce_domain_devices` → `drain_faults_for_space(space)` →
+    `claim.post_lifecycle = terminal` ordering anchor; `self` passed
+    at both call sites; the door's live_pre write-back guard; the
+    wrapper's `SMOKE_MANAGER.lock().drain_faults(space)` delegation.
+  cap_chain_print_no_longer_double_hex_prefixes — `cap@0x` absent
+    from pt_leg.rs; the `cap@`/`:`/`print_hex` sequence pinned.
+  Updated pins: r34_6's `dma_map_and_record` shape pin follows the
+  new `(e.iommu_domain, e.bdf)` tuple; r35_1's writer pin follows
+  `.take()` + the `slot.bdf == bdf && slot.active` gate and the
+  stamped-unarmed behavior; r35_2's call-site pins follow the `self`
+  argument; r35_4's poll pin follows `Some(requester)`.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm —
+    clean (warnings only — pre-existing).
+  host suite: 2296 passed / 0 failed / 19 ignored (+19 doctests) —
+    base 2292 + 4 new r36_6 pins; never decreased.
+  cargo fmt — NOT run (lane rule).
+
+tcg_evidence (kernel/logs/r36-6/; one non-regression cell each —
+the touched surfaces are drain/handoff, so ptvblk+intremap=1):
+
+  tools/run-r35-pt-tcg.sh --init-features ptvblk --intremap 1
+    --repeat 1 — iter1 exit=124 (designed timeout),
+    marker_chains=present_in_order, verdict=attach_ok:
+      [P35-PROBE] bdf=0000:00:03.0 fsts=0x00000002
+        frcd=0x40020000:0xc000000600000018
+      [P35-PROBE] bdf=0000:00:03.0 did=1 observed=true records=1
+      [P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true
+        revoked=1 probe=true
+      [IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 sid=0x18
+        index=24 table=0xbf77000
+      [IOMMU][VT-d] context cleared bdf=0000:00:03.0 sid=0x18
+        did=None unit=0
+      [IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1
+        slpt=0x2ad1000 ce@0xbf76180
+      [IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0 sid=0x18 index=24
+      [P35-QUIESCE] did=2 cleared=1
+      [vmm_smoke] pt vblk live map iova=0x40020000
+      [vmm_smoke] pt vblk live armed
+      [init-pt] vblk anchor revoked
+      [vmm_smoke] pt vblk gen1 handle dead
+      [init-pt] vblk re-claim gen=5
+      [vmm_smoke] pt vblk gen2 domain cptr=115
+      [vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+      [vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+      [vmm_smoke] pt vblk attach=Ok
+      [vmm_smoke] pt vblk gen2 quiesce=Ok
+      [vmm_smoke] pt vblk detach=Ok
+      iter1_p35_verdict=attach_ok drain_at=603 release_at=none
+        attach_at=608 quiesce_at=611 detach_at=615
+    NOTE (m-35-1 exercised live): the scoped probe's observed record
+    carries frcd hi-qword sid=0x0018 = vtd_source_id(00:03.0) — the
+    right-requester fault ADMITTED through the new filter (drain→
+    attach→quiesce→detach all Ok). The requester-scoped snapshot is
+    exercised on the admit path verbatim; the skip arm is structural
+    on host.
+    NOTE (m-35-3 exercised live): `pt vblk gen2 quiesce=Ok` +
+    `[P35-QUIESCE] did=2 cleared=1` completed the full choreo — the
+    closing drain pass ran inside the leg's CAP_SPACE→SMOKE_MANAGER
+    hold without deadlock.
+
+  tools/run-r36-4-vmmmsi.sh --init-features ptvblk --intremap 1
+    --repeat 1 — iter1 exit=124 (designed timeout),
+    marker_chains=present_in_order, verdict=attach_ok:
+      [IOMMU][VT-d] IRTE authored bdf=0000:00:02.0 sid=0x10
+        index=255 vector=0x98 table=0xbf78000
+      [IOMMU][VT-d] IRTE authored bdf=0000:00:03.0 sid=0x18
+        index=254 vector=0x99 table=0xbf78000
+      [vmm_smoke] pt msi e1000 bound addr=0xfee01ff0 data=0x0
+      [vmm_smoke] pt msi e1000 ack re-armed
+      [SYSCALL] SYS_INTERRUPT_MSI_BIND: Invalid("MSI table index is
+        already bound under this claim")
+      [vmm_smoke] pt msi e1000 dup refused rc=0xfffffffffffffff0
+      [vmm_smoke] pt msi e1000 cap addr write verdict=MsiProgrammed
+      [vmm_smoke] pt msi e1000 cap data write verdict=MsiProgrammed
+      [vmm_smoke] pt msi vblk chain cap@0x98:0x11 cap@0x84:0x9
+        cap@0x70:0x9 cap@0x60:0x9 cap@0x50:0x9 cap@0x40:0x9
+      [vmm_smoke] pt msi vblk bound addr=0xfee01fd0 data=0x0
+      [vmm_smoke] pt msi vblk msix table[1] wrote addr=0xfee01fd0
+        data=0x0 readback=0xfee01fd0
+      [vmm_smoke] pt msi vblk msix arm mc=0x80000000
+        readback=0x80018411
+      [vmm_smoke] pt msi vblk doorbell ok
+      [vmm_smoke] pt msi observed badges=0x0
+      [vmm_smoke] pt msi cap dead=1
+      [vmm_smoke] pt msi vblk cap dead=1
+      iter1_p35_verdict=attach_ok drain_at=605 release_at=none
+        attach_at=610 quiesce_at=613 detach_at=617
+    The cap-chain print reads `cap@0x98:0x11` — the excised double-0x
+    (was `cap@0x0x98:0x0x11`), exercised verbatim in evidence.
+    TCG proves the emulated path only — never claimed on hardware;
+    delivery floor stands (badges=0x0, zero `pt msi inject`).
+
+architect_ruling=
+  (1) m-35-2's OPTIONAL second half landed (the map-door in-hold
+    re-validation) — taken as the safer read: the stamp cut alone
+    leaves a window between entry-write and map for a stamped DID
+    that was never assigned; `map_domain_iova`'s signature gained
+    `bdf` for it. If the architect prefers the minimal-half only,
+    drop the `assignment_domain` arm (the door's signature must stay
+    — `bdf` is already threaded).
+  (2) m-35-3 write-back guard semantics: when the closing drain
+    delivers a fault on the domain being quiesced, the drain's
+    verdict (Faulted/Quarantined per `dma_domain_process_fault`)
+    wins — `kernel_quiesce_dma_domain` skips the post_* write-back
+    yet still returns the leg's Ok (the leg succeeded; the fault
+    verdict is the honest state, per the review's "fail-closed"
+    analysis). Flagged in case the architect wants the door's rc to
+    reflect the delivered verdict instead.
+  (3) n-35-1's fix (queue-index-0 doorbell) is unimplemented by
+    design — it touches `armed_notify_for_bdf`'s signature + every
+    probe call site; recorded above for whichever 37.x lane owns it.
+
+ledger=PLAN-PHASE36.md row | 36.6 | filled in place at the shipped
+  empty slot (the "appended at END" rule honored as no-reordering —
+  per r36-1..r36-5 convention).
+files=
+  kernel/src/iommu/mod.rs (snapshot scoping, drain probe, map door,
+    wrapper)
+  kernel/src/virtio/handoff.rs (disarm gate, scoped revoke probe)
+  kernel/src/cap/space.rs (leg space param, closing pass, guard)
+  kernel/src/syscall/mod.rs (stamp+bdf hold, threaded map call)
+  vmm_smoke/src/pt_leg.rs (cap@ print)
+  kernel/tests/r01a-host/src/r36_6.rs (new), lib.rs, r34_6.rs,
+    r35_1.rs, r35_2.rs, r35_4.rs (pins)
+timestamp_end=2026-09-22T02:35Z

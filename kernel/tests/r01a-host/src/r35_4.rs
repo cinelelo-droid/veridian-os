@@ -118,8 +118,8 @@ mod tests {
             "the closing drain rides the caller's CAP_SPACE hold"
         );
         assert!(
-            body.contains("self.nonzero_fault_snapshot()"),
-            "the probe's observation point is the fault snapshot"
+            body.contains("self.nonzero_fault_snapshot(Some(requester))"),
+            "the probe's observation point is the requester-scoped snapshot (m-35-1)"
         );
     }
 

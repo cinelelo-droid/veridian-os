@@ -7408,6 +7408,12 @@ pub mod r36_1;
 // authored-trigger arms, and the r36-5 runner/NOTES surfaces.
 pub mod r36_5;
 
+// ─── Phase 36.6 (p36/6-dispositions): the phase-35 minors landed —
+// the requester-scoped fault snapshot (m-35-1), the every-active-entry
+// stamp cut + in-hold map re-validation (m-35-2), the door/claim-side
+// closing drain pass (m-35-3), and the cap-chain double-0x excision.
+pub mod r36_6;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

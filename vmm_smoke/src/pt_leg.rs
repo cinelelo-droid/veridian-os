@@ -1279,9 +1279,9 @@ fn vblk_cap_walk(handle: u64) -> Option<u16> {
         };
         let shift = u32::from(cap & 3) * 8;
         let id = ((dw >> shift) & 0xFF) as u8;
-        print("cap@0x");
+        print("cap@");
         print_hex(u64::from(cap));
-        print(":0x");
+        print(":");
         print_hex(u64::from(id));
         print(" ");
         if id == 0x11 {

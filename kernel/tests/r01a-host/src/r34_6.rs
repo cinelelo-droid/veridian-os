@@ -383,8 +383,8 @@ mod tests {
         let syscall_src = read_anchor(SYSCALL_MOD);
         let flat_sys = flat(&syscall_src);
         assert!(
-            flat_sys.contains("with_entry(handle,|e|e.iommu_domain){Some(Some(d))=>d,_=>returnu64::MAX"),
-            "dma_map_and_record refuses on a cleared iommu_domain"
+            flat_sys.contains("with_entry(handle,|e|{(e.iommu_domain,e.bdf)}){Some((Some(d),b))=>(d,b),_=>returnu64::MAX"),
+            "dma_map_and_record refuses on a cleared iommu_domain (m-35-2: stamp+bdf in one hold)"
         );
     }
 

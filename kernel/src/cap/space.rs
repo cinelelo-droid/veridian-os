@@ -689,6 +689,10 @@ fn kernel_quiesce_dma_domain_unlocked(
 /// quarantine posture); any failure — the leg's `Err`, or an attached
 /// domain with no stamped DID (unprovable by construction) — writes
 /// the byte-identical `Quarantined` + unconfirmed terminal.
+///
+/// m-35-3: the closing `drain_faults` pass P35-R2's proof names rides
+/// the caller's own CAP_SPACE hold (`space`) — consumed here, right
+/// after the leg and before the door commits the terminal.
 #[cfg(all(
     not(test),
     feature = "iommu-program",
@@ -699,6 +703,7 @@ fn quiesce_attached_hardware_leg(
     claim: &mut DmaDomainClaim,
     iommu_did: Option<u16>,
     terminal: crate::dma_domain::DmaDomainLifecycle,
+    space: &mut CapabilitySpace,
 ) -> Result<(), DmaDomainError> {
     let result = match iommu_did {
         Some(did) => {
@@ -711,6 +716,13 @@ fn quiesce_attached_hardware_leg(
         // than silently widened to a vacuous success.
         None => Err(map_iommu_error(crate::iommu::IommuError::DomainNotFound)),
     };
+    // P35-R2 + m-35-3: the ratified proof's closing conjunct — the
+    // door-side drain pass consumes FRCD records raised by DMA posted
+    // in the CE-clear window (the n-34-2 unfenceable class) through
+    // this same CAP_SPACE hold, so a delivered fault walks the domain
+    // while it still reads its pre-state — before the terminal
+    // commits — instead of churning the proven terminal post-commit.
+    let _ = crate::iommu::drain_faults_for_space(space);
     match result {
         Ok(()) => {
             claim.post_lifecycle = terminal;
@@ -4199,6 +4211,7 @@ impl CapabilitySpace {
                 &mut claim,
                 iommu_did,
                 crate::dma_domain::DmaDomainLifecycle::Quiesced,
+                self,
             )
         } else {
             kernel_quiesce_dma_domain_unlocked(&mut claim)
@@ -4211,8 +4224,15 @@ impl CapabilitySpace {
         )))]
         let result = kernel_quiesce_dma_domain_unlocked(&mut claim);
         if let Some(domain) = self.dma_domain_object_mut(domain_id) {
-            domain.lifecycle = claim.post_lifecycle;
-            domain.containment_confirmed = claim.post_containment_confirmed;
+            // m-35-3: the closing drain may have delivered a CE-clear-
+            // window fault that already walked the domain off its
+            // pre-state — the fault's verdict is newer than the claim's
+            // post state (the complete_drain_entry live_pre discipline,
+            // door-side). Only commit when the domain still reads pre.
+            if domain.lifecycle == claim.pre_lifecycle {
+                domain.lifecycle = claim.post_lifecycle;
+                domain.containment_confirmed = claim.post_containment_confirmed;
+            }
         }
         result
     }
@@ -4283,6 +4303,7 @@ impl CapabilitySpace {
                 &mut claim,
                 domain.iommu_domain,
                 crate::dma_domain::DmaDomainLifecycle::Quarantined,
+                self,
             ));
         }
         ClaimOutcome::Claimed(claim)
