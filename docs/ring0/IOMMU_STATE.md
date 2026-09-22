@@ -428,7 +428,8 @@ os 84 `#[cfg(test)]` do módulo retirados com ele, nunca parte do
 floor), `kernel/build.rs` (o gerador do payload embutido), os
 convidados smoke SVM/VMX e o plumbing `launch_*`/`handle_*` de
 exit-emulation (svm.rs 4160→1604, vmx.rs 4096→1610,
-hypervisor/mod.rs 152→97, main.rs 1773→1716), e as features
+hypervisor/mod.rs 152→96 — corrigido na 39-rev-corr: medido 96, o
+registro dizia "97" — main.rs 1773→1716), e as features
 `guest-control`/`linux-guest-debug`/`linux-guest-embedded-payload`/
 `hypervisor-linux-smoke`/`hypervisor-smoke` (DQ-39-2(a),
 removidas-com-a-era). O mecanismo sobreviveu per P39-R2 — contrato

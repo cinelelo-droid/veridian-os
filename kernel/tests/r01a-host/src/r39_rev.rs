@@ -167,10 +167,16 @@ mod tests {
                 saw.push(line.split('|').nth(1).unwrap().trim().to_string());
             }
         }
-        assert_eq!(
-            saw.last().map(String::as_str),
-            Some("39-rev"),
-            "the 39-rev row must append at END: {saw:?}"
+        // Stale-pin refresh per the r39_7 convention (re-aimed at
+        // 39-rev-corr): the rev-corr corrective row is the allowed
+        // tail after the review row — nothing else may close the
+        // ledger.
+        assert!(
+            matches!(
+                saw.last().map(String::as_str),
+                Some("39-rev") | Some("39-rev-corr")
+            ) && saw.contains(&"39-rev".to_string()),
+            "the 39-rev row must land in the ledger tail: {saw:?}"
         );
         let report = read_anchor(REPORT_MD);
         for needle in ["SOUND", "0 critical", "m-39-1", "m-39-2"] {

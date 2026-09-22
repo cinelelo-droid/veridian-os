@@ -39,9 +39,10 @@ edit into silence (P39-R8). Structural registration pins live in
 - **virtq-desc**: `mode:u8(bit7=indirect withheld) | head:u16 | avail_idx:u16 | ndesc:u8 | desc-image | itab-image`. mode1 = `{size u16, desc u64, avail u64, used u64}` → `QueueLayout::compute`; mode2 = `{event,new,old}:u16` → `vring_need_event` + `needs_irq`.
 - **pci-cfg-write**: `declsel:u8 | image[256] | records{off:u16, size:u8, pad:u8, value:u32}`. `declsel[2:0]` picks the declared-BAR preset, bit3 = door refuses `write_command`, bit4 = refuses `write_msix_mc`.
 
-`tools/gen_corpus.py` regenerates the corpus deterministically —
-`python3 tools/gen_corpus.py` + `git diff` audits corpus drift (the
-script exists so no seed is a binary blob; inputs are field-built).
+`conformance/fuzz/tools/gen_corpus.py` regenerates the corpus
+deterministically — `python3 conformance/fuzz/tools/gen_corpus.py` +
+`git diff` audits corpus drift (the script exists so no seed is a
+binary blob; inputs are field-built).
 
 ## guest_control mining (row 39.3's transfer duty)
 

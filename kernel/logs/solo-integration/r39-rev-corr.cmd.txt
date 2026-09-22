@@ -1,0 +1,118 @@
+# r39-rev-corr — Phase 39 review corrective lane (the 39-rev follow-up)
+#
+# Tasking: disposition REVIEW-INTERNAL-PHASE39-2026-09-22.md's 2m+4n —
+#   m-39-1 the overstated fuzz sweep count, m-39-2 the 39.6-corr
+#   leg-naming slip, n-39-1 the gen_corpus path shorthand, n-39-2 the
+#   dead MTRR-MSR consts, n-39-3 the r38-hw pre-relocation cite,
+#   n-39-4 the hypervisor/mod.rs TCB off-by-one. Prose corrections
+#   keep the plan's convention — the corrected value in place plus a
+#   parenthetical naming the correction (never hidden); historical
+#   run-records stay verbatim.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 63e7317. Branch p39/rev-corr.
+#   Pins kernel/tests/r01a-host/src/r39_rev_corr.rs (x7) + the r39_7 /
+#   r39_rev ledger-tail pins re-aimed for the allowed rev-corr tail
+#   (the 8e48e997 precedent). One row appended at END of ## Ledger
+#   after 39-rev — the allowed tail. Commits `phase39 rev-corr:` <=2.
+#   No PR — the architect merges.
+#
+# No KVM on this box — TCG-only; nothing here is a hardware claim.
+# `*.log` is gitignored; log evidence below was read from the lanes'
+# force-added commits, not re-run.
+
+## Steps performed
+
+git fetch origin
+git checkout -b p39/rev-corr origin/hoplite/parion-f1e092d0    # 63e7317
+# per-file reads at this head:
+#   REVIEW-INTERNAL-PHASE39-2026-09-22.md (verbatim — the scope)
+#   PLAN-PHASE39.md rows 39.3/39.4/39.6-corr/39-rev + Ledger tail
+#   kernel/src/arch/x86_64/{svm,vmx}.rs + hypervisor/mod.rs
+#   kernel/logs/r38-hw/NOTES.md + r39-6-corr/{pt,ptvblk,ptgpu}-ir1/
+#   conformance/fuzz/{FINDINGS,README}.md + tools/gen_corpus.py
+#   docs/ring0/IOMMU_STATE.md (:430 — the same 152→97 cite, pt-BR tail)
+#   kernel/tests/r01a-host/src/{r39_rev,r39_7,source_pins}.rs + lib.rs
+
+## Dispositions (each verified live on this tree)
+
+# m-39-1 (fixed): the 39.3 row reads "85 000" — the parenthetical
+#   "(20k×4 + 5k vsock — corrected at 39-rev-corr: measured 85,000,
+#   was \"105 000\")" makes the formula carry the correction. The
+#   identical verdict-line figure corrected in
+#   conformance/fuzz/FINDINGS.md:9 under the same convention.
+grep -n "85 000" PLAN-PHASE39.md conformance/fuzz/FINDINGS.md
+    #   39.3 row + FINDINGS:9 both read the measured figure + record
+
+# m-39-2 (fixed): the 39.6-corr non-regression leg re-named
+#   pt-ir1 -> ptvblk-ir1; the marker's home verified:
+grep -rn "pt vblk attach=Ok" kernel/logs/r39-6-corr/
+    #   ptvblk-ir1/r39-6-pttcg.cmd.txt :26/:144/:262 +
+    #   r{1,2,3}.log :671/:673/:671 — pt-ir1 has ZERO vblk lines
+    #   (its own :15 note: "Under pt/ptgpu no vblk claim exists")
+
+# n-39-1 (fixed): `tools/gen_corpus.py` -> the real path
+#   `conformance/fuzz/tools/gen_corpus.py` at every living cite —
+#   the 39.3 row + conformance/fuzz/README.md:42-43 (the doc's own
+#   repo-root-relative convention). Run-records keep the shorthand
+#   verbatim (r39-3-fuzz.cmd.txt:48, r39-rev.cmd.txt — historical).
+ls -la conformance/fuzz/tools/gen_corpus.py
+
+# n-39-2 (fixed): dead MTRR-MSR consts removed — svm.rs:41-42 +
+#   vmx.rs:27-28 deleted after the zero-reference sweep:
+grep -rn "IA32_MTRR_CAP\|IA32_MTRR_DEF_TYPE" kernel/ shared/ init/ \
+    vmm_smoke/ conformance/ libveridian/ llm_agent/ vision_agent/
+    #   0 hits post-edit (pre-edit: only the two definition pairs)
+wc -l kernel/src/arch/x86_64/{svm,vmx}.rs    #   1602 / 1608
+    #   (VT_D_MTRR* in iommu/intel_encoding.rs is an unrelated
+    #   register map — untouched, still referenced)
+
+# n-39-3 (annotated): kernel/logs/r38-hw/NOTES.md keeps its verbatim
+#   body; END-appended "## Recorded corrections (Phase 39-rev-corr)"
+#   names the :52 pre-relocation cite -> tools/navi33_candidates.py.
+#   Discovery flow still resolves (keys on the kept `[PCI] device`).
+tail -18 kernel/logs/r38-hw/NOTES.md
+
+# n-39-4 (fixed): the 39.4 row's two hypervisor/mod.rs cites read
+#   152->96 with the parenthetical (Removed enumeration + TCB table);
+#   the same figure corrected in docs/ring0/IOMMU_STATE.md's Phase-39
+#   tail (:431, pt-BR convention: "corrigido na 39-rev-corr").
+wc -l kernel/src/arch/x86_64/hypervisor/mod.rs    #   96
+git show b0379add:kernel/src/arch/x86_64/hypervisor/mod.rs | wc -l
+    #   96 — the review's measurement reproduces
+
+## Pins
+
+# kernel/tests/r01a-host/src/r39_rev_corr.rs x7 — each corrected
+#   needle (85 000 + marker, ptvblk-ir1 leg naming + marker evidence
+#   from both fixtures' cmd.txt, the gen_corpus real path, the dead
+#   consts absent, the NOTES END annotation ordered after the :52
+#   cite, 152->96 + hypervisor/mod.rs measuring 96) + this row at
+#   END naming all six dispositions. Registered in lib.rs.
+# Stale-pin re-aims (the 8e48e997 precedent): r39_7's tail whitelist
+#   gains "39-rev-corr"; r39_rev's last-row assert accepts the
+#   rev-corr tail while still requiring 39-rev present.
+
+## Gates
+
+(cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+    #   test result: ok. 2722 passed; 0 failed; 19 ignored
+    #   + 19 doctests ok — the seven r39_rev_corr pins all green
+cargo check -p veridian-kernel --target x86_64-unknown-none
+    #   Finished dev — clean (warnings only, pre-existing)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features hypervisor-svm          # Finished dev — svm.rs arm clean
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features hypervisor-vmx          # Finished dev — vmx.rs arm clean
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+    --target x86_64-unknown-none       # Finished dev — clean
+bash tools/check-abi-freeze.sh          # PASS: frozen surface identical
+    #   to committed manifest — exit 0
+
+## Flags
+
+# docs/ring0/RING0_COMPONENT_INVENTORY.md's dated 39.4 tail cites
+#   "svm.rs/ 1604 lines, vmx.rs 1611" — historical at its date (the
+#   1611 already off vs the removal-commit 1610), now further stale
+#   post-corr (1602/1608). Recorded; a future inventory sweep
+#   refreshes — not silently rewritten here.
