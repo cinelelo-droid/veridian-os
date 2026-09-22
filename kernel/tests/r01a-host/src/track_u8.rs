@@ -78,7 +78,9 @@ mod tests {
     #[test]
     fn u8_err_alphabet_stays_contiguous() {
         // v1's closed 1..=10 space is unchanged; the v2 codes extend
-        // it 1..=13 in order.
+        // it 1..=15 in order (11..=13 at U8; FORBIDDEN/PROC_TABLE_FULL
+        // adjoined under the U-corr2 amendment — the alphabet is still
+        // closed and contiguous, never renumbered).
         assert_eq!(sc::SPAWN_ERR_CODES_V1.len(), 10);
         for (i, code) in sc::SPAWN_ERR_CODES_V1.iter().enumerate() {
             assert_eq!(*code, i as u64 + 1);
@@ -89,6 +91,8 @@ mod tests {
                 sc::SPAWN_ERR_NOT_SPAWNED,
                 sc::SPAWN_ERR_ALREADY_EXITED,
                 sc::SPAWN_ERR_KILL_FAILED,
+                sc::SPAWN_ERR_FORBIDDEN,
+                sc::SPAWN_ERR_PROC_TABLE_FULL,
             ]
         );
         for (i, code) in sc::SPAWN_ERR_CODES_V2.iter().enumerate() {
@@ -147,8 +151,9 @@ mod tests {
         assert!(door.contains("if tcb_delete(band.tcb_slot) == u64::MAX"));
         assert!(door.contains("mark_killed"));
         // `release` still serves exactly the proven paths — rollback,
-        // dead-band reap, and now KILL's live teardown.
-        assert_eq!(door.matches("pool.release(").count(), 3);
+        // dead-band reap, KILL's live teardown, and m-U2-6's
+        // proc-table-full rollback (record==0 tears the band down).
+        assert_eq!(door.matches("pool.release(").count(), 4);
         // The v2 ops are epoch-gated: `unsupported-version` on a v1
         // HELLO — typed, never silent.
         assert!(door.contains("epoch_ver < 2"));

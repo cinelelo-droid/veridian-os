@@ -1,0 +1,11 @@
+[package]
+name = "fsbind"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+libveridian = { path = '../../libveridian' }
+veridian-shared = { path = '../../shared' }
+userland_rt = { path = '../../userland_rt' }

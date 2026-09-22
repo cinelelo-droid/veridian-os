@@ -60,6 +60,18 @@ pub const SPAWN_DOOR_STACK_BASE: u64 = 1061;
 /// page).
 pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 
+/// Init-root slot of the door's tid-liveness probe — a scratch TCB
+/// the door retypes once at arm (M-U2-1): `SYS_TCB_BIND_THREAD` on it
+/// resolves a tid to live-or-dead (fails iff the tid→thread table
+/// has no entry), and its priority-apply on a live thread is the
+/// same-priority no-op the band-reap probe established — the retyped
+/// object carries the default priority 128 every ring-3 domain runs
+/// at. 944 sits inside the shell's U8-freed staging window
+/// (944..999, vacant since the 3700..3760 relocation — the
+/// service-tail anchors at 940..943 are minted but the window is
+/// surveyed free).
+pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
+
 /// First init-root slot of the spawned-program pool.
 pub const SPAWN_POOL_BASE: u64 = 1065;
 /// Concurrent spawned programs the pool holds — the honest bound,

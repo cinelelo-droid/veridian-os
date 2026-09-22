@@ -7609,6 +7609,16 @@ pub mod u6_vfs2;
 // manifest-driven TCG runner's marker-chain order.
 pub mod u7_demos;
 
+// ─── Track U-corr2 (track-u/corr2): the U-rev-2 majors — the
+// tid-liveness probe contract on every death-blind door it guards
+// (pm epoch reclaim on HELLO collision; both providers' sessions-
+// full sweep), the badged caller-class gate on pm RUN/KILL/BUDGET
+// (registry mint propagating the caller's own class badge,
+// WRITE-only so it can't be reminted away), the fix-in-lane minors
+// (m-U2-3 ACK parity, m-U2-4 loop-top revoke, m-U2-6 proc-table-full
+// rollback), and the three spawned evidence programs' source shape.
+pub mod u_corr2;
+
 
 
 // ─── Phase 38.1 (p38/1-machinery): the A-38-1 machinery — the

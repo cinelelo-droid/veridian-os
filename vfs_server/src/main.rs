@@ -40,7 +40,9 @@ use core::panic::PanicInfo;
 
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-use libveridian::syscalls::{cnode_revoke, print, signal, thread_arg0, wait, yield_now};
+use libveridian::syscalls::{
+    cnode_revoke, print, retype, signal, tcb_bind_thread, thread_arg0, wait, yield_now,
+};
 use libveridian::types::{
     Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
     CHILD_CSPACE_MBX_RSP_NOTIF_SLOT, CHILD_CSPACE_READY_NOTIF_SLOT,
@@ -61,8 +63,12 @@ use veridian_shared::d3_contract::{
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
-    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROBE_TCB_SLOT,
+    DOMAIN_SERVICE_PROVIDER_TCB_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
+    DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+};
+use veridian_shared::syscall_abi::{
+    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -457,6 +463,20 @@ fn serve(
     door: u64,
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
+    // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
+    // self-retyped once from the bootstrap Untyped into
+    // DOMAIN_SERVICE_PROBE_TCB_SLOT. `SYS_TCB_BIND_THREAD` fails iff
+    // the tid→thread table has no entry (dead); its priority-apply
+    // on a live thread is a true no-op (retype default 128 = every
+    // ring-3 domain's priority). Unarmed → no sweep → sessions-full
+    // stands (conservative: nothing reclaimed without proof).
+    let probe_armed = retype(
+        CSPACE_BOOTSTRAP_UNTYPED_SLOT,
+        DOMAIN_SERVICE_PROBE_TCB_SLOT,
+        CAP_TYPE_TCB,
+        TCB_SIZE_BITS as u64,
+        1,
+    ) == 0;
     let mut out = [0u64; 16];
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
@@ -476,9 +496,49 @@ fn serve(
             D3_VFS_HELLO => {
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
-                    Err(code) => {
-                        err_marker(w0, "sessions-full");
-                        d3_vfs_err(code)
+                    Err(_) => {
+                        // U-corr2 (M-U2-2): admission sweeps dead
+                        // holders before refusing — a killed/exited
+                        // client leaks its slot forever otherwise. A
+                        // PROVEN-dead tid's session is released
+                        // exactly as its own CLOSE would; a
+                        // parked-but-alive holder is a legitimate
+                        // lease — parking is not death — so a
+                        // still-full table still answers
+                        // sessions-full.
+                        if probe_armed {
+                            for idx in 0..D3_VFS_MAX_SESSIONS {
+                                if let Some(dead_tid) = sess.bound_tid(idx) {
+                                    if tcb_bind_thread(
+                                        DOMAIN_SERVICE_PROBE_TCB_SLOT,
+                                        dead_tid,
+                                    )
+                                    .is_err()
+                                    {
+                                        if let Some(dead) = sess.release(idx) {
+                                            for fd in dead.fds {
+                                                if fd != 0 {
+                                                    let _ = client.close(
+                                                        FileDescriptor::new(fd as i32 - 1),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                        unsafe {
+                                            (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+                                        }
+                                        print("[VFS] d3 session reaped\n");
+                                    }
+                                }
+                            }
+                        }
+                        match sess.bind(tid) {
+                            Ok(_) => D3_OP_ACK,
+                            Err(code) => {
+                                err_marker(w0, "sessions-full");
+                                d3_vfs_err(code)
+                            }
+                        }
                     }
                 }
             }
@@ -676,14 +736,39 @@ fn serve_op(
                 }
             };
             let off = out[7] as i64;
-            match client.seek(FileDescriptor::new(out[5] as i32), off, whence) {
-                Ok(new_off) => d3_vfs_val(D3_OP_ACK, new_off),
-                // Out-of-range clamps report as malformed — the arg,
-                // not the handle, was the invalid one. Everything
-                // else (no such fd, transport refusal) is bad-handle.
+            let fd_obj = FileDescriptor::new(out[5] as i32);
+            // m-U2-1: the wire documents `clamped to the file` —
+            // converge on the tmpfs semantics (0..=len) instead of
+            // ERRing on the low bound or passing past-EOF through.
+            match client.seek(fd_obj, off, whence) {
+                Ok(new_off) => match client.stat(fd_obj) {
+                    Ok(stat) if (new_off as i64) > stat.size as i64 => {
+                        match client.seek(fd_obj, stat.size as i64, SeekWhence::Set) {
+                            Ok(clamped) => d3_vfs_val(D3_OP_ACK, clamped),
+                            Err(_) => {
+                                err_marker(op, "bad-handle");
+                                d3_vfs_err(D3_VFS_ERR_BAD_HANDLE)
+                            }
+                        }
+                    }
+                    _ => d3_vfs_val(D3_OP_ACK, new_off),
+                },
                 Err(VfsError::InvalidInput) => {
-                    err_marker(op, "malformed");
-                    d3_vfs_err(D3_VFS_ERR_MALFORMED)
+                    // Below-zero target — clamp to 0 like tmpfs when
+                    // the handle itself is fine (stat resolves).
+                    match client.stat(fd_obj) {
+                        Ok(_) => match client.seek(fd_obj, 0, SeekWhence::Set) {
+                            Ok(clamped) => d3_vfs_val(D3_OP_ACK, clamped),
+                            Err(_) => {
+                                err_marker(op, "bad-handle");
+                                d3_vfs_err(D3_VFS_ERR_BAD_HANDLE)
+                            }
+                        },
+                        Err(_) => {
+                            err_marker(op, "malformed");
+                            d3_vfs_err(D3_VFS_ERR_MALFORMED)
+                        }
+                    }
                 }
                 Err(_) => {
                     err_marker(op, "bad-handle");
