@@ -4,21 +4,21 @@
 # image (manifest/userland.toml — assistant + tmpfs + shell + the
 # `ask` program are all declared members).
 #
-# THE SESSION (one scripted serial run exercises the whole G9 claim,
-# every marker checked in order):
+# THE SESSION (one scripted serial run exercises the whole G9 claim
+# plus the G-corr-2 per-session namespace, every marker checked in
+# order):
 #   boot spine → in-domain legs T14..T19 (v2 gates, the 2-turn splice,
 #   ctx eviction, SAVE, RESUME, the malformed-transcript refusal —
-#   all before `serving door=97`) → `run ask` (RESUME-absent mint →
-#   2 turns → SAVE → exit; transcript lands on tmpfs) → `run ask`
-#   (RESUME restores the turns — XSCR_RESUME turns=2) →
-#   `cat tmp:assist_history` (the bytes live on the provider) →
-#   `write tmp:assist_history GARBAGE9` (hostile bytes through the
-#   normal write path) → `run ask` (typed RESUME refusal — the sid
-#   never mints; the file stays garbage) → `ask` ×2 (the shell's
-#   persistent conversation: first mint re-HELLOs with RESUME, the
-#   refusal falls back to a fresh v2 session, the turn's SAVE repairs
-#   the file) → `run ask` (RESUME works again — the repair is the
-#   ordinary write path, not a side channel) → `quit`.
+#   all before `serving door=97`) → `run ask` ×2 (sessions A and B —
+#   each a fresh tid: RESUME mints `XSCR_RESUME none`, SAVE writes
+#   `assist_history_<its sid>`) → `cat tmp:<A>` → `write tmp:<B>
+#   GARBAGE9` (hostile bytes can only ever name B's own file) →
+#   `cat tmp:<A>` (A's transcript untouched — last-writer-wins is
+#   dead) → `run ask` (the isolation leg: RESUME can never address a
+#   foreign file, fresh mint again) → `ask` ×2 (the shell's
+#   persistent conversation: own-name RESUME mints `none`, turns
+#   ride one sid, each turn SAVEs) → `run ask` (still `none` — the
+#   namespace never degrades) → `quit`.
 #
 # QEMU's `-chardev pipe` exposes COM1 as host FIFOs; each command
 # gates on the next `[SHELL] cmd=` marker or the spawned program's
@@ -320,7 +320,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (RESUME restores the boot transcript -> 2 turns -> SAVE), run ask (RESUME restores run #1's turns), cat tmp:assist_history (transcript on tmpfs), write tmp:assist_history GARBAGE9 (hostile bytes), run ask (typed RESUME refusal — no sid mints), ask <p1> + ask <p2> (shell's persistent v2 conversation — mint falls back fresh on the refusal, turns continue, each turn SAVEs), run ask (RESUME restored — the repair was the ordinary write path), quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (session A — fresh mint: XSCR_RESUME none, 2 turns, SAVE assist_history_<sidA>), run ask (session B — same, own file only), cat tmp:<sidA> (A's transcript on tmpfs), write tmp:<sidB> GARBAGE9 (hostile write names B's file only), cat tmp:<sidA> (A untouched — no last-writer-wins), run ask (session C — isolation leg: RESUME none with foreign transcripts persisted+corrupted), ask <p1> + ask <p2> (shell persistent v2 conversation — own-name RESUME none, turns continue, each turn SAVEs), run ask (session D — still none: the namespace never degrades), quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -480,19 +480,27 @@ CHAIN_S=(
 )
 # Positional (nth-occurrence) chains — the run-ask and shell-ask legs
 # repeat the same marker text, so each chain pins its window via
-# occurrence index. Boot legs T17/T18/T19 write a valid transcript
-# before `serving`, so run #1 resumes (turns=1) rather than hitting
-# `XSCR_RESUME none` on this image.
+# occurrence index (m-G2-2: occurrence-exact gates — no first-
+# occurrence straddling a hostile window).
 #
-# Marker occurrence schedule on the happy path:
-#   XSCR_RESUME turns=  — T18, run#1, run#2, run#4
-#   XSCR_RESUME_REFUSED — T19, run#3, shell-mint
-#   [ASK] alive/sid/exit — one per run (4 runs)
-#   [ASK] t1/t2 emitted=, save bytes=, closed — runs #1,#2,#4 only
+# Marker occurrence schedule under the per-session transcript
+# namespace (G-corr-2): a spawned `run ask` is a fresh tid with no
+# persisted lineage, so its RESUME always mints `XSCR_RESUME none` —
+# a foreign session's `assist_history_<sid>` file is unaddressable
+# on the wire. `XSCR_RESUME turns=` occurs only at the in-domain T18
+# resume; `XSCR_RESUME_REFUSED` only at the in-domain T19 hostile
+# plant (the mailbox principal's own file, garbage over the shared
+# tmpfs door).
+#
+#   XSCR_RESUME turns=  — T18 only (1)
+#   XSCR_RESUME none    — run#1,#2,#3,#4 + shell mint (5)
+#   XSCR_RESUME_REFUSED — T19 only (1)
+#   [ASK] alive/sid/t1/t2/save/closed/exit — one per run (4)
+#   [SHELL] ask resumed sid= — once (mint); ask sid= — per ask (2)
 CHAIN_G9=(
     "1|[SHELL] cmd=run"
     "1|[ASK] alive"
-    "2|XSCR_RESUME turns="
+    "1|XSCR_RESUME none"
     "1|[ASK] sid="
     "1|[ASK] t1 emitted="
     "1|[ASK] t2 emitted="
@@ -501,53 +509,60 @@ CHAIN_G9=(
     "1|[ASK] exit"
     "2|[SHELL] cmd=run"
     "2|[ASK] alive"
-    "3|XSCR_RESUME turns="
+    "2|XSCR_RESUME none"
     "2|[ASK] sid="
-    "1|[SHELL] cmd=cat"
-    "1|[SHELL] cmd=write"
-    "3|[SHELL] cmd=run"
-    "3|[ASK] alive"
-    "2|XSCR_RESUME_REFUSED cause=malformed"
-    "1|[ASK] resume-refused"
-    "2|[ASK] exit"
-    "1|[SHELL] cmd=ask"
-    "3|XSCR_RESUME_REFUSED cause=malformed"
-    "1|[SHELL] ask sid="
     "2|[ASK] t1 emitted="
-    "1|[SHELL] ask save bytes="
-    "1|[SHELL] ask done bytes="
-    "2|[SHELL] cmd=ask"
-    "2|[SHELL] ask sid="
     "2|[ASK] t2 emitted="
     "2|[ASK] save bytes="
     "2|[ASK] closed"
-    "3|[ASK] exit"
-    "2|[SHELL] ask save bytes="
-    "2|[SHELL] ask done bytes="
-    "4|[SHELL] cmd=run"
-    "4|[ASK] alive"
-    "1|[SHELL] cmd=quit"
-    "4|XSCR_RESUME turns="
+    "2|[ASK] exit"
+    "1|[SHELL] cmd=cat"
+    "1|[SHELL] cmd=write"
+    "2|[SHELL] cmd=cat"
+    "3|[SHELL] cmd=run"
+    "3|[ASK] alive"
+    "3|XSCR_RESUME none"
     "3|[ASK] sid="
     "3|[ASK] t1 emitted="
     "3|[ASK] t2 emitted="
     "3|[ASK] save bytes="
     "3|[ASK] closed"
+    "3|[ASK] exit"
+    "1|[SHELL] cmd=ask"
+    "4|XSCR_RESUME none"
+    "1|[SHELL] ask resumed sid="
+    "1|[SHELL] ask sid="
+    "1|[SHELL] ask save bytes="
+    "1|[SHELL] ask done bytes="
+    "2|[SHELL] cmd=ask"
+    "2|[SHELL] ask sid="
+    "2|[SHELL] ask save bytes="
+    "2|[SHELL] ask done bytes="
+    "4|[SHELL] cmd=run"
+    "4|[ASK] alive"
+    "5|XSCR_RESUME none"
+    "4|[ASK] sid="
+    "4|[ASK] t1 emitted="
+    "4|[ASK] t2 emitted="
+    "4|[ASK] save bytes="
+    "4|[ASK] closed"
     "4|[ASK] exit"
+    "1|[SHELL] cmd=quit"
 )
 
-# Causality edges across the streams.
+# Causality edges across the streams — `na|a|nb|b`: the na-th
+# occurrence of a precedes the nb-th occurrence of b (m-G2-2).
 ORDER_PAIRS=(
-    "[CONSOLE] irq4 armed|[CONSOLE] irq4 fired"
-    "[CONSOLE] close ack|[SHELL] console hello ack ver=1"
-    "[SHELL] prompt up|[SHELL] cmd=help"
-    "[D3] blk provider registered|[VFS] blk provider endpoint ok"
-    "[D3] vfs registered|[ASSIST] WGT_OPEN name=model.gguf"
-    "[SPAWN] door thread armed|[SPAWN] registered as pm"
-    "[TMPFS] serving door=97|[SHELL] cmd=help"
-    "[SHELL] cmd=run|[ASK] alive"
-    "[ASK] exit|[SHELL] cmd=cat"
-    "[SHELL] cmd=quit|[SHELL] parked"
+    "1|[CONSOLE] irq4 armed|1|[CONSOLE] irq4 fired"
+    "1|[CONSOLE] close ack|1|[SHELL] console hello ack ver=1"
+    "1|[SHELL] prompt up|1|[SHELL] cmd=help"
+    "1|[D3] blk provider registered|1|[VFS] blk provider endpoint ok"
+    "1|[D3] vfs registered|1|[ASSIST] WGT_OPEN name=model.gguf"
+    "1|[SPAWN] door thread armed|1|[SPAWN] registered as pm"
+    "1|[TMPFS] serving door=97|1|[SHELL] cmd=help"
+    "1|[SHELL] cmd=run|1|[ASK] alive"
+    "1|[ASK] exit|1|[SHELL] cmd=cat"
+    "1|[SHELL] cmd=quit|1|[SHELL] parked"
 )
 
 scan_chain() {
@@ -603,21 +618,28 @@ scan_nth_chain() {
     return 1
 }
 
+# scan_order_pair <iter> <log> <na|a|nb|b> — the na-th occurrence of
+# marker a must precede the nb-th occurrence of marker b
+# (occurrence-exact: a first-occurrence gate can bind a stale
+# pre-window marker and miss the real one).
 scan_order_pair() {
     local iter="$1" log="$2" pair="$3"
-    local a="${pair%%|*}" b="${pair#*|}"
+    local rest a b na nb
+    na="${pair%%|*}"; rest="${pair#*|}"
+    a="${rest%%|*}"; rest="${rest#*|}"
+    nb="${rest%%|*}"; b="${rest#*|}"
     local la lb
-    la="$(grep -anF "$a" "$log" | head -n1 | cut -d: -f1 || true)"
-    lb="$(grep -anF "$b" "$log" | head -n1 | cut -d: -f1 || true)"
+    la="$(grep -anF "$a" "$log" | sed -n "${na}p" | cut -d: -f1 || true)"
+    lb="$(grep -anF "$b" "$log" | sed -n "${nb}p" | cut -d: -f1 || true)"
     if [[ -z "$la" || -z "$lb" ]]; then
-        echo "iter${iter}_order_pair_unresolved=${a} -> ${b} (a@${la:-missing} b@${lb:-missing})" >> "$cmd_side"
+        echo "iter${iter}_order_pair_unresolved=${na}x ${a} -> ${nb}x ${b} (a@${la:-missing} b@${lb:-missing})" >> "$cmd_side"
         return 1
     fi
     if [[ "$la" -lt "$lb" ]]; then
-        echo "iter${iter}_order_pair_ok=${a}@${la} -> ${b}@${lb}" >> "$cmd_side"
+        echo "iter${iter}_order_pair_ok=${na}x ${a}@${la} -> ${nb}x ${b}@${lb}" >> "$cmd_side"
         return 0
     fi
-    echo "iter${iter}_order_pair_violated=${a}@${la} -> ${b}@${lb}" >> "$cmd_side"
+    echo "iter${iter}_order_pair_violated=${na}x ${a}@${la} -> ${nb}x ${b}@${lb}" >> "$cmd_side"
     return 1
 }
 
@@ -628,6 +650,26 @@ wait_marker() {
         sleep 0.5
     done
     return 1
+}
+
+# wait_nth_marker <log> <nth> <marker> <deadline> — wait for the
+# marker's nth occurrence (run legs emit identical text; the caller
+# pins WHICH run it gates on).
+wait_nth_marker() {
+    local log="$1" nth="$2" marker="$3" deadline="$4"
+    while [[ $(date +%s) -lt $deadline ]]; do
+        [[ $(grep -acF "$marker" "$log" 2>/dev/null || true) -ge $nth ]] && return 0
+        sleep 0.5
+    done
+    return 1
+}
+
+# xscr_file_nth <log> <nth> — the transcript file name on the nth
+# `XSCR_SAVE sid=` marker (` file=assist_history_<sid>`); empty when
+# the occurrence hasn't landed.
+xscr_file_nth() {
+    grep -aoE 'XSCR_SAVE sid=[0-9]+ turns=[0-9]+ bytes=[0-9]+ file=assist_history_[0-9]+' "$1" 2>/dev/null \
+        | sed -n "${2}p" | grep -oE 'assist_history_[0-9]+' || true
 }
 
 cmd_count() {
@@ -665,51 +707,65 @@ for ((i = 1; i <= repeat_n; i++)); do
         # 2) `help` — smoke the shell alive before the runs.
         printf 'help\n' >&8;  log "[inject] sent: help"
         while [[ $(cmd_count "$iter_log") -lt 1 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 3) `run ask` — RESUME restores the boot legs' restored
-        #    transcript (T19's save left a valid file); turns 1+2
-        #    decode on the v2 splice; SAVE extends the transcript;
-        #    CLOSE auto-persists; exit reaps the band.
-        printf 'run ask\n' >&8;  log "[inject] sent: run ask (RESUME restores boot transcript -> t1,t2 -> save)"
+        # 3) `run ask` (session A) — a spawned tid has no persisted
+        #    lineage: RESUME mints `XSCR_RESUME none`; turns 1+2 decode
+        #    on the v2 splice; SAVE writes `assist_history_<sidA>`;
+        #    CLOSE auto-persists the same name; exit reaps the band.
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (session A — fresh mint, no lineage)"
         while [[ $(cmd_count "$iter_log") -lt 2 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
-        # 4) `run ask` — the transcript now carries run #1's turns;
-        #    the RESUME marker's turns= count proves the store grew.
-        printf 'run ask\n' >&8;  log "[inject] sent: run ask (RESUME restores run #1's turns)"
+        wait_nth_marker "$iter_log" 1 "[ASK] exit" "$deadline" || exit 0
+        # 4) `run ask` (session B) — A's transcript is persisted but
+        #    B's RESUME can only name B's own file: `none` again —
+        #    last-writer-wins is dead on this wire.
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (session B — cannot name A's file)"
         while [[ $(cmd_count "$iter_log") -lt 3 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
-        # 5) `cat tmp:assist_history` — the transcript bytes live on
-        #    the tmpfs provider (8B ASCR header + packed turns).
-        printf 'cat tmp:assist_history\n' >&8;  log "[inject] sent: cat tmp:assist_history (transcript on tmpfs)"
+        wait_nth_marker "$iter_log" 2 "[ASK] exit" "$deadline" || exit 0
+        # Resolve A's and B's transcript names from the SAVE markers:
+        # the last two XSCR_SAVE occurrences are run#1's and run#2's
+        # (the boot legs' save count varies — T18 autosaves only).
+        nsaves=$(grep -ac 'XSCR_SAVE sid=' "$iter_log" || true)
+        file_a="$(xscr_file_nth "$iter_log" $((nsaves - 1)))"; file_a="${file_a:-assist_history_0}"
+        file_b="$(xscr_file_nth "$iter_log" "$nsaves")"; file_b="${file_b:-assist_history_0}"
+        log "[inject] resolved transcripts: A=$file_a B=$file_b"
+        # 5) `cat tmp:<A>` — A's transcript lives under A's sid
+        #    name on the shared tmpfs (ASCR header + packed turns).
+        printf 'cat tmp:%s\n' "$file_a" >&8;  log "[inject] sent: cat tmp:$file_a (A's transcript)"
         while [[ $(cmd_count "$iter_log") -lt 4 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 6) `write tmp:assist_history GARBAGE9` — hostile bytes over
-        #    the provider's own write path: the file is untrusted
-        #    input on the next RESUME.
-        printf 'write tmp:assist_history GARBAGE9\n' >&8;  log "[inject] sent: write tmp:assist_history GARBAGE9 (hostile transcript)"
+        # 6) `write tmp:<B> GARBAGE9` — hostile bytes into B's own
+        #    transcript name over the provider's write path. Under
+        #    namespacing this can only ever touch B's file.
+        printf 'write tmp:%s GARBAGE9\n' "$file_b" >&8;  log "[inject] sent: write tmp:$file_b GARBAGE9 (hostile write to B's file)"
         while [[ $(cmd_count "$iter_log") -lt 5 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 7) `run ask` — RESUME on the garbage earns the typed refusal:
-        #    no sid mints, the program exits early, the file stays
-        #    garbage.
-        printf 'run ask\n' >&8;  log "[inject] sent: run ask (RESUME refused — malformed transcript)"
+        # 7) `cat tmp:<A>` again — A's file is untouched: corrupting
+        #    B's name is not a last-writer-wins.
+        printf 'cat tmp:%s\n' "$file_a" >&8;  log "[inject] sent: cat tmp:$file_a (A's file intact after B's corruption)"
         while [[ $(cmd_count "$iter_log") -lt 6 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
-        # 8) `ask <p1>` — the shell's first mint re-HELLOs with RESUME:
-        #    the domain refuses on the garbage, the client falls back
-        #    to a fresh v2 session, the turn answers, and its SAVE
-        #    repairs the transcript through the ordinary write path.
-        printf 'ask a robot named Beep lived in Veridian\n' >&8;  log "[inject] sent: ask (persistent mint — refused resume falls back)"
+        # 8) `run ask` (session C) — the isolation leg: RESUME can
+        #    never address A's or B's files — `none` mints fresh even
+        #    with two transcripts persisted and one corrupted.
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (session C — isolation leg: RESUME none with foreign files persisted)"
         while [[ $(cmd_count "$iter_log") -lt 7 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[SHELL] ask done bytes=" "$deadline" || exit 0
-        # 9) `ask <p2>` — same live sid: the second turn rides the
-        #    first's context (the SPLICE marker carries both).
-        printf 'ask the robot'\''s name was\n' >&8;  log "[inject] sent: ask (same sid — second turn)"
+        wait_nth_marker "$iter_log" 3 "[ASK] exit" "$deadline" || exit 0
+        # 9) `ask <p1>` — the shell's first mint re-HELLOs with RESUME:
+        #    the shell's own lineage is empty (`none`), it mints and
+        #    its SAVE writes `assist_history_<shellSid>` — the
+        #    garbage file is left behind, unreachable by any RESUME.
+        printf 'ask a robot named Beep lived in Veridian\n' >&8;  log "[inject] sent: ask (shell mint — own-name resume, none)"
         while [[ $(cmd_count "$iter_log") -lt 8 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[SHELL] ask done bytes=" "$deadline" || exit 0
-        # 10) `run ask` — the repaired transcript loads: RESUME turns
-        #     come from the shell conversation's save.
-        printf 'run ask\n' >&8;  log "[inject] sent: run ask (RESUME on the repaired transcript)"
+        wait_nth_marker "$iter_log" 1 "[SHELL] ask done bytes=" "$deadline" || exit 0
+        # 10) `ask <p2>` — same live sid: the second turn rides the
+        #     first's context (the SPLICE marker carries both).
+        printf 'ask the robot'\''s name was\n' >&8;  log "[inject] sent: ask (same sid — second turn)"
         while [[ $(cmd_count "$iter_log") -lt 9 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        wait_marker "$iter_log" "[ASK] exit" "$deadline" || exit 0
-        # 11) honest close — release the epoch, park (not shutdown).
+        wait_nth_marker "$iter_log" 2 "[SHELL] ask done bytes=" "$deadline" || exit 0
+        # 11) `run ask` (session D) — even with four transcripts now
+        #     persisted under four sids, a fresh tid still gets
+        #     `none`: no name on this wire reaches another session's
+        #     file.
+        printf 'run ask\n' >&8;  log "[inject] sent: run ask (session D — still none; namespace never degrades to LWW)"
+        while [[ $(cmd_count "$iter_log") -lt 10 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        wait_nth_marker "$iter_log" 4 "[ASK] exit" "$deadline" || exit 0
+        # 12) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
     ) &
@@ -789,7 +845,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
 
     # Corroboration detail: the wire bytes the script produced.
-    for detail in "[ASK] sid=" "[ASK] t1 emitted=" "[ASK] t2 emitted=" "[ASK] save bytes=" "[ASK] resume-refused" "[SHELL] ask sid=" "[SHELL] ask resumed sid=" "[SHELL] ask save bytes=" "[SHELL] ask done bytes=" "XSCR_RESUME turns=" "XSCR_RESUME none" "XSCR_RESUME_REFUSED cause=malformed" "XSCR_SAVE sid=" "XSCR_AUTO_SAVE sid=" "HIST_EVICT reason=" "SPLICE turns=" "[SHELL] write name=tmp:assist_history" "[SHELL] cat name=tmp:assist_history" "[TMPFS] serving door=97"; do
+    for detail in "[ASK] sid=" "[ASK] t1 emitted=" "[ASK] t2 emitted=" "[ASK] save bytes=" "[ASK] resume-refused" "[SHELL] ask sid=" "[SHELL] ask resumed sid=" "[SHELL] ask save bytes=" "[SHELL] ask done bytes=" "XSCR_RESUME turns=" "XSCR_RESUME none" "XSCR_RESUME_REFUSED cause=malformed" "XSCR_SAVE sid=" "XSCR_AUTO_SAVE sid=" "HIST_EVICT reason=" "SPLICE turns=" "[SHELL] write name=tmp:assist_history_" "[SHELL] cat name=tmp:assist_history_" "[TMPFS] serving door=97"; do
         line="$(grep -anF "$detail" "$scan_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
