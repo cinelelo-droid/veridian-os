@@ -1,0 +1,242 @@
+# VeridianOS — R0.14 Ring-0 TCB statement (Phase 42.2)
+
+**Status:** PUBLISHED — Phase 42.2 (lane `p42/2-tcb`).
+
+**Authority:** `PLAN-PHASE42.md` row 42.2 verbatim + rulings P42-R1..R8
+(binding). Accounting conventions: `docs/ring0/RING0_COMPONENT_INVENTORY.md`
+(cluster classes + the 39.4-removal / 41-inv recount tails),
+`docs/ring0/UNSAFE_INVENTORY.md` (the declared lexical method + the
+honesty sentence), `docs/ring0/THREAT_MODEL.md` (the boundary this TCB
+serves). The roadmap row's device whitelist is quoted verbatim in §4.
+
+**Base:** `hoplite/parion-f1e092d0` — this lane's tree is `p42/2-tcb`
+rebased onto `b6dfa430` ("merge p39/corr-2: F-39-2-A SLPT retention +
+F-39-2-B wrap checked-add"). The branch was cut at `0da5006c` ("merge
+p42/1-gate-audit"); the 39.2-corr merge landed mid-lane between the cut
+and the push, so every number in §2/§3 was **re-derived again on the
+rebased tree** — never carried from the plan's snapshot, and never left
+at the cut's. The exact commands live in the sidecar
+(`kernel/logs/solo-integration/r42-2-tcb.cmd.txt`); the `r42_2` pins
+re-derive them in-suite.
+
+## 1. The counting convention (stated verbatim — the numbers re-derive, never trust)
+
+| measure | command |
+| --- | --- |
+| `.rs` files | `find kernel/src -name '*.rs' \| wc -l` |
+| LoC | `find kernel/src -name '*.rs' -exec cat {} + \| wc -l` (newline count — every `.rs` at HEAD ends with `'\n'`) |
+| lexical unsafe | `grep -cE 'unsafe fn\|unsafe \\{\|unsafe impl'` summed over the file set — the inventory's declared lexical class (`unsafe fn` + `unsafe {`, `UNSAFE_INVENTORY` :63) **plus `unsafe impl`** per the plan row's stated convention |
+| `asm!` | `grep -c 'asm!'` summed over the file set (count of lines containing `asm!`) |
+
+**The honesty sentence, carried verbatim:**
+
+> "Contagem lexical não equivale a blocos únicos nem a segurança."
+> (`UNSAFE_INVENTORY` :10)
+
+A lexical count is neither unique-blocks nor safety. These numbers bound
+the audit surface; they assert nothing about the correctness of any
+single site. The lone `unsafe impl` site at HEAD is
+`kernel/src/framebuffer.rs:110` (`unsafe impl Send for FramebufferConsole`)
+— included because the stated convention names `unsafe impl`; under the
+bare `unsafe fn`/`unsafe {` class the total reads 555.
+
+## 2. Headline counts — at this lane's HEAD vs the plan's snapshot
+
+| measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
+| --- | ---: | ---: | --- |
+| `kernel/src` `.rs` files | 248 | **248** | 0 |
+| `kernel/src` LoC | 140,384 | **140,584** | **+200** |
+| lexical unsafe sites | 556 | **556** | 0 |
+| `asm!` invocations | 132 | **132** | 0 |
+
+**Drift explained verbatim:** the +200 LoC lands in two hops, both
+recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
+`SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
+`entry.window`"), landed between the plan's base and this lane's cut:
+`syscall/mod.rs` +13/−1 (net +12) and `virtio/handoff.rs` +27. (ii) +162
+— the 39.2-corr merge `b6dfa430` ("F-39-2-A SLPT retention +
+F-39-2-B wrap checked-add") **landed mid-lane** between the cut and the
+push: `cap/space.rs` +99, `iommu/mod.rs` +28, `syscall/mod.rs` +35.
+Neither hop carries any `unsafe`/`asm!` delta — the counts reproduce
+exactly; the three touched clusters' unsafe/asm cells are byte-identical
+(syscall 47/0, iommu 41/0, cap 9/0).
+
+## 3. Per-cluster breakdown (the 39.4-refresh convention)
+
+| cluster | files | LoC | unsafe | asm | composition |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,897 | **278** | **87** | splits in §3.1 |
+| `mm/` | 10 | 4,773 | 61 | 17 | `vmm` 20/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
+| `syscall/` | 5 | 7,656 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `sched/` | 8 | 6,487 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `loader/` | 4 | 747 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
+| `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
+| `cap/` | 8 | 11,781 | 9 | 0 | `space` 9 |
+| `virtio/` | 35 | 15,049 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
+| `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
+| `ipc/` | 4 | 1,155 | 0 | 0 | — |
+| `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `component/` | 58 | 17,862 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
+| `object/` | 2 | 153 | 0 | 0 | — |
+| top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **248** | **140,584** | **556** | **132** | sums re-derived in-pin |
+
+### 3.1 `arch/` splits (per the 39.4-refresh convention)
+
+| sub-cluster | file set | unsafe | asm |
+| --- | --- | ---: | ---: |
+| VMX (kept mechanism) | `x86_64/vmx.rs` (1,608 lines) | **82** | **17** |
+| SVM (kept mechanism) | `x86_64/svm.rs` (1,602 lines) | **40** | **6** |
+| SMP / AP bootstrap | `smp.rs` (2,483) 58/10; `bootstrap_slot.rs` 4/0; `bootstrap_deadline.rs` 3/1; `smp_bootstrap_model.rs` 0/0 | 65 | 11 |
+| IDT / interrupts / PIC / GDT / TSS | `idt.rs` 9/5; `interrupts.rs` 21/10; `pic.rs` 3/1; `gdt.rs` 1/4; `tss.rs` 5/0 | 39 | 20 |
+| context switch / FPU | `context.rs` | 11 | 15 |
+| timers | `pre_if_hpet.rs` 6/2; `pre_if_pm_timer.rs` 3/2; `timer.rs` 4/1; `hpet_temp_enable.rs` 0/0; `tsc_hpet_calibration.rs` 0/0 | 13 | 5 |
+| IOAPIC | `ioapic.rs` | 5 | 0 |
+| syscall entry (arch side) | `x86_64/syscall.rs` | 10 | 8 |
+| module roots + hypervisor façade | `arch/mod.rs` 1/0; `x86_64/mod.rs` 12/5; `hypervisor/{mod,backend,cpu}.rs` 0/0 | 13 | 5 |
+| **arch total** | 24 files, 15,897 LoC | **278** | **87** |
+
+## 4. Ring-0 device knowledge vs the roadmap's whitelist
+
+The roadmap's row verbatim (Phase 42, 42.2):
+
+> "TCB statement: Ring-0 LoC/unsafe count, list of Ring-0 device knowledge
+> (should be: PCI ECAM read, IOMMU, APIC/IOAPIC, timers, serial debug —
+> nothing else)"
+
+**Honesty convention (verbatim, carried):** a device-knowledge row is
+"code that knows the device" — probe/write/config/MMIO/port I/O — never
+"code that merely parses a table". Table parsing is named only where it
+feeds a member or a delta; a parse-only file set is never counted as
+device knowledge.
+
+### 4.1 Conformance cells — the whitelist members
+
+| member | file set | LoC | what the code actually does |
+| --- | --- | ---: | --- |
+| **PCI ECAM** | `pci/{mod,topology,device,capchain,ecam}.rs` | 1,124 | Enumerates BDF through the MCFG ECAM window (`topology`/`device`), walks capability chains (`capchain`, the §6.5 unsafe-capability analysis, the MSI-X cap walk), maps ECAM pages into the physmap and reads dwords (`ecam::read_dword_phys` → `read_config_u32`/`read_config_dword`/`read_config_dump`). **Plus a bounded write leg — flagged §4.3.** The Navi33 policy lives outside Ring 0 (`tools/navi33_candidates.py` since 39.7). |
+| **IOMMU** | `iommu/` (14 files: `mod`, `intel_vtd`, `amd_vi`, `intel_ir`, `intel_encoding`, `amd_encoding`, `intel_caps`, `intel_invscope`, `fault`, `domain`, `scope`, `bounds`, `tables`, `selftest`) | 7,872 | Programs the translation machinery: DMAR root/context-table entries (`intel_vtd`, 36 volatile sites), GCMD.TE translation enable behind `iommu-program-confirm`, IOTLB invalidation drains, IVHD/DTE side (`amd_vi`, 15), FRCD fault drain → `Quarantined` (`fault.rs`), IRTE/IR surface (`intel_ir`). |
+| **APIC/IOAPIC** | `x86_64/ioapic.rs` (180), `idt.rs`, `smp.rs` (2,483), `bootstrap_slot.rs`, `timer.rs`, `mm/{mod,vmm,tlb}.rs`, `acpi/madt.rs` | — | IOAPIC IOREGSEL/IOWIN window at `0xFEC0_0000` + `mask()` (`ioapic.rs`); LAPIC EOI writes at `0xFEE0_0000+0xB0` (`idt.rs`, `x86_64/mod.rs` `lapic_write`, `timer.rs`); `smp.rs` ICR writes + the INIT/SIPI sequence + the `0x8000` trampoline payload stores (`bootstrap_slot.rs`); `madt.rs` is the APIC-ID/IOAPIC *table parse* — the knowledge source, never a device write; `mm/{mod,vmm}` map the LAPIC/IOAPIC physmap pages with UC hygiene, `tlb.rs` carries `LAPIC_BASE` for shootdown vectors. |
+| **timers** | `x86_64/timer.rs` (110), `smp.rs` (the PIT delay), `pre_if_hpet.rs` (1,565), `pre_if_pm_timer.rs` (678), `hpet_temp_enable.rs` + `tsc_hpet_calibration.rs` (pure models), `acpi/{hpet,fadt}.rs` (parse side) | — | PIT channel-0 programming `0x40`/`0x43` (`timer.rs`); the PIT channel-2/`0x61` micro-delay the INIT-SIPI wait uses (`smp.rs`); HPET MMIO volatile reads + the F.0E-only General-Configuration `0x10` store + `invlpg` (`pre_if_hpet.rs`); PM-timer `inl`/MMIO reads (`pre_if_pm_timer.rs`). `hpet_temp_enable.rs`/`tsc_hpet_calibration.rs` carry zero MMIO — pure models driving the access; `acpi/{hpet,fadt}.rs` are table parse only. |
+| **serial debug** | `serial.rs` | 204 | 16550-compatible UART at COM1 `0x3F8` — `outb`/`inb` port I/O + self-test, the debug-output device. |
+
+### 4.2 Named deltas — the honest "something else" (each with class + file set)
+
+| # | delta | class | file set | substance |
+| --- | --- | --- | --- | --- |
+| (a) | `framebuffer.rs` (338 lines) | display writer | `kernel/src/framebuffer.rs` | UEFI-GOP-sourced pixel writes through the physmap (5 volatile sites + the tree's single `unsafe impl` at :110). Headless evidence never uses it — the fb+PS/2 profile is the QEMU-side display fixture; no PS/2 driver exists in Ring 0. |
+| (b) | `virtio/transport.rs` (396 lines) | boot transport | `kernel/src/virtio/transport.rs` (+ `boot_selftest.rs`) | The `pci-program`-gated virtio-blk boot transport's MMIO surface — `read_volatile`/`write_volatile` on the physmap'd BAR window (all 7 virtio-cluster unsafe); the surviving in-kernel device consumer — the `[PHASE4]` boot binding's carrier. |
+| (c) | `pic.rs` (27 lines) | boot hygiene | `kernel/src/arch/x86_64/pic.rs` | Legacy-8259 masking — `PIC1_DATA` `0x21` / `PIC2_DATA` `0xA1` ← `0xFF` on the APIC switch-over. |
+| (d) | `svm.rs` / `vmx.rs` | privileged CPU-extension mechanism — TCB-relevant, not a "device" in the whitelist's sense (named so the statement is exact) | `x86_64/svm.rs` (1,602), `x86_64/vmx.rs` (1,608) | The kept R0.5 hypervisor mechanism: VMXON lifecycle, VMCB/VMCS setup, EPT/NPT machinery, MSR bitmaps, exit dispatch — 40+82 unsafe, 6+17 `asm!`, the 21/61 MSR sites. |
+| (e) | `acpi/` (9 files, 2,869 lines) | firmware-table parsing | `acpi/{rsdp,sdt,mcfg,madt,fadt,hpet,dmar,ivrs,mod}.rs` | Parses firmware tables (RSDP/XSDT, MCFG, MADT, FADT, HPET, DMAR, IVRS) — reads firmware tables, not devices; zero MMIO sites in the set. |
+
+### 4.3 Flagged — exceeds a member's literal bound (finding for the architect)
+
+**F-42-2-1 — the PCI cluster carries a bounded *write* leg beyond the
+whitelist's literal "PCI ECAM read":** `SYS_DEVICE_CFG` (row 75, A-32-4;
+door at `cap/space.rs:3087–3223`) reaches `ecam.rs`:
+`door_cfg_write_command` (`ecam.rs:376` — read-modify-write of the claimed
+function's `PCI_COMMAND` under `PCI_COMMAND_DOOR_MASK`; the Memory +
+Bus-Master enable the virtio-blk DMA path needs) and
+`door_cfg_write_msix_mc` (`ecam.rs:421` — the MSI-X message-control
+Enable/Function-Mask dword, the 36.4 leg), both through
+`write_config_u32` (`ecam.rs:318`) → `write_dword_phys` MMIO store
+(`ecam.rs:190`). The leg is bounded — two door-masked targets, claimed
+functions only — but "read" it is not. Recorded for the architect's
+disposition at 42.6, never smoothed into the member's "read-side" claim.
+
+### 4.4 The coverage sweep (the sixth-delta check)
+
+Method — every MMIO/port-access form in `kernel/src` was swept:
+`inb|outb|inw|outw|inl|outl`/`Port::`/`x86_64::instructions::port`,
+`read_volatile`/`write_volatile`, `core::ptr::write`, `asm!`-embedded
+`in`/`out` insns, `wrmsr`/`rdmsr`/MSR sites, the known MMIO addresses
+(`0xFEE0_0000`/`0xFEC0_0000`), and a foreign-driver signature set
+(`nvme|ahci|xhci|usb|e1000|rtl|amdgpu|navi|edid|vesa|ide|ata`).
+
+Result — every hit classifies inside a whitelist member or a named delta:
+
+- **Port I/O** — `serial.rs` (17 sites, whitelist serial), `timer.rs` (4,
+  timers), `smp.rs` (8 — the PIT ch-2/`0x61` INIT-SIPI delay, timers),
+  `pre_if_pm_timer.rs` (2, timers), `pic.rs` (3, delta c). None elsewhere.
+- **MMIO volatile** — `iommu/*` (52 sites, whitelist), `pci/ecam.rs` (2 —
+  whitelist read + the §4.3 write leg), `ioapic.rs`/`idt.rs`/`smp.rs`/
+  `bootstrap_slot.rs`/`mm/*` (APIC/IOAPIC member), `pre_if_hpet.rs`/
+  `pre_if_pm_timer.rs`/`timer.rs` (timers), `framebuffer.rs` (5, delta a),
+  `virtio/transport.rs` (7, delta b). None elsewhere.
+- **MSR / CPU-feature access** — `svm.rs`/`vmx.rs` (delta d, the kept
+  hypervisor mechanism), `x86_64/syscall.rs` (SYSCALL/SYSRET MSRs),
+  `sched/scheduler.rs` (`IA32_GS_BASE`/`IA32_KERNEL_GS_BASE` context
+  switch), `context.rs` (FPU) — CPU mechanism, not device knowledge.
+- **Everything else** — `mm` page-table writes, `idt` entries, `vm.rs`
+  vCPU field accesses, `loader`, `cap`, `ipc`, `sched`, `platform`,
+  `component`, `object`, `dma_domain.rs`, `main.rs` boot path
+  (`BOOT_INFO`/initrd/`hlt`) — kernel-internal memory only.
+- **Foreign-driver signatures** — zero hits.
+
+**No sixth device class found.** The single site exceeding a member's
+literal bound is §4.3's flagged write leg — a direction extension on a
+whitelisted member, not a new device.
+
+## 5. The removal's before/after — recorded verbatim
+
+The 39.4 removal (`b0379add`, "THE REMOVAL") per
+`kernel/logs/solo-integration/r39-4-removal.cmd.txt` + the 41-inv recount
+tail (`RING0_COMPONENT_INVENTORY` :149–178):
+
+- `kernel/src/guest_control/` — REMOVED WHOLE: 5 files (`mod.rs`,
+  `state.rs`, `wire.rs`, `fuzz_harness.rs`, **`wire-registry.toml`**);
+  **16,823 lines** measured at the removal checkout (the plan's 16,576 was
+  the earlier inventory snapshot); **84 `#[cfg(test)]` unit tests
+  retired-named** (wire.rs 20, state.rs 63, fuzz_harness.rs 1). Absent at
+  HEAD — verified.
+- `kernel/build.rs` — REMOVED (159 lines, the embedded-payload generator).
+- `kernel/src/main.rs` — 1773→1716.
+- `kernel/src/arch/x86_64/hypervisor/mod.rs` — 152→97.
+- **`svm.rs` 4160→1602** at this HEAD (1604 at the removal commit; the
+  −2 is `be0b2ed4` 39-rev-corr's dead-MTRR-const removal per backend).
+- **`vmx.rs` 4096→1608** at this HEAD (1610 at removal; −2 same cause).
+- Removed features: `guest-control`, `linux-guest-debug`,
+  `linux-guest-embedded-payload`, `hypervisor-linux-smoke`,
+  `hypervisor-smoke`. Kept: `hypervisor{,-common,-svm,-vmx}`.
+- Host suite floor **re-baselined 2536→2530** at 39.4 (−6 =
+  `r05_vmexit_decode` retired-named); the floor at this lane's HEAD is
+  §6's gate record.
+- Unsafe/asm refresh verbatim: VMX **108→82 / asm 19→17**; SVM
+  **53→40 / asm 7→6** (the 47 baseline was stale — the checkout measured
+  53 pre-removal).
+
+## 6. Gates re-derived at this lane's HEAD
+
+| gate | command | result on this lane's tree |
+| --- | --- | --- |
+| ABI freeze | `tools/check-abi-freeze.sh` | `PASS: frozen surface identical to committed manifest` (exit 0) |
+| host suite | `RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml` (neutral cwd `/tmp`) | **2892 passed / 0 failed / 19 ignored + 19 doctests** — the 2858 floor + `r42_1` ×11 + the mid-lane merge's `r39_2_corr` ×11 + this lane's `r42_2` ×12 |
+| kernel check | `cargo check -p veridian-kernel --target x86_64-unknown-none` | clean (exit 0) |
+| kernel check, iommu-program | `cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program` | clean (exit 0) |
+| Ring-3 crates | `cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none` | clean (exit 0) |
+
+## 7. Findings for the architect
+
+| finding | class | substance | owner |
+| --- | --- | --- | --- |
+| **F-42-2-1** | minor — member-bound exceeded | The PCI ECAM member carries a bounded **write** leg beyond the whitelist's literal "read" bound: `SYS_DEVICE_CFG` → `write_config_u32` → `door_cfg_write_command` (PCI_COMMAND RMW) + `door_cfg_write_msix_mc` (MSI-X MC) — §4.3. A direction extension on a whitelisted member, not a new device class; the sweep found no sixth. | the architect — disposition at 42.6 |
+
+## 8. The lane's own pins
+
+`kernel/tests/r01a-host/src/r42_2.rs` — structural pins over this document:
+the published counts **re-derived in-pin** from the stated convention
+(the pin IS the re-derivation — the test walks `kernel/src`, applies the
+lexical class, and compares to the published figures), the per-cluster
+table sums to the totals, the arch sub-splits verbatim (VMX 82/17, SVM
+40/6), the whitelist+deltas coverage (every named file set exists; the
+sweep produced no unnamed MMIO sites — the single bound-exceeding leg is
+named as F-42-2-1), the removal's before/after numbers verbatim, the
+honesty sentences carried, the sidecar fields, the ledger row at END.
+
+---
+
+*Sidecar: `kernel/logs/solo-integration/r42-2-tcb.cmd.txt`. Suite at lane
+HEAD: **2892/0/19 + 19 doctests**; `tools/check-abi-freeze.sh` exit 0;
+both cargo checks clean.*

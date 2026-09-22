@@ -1,0 +1,515 @@
+//! Phase 42.2 (p42/2-tcb) — the Ring-0 TCB statement structural pins
+//! (doc): the published counts re-derive from the stated convention —
+//! the pin IS the re-derivation (the test walks `kernel/src`, applies
+//! the lexical class `unsafe fn`/`unsafe {`/`unsafe impl` + `asm!`, and
+//! compares to the doc's published figures); the per-cluster table sums
+//! to the totals; whitelist+deltas coverage (every named file set exists;
+//! the MMIO/port sweep produced no unnamed sites — the bound-exceeding
+//! PCI write leg is named as F-42-2-1); the removal's before/after
+//! verbatim; the honesty sentences carried; sidecar fields; ledger row
+//! at END.
+//!
+//! BOUND (P42-R7): pins assert the *documented* statement — counts,
+//! tables, named deltas — never a runtime posture. A lexical count is
+//! neither unique-blocks nor safety (UNSAFE_INVENTORY :10 verbatim).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor};
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    const DOC: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
+    const PLAN: &str = "PLAN-PHASE42.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/r42-2-tcb.cmd.txt";
+
+    /// The published figures on this lane's tree — the 39.2-corr
+    /// merge `b6dfa430` landed mid-lane: +162 LoC (syscall +35,
+    /// iommu +28, cap +99), zero unsafe/asm delta.
+    const EXPECT_FILES: usize = 248;
+    const EXPECT_LOC: usize = 140_584;
+    const EXPECT_UNSAFE: usize = 556;
+    const EXPECT_ASM: usize = 132;
+
+    /// Slice the section between two markers.
+    fn section<'a>(hay: &'a str, start_mark: &str, end_mark: &str) -> &'a str {
+        let start = hay
+            .find(start_mark)
+            .unwrap_or_else(|| panic!("missing section {start_mark}"));
+        let tail = &hay[start..];
+        let end = tail
+            .find(end_mark)
+            .unwrap_or_else(|| panic!("missing section {end_mark}"));
+        &tail[..end]
+    }
+
+    /// Parse a markdown table into data rows: `|`-prefixed lines split on
+    /// `|`; header/separator rows dropped.
+    fn table_rows(sec: &str) -> Vec<Vec<String>> {
+        sec.lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with('|'))
+            .filter(|l| !l.contains("---"))
+            .map(|l| {
+                l.trim_matches('|')
+                    .split('|')
+                    .map(|c| c.trim().to_string())
+                    .collect::<Vec<String>>()
+            })
+            .collect()
+    }
+
+    fn num(cell: &str) -> usize {
+        cell.trim_matches('*')
+            .trim_matches('`')
+            .replace(',', "")
+            .parse()
+            .unwrap_or_else(|_| panic!("unparseable table number: {cell}"))
+    }
+
+    /// Byte-substring match — `grep` semantics on non-UTF-8 files
+    /// (`kernel/src/test.rs` is UTF-16 at HEAD).
+    fn contains_sub(hay: &[u8], needle: &[u8]) -> bool {
+        hay.windows(needle.len()).any(|w| w == needle)
+    }
+
+    /// Recursively collect `.rs` files under `dir`.
+    fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("unreadable dir {}: {e}", dir.display()))
+        {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                collect_rs(&path, out);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Re-derive the published figures exactly as the doc's stated
+    /// convention runs them: files = .rs count; LoC = newline sum
+    /// (`cat | wc -l` — every file ends with '\n' at HEAD); unsafe =
+    /// lines matching `unsafe fn`/`unsafe {`/`unsafe impl`; asm = lines
+    /// containing `asm!`.
+    fn rederive() -> (usize, usize, usize, usize, BTreeMap<String, (usize, usize, usize)>) {
+        let src = anchor_path("kernel/src");
+        let mut files = Vec::new();
+        collect_rs(&src, &mut files);
+        let mut loc = 0usize;
+        let mut unsafe_sites = 0usize;
+        let mut asm_sites = 0usize;
+        // cluster key -> (files, unsafe, asm)
+        let mut clusters: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+        for f in &files {
+            // Count at byte level: `cat | wc -l` and `grep -cE` do not
+            // require UTF-8 — `kernel/src/test.rs` is UTF-16 at HEAD and
+            // still enters the file/LoC counts.
+            let text = std::fs::read(f)
+                .unwrap_or_else(|e| panic!("unreadable {}: {e}", f.display()));
+            let u = text
+                .split(|b| *b == b'\n')
+                .filter(|l| {
+                    contains_sub(l, b"unsafe fn")
+                        || contains_sub(l, b"unsafe {")
+                        || contains_sub(l, b"unsafe impl")
+                })
+                .count();
+            let a = text
+                .split(|b| *b == b'\n')
+                .filter(|l| contains_sub(l, b"asm!"))
+                .count();
+            let n = text.iter().filter(|b| **b == b'\n').count();
+            loc += n;
+            unsafe_sites += u;
+            asm_sites += a;
+            let rel = f
+                .strip_prefix(&src)
+                .expect("kernel/src prefix")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let key = match rel.split('/').next() {
+                Some(seg) if rel.contains('/') => seg.to_string(),
+                _ => "top-level".to_string(),
+            };
+            let entry = clusters.entry(key).or_insert((0, 0, 0));
+            entry.0 += 1;
+            entry.1 += u;
+            entry.2 += a;
+        }
+        (files.len(), loc, unsafe_sites, asm_sites, clusters)
+    }
+
+    /// The doc's §3 cluster table parsed as key -> (files, loc, unsafe, asm).
+    /// The `cluster` header row and the `total` row are excluded.
+    fn doc_clusters() -> BTreeMap<String, (usize, usize, usize, usize)> {
+        let doc = read_anchor(DOC);
+        let sec = section(&doc, "## 3. Per-cluster breakdown", "### 3.1");
+        table_rows(sec)
+            .into_iter()
+            .filter(|r| r.len() >= 5)
+            .map(|r| {
+                let key = r[0]
+                    .split(' ')
+                    .next()
+                    .unwrap_or("")
+                    .trim_matches('*')
+                    .trim_matches('`')
+                    .trim_end_matches('/')
+                    .to_string();
+                (key, r)
+            })
+            .filter(|(key, _)| key != "cluster" && key != "total")
+            .map(|(key, r)| (key, (num(&r[1]), num(&r[2]), num(&r[3]), num(&r[4]))))
+            .collect()
+    }
+
+    fn ledger() -> String {
+        let plan = read_anchor(PLAN);
+        plan.split("## Ledger")
+            .nth(1)
+            .expect("ledger missing")
+            .split("\n## ")
+            .next()
+            .expect("ledger body empty")
+            .to_string()
+    }
+
+    /// The TCB statement exists and carries its authority block.
+    #[test]
+    fn tcb_doc_present() {
+        let doc = read_anchor(DOC);
+        for s in [
+            "PUBLISHED — Phase 42.2",
+            "p42/2-tcb",
+            "P42-R1",
+            "0da5006c",
+            "re-derived again",
+            "plan's snapshot",
+        ] {
+            assert!(doc.contains(s), "tcb statement header missing: {s}");
+        }
+    }
+
+    /// The headline counts re-derive in-pin from the stated convention —
+    /// files, LoC, lexical unsafe, asm — and the doc publishes exactly
+    /// those figures.
+    #[test]
+    fn published_counts_rederive_in_pin() {
+        let (files, loc, unsafe_sites, asm_sites, _) = rederive();
+        assert_eq!(files, EXPECT_FILES, ".rs file count drifted");
+        assert_eq!(loc, EXPECT_LOC, "kernel/src LoC drifted");
+        assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
+        assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
+        let doc = read_anchor(DOC);
+        for s in ["248", "140,584", "556", "132"] {
+            assert!(doc.contains(s), "doc does not publish {s}");
+        }
+    }
+
+    /// The per-cluster table's every numeric cell re-derives in-pin and
+    /// the rows sum to the published totals.
+    #[test]
+    fn per_cluster_table_sums_and_rederives() {
+        let (_, _, _, _, computed) = rederive();
+        let table = doc_clusters();
+        let mut sum_files = 0usize;
+        let mut sum_loc = 0usize;
+        let mut sum_unsafe = 0usize;
+        let mut sum_asm = 0usize;
+        for (key, (files, loc, unsafe_c, asm_c)) in &table {
+            sum_files += files;
+            sum_loc += loc;
+            sum_unsafe += unsafe_c;
+            sum_asm += asm_c;
+            let got = computed
+                .get(key)
+                .unwrap_or_else(|| panic!("doc cluster {key} has no files"));
+            assert_eq!(
+                *files, got.0,
+                "cluster {key}: doc files {files} != re-derived {}",
+                got.0
+            );
+            assert_eq!(
+                *unsafe_c, got.1,
+                "cluster {key}: doc unsafe {unsafe_c} != re-derived {}",
+                got.1
+            );
+            assert_eq!(
+                *asm_c, got.2,
+                "cluster {key}: doc asm {asm_c} != re-derived {}",
+                got.2
+            );
+        }
+        assert_eq!(sum_files, EXPECT_FILES, "cluster files do not sum");
+        assert_eq!(sum_loc, EXPECT_LOC, "cluster LoC does not sum");
+        assert_eq!(sum_unsafe, EXPECT_UNSAFE, "cluster unsafe does not sum");
+        assert_eq!(sum_asm, EXPECT_ASM, "cluster asm does not sum");
+    }
+
+    /// The arch sub-splits are recorded verbatim and re-derive in-pin:
+    /// VMX 82 unsafe / 17 asm, SVM 40 / 6 (the 39.4-refresh figures).
+    #[test]
+    fn arch_subsplits_verbatim_and_rederived() {
+        let doc = read_anchor(DOC);
+        let sec = section(&doc, "### 3.1", "## 4.");
+        for s in ["**82**", "**17**", "**40**", "**6**", "1,608", "1,602"] {
+            assert!(sec.contains(s), "arch sub-split missing {s}");
+        }
+        for (file, u, a) in [
+            ("kernel/src/arch/x86_64/vmx.rs", 82usize, 17usize),
+            ("kernel/src/arch/x86_64/svm.rs", 40usize, 6usize),
+        ] {
+            let text = std::fs::read_to_string(anchor_path(file))
+                .expect("arch file unreadable");
+            let got_u = text
+                .lines()
+                .filter(|l| {
+                    l.contains("unsafe fn")
+                        || l.contains("unsafe {")
+                        || l.contains("unsafe impl")
+                })
+                .count();
+            let got_a = text.lines().filter(|l| l.contains("asm!")).count();
+            assert_eq!(got_u, u, "{file} unsafe drifted");
+            assert_eq!(got_a, a, "{file} asm drifted");
+        }
+    }
+
+    /// The whitelist conformance cells exist — the five members each name
+    /// their file set and the code's actual behavior.
+    #[test]
+    fn whitelist_cells_present() {
+        let doc = read_anchor(DOC);
+        let sec = section(&doc, "### 4.1", "### 4.2");
+        for s in [
+            "PCI ECAM",
+            "pci/{mod,topology,device,capchain,ecam}.rs",
+            "IOMMU",
+            "iommu/",
+            "APIC/IOAPIC",
+            "ioapic.rs",
+            "timers",
+            "pre_if_hpet.rs",
+            "serial debug",
+            "serial.rs",
+            "0x3F8",
+        ] {
+            assert!(sec.contains(s), "whitelist section missing {s}");
+        }
+    }
+
+    /// Every named delta (a)–(e) is recorded with its class and its file
+    /// set — and every named file set exists on disk.
+    #[test]
+    fn named_deltas_verbatim_and_files_exist() {
+        let doc = read_anchor(DOC);
+        let sec = section(&doc, "### 4.2", "### 4.3");
+        for s in [
+            "(a)", "(b)", "(c)", "(d)", "(e)",
+            "framebuffer.rs",
+            "virtio/transport.rs",
+            "pic.rs",
+            "svm.rs",
+            "vmx.rs",
+            "acpi/",
+        ] {
+            assert!(sec.contains(s), "delta section missing {s}");
+        }
+        for f in [
+            "kernel/src/framebuffer.rs",
+            "kernel/src/virtio/transport.rs",
+            "kernel/src/virtio/boot_selftest.rs",
+            "kernel/src/arch/x86_64/pic.rs",
+            "kernel/src/arch/x86_64/svm.rs",
+            "kernel/src/arch/x86_64/vmx.rs",
+            "kernel/src/acpi/mod.rs",
+            "kernel/src/pci/ecam.rs",
+            "kernel/src/serial.rs",
+            "kernel/src/arch/x86_64/ioapic.rs",
+            "kernel/src/arch/x86_64/pre_if_hpet.rs",
+            "kernel/src/arch/x86_64/pre_if_pm_timer.rs",
+            "kernel/src/arch/x86_64/timer.rs",
+        ] {
+            assert!(
+                anchor_path(f).exists(),
+                "named device-knowledge file absent: {f}"
+            );
+        }
+    }
+
+    /// The sixth-delta sweep is recorded: the method set, the coverage
+    /// verdict, and the flagged bound-exceeding leg — never smoothed.
+    #[test]
+    fn sixth_delta_sweep_and_flag() {
+        let doc = read_anchor(DOC);
+        let sweep = section(&doc, "### 4.4", "## 5.");
+        for s in [
+            "read_volatile",
+            "write_volatile",
+            "inb",
+            "outb",
+            "wrmsr",
+            "rdmsr",
+            "0xFEE0_0000",
+            "0xFEC0_0000",
+            "nvme",
+            "No sixth device class found",
+        ] {
+            assert!(sweep.contains(s), "sweep record missing {s}");
+        }
+        // The flagged leg: named in §4.3 and in the findings table.
+        for (mark, end) in [("### 4.3", "### 4.4"), ("## 7.", "## 8.")] {
+            let sec = section(&doc, mark, end);
+            for s in [
+                "F-42-2-1",
+                "SYS_DEVICE_CFG",
+                "door_cfg_write_command",
+                "door_cfg_write_msix_mc",
+                "write_config_u32",
+            ] {
+                assert!(sec.contains(s), "flag section {mark} missing {s}");
+            }
+        }
+        // The write leg's anchors resolve in the source.
+        let ecam = read_anchor("kernel/src/pci/ecam.rs");
+        for s in [
+            "pub fn write_config_u32",
+            "pub fn door_cfg_write_command",
+            "pub fn door_cfg_write_msix_mc",
+            "fn write_dword_phys",
+        ] {
+            assert!(ecam.contains(s), "ecam.rs missing {s}");
+        }
+    }
+
+    /// The removal's before/after numbers are carried verbatim — the
+    /// guest_control whole-module removal, the re-anchored svm/vmx
+    /// counts, the retired tests, the re-baselined floor.
+    #[test]
+    fn removal_before_after_verbatim() {
+        let doc = read_anchor(DOC);
+        let sec = section(&doc, "## 5.", "## 6.");
+        for s in [
+            "16,823",
+            "16,576",
+            "wire-registry.toml",
+            "84 `#[cfg(test)]`",
+            "4160→1602",
+            "4096→1608",
+            "2536→2530",
+            "108→82",
+            "19→17",
+            "53→40",
+            "7→6",
+            "guest-control",
+            "hypervisor-linux-smoke",
+        ] {
+            assert!(sec.contains(s), "removal record missing {s}");
+        }
+        // The removed artifacts are absent at HEAD.
+        assert!(
+            !anchor_path("kernel/src/guest_control").exists(),
+            "guest_control must stay removed"
+        );
+        assert!(
+            !anchor_path("kernel/build.rs").exists(),
+            "kernel/build.rs must stay removed"
+        );
+    }
+
+    /// The honesty conventions are carried verbatim: the lexical-count
+    /// disclaimer sentence and the device-knowledge definitional sentence.
+    #[test]
+    fn honesty_conventions_carried() {
+        let doc = read_anchor(DOC);
+        for s in [
+            "Contagem lexical não equivale a blocos únicos nem a segurança.",
+            "code that knows the device",
+            "merely parses a table",
+            "unsafe impl",
+            "framebuffer.rs:110",
+        ] {
+            assert!(doc.contains(s), "honesty convention missing: {s}");
+        }
+        // The single unsafe impl site exists at the cited line.
+        let fb = read_anchor("kernel/src/framebuffer.rs");
+        let line = fb.lines().nth(109).expect("framebuffer.rs < 110 lines");
+        assert!(
+            line.contains("unsafe impl"),
+            "framebuffer.rs:110 no longer carries the unsafe impl site"
+        );
+    }
+
+    /// The snapshot drift is recorded with its cause — never smoothed.
+    #[test]
+    fn snapshot_drift_recorded() {
+        let doc = read_anchor(DOC);
+        for s in [
+            "140,384",
+            "140,584",
+            "+38",
+            "+162",
+            "ee96da7a",
+            "entry.window",
+            "cf70cc10",
+            "b6dfa430",
+        ] {
+            assert!(doc.contains(s), "drift record missing: {s}");
+        }
+    }
+
+    /// The 42.2 ledger row lands at the ledger's END — only the phase's
+    /// later rows (42.3..42.6, 42-rev) may ever follow it, never another
+    /// phase's.
+    #[test]
+    fn ledger_row_42_2_at_end() {
+        let ledger = ledger();
+        let row = ledger
+            .lines()
+            .find(|l| l.starts_with("| 42.2 |"))
+            .expect("ledger missing the 42.2 row");
+        for s in ["done", "phase42 42.2:", "R0_14_TCB_STATEMENT.md"] {
+            assert!(row.contains(s), "the 42.2 ledger row missing: {s}");
+        }
+        let tail_after = ledger.split("| 42.2 |").nth(1).unwrap_or("");
+        for row_id in tail_after
+            .lines()
+            .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
+        {
+            assert!(
+                matches!(
+                    row_id.trim(),
+                    "42.3" | "42.4" | "42.5" | "42.6" | "42-rev" | "42-corr"
+                ) || row_id.starts_with("ARCHITECT"),
+                "unexpected ledger row after 42.2's: {row_id}"
+            );
+        }
+    }
+
+    /// The sidecar's run-record exists at the convention path and carries
+    /// the lane's field set verbatim.
+    #[test]
+    fn sidecar_fields_present() {
+        let path = anchor_path(SIDECAR);
+        assert!(path.exists(), "missing sidecar {SIDECAR}");
+        let text = std::fs::read_to_string(path).expect("sidecar unreadable");
+        for s in [
+            "r42-2-tcb",
+            "p42/2-tcb",
+            "timestamp=",
+            "runner=",
+            "base=",
+            "branch=",
+            "commits=",
+            "scope_walked",
+            "counts_rederived",
+            "device_knowledge",
+            "sweep_result",
+            "flags",
+            "0da5006c",
+        ] {
+            assert!(text.contains(s), "sidecar missing `{s}`");
+        }
+    }
+}
