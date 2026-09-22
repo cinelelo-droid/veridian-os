@@ -37,12 +37,17 @@
 //! * `SPAWN_OP_RUN` `0x71` — `[op, name_w0..w3]` — the program name as
 //!   a `ServiceName`-layout 32-byte field (little-endian bytes inside
 //!   each word, `libveridian::ipc::ServiceName::into_words`). The door
-//!   maps `name` → initramfs member `name.elf` and spawns it as a
-//!   claims-free ordinary domain out of the programmatic pool. Replies
-//!   `ACK | pid<<32` or the typed ERR (`malformed`, `no-such-program`,
-//!   `program-too-large`, `pool-exhausted`, `spawn-failed`). RUN is
-//!   synchronous — the reply lands only after the domain's TCB starts
-//!   (or the refusal is decided).
+//!   maps `name` → initramfs member `user-<name>.elf` — the declared
+//!   program-manifest bound (U-rev M-U-1a): only the `user-` class of
+//!   tar members is a spawnable program; a service ELF name
+//!   (`registry`, `vfs_server`, `console`, ...) resolves to an absent
+//!   member, never a spawn. RUN is also the pool's liveness sweep
+//!   (U-rev M-U-1b): before the acquire, every used band's domain TCB
+//!   is probed and a dead one is reaped (see `SPAWN_STATE_EXITED`).
+//!   Replies `ACK | pid<<32` or the typed ERR (`malformed`,
+//!   `no-such-program`, `program-too-large`, `pool-exhausted`,
+//!   `spawn-failed`). RUN is synchronous — the reply lands only after
+//!   the domain's TCB starts (or the refusal is decided).
 //! * `SPAWN_OP_LIST` `0x72` — `[op]` — arms a pull over the process
 //!   table at reply time: `ACK | row_count<<32`, then each NEXT serves
 //!   one word of the flattened `row_count * SPAWN_ROW_WORDS` stream,
@@ -101,16 +106,23 @@ pub const SPAWN_REQUEST_WORDS: usize = 8;
 /// Program-name field words on RUN (`w[1..5]` — the `ServiceName`
 /// 32-byte layout).
 pub const SPAWN_NAME_WORDS: usize = 4;
-/// Program-name byte bound — the door appends `.elf` door-side, so the
-/// member stays inside the `ServiceName` field.
+/// Program-name byte bound — the door appends `user-` + `.elf`
+/// door-side into its own member buffer; the name field itself stays
+/// inside the `ServiceName` layout.
 pub const SPAWN_MAX_NAME_BYTES: usize = 28;
 /// One process-table row on the LIST/STATUS pull: `[pid, state, name_w0..w3]`.
 pub const SPAWN_ROW_WORDS: usize = 6;
 
-/// Process states v1 publishes — `live` is the only state init can
-/// corroborate today (spawn authority recorded the start; process
-/// reaping/exit-status is U8's lifecycle wire).
+/// Process states v1 publishes. `live` is what init corroborates at
+/// spawn; `exited` is the RUN-time lazy sweep's honest record — the
+/// band's domain TCB no longer resolves (the 28.7 exit path:
+/// SYS_PROCESS_EXIT marks the thread dying+Inactive and the
+/// scheduler's post-switch reaper erases it). U-rev M-U-1b — an
+/// exited row's band is already released back to the pool.
 pub const SPAWN_STATE_LIVE: u64 = 1;
+/// The row's domain exited — its band TCB failed the door's liveness
+/// probe on a later RUN and the band was reaped.
+pub const SPAWN_STATE_EXITED: u64 = 2;
 
 /// The closed ERR payload space.
 pub const SPAWN_ERR_MALFORMED: u64 = 1;

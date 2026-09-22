@@ -2,10 +2,13 @@
 //! behind the `pm` door's LIST/STATUS. Every spawn the loader
 //! completes records a row: boot-time agents (`spawn_agent` kinds),
 //! the static `DRIVER_DOMAINS` rows, and the runtime pool programs the
-//! door mints on RUN. Rows are append-only — U5 has no lifecycle wire
-//! (reaping/exit-status is U8), so a live program's row is never
-//! removed and `state` is always `live` (the only state init can
-//! corroborate today).
+//! door mints on RUN. Rows are append-only — there is no row removal
+//! (the full lifecycle wire is U8's), and the state field is now
+//! honest in both directions: `live` is what init corroborates at
+//! spawn, `exited` is the RUN-time lazy sweep's record once the
+//! domain's band TCB stops resolving (U-rev M-U-1b — a row's `live`
+//! is still optimistic between the exit and the next RUN that reaps
+//! the band).
 //!
 //! The table is `static mut` with single-writer serialization: the
 //! boot path records every row before the door thread starts, and the
@@ -27,8 +30,8 @@ pub const PROC_NAME_BYTES: usize = 32;
 pub struct ProcRow {
     /// Monotonic pid — registration order, `1..`.
     pub pid: u64,
-    /// `SPAWN_STATE_LIVE`-compatible state code (always `1` on v1 —
-    /// init records the start; exit is not yet a wire).
+    /// `SPAWN_STATE_LIVE` (1) while the domain runs;
+    /// `SPAWN_STATE_EXITED` (2) once the pool sweep reaps its band.
     pub state: u64,
     /// Program name bytes (NUL-padded, `.elf` stripped at record).
     pub name: [u8; PROC_NAME_BYTES],
@@ -157,4 +160,18 @@ pub(crate) fn row_word(index: usize, w: usize) -> u64 {
 /// The index of the row carrying `pid`, when one exists.
 pub(crate) fn find_pid(pid: u64) -> Option<usize> {
     (0..len()).find(|&i| row(i).pid == pid)
+}
+
+/// Mark the row anchored on `band_base` as `SPAWN_STATE_EXITED` —
+/// the pool sweep's only proc-side touch (a spawned program's row is
+/// recorded with `band_base = band.cnode_slot`, unique per band).
+/// Rows stay append-only; the flip is the honest post-exit record.
+pub(crate) fn mark_exited(band_base: u64) {
+    let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
+    if let Some(row) = table.rows[..table.len]
+        .iter_mut()
+        .find(|r| r.band_base == band_base && r.pid != 0)
+    {
+        row.state = veridian_shared::spawn_contract::SPAWN_STATE_EXITED;
+    }
 }

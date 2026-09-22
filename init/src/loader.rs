@@ -2208,6 +2208,17 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         print("[loader] spec declares both registry_door and service; spawn denied\n");
         return false;
     }
+    // U-rev (m-U-3): a declared aux worker must land on the spec's
+    // declared `reserved_slot` — the claim-span preflight only
+    // defends slots the spec declares, so an `aux.child_slot` with no
+    // matching `reserved_slot` would mint into undefended territory.
+    // Refuse it up front like every other spec-field check.
+    if let Some(aux) = &spec.aux_tcb {
+        if spec.reserved_slot != Some(aux.child_slot) {
+            print("[loader] aux_tcb child slot is not the declared reserved_slot; spawn denied\n");
+            return false;
+        }
+    }
     let reserved = claim_span::ReservedSpans::build(
         spec.sync.map(|s| (s.child_i2d_slot, s.child_d2i_slot)),
         spec.service.is_some() || spec.registry_door,
@@ -2746,13 +2757,20 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     //      TCB, client EP, or doorbells). `registry_door &&
     //      service.is_some()` refused at preflight above, so this
     //      mint never doubles the service block's first arm.
+    // U-rev (M-U-2a): the copy stays WRITE — the least rights a
+    //      SYS_CALL needs — and is lookup-SCOPED by badge: every
+    //      service mint carries badge 0, this one carries
+    //      DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE, and the registry
+    //      refuses OP_REGISTER from a badged caller. Without GRANT
+    //      the program cannot remint the copy unbadged, so a spawned
+    //      program can resolve names but never publish one.
     if spec.registry_door {
         if cnode_mint(
             CPTR_REGISTRY_ENDPOINT,
             spec.cnode_slot,
             veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT,
             libveridian::types::CapRights::WRITE.0,
-            0,
+            veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE,
         ) == u64::MAX
         {
             print("[loader] failed to inject program registry endpoint\n");

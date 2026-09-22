@@ -60,6 +60,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bye"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "byteorder"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

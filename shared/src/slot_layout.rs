@@ -86,6 +86,14 @@ pub const CHILD_CSPACE_VMM_AUTHORITY_SLOT: u64 = 32;
 /// Registry endpoint copy (WRITE) — the domain registers and looks up
 /// services through it exactly like an agent's `CHILD_CSPACE_REGISTRY_SLOT`.
 pub const DOMAIN_SERVICE_REGISTRY_SLOT: u64 = 96;
+/// U-rev (M-U-2a): the badge the `registry_door` mint carries. Every
+/// service spec mints its registry EP copy at badge 0 (the register
+/// + lookup class); the spawned-program class mints the same WRITE
+/// copy at this badge — lookup stays open to both, but the registry
+/// refuses `OP_REGISTER` from a badged caller. Without GRANT the
+/// copy cannot be reminted unbadged in-domain, so the mark is
+/// unforgeable.
+pub const DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE: u64 = 1;
 /// The service's receive door: the endpoint the domain registers under
 /// its service name (RW|GRANT — a copy is handed to each requester).
 pub const DOMAIN_SERVICE_SELF_ENDPOINT_SLOT: u64 = 97;

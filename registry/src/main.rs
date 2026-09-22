@@ -3,7 +3,7 @@
 
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
+use libveridian::syscalls::{cnode_revoke, ipc_receive, ipc_reply_recv, print};
 use libveridian::types::{
     CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
 };
@@ -79,7 +79,16 @@ pub extern "C" fn _start() -> ! {
 
         match msg.words[0] {
             OP_REGISTER => {
-                if let Some(req) = RegisterRequest::from_message(&msg) {
+                // U-rev (M-U-2a): a badged caller is a spawned
+                // program — its registry copy is lookup-scoped
+                // (WRITE mint at DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE;
+                // without GRANT the badge cannot be reminted away in
+                // its own cspace). REGISTER is refused typed, never
+                // recorded — only badge-0 mints (service domains and
+                // init itself) may publish names.
+                if out.badge != 0 {
+                    status = 5; // REGISTER_DENIED
+                } else if let Some(req) = RegisterRequest::from_message(&msg) {
                     if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
                         if !registry.register(req.name, cap_cptr) {
@@ -118,8 +127,22 @@ pub extern "C" fn _start() -> ! {
                 print("REGISTRY_FULL\n");
             } else if status == 4 {
                 print("MISSING_CAPABILITY\n");
+            } else if status == 5 {
+                print("REGISTER_DENIED\n");
             } else {
                 print("UNKNOWN\n");
+            }
+        }
+
+        // m-U-1: every non-kept deposit is revoked each iteration —
+        // a successful REGISTER keeps cap_slots[0] in its table row
+        // (minted out to later LOOKUP clients); a refusal, a
+        // non-REGISTER arm, or any extra deposit leaks a root slot
+        // forever otherwise (the receiver's CSpace is bounded).
+        let kept = msg.words[0] == OP_REGISTER && status == 0;
+        for i in 0..out.extra_caps_count.min(3) {
+            if !(kept && i == 0) {
+                let _ = cnode_revoke(out.cap_slots[i as usize]);
             }
         }
 

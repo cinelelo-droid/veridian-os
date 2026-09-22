@@ -24,11 +24,23 @@
 #      during its Phase-6 validation leg, which would desync a
 #      prompt-count gate. The `[SHELL] cmd=` markers are shell.elf's.
 #   3. `run missing` lands the NO_SUCH_PROGRAM typed refusal (the
-#      name decodes, no `missing.elf` member exists in initramfs).
-#   4. `run hello` ×2 fills both pool bands — each spawn prints
+#      name decodes, no `user-missing.elf` member exists); under
+#      U-rev M-U-1a the operand set is the declared `user-*.elf`
+#      manifest, so `run registry` names a SERVICE ELF — its
+#      `user-registry.elf` member never exists — and earns the same
+#      typed refusal, never a service spawn.
+#   4. `run bye` starts a real program that EXITS (`process_exit`):
+#      the second `run bye` lands the wedge cell — the door's
+#      RUN-entry lazy sweep reaps the dead domain's band
+#      (`[SPAWN] reaped band N`) and the acquire reuses it —
+#      `run bye -> band 0` twice is M-U-1b's pinned evidence, while
+#      the domain's own [BYE] legs print over kernel debug print.
+#   5. `run hello` on the narrowed mints (badged lookup-scoped
+#      registry EP, no bootstrap untyped — M-U-2) still runs
+#      end-to-end and fills a pool band — each spawn prints
 #      `[SPAWN] run hello -> band N` on init's side and the hello
-#      domain's own [HELLO] legs over kernel debug print.
-#   5. `run hello` ×2 more lands the POOL_EXHAUSTED typed refusal
+#      domain's own [HELLO] legs over kernel debug print; then
+#      `run hello` ×2 more lands the POOL_EXHAUSTED typed refusal
 #      twice (pool.acquire fails before any retype — refuse typed,
 #      don't die; the e1000-stub exhaustion precedent). The pool
 #      bound is CDT-arena-limited: `MAX_CDT_NODES=2048` is the
@@ -36,24 +48,27 @@
 #      for exactly 2 spawned domains — the earlier draft of this
 #      leg proved program 3 dies inside SYS_RETYPE's root-node
 #      allocation. Flagged for architect disposition.
-#   6. `ps` ×2 exercises the LIST pull: NEXT-pull rows of
-#      `pid N live hello` instead of the registry-probe fallback.
+#   6. `ps` ×3 exercises the LIST pull: NEXT-pull rows of
+#      `pid N live hello` AND `pid N exit bye` (the reaped rows'
+#      honest state) instead of the registry-probe fallback.
 #   7. `quit` releases the console epoch and parks — honest, never a
 #      shutdown claim.
 #
 # ELF path ruling (recorded in init/src/spawn_door.rs): the program's
 # bytes come from the IN-IMAGE stage channel — the door re-opens the
-# boot initramfs tar and finds `hello.elf` by name. vfs was declined:
-# it is single-requester with unrecoverable lapsed reads under a
-# 400ms deadline, and a RUN-side bulk sector pull would need named
-# v2 carry work outside this lane.
+# boot initramfs tar and finds `user-<name>.elf` by name. vfs was
+# declined: it is single-requester with unrecoverable lapsed reads
+# under a 400ms deadline, and a RUN-side bulk sector pull would need
+# named v2 carry work outside this lane.
 #
 # Initramfs: registry.elf + virtio_blk_driver.elf + vfs_server.elf +
 # assistant.elf (real model.gguf via build_d1_disk.py --model-file) +
-# console.elf + shell.elf + hello.elf (data member — not a
-# DRIVER_DOMAINS row; only the pm door ever loads it). Timeout-124 is
-# the designed exit — the guest idles after the evidence markers
-# land. TCG only: no KVM claims, no hardware claims.
+# console.elf + shell.elf + user-hello.elf + user-bye.elf (data
+# members — not DRIVER_DOMAINS rows; only the pm door's RUN ever
+# loads them, and only through the `user-*.elf` operand bound).
+# Timeout-124 is the designed exit — the guest idles after the
+# evidence markers land. TCG only: no KVM claims, no hardware
+# claims.
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -215,10 +230,13 @@ build_disk() {
     # Initramfs: the full U.4 fabric — vblk (the claim-domain provider
     # vfs mounts through) + vfs + assistant (the model-carrying second
     # service; its staging leg is why vfs got the D3_OP_CLOSE release)
-    # + console + shell. registry.elf publishes every name. U5 adds
-    # hello.elf as a DATA member: it is no DRIVER_DOMAINS row, so the
-    # static loop never spawns it — only the pm door's RUN does.
-    # Absent ELFs are simply skipped by the DRIVER_DOMAINS loop.
+    # + console + shell. registry.elf publishes every name. The
+    # program set stages as `user-*.elf` DATA members: they are no
+    # DRIVER_DOMAINS rows, so the static loop never spawns them —
+    # only the pm door's RUN does, and only inside the `user-*`
+    # operand bound (M-U-1a). `user-bye.elf` is the wedge cell's
+    # exiting program (M-U-1b). Absent ELFs are simply skipped by the
+    # DRIVER_DOMAINS loop.
     local stage="$run_root/build-stage"
     if [[ -z "$run_root" ]]; then
         stage="$(mktemp -d /tmp/veridian-u5-stage.XXXXXX)"
@@ -227,7 +245,7 @@ build_disk() {
     fi
 
     local tar_entries=()
-    for member in virtio_blk_driver vfs_server console shell hello; do
+    for member in virtio_blk_driver vfs_server console shell; do
         crate="$member"
         feat_args=()
         [[ "$member" == "virtio_blk_driver" ]] && crate="virtio-blk-driver" && feat_args+=(--features storage-d1)
@@ -235,6 +253,12 @@ build_disk() {
             cargo build -p "$crate" --target x86_64-unknown-none --release "${feat_args[@]}"
         cp "$cargo_target/x86_64-unknown-none/release/$crate" "$stage/$member.elf"
         tar_entries+=("$member.elf")
+    done
+    for member in hello bye; do
+        with_rustflags "$AGENT_RUSTFLAGS" \
+            cargo build -p "$member" --target x86_64-unknown-none --release
+        cp "$cargo_target/x86_64-unknown-none/release/$member" "$stage/user-$member.elf"
+        tar_entries+=("user-$member.elf")
     done
 
     if [[ "$with_assistant" -eq 1 ]]; then
@@ -387,7 +411,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run hello x2 (bands 0-1), ps (pm LIST), run hello x2 (POOL_EXHAUSTED), ps, quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -529,6 +553,7 @@ CHAIN_S=(
     "[SHELL] cmd=run"
     "no-such-program"
     "state=live"
+    "[SPAWN] reaped band"
     "[SHELL] cmd=ps"
     "processes (pm door LIST):"
     "[SHELL] cmd=quit"
@@ -634,27 +659,43 @@ for ((i = 1; i <= repeat_n; i++)); do
         wait_marker "$iter_log" "[SPAWN] registered as pm" "$deadline" || exit 0
         printf 'help\n' >&8;  log "[u5-inject] sent: help"
         while [[ $(cmd_count "$iter_log") -lt 1 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 3) the typed-refusal lattice first: a name that decodes but
-        #    has no initramfs member → NO_SUCH_PROGRAM.
+        # 3) the typed-refusal lattice first: names that decode but
+        #    have no `user-*.elf` member → NO_SUCH_PROGRAM. `run
+        #    registry` is the M-U-1a cell — a service ELF name can
+        #    never resolve inside the program manifest.
         printf 'run missing\n' >&8;  log "[u5-inject] sent: run missing"
         while [[ $(cmd_count "$iter_log") -lt 2 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 4) one hello → band 0 → a live proc row; ps proves the LIST
-        #    pull path (not the registry-probe fallback).
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band 0)"
+        printf 'run registry\n' >&8;  log "[u5-inject] sent: run registry (service-ELF refusal)"
         while [[ $(cmd_count "$iter_log") -lt 3 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'ps\n' >&8;  log "[u5-inject] sent: ps"
+        # 4) the wedge cell: `run bye` spawns a program that EXITS;
+        #    the second `run bye`'s RUN-entry sweep reaps the dead
+        #    domain's band ([SPAWN] reaped band) and the acquire
+        #    reuses it — `run bye -> band 0` twice is M-U-1b's proof.
+        printf 'run bye\n' >&8;  log "[u5-inject] sent: run bye (band 0 — exits)"
         while [[ $(cmd_count "$iter_log") -lt 4 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 5) fill the pool: band 1, then two more RUNs must BOTH
-        #    refuse POOL_EXHAUSTED typed — refuse, don't die.
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band 1)"
+        printf 'run bye\n' >&8;  log "[u5-inject] sent: run bye (reaps + reuses band 0)"
         while [[ $(cmd_count "$iter_log") -lt 5 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 1)"
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (exited rows + gap for bye2's reap)"
         while [[ $(cmd_count "$iter_log") -lt 6 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 2)"
+        # 5) hello on the narrowed mints — badged lookup-scoped
+        #    registry EP + no bootstrap untyped (M-U-2) — its own
+        #    end-to-end evidence reproves the authority it uses.
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (narrowed mints)"
         while [[ $(cmd_count "$iter_log") -lt 7 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (both rows live)"
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps"
         while [[ $(cmd_count "$iter_log") -lt 8 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 6) honest close — release the epoch, park (not shutdown).
+        # 6) fill the pool: the second hello, then two more RUNs must
+        #    BOTH refuse POOL_EXHAUSTED typed — the sweep finds both
+        #    bands live (hello never exits), so refuse, don't die.
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (band fill)"
+        while [[ $(cmd_count "$iter_log") -lt 9 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 1)"
+        while [[ $(cmd_count "$iter_log") -lt 10 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'run hello\n' >&8;  log "[u5-inject] sent: run hello (exhaustion cell 2)"
+        while [[ $(cmd_count "$iter_log") -lt 11 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (final row states)"
+        while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 7) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[u5-inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
     ) &
@@ -721,7 +762,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # `commands:` is scanned as a prefix — kernel sched prints splice
     # mid-line on the shared UART (documented interleave), so the tail
     # of the help banner is not guaranteed contiguous.
-    for detail in "commands: help echo ls cat ask run" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "commands: help echo ls cat ask run" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " " exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -731,10 +772,16 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
     # Count-pinned repeats — the chain scanner can't order identical
     # markers, so the 2 fills + the exhaustion refusals are counted:
-    # exactly 2 bands/hellos, exactly 2 exhaustion refusals, exactly 1
-    # no-such-program, 2 LIST pulls, 2 `state=live` ACKs, and 15 `live `
-    # LIST-row state tokens (7 rows on the first ps + 8 on the second).
+    # exactly 2 bands/hellos, exactly 2 bye runs on the reaped band 0
+    # (the wedge), ≥2 reaped-band markers, exactly 2 exhaustion
+    # refusals, exactly 2 no-such-program refusals (`missing` + the
+    # service-ELF `registry`), 3 LIST pulls, 4 `state=live` ACKs.
     echo "iter${i}_spawn_run_hello_count=$(grep -acF '[SPAWN] run hello -> band' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_spawn_run_bye_band0_count=$(grep -acF '[SPAWN] run bye -> band 0' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_reaped_band_count=$(grep -acF '[SPAWN] reaped band' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bye_alive_count=$(grep -acF '[BYE] alive' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bye_exit_count=$(grep -acF '[BYE] exit' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_exited_row_count=$(grep -acF ' exit ' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_alive_count=$(grep -acF '[HELLO] alive' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_corroborated_count=$(grep -acF '[HELLO] domain-arm corroborated' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_hello_regblk_count=$(grep -acF '[HELLO] registry blk=' "$iter_log" || true)" >> "$cmd_side"
