@@ -328,6 +328,33 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     Ok(())
 }
 
+impl VirtioDeviceEntry {
+    /// Phase 41-corr (F-40-1-5 — the freeze §10 known-divergence clause):
+    /// retire the recorded DMA window a successful `SYS_VIRTIO_DMA_UNMAP`
+    /// just invalidated. `record_window`'s `get_or_insert` keeps the first
+    /// window and had no removal path — an unmap left the stale
+    /// `(iova, hpa, len)` triple readable, so a re-claim's `get_or_insert`
+    /// kept serving the dead record and the round-trip verifier walked a
+    /// retired HPA. The record clears only when it names the exact
+    /// `(iova, len)` range the unmap retired — the same exact-match
+    /// lifecycle `IommuManager::unmap_iova` applies to `domain.mappings`;
+    /// a disjoint or partially covered record stays — nothing invalidated
+    /// it, and clearing a live record would manufacture the inverse bug.
+    /// Returns `true` when a record was retired. R0_8 ownership: the
+    /// authority that registered the record owns its lifecycle, so
+    /// clearing on unmap-success is the lifecycle completing, never an
+    /// authority grab.
+    pub fn clear_window_on_unmap(&mut self, iova: u64, len: u64) -> bool {
+        match self.window {
+            Some(w) if w.iova == iova && w.len == len => {
+                self.window = None;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 /// The queue-0 provenance writer — the arm record predates index
 /// recording, so `armed_queue_idx` lands 0 (the arm's historical
 /// index). The index-carrying writer is [`mark_queue_armed_indexed`].

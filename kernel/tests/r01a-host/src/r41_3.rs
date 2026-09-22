@@ -352,7 +352,7 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                matches!(row_id, "41.4" | "41.5" | "41.6" | "41-inv" | "41-rev"),
+                matches!(row_id, "41.4" | "41.5" | "41.6" | "41-inv" | "41-corr" | "41-rev"),
                 "unexpected ledger row after 41.3's: {row_id}"
             );
         }
