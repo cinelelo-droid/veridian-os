@@ -1,0 +1,144 @@
+# userland.toml — Track U.7 composition manifest (A-U7-MANIFEST):
+# the image's single declared member list. Every domain ELF the
+# initramfs carries is here, with its staging name, its cargo
+# package, the kind that decides when it runs (services spawn at
+# boot off DRIVER_DOMAINS / the registry probe; programs stage as
+# `user-*.elf` DATA members that only the pm door's RUN resolves —
+# M-U-1a's operand bound), and the optional cargo features the
+# member's build asks for.
+#
+# Grammar — a restricted TOML subset, deliberately parseable without
+# a TOML library (no serde anywhere near a domain; the parser is
+# `tools/manifest.py`, a host tool the runner consumes):
+#   * `schema = "..."`        — one top-level string key, first.
+#   * `[[member]]`            — opens a member table; keys below it
+#                               belong to that member until the next
+#                               `[[member]]`.
+#   * `key = "value"`         — string-valued keys only. Recognised
+#                               keys: name, kind, elf, package,
+#                               run, features, optional, note.
+#   * `#`                     — full-line comments only.
+# Anything else is a parse error — the parser refuses silently-
+# ignored keys so a typo'd member can't stage wrong.
+#
+# `kind` values:
+#   * `init`     — the pm-owner. Staged at the ESP path named by
+#                  `elf` (NOT an initramfs member): `boot` order is
+#                  the ESP load itself.
+#   * `service`  — a boot domain: the tar carries `elf` verbatim and
+#                  init's DRIVER_DOMAINS loop / registry probe spawns
+#                  it when present ("absent ELF = skipped").
+#   * `program`  — a `user-*.elf` DATA member: never boot-spawned;
+#                  `run` names the pm-door operand (`run <run>` ==
+#                  `user-<run>.elf` in the tar).
+#
+# `optional = "yes"` members may be left out of a profile without
+# breaking the wire (assistant without a model is the profile's
+# `--no-assistant` shape); every other member is required.
+
+schema = "userland-1"
+
+# ── pm-owner ────────────────────────────────────────────────────────
+[[member]]
+name = "init"
+kind = "init"
+elf = "EFI/veridian/init.elf"
+package = "init"
+features = "blk-conf-profile"
+note = "pm-owner; the spawn door arms after the static spawns"
+
+# ── services (boot domains) ─────────────────────────────────────────
+[[member]]
+name = "registry"
+kind = "service"
+elf = "registry.elf"
+package = "registry"
+note = "naming server — every lookup goes through it"
+
+[[member]]
+name = "virtio_blk_driver"
+kind = "service"
+elf = "virtio_blk_driver.elf"
+package = "virtio-blk-driver"
+features = "storage-d1"
+note = "blk provider backing the vfs mount (D1/VRD1FS disk)"
+
+[[member]]
+name = "vfs_server"
+kind = "service"
+elf = "vfs_server.elf"
+package = "vfs_server"
+note = "read-only VRD1FS namespace; hello.txt rides verbatim"
+
+[[member]]
+name = "tmpfs"
+kind = "service"
+elf = "tmpfs.elf"
+package = "tmpfs"
+note = "RAM write-path provider on the same D3_VFS wire"
+
+[[member]]
+name = "console"
+kind = "service"
+elf = "console.elf"
+package = "console"
+
+[[member]]
+name = "shell"
+kind = "service"
+elf = "shell.elf"
+package = "shell"
+
+[[member]]
+name = "assistant"
+kind = "service"
+elf = "assistant.elf"
+package = "assistant"
+optional = "yes"
+note = "needs model.gguf staged on the D1 disk (build_d1_disk --model-file)"
+
+# ── programs (spawnable via `run <run>` — user-<run>.elf) ───────────
+[[member]]
+name = "hello"
+kind = "program"
+elf = "user-hello.elf"
+package = "hello"
+run = "hello"
+
+[[member]]
+name = "bye"
+kind = "program"
+elf = "user-bye.elf"
+package = "bye"
+run = "bye"
+
+[[member]]
+name = "filereader"
+kind = "program"
+elf = "user-filereader.elf"
+package = "filereader"
+run = "filereader"
+
+[[member]]
+name = "fetch"
+kind = "program"
+elf = "user-fetch.elf"
+package = "fetch"
+run = "fetch"
+note = "u7 demo — vfs/tmpfs read client; [FETCH] ns=<ns> path=hello.txt bytes=N"
+
+[[member]]
+name = "ask"
+kind = "program"
+elf = "user-ask.elf"
+package = "ask"
+run = "ask"
+note = "u7 demo — ASSIST prompt client; [ASK] emitted=N bytes=M"
+
+[[member]]
+name = "bench"
+kind = "program"
+elf = "user-bench.elf"
+package = "bench"
+run = "bench"
+note = "u7 demo — bounded compute loop; [BENCH] iters=N done"

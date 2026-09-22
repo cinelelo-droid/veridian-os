@@ -8,7 +8,7 @@ members = [
     "assistant",
     "userland_rt",
     "user/hello",
-    "user/bye", "user/filereader",
+    "user/bye", "user/filereader", "user/fetch", "user/ask", "user/bench",
     "console",
     "shell",
     "tmpfs",
