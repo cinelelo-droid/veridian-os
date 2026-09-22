@@ -72,6 +72,12 @@ pub mod claim_span;
 #[path = "../../../../shared/src/spawn_contract.rs"]
 pub mod spawn_contract;
 
+/// Track U.3 (R-U-2): the `console` door wire contract — mounted so
+/// the u-rev pins exercise the same `class|payload<<32` codec and
+/// closed ERR space the door serves, not a copy.
+#[path = "../../../../shared/src/console_contract.rs"]
+pub mod console_contract;
+
 /// Track U.5 (R-U-3): the programmatic spawn-slot pool — mounted so
 /// the u5 pins drive the production allocator geometry (band layout,
 /// typed exhaustion), not a copy.
@@ -7520,6 +7526,15 @@ pub mod fx_provision;
 // disjoint inside [1065,1193)), the typed Exhausted refusal, and the
 // proc-table record/pid/wire-word contract the LIST pull serves.
 pub mod u5_spawn;
+
+// ─── Track U-rev (track-u/review): ruling-fidelity + contract-shape
+// pins — the U3 console contract mounted next to the U5 spawn
+// contract for the cross-door D3-shape checks, the R-U-3 init-only
+// spawn boundary, the R-U-6 no-debug-door surface, the RUN name
+// guard, the pool's rollback-only release, the HELLO deposit revoke,
+// the registry_door/service exclusivity, and the spec table's
+// aux_tcb↔reserved_slot co-occurrence.
+pub mod u_rev;
 
 
 
