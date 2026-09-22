@@ -3419,6 +3419,25 @@ impl CapabilitySpace {
             };
             {
                 let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                // m-36-1: re-check the (claim, table_index) dedupe inside
+                // the insert hold — the pre-route check is not atomic
+                // with this insert, so a racing bind on the same index
+                // may have minted in between. Refuse the late insert
+                // rather than alias two vectors to one table slot.
+                let duplicate = registry.iter().flatten().any(|bound| {
+                    bound.claim == Some(claim_key)
+                        && bound
+                            .msi
+                            .map_or(false, |route| route.table_index == table_index)
+                });
+                if duplicate {
+                    drop(registry);
+                    crate::iommu::release_msi_route(&route);
+                    crate::syscall::msi_vector_free(vector);
+                    return Err(MsiBindError::Invalid(
+                        "MSI table index is already bound under this claim",
+                    ));
+                }
                 let mut placed = false;
                 for slot in registry.iter_mut() {
                     if slot.is_none() {

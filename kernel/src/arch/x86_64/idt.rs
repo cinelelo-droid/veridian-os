@@ -4,9 +4,14 @@
 
 use super::gdt;
 use super::tss;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 const IDT_ENTRIES: usize = 256;
 const GATE_INTERRUPT: u8 = 0x8E;
+
+/// M-36-1: one-shot latch for the parked-IRTE delivery journal — the
+/// vector-253 gate logs at most once per boot.
+static PARKED_IRTE_DELIVERY_LOGGED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C, packed)]
@@ -223,6 +228,24 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             }
             crate::sched::scheduler::handle_pull_task_ipi();
         }
+        253 => {
+            // M-36-1 / DQ-25-8: the parked sid-indexed attach IRTE
+            // (PRESENT + SVT=ALL/SQ=FULL bound to the device's own sid)
+            // delivers this vector when a device raises a remappable
+            // request on `index = own sid`. Inert by design: journal
+            // once per boot, EOI, return — never a fault, never a halt.
+            if PARKED_IRTE_DELIVERY_LOGGED
+                .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+            {
+                crate::serial_println!("[IOMMU][VT-d] parked-irte delivery observed");
+            }
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         254 => {
             // A-36-1 vCPU resident-kick IPI: the in-flight `vmrun` was
             // already forced out by the armed INTR intercept and the
@@ -308,6 +331,9 @@ isr_no_error!(isr_167, 167);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
+// M-36-1: the parked attach IRTE's delivery vector (IRTE_ATTACH_VECTOR)
+// — an EOI-only gate, inert by design.
+isr_no_error!(isr_253, 253);
 isr_no_error!(isr_254, 254);
 
 /// Initialize and load the IDT.
@@ -371,6 +397,10 @@ pub fn init() {
 
         // PULL_TASK IPI vector 252
         set(252, isr_252, 0);
+
+        // M-36-1: parked attach-IRTE delivery vector 253
+        // (IRTE_ATTACH_VECTOR) — EOI-only, inert by design.
+        set(253, isr_253, 0);
 
         // A-36-1 vCPU kick IPI vector 254 (253 = IRTE_ATTACH_VECTOR,
         // 255 = spurious)
