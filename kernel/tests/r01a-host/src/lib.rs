@@ -7698,6 +7698,19 @@ pub mod r39_5;
 // absence (R-U-6).
 pub mod track_u8;
 
+// ─── Phase 40.1 (p40/1-syscalltable): the 0–79 census pins ──────────
+// The machine-derived row census (AUDIT-BRIEF-PHASE40-40.1.md): the
+// 77-member dispatch arm set (74 implemented + the 67|68|69 reserved
+// alternation → SYS_ERR_DMA_UNSUPPORTED), the unarmed
+// reserved-unknown rows (72/78/79 → u64::MAX via `_`), the
+// named-not-consumed verbs with no const (A-30-1 SYS_VCPU_SREGS,
+// A-37-1 SYS_DMA_DOMAIN_SET_NOTIFY), the feature-gate placements
+// (virtio on 40–47, all(virtio, pci-program) on 48,
+// vspace-map-anon on 39), the 86-name/80-row const census with the
+// six dual-named rows, and SyscallFrame's no-r11 register file.
+// Structural pins only; every assertion survives the freeze (P40-R4).
+pub mod r40_1;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
