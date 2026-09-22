@@ -40,8 +40,10 @@ use libveridian::syscalls::{cnode_revoke, print, yield_now};
 use veridian_shared::assist_contract as ac;
 use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
-    D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
+    d3_vfs_err_code, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT,
+    D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS, D3_VFS_HELLO,
+    D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK, D3_VFS_SEEK_END, D3_VFS_STAT,
+    D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
@@ -107,6 +109,7 @@ const PROMPT: &[u8] = b"veridian> ";
 
 /// WRITE `bytes` in ≤`CONSOLE_CHUNK_BYTES` chunks. Returns false on
 /// the first ERR reply (typed refusals already print server-side).
+#[inline(never)]
 fn con_write(con: u64, bytes: &[u8]) -> bool {
     for chunk in bytes.chunks(cc::CONSOLE_CHUNK_BYTES) {
         let mut w = [0u64; 8];
@@ -126,11 +129,13 @@ fn con_write(con: u64, bytes: &[u8]) -> bool {
 }
 
 /// FLUSH the transmitter - the wire is byte-streaming without it.
+#[inline(never)]
 fn con_flush(con: u64) {
     let _ = call_words(con, &[cc::CONSOLE_OP_FLUSH, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 /// One line of output + CRLF.
+#[inline(never)]
 fn con_line(con: u64, line: &str) {
     con_write(con, line.as_bytes());
     con_write(con, b"\r\n");
@@ -146,6 +151,7 @@ enum ConRead {
     Err(u64),
 }
 
+#[inline(never)]
 fn con_read(con: u64) -> ConRead {
     let reply = call_words(con, &[cc::CONSOLE_OP_READ, 0, 0, 0, 0, 0, 0, 0]);
     let (class, payload) = cc::console_reply_split(reply);
@@ -158,6 +164,7 @@ fn con_read(con: u64) -> ConRead {
 
 /// The console epoch HELLO - `busy` retries while the in-domain
 /// evidence client still owns the door.
+#[inline(never)]
 fn con_hello(con: u64) -> bool {
     let mut w = [0u64; 8];
     w[0] = cc::CONSOLE_OP_HELLO;
@@ -177,6 +184,7 @@ fn con_hello(con: u64) -> bool {
 
 /// Probe one name - `Some(slot)` deposits the door copy which we
 /// revoke immediately (bounded child CSpace: probes must not leak).
+#[inline(never)]
 fn registry_probe(name: &str) -> bool {
     let slot = lookup_service(REG, name, 1);
     if slot == u64::MAX {
@@ -190,6 +198,7 @@ fn registry_probe(name: &str) -> bool {
 
 /// Bind the `pm` door's requester epoch. `Some(ep)` carries a
 /// deposited door cap - the caller revokes `ep` after CLOSE.
+#[inline(never)]
 fn pm_open() -> Option<u64> {
     let ep = lookup_service(REG, "pm", LOOKUP_RETRIES);
     if ep == u64::MAX {
@@ -211,6 +220,7 @@ fn pm_open() -> Option<u64> {
 }
 
 /// Epoch close + door-cap revoke - the sequential-requester handoff.
+#[inline(never)]
 fn pm_close(ep: u64) {
     let _ = call_words(ep, &[sc::SPAWN_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
     let _ = cnode_revoke(ep);
@@ -218,6 +228,7 @@ fn pm_close(ep: u64) {
 
 /// A pm ERR payload as a printable tag - the closed alphabet, printed
 /// verbatim so the log line and the wire code stay in lockstep.
+#[inline(never)]
 fn pm_err_tag(con: u64, code: u64) {
     con_write(
         con,
@@ -238,6 +249,7 @@ fn pm_err_tag(con: u64, code: u64) {
 }
 
 /// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
+#[inline(never)]
 fn cmd_run(con: u64, name: Option<&str>) {
     let Some(name) = name else {
         con_line(con, "run <name> - spawn user-<name>.elf through the pm door");
@@ -275,6 +287,7 @@ fn cmd_run(con: u64, name: Option<&str>) {
 /// `ps` via the pm door's LIST pull - the process table, not the
 /// registry probe. Falls back to probes when `pm` is unbound (the U4
 /// behavior, kept as the honest degradation path).
+#[inline(never)]
 fn pm_ps(con: u64) -> bool {
     let Some(ep) = pm_open() else {
         return false;
@@ -334,6 +347,7 @@ fn pm_ps(con: u64) -> bool {
 
 /// HELLO the vfs door - `busy` retries cover `assistant`'s staging
 /// leg overlapping our boot.
+#[inline(never)]
 fn vfs_hello(ep: u64) -> bool {
     for _ in 0..LOOKUP_RETRIES {
         let r = call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]);
@@ -346,6 +360,7 @@ fn vfs_hello(ep: u64) -> bool {
 }
 
 /// fd-level close + epoch close - the sequential-requester handoff.
+#[inline(never)]
 fn vfs_bye(ep: u64, fd: Option<u64>) {
     if let Some(fd) = fd {
         let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
@@ -353,10 +368,238 @@ fn vfs_bye(ep: u64, fd: Option<u64>) {
     let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
 }
 
+// ── D3_VFS v2 legs (A-U6-VFS) ───────────────────────────────────────
+//
+// The wire speaks identically on `vfs` (blk-ro) and `tmpfs` (RAM rw):
+// the namespace prefix on the command line picks the door. `tmp:` is
+// the write provider; `blk:` (and the bare-name default for reads)
+// is VRD1FS. Write-path commands demand the explicit prefix so a
+// stray `write foo` can never masquerade as a blk write — `blk:`
+// reaches vfs and earns the typed `read-only` refusal, which is the
+// R-U-4 evidence on the wire.
+
+/// Split a command argument's namespace prefix: returns the registry
+/// service name + the bare path.
+fn resolve_ns(name: &str) -> (&'static str, &str) {
+    if let Some(rest) = name.strip_prefix("tmp:") {
+        ("tmpfs", rest)
+    } else if let Some(rest) = name.strip_prefix("blk:") {
+        ("vfs", rest)
+    } else {
+        ("vfs", name)
+    }
+}
+
+/// lookup + HELLO on a D3_VFS provider - `Some(ep)` is a bound epoch.
+#[inline(never)]
+fn fs_open(service: &str) -> Option<u64> {
+    let ep = lookup_service(REG, service, LOOKUP_RETRIES);
+    if ep == u64::MAX {
+        return None;
+    }
+    if !vfs_hello(ep) {
+        let _ = cnode_revoke(ep);
+        return None;
+    }
+    Some(ep)
+}
+
+/// Is a reply word a typed ERR (v2 `D3_OP_ERR | code<<32` — or the
+/// v1 untyped ERR / syscall-failure sentinels)?
+fn fs_is_err(w: u64) -> bool {
+    w & 0xffff_ffff == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1
+}
+
+/// The closed ERR alphabet as printable tags - the log line and the
+/// wire code stay in lockstep (the pm_err_tag shape).
+fn fs_err_tag(code: u64) -> &'static [u8] {
+    match code {
+        1 => b"malformed",
+        2 => b"unknown-op",
+        3 => b"no-session",
+        4 => b"sessions-full",
+        5 => b"not-found",
+        6 => b"bad-handle",
+        7 => b"no-space",
+        8 => b"read-only",
+        9 => b"too-many-files",
+        10 => b"too-many-fds",
+        11 => b"file-too-large",
+        12 => b"io",
+        _ => b"err",
+    }
+}
+
+/// Print a typed ERR from an op reply: `cmd: err file-too-large` and
+/// a COM1 marker pinning the raw code. No-op on success-ish words.
+#[inline(never)]
+fn fs_err_show(con: u64, cmd: &str, w: u64) {
+    let code = d3_vfs_err_code(w);
+    con_write(con, cmd.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, fs_err_tag(code));
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(cmd);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(fs_err_tag(code)).unwrap_or("err"));
+    print("\n");
+}
+
+/// Enumerate a provider's root - the LS pull of 6-word dirent rows
+/// `[name0..3, byte_len, type]`. Returns listed-entry count; the
+/// typed refusal prints through fs_err_show.
+#[inline(never)]
+fn fs_ls(con: u64, ep: u64, tag: &str) -> u64 {
+    let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != D3_OP_CHUNK {
+        fs_err_show(con, "ls", r);
+        return 0;
+    }
+    let mut row = [0u64; D3_VFS_DIRENT_WORDS];
+    let mut i = 0usize;
+    let mut listed = 0u64;
+    loop {
+        let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == D3_OP_DONE || fs_is_err(w) {
+            break;
+        }
+        row[i] = w;
+        i += 1;
+        if i == D3_VFS_DIRENT_WORDS {
+            i = 0;
+            listed += 1;
+            let mut nameb = [0u8; 32];
+            for j in 0..4 {
+                nameb[j * 8..j * 8 + 8].copy_from_slice(&row[j].to_le_bytes());
+            }
+            let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+            con_write(con, b"  ");
+            con_write(con, &nameb[..nlen]);
+            for _ in nlen..20 {
+                let _ = con_write(con, b" ");
+            }
+            print_dec_sid(con, row[4] as u32);
+            con_write(con, b" bytes type=");
+            print_dec_sid(con, row[5] as u32);
+            con_write(con, b"\r\n");
+        }
+    }
+    let _ = tag;
+    listed
+}
+
+/// OPEN `name` on the bound door - `Ok(fd)` or the typed ERR word.
+#[inline(never)]
+fn fs_open_name(ep: u64, name: &str) -> Result<u64, u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_OPEN;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let fd = call_words(ep, &w);
+    if fs_is_err(fd) {
+        Err(fd)
+    } else {
+        Ok(fd)
+    }
+}
+
+/// CREATE `name` (empty-or-truncate then open) - `Ok(fd)` or ERR word.
+#[inline(never)]
+fn fs_create(ep: u64, name: &str) -> Result<u64, u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_CREATE;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let fd = call_words(ep, &w);
+    if fs_is_err(fd) {
+        Err(fd)
+    } else {
+        Ok(fd)
+    }
+}
+
+/// WRITE `data` in ≤`D3_VFS_WRITE_BYTES` ops at the fd's cursor.
+/// `Err(word)` carries the first typed refusal.
+#[inline(never)]
+fn fs_write_all(ep: u64, fd: u64, data: &[u8]) -> Result<u64, u64> {
+    let mut off = 0usize;
+    while off < data.len() {
+        let n = core::cmp::min(data.len() - off, D3_VFS_WRITE_BYTES as usize);
+        let mut w = [0u64; 8];
+        w[0] = D3_VFS_WRITE;
+        w[1] = fd;
+        w[2] = n as u64;
+        let payload = unsafe {
+            core::slice::from_raw_parts_mut(w[3..].as_mut_ptr().cast::<u8>(), 40)
+        };
+        payload[..n].copy_from_slice(&data[off..off + n]);
+        let r = call_words(ep, &w);
+        if fs_is_err(r) {
+            return Err(r);
+        }
+        off += n;
+    }
+    Ok(data.len() as u64)
+}
+
+/// SEEK the fd cursor - `Ok(new_off)` (`ACK | new_off << 32`) or ERR.
+#[inline(never)]
+fn fs_seek(ep: u64, fd: u64, whence: u64, off: i64) -> Result<u64, u64> {
+    let r = call_words(
+        ep,
+        &[D3_VFS_SEEK, fd, whence, off as u64, 0, 0, 0, 0],
+    );
+    if fs_is_err(r) {
+        Err(r)
+    } else {
+        Ok(r >> 32)
+    }
+}
+
+/// STAT `name` - `Ok(byte_len)` or the typed ERR word.
+#[inline(never)]
+fn fs_stat(ep: u64, name: &str) -> Result<u64, u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_STAT;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    if call_words(ep, &w) != D3_OP_CHUNK {
+        return Err(D3_OP_ERR);
+    }
+    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    // Drain to DONE so the pull disarms before the next op.
+    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    if fs_is_err(len) {
+        Err(len)
+    } else {
+        Ok(len)
+    }
+}
+
+/// DELETE `name` - `Ok(())` on ACK or the typed ERR word.
+#[inline(never)]
+fn fs_delete(ep: u64, name: &str) -> Result<(), u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_DELETE;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let r = call_words(ep, &w);
+    if fs_is_err(r) {
+        Err(r)
+    } else {
+        Ok(())
+    }
+}
+
 /// Read `fd` to EOF onto the wire in ≤`VFS_READ_WINDOW` stages,
 /// NEXT-pulling each armed window. Returns total bytes delivered —
 /// word-granular: the wire pads the tail word to 8B (D3_VFS v1
 /// carries no exact byte count back to the client).
+#[inline(never)]
 fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
     let mut total = 0u64;
     loop {
@@ -382,41 +625,75 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
     total
 }
 
-/// `ls <name>` - an open+drain probe reporting word-padded size.
+/// `ls` - A-U6-VFS enumeration: bare `ls` lists both namespaces
+/// (`vfs/` + `tmpfs/`); `ls tmp:`/`ls blk:` lists one provider;
+/// `ls <name>` keeps the open+drain probe on the routed namespace.
 fn cmd_ls(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(
-            con,
-            "ls: no enumerate op on D3_VFS v1 - probe a name: ls <name>",
-        );
+        let mut any = false;
+        for (svc, tag) in [("vfs", "vfs"), ("tmpfs", "tmpfs")] {
+            if let Some(ep) = fs_open(svc) {
+                con_write(con, tag.as_bytes());
+                con_write(con, b":\r\n");
+                let n = fs_ls(con, ep, tag);
+                print("[SHELL] ls ns=");
+                print(tag);
+                print(" entries=");
+                print_dec(n);
+                print("\n");
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                any = true;
+            } else {
+                con_write(con, tag.as_bytes());
+                con_line(con, ": not registered");
+            }
+        }
+        if !any {
+            con_line(con, "ls: no provider registered");
+        }
         return;
     };
-    if name.len() > VFS_NAME_CAP {
-        con_line(con, "ls: name exceeds the 32-byte wire bound");
-        return;
-    }
-    let ep = lookup_service(REG, "vfs", LOOKUP_RETRIES);
-    if ep == u64::MAX {
-        con_line(con, "ls: vfs not registered");
-        return;
-    }
-    if !vfs_hello(ep) {
-        con_line(con, "ls: vfs busy (epoch held)");
-        let _ = cnode_revoke(ep);
-        return;
-    }
-    let mut w = [0u64; 8];
-    w[0] = D3_VFS_OPEN;
-    let nw = ServiceName::from_str(name).into_words();
-    w[1..5].copy_from_slice(&nw);
-    let fd = call_words(ep, &w);
-    if fd == D3_OP_ERR || fd == u64::MAX || fd == u64::MAX - 1 {
-        con_write(con, b"ls: open failed for ");
-        con_line(con, name);
+    if name == "tmp:" || name == "blk:" {
+        let svc = if name == "tmp:" { "tmpfs" } else { "vfs" };
+        let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
+        let Some(ep) = fs_open(svc) else {
+            con_write(con, tag.as_bytes());
+            con_line(con, ": not registered");
+            return;
+        };
+        con_write(con, tag.as_bytes());
+        con_write(con, b":\r\n");
+        let n = fs_ls(con, ep, tag);
+        print("[SHELL] ls ns=");
+        print(tag);
+        print(" entries=");
+        print_dec(n);
+        print("\n");
         vfs_bye(ep, None);
         let _ = cnode_revoke(ep);
         return;
     }
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "ls: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"ls: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_err_show(con, "ls", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            return;
+        }
+    };
     let n = vfs_cat_body(con, ep, fd);
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
@@ -444,39 +721,36 @@ fn cmd_ls(con: u64, name: Option<&str>) {
 }
 
 /// `cat <path>` - stream the file verbatim (plus the 8B tail pad).
+/// Namespace-routed: bare/`blk:` → vfs, `tmp:` → tmpfs.
 fn cmd_cat(con: u64, name: Option<&str>) {
     let Some(name) = name else {
         con_line(con, "usage: cat <name>");
         return;
     };
-    if name.len() > VFS_NAME_CAP {
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
         con_line(con, "cat: name exceeds the 32-byte wire bound");
         return;
     }
-    let ep = lookup_service(REG, "vfs", LOOKUP_RETRIES);
-    if ep == u64::MAX {
-        con_line(con, "cat: vfs not registered");
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"cat: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
         return;
-    }
-    if !vfs_hello(ep) {
-        con_line(con, "cat: vfs busy (epoch held)");
-        let _ = cnode_revoke(ep);
-        return;
-    }
-    print("[SHELL] vfs epoch bound\n");
-    let mut w = [0u64; 8];
-    w[0] = D3_VFS_OPEN;
-    let nw = ServiceName::from_str(name).into_words();
-    w[1..5].copy_from_slice(&nw);
-    let fd = call_words(ep, &w);
-    if fd == D3_OP_ERR || fd == u64::MAX || fd == u64::MAX - 1 {
-        con_write(con, b"cat: open failed for ");
-        con_line(con, name);
-        vfs_bye(ep, None);
-        let _ = cnode_revoke(ep);
-        print("[SHELL] vfs epoch released\n");
-        return;
-    }
+    };
+    print("[SHELL] ");
+    print(svc);
+    print(" epoch bound\n");
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_err_show(con, "cat", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
     let n = vfs_cat_body(con, ep, fd);
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
@@ -489,10 +763,232 @@ fn cmd_cat(con: u64, name: Option<&str>) {
     print("[SHELL] vfs epoch released\n");
 }
 
+/// `write <ns:name> <text>` — CREATE then WRITE ≤40B ops on the routed
+/// provider. `tmp:` is the write path; `blk:` earns the typed
+/// read-only refusal (R-U-4 on the wire).
+fn cmd_write(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: write <tmp:|blk:name> <text>");
+        return;
+    };
+    let Some(sp) = arg.find(' ') else {
+        con_line(con, "usage: write <tmp:|blk:name> <text>");
+        return;
+    };
+    let (name, text) = (&arg[..sp], &arg[sp + 1..]);
+    let (svc, path) = resolve_ns(name);
+    if svc == "vfs" && !name.starts_with("blk:") {
+        con_line(con, "write: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "write: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"write: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let fd = match fs_create(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_err_show(con, "write", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            return;
+        }
+    };
+    match fs_write_all(ep, fd, text.as_bytes()) {
+        Ok(n) => {
+            con_write(con, b"wrote ");
+            print_dec_sid(con, n as u32);
+            con_write(con, b" bytes to ");
+            con_line(con, name);
+            print("[SHELL] write name=");
+            print(name);
+            print(" bytes=");
+            print_dec(n);
+            print("\n");
+        }
+        Err(w) => fs_err_show(con, "write", w),
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+}
+
+/// `append <ns:name> <text>` — OPEN (must exist), SEEK end, WRITE.
+fn cmd_append(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: append <tmp:|blk:name> <text>");
+        return;
+    };
+    let Some(sp) = arg.find(' ') else {
+        con_line(con, "usage: append <tmp:|blk:name> <text>");
+        return;
+    };
+    let (name, text) = (&arg[..sp], &arg[sp + 1..]);
+    let (svc, path) = resolve_ns(name);
+    if svc == "vfs" && !name.starts_with("blk:") {
+        con_line(con, "append: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"append: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_err_show(con, "append", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            return;
+        }
+    };
+    match fs_seek(ep, fd, D3_VFS_SEEK_END, 0) {
+        Ok(_) => match fs_write_all(ep, fd, text.as_bytes()) {
+            Ok(n) => {
+                con_write(con, b"appended ");
+                print_dec_sid(con, n as u32);
+                con_write(con, b" bytes to ");
+                con_line(con, name);
+                print("[SHELL] append name=");
+                print(name);
+                print(" bytes=");
+                print_dec(n);
+                print("\n");
+            }
+            Err(w) => fs_err_show(con, "append", w),
+        },
+        Err(w) => fs_err_show(con, "append", w),
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+}
+
+/// `rm <ns:name>` — DELETE on the routed provider.
+fn cmd_rm(con: u64, name: Option<&str>) {
+    let Some(name) = name else {
+        con_line(con, "usage: rm <tmp:|blk:name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    if svc == "vfs" && !name.starts_with("blk:") {
+        con_line(con, "rm: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"rm: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    match fs_delete(ep, path) {
+        Ok(()) => {
+            con_write(con, b"deleted ");
+            con_line(con, name);
+            print("[SHELL] rm name=");
+            print(name);
+            print("\n");
+        }
+        Err(w) => fs_err_show(con, "rm", w),
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+}
+
+/// `stat <name>` — STAT on the routed namespace.
+fn cmd_stat(con: u64, name: Option<&str>) {
+    let Some(name) = name else {
+        con_line(con, "usage: stat <name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"stat: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    match fs_stat(ep, path) {
+        Ok(len) => {
+            con_write(con, name.as_bytes());
+            con_write(con, b" - ");
+            print_dec_sid(con, len as u32);
+            con_line(con, " bytes type=file");
+            print("[SHELL] stat name=");
+            print(name);
+            print(" bytes=");
+            print_dec(len);
+            print("\n");
+        }
+        Err(w) => fs_err_show(con, "stat", w),
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+}
+
+/// `tail <name>` — SEEK end-minus-one-window then READ: the A-U6-VFS
+/// cursor reposition on the wire (replaces re-open for ranges).
+fn cmd_tail(con: u64, name: Option<&str>) {
+    let Some(name) = name else {
+        con_line(con, "usage: tail <name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"tail: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_err_show(con, "tail", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            return;
+        }
+    };
+    match fs_seek(ep, fd, D3_VFS_SEEK_END, -(VFS_READ_WINDOW as i64)) {
+        Ok(off) => {
+            print("[SHELL] tail name=");
+            print(name);
+            print(" seek-off=");
+            print_dec(off);
+            print("\n");
+            // One window from the repositioned cursor — a lapsed pull
+            // arm just prints nothing extra.
+            let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
+            if r == D3_OP_CHUNK {
+                loop {
+                    let w =
+                        call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+                    if w == D3_OP_DONE || fs_is_err(w) {
+                        break;
+                    }
+                    let b = w.to_le_bytes();
+                    con_write(con, &b);
+                }
+            }
+            let _ = con_write(con, b"\r\n");
+        }
+        Err(w) => fs_err_show(con, "tail", w),
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// `ask <text>` - HELLO → PROMPT (inline ≤40B or chunked) → NEXT pull
 /// → CLOSE sid. Every refusal is the wire's typed ERR, surfaced as-is.
+#[inline(never)]
 fn cmd_ask(con: u64, text: Option<&str>) {
     let Some(text) = text else {
         con_line(con, "usage: ask <prompt text>");
@@ -643,6 +1139,7 @@ fn cmd_ask(con: u64, text: Option<&str>) {
     print("\n");
 }
 
+#[inline(never)]
 fn print_dec_sid(con: u64, v: u32) {
     let mut num = [0u8; 10];
     let mut i = 10;
@@ -660,19 +1157,20 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str =
-    "commands: help echo ls cat ask run ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask run ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
-    con_line(con, "  ls <name> - D3_VFS has no enumerate op; probes a name");
-    con_line(con, "  cat <name> - stream file bytes (8B-word tail pad)");
+    con_line(con, "  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)");
+    con_line(con, "  cat/stat/tail <name> - read path (bare=blk, tmp:=tmpfs)");
+    con_line(con, "  write/append/rm tmp:<file> - tmpfs write path (blk:=ro)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  ps/domains - pm door LIST; registry-probe fallback");
     con_line(con, "  quit - release the console epoch and park (not a shutdown)");
 }
 
+#[inline(never)]
 fn cmd_ps(con: u64) {
     if pm_ps(con) {
         return;
@@ -689,6 +1187,7 @@ fn cmd_ps(con: u64) {
     }
 }
 
+#[inline(never)]
 fn cmd_mounts(con: u64) {
     con_line(con, "mounts - provider/probe status:");
     con_write(con, b"  blk   ");
@@ -702,17 +1201,31 @@ fn cmd_mounts(con: u64) {
     );
     con_write(con, b"  vfs   ");
     let ep = lookup_service(REG, "vfs", 4);
-    if ep == u64::MAX {
-        con_line(con, "not registered");
-        return;
-    }
-    if vfs_hello(ep) {
-        vfs_bye(ep, None);
-        con_line(con, "registered - VRD1FS ro (registered implies mounted)");
+    if ep != u64::MAX {
+        if vfs_hello(ep) {
+            vfs_bye(ep, None);
+            con_line(con, "registered - VRD1FS ro (registered implies mounted)");
+        } else {
+            con_line(con, "registered, epoch busy");
+        }
+        let _ = cnode_revoke(ep);
     } else {
-        con_line(con, "registered, epoch busy");
+        con_line(con, "not registered");
     }
-    let _ = cnode_revoke(ep);
+    // A-U6-VFS (R-U-4): the RAM write-path provider on the same wire.
+    con_write(con, b"  tmpfs ");
+    let t = lookup_service(REG, "tmpfs", 4);
+    if t != u64::MAX {
+        if vfs_hello(t) {
+            vfs_bye(t, None);
+            con_line(con, "registered - RAM arena rw (64KiB, 8x8KiB)");
+        } else {
+            con_line(con, "registered, epoch busy");
+        }
+        let _ = cnode_revoke(t);
+    } else {
+        con_line(con, "not registered");
+    }
 }
 
 /// Dispatch one edited line - the name is bytes up to the first space,
@@ -747,6 +1260,11 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "hello" => con_line(con, "hello from shell.elf - native userland"),
         "ls" => cmd_ls(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cat" => cmd_cat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "stat" => cmd_stat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "tail" => cmd_tail(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "write" => cmd_write(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "append" => cmd_append(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "rm" => cmd_rm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ps" | "domains" => cmd_ps(con),

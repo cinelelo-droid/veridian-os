@@ -23,6 +23,7 @@
 #![no_std]
 #![deny(unsafe_code)]
 
+use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
 use libveridian::syscalls::{print, yield_now};
@@ -131,20 +132,115 @@ pub fn print_hex(v: u64) {
     print(core::str::from_utf8(&b).unwrap_or("??"));
 }
 
-/// Decimal — no leading zeros, for human-facing counts.
+/// Decimal — no leading zeros, for human-facing counts. Written
+/// without slice/index panic sites on purpose: `b[i]` here is the
+/// classic `panic_bounds_check` pull that drags `core::fmt` (and its
+/// float machinery) into every domain binary that prints a count —
+/// the 24-page spawned-program budget can't pay for it.
 pub fn print_dec(mut v: u64) {
     if v == 0 {
         print("0");
         return;
     }
     let mut b = [0u8; 20];
-    let mut i = 20;
+    let mut i = 20usize;
     while v > 0 {
         i -= 1;
-        b[i] = b'0' + (v % 10) as u8;
+        if let Some(slot) = b.get_mut(i) {
+            *slot = b'0' + (v % 10) as u8;
+        }
         v /= 10;
     }
-    print(core::str::from_utf8(&b[i..]).unwrap_or("??"));
+    let tail = b.get(i..).unwrap_or(&b[..]);
+    print(core::str::from_utf8(tail).unwrap_or("??"));
+}
+
+// ── mem libcalls (LLVM-emitted memcpy/memset/memmove/memcmp) ───────
+//
+// LLVM lowers struct copies, array literals and `copy_from_slice`
+// sites to `llvm.memcpy`/`memset` intrinsics — which the linker then
+// resolves as libcalls out of `compiler_builtins`. That crate ships
+// as fat CGU objects: resolving ONE mem symbol drags the whole int/
+// float/libm runtime into the image (~28 pages), which alone is over
+// the spawned-program `SPAWNED_STAGE_SLOTS` budget (24 PT_LOAD
+// pages). These strong byte-loop definitions resolve the libcalls
+// locally — the builtins never load — and every domain binary that
+// emits them shrinks with it. Raw-pointer indexing keeps the code
+// panic-site-free (see `print_dec` for the same hazard).
+
+/// `memcpy` libcall — plain forward byte copy.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn memcpy(
+    dst: *mut c_void,
+    src: *const c_void,
+    n: usize,
+) -> *mut c_void {
+    let (d, s) = (dst.cast::<u8>(), src.cast::<u8>());
+    let mut i = 0usize;
+    while i < n {
+        unsafe { *d.add(i) = *s.add(i) };
+        i += 1;
+    }
+    dst
+}
+
+/// `memmove` libcall — backward copy when the regions overlap that
+/// way, forward otherwise.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn memmove(
+    dst: *mut c_void,
+    src: *const c_void,
+    n: usize,
+) -> *mut c_void {
+    if (dst as usize) < (src as usize) || (dst as usize) >= (src as usize).wrapping_add(n) {
+        unsafe { memcpy(dst, src, n) };
+    } else {
+        let (d, s) = (dst.cast::<u8>(), src.cast::<u8>());
+        let mut i = n;
+        while i > 0 {
+            i -= 1;
+            unsafe { *d.add(i) = *s.add(i) };
+        }
+    }
+    dst
+}
+
+/// `memset` libcall.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn memset(dst: *mut c_void, c: i32, n: usize) -> *mut c_void {
+    let d = dst.cast::<u8>();
+    let mut i = 0usize;
+    while i < n {
+        unsafe { *d.add(i) = c as u8 };
+        i += 1;
+    }
+    dst
+}
+
+/// `memcmp`/`bcmp` libcalls — first differing byte's signed delta.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn memcmp(a: *const c_void, b: *const c_void, n: usize) -> i32 {
+    let (x_, y_) = (a.cast::<u8>(), b.cast::<u8>());
+    let mut i = 0usize;
+    while i < n {
+        let (x, y) = unsafe { (*x_.add(i), *y_.add(i)) };
+        if x != y {
+            return (x as i32) - (y as i32);
+        }
+        i += 1;
+    }
+    0
+}
+
+/// `bcmp` alias — same wire shape as `memcmp`.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, n: usize) -> i32 {
+    unsafe { memcmp(a, b, n) }
 }
 
 // ── IPC client legs (the deadline discipline, C1) ──────────────────

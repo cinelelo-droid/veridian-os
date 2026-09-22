@@ -50,6 +50,13 @@ pub mod vbridge_contract;
 #[path = "../../../../shared/src/d3_contract.rs"]
 pub mod d3_contract;
 
+// Track U.6 (A-U6-VFS): the D3_VFS v2 session table — the bounded
+// per-tid binding the multi-requester amendment serves. Mounted so
+// the u6 pins exercise the production table (bind/find/release/pull
+// semantics), not a copy.
+#[path = "../../../../shared/src/d3_session.rs"]
+pub mod d3_session;
+
 /// Track G6: the online-CPU gate shared by the kernel migrator edges and
 /// init's AI-DAEMON — mounted so the pins exercise the production decision.
 #[path = "../../../../shared/src/sched_gate.rs"]
@@ -7584,6 +7591,15 @@ pub mod u5_spawn;
 // the registry_door/service exclusivity, and the spec table's
 // aux_tcb↔reserved_slot co-occurrence.
 pub mod u_rev;
+
+// ─── Track U.6 (track-u/6-vfs2): D3_VFS v2 — the additive ops band
+// (0x44..0x49 under the ASSIST alphabet), the closed typed-refusal
+// alphabet on `ERR|code<<32`, the `class|payload<<32` value codec, the
+// multi-requester session table the amendment serves on both providers
+// (bind/find/release, per-session fds + armed pulls), and the tmpfs
+// domain's honest static arena bounds (64KiB = 8×8KiB) with its
+// claims-free loader row.
+pub mod u6_vfs2;
 
 
 

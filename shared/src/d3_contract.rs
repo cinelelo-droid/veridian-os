@@ -135,3 +135,150 @@ pub const D3_OP_NEXT: u64 = 0x38;
 /// epoch (still ACK); `busy`/`D3_OP_ERR` on a foreign-tid close. See
 /// the amendment block in the module doc.
 pub const D3_OP_CLOSE: u64 = 0x39;
+
+// ── A-U6-VFS — the v2 amendment (status: PROPOSED — Track U.6 lane) ─
+//
+// Additive only, same rule as A-31-BLK: every v1 op code keeps its
+// value and its row — no renumber, no v1 row re-speced. The contract
+// bumps to v2; v1 remains fully served — a client speaking only the
+// 0x40..0x43 ops + untyped ERR is unaffected. Two changes:
+//
+// **Multi-requester sessions.** The DQ-28-9a single-requester pin was
+// a *policy* on the `vfs` door, not a wire limit — the per-session
+// binding (`sender_tid` at HELLO) already carries everything a second
+// requester needs. v2 lifts the pin: a HELLO binds its own session
+// slot (`D3_VFS_MAX_SESSIONS` = 4) — same-tid re-HELLO re-ACKs its own
+// bound session (idempotent, the v1 resend rule unchanged); a HELLO
+// with no free slot takes the typed `sessions-full` refusal. Every
+// non-HELLO op from a tid with no bound session is `no-session`.
+// `D3_OP_CLOSE` releases the caller's own session (lapses its pull
+// cursor, closes its handles, frees the slot) and stays idempotent on
+// a dead epoch. The pull cursor is per session: a session's armed
+// pull lapses only on ITS OWN non-NEXT op / ERR / CLOSE — another
+// session's traffic never disturbs it. Session fds are owned: an op
+// naming a handle the caller's session did not open is `bad-handle`.
+// The gate remains: clients must still HELLO/bind their own epoch.
+// v1 clients are unaffected — their single session is just slot 0.
+//
+// **Typed ERR payloads.** v2 replies carry a closed refusal alphabet
+// in the reply word's high half: `D3_OP_ERR | (code << 32)`. A v1
+// reader sees the unchanged low word `D3_OP_ERR`; a v2 reader decodes
+// `d3_vfs_err_code`. Code 0 is the v1 untyped ERR.
+//
+// **v2 ops band (0x44..0x49).** `LS`/`STAT`/`SEEK` serve on every
+// vfs-band provider; `CREATE`/`WRITE`/`DELETE` are the write path and
+// serve only on a read-write provider (the RAM-backed `tmpfs` domain
+// — R-U-4). On the blk-backed `vfs` (read-only forever) each write op
+// is the typed `read-only` refusal — the refusal is on the wire, not
+// silent.
+
+/// Client → provider: words `[op]` — enumerate the mounted namespace
+/// (VRD1FS is flat; the listing is its root entries). Replies
+/// `D3_OP_CHUNK` arming a NEXT pull of `D3_VFS_DIRENT_WORDS`-word rows
+/// `[name0..name3, byte_len, type]`, then `D3_OP_DONE`.
+pub const D3_VFS_LS: u64 = 0x44;
+/// Client → provider: words `[op, name0..name3]` — replies
+/// `D3_OP_CHUNK` arming a pull of `[byte_len, type]`; `not-found` ERR
+/// on a path miss.
+pub const D3_VFS_STAT: u64 = 0x45;
+/// Client → provider: words `[op, handle, whence, offset]` — whence is
+/// `D3_VFS_SEEK_SET|CUR|END`; repositions the open handle's cursor
+/// (clamped to the file) and replies `D3_OP_ACK | new_off << 32`
+/// (files on this wire are < 4 GiB, so the result fits the payload).
+pub const D3_VFS_SEEK: u64 = 0x46;
+/// Client → provider: words `[op, name0..name3]` — create-or-truncate
+/// then open; the reply word carries the handle like `D3_VFS_OPEN`.
+/// Write-path op: `read-only` refusal on a read-only provider.
+pub const D3_VFS_CREATE: u64 = 0x47;
+/// Client → provider: words `[op, handle, len, d0..d4]` — writes
+/// `len` ≤ `D3_VFS_WRITE_DATA_WORDS * 8` bytes at the handle's cursor,
+/// extending the file within the provider's bounds; replies
+/// `D3_OP_ACK | written << 32`, or a typed `no-space` /
+/// `file-too-large` / `bad-handle` ERR.
+pub const D3_VFS_WRITE: u64 = 0x48;
+/// Client → provider: words `[op, name0..name3]` — removes the entry;
+/// `D3_OP_ACK`, or `not-found` / `read-only` ERR.
+pub const D3_VFS_DELETE: u64 = 0x49;
+
+/// v2 session bound — the per-tid session table on every vfs-band
+/// provider. Chosen against the CDT-arena headroom U.5 proved tight:
+/// covers shell + a spawned program + assistant + one spare.
+pub const D3_VFS_MAX_SESSIONS: usize = 4;
+/// Per-session open-handle bound (the wire fd is opaque to clients;
+/// session-owned — a foreign fd is `bad-handle`).
+pub const D3_VFS_MAX_FDS: usize = 8;
+/// Per-session pull stage bound in bytes — the sector window every v1
+/// client already issues; larger `len` reads serve 512 B per READ and
+/// the client loops.
+pub const D3_VFS_SESS_STAGE: usize = 512;
+/// Name words on the wire (the 32-byte ServiceName layout).
+pub const D3_VFS_NAME_WORDS: usize = 4;
+/// Words per LS dirent row `[name0..name3, byte_len, type]`.
+pub const D3_VFS_DIRENT_WORDS: usize = 6;
+/// Words per STAT row `[byte_len, type]`.
+pub const D3_VFS_STAT_WORDS: usize = 2;
+/// Data words carried by one WRITE op (`[op, handle, len, d0..d4]`).
+pub const D3_VFS_WRITE_DATA_WORDS: usize = 5;
+/// Bytes carried by one WRITE op.
+pub const D3_VFS_WRITE_BYTES: usize = D3_VFS_WRITE_DATA_WORDS * 8;
+
+/// Dirent `type` field: regular file.
+pub const D3_VFS_TYPE_FILE: u64 = 1;
+/// Dirent `type` field: directory (unreachable on the flat providers —
+/// recorded so the wire's type vocabulary is closed).
+pub const D3_VFS_TYPE_DIR: u64 = 2;
+
+/// SEEK whence: absolute. Starts at 1 so a dropped-words request
+/// (whence 0) is `malformed`, not a silent seek to offset 0.
+pub const D3_VFS_SEEK_SET: u64 = 1;
+/// SEEK whence: relative to the handle's cursor.
+pub const D3_VFS_SEEK_CUR: u64 = 2;
+/// SEEK whence: relative to end of file.
+pub const D3_VFS_SEEK_END: u64 = 3;
+
+/// v2 typed ERR payload — reply `D3_OP_ERR | (code << 32)`.
+pub const fn d3_vfs_err(code: u64) -> u64 {
+    D3_OP_ERR | (code << 32)
+}
+/// Decode a v2 ERR code (0 = the v1 untyped ERR).
+pub const fn d3_vfs_err_code(word: u64) -> u64 {
+    word >> 32
+}
+/// True when the reply's low word is `D3_OP_ERR` (typed or untyped).
+pub const fn d3_vfs_is_err(word: u64) -> bool {
+    word & 0xffff_ffff == D3_OP_ERR
+}
+/// Pack a value reply `class | (payload << 32)` (SEEK offset, WRITE
+/// byte count).
+pub const fn d3_vfs_val(class: u64, payload: u64) -> u64 {
+    class | (payload << 32)
+}
+/// Decode the payload of a `d3_vfs_val` reply.
+pub const fn d3_vfs_val_payload(word: u64) -> u64 {
+    word >> 32
+}
+
+/// Malformed request (missing/short args).
+pub const D3_VFS_ERR_MALFORMED: u64 = 1;
+/// Unknown op word.
+pub const D3_VFS_ERR_UNKNOWN_OP: u64 = 2;
+/// Non-HELLO op from a tid with no bound session.
+pub const D3_VFS_ERR_NO_SESSION: u64 = 3;
+/// HELLO with every session slot bound.
+pub const D3_VFS_ERR_SESSIONS_FULL: u64 = 4;
+/// Path miss on OPEN/STAT/DELETE.
+pub const D3_VFS_ERR_NOT_FOUND: u64 = 5;
+/// Handle not open in the caller's session.
+pub const D3_VFS_ERR_BAD_HANDLE: u64 = 6;
+/// Provider storage exhausted (the tmpfs arena bound).
+pub const D3_VFS_ERR_NO_SPACE: u64 = 7;
+/// Write-path op on a read-only provider.
+pub const D3_VFS_ERR_READ_ONLY: u64 = 8;
+/// File table exhausted (the tmpfs file-slot bound).
+pub const D3_VFS_ERR_TOO_MANY_FILES: u64 = 9;
+/// Session/global handle table exhausted.
+pub const D3_VFS_ERR_TOO_MANY_FDS: u64 = 10;
+/// Write would exceed the provider's per-file bound.
+pub const D3_VFS_ERR_FILE_TOO_LARGE: u64 = 11;
+/// Provider I/O failure (device leg, staged read).
+pub const D3_VFS_ERR_IO: u64 = 12;

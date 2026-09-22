@@ -196,6 +196,34 @@ where
         })
     }
 
+    /// Track U.6 (A-U6-VFS): mounted-entry enumeration for the flat
+    /// superblock — the D3_VFS_LS/STAT ops need it and `readdir` stays
+    /// `Unsupported` on this fixed-layout transport (there is no
+    /// directory object to open). `i` indexes 0..`entry_count`.
+    pub fn entry_count(&self) -> usize {
+        self.entry_count
+    }
+
+    /// Entry `i`'s `(name bytes, byte_len, writable)` — `None` out of
+    /// range. Names longer than the 32-byte wire field truncate
+    /// there at serve time (the D3_VFS_LS contract).
+    pub fn entry_at(&self, i: usize) -> Option<(&[u8], u64, bool)> {
+        if i >= self.entry_count {
+            return None;
+        }
+        let e = &self.entries[i];
+        Some((&e.name[..e.name_len as usize], e.byte_len, e.writable))
+    }
+
+    /// The mounted entry matching `name` (byte-exact, the flat
+    /// superblock's own shape) — the D3_VFS_STAT lookup path.
+    pub fn entry_by_name(&self, name: &[u8]) -> Option<(u64, bool)> {
+        self.entries[..self.entry_count]
+            .iter()
+            .find(|e| &e.name[..e.name_len as usize] == name)
+            .map(|e| (e.byte_len, e.writable))
+    }
+
     fn error_header(
         opcode: VfsOpcode,
         request_id: u64,

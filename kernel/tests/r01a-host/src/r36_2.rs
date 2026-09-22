@@ -377,14 +377,14 @@ mod tests {
         let table = driver_domains_table();
         assert_eq!(
             table.matches("stage_span:SlotSpan{").count(),
-            8,
+            9,
             "every spec declares a stage_span"
         );
         // vmm's claim span is the cfg-gated const; the rest are
         // literals or SlotSpan::EMPTY.
         assert_eq!(
             table.matches("claim_span:").count(),
-            8,
+            9,
             "every spec declares a claim_span"
         );
         assert_eq!(
@@ -394,12 +394,12 @@ mod tests {
         );
         assert_eq!(
             table.matches("claim_span:SlotSpan::EMPTY").count(),
-            3,
-            "vfs + assistant + shell declare the empty claim span"
+            4,
+            "vfs + assistant + tmpfs + shell declare the empty claim span"
         );
         assert_eq!(
             table.matches("reserved_slot:").count(),
-            8,
+            9,
             "every spec declares reserved_slot"
         );
         // The three declared reservations: tcg's self-retyped IRQ
@@ -417,8 +417,8 @@ mod tests {
         }
         assert_eq!(
             table.matches("reserved_slot:None").count(),
-            5,
-            "vmm/stub/assistant/vfs/shell declare no extra reservation"
+            6,
+            "vmm/stub/assistant/vfs/tmpfs/shell declare no extra reservation"
         );
     }
 
@@ -449,6 +449,9 @@ mod tests {
             // shell staging (U.4): the same free band, above the
             // console window and below the CPTR rows at 1000.
             "stage_span:SlotSpan{base:944,limit:999,}",
+            // tmpfs staging (U.6): the free band above the spawn
+            // pool (1065..1129) and below the rodata window (1200).
+            "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {
             assert_eq!(
                 table.matches(token).count(),

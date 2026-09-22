@@ -299,10 +299,14 @@ mod tests {
     #[test]
     fn urev_vfs_epoch_scoped_staging() {
         // m-U-6/m-U-7 landed: the staged read bytes die at the epoch
-        // boundary (cleared on HELLO-bind and CLOSE), and
-        // D3_VFS_CLOSE replies a real ACK-class word.
+        // boundary and D3_VFS_CLOSE replies a real ACK-class word.
+        // Under the U6 multi-requester table the invariant moved: the
+        // pull cursor dies with the released session slot and the
+        // slot's 512B stage is zeroed, so no staged bytes survive the
+        // boundary (the U6 draft's RD_LEN/RD_OFF statics are gone).
         let vfs = include_str!("../../../../vfs_server/src/main.rs");
-        assert!(vfs.contains("RD_LEN = 0"));
+        assert!(vfs.contains("m-U-6"));
+        assert!(vfs.contains(".fill(0)"));
         let close_arm = vfs.find("D3_VFS_CLOSE =>").expect("close arm");
         let tail = &vfs[close_arm..];
         assert!(tail.contains("D3_OP_ACK"));

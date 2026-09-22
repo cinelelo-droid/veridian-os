@@ -49,17 +49,24 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR,
-    D3_OP_HELLO, D3_OP_ACK, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE,
-    D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_OP_NEXT,
+    d3_vfs_err, d3_vfs_val, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK,
+    D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_NEXT,
+    D3_OP_STORE_CHUNK,
+    D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
+    D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
+    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_LS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK,
+    D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT,
+    D3_VFS_TYPE_FILE, D3_VFS_WRITE,
 };
+use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
-    VfsClient, VfsError, VfsResult,
+    SeekWhence, VfsClient, VfsError, VfsResult,
 };
 
 // Track U.2: the shared runtime shapes live in `userland_rt` — the
@@ -226,35 +233,17 @@ fn agent_boot() -> ! {
     //    protocol below is the transport's sector backend). Bounded
     //    retry: a dropped reply must not strand the mount.
     let ep = 0u64; // provider hops ride the init-bridge mailbox
-    let mut mounted = None;
-    for _ in 0..8 {
-        match BlockVfsTransport::new(
-            move |lba, count, buf| provider_read_range(ep, lba, count, buf),
-            move |lba, data| provider_write_range(ep, lba, data),
-        ) {
-            Ok(transport) => {
-                mounted = Some(transport);
-                break;
-            }
-            Err(_) => {
-                print("[VFS] mount retry\n");
-                yield_now();
-            }
-        }
-    }
-    let Some(transport) = mounted else {
-        print("[VFS] FAIL reason=mount\n");
-        park();
+    let rd: &mut dyn FnMut(u64, u64, &mut [u8]) -> VfsResult<()> =
+        &mut move |lba, count, buf| provider_read_range(ep, lba, count, buf);
+    let wr: &mut dyn FnMut(u64, &[u8]) -> VfsResult<()> =
+        &mut move |lba, data| provider_write_range(ep, lba, data);
+    // Signal the mounted doorbell — retained for contract stability;
+    // the choreo proxy that once consumed it is retired (28.5), so
+    // `vfs` stays unpublished on this arm.
+    let ready: &mut dyn FnMut() = &mut || {
+        signal(CHILD_CSPACE_READY_NOTIF_SLOT, 1);
     };
-    print("[D3] vfs server: mount ok\n");
-
-    // 3. Signal the mounted doorbell — retained for contract
-    //    stability; the choreo proxy that once consumed it is
-    //    retired (28.5), so `vfs` stays unpublished on this arm.
-    signal(CHILD_CSPACE_READY_NOTIF_SLOT, 1);
-    print("[VFS] serving\n");
-
-    serve(transport, SLOTS_LEGACY.service_ep)
+    mount_and_serve(rd, wr, 8, ready, SLOTS_LEGACY.service_ep)
 }
 
 /// The domain arm (28.2, the 27.4 ServiceSlots pattern + DQ-28-2a):
@@ -303,38 +292,55 @@ fn domain_boot(s: ServiceSlots) -> ! {
     // 3. Mount the fixed-layout FS THROUGH the looked-up door — the
     //    provider hops are direct reply-bound SYS_CALL/D3_OP_NEXT legs
     //    (the mailbox transport is the agent arm's, not this arm's).
-    let mut mounted = None;
-    for _ in 0..8 {
-        match BlockVfsTransport::new(
-            move |lba, count, buf| domain_read_range(blk_ep, lba, count, buf),
-            move |lba, data| domain_write_range(blk_ep, lba, data),
-        ) {
-            Ok(transport) => {
-                mounted = Some(transport);
-                break;
-            }
-            Err(_) => {
-                print("[VFS] mount retry\n");
-                yield_now();
-            }
+    //    A-U6-VFS: both provider closures ride `&mut dyn` so `serve`
+    //    instantiates ONCE (two monomorphized copies pushed the ELF
+    //    past the 38-page stage span).
+    let rd: &mut dyn FnMut(u64, u64, &mut [u8]) -> VfsResult<()> =
+        &mut move |lba, count, buf| domain_read_range(blk_ep, lba, count, buf);
+    let wr: &mut dyn FnMut(u64, &[u8]) -> VfsResult<()> =
+        &mut move |lba, data| domain_write_range(blk_ep, lba, data);
+    // `vfs` self-registers through the registry EP — a copy of the
+    //    service door cap travels with the message (the registry hands
+    //    copies to lookers-up). Same wire shape as the vblk domain's `blk`
+    //    registration in 27.4/27.5.
+    let reg: &mut dyn FnMut() = &mut || register_vfs(s);
+    mount_and_serve(rd, wr, 8, reg, s.service_ep)
+}
+
+/// Bounded mount retry + handoff into `serve`. A-U6-VFS erased both
+/// sector closures to `&mut dyn` so this helper — and therefore the
+/// generic `serve`/`serve_op` it invokes — instantiates ONCE for both
+/// spawn arms (two monomorphized copies of the v2 serve code overran
+/// the vfs domain's 38-page ELF staging bound). Recursion instead of
+/// a loop: the mount reborrow dies on each `Err` arm before `rd`/`wr`
+/// move into the next try, and the `Ok` arm diverges into `serve` —
+/// a for-loop head reborrow cannot express that to the borrow checker.
+/// `on_mounted` runs once between mount and serve — the domain arm's
+/// registry self-register or the agent arm's ready doorbell.
+fn mount_and_serve(
+    rd: &mut dyn FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+    wr: &mut dyn FnMut(u64, &[u8]) -> VfsResult<()>,
+    tries_left: u32,
+    on_mounted: &mut dyn FnMut(),
+    door: u64,
+) -> ! {
+    match BlockVfsTransport::new(&mut *rd, &mut *wr) {
+        Ok(transport) => {
+            print("[D3] vfs server: mount ok\n");
+            on_mounted();
+            print("[VFS] serving\n");
+            serve(transport, door)
+        }
+        Err(_) if tries_left > 1 => {
+            print("[VFS] mount retry\n");
+            yield_now();
+            mount_and_serve(rd, wr, tries_left - 1, on_mounted, door)
+        }
+        Err(_) => {
+            print("[VFS] FAIL reason=mount\n");
+            park()
         }
     }
-    let Some(transport) = mounted else {
-        print("[VFS] FAIL reason=mount\n");
-        park();
-    };
-    print("[D3] vfs server: mount ok\n");
-
-    // 4. `vfs` self-registers through the registry EP — a copy of the
-    //    service door cap travels with the message (same wire shape as
-    //    the vblk domain's `blk` registration in 27.4/27.5).
-    register_vfs(s);
-    print("[VFS] serving\n");
-
-    // 5. The serve loop runs on the minted svc door, main thread
-    //    (DQ-28-2a) — HELLO gate + reply-bound wire + typed ERR
-    //    taxonomy + the DQ-28-9a single-requester contract.
-    serve(transport, s.service_ep)
 }
 
 /// OP_LOOKUP `name` on the domain's minted registry endpoint. The
@@ -413,20 +419,25 @@ fn register_vfs(s: ServiceSlots) {
 /// The pending-READ stage: SYS_REPLY_RECV carries a single word, so a
 /// satisfied read arms a per-word `D3_OP_NEXT` pull.
 ///
-/// 28.2 (DQ-28-9a): the pinned single-requester contract — the first
-/// HELLO opens the session bound to its `sender_tid`; a second
-/// requester's HELLO (or any op from a foreign tid while a session is
-/// open) is a typed `busy` ERR, and any op ahead of the first HELLO is
-/// a typed `no-session` ERR — both name their cause on serial and
-/// carry the wire `D3_OP_ERR`. A same-requester HELLO re-ACKs
-/// (idempotent under resend).
-static mut RD_STAGE: [u8; 2048] = [0; 2048];
-static mut RD_LEN: usize = 0;
-static mut RD_OFF: usize = 0;
+/// Track U.6 (A-U6-VFS): the DQ-28-9a single-requester *policy* is
+/// lifted — HELLO binds the sender's tid to a bounded session slot
+/// (`D3_VFS_MAX_SESSIONS` = 4, the shared `D3SessionTable`); a HELLO
+/// with no free slot is the typed `sessions-full` ERR, and a non-HELLO
+/// op from an unbound tid is `no-session`. Sessions own their fds and
+/// their armed pull — `SESS_STAGE[i]` is session i's 512-byte stage
+/// (the sector window every v1 client already issues; the total staged
+/// bytes equal the v1 single 2048B stage exactly, so the ELF's stage
+/// demand does not move). Write-path ops (CREATE/WRITE/DELETE) are the
+/// typed `read-only` refusal here — the blk-backed mount stays RO
+/// forever; the RAM provider is the write path (R-U-4).
+static mut SESS: D3SessionTable = D3SessionTable::new();
+static mut SESS_STAGE: [[u8; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS] =
+    [[0; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS];
 
-/// 28.2 typed-ERR taxonomy (the 27.4 shape): the wire keeps the
-/// single-word `D3_OP_ERR`; every rejection names its cause on serial
-/// so the evidence chain can tell them apart.
+/// 28.2 typed-ERR taxonomy (the 27.4 shape): every rejection names its
+/// cause on serial so the evidence chain can tell them apart — and
+/// under A-U6-VFS the wire reply carries the closed code in the high
+/// word (`d3_vfs_err`; a v1 reader still sees low-word `D3_OP_ERR`).
 fn err_marker(op: u64, reason: &str) {
     print("[D3] ERR op=");
     print_num(op);
@@ -435,6 +446,9 @@ fn err_marker(op: u64, reason: &str) {
     print("\n");
 }
 
+/// `serve` stays generic over the sector closures but is reached only
+/// through `mount_and_serve`, whose `&mut dyn` parameters collapse both
+/// arms onto a single instantiation — the ELF-size reason lives there.
 fn serve(
     transport: BlockVfsTransport<
         impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
@@ -444,8 +458,6 @@ fn serve(
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
     let mut out = [0u64; 16];
-    let mut session_open = false;
-    let mut session_tid: u64 = 0;
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
         // m-U-1: every message may deposit ≤3 caps — the wire
@@ -458,126 +470,237 @@ fn serve(
                 let _ = cnode_revoke(out[13 + i as usize]);
             }
         }
+        let tid = out[0];
+        let sess = unsafe { &mut *(&raw mut SESS) };
         let reply = match w0 {
             D3_VFS_HELLO => {
-                if session_open && out[0] != session_tid {
-                    // DQ-28-9a: one requester owns the session — a
-                    // second HELLO is the typed busy rejection, never a
-                    // silent re-bind of the staging cursor.
-                    err_marker(w0, "busy");
-                    D3_OP_ERR
-                } else {
-                    session_open = true;
-                    session_tid = out[0];
-                    // m-U-6: staged read bytes are epoch-scoped — a
-                    // fresh HELLO bind must never serve the prior
-                    // epoch's staged tail on a NEXT-first pull.
-                    unsafe {
-                        RD_LEN = 0;
-                        RD_OFF = 0;
-                    }
-                    D3_OP_ACK
-                }
-            }
-            // A-31-BLK v1.1 teardown: `D3_OP_CLOSE` is a session-
-            // boundary op like HELLO — idempotent ACK on a dead epoch
-            // (the requested post-state already holds), owner-only on
-            // an open one, so it sits ahead of the no-session gate but
-            // inside the busy gate. Track U.4 needs the release:
-            // `shell` is a sequential requester behind `assistant`'s
-            // boot-time weight staging, and without CLOSE the first
-            // HELLOer's tid owned this door for the whole boot.
-            D3_OP_CLOSE if !session_open || out[0] == session_tid => {
-                session_open = false;
-                // m-U-6: staged read bytes die with the epoch — an
-                // idle NEXT after close was DONE anyway, but the
-                // staging is cleared here so no state about the
-                // closed session's reads survives the boundary.
-                unsafe {
-                    RD_LEN = 0;
-                    RD_OFF = 0;
-                }
-                D3_OP_ACK
-            }
-            _ if !session_open => {
-                err_marker(w0, "no-session");
-                D3_OP_ERR
-            }
-            _ if out[0] != session_tid => {
-                err_marker(w0, "busy");
-                D3_OP_ERR
-            }
-            D3_VFS_OPEN => {
-                let name = name_from_words(&out[5..9]);
-                let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
-                let response = client.open(
-                    PathRef::new(name.as_ptr() as u64, name_len as u32),
-                    OpenFlags::READ,
-                    FileMode::empty(),
-                );
-                match response {
-                    Ok(fd) => fd.0 as u64,
-                    Err(_) => {
-                        err_marker(w0, "open-failed");
-                        D3_OP_ERR
+                match sess.bind(tid) {
+                    Ok(_) => D3_OP_ACK,
+                    Err(code) => {
+                        err_marker(w0, "sessions-full");
+                        d3_vfs_err(code)
                     }
                 }
             }
-            D3_VFS_READ => {
-                // A zero-len read is a dropped-extra-words delivery —
-                // callers retry on ERR until the args land.
-                if out[6] == 0 {
-                    err_marker(w0, "short-args");
-                    w0 = reply_one(door, D3_OP_ERR, &mut out);
-                    continue;
-                }
-                let fd = FileDescriptor::new(out[5] as i32);
-                let len = core::cmp::min(out[6] as usize, 2048);
-                let stage = unsafe { &mut *(&raw mut RD_STAGE) };
-                let read = client.read(fd, BufferRef::new(stage.as_mut_ptr() as u64, len as u32));
-                match read {
-                    Ok(bytes) => {
-                        unsafe {
-                            RD_LEN = bytes as usize;
-                            RD_OFF = 0;
+            // A-31-BLK v1.1 teardown under the multi-requester
+            // amendment: `D3_OP_CLOSE` releases the caller's OWN
+            // session — lapses its pull, closes the handles it still
+            // owns, frees the slot — and stays idempotent on a dead
+            // epoch (the requested post-state already holds, so a
+            // retried CLOSE after a dropped ACK converges). A tid can
+            // never reach another session's state: every op resolves
+            // through `find(tid)` first.
+            D3_OP_CLOSE => {
+                if let Some(idx) = sess.find(tid) {
+                    if let Some(closed) = sess.release(idx) {
+                        for fd in closed.fds {
+                            if fd != 0 {
+                                let _ = client.close(FileDescriptor::new(fd as i32 - 1));
+                            }
                         }
-                        // CHUNK arms the caller's per-word NEXT pull.
-                        D3_OP_CHUNK
                     }
-                    Err(_) => {
-                        err_marker(w0, "read-failed");
-                        D3_OP_ERR
-                    }
-                }
-            }
-            D3_OP_NEXT => {
-                let off = unsafe { RD_OFF };
-                let len = unsafe { RD_LEN };
-                if off < len {
+                    // m-U-6: staged read bytes die with the epoch —
+                    // the pull cursor is dead with the slot, and the
+                    // stage is cleared so no state about the closed
+                    // session's reads survives the boundary.
                     unsafe {
-                        RD_OFF = off + 8;
+                        (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
                     }
-                    let stage = unsafe { &*(&raw const RD_STAGE) };
-                    let mut b = [0u8; 8];
-                    b.copy_from_slice(&stage[off..off + 8]);
-                    u64::from_le_bytes(b)
-                } else {
-                    D3_OP_DONE
                 }
-            }
-            D3_VFS_CLOSE => {
-                let fd = FileDescriptor::new(out[5] as i32);
-                let _ = client.close(fd);
-                // m-U-7: the close replies a proper ACK-class word —
-                // the literal `0` was below every reply class.
                 D3_OP_ACK
             }
-            _ => {
-                err_marker(w0, "unknown-op");
-                D3_OP_ERR
-            }
+            _ => match sess.find(tid) {
+                None => {
+                    err_marker(w0, "no-session");
+                    d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+                }
+                Some(idx) => serve_op(&mut client, sess, idx, w0, &out),
+            },
         };
         w0 = reply_one(door, reply, &mut out);
+    }
+}
+
+/// One op inside a bound session — pull-lapse discipline first (a
+/// non-NEXT op abandons the session's armed pull), then dispatch.
+fn serve_op(
+    client: &mut VfsClient<
+        BlockVfsTransport<
+            impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
+            impl FnMut(u64, &[u8]) -> VfsResult<()>,
+        >,
+    >,
+    sess: &mut D3SessionTable,
+    idx: usize,
+    op: u64,
+    out: &[u64; 16],
+) -> u64 {
+    if op != D3_OP_NEXT {
+        sess.lapse_pull(idx);
+    }
+    match op {
+        D3_OP_NEXT => {
+            let stages = unsafe { &*(&raw const SESS_STAGE) };
+            match sess.pull_next(idx) {
+                Some((off, _)) => {
+                    let mut b = [0u8; 8];
+                    b.copy_from_slice(&stages[idx][off as usize..off as usize + 8]);
+                    u64::from_le_bytes(b)
+                }
+                None => D3_OP_DONE,
+            }
+        }
+        D3_VFS_OPEN => {
+            let name = name_from_words(&out[5..9]);
+            let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+            let response = client.open(
+                PathRef::new(name.as_ptr() as u64, name_len as u32),
+                OpenFlags::READ,
+                FileMode::empty(),
+            );
+            match response {
+                Ok(fd) => match sess.add_fd(idx, fd.0 as u64 + 1) {
+                    Ok(()) => fd.0 as u64,
+                    Err(code) => {
+                        let _ = client.close(fd);
+                        err_marker(op, "too-many-fds");
+                        d3_vfs_err(code)
+                    }
+                },
+                Err(_) => {
+                    err_marker(op, "open-failed");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        D3_VFS_READ => {
+            // A zero-len read is a dropped-extra-words delivery —
+            // callers retry on ERR until the args land.
+            if out[6] == 0 {
+                err_marker(op, "short-args");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            if !sess.owns_fd(idx, out[5] + 1) {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            let fd = FileDescriptor::new(out[5] as i32);
+            let len = core::cmp::min(out[6] as usize, D3_VFS_SESS_STAGE);
+            let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+            let stage = &mut stages[idx];
+            let read = client.read(fd, BufferRef::new(stage.as_mut_ptr() as u64, len as u32));
+            match read {
+                Ok(bytes) => {
+                    sess.arm_pull(idx, bytes as u64);
+                    // CHUNK arms the caller's per-word NEXT pull.
+                    D3_OP_CHUNK
+                }
+                Err(_) => {
+                    err_marker(op, "read-failed");
+                    d3_vfs_err(D3_VFS_ERR_IO)
+                }
+            }
+        }
+        D3_VFS_CLOSE => {
+            let fdv = out[5];
+            if !sess.owns_fd(idx, fdv + 1) {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            let _ = client.close(FileDescriptor::new(fdv as i32));
+            sess.drop_fd(idx, fdv + 1);
+            // m-U-7: the close replies a proper ACK-class word —
+            // the literal `0` was below every reply class.
+            D3_OP_ACK
+        }
+        // A-U6-VFS enumeration: the flat superblock's root entries as
+        // `D3_VFS_DIRENT_WORDS`-word rows [name0..3, byte_len, type]
+        // staged into the session's pull buffer. The stage bound caps
+        // the listing — VRD1FS (≤6 entries) and tmpfs (≤8) always fit.
+        D3_VFS_LS => {
+            let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+            let buf = &mut stages[idx];
+            let mut wlen = 0usize;
+            let count = client.transport_mut().entry_count();
+            for i in 0..count {
+                let Some((name, size, _writable)) = client.transport_mut().entry_at(i) else {
+                    break;
+                };
+                let need = D3_VFS_DIRENT_WORDS * 8;
+                if wlen + need > buf.len() {
+                    break;
+                }
+                let mut nw = [0u8; 32];
+                let nlen = name.len().min(32);
+                nw[..nlen].copy_from_slice(&name[..nlen]);
+                buf[wlen..wlen + 32].copy_from_slice(&nw);
+                buf[wlen + 32..wlen + 40].copy_from_slice(&size.to_le_bytes());
+                buf[wlen + 40..wlen + 48].copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());
+                wlen += need;
+            }
+            sess.arm_pull(idx, wlen as u64);
+            D3_OP_CHUNK
+        }
+        // `[byte_len, type]` staged pull; not-found on a path miss.
+        D3_VFS_STAT => {
+            let name = name_from_words(&out[5..9]);
+            let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
+            match client.transport_mut().entry_by_name(&name[..name_len]) {
+                Some((size, _writable)) => {
+                    let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+                    stages[idx][0..8].copy_from_slice(&size.to_le_bytes());
+                    stages[idx][8..16].copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());
+                    sess.arm_pull(idx, 16);
+                    D3_OP_CHUNK
+                }
+                None => {
+                    err_marker(op, "not-found");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        // `[op, handle, whence, offset]` — clamped reposition, replies
+        // `ACK | new_off << 32`. Replaces re-open for ranged reads.
+        D3_VFS_SEEK => {
+            if !sess.owns_fd(idx, out[5] + 1) {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            let whence = match out[6] {
+                D3_VFS_SEEK_SET => SeekWhence::Set,
+                D3_VFS_SEEK_CUR => SeekWhence::Cur,
+                D3_VFS_SEEK_END => SeekWhence::End,
+                _ => {
+                    err_marker(op, "malformed");
+                    return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+                }
+            };
+            let off = out[7] as i64;
+            match client.seek(FileDescriptor::new(out[5] as i32), off, whence) {
+                Ok(new_off) => d3_vfs_val(D3_OP_ACK, new_off),
+                // Out-of-range clamps report as malformed — the arg,
+                // not the handle, was the invalid one. Everything
+                // else (no such fd, transport refusal) is bad-handle.
+                Err(VfsError::InvalidInput) => {
+                    err_marker(op, "malformed");
+                    d3_vfs_err(D3_VFS_ERR_MALFORMED)
+                }
+                Err(_) => {
+                    err_marker(op, "bad-handle");
+                    d3_vfs_err(D3_VFS_ERR_BAD_HANDLE)
+                }
+            }
+        }
+        // R-U-4: the blk-backed provider stays read-only forever — the
+        // write-path ops are a typed refusal on the wire, never silent.
+        D3_VFS_CREATE | D3_VFS_WRITE | D3_VFS_DELETE => {
+            err_marker(op, "read-only");
+            d3_vfs_err(D3_VFS_ERR_READ_ONLY)
+        }
+        _ => {
+            err_marker(op, "unknown-op");
+            d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP)
+        }
     }
 }
 
