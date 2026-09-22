@@ -284,12 +284,14 @@ mod tests {
                 "carries row lacks a marked disposition: {line}"
             );
             assert!(
-                disposition.contains("38.7"),
-                "carries row not re-dispositioned at 38.7: {line}"
+                disposition.contains("38.7") || disposition.contains("38.8"),
+                "carries row not re-dispositioned by a sweep lane: {line}"
             );
         }
-        // the 20 plan rows + the 4 rows named by this sweep
-        assert_eq!(rows, 24, "carries table row count drifted: {rows}");
+        // the 20 plan rows + the 4 rows named by this sweep; 38.8
+        // appended 6 more for the named bounds/notes — a lower bound,
+        // never an exact count (the sweep lanes append rows).
+        assert!(rows >= 24, "carries table row count drifted: {rows}");
 
         for needle in [
             // every row re-marked with this phase's status

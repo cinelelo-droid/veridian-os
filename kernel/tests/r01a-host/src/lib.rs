@@ -7651,6 +7651,12 @@ pub mod r38_6;
 // status docs + the PLAN-PHASE38 carries sweep re-dispositioned at
 // 38.7 + the ledger rows at END — structural read_anchor pins only.
 pub mod r38_7;
+// Phase 38.8 (p38/8-dispositions): the closing sweep — every
+// 38.1–38.7/38.2b flag dispositioned verbatim, every carries row's
+// terminal 38.8 mark (landed-in-38.X / carried-to-39.row / closed),
+// the ledger done+commit completeness sweep, the stray conflict-marker
+// removal + the dangling-cell fold — structural read_anchor pins only.
+pub mod r38_8;
 
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
 // surface — the v2 additive contract amendment (KILL/BUDGET ops past
