@@ -367,7 +367,8 @@ mod tests {
         // tail.
         for row_id in tail_after.lines().filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next())) {
             assert!(
-                matches!(row_id, "39.6-corr" | "39.8" | "39-rev" | "39-rev-corr" | "39.2-cycle"),
+                // 39.2-corr re-aim: the cycle's corrective row joins the tail.
+                matches!(row_id, "39.6-corr" | "39.8" | "39-rev" | "39-rev-corr" | "39.2-cycle" | "39.2-corr"),
                 "unexpected ledger row after 39.7's: {row_id}"
             );
         }

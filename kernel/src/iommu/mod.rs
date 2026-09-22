@@ -354,13 +354,15 @@ impl IommuManager {
     }
 
     /// Dry-run `unmap_iova`: identical to Phase 2 (never programs hardware).
+    /// The `Option<DmaMapping>` return mirrors the program arm — the
+    /// record the unmap retired, when one was live.
     #[cfg(not(feature = "iommu-program"))]
     pub fn unmap_iova(
         &mut self,
         domain: DmaDomainId,
         iova: Iova,
         len: u64,
-    ) -> Result<(), IommuError> {
+    ) -> Result<Option<DmaMapping>, IommuError> {
         let _ = self.domain(domain)?;
         self::bounds::validate_unmap_range(iova.0, len, PAGE_SIZE)?;
         Err(IommuError::UnsupportedMapping)
@@ -470,13 +472,17 @@ impl IommuManager {
     }
 
     /// Authority-enforced `unmap_iova` (Objective 5).
+    /// F-39-2-A: returns the retired `DmaMapping` when one was live —
+    /// the caller decrements the SLPT record's `dma_ref_count` by the
+    /// record's own `hpa`, so a non-windowed mapping still releases
+    /// its frames.
     #[cfg(feature = "iommu-program")]
     pub fn unmap_iova(
         &mut self,
         domain: DmaDomainId,
         iova: Iova,
         len: u64,
-    ) -> Result<(), IommuError> {
+    ) -> Result<Option<DmaMapping>, IommuError> {
         self::bounds::validate_unmap_range(iova.0, len, PAGE_SIZE)?;
         match self.domain(domain)?.state {
             DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
@@ -503,16 +509,16 @@ impl IommuManager {
             }
         }
 
-        // Remove the in-memory record when present.
+        // Remove the in-memory record when present — the record
+        // returns so the caller can retire its frame retention
+        // (F-39-2-A).
         let domain = self.domain_mut(domain)?;
-        if let Some(index) = domain
+        let removed = domain
             .mappings
             .iter()
             .position(|mapping| mapping.iova == iova && mapping.len == len)
-        {
-            domain.mappings.remove(index);
-        }
-        Ok(())
+            .map(|index| domain.mappings.remove(index));
+        Ok(removed)
     }
 
     /// Bind a broker-issued authority to an existing domain.
@@ -1320,7 +1326,7 @@ impl IommuManager {
         // (2) revoke — every recorded mapping unmapped + invalidated, the
         // closing post-walk proving every former leaf not-present.
         let revoked = if has_mappings {
-            self.revoke_domain_mappings(live_did).map_err(|err| {
+            self.revoke_domain_mappings(live_did, space).map_err(|err| {
                 crate::serial_println!(
                     "[P35-DRAIN-FAIL] bdf={} did={} leg=revoke err={:?}",
                     bdf,
@@ -1485,9 +1491,14 @@ impl IommuManager {
     /// inside SMOKE_MANAGER (the held drain's revoke leg); the free
     /// function delegates here.
     #[cfg(feature = "iommu-program")]
+    /// F-39-2-A: `space` is the caller's own CAP_SPACE hold — each
+    /// retired record decrements `dma_ref_count` through it, keeping
+    /// the lock order CAP_SPACE → SMOKE_MANAGER verbatim (the
+    /// `drain_faults` precedent).
     pub(crate) fn revoke_domain_mappings(
         &mut self,
         domain: DmaDomainId,
+        space: &mut crate::cap::space::CapabilitySpace,
     ) -> Result<usize, IommuError> {
         // Backend of the domain's own devices (GAP-25-7): the post-revoke
         // walk must read that backend's PTE format.
@@ -1513,7 +1524,12 @@ impl IommuManager {
             return Err(IommuError::DomainNotFound);
         }
         for &(iova, len) in snapshot.iter() {
-            self.unmap_iova(domain, Iova(iova), len)?;
+            // F-39-2-A: the retired record carries its own hpa — the
+            // frames' retention releases as each mapping dies, inside
+            // the same revoke pass the SLPT leaves clear under.
+            if let Some(m) = self.unmap_iova(domain, Iova(iova), len)? {
+                space.dma_release_phys_range(m.hpa.0, m.len);
+            }
             self.flush_iotlb_domain(domain)?;
         }
 
@@ -1877,7 +1893,13 @@ pub fn map_domain_iova(
 }
 
 /// Thread-safe wrapper for unmapping an IOVA range in a DMA domain.
-pub fn unmap_domain_iova(domain: DmaDomainId, iova: Iova, len: u64) -> Result<(), IommuError> {
+/// F-39-2-A: returns the retired record so the caller can release the
+/// frames' `dma_ref_count` by the record's own `hpa`.
+pub fn unmap_domain_iova(
+    domain: DmaDomainId,
+    iova: Iova,
+    len: u64,
+) -> Result<Option<DmaMapping>, IommuError> {
     SMOKE_MANAGER.lock().unmap_iova(domain, iova, len)
 }
 
@@ -2283,9 +2305,15 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
 /// (each unmap invalidates), final flush, then prove every former leaf is
 /// not-present. Returns the number of ranges unmapped. The caller must NOT
 /// mark anything revoked before this returns Ok.
+/// F-39-2-A: each retired record releases its frame retention under a
+/// CAP_SPACE hold taken here — callers hold nothing, so the order stays
+/// CAP_SPACE → SMOKE_MANAGER verbatim.
 #[cfg(feature = "iommu-program")]
 pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
-    SMOKE_MANAGER.lock().revoke_domain_mappings(domain)
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    SMOKE_MANAGER
+        .lock()
+        .revoke_domain_mappings(domain, &mut space)
 }
 
 /// Phase 25.9 / P25-R8 + DQ-25-7 (GAP-25-10): polled hardware-fault

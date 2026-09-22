@@ -4800,6 +4800,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
+            // F-39-2-A: under iommu-program the arm carries CAP_SPACE
+            // ahead of the device table — the established
+            // CAP_SPACE → VIRTIO_DEVICES → SMOKE_MANAGER order — so
+            // the SLPT record's frame retention and the window record
+            // retire in one hold (the bookkeeping halves die together).
+            #[cfg(feature = "iommu-program")]
+            let mut space = crate::cap::space::CAP_SPACE.lock();
             let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
             let idx = cap.object_ref as usize;
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
@@ -4818,17 +4825,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             {
                 match table[idx].as_ref().and_then(|e| e.iommu_domain) {
                     Some(domain) => {
-                        if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
-                            .is_err()
-                        {
-                            return u64::MAX;
-                        }
+                        let removed = match crate::iommu::unmap_domain_iova(
+                            domain,
+                            crate::iommu::Iova(iova),
+                            len,
+                        ) {
+                            Ok(removed) => removed,
+                            Err(_) => return u64::MAX,
+                        };
                         // 24.8d (25.5 deferral): scope the epilogue
                         // flush to the unmapped domain's DID — the
                         // domain-less global wrapper was redundant but
                         // correct; the domain-scoped plan is tighter.
                         if crate::iommu::flush_iotlb_domain(domain).is_err() {
                             return u64::MAX;
+                        }
+                        // F-39-2-A: the two bookkeeping halves retire
+                        // in this same hold — the retired SLPT record's
+                        // frame retention (keyed on the record's own
+                        // hpa, so a non-windowed mapping still frees
+                        // its frames) and the window record below. A
+                        // hardware-unmapped range with no recorded
+                        // mapping releases nothing.
+                        if let Some(m) = removed {
+                            space.dma_release_phys_range(m.hpa.0, m.len);
                         }
                         // 41-corr (F-40-1-5): the unmap that just
                         // succeeded invalidated this device's recorded
@@ -5795,6 +5815,18 @@ fn dma_map_and_record(
         Some((Some(d), b)) => (d, b),
         _ => return u64::MAX,
     };
+    // F-39-2-A: retain every frame the SLPT record will cover BEFORE
+    // the install — the same `dma_ref_count` mechanism `SYS_DMA_MAP`
+    // bumps, keyed on the resolved HPAs. Fail-closed: a covered page
+    // with no live frame object refuses the map (partial retention is
+    // a hole). The hold spans retain → install → record so the
+    // bookkeeping commits atomically; lock order stays
+    // CAP_SPACE → VIRTIO_DEVICES → SMOKE_MANAGER (the `with_entry` /
+    // manager takes nest inside this hold — never the reverse).
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    if space.dma_retain_phys_range(hpa, len).is_err() {
+        return u64::MAX;
+    }
     if crate::iommu::map_domain_iova(
         bdf,
         domain,
@@ -5805,6 +5837,9 @@ fn dma_map_and_record(
     )
     .is_err()
     {
+        // The install failed — the retention unwinds; nothing lives to
+        // release against.
+        space.dma_release_phys_range(hpa, len);
         return u64::MAX;
     }
     let _ = record_window(

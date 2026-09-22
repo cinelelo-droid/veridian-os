@@ -175,7 +175,7 @@ mod tests {
         assert!(
             matches!(
                 saw.last().map(String::as_str),
-                Some("39-rev") | Some("39-rev-corr") | Some("39.2-cycle")
+                Some("39-rev") | Some("39-rev-corr") | Some("39.2-cycle") | Some("39.2-corr")
             ) && saw.contains(&"39-rev".to_string()),
             "the 39-rev row must land in the ledger tail: {saw:?}"
         );

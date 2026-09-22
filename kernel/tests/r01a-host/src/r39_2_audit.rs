@@ -115,11 +115,18 @@ mod tests {
             space.contains("frame.dma_ref_count = frame.dma_ref_count.checked_add(1)"),
             "dma_domain_map retention (the parity cite) gone"
         );
-        // F-39-2-B: the wrapped bound check is still the shape the
-        // finding cites — both decode legs.
+        // F-39-2-B: 39.2-corr re-aim — the wrap band the finding cites
+        // (`off + D3_CHUNK_BYTES > 2048` at both consume sites) is
+        // closed: checked arithmetic on both legs, zero unchecked adds
+        // survive anywhere in the driver.
         let blk = read_anchor(BLK_RS);
-        let hits = blk.matches("off + d3::D3_CHUNK_BYTES > 2048").count();
-        assert_eq!(hits, 2, "STORE_CHUNK wrap band not at both consume sites");
+        assert_eq!(
+            blk.matches("off + d3::D3_CHUNK_BYTES").count(),
+            0,
+            "an unchecked `off + D3_CHUNK_BYTES` survives post-corr"
+        );
+        let hits = blk.matches("off.checked_add(d3::D3_CHUNK_BYTES)").count();
+        assert!(hits >= 2, "STORE_CHUNK checked bound not on both legs");
         // 4.1 load-bearing fold anchors.
         let vm = read_anchor(VM_RS);
         assert!(
@@ -177,10 +184,17 @@ mod tests {
                 }
             }
         }
+        // 39.2-corr re-aim (the 37.6 convention): the cycle's own
+        // corrective row may append after it — the row still sits
+        // second-to-last with only `39.2-corr` following.
+        let cycle_idx = saw
+            .iter()
+            .position(|s| s == "39.2-cycle")
+            .expect("the 39.2-cycle row is missing");
         assert_eq!(
-            saw.last().map(String::as_str),
-            Some("39.2-cycle"),
-            "the 39.2-cycle row must append at END: {saw:?}"
+            saw[cycle_idx..],
+            ["39.2-cycle", "39.2-corr"],
+            "only the corrective row may follow 39.2-cycle: {saw:?}"
         );
         assert!(!cycle_row.is_empty(), "the 39.2-cycle row is missing");
         for needle in ["audit 39-2:", "4955721", "findings-filed"] {

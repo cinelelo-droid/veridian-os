@@ -16,8 +16,10 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use std::path::Path;
 
+    // 39.2-corr re-aim: the d3-wire corpus grew by the four F-39-2-B
+    // wrap-boundary cases (018..021) — 17 → 21.
     const HARNESSES: [(&str, usize); 5] = [
-        ("d3-wire", 17),
+        ("d3-wire", 21),
         ("n1-vb-wire", 16),
         ("vsock-frames", 23),
         ("virtq-desc", 33),

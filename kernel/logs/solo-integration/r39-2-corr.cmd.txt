@@ -1,0 +1,242 @@
+r39-2-corr — phase 39.2-corr lane (p39/corr-2)
+
+timestamp=2026-09-22T23:10Z
+runner=devin (lane 39.2-corr — the 39.2 external audit cycle's
+  corrective: F-39-2-A SLPT frame retention per ruling (a), F-39-2-B
+  checked-arithmetic on both STORE_CHUNK legs + corpus feed)
+base=hoplite/parion-f1e092d0 @ 3638b9be (audit cycle report + pins
+  merged)
+branch=p39/corr-2
+commits=phase39 39-2-corr: (≤2 — see git log)
+
+scope_walked =
+  The lane brief verbatim + docs/audits/AUDIT-REPORT-PHASE39-39.2.md
+    (419 lines — F-39-2-A §4.4, F-39-2-B §4.3, the context register,
+    §A anchor drift table).
+  kernel/src/syscall/mod.rs — MAP path :4739 (arm) →
+    validate_dma_window :5591 → dma_map_and_record :5797; UNMAP arm
+    :4804.
+  kernel/src/iommu/mod.rs — unmap_iova (both cfg arms) :518/:552,
+    map_domain_iova, revoke_domain_mappings :1518, drain_held_binding
+    :1270/:1438, free revoke_domain_mappings :1709.
+  kernel/src/cap/space.rs — dma_ref_count :271/:284, the
+    dma_domain_map bump :4077, dma_domain_unmap decrement :4113,
+    frame registry (RegistrySlot :117, alloc_object :1236, slot()
+    :1214 — ids are one-based: `slot()` resolves `id - 1`), the
+    reclaim gates (has_dma_ref :8745-8754, reclaim_pins :9050,
+    PinReason::DmaRefCount :8007), test_create_frame :7360,
+    orphan_sweep :9187, gmem_unmap :6163.
+  kernel/src/mm/vmm.rs — destroy_vspace :1299 + the cap-owned-leaf
+    consult cap_owns_phys :1379/:1410.
+  kernel/src/virtio/handoff.rs — record_window / clear_window_on_unmap
+    (the 41-corr bookkeeping this fix retires beside).
+  crates/virtio-blk-driver/src/main.rs — the two STORE_CHUNK consume
+    legs (:1949 mailbox req[1], :2139 door out[5], pre-edit) + the
+    same-axis count*512 multiplies :1918/:1964/:2086/:2154 + the
+    adjacent same-class svc-readback echo bound :1524.
+  conformance/fuzz/ — harness/d3_wire.rs D3SessionTable, corpus
+    layout (.hex + expected.txt `<stem> = <verdict>`),
+    tools/gen_corpus.py deterministic generator.
+  PLAN-PHASE39.md — `## Ledger` :590, last row 39.2-cycle.
+
+F-39-2-A design (ruling (a) — mirror dma_ref_count, verbatim):
+  space.rs gains the SLPT retention pair (cfg(any(iommu-program,
+    test)) — the same cfg the SLPT path itself is under):
+    frame_id_covering_phys(phys) — the bounded registry scan
+      cap_owns_phys runs, range-covering instead of exact-base
+      (phys − phys_base < 1<<size_bits); returns the one-based
+      registry id `slot()` resolves.
+    dma_retain_phys_range(phys, len) — page-walked (PAGE=0x1000,
+      alignment + checked_add end guards), one bump per DISTINCT
+      object the range covers (dedup on last_id — consecutive pages
+      of one object count once, matching dma_domain_map's
+      per-record bump); bump = `dma_ref_count.checked_add(1)
+      .unwrap_or(u32::MAX)` — the identical mechanism, not a
+      parallel counter. FAIL-CLOSED: a covered page resolving to no
+      live frame object rolls the partial bump back via
+      dma_release_phys_range(phys, cursor−phys) and Err's — a
+      half-retained record is never left.
+    dma_release_phys_range(phys, len) — the mirror walk,
+      saturating_sub(1) per distinct object.
+  dma_map_and_record (syscall/mod.rs :5811) — takes CAP_SPACE.lock()
+    inside the iommu-program arm after with_entry resolves (hpa,len);
+    retain (Err → return u64::MAX, nothing installed) →
+    map_domain_iova (Err → unwind this call's own bump via
+    dma_release_phys_range → u64::MAX; net-zero, the "failure arms
+    decrement nothing" clause — a bump only persists post-success) →
+    record_window → vaddr. One CAP_SPACE hold spans retain→install→
+    record.
+  unmap_iova (iommu/mod.rs) returns the retired record — both cfg
+    arms now `Result<Option<DmaMapping>, IommuError>`: the program
+    arm removes on exact (iova, len) match and hands the record back
+    (previously `Ok(())` — the removal was invisible to callers);
+    the non-program arm mirrors the shape. Free fn
+    unmap_domain_iova passes the Option through (selftest's `?` at
+    selftest.rs:120 recompiles — Option flows, the test still runs
+    the same arm).
+  SYS_VIRTIO_DMA_UNMAP arm (syscall/mod.rs :4808) — the arm now
+    takes `#[cfg(iommu-program)] CAP_SPACE.lock()` BEFORE
+    VIRTIO_DEVICES.lock() — the established CAP_SPACE →
+    VIRTIO_DEVICES → SMOKE_MANAGER order, never an inversion —
+    giving the single hold the architect named. Success path:
+    unmap_domain_iova → flush_iotlb_domain → `if let Some(m) =
+    removed { space.dma_release_phys_range(m.hpa.0, m.len); }` →
+    entry.clear_window_on_unmap(iova, len) — the record's hpa (not
+    entry.window.hpa) keys the release, so a mapping that was never
+    the active window still frees; both bookkeeping halves retire in
+    the one hold. Every failure arm returns u64::MAX before the
+    release — decrements nothing.
+  IommuManager::revoke_domain_mappings (iommu/mod.rs :1498) takes
+    `space: &mut CapabilitySpace` and releases per retired record
+    (`if let Some(m) = self.unmap_iova(...) { space.dma_release_-
+    phys_range(m.hpa.0, m.len); }`) — used by the program-arm
+    drain_held_binding :1323 (which already holds CAP_SPACE from its
+    caller) and by the free wrapper :1709 which locks CAP_SPACE
+    first then SMOKE_MANAGER. The cfg(test,not(iommu-program)) drain
+    arm's blanket `mappings.clear()` is untouched — test-only,
+    disjoint cfg, never coexists with retention.
+
+GATE-TRACE VERDICTS (all three reclaim surfaces — caught-by-gate,
+  NO fallback surface taken):
+  retype/sweep — CAUGHT: a frame dies only via free_frame_object/
+    free_orphan/reclaim_pins; has_dma_ref :8745 refuses while
+    frame.dma_ref_count > 0; reclaim_pins names PinReason::DmaRefCount
+    :9059. Exercised host-side (r39_2_corr::retained_frame_survives_
+    orphan_sweep_release_frees): retain → cap revoked → orphan_sweep
+    PINS (report.pinned>=1, object survives) → release → sweep frees.
+  destroy_vspace — CAUGHT: the leaf sweep consults
+    cap_space.cap_owns_phys(leaf_phys) at vmm.rs:1379/:1410 — a
+    retained FrameObject is registry-owned (cap-owned phys), the
+    leaf's frame is never PMM-freed; the object itself still carries
+    the dma_ref_count gate when its own reclaim leg runs.
+  gmem_unmap — CAUGHT: it unmaps translations only (gmem.unmap_4k(gpa)
+    :6163ff — no free_frame_object/free_orphan path in the body); the
+    frame object survives to the reclaim gate regardless.
+  → the auditor's fallback (domain-scoped SLPT walk at destroy) was
+    not needed; no surface bulk-frees retained frames.
+
+F-39-2-B design (checked arithmetic, symmetric both legs):
+  mailbox leg (req[1] site) and door leg (out[5] site) both now:
+    `if off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end >
+    2048) { err_marker(w0, "oversized-range"); <the leg's existing
+    D3_OP_ERR reply> }` — wrap at off ≥ 2^64−48 refuses tipado; the
+    compute-then-check `off + D3_CHUNK_BYTES > 2048` shape is gone.
+  Same-axis eager multiplies (the audit's named :1918/:1964/:2086/
+    :2154 legs — count*512 wraps for count ≥ 2^55 in debug builds):
+    all four sites reorder — `count == 0 || count > D3_MAX_SECTORS`
+    bound FIRST, then `let byte_len = count as usize * 512` ≤ 2048.
+  Adjacent same-class find (documented, fixed): the svc-readback
+    echo leg :1524 carried the identical `off + D3_CHUNK_BYTES >
+    echo.len()` wrap → `echo[off..]` slice panic — same checked_add
+    corrective, same-file, same-class.
+  Corpus feed: gen_corpus.py emits 4 new cases (018-store-chunk-wrap
+    off=U64MAX/U64MAX−47/U64MAX−40, 019-store-chunk-boundary off=
+    0/2000/2001/2048, 020-store-chunk-no-session, 021-store-range-
+    huge-count count=1<<55/5/4/0); harness/d3_wire.rs gains the
+    STORE_CHUNK + STORE_RANGE legs carrying the verbatim bounds
+    (010/014 verdicts updated honestly — the ops are no longer
+    "unknown"). fuzz-run: 21 cases, 0 mismatches.
+  BOUND NAMED HONESTLY: no in-tree TCG consumer writes a wrap-
+    boundary STORE_CHUNK — the scripted ptvblk legs drive ordinary
+    block I/O, so no verbatim TCG refusal line exists; refusal is
+    pinned host-side (corpus verdicts + source probes + the
+    exercised-cell pins), the ptvblk re-run is the non-regression
+    floor.
+
+commands + verbatim output =
+
+$ grep -n "dma_ref_count > 0\|PinReason::DmaRefCount" \
+    kernel/src/cap/space.rs
+8007:    /// Frame/IoMem still DMA-mapped into a domain (`dma_ref_count > 0`).
+8750:            .map_or(false, |frame| frame.dma_ref_count > 0);
+9059:                (frame.dma_ref_count > 0).then_some(PinReason::DmaRefCount)
+
+$ grep -n "cap_owns_phys(leaf_phys)" kernel/src/mm/vmm.rs
+1379:                        if cap_space.cap_owns_phys(leaf_phys) {
+1410:                        if cap_space.cap_owns_phys(leaf_phys) {
+
+$ grep -n "dma_retain_phys_range(hpa, len)\|map_domain_iova(\|dma_release_phys_range(hpa, len)\|record_window(" kernel/src/syscall/mod.rs
+5827:    if space.dma_retain_phys_range(hpa, len).is_err() {
+5830:    if crate::iommu::map_domain_iova(
+5842:        space.dma_release_phys_range(hpa, len);
+5845:    let _ = record_window(
+
+$ sed -n '4804,4870p' kernel/src/syscall/mod.rs  (UNMAP arm — the
+  single-hold retire: CAP_SPACE :4809 precedes VIRTIO_DEVICES :4810;
+  unmap :4828 → flush :4848 → release(m.hpa.0, m.len) :4851 →
+  clear_window_on_unmap :4862; every `return u64::MAX` precedes :4851)
+
+$ python3 conformance/fuzz/tools/gen_corpus.py
+d3_wire: 21 cases
+
+$ (cd /tmp && cargo run --manifest-path \
+    ~/repos/veridian-os/conformance/fuzz/Cargo.toml --bin fuzz-run)
+[FUZZ-d3-wire] cases=21 mismatches=0 unexpected=0
+[FUZZ-n1-vb-wire] cases=16 mismatches=0 unexpected=0
+[FUZZ-vsock-frames] cases=23 mismatches=0 unexpected=0
+[FUZZ-virtq-desc] cases=33 mismatches=0 unexpected=0
+[FUZZ-pci-cfg-write] cases=15 mismatches=0 unexpected=0
+[FUZZ-d3-wire] sweep cases=20000 errs=5422 seed=0x123456789abcdef0
+[FUZZ-n1-vb-wire] sweep cases=20000 frames=27471 closed=17578 seed=0x123456789abcdef0
+[FUZZ-vsock-frames] sweep cases=5000 pkts=14235 errs=4629 seed=0x123456789abcdef0
+[FUZZ-virtq-desc] sweep cases=20000 pops=405 errs=16590 seed=0x123456789abcdef0
+[FUZZ-pci-cfg-write] sweep cases=20000 writes=92656 refused=19938 seed=0x123456789abcdef0
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — 0 errors
+
+$ cargo check -p veridian-kernel -p veridian-shared -p init \
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant \
+    -p userland_rt -p console -p shell -p tmpfs --features \
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    Finished `dev` profile [unoptimized + debuginfo] target(s) — 0 errors
+
+$ cargo check -p virtio-blk-driver
+    Finished `dev` profile — 2 warnings (pre-existing unused import
+    + dead-code), 0 errors
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ bash tools/run-r38-2-tcg.sh --init-features ptvblk --repeat 1 \
+    --run-root kernel/logs/p39-corr-2/ptvblk-ir1
+[QEMU] iteration 1 exit=124 marker_chains=OK \
+    log_sha256=833486a8573860413811e6a177d0ed6e22cf906a13629e23077f26a54854e329
+[DONE] sidecar=kernel/logs/p39-corr-2/ptvblk-ir1/r38-2-pttcg.cmd.txt
+  iter1_p35_verdict=attach_ok drain_at=669 release_at=none attach_at=674 quiesce_at=677 detach_at=681
+  iter1_p37_verdict=recorded attach_at=706 delivered_at=709 armed_at=707 recorded_at=715
+  iter1_marker_chains=present_in_order
+  live lines verbatim (r38-2-pttcg.log):
+    :578 [vmm_smoke] pt dma_map iova=gpa ok gpa=0x8000000
+    :579 [vmm_smoke] pt dma_map iova=gpa ok gpa=0x8001000
+    :584 [vmm_smoke] pt vblk live map iova=0x40020000
+    :585 [PHASE4] dma translation verified (IOVA != HPA)
+    :483 [vmm_smoke] r30-2 unmap head+tail+interior ok
+    :674 [vmm_smoke] pt vblk attach=Ok
+    :677 [vmm_smoke] pt vblk quiesce=Ok
+    :735 [vmm_smoke] pt fault2 dma_map iova=0x8000000 ok
+    :743 [vmm_smoke] pt fault2 reattach=Ok
+  MAP/UNMAP exercised live post-change; device works end-to-end —
+  the retention path is wired right (exit=124 is the harness's own
+  300s QEMU timeout after markers complete; cmd.txt exit_status=0).
+
+$ (cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml)
+test result: ok. 2864 passed; 0 failed; 19 ignored; 19 doctests ok
+  (r39_2_corr ×11 green; the 37.6 stale-pin refresh re-aimed r27_4,
+   r35_1, r39_2_audit ×2, r39_3, r41_corr ×2, r39_7, r39_8, r39_rev,
+   r39_rev_corr — each carries a `39.2-corr re-aim:` marker line)
+
+flags_for_39-rev / follow-ups =
+  F-39-2-A CLOSED (caught-by-gate on all three surfaces — no
+    fallback owner needed).
+  F-39-2-B CLOSED (both legs checked + corpus; TCG refusal line is
+    a named carry — no consumer leg generates the wrap input).
+  Adjacent same-class close: svc-readback echo bound :1524
+    (checked_add, same file) — recorded, not a new finding.
+  Context-register nits NOT fixed per the cycle's register
+    (unmap_iova exact-match nit's exact-match semantics are now
+    load-bearing for the release key; the blk ride-along taxonomy
+    stays verbatim).
+  `caller_idx` param :6236 now-unused under the arm split —
+    pre-existing warning shape, left verbatim.

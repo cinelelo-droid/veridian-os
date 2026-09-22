@@ -285,7 +285,8 @@ mod tests {
         let tail_after = ledger.split("| 39.8 |").nth(1).unwrap_or("");
         for later in tail_after.lines().filter(|l| l.starts_with("| 39.")) {
             assert!(
-                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |"),
+                // 39.2-corr re-aim: the cycle's corrective row also allowed.
+                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |") || later.starts_with("| 39.2-corr |"),
                 "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }

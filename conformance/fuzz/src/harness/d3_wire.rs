@@ -47,6 +47,7 @@
 use crate::corpus;
 use crate::d3_contract as d3;
 use crate::d3_session::D3SessionTable;
+use crate::g3_contract as g3;
 use crate::prng::SplitMix64;
 
 /// One 8-word wire message dispatched against the session machinery.
@@ -96,6 +97,34 @@ fn step(t: &mut D3SessionTable, w: &[u64; 8]) -> String {
                 format!("hclose:{}", if owned { "owned" } else { "foreign" })
             }
             None => "hclose:no-session".into(),
+        },
+        // F-39-2-B: the provider's STORE_CHUNK stage bound verbatim —
+        // checked arithmetic on a full wire u64 (`off + 48` wraps at
+        // off >= 2^64-48), never compute-then-check. The virtio-blk
+        // mains run this exact shape on both legs (mailbox req[1],
+        // door out[5]).
+        d3::D3_OP_STORE_CHUNK => match t.find(tid) {
+            Some(_i) => {
+                let off = w[2] as usize;
+                match off.checked_add(d3::D3_CHUNK_BYTES) {
+                    Some(end) if end <= 2048 => format!("store:ack:{off}"),
+                    _ => "store:refuse".into(),
+                }
+            }
+            None => "store:no-session".into(),
+        },
+        // F-39-2-B: STORE_RANGE's count bound precedes the multiply —
+        // `count * 512` ahead of the bound wrapped for count >= 2^55.
+        d3::D3_OP_STORE_RANGE => match t.find(tid) {
+            Some(_i) => {
+                let count = w[2];
+                if count == 0 || count > g3::D3_MAX_SECTORS {
+                    "store-range:refuse".into()
+                } else {
+                    format!("store-range:ack:{}", count as usize * 512)
+                }
+            }
+            None => "store-range:no-session".into(),
         },
         d3::D3_VFS_STAT | d3::D3_VFS_SEEK | d3::D3_VFS_WRITE | d3::D3_VFS_LS
         | d3::D3_VFS_DELETE => match t.find(tid) {

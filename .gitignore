@@ -116,3 +116,11 @@ kernel/logs/r39-4-tcg/**/build-stage/
 kernel/logs/r39-4-tcg/**/esp/
 kernel/logs/r39-4-tcg/**/ovmf/
 kernel/logs/r39-4-tcg/**/disks/
+
+# Phase 39.2-corr evidence serial logs are tracked (SLPT-retention TCG non-regression proof).
+!kernel/logs/p39-corr-2/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/p39-corr-2/**/build-stage/
+kernel/logs/p39-corr-2/**/esp/
+kernel/logs/p39-corr-2/**/ovmf/
+kernel/logs/p39-corr-2/**/disks/

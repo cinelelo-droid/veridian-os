@@ -551,7 +551,10 @@ mod tests {
         );
 
         // disarm → revoke → probe → detach → journal.
-        let revoke = pos(drain_tail, "self.revoke_domain_mappings(live_did)");
+        // 39.2-corr re-aim: the revoke now threads the drain's
+        // `space` hold — each retired record releases its frame
+        // retention under the caller's CAP_SPACE hold.
+        let revoke = pos(drain_tail, "self.revoke_domain_mappings(live_did,space)");
         let doorbell = pos(
             drain_tail,
             "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx)",
