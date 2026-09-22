@@ -59,7 +59,15 @@ The two scope-adaptations the roadmap's verbatim text needs (recorded honestly, 
   and the checklist's gap rows (README/Quickstart/CI/limitations consolidated doc — 42.4 is the consolidated-limitations row's owner).
 - **`AI-PILLAR-ASSESSMENT.md` + `kernel/logs/g8/timeout-bound/iter1.cmd.txt`** — the Track-G state the direction note continues: G-rev REVISE (4M/8m/9n — PROMPT_CHUNK wrap, `strs_carve` bound, `provision_domain_grant` fail-arms, `spawn_unwind` reclaim — corrective owners named in-report); G-rev-2 REVISE (M-G2-1 cross-session transcript bleed — **closed by construction at g-corr-2** via `assist_history_<sid>` namespace; the ASSIST-wire isolation claim proven by construction); G8's bound recorded verbatim (`iter1`: timeout_s=3600 mid-stage, `WGT_STAGED`/`WGT_MODEL_OK` missing for the 91,893,088-byte SmolLM2 — a host-TCG-throughput bound, never a product defect; the EVIDENCE_PASS-RESET leg = the evidence flow resets the ASSIST session after T7 because the answer itself spends ctx=36).
 
-## Rulings (PROPOSED — the architect ratifies)
+## Rulings (RATIFIED — architect, 2026-09-22, at plan merge)
+
+All eight rulings ratified as proposed: **P42-R1** the verdict trichotomy {CLOSED-verbatim / CLOSED-with-named-carry / carried-into-1.x} — a carry without a named owner is an audit finding; **P42-R2** the "signed artefacts" honesty ruling (sha256 manifest + input pins + `--verify`; cryptographic signing a named bound); **P42-R3** K-leg gating never blocks 1.0 and never silently upgrades; **P42-R4** the entry preconditions; **P42-R5** the release-set definition (QUICKSTART TCG-bootable set + recipe artefacts; host inputs pinned never shipped); **P42-R6** supported = under-emulation only, LDD gated not supported; **P42-R7** lane discipline verbatim; **P42-R8** the tag lands on the architect's sign-off of 42-rev.
+
+DQ dispositions: **DQ-42-1 (a)** — R0.1..R0.13 walked verbatim, pre-R0.1 cited never re-audited. **DQ-42-2 (a)** — annotated tag on the sign-off merge; the final spelling is mine (working name `r0_14-kernel-1.0`). **DQ-42-3 (a)** — `--verify` in the same step. **DQ-42-4 (a)** — SharedFrame named as candidate only; the amendment files at the §8 gate in 1.x. **DQ-42-5 (a)** — in-flight cells recorded verbatim; sequencing is the architect's.
+
+**Architect's additions at ratification:**
+- **P42-R4(b) resolved here:** F-40-1-5 (`entry.window`) is assigned to **41.6** — the Phase-41 hygiene/dispositions row names the corrective row id in its carries sweep; the fix itself remains a post-freeze change under the §8 gate whenever its lane lands.
+- **Sequencing per DQ-42-5(a):** 42.1 **waits for Phase 41's close** — the audit's center of gravity is re-derivation, and an R0.13 verdict mid-flight would stale the table the same day. 42.1 launches once 41-rev lands (R0.13 verdict named); 42.2–42.6 follow their stated dependencies.
 
 | Ruling | Text |
 |---|---|
@@ -174,12 +182,12 @@ Concretely, to declare **R0.14 / Kernel-1.0 readiness DONE**:
 
 | Step | Outcome | Status | Commit |
 |---|---|---|---|
-| — | *(No ledger rows authored at plan-draft time — the lane instruction: the architect ratifies; the 42-plan row and every step row append at this table's END as they land.)* | — | — |
+| 42-plan | Plan drafted `48a5b1cb` (milestone + rows 42.1–42.6 + 42-rev mapped to the roadmap verbatim where honest, adapted where the project stands — the "signed" honesty ruling P42-R2; the K-gated LDD P42-R6; the `vmm` leg's real artefact P42-R5); rulings RATIFIED by the architect at merge (P42-R1..R8 verbatim; DQ-42-1..5 all (a); P42-R4(b) resolved — F-40-1-5 → 41.6; sequencing — 42.1 waits Phase 41's close). | done | `phase42 plan:` + architect ratification |
 
 ## Sign-off
 
 | Role | Verdict |
 |---|---|
 | PLANNING lane | Plan drafted — milestone + rows 42.1–42.6 + 42-rev mapped to the roadmap verbatim where honest, adapted where the project stands (the "signed" honesty ruling; the K-gated LDD; the `vmm` leg's real artefact); P42-R1..R8 + DQ-42-1..5 PROPOSED; the gate-audit's machine-derived input table recorded at base `cf70cc10`; preconditions per P42-R4 recorded verbatim. |
-| ARCHITECT | — pending (the phase opens on the P42-R4 preconditions + the ratified rulings) |
+| ARCHITECT | RATIFIED — P42-R1..R8 verbatim as proposed; DQ-42-1..5 resolved (a); F-40-1-5 assigned to 41.6; 42.1 held for Phase 41's close per DQ-42-5(a). |
 | RE-REVIEWER | — pending (42-rev) |
