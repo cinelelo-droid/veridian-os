@@ -75,6 +75,17 @@ pub const BAR_OFF: usize = 0x10;
 /// Six type-0 BARs.
 pub const BAR_COUNT: usize = 6;
 
+/// Expansion-ROM BAR dword (`0x30`) — a seventh shadow row outside
+/// the BAR region proper (38.2 / DQ-38-4(a)): same probe/program
+/// semantics as a memory BAR, different bit layout — bit 0 is the
+/// *enable* flag (held in the image, never set in the base), bits
+/// 10:0 are address LSBs, no type field.
+pub const ROM_OFF: usize = 0x30;
+/// The ROM row's index inside the per-slot arrays (`[BAR_COUNT]`).
+pub const ROM_BAR_INDEX: usize = BAR_COUNT;
+/// Per-slot array extent — the six type-0 BARs plus the ROM row.
+pub const SLOT_COUNT: usize = BAR_COUNT + 1;
+
 /// `PCI_COMMAND` byte offset.
 pub const COMMAND_OFF: usize = 0x04;
 /// `PCI_STATUS` byte offset (W1C — ignored writes).
@@ -220,6 +231,10 @@ pub enum BarKind {
     Io,
     /// Reserved memory-type encoding in bits 2:1.
     Reserved,
+    /// Expansion-ROM row (index [`ROM_BAR_INDEX`]) — always 32-bit
+    /// memory; a nonzero dword at `0x30` decodes here regardless of
+    /// the low bits' contents (the ROM dword has no type field).
+    Rom,
 }
 
 /// Shadow build / access errors — every variant is a typed refusal.
@@ -286,17 +301,24 @@ pub struct CfgShadow {
     /// curated BAR slot. Write-time drop classification (P33-R4).
     excised_dwords: u64,
     /// Per-slot decoded kind — the REAL decode (evidence), even for
-    /// curated slots whose image dwords read zero.
-    bar_kind: [BarKind; BAR_COUNT],
+    /// curated slots whose image dwords read zero; slot
+    /// [`ROM_BAR_INDEX`] is the ROM row (38.2).
+    bar_kind: [BarKind; SLOT_COUNT],
     /// Programmed guest base per BAR slot (the shadowed BAR content's
     /// decoded base; `None` = never programmed).
-    bar_base: [u64; BAR_COUNT],
-    /// Per-BAR size-probe latch.
-    bar_probe: [bool; BAR_COUNT],
-    /// Declared authored extent per BAR in bytes (the 32.2 authoring
+    bar_base: [u64; SLOT_COUNT],
+    /// Per-slot prefetchable flag — the memory BAR's bit-3 cell the
+    /// type decode drops (38.2: a prefetchable BAR is a real shape,
+    /// not a distinct kind; the flag is evidence + the mirror's
+    /// leaf-selection input).
+    bar_prefetchable: [bool; SLOT_COUNT],
+    /// Per-slot size-probe latch.
+    bar_probe: [bool; SLOT_COUNT],
+    /// Declared authored extent per slot in bytes (the 32.2 authoring
     /// leg's `pages * 0x1000`; `0` = not authored / not mirrorable) —
-    /// DQ-32-6's advertised size.
-    declared_len: [u32; BAR_COUNT],
+    /// DQ-32-6's advertised size. Slot [`ROM_BAR_INDEX`] carries the
+    /// authored ROM window's extent when the record has one.
+    declared_len: [u32; SLOT_COUNT],
     /// The drop histogram.
     drops: DropHistogram,
 }
@@ -364,14 +386,21 @@ fn bar_kind_of(dword: u32) -> BarKind {
     }
 }
 
+/// The memory BAR's prefetchable bit (BAR dword bit 3) — evidence
+/// only; QEMU's modern virtio devices ride prefetchable Mem64 bars.
+fn bar_prefetchable_of(kind: BarKind, dword: u32) -> bool {
+    matches!(kind, BarKind::Mem32 | BarKind::Mem64) && dword & 0x08 != 0
+}
+
 impl CfgShadow {
     /// Pull the real header: 64 `DEVICE_CFG` dword reads.
     ///
-    /// `declared_len[i]` is BAR `i`'s authored extent (bytes) — what
+    /// `declared_len[i]` is slot `i`'s authored extent (bytes) — what
     /// the 32.2 leg committed to the record's `mmio[]`, always a whole
-    /// number of 4 KiB pages. The shadow advertises exactly this at
+    /// number of 4 KiB pages; index [`ROM_BAR_INDEX`] is the authored
+    /// ROM window's extent. The shadow advertises exactly this at
     /// probe time, never the real BAR size (DQ-32-6).
-    pub fn build(door: &mut impl PtDoor, declared_len: [u32; BAR_COUNT]) -> Result<Self, ShadowError> {
+    pub fn build(door: &mut impl PtDoor, declared_len: [u32; SLOT_COUNT]) -> Result<Self, ShadowError> {
         let mut image = [0u8; CFG_BYTES];
         for i in 0..(CFG_BYTES / 4) {
             let offset = (i * 4) as u16;
@@ -384,8 +413,9 @@ impl CfgShadow {
             image[i * 4..i * 4 + 4].copy_from_slice(&dword.to_le_bytes());
         }
 
-        let mut bar_kind = [BarKind::Absent; BAR_COUNT];
-        let mut bar_base = [0u64; BAR_COUNT];
+        let mut bar_kind = [BarKind::Absent; SLOT_COUNT];
+        let mut bar_base = [0u64; SLOT_COUNT];
+        let mut bar_prefetchable = [false; SLOT_COUNT];
         let mut i = 0;
         while i < BAR_COUNT {
             let off = BAR_OFF + 4 * i;
@@ -398,11 +428,13 @@ impl CfgShadow {
                     );
                     bar_kind[i] = BarKind::Mem64;
                     bar_kind[i + 1] = BarKind::Mem64High;
+                    bar_prefetchable[i] = bar_prefetchable_of(BarKind::Mem64, dword);
                     bar_base[i] = (u64::from(hi) << 32) | u64::from(dword & 0xFFFF_FFF0);
                     i += 2;
                 }
                 kind => {
                     bar_kind[i] = kind;
+                    bar_prefetchable[i] = bar_prefetchable_of(kind, dword);
                     bar_base[i] = match kind {
                         BarKind::Mem32 | BarKind::Mem64 => u64::from(dword & 0xFFFF_FFF0),
                         BarKind::Io => u64::from(dword & 0xFFFF_FFFC),
@@ -412,6 +444,20 @@ impl CfgShadow {
                 }
             }
         }
+        // 38.2 (DQ-38-4(a)): the ROM row — the dword at `0x30` decodes
+        // as a 32-bit memory row verbatim. A nonzero dword is a real
+        // ROM BAR (base `& !0x7FF`, enable at bit 0); zero is Absent.
+        // An UNAUTHORED row (a ROM the record didn't window — the
+        // e1000's unaligned all-ones dword) stays real-and-read-only
+        // like an I/O BAR: served bytes are the hardware's own.
+        let rom_dword =
+            u32::from_le_bytes(image[ROM_OFF..ROM_OFF + 4].try_into().unwrap_or([0; 4]));
+        bar_kind[ROM_BAR_INDEX] = if rom_dword == 0 {
+            BarKind::Absent
+        } else {
+            BarKind::Rom
+        };
+        bar_base[ROM_BAR_INDEX] = u64::from(rom_dword & !0x7FF);
 
         // Capability-list walk — dword-aligned `next` pointers above
         // the type-0 header (>= `CAP_MIN_OFF`), bounded, loop-guarded.
@@ -500,7 +546,8 @@ impl CfgShadow {
             excised_dwords,
             bar_kind,
             bar_base,
-            bar_probe: [false; BAR_COUNT],
+            bar_prefetchable,
+            bar_probe: [false; SLOT_COUNT],
             declared_len,
             drops: DropHistogram::default(),
         })
@@ -542,23 +589,54 @@ impl CfgShadow {
     }
 
     /// The caller-declared advertised extent for `bar` in bytes —
-    /// `0` for unadvertised (curated) or I/O BARs.
+    /// `0` for unadvertised (curated) or I/O BARs; `bar ==`
+    /// [`ROM_BAR_INDEX`] is the authored ROM window's extent.
     #[must_use]
     pub fn declared_len(&self, bar: usize) -> u32 {
         self.declared_len[bar]
     }
 
-    /// Decoded BAR kind.
+    /// Decoded BAR kind — `bar ==` [`ROM_BAR_INDEX`] gives the ROM row
+    /// ([`BarKind::Rom`] or [`BarKind::Absent`]).
     #[must_use]
     pub fn bar_kind(&self, bar: usize) -> BarKind {
         self.bar_kind[bar]
     }
 
     /// The BAR slot's decoded base — real base from the claim-time
-    /// image until the guest programs it.
+    /// image until the guest programs it; the ROM row's is
+    /// `dword & !0x7FF`.
     #[must_use]
     pub fn bar_base(&self, bar: usize) -> u64 {
         self.bar_base[bar]
+    }
+
+    /// The slot's prefetchable flag — the memory BAR's bit-3 cell
+    /// (38.2's evidence + leaf-selection input).
+    #[must_use]
+    pub fn bar_prefetchable(&self, bar: usize) -> bool {
+        self.bar_prefetchable[bar]
+    }
+
+    /// The ROM dword verbatim from the claim-time image.
+    #[must_use]
+    pub fn rom_dword(&self) -> u32 {
+        u32::from_le_bytes(
+            self.image[ROM_OFF..ROM_OFF + 4].try_into().unwrap_or([0; 4]),
+        )
+    }
+
+    /// Bitmask of the slots whose authored BAR is prefetchable —
+    /// the 38.2 shadow-built line's `pref=` field.
+    #[must_use]
+    pub fn prefetch_mask(&self) -> u8 {
+        let mut mask = 0u8;
+        for (i, p) in self.bar_prefetchable.iter().enumerate() {
+            if *p {
+                mask |= 1 << i;
+            }
+        }
+        mask
     }
 
     /// The guest-programmed INTx routing pair, verbatim.
@@ -593,7 +671,9 @@ impl CfgShadow {
             // A slot-0 high half is unreachable by construction.
             BarKind::Mem64High => None,
             BarKind::Mem32 | BarKind::Mem64 | BarKind::Io | BarKind::Reserved => Some(bar),
-            BarKind::Absent => None,
+            // Rom lives only at index 6 — outside the BAR region this
+            // helper is called on.
+            BarKind::Absent | BarKind::Rom => None,
         }
     }
 
@@ -625,6 +705,17 @@ impl CfgShadow {
         buf[..sz].copy_from_slice(&self.image[off..off + sz]);
         for (i, b) in buf[..sz].iter_mut().enumerate() {
             let at = off + i;
+            // The ROM row answers its own probe under the declared
+            // extent — mask in bits 31:11, the low 11 bytes
+            // (enable + reserved) verbatim from the image (38.2 /
+            // DQ-38-4(a): a real ROM probe's answer shape).
+            if (ROM_OFF..ROM_OFF + 4).contains(&at) && self.bar_probe[ROM_BAR_INDEX] {
+                let mask = self.probe_mask(ROM_BAR_INDEX);
+                let orig = self.rom_dword();
+                let probe32 = (mask as u32) | (orig & 0x7FF);
+                *b = probe32.to_le_bytes()[at % 4];
+                continue;
+            }
             if !(BAR_OFF..BAR_OFF + 4 * BAR_COUNT).contains(&at) {
                 continue;
             }
@@ -769,6 +860,55 @@ impl CfgShadow {
                 bar: owner as u8,
                 base,
             });
+        }
+
+        // ── ROM BAR row (38.2 / DQ-38-4(a)) ─────────────────────
+        // The `0x30` dword is outside the BAR region but lives by
+        // the same rules on an AUTHORED ROM window: full-dword
+        // writes arm the probe (all writable address bits set) or
+        // program the guest base — the enable bit and reserved low
+        // bits shadow verbatim. An UNADVERTISED row keeps the real
+        // dword read-only (deny-and-document, the I/O convention);
+        // an absent row drops as an absent BAR would.
+        if off == ROM_OFF && off % 4 == 0 {
+            match self.bar_kind[ROM_BAR_INDEX] {
+                BarKind::Absent => {
+                    self.drops.note(DropClass::AbsentBar);
+                    return Ok(WriteVerdict::Dropped {
+                        class: DropClass::AbsentBar,
+                    });
+                }
+                BarKind::Rom => {
+                    if self.declared_len[ROM_BAR_INDEX] == 0 {
+                        self.drops.note(DropClass::ReadOnly);
+                        return Ok(WriteVerdict::Dropped {
+                            class: DropClass::ReadOnly,
+                        });
+                    }
+                    if size != 4 {
+                        self.drops.note(DropClass::BarPartial);
+                        return Ok(WriteVerdict::Dropped {
+                            class: DropClass::BarPartial,
+                        });
+                    }
+                    let mask = self.probe_mask(ROM_BAR_INDEX) as u32;
+                    if mask != 0 && value & mask == mask {
+                        self.bar_probe[ROM_BAR_INDEX] = true;
+                        return Ok(WriteVerdict::BarProbe {
+                            bar: ROM_BAR_INDEX as u8,
+                        });
+                    }
+                    self.bar_probe[ROM_BAR_INDEX] = false;
+                    self.image[off..off + 4].copy_from_slice(&value.to_le_bytes());
+                    let base = u64::from(value & !0x7FF);
+                    self.bar_base[ROM_BAR_INDEX] = base;
+                    return Ok(WriteVerdict::BarProgram {
+                        bar: ROM_BAR_INDEX as u8,
+                        base,
+                    });
+                }
+                _ => unreachable!("ROM row decodes only to Absent|Rom"),
+            }
         }
 
         // ── PCI_COMMAND word ──────────────────────────────────────

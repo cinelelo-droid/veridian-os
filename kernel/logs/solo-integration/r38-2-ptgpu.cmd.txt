@@ -1,0 +1,221 @@
+r38-2-ptgpu — phase 38.2 lane (p38/2-ptgpu)
+
+timestamp=2026-09-22T11:20Z
+runner=devin (lane 38.2 — the TCG ptgpu milestone: the full
+  passthrough machinery chain on QEMU-emulated virtio-gpu-pci +
+  virtio-keyboard-pci + virtio-tablet-pci riding the 38.1
+  chunk-granular IoMem machinery + DDENV v2)
+base=hoplite/parion-f1e092d0@b6f28a4 (38.1 machinery merged:
+  chunk mint {12,21,30}, MAX_CLAIM_IOMEM_MINTS=192, PS-bit leaves,
+  DDENV v2, ROM 0x30 probe authored at ROM_BAR_INDEX=6,
+  MAX_DEVICE_BINDINGS=256)
+branch=p38/2-ptgpu
+commit=phase38 38.2: TCG ptgpu milestone — `ptgpu` init profile
+  (records 0x2000/0x2800/0x3000 at base_slots 136/144/152, claim
+  span 32..160), vmm_smoke DDENV v2 consumption (occupancy = chunk
+  count; MAX_CLAIM_WINDOWS=INVENTORY_MAX_MMIO), the per-device pt
+  arc (cfg shadow incl. ROM row + prefetch cells → barmirror at
+  guest GPA → DMA domain + identity map + attach → MSI-X via the
+  claimed IoMem → teardown + gen-2 re-claim), marker families
+  `pt gpu …`/`pt inp kbd …`/`pt inp tab …`, runner
+  tools/run-r38-2-tcg.sh (virtio-gpu-pci@4.0 + virtio-keyboard@5.0
+  + virtio-tablet@6.0, -display none), pins r38_2 x7, ledger row
+  38.2 at END, sidecar.
+
+file_set=
+  Cargo.toml (owned — profile.release.package.vmm_smoke: the ptgpu
+    arc grew the ELF to 63 pages vs the 58-slot staging span
+    (832..890; the console band owns 890..999 — the span cannot
+    grow), so the crate builds size-optimized: 48 pages → demand
+    53, the 36.2 contract's real demand edge. Package-scoped.)
+  init/Cargo.toml (owned — ptgpu = ["pt"]).
+  init/src/loader.rs (owned — the ptgpu request records
+    0x2000@136 / 0x2800@144 / 0x3000@152 in the vmm spec,
+    VMM_CLAIM_SPAN re-declared 32..160 under the feature (the
+    ptgpu windows sit above the e1000's 40..110 and the pt bands;
+    the ptvblk 120..127 window stays interior — the 36.2
+    contract's span-covers-every-request invariant preserved),
+    the RECLAIMED i2d signal packs each device's gen-2 generation
+    at bits {8,16,24,32} so the env page's gen-1 records are never
+    misread as the re-claim verdict).
+  vmm_smoke/src/pt/mod.rs (owned — 38.1 flag 2 binding: the
+    ClaimedWindow is the DECLARED window record verbatim under v2
+    (phys_base + len + cap_slot = first chunk + chunk_count) —
+    consumers walk chunks via for_each_chunk, never re-derive
+    pages; MAX_CLAIM_WINDOWS=INVENTORY_MAX_MMIO=4 bounds the
+    window RECORDS (it never bounded mints — the 192-mint budget
+    lives in the kernel's claim plan; sizing it to 192 would have
+    named the wrong invariant)).
+  vmm_smoke/src/pt/cfgshadow.rs (owned — ROM-BAR shadow cell at
+    index 6 (bar_prefetchable[SLOT_COUNT] gains the ROM row;
+    rom_dword reports the probed value — QEMU virtio devices
+    report 0x0, e1000 reports 0xfff80000) + the prefetchable-BAR
+    bit-3 cells (prefetch_mask — gpu/kbd/tab read pref=0x10
+    (BAR4), e1000 pref=0x0); the BAR4 Mem64 upper dword is not its
+    own BAR (the scan's mem64_hi skip — a phantom 'BAR5' row is
+    invented otherwise)).
+  vmm_smoke/src/pt/barmirror.rs (owned — chunk-granular
+    consumption: mirror maps the minted IoMem chunk at the
+    guest-programmed GPA; per-chunk leaves via
+    gmem_map_iomem's leaf-level select (gpu bar4 = 4 chunks →
+    leaves=4, bar1 = leaves=1)).
+  vmm_smoke/src/pt/msi.rs (owned — rides each device's MSI-X table
+    through the claimed IoMem verbatim: cap-chain walk, vectors=
+    (gpu 3, inputs 2), bind/program/table-write + bounded MSIX-MC
+    arm write; inputs' binds resolve BandExhausted — the IRQ
+    band is spent).
+  vmm_smoke/src/pt/teardown.rs (owned — plan_into(input,&mut
+    TearPlan): the ~6.2 KiB plan never stages through the
+    caller's frame (a by-value return of the Step-array literal
+    overflowed the 16 KiB domain stack — dev_teardown_leg's frame
+    is 0x1000 now); TearInput borrows the PageSets (the copies
+    were the overflow)).
+  vmm_smoke/src/pt_leg.rs (owned — the ptgpu arc: dev_cfg_leg /
+    dev_iomem_leg / dev_mirror_leg / dev_dma_leg / dev_attach_leg /
+    dev_msi_leg / dev_teardown_leg run per ptgpu device verbatim
+    behind the ddenv corroboration; the e1000 arc is unchanged
+    byte-for-byte under both postures. The book's installed-leaves
+    note happens ONCE after the mirror loop (installed_leaves is
+    cumulative across BARs — a per-BAR note re-inserts the earlier
+    leaves). The teardown order line emits in ONE SYS_PRINT — a
+    per-field write lets a concurrent domain's output split the
+    marker mid-line (the ptvblk x ir0 cell split at I@0x8007000
+    behind [loader] output; kernel cap 4096).
+  tools/run-r38-2-tcg.sh (owned — cloned from run-r37-2-tcg.sh:
+    -device virtio-gpu-pci,addr=4.0,disable-legacy=on,
+    iommu_platform=on + virtio-keyboard-pci,addr=5.0 +
+    virtio-tablet-pci,addr=6.0, -display none; grid ptgpu x
+    intremap{1,0} + pt/ptvblk non-regression cells; the ptgpu
+    STUB shares pt's DEVICE_CLAIMED verdict (three claims, no
+    extra spawn — the TCB fits); marker-chain checker extended
+    per family).
+  kernel/tests/r01a-host/src/r38_2.rs (owned — 7 pins: the grown
+    claim span's preflight cells, DDENV v2 chunk-count
+    consumption, the ROM row + prefetch cells, chunk-mirror leaf
+    selection, the gen-2 verdict sweep — structural where the
+    host can't reach) + lib.rs registration + re-sung pins
+    (r32_3/r33_2/r33_3/r33_6/r36_2/r36_4 absorb the v2 window
+    record + SLOT_COUNT).
+
+evidence (kernel/logs/r38-2/<cell>/ — full serial logs + per-cell
+  cmd sidecars):
+
+  ptgpu x intremap=1 (THE MILESTONE) — marker chain verbatim per
+    family per link, in runner check order:
+
+    gpu (00:04.0, dev=0x2000 gen=3 window 136..143):
+      pt gpu ddenv corroborated dev=0x2000 gen=3 mmio=5
+        136@0xc10c7000 137@0x800004000 138@0x800005000
+        139@0x800006000 140@0x800007000 irq=10@141 dma@142
+        handle@143
+      pt gpu cfg dword0=0x10501af4 (virtio real) /
+        command write ok / write refused off=0x00 /
+        read refused off=0x1000
+      pt gpu cfg shadow built caps=6 hidden=0
+        authored=0x0x98:0x0x11 rom=0x0 pref=0x10 msix=1
+        intline=10 intpin=1
+      pt gpu iomem vspace map ok / read=0x0 /
+        gmem_map_iomem refused exec / non-iomem /
+        foreign-window UNREACHABLE
+      pt gpu shadow bar1 write verdict=BarProgram;
+        mirror bar1 mapped leaves=1 gpa=0x8200000;
+        shadow bar4-hi + bar4 write verdict=BarProgram;
+        mirror bar4 mapped leaves=4 gpa=0x8201000;
+        gmem_map_iomem refused exclusive
+      pt gpu dma domain created cptr=167; dma_map iova=gpa ok x2;
+        getfault none; attach refused Door rc=0xfffffffffffffff8
+        (FLAG 1 — see flags)
+      pt gpu msi chain cap@0x98:0x11 + 5 x capid 9;
+        vectors=3; bound idx=0..2 addr=0xfee01f{d0,b0,90};
+        table[k] wrote/readback verbatim;
+        arm mc=0x80000000 readback=0x80028411;
+        doorbell refused
+      pt gpu teardown plan steps=13 / run ok /
+        order=D@0x8100000,D@0x8101000,I@0x8200000,I@0x8201000,
+        I@0x8202000,I@0x8203000,I@0x8204000,R@0x8100000,
+        R@0x8101000,F@0xa8,F@0xa9,F@0xaa
+      pt gpu gen2 live gen=7 cfg=1 iomem=1
+
+    inp kbd (00:05.0, dev=0x2800 gen=4 window 144..150 — NO irq:
+      authored IRQ10 collides with the GPU's):
+      same chain shape verbatim; shadow built caps=6 rom=0x0
+        pref=0x10 msix=1 intline=10 intpin=1;
+      mirror bar1 leaves=1 gpa=0x8208000 / bar4 leaves=4
+        gpa=0x8209000; dma domain cptr=171 + identity maps;
+      attach refused Door rc=…f8; msi vectors=2, binds refuse
+        BandExhausted rc=0xffffffffffffffee (FLAG 2); teardown
+        steps=13, order D x2/I x5/R x2/F x3; gen2 live gen=8.
+
+    inp tab (00:06.0, dev=0x3000 gen=5 window 152..158 — NO irq:
+      authored IRQ11 collides with the e1000's):
+      same chain shape verbatim; intline=11; mirror
+        gpa=0x8210000/0x8211000; dma domain cptr=175;
+        attach refused …f8; vectors=2 refused BandExhausted;
+        teardown steps=13; gen2 live gen=9.
+
+    choreo close: anchor revoked x4 → caps dead x4 → re-claim
+      gen=6/7/8/9 → gen2 live x4 (cfg=1 iomem=1 each).
+    e1000 chain byte-identical to the pt cell (window 40..110,
+      shadow rom=0xfff80000 pref=0x0 — the ROM row reports the
+      e1000's real option-ROM dword where one exists).
+    iter1..3 all marker_chains=present_in_order; log sha256
+      fafe08a4… / 3d88c646… / a90b140e… (3-run determinism).
+
+  ptgpu x intremap=0 — ECAP.IR=0: every attach resolves the
+    IR-precondition refusal PRE-DRAIN (rc=…f9), zero sever
+    markers on 00:04.0/05.0/06.0, gens 7/8/9 re-claim live,
+    choreo complete, marker_chains=present_in_order,
+    sha256 9e3af06e….
+
+  pt x intremap={1,0} — zero `pt gpu`/`pt inp` markers across the
+    whole run; the e1000 chains byte-identical;
+    sha256 b95eb472… / 1e88bb80….
+
+  ptvblk x intremap={1,0} — the vblk lifecycle + fault arcs
+    unchanged (attach=Ok drain/quiesce at ir1; attach refused
+    pre-drain + zero sever at ir0); sha256 8af2c39d… / 836dc637….
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none —
+    clean (pre-existing warnings only).
+  cargo check -p veridian-kernel -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm — clean.
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml —
+    2473 passed; 0 failed; 19 ignored (2447 gate + r38_2 pins +
+    the suite's own growth).
+  runner grid: 7/7 marker_chains=OK (see evidence above).
+
+flags_for_architect=
+  1. attach=Ok is UNREACHABLE on this topology — the broker's
+     virtio handoff table carries only the boot_selftest's
+     registered vblk@00:03.0; SYS_DMA_ATTACH_DEVICE resolves a
+     typed `VirtioDevice entry not found` rc=…f8 for the
+     unregistered 04.0/05.0/06.0 under BOTH intremap postures.
+     Kernel-side registration (virtio::handoff::register_device)
+     is outside this lane's file ownership — the runner pins the
+     refusal verbatim (a_ok=0 && a_no=1 per device, both cells)
+     rather than the plan's attach=Ok. If the milestone should
+     reach attach=Ok, the kernel needs ptgpu registration lanes
+     — owner's call.
+  2. Input MSI-X binds resolve BandExhausted rc=…ee verbatim —
+     the IRQ/interrupt band is spent before the input devices;
+     the GPU's three binds land. Chain walks, vectors=, and the
+     MSIX-MC arm write still run through the claimed IoMem.
+  3. QEMU's devices carry no option ROM — the shadow's rom row
+     reads 0x0 (the e1000's reads 0xfff80000, exercising the
+     cell both ways); prefetch_mask=0x10 (BAR4) on all three
+     virtio devices.
+  4. Serial-marker atomicity: multi-print marker lines can be
+     split by a concurrent domain's output — the teardown-order
+     line now emits in ONE SYS_PRINT (observed split on
+     ptvblk x ir0, fixed). Other long multi-print markers
+     (ddenv corroborated, shadow built) retain the theoretical
+     risk; none split in 7 runs.
+  5. MSI-X delivery stays the DQ-36-7 floor — arm attempted
+     verbatim (mc=0x80000000 readback=0x80028411), delivery
+     never claimed; QEMU emulated devices are mechanism tests
+     ONLY per P38-R4 — machinery chain asserted, never a silicon
+     claim, never a guest executing (MissingInvariantTsc; the
+     Linux half stays 38-K-1).

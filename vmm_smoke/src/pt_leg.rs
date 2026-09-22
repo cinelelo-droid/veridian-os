@@ -54,13 +54,13 @@ use core::ptr;
 
 use crate::pt::barmirror::{Aperture, BarMirror, MirrorError};
 use crate::pt::bookkeep::{BookError, PtBook};
-use crate::pt::cfgshadow::{CfgShadow, ShadowError, WriteVerdict, BAR_COUNT};
+use crate::pt::cfgshadow::{CfgShadow, ShadowError, WriteVerdict, BAR_COUNT, SLOT_COUNT};
 use crate::pt::ioapic::{self, EoiOutcome, IoApic, NotifyOutcome};
 use crate::pt::msi::{Msi, MsiError, NotifyOutcome as MsiNotifyOutcome};
 use crate::pt::teardown;
 use crate::pt::{
-    ClaimSet, ClaimedIrq, ClaimedWindow, InventoryMmio, PtDoor, GMAP_RW,
-    INVENTORY_MAX_MMIO, MAX_CLAIM_WINDOWS,
+    chunk_covering, for_each_chunk, ClaimSet, ClaimedIrq, ClaimedWindow,
+    InventoryMmio, PtDoor, GMAP_RW, INVENTORY_MAX_MMIO, MAX_CLAIM_WINDOWS,
 };
 use crate::{print_hex, print_u64};
 use libveridian::ddenv::{
@@ -124,6 +124,11 @@ const PT_MSI_CAP_DUP: u64 = 132;
 /// can never alias the handshake, same discipline as the ioapic leg.
 const PT_MSI_BADGE_E1000: u64 = 1 << 40;
 const PT_MSI_BADGE_VBLK: u64 = 1 << 41;
+/// 38.2: the ptgpu devices' delivery badges — one per claimed device,
+/// same outside-the-choreo-word discipline.
+const PT_MSI_BADGE_GPU: u64 = 1 << 42;
+const PT_MSI_BADGE_KBD: u64 = 1 << 43;
+const PT_MSI_BADGE_TBL: u64 = 1 << 44;
 /// vmm-side vaddr the vblk MSI-X table page is mapped at.
 const PT_MSIX_VADDR: u64 = 0x4003_0000;
 /// vmm-side vaddr the vblk virtio common-cfg page is mapped at
@@ -158,6 +163,31 @@ const PT_LIVE_OFF_USED: u64 = 0x180;
 /// domain slot — above the vblk claim window (`120..127` exclusive)
 /// and clear of the MSI cap band (130..132).
 const PT_FAULT_DOMAIN_SLOT: u64 = 127;
+
+/// 38.2 (row 38.2(iii)): the ptgpu variant's own leg band — above the
+/// ptgpu claim windows (gpu `136..144`, kbd `144..151`, tbl
+/// `152..159`) and clear of the MSI cap band (160..166). Domain caps
+/// land at the domain slots (the door mints them kernel-side), the
+/// DMA staging frames ride `cnode_copy` aliases of the blob/scratch
+/// frames — the same discipline as the e1000 leg's 115..119 band.
+const PTGPU_GPU_DOMAIN_SLOT: u64 = 167;
+const PTGPU_GPU_FRAME0_SLOT: u64 = 168;
+const PTGPU_GPU_FRAME1_SLOT: u64 = 169;
+const PTGPU_GPU_FRAME2_SLOT: u64 = 170;
+const PTGPU_KBD_DOMAIN_SLOT: u64 = 171;
+const PTGPU_KBD_FRAME0_SLOT: u64 = 172;
+const PTGPU_KBD_FRAME1_SLOT: u64 = 173;
+const PTGPU_KBD_FRAME2_SLOT: u64 = 174;
+const PTGPU_TBL_DOMAIN_SLOT: u64 = 175;
+const PTGPU_TBL_FRAME0_SLOT: u64 = 176;
+const PTGPU_TBL_FRAME1_SLOT: u64 = 177;
+const PTGPU_TBL_FRAME2_SLOT: u64 = 178;
+/// The MSI bind band for the ptgpu devices — the GPU's authored
+/// vectors=3 surface binds every table entry (slots 160/161/162),
+/// each input device binds its two (163/164, 165/166).
+const PTGPU_MSI_SLOT_GPU0: u64 = 160;
+const PTGPU_MSI_SLOT_KBD0: u64 = 163;
+const PTGPU_MSI_SLOT_TBL0: u64 = 165;
 /// The bogus queue base — outside every window the fault domain maps
 /// (`PT_RAM_GPA0`/`PT_RAM_GPA1`), outside the aperture's named range
 /// (`PT_APERTURE_LO..HI`), and outside the live-drive IOVA — so a
@@ -408,6 +438,238 @@ static mut PT_SET: MaybeUninit<ClaimSet> = MaybeUninit::uninit();
 /// under plain `pt`: the entry is absent and every vblk leg stays
 /// silent.
 static mut PT_VBLK: MaybeUninit<Option<DdenvDevice>> = MaybeUninit::uninit();
+/// 38.2: the ptgpu variant's three claims — the gpu + the two input
+/// endpoint records' DDENV corroborations, `None` under every other
+/// profile (all ptgpu legs stay silent). The devices' working set
+/// rides the e1000 leg's dead statics — PT_BOOK/PT_SHADOW/PT_MIRROR
+/// are re-`write`n per device (the e1000's own arc finished before
+/// this phase runs), so the ptgpu legs add no fat-structure bss.
+static mut PTGPU_DEVS: MaybeUninit<[Option<DdenvDevice>; 3]> = MaybeUninit::uninit();
+/// The per-device claim set + door — small structures the legs
+/// rebuild per device (the fat sets stay borrowed).
+static mut PT_DEV_SET: MaybeUninit<ClaimSet> = MaybeUninit::uninit();
+static mut PT_DEV_DOOR: MaybeUninit<RealDoor> = MaybeUninit::uninit();
+
+/// 38.2: the per-device arc constants — the marker tag (`""` for the
+/// e1000, `gpu` / `inp kbd` / `inp tab` for the ptgpu set), the DDENV
+/// record id the spec requests, the leg-band slots above (domain +
+/// staging frames + MSI bind slots), the guest-physical staging (two
+/// RAM pages + the aperture each mirror programs into + the
+/// refuse-leg GPAs), and the vmm-side VAs the vspace/iomem/table
+/// legs map at. The e1000 rides the same descriptor + the same
+/// shared legs — its legs were the ptgpu legs' byte-identical shape
+/// already; `E1000_DESC` carries the e1000-specific values (single
+/// mirrored BAR0, the STATUS read, the curated mask, the
+/// commit-is-anomaly attach verdict, fatal leg semantics).
+struct PtGpuDesc {
+    tag: &'static str,
+    record_id: u64,
+    dma_slot: u64,
+    frame_slots: [u64; 3],
+    /// The cap-walk marker label — `{tag} msi` — so the chain line
+    /// reads `pt {tag} msi chain cap@…:…` verbatim.
+    msi_label: &'static str,
+    msi_slot0: u64,
+    msi_badge: u64,
+    ram_gpa: [u64; 2],
+    aperture: Aperture,
+    /// (bar index, gpa) pairs the mirror legs program — BAR1 (mem32)
+    /// at the aperture's head, BAR4 (mem64 prefetchable) one page up.
+    /// The e1000 mirrors BAR0 only.
+    mirror_bars: [(u8, u64); 2],
+    mirror_bar_count: u8,
+    /// The frames the teardown leg frees — the e1000's list is its
+    /// DMA pair + the ioapic page (the iomem-leg scratch copy isn't
+    /// booked); the ptgpu devices free their own three slots.
+    teardown_frames: [u64; 3],
+    /// GPA the typed-refusal probes target (exec / non-iomem).
+    refuse_gpa: u64,
+    /// GPA the same-hpa exclusivity probe targets (the e1000 keeps
+    /// its gen-1 A/B pair; the ptgpu devices reuse `refuse_gpa`).
+    refuse_gpa2: u64,
+    mmio_vaddr: u64,
+    gen2_vaddr: u64,
+    msix_vaddr: u64,
+    /// The mapped-read's line label + register offset — `iomem
+    /// STATUS=` at the e1000's status register, `iomem read=` at the
+    /// virtio devices' first dword.
+    iomem_label: &'static str,
+    iomem_off: u64,
+    /// dword0's real-device check: vendor match plus (when set) a
+    /// device-id match earns `real_suffix`; anything else prints
+    /// `UNEXPECTED`.
+    expected_vid: u16,
+    expected_did: Option<u16>,
+    real_suffix: &'static str,
+    /// BAR bitmask the authored shadow keeps curated (unassigned) —
+    /// the e1000's curated set; zero for the virtio devices.
+    curated_mask: u32,
+    /// Attach success form: the e1000's tagged-inert handle may
+    /// never commit (prints `attach COMMITTED (unexpected)`); a
+    /// virtio device reports `attach=Ok`.
+    attach_ok_verdict: bool,
+    /// Leg-semantics flag: the e1000's legs leg_fail/process_exit on
+    /// a refused verdict; the ptgpu legs record the verdict and move
+    /// on (the runner holds the full matrix).
+    fatal: bool,
+}
+
+/// The e1000 arc's descriptor — same legs, gen-1 values.
+const E1000_DESC: PtGpuDesc = PtGpuDesc {
+    tag: "",
+    record_id: 0x1000,
+    dma_slot: PT_DMA_DOMAIN_SLOT,
+    frame_slots: [
+        PT_DMA_FRAME0_SLOT,
+        PT_DMA_FRAME1_SLOT,
+        PT_TMP_FRAME_SLOT,
+    ],
+    msi_label: "msi",
+        msi_slot0: 0,
+    msi_badge: 0,
+    ram_gpa: [PT_RAM_GPA0, PT_RAM_GPA1],
+    aperture: Aperture {
+        lo: PT_APERTURE_LO,
+        hi: PT_APERTURE_HI,
+    },
+    mirror_bars: [(0, PT_MIRROR_GPA), (0, 0)],
+    mirror_bar_count: 1,
+    teardown_frames: [
+        PT_DMA_FRAME0_SLOT,
+        PT_DMA_FRAME1_SLOT,
+        PT_IOAPIC_FRAME_SLOT,
+    ],
+    refuse_gpa: PT_REFUSE_GPA_A,
+    refuse_gpa2: PT_REFUSE_GPA_B,
+    mmio_vaddr: PT_MMIO_VADDR,
+    gen2_vaddr: 0,
+    msix_vaddr: 0,
+    iomem_label: "iomem STATUS=",
+    iomem_off: E1000_STATUS_OFF,
+    expected_vid: 0x8086,
+    expected_did: Some(0x10d3),
+    real_suffix: " (e1000 real)\n",
+    curated_mask: PT_CURATED_BARS,
+    attach_ok_verdict: false,
+    fatal: true,
+};
+
+const PTGPU_DEVICES: [PtGpuDesc; 3] = [
+    PtGpuDesc {
+        tag: "gpu",
+        record_id: 0x2000,
+        dma_slot: PTGPU_GPU_DOMAIN_SLOT,
+        frame_slots: [
+            PTGPU_GPU_FRAME0_SLOT,
+            PTGPU_GPU_FRAME1_SLOT,
+            PTGPU_GPU_FRAME2_SLOT,
+        ],
+        msi_label: "gpu msi",
+        msi_slot0: PTGPU_MSI_SLOT_GPU0,
+        msi_badge: PT_MSI_BADGE_GPU,
+        ram_gpa: [0x0810_0000, 0x0810_1000],
+        aperture: Aperture {
+            lo: 0x0820_0000,
+            hi: 0x0820_8000,
+        },
+        mirror_bars: [(1, 0x0820_0000), (4, 0x0820_1000)],
+        mirror_bar_count: 2,
+        teardown_frames: [
+            PTGPU_GPU_FRAME0_SLOT,
+            PTGPU_GPU_FRAME1_SLOT,
+            PTGPU_GPU_FRAME2_SLOT,
+        ],
+        refuse_gpa: 0x0820_7000,
+        refuse_gpa2: 0x0820_7000,
+        mmio_vaddr: 0x0000_5000_1000_0000,
+        gen2_vaddr: 0x0000_5000_1000_1000,
+        msix_vaddr: 0x4005_0000,
+        iomem_label: "iomem read=",
+        iomem_off: 0,
+        expected_vid: 0x1af4,
+        expected_did: None,
+        real_suffix: " (virtio real)\n",
+        curated_mask: 0,
+        attach_ok_verdict: true,
+        fatal: false,
+    },
+    PtGpuDesc {
+        tag: "inp kbd",
+        record_id: 0x2800,
+        dma_slot: PTGPU_KBD_DOMAIN_SLOT,
+        frame_slots: [
+            PTGPU_KBD_FRAME0_SLOT,
+            PTGPU_KBD_FRAME1_SLOT,
+            PTGPU_KBD_FRAME2_SLOT,
+        ],
+        msi_label: "inp kbd msi",
+        msi_slot0: PTGPU_MSI_SLOT_KBD0,
+        msi_badge: PT_MSI_BADGE_KBD,
+        ram_gpa: [0x0810_2000, 0x0810_3000],
+        aperture: Aperture {
+            lo: 0x0820_8000,
+            hi: 0x0821_0000,
+        },
+        mirror_bars: [(1, 0x0820_8000), (4, 0x0820_9000)],
+        mirror_bar_count: 2,
+        teardown_frames: [
+            PTGPU_KBD_FRAME0_SLOT,
+            PTGPU_KBD_FRAME1_SLOT,
+            PTGPU_KBD_FRAME2_SLOT,
+        ],
+        refuse_gpa: 0x0820_f000,
+        refuse_gpa2: 0x0820_f000,
+        mmio_vaddr: 0x0000_5000_2000_0000,
+        gen2_vaddr: 0x0000_5000_2000_1000,
+        msix_vaddr: 0x4007_0000,
+        iomem_label: "iomem read=",
+        iomem_off: 0,
+        expected_vid: 0x1af4,
+        expected_did: None,
+        real_suffix: " (virtio real)\n",
+        curated_mask: 0,
+        attach_ok_verdict: true,
+        fatal: false,
+    },
+    PtGpuDesc {
+        tag: "inp tab",
+        record_id: 0x3000,
+        dma_slot: PTGPU_TBL_DOMAIN_SLOT,
+        frame_slots: [
+            PTGPU_TBL_FRAME0_SLOT,
+            PTGPU_TBL_FRAME1_SLOT,
+            PTGPU_TBL_FRAME2_SLOT,
+        ],
+        msi_label: "inp tab msi",
+        msi_slot0: PTGPU_MSI_SLOT_TBL0,
+        msi_badge: PT_MSI_BADGE_TBL,
+        ram_gpa: [0x0810_4000, 0x0810_5000],
+        aperture: Aperture {
+            lo: 0x0821_0000,
+            hi: 0x0821_8000,
+        },
+        mirror_bars: [(1, 0x0821_0000), (4, 0x0821_1000)],
+        mirror_bar_count: 2,
+        teardown_frames: [
+            PTGPU_TBL_FRAME0_SLOT,
+            PTGPU_TBL_FRAME1_SLOT,
+            PTGPU_TBL_FRAME2_SLOT,
+        ],
+        refuse_gpa: 0x0821_7000,
+        refuse_gpa2: 0x0821_7000,
+        mmio_vaddr: 0x0000_5000_3000_0000,
+        gen2_vaddr: 0x0000_5000_3000_1000,
+        msix_vaddr: 0x4009_0000,
+        iomem_label: "iomem read=",
+        iomem_off: 0,
+        expected_vid: 0x1af4,
+        expected_did: None,
+        real_suffix: " (virtio real)\n",
+        curated_mask: 0,
+        attach_ok_verdict: true,
+        fatal: false,
+    },
+];
 
 // SAFETY on every accessor below: the leg is single-threaded and runs
 // once — each static is written exactly once in `ddenv_phase`/`cfg`
@@ -417,6 +679,15 @@ fn set() -> &'static ClaimSet {
 }
 fn vblk() -> &'static Option<DdenvDevice> {
     unsafe { &*(ptr::addr_of!(PT_VBLK) as *const Option<DdenvDevice>) }
+}
+fn ptgpu_devs() -> &'static [Option<DdenvDevice>; 3] {
+    unsafe { &*(ptr::addr_of!(PTGPU_DEVS) as *const [Option<DdenvDevice>; 3]) }
+}
+fn dev_set() -> &'static ClaimSet {
+    unsafe { &*(ptr::addr_of!(PT_DEV_SET) as *const ClaimSet) }
+}
+fn dev_door() -> &'static mut RealDoor {
+    unsafe { (*ptr::addr_of_mut!(PT_DEV_DOOR)).assume_init_mut() }
 }
 fn door() -> &'static mut RealDoor {
     unsafe { (*ptr::addr_of_mut!(PT_DOOR)).assume_init_mut() }
@@ -440,6 +711,120 @@ fn plan() -> &'static mut teardown::TearPlan {
     unsafe { (*ptr::addr_of_mut!(PT_PLAN)).assume_init_mut() }
 }
 
+/// 38.2: tag prefix for a shared evidence line — `""` prints
+/// nothing, so `pt BAR…` stays byte-identical while a device tag
+/// makes `pt gpu BAR…`.
+fn ptp(tag: &str) {
+    print("[vmm_smoke] pt ");
+    if !tag.is_empty() {
+        print(tag);
+        print(" ");
+    }
+}
+
+/// Append `s` to `buf[..*n]` bounded by the 4096 SYS_PRINT length cap.
+fn buf_put(buf: &mut [u8], n: &mut usize, s: &str) {
+    let take = core::cmp::min(s.len(), buf.len().saturating_sub(*n));
+    buf[*n..*n + take].copy_from_slice(&s.as_bytes()[..take]);
+    *n += take;
+}
+
+/// Append `v` as `0x` + lowercase hex into `buf[..*n]`.
+fn buf_hex(buf: &mut [u8], n: &mut usize, mut v: u64) {
+    const D: &[u8; 16] = b"0123456789abcdef";
+    buf_put(buf, n, "0x");
+    if v == 0 {
+        buf_put(buf, n, "0");
+        return;
+    }
+    let mut d = [0u8; 16];
+    let mut i = 16usize;
+    while v > 0 {
+        i -= 1;
+        d[i] = D[(v & 0xf) as usize];
+        v >>= 4;
+    }
+    // SAFETY: hex digits are ASCII.
+    buf_put(buf, n, unsafe { core::str::from_utf8_unchecked(&d[i..]) });
+}
+
+/// 38.2 (ii): the guest-advertised extent decode shared by every
+/// device's cfg leg — the fail-CLOSED inventory bound (33.6: a
+/// decoded base with no authored window journals the miss and
+/// advertises nothing) + the window-range containment walk
+/// (chunk-granular mints: a covered page lives INSIDE a record's
+/// extent; the run stops at the BAR's own inventory bound — 33.4).
+fn declared_extent(cs: &ClaimSet, tag: &str, bar: u64, base: u64) -> u32 {
+    let Some(bound) = cs.inventory_mmio[..cs.inventory_mmio_count]
+        .iter()
+        .find(|m| m.phys_base == base)
+        .map(|m| u32::try_from(m.len / 0x1000).unwrap_or_else(|_| u32::MAX))
+    else {
+        ptp(tag);
+        print("BAR");
+        print_u64(bar);
+        print(" inventory miss base=0x");
+        print_hex(base);
+        print("\n");
+        return 0;
+    };
+    let mut pages = 0u32;
+    while pages < bound
+        && cs.windows[..cs.window_count].iter().any(|w| {
+            let p = base + u64::from(pages) * 0x1000;
+            p >= w.phys_base && p < w.phys_base + w.len
+        })
+    {
+        pages += 1;
+    }
+    pages * 0x1000
+}
+
+/// 38.2 (iii): the ROM row's advertised extent — the authored
+/// window covering the ROM BAR's base (zero when absent).
+fn rom_declared(cs: &ClaimSet, rom: u32) -> u32 {
+    if rom == 0 {
+        return 0;
+    }
+    let rom_base = u64::from(rom & !0x7FF);
+    cs.inventory_mmio[..cs.inventory_mmio_count]
+        .iter()
+        .find(|m| m.phys_base == rom_base)
+        .map(|m| u32::try_from(m.len).unwrap_or_else(|_| u32::MAX))
+        .unwrap_or(0)
+}
+
+/// 38.2: the authored shadow's digest line — `pt [tag ]cfg shadow
+/// built caps=…` shared verbatim by every device's cfg leg (the
+/// caller appends ` intpin=` + the newline).
+fn shadow_built_line(tag: &str) {
+    ptp(tag);
+    print("cfg shadow built caps=");
+    print_u64(shadow().capabilities().len() as u64);
+    print(" hidden=");
+    print_u64(shadow().hidden_caps().len() as u64);
+    for &off in shadow().hidden_caps() {
+        print(" excised@0x");
+        print_hex(u64::from(off));
+    }
+    print(" authored=");
+    for &(off, id) in shadow().authored_caps() {
+        print("0x");
+        print_hex(u64::from(off));
+        print(":0x");
+        print_hex(u64::from(id));
+        print(" ");
+    }
+    print(" rom=");
+    print_hex(u64::from(shadow().rom_dword()));
+    print(" pref=");
+    print_hex(u64::from(shadow().prefetch_mask()));
+    print(" msix=");
+    print_u64(shadow().msix_cap().is_some() as u64);
+    print(" intline=");
+    print_u64(u64::from(shadow().interrupt_line()));
+}
+
 /// The pt evidence leg — runs iff the DDENV carries the pt claim.
 /// `vm_cptr`/`gmem_cptr` are main.rs's live Vm family caps. Every phase
 /// is `#[inline(never)]`: the domain stack is 16 KiB and the model's
@@ -455,6 +840,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64) {
     irq_phase();
     teardown_phase();
     msi_phase();
+    // 38.2: the ptgpu arc — per-device full chains; absent under
+    // every other profile (the DDENV entries are `None`).
+    ptgpu_phase(vm_cptr, gmem_cptr);
     choreo_phase(gmem_cptr);
 }
 
@@ -502,27 +890,31 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
 
     let mut windows = [ClaimedWindow {
         phys_base: 0,
+        len: 0,
         cap_slot: 0,
+        chunk_count: 0,
     }; MAX_CLAIM_WINDOWS];
-    // 33.3 (DQ-33-3): DDENV publishes one entry per declared window;
-    // the claim installed one IoMem cap per PAGE of each window, so
-    // the ClaimSet expands each entry into `len / 4096` consecutive
-    // per-page windows. A program larger than the bound fails loudly
-    // — never a silently truncated window set.
+    // 38.2 (row 38.2(ii) — the binding flag): DDENV v2 publishes one
+    // record per declared window; the claim installed one IoMem cap
+    // per maximal admitted CHUNK of each — the ClaimSet carries the
+    // window RECORDS verbatim and every consumer walks chunks
+    // inside them (`for_each_chunk`), never a re-derived page count.
+    // `total_chunks` is the minted cap count the print leads with.
     let mut wc = 0usize;
+    let mut total_chunks = 0u64;
     for i in 0..usize::from(dev.mmio_count).min(dev.mmio.len()) {
         let w = &dev.mmio[i];
-        let pages = (w.len / 4096) as usize;
-        for p in 0..pages {
-            if wc >= MAX_CLAIM_WINDOWS {
-                leg_fail("ddenv-window-overflow", w.len);
-            }
-            windows[wc] = ClaimedWindow {
-                phys_base: w.phys_base + p as u64 * 0x1000,
-                cap_slot: u64::from(w.cap_slot) + p as u64,
-            };
-            wc += 1;
+        if wc >= MAX_CLAIM_WINDOWS {
+            leg_fail("ddenv-window-overflow", w.len);
         }
+        windows[wc] = ClaimedWindow {
+            phys_base: w.phys_base,
+            len: w.len,
+            cap_slot: u64::from(w.cap_slot),
+            chunk_count: w.chunk_count,
+        };
+        wc += 1;
+        total_chunks += u64::from(w.chunk_count);
     }
     let set = ClaimSet {
         device_handle: u64::from(dev.handle_slot),
@@ -560,12 +952,14 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
     print(" gen=");
     print_u64(u64::from(dev.claim_generation));
     print(" mmio=");
-    print_u64(wc as u64);
+    print_u64(total_chunks);
     for w in set.windows.iter().take(wc) {
-        print(" ");
-        print_u64(w.cap_slot);
-        print("@");
-        print_hex(w.phys_base);
+        for_each_chunk(w, |phys, slot, _bits| {
+            print(" ");
+            print_u64(slot);
+            print("@");
+            print_hex(phys);
+        });
     }
     match &set.irq {
         Some(irq) => {
@@ -590,9 +984,70 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
         leg_fail("ddenv-window-incomplete", u64::from(dev.mmio_count));
     }
 
+    // 38.2 (row 38.2(iii)): the ptgpu variant's three claims — the
+    // virtio-gpu endpoint record (0x2000) and the two virtio-input
+    // records (0x2800 kbd / 0x3000 tab). Same find discipline; under
+    // every other profile the entries are absent and every leg
+    // downstream stays silent — byte stream unchanged.
+    let mut ptgpu_found = [None; 3];
+    for (i, desc) in PTGPU_DEVICES.iter().enumerate() {
+        let hit = env.devices[..count]
+            .iter()
+            .find(|d| {
+                d.namespace == 0
+                    && d.device_id == desc.record_id
+                    && d.class == DDENV_CLASS_GENERIC
+            })
+            .copied();
+        ptgpu_found[i] = hit;
+        if let Some(v) = hit {
+            let count_v = usize::from(v.mmio_count).min(v.mmio.len());
+            print("[vmm_smoke] pt ");
+            print(desc.tag);
+            print(" ddenv corroborated dev=");
+            print_hex(desc.record_id);
+            print(" gen=");
+            print_u64(u64::from(v.claim_generation));
+            print(" mmio=");
+            print_u64(
+                v.mmio[..count_v]
+                    .iter()
+                    .fold(0u64, |acc, w| acc + u64::from(w.chunk_count)),
+            );
+            for w in v.mmio[..count_v].iter() {
+                let rec = ClaimedWindow {
+                    phys_base: w.phys_base,
+                    len: w.len,
+                    cap_slot: u64::from(w.cap_slot),
+                    chunk_count: w.chunk_count,
+                };
+                for_each_chunk(&rec, |phys, slot, _bits| {
+                    print(" ");
+                    print_u64(slot);
+                    print("@");
+                    print_hex(phys);
+                });
+            }
+            for k in 0..(v.irq_count as usize).min(v.irq.len()) {
+                print(" irq=");
+                print_u64(u64::from(v.irq[k].line));
+                print("@");
+                print_u64(u64::from(v.irq[k].cap_slot));
+            }
+            if v.dma_authority_slot != DDENV_SLOT_NONE {
+                print(" dma@");
+                print_u64(u64::from(v.dma_authority_slot));
+            }
+            print(" handle@");
+            print_u64(u64::from(v.handle_slot));
+            print("\n");
+        }
+    }
+
     unsafe {
         (*ptr::addr_of_mut!(PT_SET)).write(set);
         (*ptr::addr_of_mut!(PT_VBLK)).write(vblk_dev);
+        (*ptr::addr_of_mut!(PTGPU_DEVS)).write(ptgpu_found);
         (*ptr::addr_of_mut!(PT_DOOR)).write(RealDoor {
             device: set.device_handle,
             gmem: gmem_cptr,
@@ -608,336 +1063,30 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
 /// Phase B — SYS_DEVICE_CFG on the real function + CfgShadow build.
 #[inline(never)]
 fn cfg_phase() {
-    match door().device_cfg_read(0x00) {
-        Ok(dword) => {
-            print("[vmm_smoke] pt cfg dword0=");
-            print_hex(u64::from(dword));
-            print(" vendor=");
-            print_hex(u64::from(dword & 0xffff));
-            print(" device=");
-            print_hex(u64::from(dword >> 16));
-            if dword & 0xffff == 0x8086 && dword >> 16 == 0x10d3 {
-                print(" (e1000 real)\n");
-            } else {
-                print(" UNEXPECTED\n");
-            }
-        }
-        Err(code) => leg_fail("cfg-read0", code),
-    }
-    // Masked-write door: read PCI_COMMAND, write back the masked bits
-    // (a zero-change write — exercises the door without touching state).
-    match door().device_cfg_read(0x04) {
-        Ok(dword) => match door().device_cfg_write_command((dword as u16) & 0x0407) {
-            Ok(()) => print("[vmm_smoke] pt cfg command write ok\n"),
-            Err(code) => leg_fail("cfg-write-command", code),
-        },
-        Err(code) => leg_fail("cfg-read4", code),
-    }
-    // Hostile writes/reads — typed refusals recorded verbatim.
-    match device_cfg(set().device_handle, 0x00, DEVICE_CFG_DIR_WRITE, 0) {
-        Ok(_) => print("[vmm_smoke] pt cfg off0 write NOT refused\n"),
-        Err(code) => {
-            print("[vmm_smoke] pt cfg write refused off=0x00 rc=");
-            print_hex(code);
-            print("\n");
-        }
-    }
-    match door().device_cfg_read(0x1000) {
-        Ok(_) => print("[vmm_smoke] pt cfg read 0x1000 NOT refused\n"),
-        Err(code) => {
-            print("[vmm_smoke] pt cfg read refused off=0x1000 rc=");
-            print_hex(code);
-            print("\n");
-        }
-    }
-
-    // 33.3 (DQ-33-3/-4): the guest-advertised per-BAR extents. Each
-    // mem BAR's advertisement is its OWN inventory window's extent
-    // (contiguous phys siblings don't merge — 33.4) — EXCEPT the
-    // curated set, which stays unassigned (declared_len 0 → reads 0,
-    // writes drop `Excised`).
-    // I/O BARs advertise nothing; the shadow serves them read-only.
-    let mut declared_len = [0u32; BAR_COUNT];
-    for bar in 0..BAR_COUNT {
-        let Ok(lo) = door().device_cfg_read(0x10 + 4 * bar as u16) else {
-            continue;
-        };
-        if lo == 0 || lo & 1 != 0 {
-            continue; // absent or I/O — nothing advertised
-        }
-        if PT_CURATED_BARS >> bar & 1 != 0 {
-            continue; // authored-but-curated: guest sees unassigned
-        }
-        let base = if (lo >> 1) & 3 == 2 && bar + 1 < BAR_COUNT {
-            let Ok(hi) = door().device_cfg_read(0x14 + 4 * bar as u16) else {
-                continue;
-            };
-            (u64::from(hi) << 32) | u64::from(lo & !0xF)
-        } else {
-            u64::from(lo & !0xF)
-        };
-        // The BAR's advertised extent is its OWN inventory window's
-        // length — the phys-contiguity walk stops there, not at the
-        // first gap: on this topology BAR3 abuts BAR0's end, so an
-        // unbounded run would merge a curated sibling's pages into the
-        // guest-visible extent (33.4).
-        let mut pages = 0u32;
-        // 33.6 (n-33-4): the inventory lookup is fail-CLOSED — a
-        // decoded base with no authored window journals the miss and
-        // advertises no extent (`u32::MAX` was a fail-open bound: it
-        // bound every claimed window at/after `base` into the BAR's
-        // advertised span, silently widening the claim on a stale or
-        // foreign DDENV record).
-        let Some(bound) = set().inventory_mmio[..set().inventory_mmio_count]
-            .iter()
-            .find(|m| m.phys_base == base)
-            .map(|m| u32::try_from(m.len / 0x1000).unwrap_or(u32::MAX))
-        else {
-            print("[vmm_smoke] pt BAR");
-            print_u64(bar as u64);
-            print(" inventory miss base=0x");
-            print_hex(base);
-            print("\n");
-            continue;
-        };
-        while pages < bound
-            && set().windows[..set().window_count]
-                .iter()
-                .any(|w| w.phys_base == base + u64::from(pages) * 0x1000)
-        {
-            pages += 1;
-        }
-        declared_len[bar] = pages * 0x1000;
-    }
-    let built = match CfgShadow::build(door(), declared_len) {
-        Ok(s) => s,
-        Err(e) => {
-            print("[vmm_smoke] pt shadow build FAILED ");
-            print(shadow_err_name(e));
-            print("\n");
-            process_exit();
-        }
-    };
-    unsafe { (*ptr::addr_of_mut!(PT_SHADOW)).write(built) };
-    print("[vmm_smoke] pt cfg shadow built caps=");
-    print_u64(shadow().capabilities().len() as u64);
-    print(" hidden=");
-    print_u64(shadow().hidden_caps().len() as u64);
-    for &off in shadow().hidden_caps() {
-        print(" excised@0x");
-        print_hex(u64::from(off));
-    }
-    print(" authored=");
-    for &(off, id) in shadow().authored_caps() {
-        print("0x");
-        print_hex(u64::from(off));
-        print(":0x");
-        print_hex(u64::from(id));
-        print(" ");
-    }
-    print("msix=");
-    print_u64(shadow().msix_cap().is_some() as u64);
-    print(" intline=");
-    print_u64(u64::from(shadow().interrupt_line()));
-    print(" intpin=");
-    print_u64(u64::from(shadow().interrupt_pin()));
-    print("\n");
+    // 38.2: the shared per-device leg — the e1000's values ride
+    // `E1000_DESC` (byte-identical markers, fatal semantics).
+    dev_cfg_leg(set(), door(), &E1000_DESC);
 }
 
 /// Phase C — VSPACE_MAP_FRAME of the claim IoMem (the real MMIO read)
 /// + the GMEM_MAP_IOMEM typed refusals (pre-mirror, windows unmapped).
 #[inline(never)]
 fn iomem_phase(gmem_cptr: u64) {
-    let rc = vspace_map_frame(set().windows[0].cap_slot, PT_MMIO_VADDR, FRAME_MAP_WRITE);
-    if rc != 0 {
-        leg_fail("vspace-map-iomem", rc);
-    }
-    print("[vmm_smoke] pt iomem vspace map ok phys=");
-    print_hex(set().windows[0].phys_base);
-    print("\n");
-    let status = unsafe { rd32(PT_MMIO_VADDR + E1000_STATUS_OFF) };
-    print("[vmm_smoke] pt iomem STATUS=");
-    print_hex(u64::from(status));
-    print("\n");
-
-    // EXEC refused: the UC-leaf path never grants X.
-    match door().gmem_map_iomem(
-        set().windows[0].cap_slot,
-        PT_REFUSE_GPA_A,
-        GMAP_PERM_READ | GMAP_PERM_WRITE | GMAP_PERM_EXEC,
-    ) {
-        Ok(()) => {
-            let _ = gmem_unmap(gmem_cptr, PT_REFUSE_GPA_A);
-            print("[vmm_smoke] pt gmem_map_iomem exec NOT refused\n");
-        }
-        Err(code) => {
-            print("[vmm_smoke] pt gmem_map_iomem refused exec rc=");
-            print_hex(code);
-            print("\n");
-        }
-    }
-    // Non-IoMem cap refused: a plain Frame carries the wrong cap type.
-    copy_frame(PT_TMP_FRAME_SLOT, SCRATCH_FRAME_SLOT, "copy-tmp");
-    match door().gmem_map_iomem(PT_TMP_FRAME_SLOT, PT_REFUSE_GPA_A, GMAP_RW) {
-        Ok(()) => {
-            let _ = gmem_unmap(gmem_cptr, PT_REFUSE_GPA_A);
-            print("[vmm_smoke] pt gmem_map_iomem non-iomem NOT refused\n");
-        }
-        Err(code) => {
-            print("[vmm_smoke] pt gmem_map_iomem refused non-iomem rc=");
-            print_hex(code);
-            print("\n");
-        }
-    }
-    // Foreign-root IoMem is structurally unreachable in-domain — the
-    // claim mints caller-root-owned caps only, and §1.4 blocks the
-    // transfer. Recorded verbatim, never claimed (r32_1 host pins hold
-    // that gate).
-    print("[vmm_smoke] pt gmem_map_iomem foreign-window UNREACHABLE (own-root caps only)\n");
+    dev_iomem_leg(set(), door(), &E1000_DESC, gmem_cptr);
 }
 
 /// Phase D — BAR mirror: guest BAR0 write → per-page GMEM_MAP_IOMEM,
 /// then the same-hpa exclusivity refusal.
 #[inline(never)]
 fn mirror_phase() {
-    // BarMirror copies the window slice at construction — no borrow
-    // outlives the call.
-    let built = BarMirror::new(shadow(), &set().windows[..set().window_count]);
-    unsafe { (*ptr::addr_of_mut!(PT_MIRROR)).write(built) };
-    let aperture = Aperture {
-        lo: PT_APERTURE_LO,
-        hi: PT_APERTURE_HI,
-    };
-    match shadow().write(door(), 0x10, 4, PT_MIRROR_GPA as u32) {
-        Ok(v) => {
-            print("[vmm_smoke] pt shadow bar0 write verdict=");
-            print(verdict_name(v));
-            print("\n");
-        }
-        Err(e) => {
-            print("[vmm_smoke] pt shadow bar0 write FAILED ");
-            print(shadow_err_name(e));
-            print("\n");
-            process_exit();
-        }
-    }
-    match mirror().program(door(), 0, PT_MIRROR_GPA, aperture) {
-        Ok(()) => {
-            let leaves = mirror().page_count(0);
-            print("[vmm_smoke] pt mirror bar0 mapped leaves=");
-            print_u64(leaves as u64);
-            print(" gpa=");
-            print_hex(PT_MIRROR_GPA);
-            print("\n");
-            for i in 0..leaves {
-                if book()
-                    .note_iomem_map(PT_MIRROR_GPA + (i as u64) * 0x1000)
-                    .is_err()
-                {
-                    print("[vmm_smoke] pt book note_iomem FAIL\n");
-                    process_exit();
-                }
-            }
-        }
-        Err(e) => {
-            print("[vmm_smoke] pt mirror program FAILED ");
-            print(mirror_err_name(e));
-            print("\n");
-            process_exit();
-        }
-    }
-    // Exclusivity: the same IoMem page at a second GPA must refuse —
-    // the kernel's all-gmems hpa scan catches it (P32-R7).
-    match door().gmem_map_iomem(set().windows[0].cap_slot, PT_REFUSE_GPA_B, GMAP_RW) {
-        Ok(()) => {
-            let _ = gmem_unmap(door().gmem, PT_REFUSE_GPA_B);
-            print("[vmm_smoke] pt gmem_map_iomem exclusive NOT refused\n");
-        }
-        Err(code) => {
-            print("[vmm_smoke] pt gmem_map_iomem refused exclusive rc=");
-            print_hex(code);
-            print("\n");
-        }
-    }
+    dev_mirror_leg(set(), door(), &E1000_DESC);
 }
 
 /// Phase E — DMA domain: create + identity IOVA maps + the attach
 /// attempt on the tagged-inert handle (P32-R9 refusal, verbatim).
 #[inline(never)]
 fn dma_phase(gmem_cptr: u64) {
-    copy_frame(PT_DMA_FRAME0_SLOT, BLOB_FRAME_SLOT, "copy-dma0");
-    copy_frame(PT_DMA_FRAME1_SLOT, SCRATCH_FRAME_SLOT, "copy-dma1");
-    for (i, (gpa, slot)) in [
-        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
-        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
-    ]
-    .iter()
-    .enumerate()
-    {
-        if let Err(code) = gmem_map(gmem_cptr, *slot, *gpa, GMAP_PERM_READ | GMAP_PERM_WRITE) {
-            leg_fail(if i == 0 { "gmem-map-ram0" } else { "gmem-map-ram1" }, code);
-        }
-        if book().note_gmem_map(*gpa).is_err() {
-            print("[vmm_smoke] pt book note_gmem FAIL\n");
-            process_exit();
-        }
-        print("[vmm_smoke] pt gmem_map ram gpa=");
-        print_hex(*gpa);
-        print(" ok\n");
-    }
-    let Some(dma_auth) = set().dma_authority else {
-        leg_fail("no-dma-authority", 0);
-    };
-    match door().dma_domain_create(dma_auth) {
-        Ok(domain_cptr) => {
-            print("[vmm_smoke] pt dma domain created cptr=");
-            print_u64(domain_cptr);
-            print("\n");
-        }
-        Err(code) => leg_fail("dma-domain-create", code),
-    }
-    for (gpa, slot) in [
-        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
-        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
-    ] {
-        match book().dma_map(door(), PT_DMA_DOMAIN_SLOT, gpa, slot, 0x1000, GMAP_RW) {
-            Ok(()) => {
-                print("[vmm_smoke] pt dma_map iova=gpa ok gpa=");
-                print_hex(gpa);
-                print("\n");
-            }
-            Err(e) => {
-                print("[vmm_smoke] pt dma_map FAILED ");
-                print(book_err_name(e));
-                print("\n");
-                process_exit();
-            }
-        }
-    }
-    match dma_domain_getfault(PT_DMA_DOMAIN_SLOT) {
-        Ok((reason, iova, id)) => {
-            print("[vmm_smoke] pt dma fault recorded reason=");
-            print_u64(reason);
-            print(" iova=");
-            print_hex(iova);
-            print(" id=");
-            print_u64(id);
-            print("\n");
-        }
-        Err(_) => print("[vmm_smoke] pt dma getfault none\n"),
-    }
-    match book().attach(door(), PT_DMA_DOMAIN_SLOT, set().device_handle) {
-        Ok(()) => print("[vmm_smoke] pt attach COMMITTED (unexpected)\n"),
-        Err(e) => {
-            print("[vmm_smoke] pt attach refused ");
-            print(book_err_name(e));
-            if let BookError::Door { code } = e {
-                print(" rc=");
-                print_hex(code);
-            }
-            print("\n");
-        }
-    }
+    dev_dma_leg(set(), door(), &E1000_DESC, gmem_cptr);
     // 33.4 (DQ-33-5(b)) / 35.3 (DQ-35-4(a)): the ptvblk variant's
     // vblk legs — the claim's handle is a WORKING VirtioDevice cap
     // (not the e1000's tagged-inert encoding), so every door runs the
@@ -1407,7 +1556,7 @@ fn msi_vblk(v: DdenvDevice) {
     let handle = u64::from(v.handle_slot);
     // The authored cap chain corroborate — the real chain walked
     // through the cfg door (36.4: cap 0x11 is reachable, not excised).
-    let msix_off = vblk_cap_walk(handle);
+    let msix_off = dev_cap_walk(handle, "msi vblk");
     // A second door for the working handle — the model's verbs ride
     // the per-device door surface.
     let mut vdoor = RealDoor {
@@ -1466,69 +1615,58 @@ fn msi_vblk(v: DdenvDevice) {
     }
 }
 
-/// Walk the vblk function's real cap chain through the cfg door —
-/// the authored-chain corroborate (36.4). Returns the MSI-X cap
-/// offset (`None` on a read refusal or absent cap — verbatim either
-/// way, never a leg failure).
-#[inline(never)]
-fn vblk_cap_walk(handle: u64) -> Option<u16> {
-    let mut cap = match device_cfg_read(handle, 0x34) {
-        Ok(dw) => (dw & 0xFF) as u8,
-        Err(rc) => {
-            print("[vmm_smoke] pt msi vblk cfg cap-ptr refused rc=");
-            print_hex(rc);
-            print("\n");
-            return None;
-        }
-    };
-    print("[vmm_smoke] pt msi vblk chain ");
-    let mut msix_off: Option<u16> = None;
-    for _ in 0..32 {
-        if cap == 0 {
-            break;
-        }
-        let off = u16::from(cap) & !3;
-        let dw = match device_cfg_read(handle, u64::from(off)) {
-            Ok(d) => d,
-            Err(_) => break,
-        };
-        let shift = u32::from(cap & 3) * 8;
-        let id = ((dw >> shift) & 0xFF) as u8;
-        print("cap@");
-        print_hex(u64::from(cap));
-        print(":");
-        print_hex(u64::from(id));
-        print(" ");
-        if id == 0x11 {
-            msix_off = Some(u16::from(cap));
-        }
-        cap = ((dw >> (shift + 8)) & 0xFF) as u8;
-    }
-    print("\n");
-    msix_off
-}
 
 /// Resolve the vblk MSI-X table page through the claim's IoMem
 /// window and map it at `PT_MSIX_VADDR` — the shared walk both the
 /// authored (36.4) and the parked-index (36.8) writes ride on.
 /// `label` prefixes the verbatim refusal markers; `msix_cap` comes
-/// from [`vblk_cap_walk`]. Returns the table's mapped base in vmm
+/// from [`dev_cap_walk`]. Returns the table's mapped base in vmm
 /// space, `None` on any verbatim refusal.
+/// 38.2 (ii): rebuild the window RECORDS of a DDENV device's claim —
+/// the chunk-granular surface `msix_table_map` walks. Shared by the
+/// vblk legs and the ptgpu arc.
+fn ddenv_windows(v: &DdenvDevice) -> ([ClaimedWindow; MAX_CLAIM_WINDOWS], usize) {
+    let mut out = [ClaimedWindow {
+        phys_base: 0,
+        len: 0,
+        cap_slot: 0,
+        chunk_count: 0,
+    }; MAX_CLAIM_WINDOWS];
+    let n = usize::from(v.mmio_count)
+        .min(v.mmio.len())
+        .min(MAX_CLAIM_WINDOWS);
+    for (i, w) in v.mmio[..n].iter().enumerate() {
+        out[i] = ClaimedWindow {
+            phys_base: w.phys_base,
+            len: w.len,
+            cap_slot: u64::from(w.cap_slot),
+            chunk_count: w.chunk_count,
+        };
+    }
+    (out, n)
+}
+
 #[inline(never)]
-fn msix_table_map(v: &DdenvDevice, handle: u64, msix_cap: u16, label: &str) -> Option<u64> {
+fn msix_table_map(
+    windows: &[ClaimedWindow],
+    handle: u64,
+    msix_cap: u16,
+    label: &str,
+    map_vaddr: u64,
+    cached_vaddr: &mut u64,
+) -> Option<u64> {
     // The map is VA-fixed — a second leg rides the existing mapping
     // verbatim rather than re-arming a `map refused` on the door's
     // already-mapped-VA check.
-    let cached = unsafe { MSIX_TABLE_VADDR_CACHED };
-    if cached != 0 {
-        return Some(cached);
+    if *cached_vaddr != 0 {
+        return Some(*cached_vaddr);
     }
     // MSI-X cap layout: byte0 id, byte1 next, bytes2-3 msg-ctrl,
     // dword+4 = table BIR+offset.
     let table_dw = match device_cfg_read(handle, u64::from(msix_cap) + 4) {
         Ok(d) => d,
         Err(rc) => {
-            print("[vmm_smoke] pt msi vblk ");
+            print("[vmm_smoke] pt ");
             print(label);
             print(" table-dw refused rc=");
             print_hex(rc);
@@ -1539,7 +1677,7 @@ fn msix_table_map(v: &DdenvDevice, handle: u64, msix_cap: u16, label: &str) -> O
     let bir = table_dw & 7;
     let table_offset = table_dw & !7;
     if bir != 1 {
-        print("[vmm_smoke] pt msi vblk ");
+        print("[vmm_smoke] pt ");
         print(label);
         print(" bir=");
         print_u64(u64::from(bir));
@@ -1552,7 +1690,7 @@ fn msix_table_map(v: &DdenvDevice, handle: u64, msix_cap: u16, label: &str) -> O
     let bar_base = match device_cfg_read(handle, u64::from(bar_reg)) {
         Ok(d) => u64::from(d & 0xFFFF_FFF0),
         Err(rc) => {
-            print("[vmm_smoke] pt msi vblk ");
+            print("[vmm_smoke] pt ");
             print(label);
             print(" bar read refused rc=");
             print_hex(rc);
@@ -1562,45 +1700,48 @@ fn msix_table_map(v: &DdenvDevice, handle: u64, msix_cap: u16, label: &str) -> O
     };
     let table_phys = bar_base + u64::from(table_offset);
     let page_phys = table_phys & !0xFFF;
-    let count = (v.mmio_count as usize).min(v.mmio.len());
-    let mut table_slot: Option<u64> = None;
-    for w in v.mmio[..count].iter() {
-        if w.cap_slot == DDENV_SLOT_NONE {
-            continue;
-        }
-        if page_phys >= w.phys_base && page_phys < w.phys_base + w.len {
-            table_slot = Some(u64::from(w.cap_slot) + (page_phys - w.phys_base) / 4096);
-            break;
-        }
-    }
-    let Some(slot) = table_slot else {
-        print("[vmm_smoke] pt msi vblk ");
+    // 38.2 (ii): the covering window's chunk, not a page-offset sum —
+    // under chunk-granular mints the table page lives inside ONE
+    // chunk cap (`SYS_VSPACE_MAP_FRAME` admits size_bits==12 caps
+    // only, so a >4 KiB chunk answers the door's refusal verbatim).
+    let Some(chunk) = chunk_covering(windows, page_phys) else {
+        print("[vmm_smoke] pt ");
         print(label);
         print(" table unclaimed\n");
         return None;
     };
-    let rc = vspace_map_frame(slot, PT_MSIX_VADDR, FRAME_MAP_WRITE);
+    let slot = chunk.cap_slot;
+    let rc = vspace_map_frame(slot, map_vaddr, FRAME_MAP_WRITE);
     if rc != 0 {
-        print("[vmm_smoke] pt msi vblk ");
+        print("[vmm_smoke] pt ");
         print(label);
         print(" map refused rc=");
         print_hex(rc);
         print("\n");
         return None;
     }
-    let resolved = PT_MSIX_VADDR + (table_phys & 0xFFF);
-    unsafe { MSIX_TABLE_VADDR_CACHED = resolved; }
+    let resolved = map_vaddr + (table_phys & 0xFFF);
+    *cached_vaddr = resolved;
     Some(resolved)
 }
 
 /// DQ-36-7(a): write the authored remappable `{addr, data}` into the
 /// real MSI-X table entry through the claim's IoMem window —
-/// `msix_cap` comes from [`vblk_cap_walk`]. The table's BAR is
+/// `msix_cap` comes from [`dev_cap_walk`]. The table's BAR is
 /// located via `device_cfg_read` on the cap's BIR/offset — every
 /// step's outcome is verbatim, a miss is never a leg failure.
 #[inline(never)]
 fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, data: u32) {
-    let Some(table) = msix_table_map(v, handle, msix_cap, "msix") else {
+    let (wins, n) = ddenv_windows(v);
+    let cached = unsafe { &mut *ptr::addr_of_mut!(MSIX_TABLE_VADDR_CACHED) };
+    let Some(table) = msix_table_map(
+        &wins[..n],
+        handle,
+        msix_cap,
+        "msi vblk msix",
+        PT_MSIX_VADDR,
+        cached,
+    ) else {
         return;
     };
     // Entry 1 at table+16: {message_addr, message_data, vector_ctrl}.
@@ -1649,7 +1790,7 @@ fn msi_vblk_parked_probe(v: &DdenvDevice, handle: u64, msix_cap: u16) {
     print("\n");
 
     // The virtio common-cfg window: walk the vendor caps (id 0x09)
-    // for cfg_type 1 — the bounded chain walk `vblk_cap_walk` runs,
+    // for cfg_type 1 — the bounded chain walk `dev_cap_walk` runs,
     // quiet here (its chain print already fired; QEMU's caps are
     // dword-aligned, same idiom it uses).
     let mut common: Option<(u8, u32)> = None;
@@ -1734,21 +1875,14 @@ fn msi_vblk_parked_probe(v: &DdenvDevice, handle: u64, msix_cap: u16) {
     };
     let common_phys = bar_base + u64::from(common_off);
     let common_page = common_phys & !0xFFF;
-    let count = (v.mmio_count as usize).min(v.mmio.len());
-    let mut common_slot: Option<u64> = None;
-    for w in v.mmio[..count].iter() {
-        if w.cap_slot == DDENV_SLOT_NONE {
-            continue;
-        }
-        if common_page >= w.phys_base && common_page < w.phys_base + w.len {
-            common_slot = Some(u64::from(w.cap_slot) + (common_page - w.phys_base) / 4096);
-            break;
-        }
-    }
-    let Some(slot) = common_slot else {
+    // 38.2 (ii): the covering chunk's cap — same `chunk_covering`
+    // walk `msix_table_map` rides.
+    let (wins, n) = ddenv_windows(v);
+    let Some(chunk) = chunk_covering(&wins[..n], common_page) else {
         print("[vmm_smoke] pt msi vblk parked commoncfg unclaimed\n");
         return;
     };
+    let slot = chunk.cap_slot;
     let rc = vspace_map_frame(slot, PT_MSIX_CFG_VADDR, FRAME_MAP_WRITE);
     if rc != 0 {
         print("[vmm_smoke] pt msi vblk parked commoncfg map refused rc=");
@@ -1780,7 +1914,15 @@ fn msi_vblk_parked_probe(v: &DdenvDevice, handle: u64, msix_cap: u16) {
     // The armed write itself — overwrite entry 1's authored address
     // with the parked index (the table was just written above; the
     // device's next notification fires this entry's index).
-    let Some(table) = msix_table_map(v, handle, msix_cap, "parked") else {
+    let cached = unsafe { &mut *ptr::addr_of_mut!(MSIX_TABLE_VADDR_CACHED) };
+    let Some(table) = msix_table_map(
+        &wins[..n],
+        handle,
+        msix_cap,
+        "msi vblk parked",
+        PT_MSIX_VADDR,
+        cached,
+    ) else {
         return;
     };
     let base = table + 16;
@@ -1812,7 +1954,7 @@ fn msi_verdict(i2d_seen: u64) {
         return;
     }
     print("[vmm_smoke] pt msi observed badges=");
-    print_hex((i2d_seen >> 40) & 0x3);
+    print_hex((i2d_seen >> 40) & 0x1f);
     print("\n");
     // 36.4's notify half: a landed badge on a bound+programmed
     // route injects the guest vector into the VM — verbatim.
@@ -1820,7 +1962,12 @@ fn msi_verdict(i2d_seen: u64) {
         crate::pt::msi::MAX_MSI_ROUTES];
     match msi_dev().notify(
         door(),
-        i2d_seen & (PT_MSI_BADGE_E1000 | PT_MSI_BADGE_VBLK),
+        i2d_seen
+            & (PT_MSI_BADGE_E1000
+                | PT_MSI_BADGE_VBLK
+                | PT_MSI_BADGE_GPU
+                | PT_MSI_BADGE_KBD
+                | PT_MSI_BADGE_TBL),
         &mut outcomes,
     ) {
         Ok(n) => {
@@ -1861,6 +2008,817 @@ fn msi_verdict(i2d_seen: u64) {
         print_u64(dead as u64);
         print("\n");
     }
+    // 38.2: each ptgpu device's bound MSI cap is a CDT child of its
+    // own claim's handle edge — the anchor sweep killed it too.
+    for (i, desc) in PTGPU_DEVICES.iter().enumerate() {
+        if msi_minted() & (1 << (3 + i)) == 0 {
+            continue;
+        }
+        let dead = irq_ack(desc.msi_slot0).is_err();
+        print("[vmm_smoke] pt ");
+        print(desc.tag);
+        print(" msi cap dead=");
+        print_u64(dead as u64);
+        print("\n");
+    }
+}
+
+// ── 38.2 (row 38.2(iii)): the ptgpu arc ──────────────────────────
+// Per-device full chain on the claimed gpu/input endpoints: the
+// DDENV records already corroborated in ddenv_phase → cfg shadow
+// (cap chain + authored MSI-X + Mem64/prefetchable BARs + the ROM
+// row) → chunk-granular BAR mirror → DMA domain + identity maps +
+// attach verdict → MSI-X bind/program/arm + doorbell → teardown.
+// The legs ride the e1000's claim-dead statics: PT_BOOK/PT_SHADOW/
+// PT_MIRROR are re-`write`n per device (the e1000 arc finished its
+// own teardown before this phase); PT_MSI persists — the model's
+// route table accumulates every device's bound entries. Tagged-inert
+// handles answer the same typed refusals the e1000's does — every
+// verdict is recorded verbatim, none fabricate.
+/// Rebuild a device's claim into the model's `ClaimSet` — the same
+/// record-verbatim walk ddenv_phase runs for the e1000.
+fn dev_set_build(v: &DdenvDevice) -> ClaimSet {
+    let (wins, wc) = ddenv_windows(v);
+    ClaimSet {
+        device_handle: u64::from(v.handle_slot),
+        windows: wins,
+        window_count: wc,
+        irq: if v.irq_count > 0 && v.irq[0].cap_slot != DDENV_SLOT_NONE {
+            Some(ClaimedIrq {
+                line: v.irq[0].line,
+                cap_slot: u64::from(v.irq[0].cap_slot),
+            })
+        } else {
+            None
+        },
+        dma_authority: (v.dma_authority_slot != DDENV_SLOT_NONE)
+            .then_some(u64::from(v.dma_authority_slot)),
+        anchor: None,
+        generation: v.claim_generation,
+        inventory_mmio: {
+            let mut im = [InventoryMmio { phys_base: 0, len: 0 }; INVENTORY_MAX_MMIO];
+            for (i, w) in v.mmio.iter().enumerate() {
+                if i >= INVENTORY_MAX_MMIO {
+                    break;
+                }
+                im[i] = InventoryMmio { phys_base: w.phys_base, len: w.len };
+            }
+            im
+        },
+        inventory_mmio_count: usize::from(v.mmio_count).min(v.mmio.len()),
+    }
+}
+
+#[inline(never)]
+fn ptgpu_phase(vm_cptr: u64, gmem_cptr: u64) {
+    for i in 0..PTGPU_DEVICES.len() {
+        let Some(v) = ptgpu_devs()[i] else {
+            continue;
+        };
+        ptgpu_dev_arc(vm_cptr, gmem_cptr, &PTGPU_DEVICES[i], v);
+    }
+}
+
+/// The per-device arc — the full machinery chain in the phase order
+/// the runner's marker checker walks.
+#[inline(never)]
+fn ptgpu_dev_arc(vm_cptr: u64, gmem_cptr: u64, desc: &PtGpuDesc, v: DdenvDevice) {
+    unsafe {
+        (*ptr::addr_of_mut!(PT_DEV_SET)).write(dev_set_build(&v));
+        (*ptr::addr_of_mut!(PT_DEV_DOOR)).write(RealDoor {
+            device: dev_set().device_handle,
+            gmem: gmem_cptr,
+            vm: vm_cptr,
+            dma_slot: desc.dma_slot,
+        });
+        (*ptr::addr_of_mut!(PT_BOOK)).write(PtBook::new());
+    }
+    dev_cfg_leg(dev_set(), dev_door(), desc);
+    dev_iomem_leg(dev_set(), dev_door(), desc, gmem_cptr);
+    dev_mirror_leg(dev_set(), dev_door(), desc);
+    dev_dma_leg(dev_set(), dev_door(), desc, gmem_cptr);
+    ptgpu_msi_leg(desc, &v);
+    dev_teardown_leg(dev_set(), dev_door(), desc);
+}
+
+/// cfg leg: real dword0 + the masked command write + typed refusals +
+/// the authored shadow build (ROM row + prefetch cells included).
+/// Shared by every claimed device — `desc.fatal` picks the e1000's
+/// leg_fail/process_exit semantics over the ptgpu arc's
+/// record-and-continue verdict form; byte output identical either
+/// way on the pass path.
+#[inline(never)]
+fn dev_cfg_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc) {
+    let tag = desc.tag;
+    match dr.device_cfg_read(0x00) {
+        Ok(dword) => {
+            ptp(tag);
+            print("cfg dword0=");
+            print_hex(u64::from(dword));
+            print(" vendor=");
+            print_hex(u64::from(dword & 0xffff));
+            print(" device=");
+            print_hex(u64::from(dword >> 16));
+            let real = dword & 0xffff == u32::from(desc.expected_vid)
+                && desc
+                    .expected_did
+                    .is_none_or(|d| dword >> 16 == u32::from(d));
+            if real {
+                print(desc.real_suffix);
+            } else {
+                print(" UNEXPECTED\n");
+            }
+        }
+        Err(code) => {
+            if desc.fatal {
+                leg_fail("cfg-read0", code);
+            }
+            ptp(tag);
+            print("cfg read0 refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    match dr.device_cfg_read(0x04) {
+        Ok(dword) => match dr.device_cfg_write_command((dword as u16) & 0x0407) {
+            Ok(()) => {
+                ptp(tag);
+                print("cfg command write ok\n");
+            }
+            Err(code) => {
+                if desc.fatal {
+                    leg_fail("cfg-write-command", code);
+                }
+                ptp(tag);
+                print("cfg command refused rc=");
+                print_hex(code);
+                print("\n");
+            }
+        },
+        Err(code) => {
+            if desc.fatal {
+                leg_fail("cfg-read4", code);
+            }
+            ptp(tag);
+            print("cfg read4 refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    match device_cfg(cs.device_handle, 0x00, DEVICE_CFG_DIR_WRITE, 0) {
+        Ok(_) => {
+            ptp(tag);
+            print("cfg off0 write NOT refused\n");
+        }
+        Err(code) => {
+            ptp(tag);
+            print("cfg write refused off=0x00 rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    match dr.device_cfg_read(0x1000) {
+        Ok(_) => {
+            ptp(tag);
+            print("cfg read 0x1000 NOT refused\n");
+        }
+        Err(code) => {
+            ptp(tag);
+            print("cfg read refused off=0x1000 rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // Guest-advertised extents — the inventory-matched decode
+    // (33.6's fail-CLOSED bound + the window-range containment
+    // walk), minus any curated BARs the descriptor keeps
+    // unassigned.
+    let mut declared_len = [0u32; SLOT_COUNT];
+    let mut mem64_hi = false;
+    for bar in 0..BAR_COUNT {
+        // The upper dword of a 64-bit BAR is not its own BAR — a
+        // scan that treats it as one invents a phantom row (the
+        // 38.2 virtio BAR4's hi half surfaced as "BAR5").
+        if mem64_hi {
+            mem64_hi = false;
+            continue;
+        }
+        let Ok(lo) = dr.device_cfg_read(0x10 + 4 * bar as u16) else {
+            continue;
+        };
+        if lo == 0 || lo & 1 != 0 {
+            continue;
+        }
+        if desc.curated_mask >> bar & 1 != 0 {
+            continue; // authored-but-curated: guest sees unassigned
+        }
+        let is64 = (lo >> 1) & 3 == 2;
+        let base = if is64 && bar + 1 < BAR_COUNT {
+            let Ok(hi) = dr.device_cfg_read(0x14 + 4 * bar as u16) else {
+                continue;
+            };
+            (u64::from(hi) << 32) | u64::from(lo & !0xF)
+        } else {
+            u64::from(lo & !0xF)
+        };
+        mem64_hi = is64 && bar + 1 < BAR_COUNT;
+        declared_len[bar] = declared_extent(cs, tag, bar as u64, base);
+    }
+    if let Ok(rom) = dr.device_cfg_read(0x30) {
+        declared_len[SLOT_COUNT - 1] = rom_declared(cs, rom);
+    }
+    let built = match CfgShadow::build(dr, declared_len) {
+        Ok(s) => s,
+        Err(e) => {
+            ptp(tag);
+            print("shadow build FAILED ");
+            print(shadow_err_name(e));
+            print("\n");
+            if desc.fatal {
+                process_exit();
+            }
+            return;
+        }
+    };
+    unsafe { (*ptr::addr_of_mut!(PT_SHADOW)).write(built) };
+    shadow_built_line(tag);
+    print(" intpin=");
+    print_u64(u64::from(shadow().interrupt_pin()));
+    print("\n");
+}
+
+/// iomem leg: vspace-map the first chunk cap + a volatile read + the
+/// typed-refusal trio (exec / non-iomem / foreign-window). Shared —
+/// `desc.iomem_label`/`iomem_off` carry the e1000's STATUS read vs
+/// the virtio devices' first-dword read.
+#[inline(never)]
+fn dev_iomem_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc, gmem_cptr: u64) {
+    let tag = desc.tag;
+    let win0 = cs.windows[0].cap_slot;
+    let rc = vspace_map_frame(win0, desc.mmio_vaddr, FRAME_MAP_WRITE);
+    if rc != 0 {
+        if desc.fatal {
+            leg_fail("vspace-map-iomem", rc);
+        }
+        ptp(tag);
+        print("iomem vspace refused rc=");
+        print_hex(rc);
+        print("\n");
+        return;
+    }
+    ptp(tag);
+    print("iomem vspace map ok phys=");
+    print_hex(cs.windows[0].phys_base);
+    print("\n");
+    let val = unsafe { rd32(desc.mmio_vaddr + desc.iomem_off) };
+    ptp(tag);
+    print(desc.iomem_label);
+    print_hex(u64::from(val));
+    print("\n");
+    // EXEC refused: the UC-leaf path never grants X.
+    match dr.gmem_map_iomem(
+        win0,
+        desc.refuse_gpa,
+        GMAP_PERM_READ | GMAP_PERM_WRITE | GMAP_PERM_EXEC,
+    ) {
+        Ok(()) => {
+            let _ = gmem_unmap(gmem_cptr, desc.refuse_gpa);
+            ptp(tag);
+            print("gmem_map_iomem exec NOT refused\n");
+        }
+        Err(code) => {
+            ptp(tag);
+            print("gmem_map_iomem refused exec rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // Non-IoMem cap refused: a plain Frame carries the wrong cap type.
+    copy_frame(desc.frame_slots[2], SCRATCH_FRAME_SLOT, "copy-tmp");
+    match dr.gmem_map_iomem(desc.frame_slots[2], desc.refuse_gpa, GMAP_RW) {
+        Ok(()) => {
+            let _ = gmem_unmap(gmem_cptr, desc.refuse_gpa);
+            ptp(tag);
+            print("gmem_map_iomem non-iomem NOT refused\n");
+        }
+        Err(code) => {
+            ptp(tag);
+            print("gmem_map_iomem refused non-iomem rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // Foreign-root IoMem is structurally unreachable in-domain — the
+    // claim mints caller-root-owned caps only, and §1.4 blocks the
+    // transfer. Recorded verbatim, never claimed (r32_1 host pins hold
+    // that gate).
+    ptp(tag);
+    print("gmem_map_iomem foreign-window UNREACHABLE (own-root caps only)\n");
+}
+
+/// mirror leg: per-BAR shadow write (mem64's hi dword first) then
+/// `BarMirror::program` on the chunk-granular claim set + the
+/// same-hpa exclusivity refusal. Shared — the e1000 rides it with
+/// BAR0 only.
+#[inline(never)]
+fn dev_mirror_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc) {
+    let tag = desc.tag;
+    let built = BarMirror::new(shadow(), &cs.windows[..cs.window_count]);
+    unsafe { (*ptr::addr_of_mut!(PT_MIRROR)).write(built) };
+    for &(bar, gpa) in &desc.mirror_bars[..desc.mirror_bar_count as usize] {
+        let bar_off = 0x10u16 + u16::from(bar) * 4;
+        if matches!(
+            shadow().bar_kind(usize::from(bar)),
+            crate::pt::cfgshadow::BarKind::Mem64
+        ) {
+            match shadow().write(dr, bar_off + 4, 4, 0) {
+                Ok(v) => {
+                    ptp(tag);
+                    print("shadow bar");
+                    print_u64(u64::from(bar));
+                    print("-hi write verdict=");
+                    print(verdict_name(v));
+                    print("\n");
+                }
+                Err(e) => {
+                    ptp(tag);
+                    print("shadow bar");
+                    print_u64(u64::from(bar));
+                    print("-hi write FAILED ");
+                    print(shadow_err_name(e));
+                    print("\n");
+                }
+            }
+        }
+        match shadow().write(dr, bar_off, 4, gpa as u32) {
+            Ok(v) => {
+                ptp(tag);
+                print("shadow bar");
+                print_u64(u64::from(bar));
+                print(" write verdict=");
+                print(verdict_name(v));
+                print("\n");
+            }
+            Err(e) => {
+                ptp(tag);
+                print("shadow bar");
+                print_u64(u64::from(bar));
+                print(" write FAILED ");
+                print(shadow_err_name(e));
+                print("\n");
+                if desc.fatal {
+                    process_exit();
+                }
+                continue;
+            }
+        }
+        match mirror().program(dr, usize::from(bar), gpa, desc.aperture) {
+            Ok(()) => {
+                let leaves = mirror().leaf_count(usize::from(bar));
+                ptp(tag);
+                print("mirror bar");
+                print_u64(u64::from(bar));
+                print(" mapped leaves=");
+                print_u64(leaves as u64);
+                print(" gpa=");
+                print_hex(gpa);
+                print("\n");
+            }
+            Err(e) => {
+                ptp(tag);
+                print("mirror bar");
+                print_u64(u64::from(bar));
+                print(" program FAILED ");
+                print(mirror_err_name(e));
+                print("\n");
+                if desc.fatal {
+                    process_exit();
+                }
+            }
+        }
+    }
+    // The book notes the mapped leaves' GPAs once — `installed_leaves`
+    // is cumulative across BARs, so noting per-BAR re-inserts the
+    // earlier bars' leaves and double-counts. Under chunk-granular
+    // mints the leaves are the window records' chunks, not per-page
+    // slices.
+    let mut leaf_gpas = [0u64; 192];
+    let n = mirror().installed_leaves(&mut leaf_gpas);
+    for l in leaf_gpas[..n].iter() {
+        if book().note_iomem_map(*l).is_err() {
+            ptp(tag);
+            print("book note_iomem FAIL\n");
+            if desc.fatal {
+                process_exit();
+            }
+        }
+    }
+    // The exclusivity leg — the same-hpa second map must refuse.
+    match dr.gmem_map_iomem(cs.windows[0].cap_slot, desc.refuse_gpa2, GMAP_RW) {
+        Ok(()) => {
+            let _ = dr.gmem_unmap(desc.refuse_gpa2);
+            ptp(tag);
+            print("gmem_map_iomem exclusive NOT refused\n");
+        }
+        Err(code) => {
+            ptp(tag);
+            print("gmem_map_iomem refused exclusive rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+}
+
+/// dma leg: two RAM frames gmem-mapped + minted domain + identity
+/// dma_maps + getfault + the attach verdict on the claim's handle —
+/// `attach=Ok`/typed-refusal for virtio devices, the e1000's
+/// `attach COMMITTED (unexpected)` anomaly form when the
+/// tagged-inert handle impossibly accepts.
+#[inline(never)]
+fn dev_dma_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc, gmem_cptr: u64) {
+    let tag = desc.tag;
+    copy_frame(desc.frame_slots[0], BLOB_FRAME_SLOT, "copy-dma0");
+    copy_frame(desc.frame_slots[1], SCRATCH_FRAME_SLOT, "copy-dma1");
+    for (i, (gpa, slot)) in [
+        (desc.ram_gpa[0], desc.frame_slots[0]),
+        (desc.ram_gpa[1], desc.frame_slots[1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        if let Err(code) = gmem_map(gmem_cptr, *slot, *gpa, GMAP_PERM_READ | GMAP_PERM_WRITE) {
+            if desc.fatal {
+                leg_fail(if i == 0 { "gmem-map-ram0" } else { "gmem-map-ram1" }, code);
+            }
+            ptp(tag);
+            print("gmem-map-ram refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+        if book().note_gmem_map(*gpa).is_err() {
+            ptp(tag);
+            print("book note_gmem FAIL\n");
+            if desc.fatal {
+                process_exit();
+            }
+        }
+        ptp(tag);
+        print("gmem_map ram gpa=");
+        print_hex(*gpa);
+        print(" ok\n");
+    }
+    let Some(dma_auth) = cs.dma_authority else {
+        if desc.fatal {
+            leg_fail("no-dma-authority", 0);
+        }
+        ptp(tag);
+        print("dma no-authority\n");
+        return;
+    };
+    match dr.dma_domain_create(dma_auth) {
+        Ok(domain_cptr) => {
+            ptp(tag);
+            print("dma domain created cptr=");
+            print_u64(domain_cptr);
+            print("\n");
+        }
+        Err(code) => {
+            if desc.fatal {
+                leg_fail("dma-domain-create", code);
+            }
+            ptp(tag);
+            print("dma domain refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    for (gpa, slot) in [
+        (desc.ram_gpa[0], desc.frame_slots[0]),
+        (desc.ram_gpa[1], desc.frame_slots[1]),
+    ] {
+        match book().dma_map(dr, desc.dma_slot, gpa, slot, 0x1000, GMAP_RW) {
+            Ok(()) => {
+                ptp(tag);
+                print("dma_map iova=gpa ok gpa=");
+                print_hex(gpa);
+                print("\n");
+            }
+            Err(e) => {
+                ptp(tag);
+                print("dma_map FAILED ");
+                print(book_err_name(e));
+                print("\n");
+                if desc.fatal {
+                    process_exit();
+                }
+            }
+        }
+    }
+    match dma_domain_getfault(desc.dma_slot) {
+        Ok((reason, iova, id)) => {
+            ptp(tag);
+            print("dma fault recorded reason=");
+            print_u64(reason);
+            print(" iova=");
+            print_hex(iova);
+            print(" id=");
+            print_u64(id);
+            print("\n");
+        }
+        Err(_) => {
+            ptp(tag);
+            print("dma getfault none\n");
+        }
+    }
+    match book().attach(dr, desc.dma_slot, cs.device_handle) {
+        Ok(()) => {
+            if desc.attach_ok_verdict {
+                ptp(tag);
+                print("attach=Ok\n");
+            } else {
+                ptp(tag);
+                print("attach COMMITTED (unexpected)\n");
+            }
+        }
+        Err(e) => {
+            ptp(tag);
+            print("attach refused ");
+            print(book_err_name(e));
+            if let BookError::Door { code } = e {
+                print(" rc=");
+                print_hex(code);
+            }
+            print("\n");
+        }
+    }
+}
+
+/// msi leg: the authored MSI-X surface verbatim — chain walk, every
+/// table entry bound, each bound entry's {addr,data} written through
+/// the claimed IoMem, the bounded MSIX-MC arm, then the doorbell
+/// verdict on the tagged-inert handle.
+#[inline(never)]
+fn ptgpu_msi_leg(desc: &PtGpuDesc, v: &DdenvDevice) {
+    let tag = desc.tag;
+    let handle = dev_set().device_handle;
+    let Some(msix) = dev_cap_walk(handle, desc.msi_label) else {
+        print("[vmm_smoke] pt ");
+        print(tag);
+        print(" msi chain no-msix\n");
+        return;
+    };
+    // MSI-X msg-ctrl (u16 @ cap+2): table_size = (field & 0x7FF) + 1.
+    let ctrl_dw = device_cfg_read(handle, u64::from(msix)).unwrap_or(0);
+    let table_size = (((ctrl_dw >> 16) & 0x7FF) + 1) as u64;
+    print("[vmm_smoke] pt ");
+    print(tag);
+    print(" msi vectors=");
+    print_u64(table_size);
+    print("\n");
+    let (wins, n) = ddenv_windows(v);
+    let mut cached_table: u64 = 0;
+    let mut bound = 0u64;
+    for idx in 0..table_size.min(3) {
+        let out_slot = desc.msi_slot0 + idx;
+        match msi_dev().bind(dev_door(), idx, PT_I2D_SLOT, desc.msi_badge, out_slot) {
+            Ok((addr, data)) => {
+                msi_mark_minted(1 << (3 + idx_dev_of(desc)));
+                bound += 1;
+                print("[vmm_smoke] pt ");
+                print(tag);
+                print(" msi bound idx=");
+                print_u64(idx);
+                print(" addr=");
+                print_hex(u64::from(addr));
+                print(" data=");
+                print_hex(u64::from(data));
+                print("\n");
+                let _ = msi_dev().program(idx, PT_MSI_GUEST_VEC + idx as u8);
+                if let Some(table) = msix_table_map(
+                    &wins[..n],
+                    handle,
+                    msix,
+                    "msix",
+                    desc.msix_vaddr,
+                    &mut cached_table,
+                ) {
+                    let base = table + idx * 16;
+                    unsafe {
+                        (base as *mut u32).write_volatile(addr);
+                        ((base + 4) as *mut u32).write_volatile(data);
+                        ((base + 8) as *mut u32).write_volatile(0);
+                    }
+                    let rd = unsafe { (base as *mut u32).read_volatile() };
+                    print("[vmm_smoke] pt ");
+                    print(tag);
+                    print(" msi table[");
+                    print_u64(idx);
+                    print("] wrote addr=");
+                    print_hex(u64::from(addr));
+                    print(" data=");
+                    print_hex(u64::from(data));
+                    print(" readback=");
+                    print_hex(u64::from(rd));
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                print("[vmm_smoke] pt ");
+                print(tag);
+                print(" msi refused idx=");
+                print_u64(idx);
+                print(" rc=");
+                print_hex(msi_err_code(e));
+                print("\n");
+            }
+        }
+    }
+    if bound > 0 {
+        match dev_door().device_cfg_write_msix_mc(msix, PT_MSIX_ARM) {
+            Ok(()) => {
+                let rb = device_cfg_read(handle, u64::from(msix)).unwrap_or(0);
+                print("[vmm_smoke] pt ");
+                print(tag);
+                print(" msi arm mc=");
+                print_hex(u64::from(PT_MSIX_ARM));
+                print(" readback=");
+                print_hex(u64::from(rb));
+                print("\n");
+            }
+            Err(rc) => {
+                print("[vmm_smoke] pt ");
+                print(tag);
+                print(" msi arm refused rc=");
+                print_hex(rc);
+                print("\n");
+            }
+        }
+    }
+    match virtio_notify(handle, 0) {
+        Ok(()) => {
+            print("[vmm_smoke] pt ");
+            print(tag);
+            print(" msi doorbell ok\n");
+        }
+        Err(()) => {
+            print("[vmm_smoke] pt ");
+            print(tag);
+            print(" msi doorbell refused\n");
+        }
+    }
+}
+
+/// The device index inside PTGPU_DEVICES — the minted-bit selector.
+fn idx_dev_of(desc: &PtGpuDesc) -> u8 {
+    match desc.record_id {
+        0x2000 => 0,
+        0x2800 => 1,
+        _ => 2,
+    }
+}
+
+/// The bounded authored-chain walk, generalized for the ptgpu
+/// marker family (`pt {tag} msi chain cap@…:…`) — same 32-deep
+/// bounded loop `dev_cap_walk` runs.
+#[inline(never)]
+fn dev_cap_walk(handle: u64, label: &str) -> Option<u16> {
+    let mut cap = match device_cfg_read(handle, 0x34) {
+        Ok(dw) => (dw & 0xFF) as u8,
+        Err(rc) => {
+            print("[vmm_smoke] pt ");
+            print(label);
+            print(" cfg cap-ptr refused rc=");
+            print_hex(rc);
+            print("\n");
+            return None;
+        }
+    };
+    print("[vmm_smoke] pt ");
+    print(label);
+    print(" chain ");
+    let mut msix_off: Option<u16> = None;
+    for _ in 0..32 {
+        if cap == 0 {
+            break;
+        }
+        let off = u16::from(cap) & !3;
+        let dw = match device_cfg_read(handle, u64::from(off)) {
+            Ok(d) => d,
+            Err(_) => break,
+        };
+        let shift = u32::from(cap & 3) * 8;
+        let id = ((dw >> shift) & 0xFF) as u8;
+        print("cap@");
+        print_hex(u64::from(cap));
+        print(":");
+        print_hex(u64::from(id));
+        print(" ");
+        if id == 0x11 {
+            msix_off = Some(u16::from(cap));
+        }
+        cap = ((dw >> (shift + 8)) & 0xFF) as u8;
+    }
+    print("\n");
+    msix_off
+}
+
+/// teardown leg: the model's ordered plan over the real doors — the
+/// book's sets feed TearInput, `run` walks it, the order witness is
+/// echoed (D=DMA_UNMAP I=GMEM_UNMAP-IoMem R=GMEM_UNMAP-RAM F=frame
+/// free A=anchor revoke; quiesce/detach are unwitnessed control
+/// legs). Shared — the e1000's plan is the same shape.
+#[inline(never)]
+fn dev_teardown_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc) {
+    let tag = desc.tag;
+    // The plan (~6 KiB) is built straight into `PT_PLAN` — the
+    // domain's four-page stack can't stage it through a local. The
+    // sets' immutable borrow of `book` ends with `plan` before `run`
+    // needs `&mut book` for the order witness.
+    let frames = desc.teardown_frames;
+    {
+        let (ram, iomem, dma) = book().sets();
+        let input = teardown::TearInput {
+            domain: Some(desc.dma_slot),
+            attached: book().attached(),
+            device: cs.device_handle,
+            dma,
+            iomem,
+            ram,
+            frames: &frames,
+            anchor: None,
+        };
+        match teardown::plan_into(&input, plan()) {
+            Ok(()) => {}
+            Err(e) => {
+                ptp(tag);
+                print("teardown plan FAILED ");
+                print(tear_err_name(e));
+                print("\n");
+                if desc.fatal {
+                    process_exit();
+                }
+                return;
+            }
+        }
+    }
+    ptp(tag);
+    print("teardown plan steps=");
+    print_u64(plan().steps().len() as u64);
+    print("\n");
+    match teardown::run(dr, plan(), Some(book())) {
+        Ok(()) => {
+            ptp(tag);
+            print("teardown run ok\n");
+        }
+        Err(e) => {
+            ptp(tag);
+            print("teardown run FAILED ");
+            print(tear_err_name(e));
+            print("\n");
+            if desc.fatal {
+                process_exit();
+            }
+            return;
+        }
+    }
+    // Emit the whole order line in ONE SYS_PRINT: a per-field write
+    // lets a concurrent domain's output split the marker mid-line and
+    // the runner greps the line verbatim (the ptvblk x ir0 cell split
+    // at `I@0x8007000` behind `[loader]` output). 4096 is the kernel's
+    // SYS_PRINT length cap; the real order is a few hundred bytes.
+    let mut buf = [0u8; 4096];
+    let mut n = 0usize;
+    buf_put(&mut buf, &mut n, "[vmm_smoke] pt ");
+    if !tag.is_empty() {
+        buf_put(&mut buf, &mut n, tag);
+        buf_put(&mut buf, &mut n, " ");
+    }
+    buf_put(&mut buf, &mut n, "teardown order=");
+    for (i, (phase, addr)) in book().order_log().iter().enumerate() {
+        if i > 0 {
+            buf_put(&mut buf, &mut n, ",");
+        }
+        buf_put(
+            &mut buf,
+            &mut n,
+            match *phase {
+                0 => "D",
+                1 => "I",
+                2 => "R",
+                3 => "F",
+                _ => "A",
+            },
+        );
+        buf_put(&mut buf, &mut n, "@");
+        buf_hex(&mut buf, &mut n, *addr);
+    }
+    buf_put(&mut buf, &mut n, "\n");
+    // SAFETY: only ASCII bytes were written.
+    print(unsafe { core::str::from_utf8_unchecked(&buf[..n]) });
 }
 
 /// Phase F — Interrupt leg: BIND on the authored line + the IOAPIC
@@ -2024,66 +2982,7 @@ fn irq_phase() {
 /// Phase G — the model's ordered teardown plan over the real doors.
 #[inline(never)]
 fn teardown_phase() {
-    // The book's sets are borrowed for the TearInput but `run` needs
-    // `&mut book` for the order witness — take copies (PageSet is Copy).
-    let (ram_set, iomem_set, dma_set) = {
-        let (r, i, d) = book().sets();
-        (*r, *i, *d)
-    };
-    let frames = [PT_DMA_FRAME0_SLOT, PT_DMA_FRAME1_SLOT, PT_IOAPIC_FRAME_SLOT];
-    let input = teardown::TearInput {
-        domain: Some(PT_DMA_DOMAIN_SLOT),
-        attached: book().attached(),
-        device: set().device_handle,
-        dma: &dma_set,
-        iomem: &iomem_set,
-        ram: &ram_set,
-        frames: &frames,
-        anchor: None, // init-owned — the choreo owns the revoke
-    };
-    let built = match teardown::plan(&input) {
-        Ok(p) => p,
-        Err(e) => {
-            print("[vmm_smoke] pt teardown plan FAILED ");
-            print(tear_err_name(e));
-            print("\n");
-            process_exit();
-        }
-    };
-    unsafe { (*ptr::addr_of_mut!(PT_PLAN)).write(built) };
-    print("[vmm_smoke] pt teardown plan steps=");
-    print_u64(plan().steps().len() as u64);
-    print("\n");
-    match teardown::run(door(), plan(), Some(book())) {
-        Ok(()) => print("[vmm_smoke] pt teardown run ok\n"),
-        Err(e) => {
-            print("[vmm_smoke] pt teardown run FAILED ");
-            print(tear_err_name(e));
-            print("\n");
-            process_exit();
-        }
-    }
-    // 32.6: echo the order witness on one line — the kernel prints
-    // these doors only on refusal, so without it the stream shows the
-    // plan's arity but not the observed intra-sequence order.
-    // (D=DMA_UNMAP I=GMEM_UNMAP-IoMem R=GMEM_UNMAP-RAM F=frame free
-    // A=anchor revoke; quiesce/detach are unwitnessed control legs.)
-    print("[vmm_smoke] pt teardown order=");
-    for (i, (phase, addr)) in book().order_log().iter().enumerate() {
-        if i > 0 {
-            print(",");
-        }
-        print(match *phase {
-            0 => "D",
-            1 => "I",
-            2 => "R",
-            3 => "F",
-            _ => "A",
-        });
-        print("@");
-        print_hex(*addr);
-    }
-    print("\n");
+    dev_teardown_leg(set(), door(), &E1000_DESC);
 }
 
 /// Phase H — GCP-6 handshake: anchor revoke (init-side) → cap-death
@@ -2131,11 +3030,51 @@ fn choreo_phase(gmem_cptr: u64) {
             print("[vmm_smoke] pt vblk gen1 handle LIVE post-revoke\n");
         }
     }
+    // 38.2: the ptgpu claims' anchors fell in the same sweep — every
+    // device leg's caps (cfg handle, IoMem chunks, authored irq) must
+    // refuse now, recorded verbatim per device.
+    for (i, desc) in PTGPU_DEVICES.iter().enumerate() {
+        let Some(v) = ptgpu_devs()[i] else {
+            continue;
+        };
+        let cfg_dead = device_cfg_read(u64::from(v.handle_slot), 0x00).is_err();
+        let iomem_dead = if v.mmio_count > 0 && v.mmio[0].cap_slot != DDENV_SLOT_NONE {
+            gmem_map_iomem(
+                gmem_cptr,
+                u64::from(v.mmio[0].cap_slot),
+                0x0900_0000 + (i as u64) * 0x1_0000,
+                GMAP_RW,
+            )
+            .is_err()
+        } else {
+            true
+        };
+        let irq_dead = v.irq_count == 0
+            || v.irq[0].cap_slot == DDENV_SLOT_NONE
+            || irq_ack(u64::from(v.irq[0].cap_slot)).is_err();
+        if cfg_dead && iomem_dead && irq_dead {
+            print("[vmm_smoke] pt ");
+            print(desc.tag);
+            print(" caps dead (cfg+iomem+irq refused)\n");
+        } else {
+            print("[vmm_smoke] pt ");
+            print(desc.tag);
+            print(" cap death INCOMPLETE cfg=");
+            print_u64(cfg_dead as u64);
+            print(" iomem=");
+            print_u64(iomem_dead as u64);
+            print(" irq=");
+            print_u64(irq_dead as u64);
+            print("\n");
+        }
+    }
     signal(PT_D2I_SLOT, PT_D2I_DEATH_OK);
     while i2d_seen & PT_I2D_RECLAIMED == 0 {
         i2d_seen |= wait(PT_I2D_SLOT);
     }
-    let gen2 = (i2d_seen >> PT_GEN_SHIFT) as u32;
+    // Bits 8..15 carry the e1000's gen-2; 16+ pack each ptgpu
+    // device's — mask so the e1000's read stays a single field.
+    let gen2 = ((i2d_seen >> PT_GEN_SHIFT) & 0xff) as u32;
     if gen2 == 0 || gen2 == set().generation {
         print("[vmm_smoke] pt gen2 BAD generation\n");
         process_exit();
@@ -2167,6 +3106,63 @@ fn choreo_phase(gmem_cptr: u64) {
         // rides the same gen-2 claim on its own domain arc so the
         // 35.3 lifecycle arc above stays byte-identical.
         vblk_fault_arc(v);
+    }
+    // 38.2: each ptgpu device's gen-2 re-claim probes — the re-minted
+    // handle's cfg dword0 + the first chunk's vspace map + read,
+    // verdicts verbatim. gen comes back through the live env page —
+    // the choreo signalled the e1000's gen; the ptgpu records' gens
+    // are re-read fresh.
+    for (i, desc) in PTGPU_DEVICES.iter().enumerate() {
+        if ptgpu_devs()[i].is_none() {
+            continue;
+        }
+        let env2 = unsafe { &*(DDENV_MAP_VADDR as *const Ddenv) };
+        let count2 = (env2.device_count as usize).min(env2.devices.len());
+        let Some(v2) = env2.devices[..count2]
+            .iter()
+            .find(|d| {
+                d.namespace == 0
+                    && d.device_id == desc.record_id
+                    && d.class == DDENV_CLASS_GENERIC
+            })
+            .copied()
+        else {
+            print("[vmm_smoke] pt ");
+            print(desc.tag);
+            print(" gen2 record ABSENT\n");
+            continue;
+        };
+        let cfg_ok = device_cfg_read(u64::from(v2.handle_slot), 0x00)
+            .map(|d| (d & 0xffff) == 0x1af4)
+            .unwrap_or(false);
+        let mut iomem_ok = false;
+        if v2.mmio_count > 0 && v2.mmio[0].cap_slot != DDENV_SLOT_NONE {
+            iomem_ok = vspace_map_frame(
+                u64::from(v2.mmio[0].cap_slot),
+                desc.gen2_vaddr,
+                FRAME_MAP_WRITE,
+            ) == 0;
+            if iomem_ok {
+                let _ = unsafe { rd32(desc.gen2_vaddr) };
+            }
+        }
+        // The env page still carries the gen-1 record — the gen-2
+        // generation arrives packed in the RECLAIMED signal word
+        // (bits 16+8i per device; e1000's rides bits 8..15).
+        let dev_gen2 = ((i2d_seen >> (16 + 8 * i)) & 0xff) as u32;
+        print("[vmm_smoke] pt ");
+        print(desc.tag);
+        print(" gen2 live gen=");
+        print_u64(u64::from(if dev_gen2 != 0 {
+            dev_gen2
+        } else {
+            v2.claim_generation
+        }));
+        print(" cfg=");
+        print_u64(cfg_ok as u64);
+        print(" iomem=");
+        print_u64(iomem_ok as u64);
+        print("\n");
     }
     msi_verdict(i2d_seen);
     signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);

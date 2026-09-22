@@ -35,7 +35,7 @@ mod tests {
     use crate::vmm_pt::barmirror::{Aperture, BarMirror, MirrorError};
     use crate::vmm_pt::bookkeep::{BookError, PageSet, Phase, PtBook};
     use crate::vmm_pt::cfgshadow::{
-        BarKind, CfgShadow, DropClass, ShadowError, WriteVerdict, BAR_COUNT,
+        BarKind, CfgShadow, DropClass, ShadowError, WriteVerdict, BAR_COUNT, SLOT_COUNT,
     };
     use crate::vmm_pt::ioapic::{
         self, EoiOutcome, InjectError, IoApic, NotifyOutcome, PAGE_BYTES, PIN_COUNT,
@@ -112,34 +112,31 @@ mod tests {
         img
     }
 
-    /// The corroborated DDENV window set for the e1000 claim:
-    /// BAR0's four authored pages at consecutive cap slots.
+    /// The corroborated DDENV window set for the e1000 claim —
+    /// under DDENV v2 (38.2) ONE record spans BAR0's four authored
+    /// pages: `chunk_count` 4 at `cap_slot` SLOT_MMIO0.
     fn e1000_windows() -> [ClaimedWindow; 4] {
-        [
-            ClaimedWindow {
-                phys_base: BAR0_PHYS,
-                cap_slot: SLOT_MMIO0,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x1000,
-                cap_slot: SLOT_MMIO0 + 1,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x2000,
-                cap_slot: SLOT_MMIO0 + 2,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x3000,
-                cap_slot: SLOT_MMIO0 + 3,
-            },
-        ]
+        let mut w = [ClaimedWindow {
+            phys_base: 0,
+            len: 0,
+            cap_slot: 0,
+            chunk_count: 0,
+        }; 4];
+        w[0] = ClaimedWindow {
+            phys_base: BAR0_PHYS,
+            len: 0x4000,
+            cap_slot: SLOT_MMIO0,
+            chunk_count: 4,
+        };
+        w
     }
 
     /// Declared extents per the 32.2 authoring verdicts — BAR0
     /// advertises its four pages (DQ-32-6); BAR1 (I/O) and the empty
-    /// BARs advertise nothing.
-    fn declared_len() -> [u32; BAR_COUNT] {
-        [0x4000, 0, 0, 0, 0, 0]
+    /// BARs advertise nothing. Index 6 is the authored ROM row
+    /// (38.2) — absent here.
+    fn declared_len() -> [u32; SLOT_COUNT] {
+        [0x4000, 0, 0, 0, 0, 0, 0]
     }
 
     /// A journaling door mock: every `PtDoor` call appends its
@@ -756,7 +753,8 @@ mod tests {
         assert_eq!(
             m.program(&mut door, 0, BAR0_GPA + 0x800, APERTURE),
             Err(MirrorError::Misaligned {
-                gpa: BAR0_GPA + 0x800
+                gpa: BAR0_GPA + 0x800,
+                bits: 12
             })
         );
         // I/O BAR — DQ-32-10, never mirrored.
@@ -790,7 +788,7 @@ mod tests {
             m.program(&mut door, 0, 0xD200_0000, APERTURE),
             Err(MirrorError::MapFailed {
                 bar: 0,
-                page: 0,
+                leaf: 0,
                 code: SYS_ERR_VM_INVALID
             }),
             "the door's exclusivity refusal surfaces typed"
@@ -808,29 +806,39 @@ mod tests {
         let mut img = e1000_image();
         img[0x18..0x1C].copy_from_slice(&0xFE50_0000u32.to_le_bytes());
         let mut door = MockDoor::new(img);
-        let shadow = CfgShadow::build(&mut door, [0x3000, 0, 0x1000, 0, 0, 0])
+        let shadow = CfgShadow::build(&mut door, [0x3000, 0, 0x1000, 0, 0, 0, 0])
             .expect("builds");
+        // 38.2: window RECORDS — BAR0's 3-page span is one record,
+        // BAR2's page another (each 4 KiB-chunked).
         let windows = [
             ClaimedWindow {
                 phys_base: BAR0_PHYS,
+                len: 0x3000,
                 cap_slot: SLOT_MMIO0,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x1000,
-                cap_slot: SLOT_MMIO0 + 1,
-            },
-            ClaimedWindow {
-                phys_base: BAR0_PHYS + 0x2000,
-                cap_slot: SLOT_MMIO0 + 2,
+                chunk_count: 3,
             },
             ClaimedWindow {
                 phys_base: 0xFE50_0000,
+                len: 0x1000,
                 cap_slot: SLOT_MMIO0 + 3,
+                chunk_count: 1,
+            },
+            ClaimedWindow {
+                phys_base: 0,
+                len: 0,
+                cap_slot: 0,
+                chunk_count: 0,
+            },
+            ClaimedWindow {
+                phys_base: 0,
+                len: 0,
+                cap_slot: 0,
+                chunk_count: 0,
             },
         ];
         let mut m = BarMirror::new(&shadow, &windows);
-        assert_eq!(m.page_count(0), 3);
-        assert_eq!(m.page_count(2), 1);
+        assert_eq!(m.leaf_count(0), 3);
+        assert_eq!(m.leaf_count(2), 1);
         m.program(&mut door, 0, BAR0_GPA, APERTURE).unwrap();
         assert_eq!(
             m.program(&mut door, 2, BAR0_GPA + 0x2000, APERTURE),
@@ -857,7 +865,7 @@ mod tests {
             m.program(&mut door, 0, BAR0_GPA, APERTURE),
             Err(MirrorError::MapFailed {
                 bar: 0,
-                page: 2,
+                leaf: 2,
                 code: SYS_ERR_VM_INVALID
             })
         );
