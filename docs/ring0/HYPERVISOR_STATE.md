@@ -443,12 +443,15 @@ the NPT's first non-4 KiB leaves:
   an ABI row; the v1 block fails the version handshake typed.
 
 Exercised under TCG on the ptgpu set (38.2): the mirror installed
-the gpu's BAR1 as `leaves=1` and BAR4 as `leaves=4` — the 256 MiB
-`max_hostmem` window minting as 128 × 2 MiB chunks under
+the gpu's BAR1 as `leaves=1` and BAR4 as `leaves=4` — the device's
+recorded windows enumerate 5 × 4 KiB chunks verbatim
+(`mmio=5 … 136@0xc10c7000 … 140@0x800007000`); the 256 MiB
+`max_hostmem`→128 × 2 MiB figure is host-pin arithmetic under
 `MAX_CLAIM_IOMEM_MINTS=192` (never `size_bits=28`, never 256
-per-page caps). Host-pinned: `r38_3` ×22 (all three levels
-round-trip; 253 non-admitted `size_bits` refuse verbatim on both the
-retype and map gates — EXEC-before-granule order; DDENV v2
+per-page caps), not a TCG-observed shape — the ptgpu fixtures
+exercise small windows only. Host-pinned: `r38_3` ×22 (all three
+levels round-trip; 253 non-admitted `size_bits` refuse verbatim on
+both the retype and map gates — EXEC-before-granule order; DDENV v2
 offset-frozen wire + v1 handshake refusal).
 
 All SVM runtime rows stay **host-gated (K)** verbatim — the carried
