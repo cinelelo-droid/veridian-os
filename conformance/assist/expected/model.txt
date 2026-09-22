@@ -32,4 +32,5 @@ multiturn-context	PASS
 reset-clears-history	PASS
 save-roundtrip-resume	PASS
 close-autosave-resume	PASS
-summary	pass=33 fail=0 skip=0
+resume-owner-isolation	PASS
+summary	pass=34 fail=0 skip=0

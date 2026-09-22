@@ -177,6 +177,20 @@
 //! itself is `unsupported-version`. Session end (CLOSE, epoch-lapse
 //! eviction) auto-persists any nonempty v2 history on the same path.
 //!
+//! **Transcript namespace (per-session, M-G2-1).** A persisted
+//! transcript lives at `assist_history_<sid>` on tmpfs — the file
+//! name carries the session that produced it, so two sessions'
+//! transcripts can never collide and no shared last-writer-wins
+//! file exists. RESUME exposes no file-naming surface: the domain
+//! resolves the calling principal's own most-recently-persisted
+//! sid from its owner lineage (written only when a persist
+//! commits), so a session can never name — and so never load —
+//! another session's transcript; the wrong sid's file is
+//! unaddressable by construction. A principal with no persisted
+//! epoch mints empty (`XSCR_RESUME none`); a dead epoch's autosave
+//! writes only its own sid's file, so epoch end can never regress
+//! another session's committed transcript.
+//!
 //! `w[4..8]` on HELLO remain reserved-zero (a nonzero reserved word
 //! is `malformed`, the same shape rule).
 

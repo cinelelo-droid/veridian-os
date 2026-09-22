@@ -195,8 +195,79 @@ const TRANSCRIPT_MAX: usize = ac::ASSIST_MAX_TRANSCRIPT_BYTES as usize;
 /// Per-session history-store bound — the transcript's pair region
 /// verbatim, so the transcript bound minus its header.
 const HIST_MAX: usize = TRANSCRIPT_MAX - XSCR_HDR;
-/// The transcript's name in the tmpfs namespace.
-const XSCR_FILE: &str = "assist_history";
+/// Transcript namespace (M-G2-1): `assist_history_<sid>` — every
+/// persisted epoch writes the file its own session minted, never a
+/// shared name. RESUME carries no file-naming surface: the sid it
+/// opens comes from `LAST_SID`, a lineage the domain writes only at
+/// persist time — so a resuming session can only ever name its own
+/// principal's last transcript; a foreign session's file is
+/// unaddressable through the wire by construction.
+const XSCR_PREFIX: &[u8] = b"assist_history_";
+/// Per-principal transcript lineage — `(owner tid, sid)` of each
+/// requester's most recent persist. Bounded; on overflow the oldest
+/// record evicts and that principal's RESUME degrades to `none`
+/// (bounded memory over unbounded lineage).
+const LAST_SID_CAP: usize = 16;
+static mut LAST_SID: [(u64, u32); LAST_SID_CAP] = [(0, 0); LAST_SID_CAP];
+
+/// The owning principal's most recently persisted sid — `0` when it
+/// never persisted (a RESUME then cannot even form a file name).
+fn last_sid(tid: u64) -> u32 {
+    unsafe { &*(&raw const LAST_SID) }
+        .iter()
+        .find(|&&(t, s)| s != 0 && t == tid)
+        .map(|&(_, s)| s)
+        .unwrap_or(0)
+}
+
+/// Record a committed persist — the only writer of the lineage
+/// table, so every sid it can ever produce was minted for that
+/// principal by the domain itself.
+fn record_last_sid(tid: u64, sid: u32) {
+    let tab = unsafe { &mut *(&raw mut LAST_SID) };
+    if let Some(e) = tab.iter_mut().find(|e| e.0 == tid && e.1 != 0) {
+        e.1 = sid;
+        return;
+    }
+    if let Some(e) = tab.iter_mut().find(|e| e.1 == 0) {
+        *e = (tid, sid);
+        return;
+    }
+    tab.copy_within(1.., 0);
+    tab[LAST_SID_CAP - 1] = (tid, sid);
+}
+
+/// The session's transcript file name — `assist_history_<sid>`
+/// (≤ 15 + 10 chars, inside the 32B service-name bound).
+fn xscr_name(sid: u32) -> ServiceName {
+    let mut name = [0u8; 32];
+    name[..XSCR_PREFIX.len()].copy_from_slice(XSCR_PREFIX);
+    let mut digits = [0u8; 10];
+    let mut d = 0usize;
+    let mut v = sid;
+    loop {
+        digits[d] = b'0' + (v % 10) as u8;
+        d += 1;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let mut n = XSCR_PREFIX.len();
+    while d > 0 {
+        d -= 1;
+        name[n] = digits[d];
+        n += 1;
+    }
+    ServiceName(name)
+}
+
+/// ` file=assist_history_<sid>` — the marker suffix the runner
+/// resolves namespaced transcript names from.
+fn print_xscr_file(sid: u32) {
+    print(" file=assist_history_");
+    print_dec(sid as u64);
+}
 /// Bound on the lazy tmpfs bind — the provider spawns after the
 /// assistant in the loader's table order, so the first SAVE/RESUME
 /// may beat its registration; each op re-probes (a miss is never
@@ -396,10 +467,9 @@ fn alloc_slot() -> usize {
             oldest = i;
         }
     }
-    let evicted = ses[oldest].as_ref().map(|s| s.sid).unwrap_or(0);
-    print("[ASSIST] evict sid=");
-    print_dec(evicted as u64);
-    print("\n");
+    // The evict marker prints at the mint site, after the fallible
+    // install — a failed mint never claims an eviction that did not
+    // happen (n-G2-4).
     // An evicted v2 epoch persists its transcript before the slot
     // frees — same write path as SAVE, best-effort (a failed write
     // is marker-only, never a refusal that blocks the mint).
@@ -798,15 +868,20 @@ fn tmpfs_ep() -> Option<u64> {
     Some(ep)
 }
 
-/// Write `bytes` to `XSCR_FILE` over the bound epoch — CREATE
+/// Write `bytes` to `name` over the bound epoch — CREATE
 /// truncates (the honest overwrite), then ≤40B WRITE ops. `Err` maps
 /// the provider's typed codes onto the ASSIST ERR alphabet; `Ok` is
 /// the byte count committed. Used by both persist (valid transcript)
 /// and the malformed-file evidence leg (planted bytes).
-fn tmpfs_write_file(ep: u64, hdr: &[u8; XSCR_HDR], body: &[u8]) -> Result<u64, u32> {
+fn tmpfs_write_file(
+    ep: u64,
+    name: &ServiceName,
+    hdr: &[u8; XSCR_HDR],
+    body: &[u8],
+) -> Result<u64, u32> {
     let mut w = [0u64; 8];
     w[0] = D3_VFS_CREATE;
-    let name = ServiceName::from_str(XSCR_FILE).into_words();
+    let name = name.into_words();
     w[1..5].copy_from_slice(&name);
     let fd = call_words(ep, &w);
     if d3_vfs_is_err(fd) || fd >= u64::MAX - 1 {
@@ -842,7 +917,9 @@ fn tmpfs_write_file(ep: u64, hdr: &[u8; XSCR_HDR], body: &[u8]) -> Result<u64, u
             });
             break;
         }
-        if r & 0xffff_ffff != D3_OP_ACK {
+        // `ACK | written<<32` — a D3-conformant short write must
+        // fail the file rather than silently truncate it (n-G2-6).
+        if r & 0xffff_ffff != D3_OP_ACK || (r >> 32) != n as u64 {
             res = Err(ac::ASSIST_ERR_FAULT);
             break;
         }
@@ -874,8 +951,11 @@ fn persist_transcript(s: &Session, auto: bool) -> Result<u64, u32> {
     // arrives with pad bytes the reader cannot distinguish; the
     // declared length is the only exact bound.
     hdr[6..8].copy_from_slice(&(s.hist_len as u16).to_le_bytes());
-    match tmpfs_write_file(ep, &hdr, &s.hist[..s.hist_len]) {
+    match tmpfs_write_file(ep, &xscr_name(s.sid), &hdr, &s.hist[..s.hist_len]) {
         Ok(n) => {
+            // The committed write advances the principal's lineage —
+            // the only sid its RESUME can ever name from now on.
+            record_last_sid(s.owner, s.sid);
             print("[ASSIST] ");
             print(if auto { "XSCR_AUTO_SAVE" } else { "XSCR_SAVE" });
             print(" sid=");
@@ -884,6 +964,7 @@ fn persist_transcript(s: &Session, auto: bool) -> Result<u64, u32> {
             print_dec(s.hist_turns as u64);
             print(" bytes=");
             print_dec(n);
+            print_xscr_file(s.sid);
             print("\n");
             Ok(n)
         }
@@ -896,31 +977,50 @@ fn persist_transcript(s: &Session, auto: bool) -> Result<u64, u32> {
     }
 }
 
-/// Read + verify the transcript into `RESUME_BUF`; on success the
-/// validated pair region is `RESUME_BUF[XSCR_HDR..XSCR_HDR+len]` and
-/// the result is `Some((turns, pair_len))`. `Ok(None)` = no file
-/// (the caller mints an empty history — absence is not an error);
-/// `Err` = typed refusal (`malformed` for any byte-shape violation,
-/// `oversize` over the file bound, `fault` for backend failure).
-fn load_transcript() -> Result<Option<(u32, usize)>, u32> {
+/// Read + verify the requesting principal's own transcript into
+/// `RESUME_BUF`: the file name is `assist_history_<sid>` where the
+/// sid comes from `LAST_SID` — the domain's own lineage, never a
+/// wire word — so no request can name another session's transcript
+/// (M-G2-1). On success the validated pair region is
+/// `RESUME_BUF[XSCR_HDR..XSCR_HDR+len]` and the result is
+/// `Some((turns, pair_len, sid))`. `Ok(None)` = no persisted epoch
+/// for this principal (the caller mints an empty history — absence
+/// is not an error); `Err` = typed refusal (`malformed` for any
+/// byte-shape violation, `oversize` over the file bound, `fault`
+/// for backend failure).
+fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
     let Some(ep) = tmpfs_ep() else {
         print("[ASSIST] XSCR_RESUME_REFUSED cause=tmpfs-absent\n");
         return Err(ac::ASSIST_ERR_FAULT);
     };
+    let lsid = last_sid(tid);
+    if lsid == 0 {
+        // This principal never persisted — the RESUME cannot even
+        // form a transcript name, so nothing is addressable to it.
+        print("[ASSIST] XSCR_RESUME none\n");
+        return Ok(None);
+    }
     let mut w = [0u64; 8];
     w[0] = D3_VFS_OPEN;
-    let name = ServiceName::from_str(XSCR_FILE).into_words();
+    let name = xscr_name(lsid).into_words();
     w[1..5].copy_from_slice(&name);
     let fd = call_words(ep, &w);
     if d3_vfs_is_err(fd) {
         if d3_vfs_err_code(fd) == D3_VFS_ERR_NOT_FOUND {
+            print("[ASSIST] XSCR_RESUME none");
+            print_xscr_file(lsid);
+            print("\n");
             return Ok(None);
         }
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=open\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=open");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_FAULT);
     }
     if fd >= u64::MAX - 1 {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=open\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=open");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_FAULT);
     }
     let buf = unsafe { &mut *(&raw mut RESUME_BUF) };
@@ -975,11 +1075,15 @@ fn load_transcript() -> Result<Option<(u32, usize)>, u32> {
     }
     let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
     if io_fail {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=io\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=io");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_FAULT);
     }
     if overflow {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=oversize\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=oversize");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_OVERSIZE);
     }
     // Strict parse of the untrusted bytes: header fields, then walk
@@ -991,12 +1095,16 @@ fn load_transcript() -> Result<Option<(u32, usize)>, u32> {
         || buf[4] != XSCR_FMT
         || buf[5] != 0
     {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_MALFORMED);
     }
     let pair_len = u16::from_le_bytes([buf[6], buf[7]]) as usize;
     if pair_len > HIST_MAX || XSCR_HDR + pair_len > len {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed");
+        print_xscr_file(lsid);
+        print("\n");
         return Err(ac::ASSIST_ERR_MALFORMED);
     }
     let end = XSCR_HDR + pair_len;
@@ -1004,13 +1112,15 @@ fn load_transcript() -> Result<Option<(u32, usize)>, u32> {
     let mut turns = 0u32;
     while off < end {
         let Some(rec) = turn_record_len(&buf[..end], off) else {
-            print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+            print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed");
+            print_xscr_file(lsid);
+            print("\n");
             return Err(ac::ASSIST_ERR_MALFORMED);
         };
         off += rec;
         turns += 1;
     }
-    Ok(Some((turns, pair_len)))
+    Ok(Some((turns, pair_len, lsid)))
 }
 
 /// The v2 decode path: the staged prompt is the user turn — render
@@ -1209,6 +1319,12 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
             if w[4] | w[5] | w[6] | w[7] != 0 {
                 return err_reply(op, ASSIST_ERR_MALFORMED);
             }
+            // The window word's mid u16s are the same reserved-zero
+            // rule as the tail words (n-G2-1): bits 16..31 and
+            // 48..63 carry nothing.
+            if w[1] & 0xffff_0000_ffff_0000 != 0 {
+                return err_reply(op, ASSIST_ERR_MALFORMED);
+            }
             // Idempotent under resend: a bound tid's re-HELLO returns
             // its live sid rather than minting a new session.
             if let Some(si) = find_owner(tid) {
@@ -1218,15 +1334,27 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
             }
             // RESUME loads before the mint — a refused transcript
             // mints no session at all (typed refusal, no half-open
-            // session carrying unverified bytes).
+            // session carrying unverified bytes). The load keys on
+            // the authenticated tid's own lineage — a foreign
+            // session's transcript is never addressable.
             let mut resume: Option<(u32, usize)> = None;
+            let mut resume_file_sid = 0u32;
             if ver >= 2 && flags & ac::ASSIST_FLAG_RESUME != 0 {
-                match load_transcript() {
-                    Ok(r) => resume = r,
+                match load_transcript(tid) {
+                    Ok(r) => {
+                        resume = r.map(|(turns, pair_len, lsid)| {
+                            resume_file_sid = lsid;
+                            (turns, pair_len)
+                        });
+                    }
                     Err(code) => return err_reply(op, code),
                 }
             }
             let si = alloc_slot();
+            // The session `si` still holds here, pre-install, is the
+            // evicted epoch — the marker prints only once the mint
+            // has actually replaced it.
+            let evicted = sessions()[si].as_ref().map(|s| s.sid).unwrap_or(0);
             let Some(engine) = new_engine(si) else {
                 return err_reply(op, ASSIST_ERR_FAULT);
             };
@@ -1252,6 +1380,11 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 hist_len: 0,
                 hist_turns: 0,
             });
+            if evicted != 0 {
+                print("[ASSIST] evict sid=");
+                print_dec(evicted as u64);
+                print("\n");
+            }
             if let Some((turns, pair_len)) = resume {
                 let s = sessions()[si].as_mut().unwrap();
                 let buf = unsafe { &*(&raw const RESUME_BUF) };
@@ -1263,9 +1396,8 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 print_dec(turns as u64);
                 print(" bytes=");
                 print_dec(pair_len as u64);
+                print_xscr_file(resume_file_sid);
                 print("\n");
-            } else if flags & ac::ASSIST_FLAG_RESUME != 0 {
-                print("[ASSIST] XSCR_RESUME none\n");
             }
             print("[ASSIST] session open sid=");
             print_dec(sid as u64);
@@ -2280,15 +2412,20 @@ fn evidence_session() {
         // T19: hostile transcript bytes — an arbitrary file is
         // untrusted input (R-LDD-4): the malformed file earns a typed
         // refusal, no session mints, and the domain keeps serving.
+        // The plant writes exactly the name the mailbox principal's
+        // RESUME resolves — `assist_history_<its last persisted sid>`
+        // — reached through the shared tmpfs door like any hostile
+        // writer could.
         if let Some(ep) = tmpfs_ep() {
             // D3 sessions are tid-bound: the domain's own epoch lives on
             // the provider thread, so the plant binds this thread's own
             // — the hostile writer is a different wire principal anyway.
             let bound = call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK;
+            let gsid = last_sid(MBX_TID);
             let fd = if bound {
                 let mut w = [0u64; 8];
                 w[0] = D3_VFS_CREATE;
-                let name = ServiceName::from_str(XSCR_FILE).into_words();
+                let name = xscr_name(gsid).into_words();
                 w[1..5].copy_from_slice(&name);
                 call_words(ep, &w)
             } else {
@@ -2313,8 +2450,10 @@ fn evidence_session() {
                 park();
             }
             print("[ASSIST] T19 malformed-transcript refused ok\n");
-            // Restore a valid transcript: one fresh turn persisted, so
-            // post-boot clients resume from real content.
+            // Restore a valid transcript for this principal's own
+            // lineage — under the per-session namespace a post-boot
+            // client can only ever reach its own file, but the
+            // mailbox epoch's RESUME stays honest content either way.
             let r = mbx_call(&hello_req(1, 2, 0));
             let (class, sid5) = assist_reply_split(r);
             if class == ASSIST_OP_SESSION {

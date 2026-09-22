@@ -1,14 +1,15 @@
 //! `user/ask` — the Track U.7 demo suite's ASSIST client program
 //! (A-U7-DEMOS), G9 revision: a spawned domain driving the
 //! multi-turn conversation + persisted-history legs of the ASSIST
-//! v2 wire. The legs: HELLO (1..2 window, RESUME — the persisted
-//! transcript continues the conversation; absent is an honest
+//! v2 wire. The legs: HELLO (1..2 window, RESUME — this principal's
+//! own persisted transcript continues the conversation; the
+//! per-session namespace means a fresh tid's RESUME is an honest
 //! no-history mint, malformed is a typed refusal with no sid) →
 //! sid → two PROMPT turns on the same sid (turn 2's answer rides
 //! turn 1's context — the domain's own serial splice marker is the
-//! verbatim proof) → SAVE (the transcript lands on tmpfs) → CLOSE
-//! (auto-persist) → `SYS_PROCESS_EXIT` so the pm sweep reaps the
-//! band.
+//! verbatim proof) → SAVE (the transcript lands on tmpfs under the
+//! session's own `assist_history_<sid>`) → CLOSE (auto-persist) →
+//! `SYS_PROCESS_EXIT` so the pm sweep reaps the band.
 //!
 //! A RESUME refusal (typed `malformed` on a hostile-file
 //! transcript, `fault` on a backend failure) prints the named code
@@ -259,10 +260,16 @@ pub extern "C" fn rust_entry() -> ! {
     print("[ASK] closed\n");
 
     // The run's aggregate emission — the marker U7's evidence counts
-    // once per `run ask` session.
-    print("[ASK] emitted=");
-    print_dec(n1 as u64 + n2 as u64);
-    print("\n");
+    // once per `run ask` session. A refused turn reports `u64::MAX`;
+    // summing it wraps, so the aggregate names the refusal honestly
+    // instead of printing a wrapped count.
+    if n1 == u64::MAX || n2 == u64::MAX {
+        print("[ASK] emitted=refused\n");
+    } else {
+        print("[ASK] emitted=");
+        print_dec(n1 + n2);
+        print("\n");
+    }
 
     print("[ASK] exit\n");
     process_exit()
