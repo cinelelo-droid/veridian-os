@@ -7558,6 +7558,15 @@ pub mod g6_migrator;
 // mirror-math for the mixed-granularity plan.
 pub mod g8_hugepage;
 
+// ─── Track G corrective (ai/g-corr): the G-rev majors + fix-in-lane
+// minors — the wrap-safe PROMPT_CHUNK bound + named wire-index sweep,
+// the strs-carve workspace bound, the shared grant fail-arm unwind
+// (slot + stores), spawn_unwind's parked-grant reclaim, the
+// minted-floor store radix, the gmem extent-overlap consult, staged-
+// byte commit fidelity, layer-tensor shape gates, and the T13
+// malformed-wire evidence legs.
+pub mod g_corr;
+
 // ─── Phase 36.3 (p36/3-msi): SYS_INTERRUPT_MSI_BIND kernel side
 // (A-36-2, ABI row 77) — the claim-authorized mint door (refusal
 // matrix verbatim: IrAbsent / BandExhausted / KindAbsent / Unknown

@@ -266,7 +266,7 @@ mod tests {
         let prov = flat(&between(
             &read_anchor(INIT_LOADER),
             "fn provision_domain_grant",
-            "/// F2 (PLAN-PHASE8 8.6)",
+            "/// Revoke the first `upto` grant stores",
         ));
         assert_in_order(
             &prov,
@@ -282,8 +282,12 @@ mod tests {
                 "print(\"nodes=\")",
             ],
         );
+        // G-corr (M-G-3): every per-frame failure arm unwinds through
+        // `revoke_grant` — the stores parked so far AND the in-flight
+        // cap in AGENT_MEM_GRANT_SLOT (a parked cap left behind wedges
+        // every later mint into the slot).
         assert_eq!(
-            prov.matches("revoke_grant_stores(store_idx").count(),
+            prov.matches("revoke_grant(store_idx").count(),
             6,
             "every per-frame failure arm unwinds the stores parked so far"
         );
@@ -298,9 +302,11 @@ mod tests {
         ] {
             assert!(src.contains(token), "grant-store lattice missing {token}");
         }
+        // The slot revoke lives only inside the `revoke_grant` helper
+        // (below the between-range) — never inline on a per-page arm.
         assert!(
             !prov.contains("cnode_revoke(AGENT_MEM_GRANT_SLOT)"),
-            "no per-page revoke — that unmaps the grant it just made"
+            "no inline per-page revoke — the shared unwind owns it"
         );
     }
 
