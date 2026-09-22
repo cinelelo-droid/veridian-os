@@ -7438,6 +7438,14 @@ pub mod r36_6;
 // tails, and the ledger-row placement. Structural pins only.
 pub mod r36_7;
 
+// ─── Phase 36.8 (p36/8-corrective): the 36-rev REVISE dispositions —
+// M-36-1's EOI-only stub gate at vector 253 (the parked sid-indexed
+// attach IRTE's delivery vector), m-36-1's dedupe recheck inside the
+// insert hold, m-36-2's named carry row, n-36-3's stale pin labels
+// corrected, the TCG parked-IRTE probe leg, and the ledger-row
+// placement. Structural pins + the same-index dedupe behavioral pin.
+pub mod r36_8;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

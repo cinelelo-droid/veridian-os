@@ -126,6 +126,15 @@ const PT_MSI_BADGE_E1000: u64 = 1 << 40;
 const PT_MSI_BADGE_VBLK: u64 = 1 << 41;
 /// vmm-side vaddr the vblk MSI-X table page is mapped at.
 const PT_MSIX_VADDR: u64 = 0x4003_0000;
+/// vmm-side vaddr the vblk virtio common-cfg page is mapped at
+/// (36.8's parked-IRTE probe — the `queue_msix_vector` write lives
+/// there).
+const PT_MSIX_CFG_VADDR: u64 = 0x4004_0000;
+/// The resolved MSI-X table VA once mapped — the map is VA-fixed,
+/// and the door refuses a duplicate VA map, so a second leg rides
+/// the existing mapping verbatim (36.8's parked-IRTE probe runs
+/// after the authored write).
+static mut MSIX_TABLE_VADDR_CACHED: u64 = 0;
 /// 36.4: the guest vector the legs record through `Msi::program` —
 /// what a guest driver would have written into the entry's data
 /// field; `notify` injects it (never the IRTE's kernel vector).
@@ -1242,6 +1251,14 @@ fn msi_vblk(v: DdenvDevice) {
                 Ok(()) => print("[vmm_smoke] pt msi vblk doorbell ok\n"),
                 Err(()) => print("[vmm_smoke] pt msi vblk doorbell refused\n"),
             }
+            // 36.8 (M-36-1 TCG leg): the parked sid-indexed IRTE's
+            // armed probe — index = own sid into table entry 1, then
+            // a queue-0 doorbell. Runs only when the MSI-X cap was
+            // found (the table write needs it); a delivery's landing
+            // on isr_253 is the kernel's one-shot journal line.
+            if let Some(msix_cap) = msix_off {
+                msi_vblk_parked_probe(&v, handle, msix_cap);
+            }
         }
         Err(e) => {
             print("[vmm_smoke] pt msi vblk refused rc=");
@@ -1293,28 +1310,40 @@ fn vblk_cap_walk(handle: u64) -> Option<u16> {
     msix_off
 }
 
-/// DQ-36-7(a): write the authored remappable `{addr, data}` into the
-/// real MSI-X table entry through the claim's IoMem window —
-/// `msix_cap` comes from [`vblk_cap_walk`]. The table's BAR is
-/// located via `device_cfg_read` on the cap's BIR/offset — every
-/// step's outcome is verbatim, a miss is never a leg failure.
+/// Resolve the vblk MSI-X table page through the claim's IoMem
+/// window and map it at `PT_MSIX_VADDR` — the shared walk both the
+/// authored (36.4) and the parked-index (36.8) writes ride on.
+/// `label` prefixes the verbatim refusal markers; `msix_cap` comes
+/// from [`vblk_cap_walk`]. Returns the table's mapped base in vmm
+/// space, `None` on any verbatim refusal.
 #[inline(never)]
-fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, data: u32) {
+fn msix_table_map(v: &DdenvDevice, handle: u64, msix_cap: u16, label: &str) -> Option<u64> {
+    // The map is VA-fixed — a second leg rides the existing mapping
+    // verbatim rather than re-arming a `map refused` on the door's
+    // already-mapped-VA check.
+    let cached = unsafe { MSIX_TABLE_VADDR_CACHED };
+    if cached != 0 {
+        return Some(cached);
+    }
     // MSI-X cap layout: byte0 id, byte1 next, bytes2-3 msg-ctrl,
     // dword+4 = table BIR+offset.
     let table_dw = match device_cfg_read(handle, u64::from(msix_cap) + 4) {
         Ok(d) => d,
         Err(rc) => {
-            print("[vmm_smoke] pt msi vblk msix table-dw refused rc=");
+            print("[vmm_smoke] pt msi vblk ");
+            print(label);
+            print(" table-dw refused rc=");
             print_hex(rc);
             print("\n");
-            return;
+            return None;
         }
     };
     let bir = table_dw & 7;
     let table_offset = table_dw & !7;
     if bir != 1 {
-        print("[vmm_smoke] pt msi vblk msix bir=");
+        print("[vmm_smoke] pt msi vblk ");
+        print(label);
+        print(" bir=");
         print_u64(u64::from(bir));
         print(" (fixture expects 1 — recorded verbatim)\n");
     }
@@ -1325,10 +1354,12 @@ fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, 
     let bar_base = match device_cfg_read(handle, u64::from(bar_reg)) {
         Ok(d) => u64::from(d & 0xFFFF_FFF0),
         Err(rc) => {
-            print("[vmm_smoke] pt msi vblk bar read refused rc=");
+            print("[vmm_smoke] pt msi vblk ");
+            print(label);
+            print(" bar read refused rc=");
             print_hex(rc);
             print("\n");
-            return;
+            return None;
         }
     };
     let table_phys = bar_base + u64::from(table_offset);
@@ -1345,20 +1376,39 @@ fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, 
         }
     }
     let Some(slot) = table_slot else {
-        print("[vmm_smoke] pt msi vblk msix table unclaimed\n");
-        return;
+        print("[vmm_smoke] pt msi vblk ");
+        print(label);
+        print(" table unclaimed\n");
+        return None;
     };
     let rc = vspace_map_frame(slot, PT_MSIX_VADDR, FRAME_MAP_WRITE);
     if rc != 0 {
-        print("[vmm_smoke] pt msi vblk msix map refused rc=");
+        print("[vmm_smoke] pt msi vblk ");
+        print(label);
+        print(" map refused rc=");
         print_hex(rc);
         print("\n");
-        return;
+        return None;
     }
+    let resolved = PT_MSIX_VADDR + (table_phys & 0xFFF);
+    unsafe { MSIX_TABLE_VADDR_CACHED = resolved; }
+    Some(resolved)
+}
+
+/// DQ-36-7(a): write the authored remappable `{addr, data}` into the
+/// real MSI-X table entry through the claim's IoMem window —
+/// `msix_cap` comes from [`vblk_cap_walk`]. The table's BAR is
+/// located via `device_cfg_read` on the cap's BIR/offset — every
+/// step's outcome is verbatim, a miss is never a leg failure.
+#[inline(never)]
+fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, data: u32) {
+    let Some(table) = msix_table_map(v, handle, msix_cap, "msix") else {
+        return;
+    };
     // Entry 1 at table+16: {message_addr, message_data, vector_ctrl}.
     // vector_ctrl bit0 stays 0 (unmasked) — the cap-side arm rides
     // the bounded door write after this leg (36.4).
-    let base = PT_MSIX_VADDR + (table_phys & 0xFFF) + 16;
+    let base = table + 16;
     unsafe {
         (base as *mut u32).write_volatile(addr);
         ((base + 4) as *mut u32).write_volatile(data);
@@ -1372,6 +1422,189 @@ fn msi_vblk_table_write(v: &DdenvDevice, handle: u64, msix_cap: u16, addr: u32, 
     print(" readback=");
     print_hex(u64::from(rd));
     print("\n");
+}
+
+/// 36.8 (M-36-1 TCG leg): arm the parked sid-indexed attach IRTE the
+/// way a guest would — one MMIO write of a remappable address whose
+/// index equals the device's *own* sid into the passthrough MSI-X
+/// table, then a queue notification to make the device write it.
+/// `queue_msix_vector` (which the choreography never programs) is
+/// bound to entry 1 through the virtio common-cfg window so the
+/// doorbell's device-initiated write lands on the crafted index.
+/// Whether TCG's vIOMMU delivers is QEMU's truth — recorded
+/// verbatim either way: a delivery hits isr_253, which journals
+/// `parked-irte delivery observed` once, EOIs, and returns.
+#[inline(never)]
+fn msi_vblk_parked_probe(v: &DdenvDevice, handle: u64, msix_cap: u16) {
+    // sid = the requester-id the parked IRTE verifies (SVT=ALL/
+    // SQ=FULL): namespace-0 device_id packs `bus<<16|dev<<11|fn<<8`
+    // — shifting right 8 lands `bus<<8|dev<<3|fn`, the VT-d sid.
+    let sid = ((v.device_id >> 8) & 0xFFFF) as u16;
+    // The remappable message address a guest writes — the same layout
+    // `kernel::iommu::intel_encoding::encode_remappable_msi_address`
+    // emits (0xFEE-head, interrupt-format bit, index at [19:5]).
+    let parked_addr = 0xFEE0_0000u32 | (((sid as u32) & 0x7FFF) << 5) | (1 << 4);
+    print("[vmm_smoke] pt msi vblk parked probe sid=");
+    print_hex(u64::from(sid));
+    print(" addr=");
+    print_hex(u64::from(parked_addr));
+    print("\n");
+
+    // The virtio common-cfg window: walk the vendor caps (id 0x09)
+    // for cfg_type 1 — the bounded chain walk `vblk_cap_walk` runs,
+    // quiet here (its chain print already fired; QEMU's caps are
+    // dword-aligned, same idiom it uses).
+    let mut common: Option<(u8, u32)> = None;
+    let mut cap = match device_cfg_read(handle, 0x34) {
+        Ok(dw) => (dw & 0xFF) as u8,
+        Err(_) => {
+            print("[vmm_smoke] pt msi vblk parked cap-ptr refused\n");
+            return;
+        }
+    };
+    for _ in 0..32 {
+        if cap == 0 {
+            break;
+        }
+        let off = u16::from(cap) & !3;
+        let dw = match device_cfg_read(handle, u64::from(off)) {
+            Ok(d) => d,
+            Err(_) => break,
+        };
+        let shift = u32::from(cap & 3) * 8;
+        let id = ((dw >> shift) & 0xFF) as u8;
+        if id == 0x09 {
+            // virtio vendor cap: cfg_type byte @ cap+3 (1 = common
+            // cfg), bar byte @ cap+4, offset dword @ cap+8 — read
+            // through the covering dwords, alignment-safe.
+            let ct_off = u16::from(cap) + 3;
+            let ct_dw = match device_cfg_read(handle, u64::from(ct_off) & !3) {
+                Ok(d) => d,
+                Err(_) => break,
+            };
+            let ct_shift = u32::from(ct_off & 3) * 8;
+            if ((ct_dw >> ct_shift) & 0xFF) == 1 {
+                let bar_dw = match device_cfg_read(handle, u64::from(off) + 4) {
+                    Ok(d) => d,
+                    Err(_) => break,
+                };
+                let off_lo = match device_cfg_read(handle, u64::from(off) + 8) {
+                    Ok(d) => d,
+                    Err(_) => break,
+                };
+                let off_hi = match device_cfg_read(handle, u64::from(off) + 12) {
+                    Ok(d) => d,
+                    Err(_) => break,
+                };
+                let bar = ((bar_dw >> shift) & 0xFF) as u8;
+                let off_dw = if shift == 0 {
+                    off_lo
+                } else {
+                    (off_lo >> shift) | (off_hi << (32 - shift))
+                };
+                common = Some((bar, off_dw));
+                break;
+            }
+        }
+        cap = ((dw >> (shift + 8)) & 0xFF) as u8;
+    }
+    let Some((bar, common_off)) = common else {
+        print("[vmm_smoke] pt msi vblk parked commoncfg absent\n");
+        return;
+    };
+    let bar_off = 0x10u16 + u16::from(bar) * 4;
+    let bar_lo = match device_cfg_read(handle, u64::from(bar_off)) {
+        Ok(d) => d,
+        Err(rc) => {
+            print("[vmm_smoke] pt msi vblk parked commoncfg bar refused rc=");
+            print_hex(rc);
+            print("\n");
+            return;
+        }
+    };
+    // 64-bit BAR (type bits [2:1] == 0b10): the high dword occupies
+    // the NEXT BAR slot — assemble the full base, else the low
+    // dword's base bits are the whole answer. QEMU hosts the virtio
+    // common/isr/device-cfg/notify regions in a 64-bit BAR, so
+    // skipping the high dword reads the page at phys 0 — declared
+    // nowhere, `unclaimed` verbatim.
+    let bar_base = if (bar_lo & 0x6) == 0x4 {
+        let hi = device_cfg_read(handle, u64::from(bar_off) + 4).unwrap_or(0);
+        (u64::from(bar_lo & 0xFFFF_FFF0)) | (u64::from(hi) << 32)
+    } else {
+        u64::from(bar_lo & 0xFFFF_FFF0)
+    };
+    let common_phys = bar_base + u64::from(common_off);
+    let common_page = common_phys & !0xFFF;
+    let count = (v.mmio_count as usize).min(v.mmio.len());
+    let mut common_slot: Option<u64> = None;
+    for w in v.mmio[..count].iter() {
+        if w.cap_slot == DDENV_SLOT_NONE {
+            continue;
+        }
+        if common_page >= w.phys_base && common_page < w.phys_base + w.len {
+            common_slot = Some(u64::from(w.cap_slot) + (common_page - w.phys_base) / 4096);
+            break;
+        }
+    }
+    let Some(slot) = common_slot else {
+        print("[vmm_smoke] pt msi vblk parked commoncfg unclaimed\n");
+        return;
+    };
+    let rc = vspace_map_frame(slot, PT_MSIX_CFG_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        print("[vmm_smoke] pt msi vblk parked commoncfg map refused rc=");
+        print_hex(rc);
+        print("\n");
+        return;
+    }
+    let cfg = PT_MSIX_CFG_VADDR + (common_phys & 0xFFF);
+    // common cfg layout: queue_select u16 @ +0x16, queue_msix_vector
+    // u16 @ +0x1A. Bind queue 0 to table entry 1 (the vector the
+    // doorbell below selects) — the write the authored arc never
+    // made, verbatim readbacks.
+    unsafe {
+        ((cfg + 0x16) as *mut u16).write_volatile(0);
+        ((cfg + 0x1A) as *mut u16).write_volatile(1);
+    }
+    let qsel = unsafe { ((cfg + 0x16) as *const u16).read_volatile() };
+    let qmv = unsafe { ((cfg + 0x1A) as *const u16).read_volatile() };
+    print("[vmm_smoke] pt msi vblk parked commoncfg bar=");
+    print_u64(u64::from(bar));
+    print(" off=");
+    print_hex(u64::from(common_off));
+    print(" qsel=");
+    print_hex(u64::from(qsel));
+    print(" qmv=");
+    print_hex(u64::from(qmv));
+    print("\n");
+
+    // The armed write itself — overwrite entry 1's authored address
+    // with the parked index (the table was just written above; the
+    // device's next notification fires this entry's index).
+    let Some(table) = msix_table_map(v, handle, msix_cap, "parked") else {
+        return;
+    };
+    let base = table + 16;
+    unsafe {
+        (base as *mut u32).write_volatile(parked_addr);
+        ((base + 4) as *mut u32).write_volatile(0);
+        ((base + 8) as *mut u32).write_volatile(0);
+    }
+    let rd = unsafe { (base as *mut u32).read_volatile() };
+    print("[vmm_smoke] pt msi vblk parked table[1] wrote addr=");
+    print_hex(u64::from(parked_addr));
+    print(" data=0x0 readback=");
+    print_hex(u64::from(rd));
+    print("\n");
+
+    // The device-initiated write — queue 0's notification now fires
+    // entry 1's crafted index (sid) → IRTE[sid] present+verified →
+    // vector 253. The gate's journal is the kernel's verbatim answer.
+    match virtio_notify(handle, 0) {
+        Ok(()) => print("[vmm_smoke] pt msi vblk parked doorbell ok\n"),
+        Err(()) => print("[vmm_smoke] pt msi vblk parked doorbell refused\n"),
+    }
 }
 
 /// The choreo's tail verdict — the bound notifications' badge bits as

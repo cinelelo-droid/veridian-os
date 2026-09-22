@@ -446,6 +446,13 @@ if [[ "$init_features" == "ptvblk" ]]; then
             "[vmm_smoke] pt msi vblk msix table[1] wrote"
             "[vmm_smoke] pt msi vblk msix arm"
             "[vmm_smoke] pt msi vblk doorbell"
+            # 36.8 (M-36-1 TCG leg): the parked sid-indexed IRTE's
+            # probe — `index = own sid` into table entry 1, then a
+            # queue-0 doorbell. `parked probe` always prints once
+            # entered (the MSI-X cap is already pinned upstream);
+            # the probe's later steps are verbatim greps below —
+            # a mid-leg refusal is evidence, never a broken pin.
+            "[vmm_smoke] pt msi vblk parked probe"
         )
     else
         VMM_MARKERS+=("[vmm_smoke] pt msi vblk refused rc=")
@@ -596,8 +603,12 @@ check_chain() {
 # which matches neither class.
 serial_interleave_suspect() {
     local sig_log="$1"
-    grep -qE '^\[[a-z0-9_-]+\][^[]* \[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\]' "$sig_log" \
-        || grep -qE '^\[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\][^[]* \[[a-z0-9_-]+\]' "$sig_log"
+    # The splice is byte-adjacent — a foreign tag lands after whatever
+    # delimiter the in-flight print had just emitted (`,[SYSCALL]`
+    # inside a teardown-order join is the 36.8 instance), not only
+    # after a space, so the signature must not require one.
+    grep -qE '^\[[a-z0-9_-]+\][^[]*\[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\]' "$sig_log" \
+        || grep -qE '^\[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\][^[]*\[[a-z0-9_-]+\]' "$sig_log"
 }
 
 overall_status=0
@@ -840,6 +851,22 @@ for ((i = 1; i <= repeat_n; i++)); do
         && ! grep -qF "pt msi vblk bound" "$iter_log"; then
         chain_ok=0
         echo "${key}_msix_arm_without_bind=anomaly" >> "$cmd_side"
+    fi
+
+    # 36.8 (M-36-1) — the parked-IRTE leg + the gate's journal. The
+    # vmm's `parked` step lines ride the `pt msi ` grep above; this
+    # captures the kernel's one-shot `parked-irte delivery observed`
+    # line verbatim + counts it. Absence under TCG is QEMU's vIOMMU
+    # delivery truth (the armed write is the leg's evidence either
+    # way) — never a pin, never an anomaly.
+    while IFS= read -r l; do
+        echo "${key}_parked_irte_evidence=${l%$'\r'}" >> "$cmd_side"
+    done < <(grep -nF 'parked-irte delivery observed' "$iter_log" || true)
+    parked_irte="$(grep -cF 'parked-irte delivery observed' "$iter_log" || true)"
+    echo "${key}_parked_irte_delivery_count=$parked_irte" >> "$cmd_side"
+    if [[ "$parked_irte" -gt 1 ]]; then
+        chain_ok=0
+        echo "${key}_parked_irte_multi_journal=$parked_irte" >> "$cmd_side"
     fi
     if [[ "$init_features" == "pt" ]] && grep -qF "pt msi vblk" "$iter_log"; then
         chain_ok=0

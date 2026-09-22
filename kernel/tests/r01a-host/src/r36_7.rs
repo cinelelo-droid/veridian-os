@@ -131,7 +131,8 @@ mod tests {
             );
         }
         // the 16 plan rows + the nine swept rows added at 36.7
-        assert_eq!(rows, 25, "carries table row count drifted: {rows}");
+        // + the 36.8 m-36-2 carry row
+        assert_eq!(rows, 26, "carries table row count drifted: {rows}");
     }
 
     /// The named 36.7 dispositions landed: every prior row re-marked,
