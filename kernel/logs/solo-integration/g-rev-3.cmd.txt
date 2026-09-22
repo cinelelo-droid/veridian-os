@@ -1,0 +1,86 @@
+# g-rev-3 — Track G adversarial + fidelity review of G9 + G10 + G11
+# lane: ai/g-rev-3 off hoplite/parion-f1e092d0 (head e5206a6 —
+#        G-lane merges 2b3a500/4e21bcf/0097cdd/e5206a6 all landed)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-3414cada4d9b4d7980935aeeb95bfaea)
+BASE: hoplite/parion-f1e092d0 @ e5206a6
+BRANCH: ai/g-rev-3
+COMMITS: ai g-rev-3: ×1
+SCOPE: the G9/G10/G11 deliverables verbatim — assistant session/
+       history/transcript machinery (xscr_name, LAST_SID, ChatML
+       bounded eviction HIST_EVICT), shared/src/assist_contract.rs
+       v2 + shared/src/assist_toolcall.rs, shell ask/tool/toolrep +
+       user/ask tool client, conformance +6 tool legs + DropToolTurns,
+       tools/run-g9-tcg.sh + run-g11-tcg.sh, kernel/logs/solo-
+       integration/ai-g11-run + ai-g11-nonreg-run + ai-g9-run +
+       u5-g10-measure + u5-g10-final. Review lane — zero functional
+       edits outside this lane's own pins/report/row/sidecar.
+VERDICT: REVISE — 0c/1M/5m/4n. M-G3-1 (major): transcripts are
+       death-blind — assist_history_<sid> files are never reclaimed
+       (no D3_VFS_DELETE on the persist path) against the fixed
+       TMPFS_MAX_FILES=8 table; ≥8 persisted epochs starve SAVE AND
+       every other tmpfs CREATE/WRITE for the rest of the boot;
+       evidence ai-g11.scan.log minted files 4/5/6/7/8 in one boot
+       (ls ns=tmpfs entries=4 @10770). Minors: m-G3-1 NEXT drain
+       sentinel-matched not TOKEN-len-bounded (contract's DONE-tail
+       rule; tail-byte 'X'/0x58 or '\'/0x5c at len≡1 mod 8 dropped);
+       m-G3-2 TOOL_TAG_MAX doc-vs-window drift + shell tool gate
+       admits dead 95-96 band; m-G3-3 ls/cat/ps results truncate
+       silently (no +N-more marker); m-G3-4 print_bytes <nutf8>
+       substitution diverges from "the same bytes" claim; m-G3-5
+       well-formed forged ASCR accepted — the corr-2 ACL bound's
+       forgery consequence (cross-principal context injection).
+       Notes: n-G3-1 user/ask literal buffer sizes; n-G3-2 parse-
+       vs-exec bound layering; n-G3-3 runner census [ASK] TOOL_LIVE
+       tag= detail matches nothing (real lines [ASK] tN TOOL_LIVE);
+       n-G3-4 non-reg census echoes uncommitted.
+
+AXIS EVIDENCE (all reproduced from committed artifacts):
+1. Parse adversarial surface — malformed/truncated/nested/mid-token/
+   split tags all Prose by find_tag window + _=>Prose; closed
+   alphabet proven (write/create/delete/rm/append/kill/run each
+   asserted Prose via the real parser in tool-tag-hostile-prose,
+   incl. u64-overflow pid, two-space args, unclosed span);
+   first-tag-wins poisons hostile leaders; budget check precedes
+   exec (toolcall.rs ~676 vs ~703); capture get_mut-bounded (no OOB);
+   emit cap = staged bound (2048) so capture never truncates.
+2. Fabrication boundary — wire: s.owner != tid → ERR BUSY before
+   dispatch (assistant/src/main.rs:1429); RESUME names only
+   xscr_name(last_sid(tid)), single writer = persist Ok arm keyed
+   s.owner (:958,:1005). In-session t\n forgery = design bound
+   (opaque prompt bytes, zero-op choice). Storage: well-formed
+   forged ASCR accepted — strict parse checks shape only, no
+   provenance (m-G3-5; corr-2 disclosed the ACL root bound).
+3. Zero-op — git diff f7974055..b83572ce on assist_contract.rs =
+   +13 doc lines only; ASSIST_REQUEST_OPS_V2 == [SAVE]; no
+   ASSIST_OP_TOOL; SPLICE lines render t\n turns as u-records
+   verbatim (scan:10034,10310).
+4. Claims-free — zero [[tool:/assist_toolcall/TOOL_*/tool_loop in
+   assistant/src (grep-clean); doors unchanged (tmpfs transcript
+   I/O only).
+5. G9 honesty — whole-record eviction + HIST_EVICT reason={ctx,
+   store,render}; LAST_SID[(tid,sid);16] single-writer; all five
+   XSCR_RESUME_REFUSED causes present verbatim; no wedge path —
+   typed refusal → fallback mint (file orphaned, never repaired:
+   feeds M-G3-1's "repair" overstatement).
+6. G10 fidelity — MAX_CDT_NODES=2048 unchanged; size_of==40976
+   pinned; worklists 2×[u32;2048]=16KiB on 128KiB stack ⇒ N≤4096;
+   [CDT] node arena exhausted observable; u5-g10-measure log
+   re-derives used=554/2048 peak + grant_pages=24576 nodes=49
+   verbatim; u5-g10-final bands used=2/2 + pool-exhausted ×2.
+7. Bounds real — TOOL_BUDGET=4/ROW=16/RESULT=896/CALL=TAG all
+   pub consts; tool_turn_within_prompt() const fn asserted by
+   c_tool_bounds (995 ≤ 1024); build_tool_turn buf-bound.
+8. Reproduction — every ledgered chain/byte-count/count reproduced
+   from ai-g11.scan.log (TOOL_CALL×12, EXEC×10, REFUSED code=5 ×2,
+   SPLICED×12, BUDGET used=4+exhausted ×2, LIVE prose ×4, emitted
+   88/80/56/88/216/72, save=735, emitted=600, shell saves
+   167/294/542/637, crosscheck=matched); conformance table
+   pass=40 verbatim.
+9. Ledger fidelity — G9/G10/G11 rows reproduce; the G10 pin-roster
+   stale cite (1129≤1130) was already dispositioned by the G-rev-2
+   row (labeled history); n-G3-4 is the lone evidence gap.
+
+GATES: r01a-host 2827 lib + 19 doctests = 2846/0 (≥2810 + r_g_rev3 pins ×17);
+       check-abi-freeze.sh PASS exit=0; both cargo-check gates clean.
