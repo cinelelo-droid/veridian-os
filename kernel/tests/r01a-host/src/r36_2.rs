@@ -377,14 +377,14 @@ mod tests {
         let table = driver_domains_table();
         assert_eq!(
             table.matches("stage_span:SlotSpan{").count(),
-            6,
+            7,
             "every spec declares a stage_span"
         );
         // vmm's claim span is the cfg-gated const; the rest are
         // literals or SlotSpan::EMPTY.
         assert_eq!(
             table.matches("claim_span:").count(),
-            6,
+            7,
             "every spec declares a claim_span"
         );
         assert_eq!(
@@ -399,15 +399,16 @@ mod tests {
         );
         assert_eq!(
             table.matches("reserved_slot:").count(),
-            6,
+            7,
             "every spec declares reserved_slot"
         );
-        // The two declared reservations: tcg's self-retyped IRQ
+        // The three declared reservations: tcg's self-retyped IRQ
         // notification at 40, vblk's evidence DmaDomain at
-        // DOMAIN_DMA_EVIDENCE_SLOT.
+        // DOMAIN_DMA_EVIDENCE_SLOT, console's aux RX TCB at 34 (U.3).
         for token in [
             "reserved_slot:Some(40)",
             "reserved_slot:Some(veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT)",
+            "reserved_slot:Some(34)",
         ] {
             assert!(
                 table.contains(token),
@@ -441,6 +442,10 @@ mod tests {
             // vfs staging — THE SPAN THAT HAD TO MOVE: declared
             // 600..639 was a comment while real demand ran 600..642.
             "stage_span:SlotSpan{base:600,limit:643,}",
+            // console staging (U.3): the free band below the
+            // CPTR_CON_* rows, ~2.5× headroom over the ~10-slot
+            // demand.
+            "stage_span:SlotSpan{base:910,limit:934,}",
         ] {
             assert_eq!(
                 table.matches(token).count(),
@@ -450,10 +455,12 @@ mod tests {
         }
         for token in [
             // tcg window 32..35; vblk window 64..71; the stub's
-            // resolved e1000 window 32..103.
+            // resolved e1000 window 32..103; console's platform-claim
+            // territory 32..34 (U.3: IoPort@32 + Interrupt@33).
             "claim_span:SlotSpan{base:32,limit:35,}",
             "claim_span:SlotSpan{base:64,limit:71,}",
             "claim_span:SlotSpan{base:32,limit:103,}",
+            "claim_span:SlotSpan{base:32,limit:34,}",
         ] {
             assert_eq!(
                 table.matches(token).count(),

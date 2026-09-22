@@ -110,44 +110,44 @@ mod tests {
         }
     }
 
-    /// The table is now six specs: three service carriers (blk +
-    /// vfs + the G3 `assistant` pillar domain) and three explicit
-    /// `service: None` opt-outs, with the vfs entry last in spawn
-    /// order (the domain runs after blk's claim legs so its `blk`
-    /// lookup can resolve under the bounded-try contract; the
-    /// assistant sits just above it — it needs only the registry,
-    /// which spawns before the whole domain loop).
+    /// The table is now seven specs: four service carriers (blk +
+    /// vfs + the G3 `assistant` pillar domain + the U.3 `console`
+    /// domain) and three explicit `service: None` opt-outs. The
+    /// console entry is last in spawn order — it needs only the
+    /// registry, which spawns before the whole domain loop — while
+    /// vfs still runs after blk's claim legs so its `blk` lookup can
+    /// resolve under the bounded-try contract.
     #[test]
     fn driver_domains_table_shape_pin() {
         let table = driver_domains_table();
-        assert_eq!(table.matches("elf_name:").count(), 6, "spec table size");
+        assert_eq!(table.matches("elf_name:").count(), 7, "spec table size");
         assert_eq!(
             table.matches("requests:&[").count(),
-            6,
+            7,
             "every spec declares requests"
         );
         assert_eq!(
             table.matches("requests:&[],").count(),
-            2,
-            "two specs are claims-free (vfs + assistant)"
+            3,
+            "three specs are claims-free (vfs + assistant + console)"
         );
         assert_eq!(
             table.matches("service:Some(").count(),
-            3,
-            "blk + vfs + assistant carry service blocks"
+            4,
+            "blk + vfs + assistant + console carry service blocks"
         );
         assert_eq!(
             table.matches("service:None").count(),
             3,
             "vmm/tcg/e1000 opt out explicitly"
         );
-        let vfs_idx = table
-            .rfind("elf_name:\"vfs_server.elf\"")
-            .expect("vfs entry in table");
+        let console_idx = table
+            .rfind("elf_name:\"console.elf\"")
+            .expect("console entry in table");
         assert_eq!(
-            vfs_idx,
+            console_idx,
             table.rfind("elf_name:").expect("an elf_name exists"),
-            "vfs spec is the last table entry"
+            "console spec is the last table entry"
         );
         assert!(
             table.contains("requests:&[],sync:None,service:Some"),
