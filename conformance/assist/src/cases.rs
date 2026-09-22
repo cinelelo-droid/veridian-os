@@ -829,7 +829,8 @@ fn c_hello_flags_closed<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
 fn c_save_empty_ack<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
     let mut cl = Cleanup::new(l);
     let sid = open2(&mut cl, 0xA122, 0)?;
-    // Nothing to persist — ACK|0 names it rather than refusing.
+    // An empty transcript still commits its 8B ASCR header — the
+    // file exists, so the ACK names the honest byte count (m-G2-1).
     let n = expect_class(
         call(
             cl.link,
@@ -839,8 +840,8 @@ fn c_save_empty_ack<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
         ASSIST_OP_ACK,
         "SAVE empty did not ACK",
     )?;
-    if n != 0 {
-        return Err("SAVE empty reported nonzero bytes");
+    if n != 8 {
+        return Err("SAVE empty reported a byte count other than the header");
     }
     cl.close_all();
     Ok(())
@@ -896,14 +897,22 @@ fn c_save_roundtrip_resume<L: AssistLink>(l: &mut L) -> Result<(), &'static str>
     if saved == 0 || saved > ASSIST_MAX_TRANSCRIPT_BYTES {
         return Err("SAVE byte count out of the transcript bound");
     }
-    // The saved transcript is [alpha]. The same session's next turn on
-    // "beta two" is the reference emission f([alpha]‖beta) — the
-    // resumed session must reproduce it exactly.
-    let want = turn(cl.link, 0xA127, sid, b"beta two", 8)?;
-    let sid_fresh = open2(&mut cl, 0xA128, 0)?;
-    let fresh = turn(cl.link, 0xA128, sid_fresh, b"beta two", 8)?;
-    let sid_res = open2(&mut cl, 0xA129, ASSIST_FLAG_RESUME)?;
-    let resumed = turn(cl.link, 0xA129, sid_res, b"beta two", 8)?;
+    // Per-session namespace: the resume belongs to the SAVING
+    // principal — a different tid's RESUME can never address it.
+    // The reference emission f([alpha]‖beta) is replayed in-session
+    // on a separate tid; the resumed session must reproduce it.
+    let _ = call(
+        cl.link,
+        0xA127,
+        &[ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let sid_res = open2(&mut cl, 0xA127, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA127, sid_res, b"beta two", 8)?;
+    let sid_ref = open2(&mut cl, 0xA128, 0)?;
+    let _ = turn(cl.link, 0xA128, sid_ref, b"alpha one", 8)?;
+    let want = turn(cl.link, 0xA128, sid_ref, b"beta two", 8)?;
+    let sid_fresh = open2(&mut cl, 0xA129, 0)?;
+    let fresh = turn(cl.link, 0xA129, sid_fresh, b"beta two", 8)?;
     if resumed != want {
         return Err("resumed context diverged from the saved transcript");
     }
@@ -918,12 +927,16 @@ fn c_close_autosave_resume<L: AssistLink>(l: &mut L) -> Result<(), &'static str>
     let mut cl = Cleanup::new(l);
     let sid = open2(&mut cl, 0xA12a, 0)?;
     let _ = turn(cl.link, 0xA12a, sid, b"alpha one", 8)?;
-    // CLOSE persists a nonempty transcript — no explicit SAVE.
+    // CLOSE persists a nonempty transcript — no explicit SAVE. The
+    // autosave lands under THIS principal's own name; its own later
+    // RESUME on the same tid is the only session that can reach it.
     let _ = call(
         cl.link,
         0xA12a,
         &[ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0],
     )?;
+    let sid_res = open2(&mut cl, 0xA12a, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA12a, sid_res, b"beta two", 8)?;
     let sid_fresh = open2(&mut cl, 0xA12b, 0)?;
     let fresh = turn(cl.link, 0xA12b, sid_fresh, b"beta two", 8)?;
     let _ = call(
@@ -931,10 +944,57 @@ fn c_close_autosave_resume<L: AssistLink>(l: &mut L) -> Result<(), &'static str>
         0xA12b,
         &[ASSIST_OP_CLOSE, sid_fresh as u64, 0, 0, 0, 0, 0, 0],
     )?;
-    let sid_res = open2(&mut cl, 0xA12c, ASSIST_FLAG_RESUME)?;
-    let resumed = turn(cl.link, 0xA12c, sid_res, b"beta two", 8)?;
     if resumed == fresh {
         return Err("CLOSE did not persist the transcript");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_resume_owner_isolation<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    // M-G2-1: the transcript namespace is per-principal — a foreign
+    // tid's RESUME can never name another session's file, and a
+    // fresh tid's RESUME mints empty, never whoever-wrote-last's.
+    let mut cl = Cleanup::new(l);
+    let sid_a = open2(&mut cl, 0xA130, 0)?;
+    let _ = turn(cl.link, 0xA130, sid_a, b"alpha one", 8)?;
+    let want = turn(cl.link, 0xA130, sid_a, b"beta two", 8)?;
+    let _ = expect_class(
+        call(
+            cl.link,
+            0xA130,
+            &[ASSIST_OP_SAVE, sid_a as u64, 0, 0, 0, 0, 0, 0],
+        )?,
+        ASSIST_OP_ACK,
+        "SAVE did not ACK",
+    )?;
+    // B's RESUME: its own lineage is empty — it must mint fresh even
+    // though A's transcript is persisted on the store.
+    let sid_b = open2(&mut cl, 0xA131, ASSIST_FLAG_RESUME)?;
+    let got = turn(cl.link, 0xA131, sid_b, b"beta two", 8)?;
+    let sid_c = open2(&mut cl, 0xA132, 0)?;
+    let fresh = turn(cl.link, 0xA132, sid_c, b"beta two", 8)?;
+    if got == want {
+        return Err("foreign RESUME reached another session's transcript");
+    }
+    if got != fresh {
+        return Err("foreign RESUME invented history instead of a fresh mint");
+    }
+    // And A's own lineage still resumes — the namespace is not
+    // write-only: A's last persist is exactly what A re-loads.
+    let _ = call(
+        cl.link,
+        0xA130,
+        &[ASSIST_OP_CLOSE, sid_a as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let sid_a2 = open2(&mut cl, 0xA130, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA130, sid_a2, b"gamma three", 8)?;
+    let sid_ref = open2(&mut cl, 0xA133, 0)?;
+    let _ = turn(cl.link, 0xA133, sid_ref, b"alpha one", 8)?;
+    let _ = turn(cl.link, 0xA133, sid_ref, b"beta two", 8)?;
+    let want_ref = turn(cl.link, 0xA133, sid_ref, b"gamma three", 8)?;
+    if resumed != want_ref {
+        return Err("own RESUME did not reload the saved transcript");
     }
     cl.close_all();
     Ok(())
@@ -958,7 +1018,7 @@ fn c_resume_absent_fresh<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
 // ── Driver ──────────────────────────────────────────────────────────
 
 /// The leg count — the pin order below is the rendered table order.
-pub const CASE_COUNT: usize = 33;
+pub const CASE_COUNT: usize = 34;
 
 /// Helper so `run_all` stays a plain loop of named invocations — the
 /// verdict order is the table order, pinned by `expected/`.
@@ -1015,6 +1075,7 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "reset-clears-history", c_reset_clears_history);
     run_case!(l, v, "save-roundtrip-resume", c_save_roundtrip_resume);
     run_case!(l, v, "close-autosave-resume", c_close_autosave_resume);
+    run_case!(l, v, "resume-owner-isolation", c_resume_owner_isolation);
     v.n
 }
 

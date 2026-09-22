@@ -7572,6 +7572,14 @@ pub mod g_corr;
 // refusals, and both clients' multi-turn shapes.
 pub mod g9_multiturn;
 
+// ─── Track G-corr-2 (ai/g-corr-2): the G-rev-2 corrective — the
+// transcript store is per-session namespaced (`assist_history_<sid>`
+// + a domain-side owner lineage table), RESUME has no file-naming
+// surface on the wire (refusal by construction), the conformance
+// oracle agrees with the domain's empty-SAVE byte count, and the TCG
+// runner gates on occurrence-exact (nth-indexed) markers.
+pub mod g_corr2;
+
 // ─── Track G10 (ai/g10-cdt): the CDT-node ceiling — cost model
 // measured under the full fabric (arena ~24-27% used; the operative
 // ceilings are band territory and the untyped store cap), bound

@@ -16,6 +16,8 @@
 //! session's on the same text. Leg 0 pins shape and discipline,
 //! never weights.
 
+use std::collections::BTreeMap;
+
 use veridian_shared::assist_contract::*;
 
 use crate::link::{AssistLink, LinkError};
@@ -74,8 +76,10 @@ pub struct AssistModel {
     next_sid: u32,
     clock: u64,
     mutation: Mutation,
-    /// The persisted transcript — the tmpfs file's paper equivalent.
-    saved: Option<Vec<Turn>>,
+    /// The persisted transcripts — the tmpfs namespace's paper
+    /// equivalent: one file per principal (the session's `assist_
+    /// history_<sid>` namespace), keyed by the owning tid.
+    saved: BTreeMap<u64, Vec<Turn>>,
 }
 
 fn err(code: u32) -> u64 {
@@ -103,7 +107,7 @@ impl AssistModel {
             next_sid: 0,
             clock: 0,
             mutation,
-            saved: None,
+            saved: BTreeMap::new(),
         }
     }
 
@@ -222,6 +226,11 @@ impl AssistModel {
             if w[4] | w[5] | w[6] | w[7] != 0 {
                 return err(ASSIST_ERR_MALFORMED);
             }
+            // The window word's mid u16s are the same reserved-zero
+            // rule as the tail words.
+            if w[1] & 0xffff_0000_ffff_0000 != 0 {
+                return err(ASSIST_ERR_MALFORMED);
+            }
             // Idempotent under resend: a bound tid's re-HELLO returns
             // its live sid rather than minting a new session.
             if let Some(si) = self.find_owner(tid) {
@@ -230,10 +239,12 @@ impl AssistModel {
                 let sid = self.sessions[si].as_ref().unwrap().sid;
                 return assist_reply(ASSIST_OP_SESSION, sid);
             }
-            // RESUME loads the persisted transcript before the mint —
-            // absent is an empty load, not a refusal.
+            // RESUME loads this principal's own persisted transcript
+            // before the mint — keyed by the authenticated tid, so a
+            // foreign session's file is never addressable; absent is
+            // an empty load, not a refusal.
             let resume = if ver >= 2 && flags & ASSIST_FLAG_RESUME != 0 {
-                self.saved.clone().unwrap_or_default()
+                self.saved.get(&tid).cloned().unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -354,19 +365,18 @@ impl AssistModel {
                 if s.ver < 2 && !matches!(self.mutation, Mutation::SaveOnV1) {
                     return err(ASSIST_ERR_UNSUPPORTED_VERSION);
                 }
-                if s.hist.is_empty() {
-                    return assist_reply(ASSIST_OP_ACK, 0);
-                }
                 let n = transcript_bytes(&s.hist);
                 if n > ASSIST_MAX_TRANSCRIPT_BYTES as usize {
                     return err(ASSIST_ERR_OVERSIZE);
                 }
-                self.saved = Some(s.hist.clone());
+                // An empty transcript still commits its header — the
+                // file exists, so `ACK | bytes` names 8 (m-G2-1).
+                self.saved.insert(s.owner, s.hist.clone());
                 assist_reply(ASSIST_OP_ACK, n as u32)
             }
             ASSIST_OP_CLOSE => {
                 if s.ver >= 2 && !s.hist.is_empty() {
-                    self.saved = Some(s.hist.clone());
+                    self.saved.insert(s.owner, s.hist.clone());
                 }
                 self.sessions[si] = None;
                 assist_reply(ASSIST_OP_ACK, 0)

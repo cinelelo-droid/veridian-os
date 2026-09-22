@@ -88,7 +88,7 @@ mod tests {
             "TURN_HDR:usize=4",
             "XSCR_HDR:usize=8",
             "XSCR_MAGIC",
-            "XSCR_FILE:&str=\"assist_history\"",
+            "XSCR_PREFIX:&[u8]=b\"assist_history_\"",
             "TRANSCRIPT_MAX",
             "SPLICE_MAX",
         ] {
@@ -166,7 +166,7 @@ mod tests {
                 "ver<2&&flags!=0",
                 "w[4]|w[5]|w[6]|w[7]!=0",
                 "find_owner(tid)",
-                "load_transcript()",
+                "load_transcript(tid)",
             ],
         );
         for m in [
@@ -248,7 +248,7 @@ mod tests {
         for m in [
             "ver:u16",
             "hist:Vec<Turn>",
-            "saved:Option<Vec<Turn>>",
+            "saved:BTreeMap<u64,Vec<Turn>>",
             "SaveOnV1",
             "LooseHelloFlags",
             "ASSIST_OP_SAVE=>",
@@ -266,25 +266,30 @@ mod tests {
             "save-roundtrip-resume",
             "close-autosave-resume",
             "resume-absent-fresh",
-            "CASE_COUNT:usize=33",
+            "resume-owner-isolation",
+            "CASE_COUNT:usize=34",
         ] {
             assert!(c.contains(m), "cases missing {m}");
         }
         let e = read_anchor(EXPECTED);
         assert!(e.contains("ASSIST-CONF v2 provider=model"));
-        assert!(e.contains("summary\tpass=33 fail=0"));
+        assert!(e.contains("summary\tpass=34 fail=0"));
     }
 
     /// The TCG runner exists, runs the manifest through the same
-    /// scripted pipeline, and chains the G9 markers in order.
+    /// scripted pipeline, and chains the G9 markers in order — under
+    /// the per-session namespace the transcript name is resolved from
+    /// the SAVE markers, never hard-coded.
     #[test]
     fn runner_shape_and_chain() {
         let f = flat(&read_anchor(RUNNER));
         for m in [
-            "assist_history",
+            "assist_history_",
             "run ask",
             "CHAIN_G9",
             "scan_nth_chain",
+            "wait_nth_marker",
+            "xscr_file_nth",
             "XSCR_RESUME_REFUSED",
             "GARBAGE9",
         ] {
