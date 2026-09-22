@@ -7889,6 +7889,13 @@ pub mod r38_rev;
 // section resolves to both.
 pub mod track_u10;
 
+// ─── Phase 39-rev (p39/rev): the review's ruling pins — the removal
+// boundary absent from the surviving surface, the kept R0_5 mechanism
+// present, the 39.6-corr gate on both attach arms with the monotonic
+// seed, the 39.8 attribution machinery, the committed fuzz corpus, and
+// this review's ledger row at END.
+pub mod r39_rev;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
