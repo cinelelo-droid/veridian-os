@@ -412,7 +412,7 @@ CHAIN_A=(
     "[loader] domain service 'assistant"
     "[loader] Spawning driver domain 'vfs_server.elf"
     "[loader] domain service 'vfs"
-    "[loader] Spawning driver domain 'console.elf"
+    "console.elf'..."
     "[loader] domain service 'console' plumbed"
     "[loader] Spawning driver domain 'shell.elf"
     "[loader] domain service 'shell' plumbed"

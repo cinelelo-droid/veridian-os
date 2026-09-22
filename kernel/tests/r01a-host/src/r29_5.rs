@@ -327,22 +327,24 @@ mod tests {
         assert!(!body.contains("*1000"), "no idx stride on the domain path");
     }
 
-    /// The merged eight-spec `DRIVER_DOMAINS` table stays inside the
+    /// The merged nine-spec `DRIVER_DOMAINS` table stays inside the
     /// radix-12 root CNode AND inside its audited disjoint windows
-    /// (r28_1): every declared init-root slot < 4096, and the eight
+    /// (r28_1): every declared init-root slot < 4096, and the nine
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
     /// values: e1000 282..300, vblk 342..400, vmm_smoke 832..890
     /// (36.2 relocation), tcg 465..490, vfs 600..643, assistant
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
-    /// 899 / 943), plus U.3's console band 890..899 + staging 910..934
-    /// and U.4's shell band 935..943 + staging 944..999 (the free band
-    /// below the CPTR_CON_* rows at 1000).
+    /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
+    /// U.4's shell band 935..943 + staging 944..999 (the free band
+    /// below the CPTR_CON_* rows at 1000), and U.6's tmpfs band
+    /// 1130..1140 + staging 1140..1199 — the free band above the
+    /// spawn pool (1065..1129) and below the rodata window (1200).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
         let table = driver_domains_table();
-        assert_eq!(table.matches("elf_name:").count(), 8, "eight-spec table");
+        assert_eq!(table.matches("elf_name:").count(), 9, "nine-spec table");
 
         // Every numeric slot field declared in the table is < 4096.
         // Field shapes in the flattened table: `name:digits` — collect
@@ -369,7 +371,7 @@ mod tests {
 
         // Per-spec init-root ranges (the r28_1 audit values, extended
         // to a full pairwise check): (lo, hi) per owned region.
-        let ranges: [(u64, u64, &str); 21] = [
+        let ranges: [(u64, u64, &str); 23] = [
             (250, 252, "vmm_smoke pair"),
             (260, 262, "tcg pair"),
             (270, 272, "vblk pair"),
@@ -391,6 +393,8 @@ mod tests {
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
             (944, 999, "shell staging (U.4)"),
+            (1130, 1140, "tmpfs pair + service tail + declared anchor (U.6)"),
+            (1140, 1199, "tmpfs staging (U.6)"),
         ];
         for (lo, hi, name) in ranges {
             assert!(hi <= ROOT_SLOTS, "{name} exceeds the root bound");
@@ -424,6 +428,8 @@ mod tests {
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
             "stage_span:SlotSpan{base:944,limit:999,}",
+            "anchor_base:1138",
+            "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {
             assert_eq!(
                 table.matches(token).count(),

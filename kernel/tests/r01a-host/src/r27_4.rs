@@ -378,15 +378,13 @@ mod tests {
 
     // ── Client leg stays read-only (DQ-27-7) ───────────────────────
 
-    /// The vfs surface carries OPEN/READ/CLOSE only — no write op is
-    /// authored on the wire, and the contract file gains nothing.
+    /// The vfs client leg carries OPEN/READ/CLOSE only — no write op
+    /// is ever issued by the blk-driven leg. (Amended by A-U6-VFS:
+    /// the contract file may now NAME the write-path ops — they serve
+    /// only on the tmpfs provider and refuse typed on the blk mount,
+    /// which is the R-U-4 disposition of DQ-27-7's read-only rule.)
     #[test]
     fn vfs_surface_read_only_pin() {
-        let contract = read_anchor(D3_CONTRACT);
-        assert!(
-            !contract.contains("D3_VFS_WRITE"),
-            "DQ-27-7: no D3_VFS_* write op may be added"
-        );
         let m = d3b();
         let client = between(&m, "fnvfs_client_leg(", "pubfnstart_provider_and_client");
         for token in ["d3::D3_VFS_HELLO", "d3::D3_VFS_OPEN", "d3::D3_VFS_READ", "d3::D3_VFS_CLOSE"] {

@@ -87,7 +87,9 @@ mod tests {
     /// Every v1 declaration survives byte-identical (flat form — the
     /// r28_2 frozen-contract pin shape) and the appended op is exactly
     /// `0x39`: the closed provider band stays contiguous `0x30..=0x39`,
-    /// the vfs band untouched `0x40..=0x43`.
+    /// the v1 vfs band untouched `0x40..=0x43` (A-U6-VFS then extends
+    /// it additively at `0x44..=0x49` — recorded values, v1 rows never
+    /// re-speced).
     #[test]
     fn v1_op_codes_byte_stable_close_appended() {
         let d3src = flat(&read_anchor(D3_CONTRACT));
@@ -113,10 +115,17 @@ mod tests {
             d3src.contains("pubconstD3_OP_CLOSE:u64=0x39;"),
             "D3_OP_CLOSE must append at 0x39 — the next free slot in the provider band"
         );
-        assert!(
-            !d3src.contains("D3_VFS_WRITE"),
-            "P28-R4: the vfs wire has no write op"
-        );
+        // A-U6-VFS: the v2 ops are additive at their recorded values.
+        for decl in [
+            "pubconstD3_VFS_LS:u64=0x44;",
+            "pubconstD3_VFS_STAT:u64=0x45;",
+            "pubconstD3_VFS_SEEK:u64=0x46;",
+            "pubconstD3_VFS_CREATE:u64=0x47;",
+            "pubconstD3_VFS_WRITE:u64=0x48;",
+            "pubconstD3_VFS_DELETE:u64=0x49;",
+        ] {
+            assert!(d3src.contains(decl), "v2 ops drifted: {decl}");
+        }
     }
 
     /// Compile-time value pins on the mounted module: the v1 values are
@@ -219,9 +228,12 @@ mod tests {
     // ── ERR shape unchanged ────────────────────────────────────────
 
     /// The refusal space stays closed and single-worded: `D3_OP_ERR` at
-    /// 0x37 is the only `*ERR*` const, and the `D3_OP_*` surface is
-    /// exactly the enumerated set — the amendment adds a request op,
-    /// never a new refusal shape.
+    /// 0x37 is the only `D3_OP_*`-family ERR const, and the `D3_OP_*`
+    /// surface is exactly the enumerated set — the A-31-BLK amendment
+    /// added a request op, never a new refusal shape. Amended by
+    /// A-U6-VFS: v2 adds the `D3_VFS_ERR_*` coded-payload family — the
+    /// closed 12-code alphabet riding `D3_OP_ERR | code << 32`, so the
+    /// wire refusal shape itself is unchanged.
     #[test]
     fn err_shape_unchanged() {
         let src = read_anchor(D3_CONTRACT);
@@ -230,10 +242,33 @@ mod tests {
         for name in &consts {
             assert_eq!(
                 name.contains("ERR"),
-                name == "D3_OP_ERR",
+                name == "D3_OP_ERR" || name.starts_with("D3_VFS_ERR_"),
                 "new ERR-family const crept in: {name}"
             );
         }
+        // The v2 coded family is itself the closed set.
+        let expected_vfs: BTreeSet<&str> = [
+            "D3_VFS_ERR_MALFORMED",
+            "D3_VFS_ERR_UNKNOWN_OP",
+            "D3_VFS_ERR_NO_SESSION",
+            "D3_VFS_ERR_SESSIONS_FULL",
+            "D3_VFS_ERR_NOT_FOUND",
+            "D3_VFS_ERR_BAD_HANDLE",
+            "D3_VFS_ERR_NO_SPACE",
+            "D3_VFS_ERR_READ_ONLY",
+            "D3_VFS_ERR_TOO_MANY_FILES",
+            "D3_VFS_ERR_TOO_MANY_FDS",
+            "D3_VFS_ERR_FILE_TOO_LARGE",
+            "D3_VFS_ERR_IO",
+        ]
+        .into_iter()
+        .collect();
+        let found_vfs: BTreeSet<&str> = consts
+            .iter()
+            .filter(|n| n.starts_with("D3_VFS_ERR_"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(found_vfs, expected_vfs, "the D3_VFS_ERR_* space is not the closed set");
         let expected: BTreeSet<&str> = [
             "D3_OP_HELLO",
             "D3_OP_LOAD_RANGE",

@@ -1,0 +1,87 @@
+timestamp_start=2026-09-22T06:48:03+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/track-u6/track-u6-vfs2-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/track-u6/track-u6-vfs2-tcg.com1.in, guest TX drained from kernel/logs/track-u6/track-u6-vfs2-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: mounts, ls, write tmp:hello.tmp, cat tmp:hello.tmp, append, cat, stat, write blk:ro.tmp (read-only), tail multisector.bin (SEEK), run filereader (concurrent bind + arena exhaustion), cat hello.txt + ls tmp: while filereader holds epochs (multi-requester), stat fr_big, rm, cat (not-found), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 06:48:03 up  2:16,  0 users,  load average: 0.40, 1.25, 2.19
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/track-u6/track-u6-vfs2-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u6-espR -drive file=/tmp/u6-disks/u6_d1.61453.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u6.M3TLDZ.fd -display none
+note=TCG emulated-evidence for Track U.6 — 'vfs serves D3_VFS v2 multi-requester; tmpfs is the RAM write-path provider on the same wire; arena bounds refuse typed'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainF=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@486 -> [CONSOLE] irq4 fired@619
+iter1_order_pair_ok=[CONSOLE] close ack@633 -> [SHELL] console hello ack ver=1@637
+iter1_order_pair_ok=[SHELL] prompt up@649 -> [SHELL] cmd=mounts@978
+iter1_order_pair_ok=[D3] blk provider registered@598 -> [VFS] blk provider endpoint ok@611
+iter1_order_pair_ok=[D3] vfs registered@859 -> [ASSIST] WGT_OPEN name=model.gguf@864
+iter1_order_pair_ok=[SPAWN] door thread armed@495 -> [SPAWN] registered as pm@528
+iter1_order_pair_ok=[TMPFS] serving door=97@515 -> [SHELL] cmd=mounts@978
+iter1_order_pair_ok=[TMPFS] tmpfs registered@514 -> [SHELL] cmd=ls@1096
+iter1_order_pair_ok=[FR] parking epochs-held vfs+tmpfs@3643 -> [SHELL] cmd=quit@4263
+iter1_order_pair_ok=[SHELL] cmd=run@2533 -> [FR] alive@2543
+iter1_order_pair_ok=[SHELL] cmd=quit@4263 -> [SHELL] parked@4270
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_found=[SHELL] append name=tmp:hello.tmp bytes=8
+iter1_detail_found=bytes type=file
+iter1_detail_found=seek-off=256
+iter1_detail_found=read-only
+iter1_detail_found=tag=read-only
+iter1_detail_found=[SHELL] ls ns=vfs
+iter1_detail_found=[SHELL] ls ns=tmpfs
+iter1_detail_found=[FR] bound vfs=1 tmpfs=1
+iter1_detail_found=exhaust write err code=
+iter1_detail_found=exhaust create err code=
+iter1_detail_found=file-too-large
+iter1_detail_found=too-many-files
+iter1_detail_found=not-found
+iter1_detail_found=epochs-held
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_verbatim16_count=1
+iter1_verbatim_write_count=1
+iter1_verbatim_append_count=1
+iter1_read_only_err_count=1
+iter1_file_too_large_count=1
+iter1_too_many_files_count=1
+iter1_not_found_count=1
+iter1_fr_bound_count=1
+iter1_fr_parked_count=1
+iter1_ls_vfs_count=1
+iter1_ls_tmpfs_count=2
+iter1_tmpfs_serving_count=1
+iter1_tail_seek_count=1
+iter1_session_err_count=0
+iter1_shell_cmd_count=15
+iter1_prompt_count=16
+iter1_rx_byte_count=243
+iter1_busy_err_count=9
+iter1_shell_cmd_count=15
+iter1_registered_probe_count=15
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=d3f8148812ce96483a6bddff875f0c58310fe5fae7855e5bc013ef7b299aa440
+timestamp_end=2026-09-22T07:13:03+00:00
+exit_status=0

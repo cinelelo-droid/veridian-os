@@ -210,10 +210,21 @@ mod tests {
                 "VFS_DOMAIN_ARM",
                 "lookup_service(s.registry,\"blk\")",
                 "call_words(blk_ep,&hello)",
-                "BlockVfsTransport::new(",
                 "register_vfs(s)",
-                "serve(transport,s.service_ep)",
+                "mount_and_serve(rd,wr,8,reg,s.service_ep)",
             ],
+        );
+        // The mount→register→serve ordering lives inside the shared
+        // helper (A-U6-VFS: a single `serve` instantiation keeps the
+        // ELF inside its stage span) — pin it there verbatim.
+        let mount = flat_between(
+            &read_anchor(VFS_MAIN),
+            "fnmount_and_serve(",
+            "fnserve(",
+        );
+        assert_in_order(
+            &mount,
+            &["BlockVfsTransport::new(", "on_mounted()", "serve(transport,door)"],
         );
     }
 
@@ -347,49 +358,58 @@ mod tests {
         assert!(serve.contains("reply_one(door,"));
     }
 
-    /// DQ-28-9a: the pinned single-requester contract — first HELLO
-    /// binds `session_tid` from `sender_tid` (out[0]); a foreign HELLO
-    /// is `busy` ERR; any op pre-HELLO is `no-session` ERR; a foreign
-    /// tid mid-session is `busy` ERR — each on the wire `D3_OP_ERR`.
-    /// Same-tid HELLO re-ACKs (idempotent under resend — the revoke
-    /// continuity leg HELLOs twice from one thread).
+    /// A-U6-VFS (Track U.6) amendment of the DQ-28-9a pin: the
+    /// single-requester flag is replaced by the bounded per-tid
+    /// `D3SessionTable` — HELLO binds `sender_tid` (out[0]) into a
+    /// slot (same-tid re-HELLO re-ACKs its own slot — the v1 resend
+    /// rule); a full table is `sessions-full` ERR; every non-HELLO op
+    /// resolves through `find(tid)` — `no-session` ERR on a miss —
+    /// and `D3_OP_CLOSE` releases the caller's own session,
+    /// idempotent on a dead epoch. The typed taxonomy is complete:
+    /// every rejection carries a named reason on serial + a coded
+    /// `D3_OP_ERR | code<<32` on the wire.
     #[test]
-    fn single_requester_contract_pin() {
+    fn multi_requester_contract_pin() {
         let serve = flat_between(&read_anchor(VFS_MAIN), "fnserve(", "///SYS_REPLY_RECV");
-        assert!(serve.contains("letmutsession_open=false;"));
-        assert!(serve.contains("letmutsession_tid:u64=0;"));
+        assert!(!serve.contains("session_open"));
+        assert!(!serve.contains("session_tid"));
         assert_in_order(
             &serve,
             &[
                 "D3_VFS_HELLO=>{",
-                "ifsession_open&&out[0]!=session_tid{",
-                "err_marker(w0,\"busy\")",
-                "session_open=true;session_tid=out[0];",
-                "D3_OP_ACK",
-                "_if!session_open=>{",
+                "cnode_revoke(out[13])",
+                "sess.bind(tid)",
+                "err_marker(w0,\"sessions-full\")",
+                "D3_OP_CLOSE=>{",
+                "sess.find(tid)",
+                "sess.release(idx)",
                 "err_marker(w0,\"no-session\")",
-                "D3_OP_ERR",
-                "_ifout[0]!=session_tid=>{",
-                "err_marker(w0,\"busy\")",
-                "D3_OP_ERR",
+                "d3_vfs_err(D3_VFS_ERR_NO_SESSION)",
+                "serve_op(",
             ],
         );
         // The typed taxonomy is complete: every rejection carries a
-        // named reason on serial + the wire ERR.
+        // named reason on serial + the coded wire ERR.
         for reason in [
-            "\"busy\"",
+            "\"sessions-full\"",
             "\"no-session\"",
             "\"open-failed\"",
             "\"short-args\"",
             "\"read-failed\"",
+            "\"bad-handle\"",
+            "\"not-found\"",
+            "\"too-many-fds\"",
+            "\"malformed\"",
+            "\"read-only\"",
             "\"unknown-op\"",
         ] {
-            let token = format!("err_marker(w0,{reason})");
-            assert!(serve.contains(&token), "missing typed ERR {reason}");
+            let hit = serve.contains(&format!("err_marker(w0,{reason})"))
+                || serve.contains(&format!("err_marker(op,{reason})"));
+            assert!(hit, "missing typed ERR {reason}");
         }
         assert!(
-            serve.matches("D3_OP_ERR").count() >= 6,
-            "every rejection replies D3_OP_ERR"
+            serve.matches("d3_vfs_err(").count() >= 6,
+            "every rejection replies a coded D3_OP_ERR"
         );
     }
 
@@ -428,7 +448,7 @@ mod tests {
                 "provider_read_range(",
                 "provider_write_range(",
                 "signal(CHILD_CSPACE_READY_NOTIF_SLOT,1)",
-                "serve(transport,SLOTS_LEGACY.service_ep)",
+                "mount_and_serve(rd,wr,8,ready,SLOTS_LEGACY.service_ep)",
             ],
         );
         // The mailbox transport helpers survive verbatim — 28.5 owns
@@ -449,8 +469,10 @@ mod tests {
     /// Frozen-file discipline: every contract constant this lane
     /// consumed is declared in the frozen files with its ratified
     /// value (no renumber, no semantic shift), and the lane adds no
-    /// contract surface — the D3 wire carries no new ops (P28-R4:
-    /// `D3_VFS_WRITE` stays absent).
+    /// contract surface — amended by A-U6-VFS: the v2 ops band was
+    /// added at 0x44..0x49 (recorded values, additive, never
+    /// renumbered; the blk mount stays read-only on them — the u6
+    /// pins cover the provider-side refusal).
     #[test]
     fn frozen_contract_discipline_pin() {
         // d3_contract.rs: the op values vfs consumes are the frozen set.
@@ -473,10 +495,17 @@ mod tests {
         ] {
             assert!(d3.contains(decl), "d3_contract.rs renumbered: {decl}");
         }
-        assert!(
-            !d3.contains("D3_VFS_WRITE"),
-            "P28-R4: the vfs wire has no write op"
-        );
+        // A-U6-VFS additions land at their recorded values.
+        for decl in [
+            "pubconstD3_VFS_LS:u64=0x44;",
+            "pubconstD3_VFS_STAT:u64=0x45;",
+            "pubconstD3_VFS_SEEK:u64=0x46;",
+            "pubconstD3_VFS_CREATE:u64=0x47;",
+            "pubconstD3_VFS_WRITE:u64=0x48;",
+            "pubconstD3_VFS_DELETE:u64=0x49;",
+        ] {
+            assert!(d3.contains(decl), "v2 ops drifted: {decl}");
+        }
         // slot_layout.rs: the DOMAIN_SERVICE_* band is the frozen
         // 96..102 set (the compile-time value asserts live in the
         // slot-set pin; here: the source still declares them).
