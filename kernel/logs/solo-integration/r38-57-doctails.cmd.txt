@@ -1,0 +1,56 @@
+lane=phase38-38.5+38.7-doctails
+branch=p38/57-doctails
+base=e56ed7b1f3b80b6b8eca7d5f406c36ddc7ea7ade (hoplite/parion-f1e092d0 @ pull)
+rows=38.5 (the CRIT-DECAY (c) exception record) + 38.7 (doc tails +
+  carries sweep) — two doc-only plan rows in one lane; one ledger row
+  each appended at END of `## Ledger` in PLAN-PHASE38.md.
+scope=doc lane — `docs/` + `kernel/docs/` + `kernel/logs/` +
+  kernel/tests structural pins only. Zero `kernel/src`, zero
+  `vmm_smoke` (the 38.2b attach-completion lane owns that file set —
+  never touched).
+
+=== 38.5 — the CRIT-DECAY (c) exception record =====================
+
+commit_prefix=phase38 38.5:
+record_home=kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md —
+  bookkeeping status tail under R-LDD-6 (the owning normative
+  surface: "Display and input are consumed *inside* the guest and
+  are not exported back over vsock (there is no native consumer);
+  VeridianOS's own UI surface is the serial/`console` service.").
+  Convention per the standing R-LDD-5 Phase-32 / R-LDD-6 Phase-33
+  bookkeeping tails — `*Status (bookkeeping — Phase-38 38.5,
+  2026-09-22; normative text unchanged):*`. Status text, never
+  normative.
+record_verbatim=
+  input and display are NEVER exported back over the vsock/LDD
+  surface — the guest never sees keystrokes or pixels it did not
+  produce; there is no native consumer for an exported display —
+  the shell is serial and COM1 stays the native UI surface
+  verbatim, so an export door would publish into void.
+record_why=
+  class = CRIT-DECAY (c) "required for boot or recovery without
+  Linux present" — (c) is what forces the native virtio_blk_driver
+  (recovery needs block I/O); the boot/recovery UI without Linux is
+  serial, so VeridianOS boots and recovers without a GPU and
+  display/input never becomes (c)-required — the function never
+  migrates back.
+  security = per R-LDD-4 a compromised guest reaches only its own
+  RAM, its DmaDomain, its vsock peer, and services it publishes —
+  an exported display or keystroke channel would hand it the host's
+  UI surface: a reach the LDD trust boundary never grants.
+  adjacency = R-LDD-1 — the GPU/input endpoints are claimed and
+  passed through, never driven natively, and never *consumed*
+  natively either.
+  tcg_devices = QEMU virtio-gpu-pci / virtio-keyboard-pci /
+  virtio-tablet-pci (38.2) exist to exercise the claim → cfg-shadow
+  → BAR-mirror → DMA-domain machinery on a second device class —
+  NOT to be served. No input/display export door was added this
+  phase and none is planned.
+
+gates_38.5=
+  cargo check -p veridian-kernel --target x86_64-unknown-none =
+  clean (kernel untouched — verify only);
+  host suite = 2499 passed / 0 failed / 19 ignored + 19 doctests at
+  base e56ed7b (doc-only — count held; r38_7's ≤3 structural pins
+  land with the 38.7 commit per the lane's own gate).
+  No code changes. No TCG runs claimed (doc lane).
