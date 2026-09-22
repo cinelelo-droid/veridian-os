@@ -1521,7 +1521,13 @@ mod d3b {
                 park();
             }
             let off = rsp[1] as usize;
-            if off + d3::D3_CHUNK_BYTES > echo.len() {
+            // F-39-2-B: checked arithmetic — `off + D3_CHUNK_BYTES`
+            // wraps at `off >= 2^64-48` and the wrapped bound admits
+            // `echo[off..]` straight into a slice panic.
+            if off
+                .checked_add(d3::D3_CHUNK_BYTES)
+                .is_none_or(|end| end > echo.len())
+            {
                 print("[D3] FAIL reason=svc-readback-range\n");
                 park();
             }
@@ -1915,8 +1921,16 @@ mod d3b {
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = req[1];
                     let count = req[2];
+                    // F-39-2-B: the count bound precedes the multiply —
+                    // `count as usize * 512` wraps for count >= 2^55
+                    // (debug panic) when it ran ahead of the bound.
+                    if count == 0 || count > g3::D3_MAX_SECTORS {
+                        err_marker(w0, "oversized-range");
+                        mbx_reply_word(d3::D3_OP_ERR);
+                        continue;
+                    }
                     let byte_len = count as usize * 512;
-                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                    if byte_len > 2048 {
                         err_marker(w0, "oversized-range");
                         mbx_reply_word(d3::D3_OP_ERR);
                         continue;
@@ -1947,7 +1961,10 @@ mod d3b {
                 }
                 d3::D3_OP_STORE_CHUNK => {
                     let off = req[1] as usize;
-                    if off + d3::D3_CHUNK_BYTES > 2048 {
+                    // F-39-2-B: checked arithmetic — `off + 48` wraps
+                    // at off >= 2^64-48, and the old compute-then-check
+                    // admitted the wrap straight into `stage[off..]`.
+                    if off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end > 2048) {
                         err_marker(w0, "oversized-range");
                         mbx_reply_word(d3::D3_OP_ERR);
                         continue;
@@ -1963,8 +1980,15 @@ mod d3b {
                 d3::D3_OP_STORE_RANGE => {
                     let lba = req[1];
                     let count = req[2];
+                    // F-39-2-B: the count bound precedes the multiply —
+                    // same wrap class as the STORE_CHUNK leg.
+                    if count == 0 || count > g3::D3_MAX_SECTORS {
+                        err_marker(w0, "oversized-range");
+                        mbx_reply_word(d3::D3_OP_ERR);
+                        continue;
+                    }
                     let byte_len = count as usize * 512;
-                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                    if byte_len > 2048 {
                         err_marker(w0, "oversized-range");
                         mbx_reply_word(d3::D3_OP_ERR);
                         continue;
@@ -2085,38 +2109,46 @@ mod d3b {
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
                     let count = out[6];
-                    let byte_len = count as usize * 512;
-                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                    // F-39-2-B: the count bound precedes the multiply —
+                    // `count * 512` wraps ahead of the bound for
+                    // count >= 2^55 (debug panic).
+                    if count == 0 || count > g3::D3_MAX_SECTORS {
                         err_marker(w0, "oversized-range");
                         d3::D3_OP_ERR
                     } else {
-                        let verdict = unsafe {
-                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
-                            driver
-                                .as_mut()
-                                .map(|driver| {
-                                    driver
-                                        .read_sectors(
-                                            lba,
-                                            count,
-                                            &mut PROVIDER_STAGE[..byte_len],
-                                        )
-                                        .err()
-                                })
-                                .flatten()
-                        };
-                        if verdict.is_none() {
-                            unsafe {
-                                STREAM_LEN = byte_len;
-                                STREAM_OFF = 0;
-                            }
-                            // CHUNK arms the caller's NEXT pull.
-                            d3::D3_OP_CHUNK
-                        } else {
-                            err_marker(w0, "device-io");
-                            print(" drv-err=");
-                            print_u64(verdict.unwrap() as u64);
+                        let byte_len = count as usize * 512;
+                        if byte_len > 2048 {
+                            err_marker(w0, "oversized-range");
                             d3::D3_OP_ERR
+                        } else {
+                            let verdict = unsafe {
+                                let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                                driver
+                                    .as_mut()
+                                    .map(|driver| {
+                                        driver
+                                            .read_sectors(
+                                                lba,
+                                                count,
+                                                &mut PROVIDER_STAGE[..byte_len],
+                                            )
+                                            .err()
+                                    })
+                                    .flatten()
+                            };
+                            if verdict.is_none() {
+                                unsafe {
+                                    STREAM_LEN = byte_len;
+                                    STREAM_OFF = 0;
+                                }
+                                // CHUNK arms the caller's NEXT pull.
+                                d3::D3_OP_CHUNK
+                            } else {
+                                err_marker(w0, "device-io");
+                                print(" drv-err=");
+                                print_u64(verdict.unwrap() as u64);
+                                d3::D3_OP_ERR
+                            }
                         }
                     }
                 }
@@ -2137,7 +2169,10 @@ mod d3b {
                 }
                 d3::D3_OP_STORE_CHUNK => {
                     let off = out[5] as usize;
-                    if off + d3::D3_CHUNK_BYTES > 2048 {
+                    // F-39-2-B: checked arithmetic — `off + 48` wraps
+                    // at off >= 2^64-48; the old compute-then-check
+                    // admitted the wrap into `stage[off..]`.
+                    if off.checked_add(d3::D3_CHUNK_BYTES).is_none_or(|end| end > 2048) {
                         err_marker(w0, "oversized-range");
                         d3::D3_OP_ERR
                     } else {
@@ -2153,27 +2188,34 @@ mod d3b {
                 d3::D3_OP_STORE_RANGE => {
                     let lba = out[5];
                     let count = out[6];
-                    let byte_len = count as usize * 512;
-                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                    // F-39-2-B: the count bound precedes the multiply —
+                    // same wrap class as the STORE_CHUNK leg.
+                    if count == 0 || count > g3::D3_MAX_SECTORS {
                         err_marker(w0, "oversized-range");
                         d3::D3_OP_ERR
                     } else {
-                        let ok = unsafe {
-                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
-                            driver
-                                .as_mut()
-                                .map(|driver| {
-                                    driver
-                                        .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
-                                        .is_ok()
-                                })
-                                .unwrap_or(false)
-                        };
-                        if ok {
-                            d3::D3_OP_DONE
-                        } else {
-                            err_marker(w0, "device-io");
+                        let byte_len = count as usize * 512;
+                        if byte_len > 2048 {
+                            err_marker(w0, "oversized-range");
                             d3::D3_OP_ERR
+                        } else {
+                            let ok = unsafe {
+                                let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                                driver
+                                    .as_mut()
+                                    .map(|driver| {
+                                        driver
+                                            .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
+                                            .is_ok()
+                                    })
+                                    .unwrap_or(false)
+                            };
+                            if ok {
+                                d3::D3_OP_DONE
+                            } else {
+                                err_marker(w0, "device-io");
+                                d3::D3_OP_ERR
+                            }
                         }
                     }
                 }

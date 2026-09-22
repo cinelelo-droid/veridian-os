@@ -214,7 +214,7 @@ mod tests {
         assert!(
             matches!(
                 saw.last().map(String::as_str),
-                Some("39-rev-corr") | Some("39.2-cycle")
+                Some("39-rev-corr") | Some("39.2-cycle") | Some("39.2-corr")
             ),
             "the 39-rev-corr row must close the corrective tail (39.2-cycle may follow): {saw:?}"
         );

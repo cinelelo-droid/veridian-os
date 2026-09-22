@@ -67,6 +67,30 @@ case("d3_wire", "cross-tid-fd",
      msg(H, 1) + msg(H, 2) + msg(O, 1, a2=9) + msg(VC, 2, a2=9) + msg(N, 2))
 case("d3_wire", "store-range-arm", msg(H, 3) + msg(0x31, 3, a2=200) + msg(N, 3))
 case("d3_wire", "next-no-session", msg(N, 7) + msg(R, 7, a2=8))
+# F-39-2-B (39.2-corr): the STORE_CHUNK off-wrap class — `off + 48`
+# wraps at off >= 2^64-48, and the old compute-then-check fed the wrap
+# into `stage[off..]` (panic). These cases pin refusal-not-panic on
+# the checked-add bound, plus the in-range edges either side of 2048.
+SC, SR = 0x33, 0x34
+U64MAX = 0xFFFF_FFFF_FFFF_FFFF
+case("d3_wire", "store-chunk-wrap",
+     msg(H, 1)
+     + msg(SC, 1, a2=U64MAX)
+     + msg(SC, 1, a2=U64MAX - 47)
+     + msg(SC, 1, a2=U64MAX - 40))
+case("d3_wire", "store-chunk-boundary",
+     msg(H, 1)
+     + msg(SC, 1, a2=0)
+     + msg(SC, 1, a2=2000)
+     + msg(SC, 1, a2=2001)
+     + msg(SC, 1, a2=2048))
+case("d3_wire", "store-chunk-no-session", msg(SC, 7, a2=0) + msg(SC, 7))
+case("d3_wire", "store-range-huge-count",
+     msg(H, 1)
+     + msg(SR, 1, a2=1 << 55)
+     + msg(SR, 1, a2=5)
+     + msg(SR, 1, a2=4)
+     + msg(SR, 1, a2=0))
 
 # ── n1-vb-wire ───────────────────────────────────────────────────────
 # VB1 frame: magic u32 0x00314256 | len u32 | class u16 | op u16 | tag u32 | payload

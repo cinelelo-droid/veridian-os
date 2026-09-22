@@ -96,8 +96,12 @@ mod tests {
         let clear = arm
             .find("clear_window_on_unmap(iova, len)")
             .expect("the arm never retires the window record");
+        // 39.2-corr re-aim: the call is now `let removed = match
+        // crate::iommu::unmap_domain_iova(domain, Iova(iova), len)` —
+        // it returns the retired record so the arm can release the
+        // record's frame retention inside the same hold.
         let unmap = arm
-            .find("unmap_domain_iova(domain, crate::iommu::Iova(iova), len)")
+            .find("crate::iommu::unmap_domain_iova(")
             .expect("the arm's real unmap is absent");
         let flush = arm
             .find("flush_iotlb_domain(domain)")
@@ -158,7 +162,7 @@ mod tests {
             .expect("flush error gate absent");
         assert!(flush_err < clear, "the flush error gate must precede the clear");
         let unmap_err = arm
-            .find("unmap_domain_iova(domain, crate::iommu::Iova(iova), len)")
+            .find("crate::iommu::unmap_domain_iova(")
             .unwrap();
         let unmap_err_ret = arm[unmap_err..]
             .find("return u64::MAX")

@@ -4131,6 +4131,105 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// F-39-2-A (39.2 audit, ruling (a)): the frame object covering a
+    /// host physical page — the same bounded registry scan
+    /// `cap_owns_phys` runs, but range-covering (a page inside a larger
+    /// frame's extent resolves too, and a `size_bits` that would wrap
+    /// the extent computation fails closed by not matching). Returns
+    /// the registry id `frame_object_mut` accepts.
+    #[cfg(any(feature = "iommu-program", test))]
+    fn frame_id_covering_phys(&self, phys: u64) -> Option<u64> {
+        self.frames
+            .iter()
+            .position(|slot| {
+                slot.object.as_ref().is_some_and(|frame| {
+                    frame.size_bits < 64
+                        && phys.wrapping_sub(frame.phys_base.as_u64())
+                            < (1u64 << frame.size_bits)
+                })
+            })
+            // Registry ids are one-based — `slot()` resolves `id - 1`.
+            .map(|i| i as u64 + 1)
+    }
+
+    /// F-39-2-A: retain every frame object covering `phys..phys+len` —
+    /// the same `dma_ref_count` mechanism `dma_domain_map` bumps for
+    /// `SYS_DMA_MAP`, keyed by resolved phys for the SLPT install path
+    /// (`SYS_VIRTIO_DMA_MAP`) whose records name HPAs, not frame caps.
+    /// Page-walked; consecutive pages of one object bump once —
+    /// retention is per install record, matching the per-map bump.
+    /// Fail-closed: a covered page resolving to no live frame object
+    /// rolls the partial bump back and refuses — a partial retention
+    /// is a hole the reclaim sweep would hit. The caller holds
+    /// CAP_SPACE. Returns the count of distinct frames retained.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub(crate) fn dma_retain_phys_range(
+        &mut self,
+        phys: u64,
+        len: u64,
+    ) -> Result<usize, &'static str> {
+        const PAGE: u64 = 0x1000;
+        if len == 0 || len % PAGE != 0 || phys % PAGE != 0 {
+            return Err("dma range not page-aligned");
+        }
+        let end = phys.checked_add(len).ok_or("dma range wraps")?;
+        let mut retained = 0usize;
+        let mut last_id = u64::MAX;
+        let mut cursor = phys;
+        while cursor < end {
+            let Some(id) = self.frame_id_covering_phys(cursor) else {
+                self.dma_release_phys_range(phys, cursor - phys);
+                return Err("dma range covers no live frame");
+            };
+            if id != last_id {
+                if self.frame_object_mut(id).is_none() {
+                    self.dma_release_phys_range(phys, cursor - phys);
+                    return Err("dma range covers no live frame");
+                }
+                let frame = self.frame_object_mut(id).unwrap();
+                frame.dma_ref_count =
+                    frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+                last_id = id;
+                retained += 1;
+            }
+            cursor += PAGE;
+        }
+        Ok(retained)
+    }
+
+    /// F-39-2-A: the symmetric release — walk `phys..phys+len` and
+    /// decrement `dma_ref_count` once per distinct covering object,
+    /// the same dedup the retain applies (retention makes the walk
+    /// stable: a retained frame cannot be reclaimed mid-record, so
+    /// phys → object resolves identically at bump and release). A page
+    /// resolving to nothing is skipped, never panic — release also
+    /// runs on the install-failure unwind where a mid-range hole is
+    /// what failed the retain. Returns the count of distinct frames
+    /// released.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub(crate) fn dma_release_phys_range(&mut self, phys: u64, len: u64) -> usize {
+        const PAGE: u64 = 0x1000;
+        let Some(end) = phys.checked_add(len) else {
+            return 0;
+        };
+        let mut released = 0usize;
+        let mut last_id = u64::MAX;
+        let mut cursor = phys;
+        while cursor < end {
+            if let Some(id) = self.frame_id_covering_phys(cursor) {
+                if id != last_id {
+                    if let Some(frame) = self.frame_object_mut(id) {
+                        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+                    }
+                    last_id = id;
+                    released += 1;
+                }
+            }
+            cursor += PAGE;
+        }
+        released
+    }
+
     /// R0.6 §3.2: `SYS_DMA_DOMAIN_QUIESCE`.  Kernel-enforced quiescence of
     /// a `DmaDomain`.  The domain cap must have `WRITE`.
     ///

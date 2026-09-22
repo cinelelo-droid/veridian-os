@@ -11,11 +11,15 @@
 007-fd-cap = hello:ack:0;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:err:10
 008-fd-foreign = hello:ack:0;hello:ack:1;open:ok;hclose:foreign;hclose:owned;hclose:foreign;hclose:no-session
 009-release-rebind = hello:ack:0;close:ack:0;hello:ack:0;next:done
-010-unknown-ops = hello:ack:0;unknown:0x32:true:rep:err:5;unknown:0x33:true:rep:err:5;unknown:0x34:true:rep:err:5;unknown:0x35:true:rep:err:5;unknown:0x36:true:rep:err:5;unknown:0x37:true:rep:err:5;unknown:0x99:true:rep:err:5;unknown:0x0:true:rep:err:5
+010-unknown-ops = hello:ack:0;unknown:0x32:true:rep:err:5;store:refuse;store-range:refuse;unknown:0x35:true:rep:err:5;unknown:0x36:true:rep:err:5;unknown:0x37:true:rep:err:5;unknown:0x99:true:rep:err:5;unknown:0x0:true:rep:err:5
 011-unknown-val-word = unknown:0x99:true:rep:val:57005
 012-short-tail = hello:ack:0;tail:short
 013-empty = empty
-014-op-space-sweep = hello:ack:0;read:arm:0;unknown:0x32:true:rep:val:0;unknown:0x33:true:rep:val:0;unknown:0x34:true:rep:val:0;unknown:0x35:true:rep:val:0;unknown:0x36:true:rep:val:0;unknown:0x37:true:rep:val:0;next:done;close:ack:0;unknown:0x3a:true:rep:val:0;unknown:0x3b:true:rep:val:0;unknown:0x3c:true:rep:val:0;unknown:0x3d:true:rep:val:0;unknown:0x3e:true:rep:val:0;unknown:0x3f:true:rep:val:0;hello:ack:0;open:ok;read:arm:0;hclose:owned;op:lapse;op:lapse;op:lapse;open:ok;op:lapse;op:lapse;unknown:0x4a:true:rep:val:0;unknown:0x4b:true:rep:val:0;unknown:0x4c:true:rep:val:0;unknown:0x4d:true:rep:val:0;unknown:0x4e:true:rep:val:0;unknown:0x4f:true:rep:val:0
+014-op-space-sweep = hello:ack:0;read:arm:0;unknown:0x32:true:rep:val:0;store:ack:0;store-range:refuse;unknown:0x35:true:rep:val:0;unknown:0x36:true:rep:val:0;unknown:0x37:true:rep:val:0;next:done;close:ack:0;unknown:0x3a:true:rep:val:0;unknown:0x3b:true:rep:val:0;unknown:0x3c:true:rep:val:0;unknown:0x3d:true:rep:val:0;unknown:0x3e:true:rep:val:0;unknown:0x3f:true:rep:val:0;hello:ack:0;open:ok;read:arm:0;hclose:owned;op:lapse;op:lapse;op:lapse;open:ok;op:lapse;op:lapse;unknown:0x4a:true:rep:val:0;unknown:0x4b:true:rep:val:0;unknown:0x4c:true:rep:val:0;unknown:0x4d:true:rep:val:0;unknown:0x4e:true:rep:val:0;unknown:0x4f:true:rep:val:0
 015-cross-tid-fd = hello:ack:0;hello:ack:1;open:ok;hclose:foreign;next:done
 016-store-range-arm = hello:ack:0;read:arm:200;next:chunk:0:200
 017-next-no-session = next:no-session;read:no-session
+018-store-chunk-wrap = hello:ack:0;store:refuse;store:refuse;store:refuse
+019-store-chunk-boundary = hello:ack:0;store:ack:0;store:ack:2000;store:refuse;store:refuse
+020-store-chunk-no-session = store:no-session;store:no-session
+021-store-range-huge-count = hello:ack:0;store-range:refuse;store-range:refuse;store-range:ack:2048;store-range:refuse

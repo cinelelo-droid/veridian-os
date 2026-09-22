@@ -8004,6 +8004,21 @@ pub mod r_g_rev3;
 // drift/moot-cite record, and this lane's ledger row at END.
 pub mod r39_2_audit;
 
+// ─── Phase 39.2-corr (p39/corr-2): the audit findings' corrective ────
+// F-39-2-A mirrors dma_ref_count onto the SLPT record's life —
+// dma_map_and_record retains the resolved HPA range before install
+// (fail-closed on a hole, unwinds on install failure), the UNMAP arm
+// releases it in the same CAP_SPACE → VIRTIO_DEVICES → SMOKE_MANAGER
+// hold that retires the window record (keyed on the retired record's
+// own hpa), and revoke_domain_mappings releases per record. Exercised
+// pins prove the retain→sweep-pin→release→sweep-free arc host-side;
+// source probes pin the arm structure, the gate-trace verdicts for
+// all three reclaim surfaces (all caught-by-gate — no fallback), the
+// F-39-2-B checked bounds on both STORE_CHUNK legs plus the four
+// bound-before-multiply sites, the corpus entries, and the
+// manifest's no-amendment invariant.
+pub mod r39_2_corr;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

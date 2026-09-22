@@ -243,10 +243,13 @@ mod tests {
                 && no_hello_a.contains("mbx_reply_word(d3::D3_OP_ERR);"),
             "pre-HELLO mailbox request: marker + wire ERR"
         );
+        // 39.2-corr re-aim: each range leg now refuses twice — the
+        // count bound ahead of `count * 512` and the byte_len bound —
+        // same marker, same taxonomy: 3 → 5.
         assert_eq!(
             phase_a.matches("err_marker(w0,\"oversized-range\")").count(),
-            3,
-            "phase A oversized guards LOAD_RANGE, STORE_CHUNK, STORE_RANGE"
+            5,
+            "phase A oversized guards LOAD_RANGE(×2), STORE_CHUNK, STORE_RANGE(×2)"
         );
         // The streamed LOAD reply ping-pongs on the request doorbell so
         // a chunk never overwrites an unconsumed mailbox reply.
@@ -288,10 +291,12 @@ mod tests {
                 && unknown.contains("d3::D3_OP_ERR"),
             "unknown op: marker + wire ERR"
         );
+        // 39.2-corr re-aim: each range leg refuses twice — count bound
+        // ahead of `count * 512` plus the byte_len bound: 3 → 5.
         assert_eq!(
             door.matches("err_marker(w0,\"oversized-range\")").count(),
-            3,
-            "oversized range guards LOAD_RANGE, STORE_CHUNK, STORE_RANGE"
+            5,
+            "oversized range guards LOAD_RANGE(×2), STORE_CHUNK, STORE_RANGE(×2)"
         );
     }
 
