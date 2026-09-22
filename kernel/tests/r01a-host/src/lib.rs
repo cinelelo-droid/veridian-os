@@ -96,32 +96,29 @@ pub mod spawn_pool;
 #[path = "../../../../init/src/proc_table.rs"]
 pub mod proc_table;
 
-/// Host facade: the syscall-ABI surface referenced by included kernel
-/// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
-/// (the host crate aliases itself as `veridian_shared`).
-pub mod syscall_abi {
-    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [
-        24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047,
-        1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058,
-    ];
-    // G4/G7 declared-grant contract (mirrors shared/src/syscall_abi.rs).
-    pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
-    pub const AGENT_MEM_POOL_BYTES: u64 =
-        AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
-    pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
-    pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
+/// The real syscall-ABI surface (Phase 40.3): shared/src/syscall_abi.rs
+/// is mounted verbatim — the earlier hand-mirrored facade drifted under
+/// the freeze (the 40.3 audit caught it: every const it carried exists
+/// verbatim in the real file, so the swap is lossless). The host crate
+/// aliases itself as `veridian_shared`, so mounted production sources
+/// keep resolving `veridian_shared::syscall_abi::*` to the real file.
+#[path = "../../../../shared/src/syscall_abi.rs"]
+pub mod syscall_abi;
 
-    // §3.7 row 70 target namespaces + access encodings (24.5a).
-    pub const DEVICE_NS_PCI_BDF: u64 = 0;
-    pub const DEVICE_NS_PLATFORM: u64 = 1;
-    pub const DEVICE_NS_AUTHORITY: u64 = 2;
-    pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
-    pub const CLAIM_ACCESS_SHARED: u64 = 1;
-    /// `Authority` cap grant classes (R0.8 §6 / R0_E1 row 18).
-    pub const AUTHORITY_GRANT_VM_HOSTING: u64 = 1;
-    pub const AUTHORITY_GRANT_DEVICE_DMA: u64 = 2;
-    pub const AUTHORITY_GRANT_BROKER_FACING: u64 = 3;
-}
+/// Phase 40.3 (F-22-9): libveridian's own sources, mounted verbatim so
+/// the r40_3 wrapper-fidelity pins EXECUTE the real codec/packing code
+/// (`device_claim_target`, `CapType`/`CapRights`/`MessageRegisters`/
+/// `RecvOutput`/`ServiceName`/registry-request codecs) instead of
+/// pinning a copy. `types` must keep its name — the mounted
+/// `lv_syscalls`/`lv_ipc` sources reference `crate::types::*` exactly
+/// as they do inside the real `libveridian` crate root. The asm
+/// wrappers compile under the host target but are never invoked.
+#[path = "../../../../libveridian/src/types.rs"]
+pub mod types;
+#[path = "../../../../libveridian/src/ipc.rs"]
+pub mod lv_ipc;
+#[path = "../../../../libveridian/src/syscalls.rs"]
+pub mod lv_syscalls;
 
 use core::ops::{Deref, DerefMut};
 
@@ -7741,6 +7738,19 @@ pub mod r40_1;
 // tails in the contract (Phase-40.2 dispositions block after the 39.5
 // record, doc-drift corrections) and ABI_POLICY's status tail.
 pub mod r40_2;
+
+// ─── Phase 40.3: the libveridian wrapper-fidelity pins (row 40.3) ──────
+// F-22-9's executable discharge: the 74-row coverage matrix (every
+// frozen opcode emitted by a named wrapper), the trap (no reserved or
+// named-not-consumed row emitted), per-row register maps and out
+// shapes (IPC 1/2/33/34, VCPU_RUN/REGS, GMEM_RANGE, DMA 62/64/65/66,
+// DEVICE_CLAIM's fail-closed zeros, DEVICE_CFG, MSI_BIND, virtio
+// extended args, FAULT_REPLY spread), the honest error-decode bands,
+// the audit's known divergences pinned as state — plus EXECUTED pins
+// over libveridian's real mounted sources (device_claim_target
+// packing, CapType/CapRights vs the frozen alphabets, IPC payload and
+// registry codecs) and the syscall_abi mirror→real-file swap.
+pub mod r40_3;
 
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
