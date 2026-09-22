@@ -1,0 +1,591 @@
+# PLAN-PHASE39 — the R0.11 hardening + Ring-0 device-model removal phase: the THREAT_MODEL refresh that names the LDD an adversary, the external adversarial audit brief over the `vmm` exit-dispatch / virtqueue / D3-N1 / `GMEM_MAP_IOMEM`+INV-PT-1 / `VCPU_KICK` / MSI-X surfaces, the committed-corpus fuzz plan under `conformance/fuzz/`, the **removal of the Phase-7-era in-kernel emulation set** (`hypervisor-linux-smoke` + `linux-guest-*` + `guest-control` + the embedded payload — `svm.rs`/`vmx.rs` shrinking to the R0_5 mechanism surface) with the pin-accounting convention made honest, the F-22-12/F-22-1 dispositions, and the lifecycle fault-injection campaign's TCG half — every hardware/guest-executing leg recorded run-ready and parked per the park doctrine (adopted roadmap, reconciled to the merged tree)
+
+**Base:** `hoplite/parion-f1e092d0` @ `a30cbb5` (Phase 38 substantially
+landed — the A-38-1 machinery + DDENV v2 + the PS-bit leaves + the
+`0x30` ROM probe at 38.1; the TCG `ptgpu` grid at 38.2 (7/7 cells
+green, `attach refused Door rc=0xfffffffffffffff8` `VirtioDevice
+entry not found` verbatim — the **38.2b attach-completion lane in
+flight**); the `r38_3` contract pins; the `r38-hw`/`r38-k` run-ready
+records; the `tools/linux-guest/` Buildroot recipe host-built to
+completion; the 38.5/38.7 doc tails — while 38.2b, 38.8 and 38-rev
+stay in flight at branch time). Host suite at base: **2515/0/19 +
+19 doctests** (the count never decreases — see P39-R3 for the
+removal phase's honest accounting of that convention).
+
+**Track:** R0.11 + RING0_SCOPE compliance — the twelfth phase of
+`PLAN-ROADMAP-PHASES-28-42.md` (row 39; the file is absent at HEAD by
+construction — read verbatim from `487ce77`). TCG/box-executable
+halves land evidence class H/T as they can; every guest-executing or
+silicon leg records run-ready (`kernel/logs/r39-k/NOTES.md` /
+`kernel/logs/r39-hw/NOTES.md`, self-labeled "not evidence") — DQ-29-1's
+answer stands verbatim (no guest executes under TCG —
+MissingInvariantTsc), and no AMD/Intel silicon exists on this box.
+
+**Why now (the roadmap's own words):** *"the attack surface has a new
+shape — a whole Linux guest, driven by the network, sits behind
+`vmm`'s exit handlers, virtqueue parsers and the passthrough window,
+and the kernel still carries the Phase-7-era in-kernel device
+models."* Phase 38 put the last device class behind the claim →
+DDENV → shadow → mirror → domain → attach → MSI-X chain; what the
+kernel still carries is the *other* era's answer to the same
+objective — an in-kernel Linux-boot stack (payload, layout, zeropage,
+launch loop) plus a full set of invented guest-visible devices
+(16550 UART, CMOS, PCI-CF8 config, ACPI-PM, MTRR-MSR reads) plus the
+Phase-5 VGCP port — none of which a guest may ever see under the LDD
+architecture (R-LDD-1/R-LDD-3: guests get claimed real devices and
+the vmm's models, never kernel-served emulation). RING0_SCOPE's
+migration table names the surface verbatim; 30.6 already marked it
+frozen/deprecated; 39.4 is the removal the freeze promised.
+
+**The removal boundary is the phase's ruling, not a delete list.** The
+roadmap names *in-kernel device models* — the inventory below splits
+the emulated surface into four honest classes: **(kernel-model)** the
+guest-serving emulation inside `svm.rs`/`vmx.rs` + the
+`guest_control` port + the payload machinery — removal territory
+verbatim; **(kernel-mechanism)** the R0_5 backend (VMCB/VMCS,
+intercept maps, NPT/EPT incl. the PS leaves, `svm_vmrun_stub`,
+`vmexit_stub`, host-state save/restore, CPUID probe, SVME/HSAVE) + the
+door layer (`vm.rs`) + the claim/IOMMU/driver-domain machinery + the
+in-kernel virtio transport core (`kernel/src/virtio/` — the
+handoff table the attach door resolves through and the PHASE4 boot
+provisioning the native driver rides — mechanism, never a
+guest-serving model) — **stays**; **(domain-side)** `vmm_smoke` — a
+Ring-3 crate (deps: `libveridian` only) already outside the scope
+violation, carrying the pt/virtio/vb1/boot models the TCG milestones
+exercise — the phase dispositions it (keep-as-test-infrastructure vs
+fold) but never pretends Ring-3 code is a Ring-0 removal; **(test
+tooling)** the `init` `pt`/`ptvblk`/`ptgpu` profile features +
+`tools/run-*-tcg.sh` runners + `tools/linux-guest/` — host-side or
+spec-side test infrastructure. Every surface lands a named verdict
+in the milestone's accounting table — removed / relocated-to-X /
+kept-mechanism / kept-test-infrastructure — never a silent delete
+(DQ-39-1, P39-R2).
+
+**The suite-count convention collides with removal — the accounting
+must be honest.** The "count never decreases" floor exists so
+coverage never silently shrinks; it was never meant to immortalize
+code the roadmap orders removed. The verified arithmetic at base:
+the r01a-host suite (2515) holds **zero** references to the
+removal-surface symbols (`launch_linux_guest_smoke`, `LinuxPayload`,
+`SvmLinux*`, `guest_control` — grep-verified) but **13** source-path
+references into `svm.rs`/`vmx.rs` (mechanism pins whose line anchors
+drift when regions die); the kernel crate's *own* unit tests inside
+`guest_control/` (~89 `#[test]` bodies across `state.rs`/`wire.rs`/
+`fuzz_harness.rs`) retire with the module. The convention's honest
+form is the **delta table** (P39-R3): every removed test named with
+the reason it died (subject removed), every re-anchored source pin
+named with its new anchor, the before/after counts recorded in the
+ledger — the number may move *down* only through named rows, never
+through silence.
+
+**The audit is a brief; the CONFORMANT is the cycle's output, not the
+phase's claim.** Roadmap 39.2 classes the audit "doc → HOLD/CONFORMANT
+cycle" — the phase authors the brief (the attack surface as the new
+shape names it) and enters the HOLD; the external adversarial pass
+and its verdict are the cycle's work, recorded verbatim whatever they
+return. The internal adversarial review (`39-rev`) stays the exit
+gate per the per-phase convention — it reviews the phase's own
+honesty, never substitutes for the external cycle.
+
+**What Phase 39 produces:**
+
+1. The THREAT_MODEL refresh (39.1): the LDD-as-adversary row —
+   guest-RAM TCB honesty, the compromised guest's reach (its devices'
+   DMA within its `DmaDomain`, its vsock peer, the services it
+   publishes) and its boundary (everything else) — the doc row the
+   audit brief then cites.
+2. The external adversarial audit brief (39.2): `vmm` exit dispatch,
+   virtio-pci/virtqueue models, D3/N1 translation, `GMEM_MAP_IOMEM` +
+   INV-PT-1, `VCPU_KICK` races, the MSI-X table intercept — scoped,
+   evidence-linked, HOLD entered.
+3. The fuzz plan executed (39.3): harnesses under
+   `conformance/fuzz/` over the named surfaces (D3, N1, vsock frames,
+   virtqueue descriptors, PCI config writes), the corpus committed,
+   green on the host.
+4. **The removal (39.4):** the roadmap's named set gone — the
+   `hypervisor-linux-smoke`/`linux-guest-*`/`guest-control` features,
+   `kernel/src/guest_control/` (~16.6 KLOC), the svm.rs/vmx.rs
+   linux-guest regions (~1.7K/~1.5K lines at base), the embedded
+   payload machinery + its `build.rs` generator — `svm.rs`/`vmx.rs`
+   shrunk to the R0_5 mechanism surface; `RING0_COMPONENT_INVENTORY` +
+   `UNSAFE_INVENTORY` refreshed; the TCB line count before/after
+   recorded; the pin-accounting delta table landed; the surviving TCG
+   grid re-run byte-identical as the non-regression floor.
+5. The F-22-12 residual + F-22-1 dispositions (39.5) — the roadmap's
+   named pair, dispositioned this phase.
+6. The lifecycle fault-injection campaign (39.6): the Phase-35
+   matrix under adversarial timing — the TCG-executable half lands
+   on the emulated backend; the live-guest/storm half parks K
+   verbatim.
+7. The Navi33 policy relocation + doc tails + carries sweep (39.7):
+   the DQ-38-7 carry reaches its owner phase — `pci/topology.rs`'s
+   machine-specific candidate-discovery policy leaves the kernel per
+   RING0_SCOPE; `IOMMU_STATE`/`HYPERVISOR_STATE`/`RING0_ROADMAP` tails;
+   every open carry re-dispositioned.
+8. Dispositions + hygiene (39.8) + the `39-rev` exit gate.
+
+Rulings marked **PROPOSED** await architect ratification — see the
+Sign-off block.
+
+## Normative inputs (binding)
+
+- The roadmap's Phase-39 text verbatim
+  (`PLAN-ROADMAP-PHASES-28-42.md` @ `487ce77`, rows 510–533 — file
+  absent at HEAD): *"Phase 39 — R0.11 security hardening + Ring-0
+  device-model removal. Track: R0.11; RING0_SCOPE compliance. Why
+  now: the attack surface has a new shape — a whole Linux guest,
+  driven by the network, sits behind `vmm`'s exit handlers,
+  virtqueue parsers and the passthrough window, and the kernel still
+  carries the Phase-7-era in-kernel device models."* — **39.1**
+  "THREAT_MODEL refresh: LDD as an adversary (guest-RAM TCB honesty
+  row; what a compromised guest *can* reach — its devices' DMA
+  within its `DmaDomain`, its vsock peer — and what it cannot)"
+  (doc); **39.2** "External adversarial audit brief for: `vmm` exit
+  dispatch, virtio-pci/virtqueue models, D3/N1 translation,
+  `GMEM_MAP_IOMEM` + INV-PT-1, `VCPU_KICK` races, MSI-X table
+  intercept" (doc → HOLD/CONFORMANT cycle); **39.3** "Fuzz plan
+  executed: D3, N1, vsock frames, virtqueue descriptors, PCI config
+  writes — harnesses under `conformance/fuzz/`, corpus committed"
+  (H); **39.4** "**Remove** `hypervisor-linux-smoke`,
+  `linux-guest-*`, `guest-control` in-kernel device models, embedded
+  payload; `svm.rs`/`vmx.rs` shrink to R0_5 mechanism;
+  RING0_COMPONENT_INVENTORY + UNSAFE_INVENTORY refreshed; TCB line
+  count before/after recorded" (H+T); **39.5** "F-22-12 residual (no
+  gs-relative access in syscall-exit-window handlers) and F-22-1
+  (register-only replies) dispositioned" (H); **39.6**
+  "Fault-injection campaign on lifecycle (Phase 35 matrix under
+  adversarial timing)" (T+K). **Exit:** "audit CONFORMANT; in-kernel
+  models gone; fuzzers green over a committed corpus; Tier claims
+  unchanged (R0.11 forbids Tier 1 claims by itself)."
+- The roadmap's 30.6 text verbatim (same file, row 222): *"Kernel
+  side: `hypervisor-linux-smoke` and in-kernel device models marked
+  **frozen/deprecated** in RING0_COMPONENT_INVENTORY; no new code
+  there; removal is Phase 39"* — the freeze this phase executes.
+- The roadmap's Phase-40/41/42 text (rows 534–596, same reach — read
+  so 39 never swallows it): **40** is the ABI/wire freeze (syscall
+  table final review incl. the ratification sweep, wire freeze for
+  D3/N1/DDENV/`slot_layout`/`vbridge` v1, the `libveridian`
+  wrapper-fidelity audit v2 closing F-22-9, the ABI-FREEZE-1.0
+  snapshot + CI guard — 39 hardens and removes but never freezes);
+  **41** is the Intel/AMD matrix (K-Intel/HW-Intel + the regression
+  grid — nothing in 39 produces a Tier claim or runs Intel);
+  **42** is Kernel-1.0 readiness (the gate audit, the TCB statement
+  — 39.4's before/after count is *input* to 42.2, never a
+  substitute; release engineering stays 42's).
+- `docs/ring0/RING0_ROADMAP.md:25` — the R0.11 row verbatim:
+  *"R0.11 | Security hardening | threat tests/fuzz plan | Tier 1
+  claims"* (the blocker column: no Tier 1 claims out of this track
+  alone); and :960 — *"the relocation of the machine-specific
+  Navi33 candidate-discovery policy out of the kernel is
+  Phase-39/R0.11 territory (DQ-38-7(a))"* — the carry's own doc
+  names this phase its home.
+- `docs/ring0/RING0_SCOPE.md` — the scope contract: the migration
+  table rows ("Device emulation / Linux management: Temporário →
+  Ring 3"; "Interrupts/APIC/timers: Topologia/policy fora"; "ACPI/PCIe:
+  Política → serviço fora") and the explicit candidates list verbatim
+  (:30–33): "Política Navi33: `kernel/src/pci/topology.rs:8-13`,
+  símbolo `discover_gpu_candidates`; Framebuffer e serial:
+  `kernel/src/framebuffer.rs`, `kernel/src/serial.rs`; Emulação
+  UART/CMOS/PCI/ACPI PM guest: `vmx.rs:1930-2200` e
+  `svm.rs:2046-2464`; Gestão payload Linux: `vmx.rs:1200-1608`,
+  reutilizada por SVM em `svm.rs:1523-1555`" (line numbers are the
+  audit baseline's; the base tree's equivalent regions are the
+  removal surface — DQ-39-1's inventory).
+- `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` — R-LDD-4's
+  hostile-input rule verbatim (:85–90): *"The kernel therefore treats
+  data crossing from the LDD (D3/N1 replies, virtqueue contents) as
+  hostile input"* — the threat posture 39.1 lands as the named row,
+  and the audit brief's D3/N1/virtqueue scope verbatim.
+- `docs/ring0/THREAT_MODEL.md` — the current shape: assets,
+  adversaries, trust boundaries, the R0.6 DMA attack-surface section
+  (:30+) — 39.1 appends the LDD-as-adversary row to this surface
+  (status tail convention; the file's normative body is never
+  rewritten).
+- `docs/ring0/IOMMU_STATE.md` — the gates table post-38: ownership
+  (Partially — attach never reached under ptgpu, the 38.2b lane in
+  flight), lifecycle (Partially), map/unmap (Partially — `iommu-program`
+  gate), IOTLB (Partially — per-domain design-gated), **fault handling
+  (Implemented — TCG-proven end-to-end, emulated VT-d, Phase 37)**,
+  interrupt remapping (Missing), reset/quarantine (Partially),
+  recovery (Missing), controlled HW test (Partially — host-gated).
+  The F-15-x list: F-15-2/F-15-12 implementation/hardware-gated —
+  nothing in 39 promotes a hardware gate.
+- `docs/ring0/HYPERVISOR_STATE.md` — the parity matrix + every
+  phase's status note (Phase-38 tail records the PS-bit leaf
+  machinery landed-svm/compile-twin-vmx, DDENV v2, zero ABI rows);
+  the doc 39.7 tails.
+- `docs/ring0/UNSAFE_INVENTORY.md` — refreshed by 39.4 (the removal
+  deletes the linux-guest regions' unsafe surface; the count is part
+  of the TCB before/after record).
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the provisional-row
+  table (rows 71–79) — the phase consumes **zero** rows (P39-R5);
+  rows 67–69 keep `SYS_ERR_DMA_UNSUPPORTED` per DQ-37-2(a), row 72
+  stays A-30-1-parked (DQ-31-3 trigger unmet — no K box), rows 78–79
+  reserved.
+- The kernel-side removal-surface inventory (verified at base
+  `a30cbb5`): `kernel/Cargo.toml` features `guest-control` (:100),
+  `hypervisor-smoke` (:104 — boundary-adjacent, DQ-39-2),
+  `hypervisor-linux-smoke` (:105), `linux-guest-debug` (:106),
+  `linux-guest-embedded-payload` (:107); `kernel/src/main.rs`
+  `:1394` the `launch_linux_guest_smoke` dispatch + `:1367` the
+  `hypervisor` probe gate (the probe stays — R0_5 mechanism);
+  `kernel/src/guest_control/` — `mod.rs` (20 lines), `state.rs`
+  (12010), `wire.rs` (4325), `fuzz_harness.rs` (221,
+  `#[cfg(test)]`), `wire-registry.toml` — the Phase-5 VGCP port,
+  sealed source `veridian-guest-control-proto-sandbox @ b82993ae`,
+  ~89 kernel-crate unit tests retire with it;
+  `kernel/src/arch/x86_64/svm.rs` (4160 lines) — the linux-guest
+  region ~:1900–3570: `launch_linux_guest_smoke` (:1901),
+  `SvmLinuxUart`/`SvmLinuxUartEvent` (:1986–2190 — the 16550 model),
+  `SvmLinuxPioState` (:2202–2316 — CMOS `0x70/0x71`, PCI `0xcf8`,
+  ACPI-PM `0xc000..0xc00b`), `SvmLinuxMsrState` (:2316–2361),
+  `SvmLinuxGuest` (:2361–2676 — `emulate_pio`/`read_msr`/`write_msr`),
+  `SvmLinuxRunState` (:2798–2979), `prepare_vmcb_linux_guest`
+  (:2979), `run_svm_linux_guest` (:3038 — the exit loop),
+  `handle_svm_linux_{cpuid,ioio,msr,npf}_exit` (:3178–3417),
+  `advance_svm_linux_guest_rip` (:3417), `svm_emulate_linux_cpuid`
+  (:3435), `svm_cmos_value` (:3525), `svm_pci_config_absent_value`
+  (:3544), `svm_is_mtrr_msr` (:3554), `svm_decode_first_marker`
+  (:3562) — plus the consts (:171–205) and `LINUX_ASID` (:148);
+  `kernel/src/arch/x86_64/vmx.rs` (4096 lines) — `MOCK_BZIMAGE`
+  (:321+), `LinuxPayload`/`LinuxPayloadSource`/`embedded_linux_payload`
+  (:1500–1560, `include!(OUT_DIR/linux_guest_payload.rs)`),
+  `BzImageHeader`, `write_linux_boot_params` (:1609),
+  `LinuxPayloadRange` + the validators (:1662–1823),
+  `linux_cmdline_text` (:1823), `LinuxGuestLayout` (:1828),
+  `PreparedLinuxGuest` (:1844), `prepare_linux_guest` (:1872),
+  `prepare_real_linux_guest_for_backend` (:1896),
+  `build_prepared_linux_guest` (:1911), the guest-emulation models
+  (~:1930–2200 per RING0_SCOPE), `launch_linux_guest_smoke`
+  (:2441–2532), the linux arms inside `handle_vmexit` (:2881);
+  `kernel/build.rs` (:32–79) the embedded-payload generator;
+  `tools/run-qemu-linux-kvm.sh:477` + `tools/validate_phase5_guest_
+  control.sh` — the only tool surfaces touching the doomed features
+  (DQ-39-4's dead-script disposition).
+- The mechanism surface that **stays** (the boundary's kept half,
+  verified at base): `svm.rs`/`vmx.rs`'s R0_5 machinery — the VMCB/
+  VMCS builders, intercept bitmaps (`SvmInterceptBitmaps` :4082+),
+  NPT/EPT walks incl. the A-38-1 PS leaves (`NPT_PS`/`map_ps_leaf`),
+  `svm_vmrun_stub` (:3913 — the shared run stub `vm.rs:2161` calls),
+  `vmlaunch_entry` (:3633), host-state save/restore
+  (VMSAVE/VMLOAD), the CPUID/VM_CR probe (:1276–1364),
+  `enable_svme`/`write_vm_hsave_pa`, `ensure_bsp_host_svm` (:4014),
+  the guest-segment setters (:1429–1560), the exitcode readers
+  (:1561–1573); `kernel/src/vm.rs` — the Vm/vcpu/Gmem objects, the
+  `Vcpu::run` fold, the `VCPU_KICK` machinery (36.1), the `ModelOnly`
+  host-test seam (`cfg(test)`-only — a door-test seam, not a device
+  model); `kernel/src/virtio/` (9300 lines — core/queue/device/
+  transport/`handoff.rs`/`boot_selftest.rs`): the Phase-4
+  transport-neutral VirtIO port — the claim-authorized attach table
+  (the 38.2b lane's live surface — boundary-named, never removed)
+  and the PHASE4 boot provisioning the native `virtio_blk_driver`
+  recovery path rides; `kernel/src/iommu/selftest.rs` — the gate-9
+  controlled-test surface (mechanism, not a guest model);
+  `kernel/src/pci/topology.rs` — relocation, not removal
+  (DQ-39-5).
+- The domain-side surface (verified at base): `vmm_smoke/` — Ring-3
+  crate, deps `libveridian` only; `src/pt/` (mod + cfgshadow +
+  barmirror + ioapic + msi + bookkeep + teardown — the invented
+  passthrough models), `src/virtio/` (pci + queue + console + vsock
+  + guestmem — the LDD virtio models), `src/vb1/` (codec + connector
+  + pipe + session — the `vbridge` v1 codec), `src/boot/` (acpi +
+  bzimage + entry + gdt + zeropage — the domain-side guest-boot
+  machinery), `pt_leg.rs`, `main.rs`; `init/Cargo.toml` features
+  `pt`/`ptvblk`/`ptgpu` (spec arming — `pt` byte-identical under
+  each variant); `tools/run-*-tcg.sh` ×28 + `run-qemu-linux-kvm.sh`;
+  `conformance/` (assist, blk, blk-tcg-client — **no `fuzz/` at
+  base**); the kernel feature set the TCG milestones actually build
+  (`r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm` — verified in `tools/run-r38-2-tcg.sh:76` and
+  `run-r37-2-tcg.sh:79`): **the milestones never consume the doomed
+  features** — the removal's non-regression floor is the surviving
+  grid re-run byte-identical.
+- The host-test accounting at base (verified): r01a-host **zero**
+  references to `launch_linux_guest_smoke`/`LinuxPayload`/`SvmLinux*/
+  `guest_control` symbols; **13** source-path references into
+  `svm.rs`/`vmx.rs` (mechanism pins — re-anchor candidates, never
+  silently broken); `guest_control`'s ~89 `#[cfg(test)]` bodies
+  retire with the module; `cargo check -p veridian-kernel --target
+  x86_64-unknown-none` must stay clean on every step.
+- `kernel/logs/r38-k/NOTES.md` + `kernel/logs/r38-hw/NOTES.md` — the
+  parked inventory 39 inherits verbatim (see Carries): the promoted
+  K set (K-1..K-5, §9.5, F-22-9, 31-K1..6, 32-K1..5, 33-K1..3,
+  34-K1, 35-K1, 36-K1..4, K-36-1/2, 37-K1/2, 38-K-1..4) and the
+  38-HW-1..4 campaign legs (the RX 7600 provisioning flag front and
+  center — P38-R6 carries verbatim).
+- `kernel/src/arch/x86_64/syscall.rs:143,194` + `context.rs:270` —
+  F-22-12's invariant sites verbatim ("no gs-relative access in the
+  syscall-exit-window handlers"); `docs/ring0/R0_E1_RING3_ABI_
+  CONTRACT.md:530` — F-22-1's formal deferral (ADR-0010
+  register-only replies) — 39.5's named subjects.
+- `tools/linux-guest/` — **landed at 38.6** (Buildroot recipe,
+  host-built to completion, `bzImage` sha256 `b04fa054…`,
+  `initramfs.cpio` `2241508d…`, linux 7.1.13) — the boot leg stays
+  38-K-2; the recipe is build tooling, never an in-kernel model
+  (the 38-plan's recorded distinction — the removal boundary keeps
+  it clean).
+
+## Provisional-row allocation (verified against the merged tree)
+
+| Row | Name | Amendment | Phase | Status |
+|---|---|---|---|---|
+| 71 | `SYS_VCPU_REGS` | A-29-1 | 29 | ALLOCATED |
+| 72 | `SYS_VCPU_SREGS` | A-30-1 | — | named-reserved; parked (DQ-31-3) — trigger still unmet (no K box) |
+| 73 | `SYS_GMEM_MAP_RANGE` | A-30-2 | 30 | ALLOCATED |
+| 74 | `SYS_GMEM_MAP_IOMEM` | A-32-1 + A-38-1 | 32/38 | ALLOCATED — contract text amended by A-38-1 (chunk mint {12,21,30} + leaf levels; DDENV v2) |
+| 75 | `SYS_DEVICE_CFG` | A-32-4 | 32 | ALLOCATED |
+| 76 | `SYS_VCPU_KICK` | A-36-1 | 36 | ALLOCATED |
+| 77 | `SYS_INTERRUPT_MSI_BIND` | A-36-2 | 36 | ALLOCATED |
+| 78–79 | reserved | — | — | never allocate without an amendment |
+
+**Zero ABI rows consumed.** The phase deletes kernel-internal
+surface only — no door changes, no new verbs, no contract text. If a
+removal leg ever reaches a door signature it stops and files an
+amendment — the boundary ruling (P39-R2) makes that a hard refusal,
+never a silent edit. Rows 67–69 stay `SYS_ERR_DMA_UNSUPPORTED`
+verbatim; row 72 stays named-reserved; rows 78–79 stay reserved.
+
+## Rulings
+
+| ID | Ruling (PROPOSED — architect ratifies) |
+|---|---|
+| P39-R1 | Enter on the Phase-38-substantially-landed base (`a30cbb5` or later — 38.2b/38.8/38-rev in flight at branch time; the base advances to whatever `hoplite/parion-f1e092d0` carries at implementation time). P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10/P32-R1..R11/P33-R1..R7/P34-R1..R5/P35-R1..R5/P36-R1..R6/P37-R1..R8/P38-R1..R8 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status tails excepted). The park doctrine carries — every HW/guest-executing leg is recorded run-ready in `kernel/logs/r39-hw/NOTES.md` / `kernel/logs/r39-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on the box. |
+| P39-R2 | **The removal boundary is verdict-named, per-surface.** Every surface inside the audited inventory lands a row in the milestone's accounting table with one of four verdicts — **removed** / **relocated-to-X** (target named) / **kept-mechanism** / **kept-test-infrastructure** — and the row records the reason. Nothing is deleted silently, nothing survives silently: the roadmap's named set (`hypervisor-linux-smoke`, `linux-guest-debug`, `linux-guest-embedded-payload`, `guest-control`, the embedded payload + its generator, the svm.rs/vmx.rs linux-guest regions) is removal verbatim; the boundary-adjacent surfaces (`hypervisor-smoke`'s synthetic guest, `iommu/selftest`, `virtio::boot_selftest`, the kernel virtio transport core, `pci/topology.rs` policy, `framebuffer.rs`/`serial.rs`) each land their own verdict under DQ-39-1/DQ-39-2 — the 38.2b in-flight handoff machinery (`kernel/src/virtio/handoff.rs` + `vmm_smoke`) is mechanism, never inside the boundary, and the removal lane never touches it. |
+| P39-R3 | **The suite-count convention records, never immortalizes.** The "count never decreases" floor means coverage is never silently lost — its honest form under a removal phase is the **delta table**: every retired test named with its subject's removal, every source pin re-anchored to the post-removal file:line (the 13 svm/vmx path references get new anchors, never stale ones), the kernel-crate unit tests inside `guest_control/` (~89 bodies) retire with their module and are named, and the before/after counts land in the ledger verbatim. A pin may never be kept green against code that no longer exists; a count may move down only through named rows. The r01a-host floor re-baselines at the removal commit with the delta published — downstream phases compare against the new floor honestly. |
+| P39-R4 | **Class honesty per R-LDD-9.** Removal is **H**-verified (the features die, `cargo check` stays clean, the inventories refresh, the suite re-baselines under P39-R3) and **T**-verified where the surviving surface re-runs — the `pt`/`ptvblk`/`ptgpu` TCG grid on the surviving feature set (`r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm`) proves the kept mechanism byte-identical, and 39.6's lifecycle matrix runs its emulated half. No guest executes under TCG (MissingInvariantTsc — DQ-29-1's answer stands); every guest-executing or silicon leg is K/HW-parked run-ready verbatim; a leg never promotes by class. |
+| P39-R5 | **Zero ABI rows; zero contract text.** The phase removes kernel-internal surface and refreshes inventories — the door table is untouched. If any leg reaches a door signature, a wire shape, or a contract clause it refuses and files the finding — 40 owns the freeze, 39 never pre-stages it. Rows 67–69/72/78–79 stay verbatim. |
+| P39-R6 | **The fuzz plan is executed, not authored.** `conformance/fuzz/` gains harnesses over the roadmap's named surfaces — D3, N1, vsock frames, virtqueue descriptors, PCI config writes — every harness host-executable on this box, every corpus committed, every run green. `guest_control`'s own `fuzz_harness` corpus knowledge is mined for cases before the module dies (the wire format dies; the hostile-input cases that apply to surviving parsers carry). A harness that cannot run here is a doc row — never claimed. |
+| P39-R7 | Lane discipline (P38-R7 shape carried): one commit per step `phase39 39.X:`; sidecar per step `kernel/logs/solo-integration/r39-*-*.cmd.txt`; ledger rows here only, appended at table end; no `cargo fmt --all`; no PR — the lane branch is the deliverable; `git pull --rebase` before push; disjoint file ownership (39.1 `docs/` + `kernel/docs/` status tails; 39.2 doc; 39.3 `conformance/fuzz/` + host harness; 39.4 `kernel/src` + `kernel/Cargo.toml` + `kernel/build.rs` + `tools/` dead-script dispositions + inventories; 39.5 `kernel/src/arch/x86_64/syscall.rs`/`context.rs` region + pins; 39.6 `vmm_smoke` + runners + logs; 39.7 `kernel/src/pci/` relocation + `docs/` tails; 39.8 dispositions). |
+| P39-R8 | The phase's exit gate is **39-rev** — the internal adversarial + fidelity review row. Phase close requires the review signed *and* the H/T legs green; K/HW legs pending never block close. The roadmap's "audit CONFORMANT" exit cell is the *external cycle's* verdict — this phase delivers the brief and the recorded HOLD honestly; a CONFORMANT is only ever claimed when the external cycle returns it. |
+
+## Amendments named by this plan
+
+| ID | Row | Content (PROPOSED) |
+|---|---|---|
+| **A-30-1 `SYS_VCPU_SREGS` (row 72)** | named, not consumed | Stays parked — DQ-31-3's trigger (first K-capable phase opens) has not fired; the append point stays reserved. |
+| — none consumed — | — | The phase consumes zero ABI rows; no amendment is drafted. |
+
+## Steps
+
+| Step | Description | Evidence | Depends on |
+|---|---|---|---|
+| 39.1 | **THREAT_MODEL refresh — the LDD-as-adversary row (doc).** `docs/ring0/THREAT_MODEL.md` gains the Phase-39 status section (status tail convention — never a rewrite of the normative body): the LDD named as an adversary class verbatim per the roadmap — the guest-RAM TCB honesty row (what the kernel must never trust about guest RAM: it is the adversary's own address space — the door layer's reads of DDENV/virtqueue/cfg contents are hostile-input verbatim per R-LDD-4), the compromised guest's reach (its devices' DMA within its `DmaDomain` — INV-PT-1's bookkeeping is the containment the fault verdict exercises; its vsock peer; the services it publishes) and its boundary (other domains' memory, undelegated caps, the kernel, other devices — the 39.2 brief cites this row as the adversary definition). Cross-references: the 37.2 containment verdict (the emulated proof that the boundary's DMA half holds), the audit brief's scope. | doc | — |
+| 39.2 | **The external adversarial audit brief (doc → HOLD/CONFORMANT).** The brief authors the roadmap's scope verbatim: `vmm` exit dispatch (the domain-side exit handlers + the door layer's `VCPU_RUN` fold — what a guest-controlled exit stream can ask for), the virtio-pci/virtqueue models (`vmm_smoke/src/virtio/` — the split-queue descriptor walk under hostile indices/lengths), the D3/N1 translation (the wire surfaces the LDD publishes — the hostile-input rule's concrete form), `GMEM_MAP_IOMEM` + INV-PT-1 (the IoMem claim → guest-NPT-map → identity-DMA triangle — what a lying record or racing unmap buys the adversary), `VCPU_KICK` races (the 36.1 latch/IPI/fold surface under adversarial timing), the MSI-X table intercept (the claimed-IoMem table walks — row-77 binds over adversary-written tables). Each scope item cites its file:line + the pins/logs that already cover it + the named gaps. The brief lands as a doc artifact (e.g. `docs/audits/AUDIT-BRIEF-PHASE39-39.2.md` or the audit surface's convention); the HOLD state is recorded; the CONFORMANT cycle is the external pass — never fabricated (P39-R8). | doc | 39.1 |
+| 39.3 | **The fuzz plan executed (H).** `conformance/fuzz/` authored (absent at base): host-side harnesses over the roadmap's named surfaces — the D3 wire decode (the blk/service wire the LDD consumes), the N1 net-provider surface, vsock frames (`vmm_smoke/src/virtio/vsock.rs` — r31_4's pinned parser is the corpus's seed), virtqueue descriptors (the `virtio/queue` chain/desc/layout machinery — descriptor-table hostile shapes), PCI config writes (the cfg-shadow's write-whitelist/drop-histogram surface). Corpus committed per harness; each harness runs green in the host suite or as a named standalone runner (`tools/` convention). `guest_control`'s `fuzz_harness` (221 lines, `#[cfg(test)]`) is read for transferable corpus cases before 39.4 retires it — wire-format dies, hostile-input cases over surviving parsers carry. Findings land as findings (a red fuzz run is a defect report, dispositioned — never fixed silently inside a fuzz step). | **H** | — |
+| 39.4 | **The removal (H+T) — the roadmap's named set executed under P39-R2/P39-R3.** Delete the named set: `kernel/Cargo.toml` drops `guest-control`, `linux-guest-debug`, `linux-guest-embedded-payload`, `hypervisor-linux-smoke` (and `hypervisor-smoke` per DQ-39-2's disposition); `kernel/src/guest_control/` removed whole (16,576 lines + `wire-registry.toml`); `kernel/src/main.rs` drops the `hypervisor-linux-smoke` dispatch arm (:1394–1420) and the `guest_control` module declaration (:42–44); `kernel/build.rs` drops the embedded-payload generator (:32–79); `svm.rs` loses the linux-guest region (~:1900–3570 — the launch machinery, `SvmLinuxUart`/`SvmLinuxPioState`/`SvmLinuxMsrState`/`SvmLinuxGuest`/`SvmLinuxRunState`, `prepare_vmcb_linux_guest`, `run_svm_linux_guest`, the `handle_svm_linux_*` exits, the `svm_*` linux helpers) + the UART/CMOS/PCI/ACPI consts + `LINUX_ASID`, shrinking to the R0_5 mechanism list verbatim; `vmx.rs` loses `MOCK_BZIMAGE`, the `LinuxPayload`/`embedded_linux_payload` machinery, the layout/validators/`prepare_*_linux_guest` surface, the guest-emulation models, `launch_linux_guest_smoke`, and the linux arms inside `handle_vmexit`. `RING0_COMPONENT_INVENTORY` + `UNSAFE_INVENTORY` refreshed (status tails — the VMX/SVM rows' unsafe counts drop verbatim); the TCB line count before/after recorded per file. The **pin delta table** lands: the retired kernel unit tests named, the 13 svm/vmx source-path pins re-anchored, the r01a-host floor re-baselined. The **T half**: the surviving TCG grid (`pt`, `ptvblk`, `ptgpu` × `intremap`{1,0}) re-runs byte-identical on the surviving feature set — the kept-mechanism non-regression proof; the dead tool scripts' disposition lands per DQ-39-4. | **H+T** | 39.1–39.3 (the pins/fuzz seeds they establish), DQ-39-1/2 dispositions |
+| 39.5 | **F-22-12 + F-22-1 dispositioned (H).** The roadmap's named pair: **F-22-12** — the residual invariant ("no gs-relative access in the syscall-exit-window handlers", `syscall.rs:143,194` + `context.rs:270` sites) gets its terminal disposition: either pinned host-structural (a source pin over the exit-window region proving the no-gs-relative reach) or dispositioned documented-accepted with the residual named verbatim — never silently carried again; **F-22-1** — the register-only-replies deferral (ADR-0010, `R0_E1:530`) dispositioned: it stays a formal deferral *named at its owner* (the ABI freeze's venue is 40.2's wire review — this phase records the deferral's disposition and its owner row, it does not change the ABI). Both land as ledger verdicts + pins where pinnable. | **H** | — |
+| 39.6 | **The lifecycle fault-injection campaign (T+K).** The roadmap's "Phase 35 matrix under adversarial timing" — the lifecycle surface under injected faults: refused/mid-fail drain legs (the 35.1/35.2 chain — `release_held_binding`/`drain_held_binding`/`disarm_queue_for_bdf`/`revoke_domain_mappings`/bounded probe/`detach_and_deprogram`), quiesce refusals (`Quarantined` not quiesceable — 37.2's verdict), gen-2 re-claim races, teardown-under-fault orderings — the emulated VT-d backend drives what TCG can (door-level refusal lattices, the fault-probe shapes); the adversarial-timing cells that need real concurrency or a running guest park verbatim into `r39-k` (the storm evidence stays TCG-unreachable — `-smp`/MissingInvariantTsc, the same bound 37-K1/37-K2 carry). | **T+K** | 39.4 (the grid it re-runs survives removal) |
+| 39.7 | **Navi33 relocation + doc tails + carries sweep (doc + structural H pins).** (i) **The DQ-38-7 carry's owner phase**: `kernel/src/pci/topology.rs`'s machine-specific policy surface (`NAVI33_DEVICE_IDS`, `discover_gpu_candidates`, `GpuConfidence`, `MAX_GPU_CANDIDATES`) relocates out of Ring 0 per RING0_SCOPE — destination per DQ-39-5 (a host-side tool/the platform-adapters edge/wherever its consumer lives); the kernel keeps mechanism only (BDF enumeration, the claim surface); `HARDWARE_SUPPORT_POLICY`'s Phase-38 record updates to the post-relocation truth. (ii) `IOMMU_STATE`/`HYPERVISOR_STATE` Phase-39 status tails (the removed surface + the re-baselined suite + zero rows; no gate disposition flips — hardware gates stay verbatim). (iii) `RING0_ROADMAP` Phase-38 close-out + Phase-39 direction sentence. (iv) Carries sweep — every open row re-dispositioned (the carries table). Pins `r39_7` (structural). | doc + **H** | 39.4 |
+| 39.8 | **Dispositions + hygiene.** (i) 39.1–39.7 minors absorbed verbatim; (ii) the 38-in-flight rows (38.2b attach-completion, 38.8, 38-rev) noted verbatim at whatever state the branch carries; (iii) the orphaned linux-guest K legs' re-point records land per DQ-39-9; (iv) ledger completeness sweep. Pins `r39_8` (structural). | **H**+doc | 39.1–39.7 |
+| 39-rev | **Internal adversarial + fidelity review** (the exit gate — P39-R8): the removal's honesty (does every removed line have a verdict row? does anything guest-serving remain behind a surviving feature? do the svm.rs/vmx.rs remnants contain only R0_5 mechanism — VMCB/VMCS/intercepts/NPT-EPT/run-stub/host-state?); the accounting's honesty (the delta table's rows all real; no stale anchors; the count's movement fully named); the fuzz corpus's honesty (harnesses actually run; committed corpus non-empty; findings never laundered); the audit brief's scope fidelity (every roadmap-named surface present; no claimed CONFORMANT); the boundary verdicts' honesty (mechanism kept because it's mechanism — never because removing it was hard). | review | 39.1–39.8 |
+
+**Verification gates every implementation step names** (the standing
+set): `cargo check -p veridian-kernel --target x86_64-unknown-none` +
+the milestone triple `r02b-i1-logical-topology,pci-program,
+iommu-program-confirm` (+ `virtio`/`hypervisor-svm` where the leg
+needs it) + `-p veridian-shared -p init -p libveridian -p vmm_smoke
+-p vfs_server`; host suite `cd /tmp && RUST_MIN_STACK=16777216 cargo
+test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+Cargo.toml` — entry baseline **2515/0/19 + 19 doctests** at
+`a30cbb5`; the suite count's honest accounting is P39-R3 (the delta
+table — never a silent move).
+
+## Carries — open deferrals + findings dispositioned
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| The promoted K-leg inventory (K-1..K-5, §9.5, F-22-9, 31-K1..6, 32-K1..5, 33-K1..3, 34-K1, 35-K1, 36-K1..4, K-36-1/2, 37-K1/2, 38-K-1..4) | r38-k promotion chain | **Carried verbatim** — the r39-k record re-promotes the full inventory; the legs whose subject machinery dies at 39.4 (the in-kernel linux-guest legs, where they exist) get re-point records per DQ-39-9 — re-pointed at the domain-side path or closed-as-moot, each named. |
+| The 38-HW campaign (38-HW-1..4: RX 7600 provisioning flag, the GPU claim surface on silicon, `amdgpu`+monitor+xHCI, the reset-behaviour policy) | r38-hw / roadmap 38.3 | **HW-parked verbatim** — cross-referenced to `r37-hw`, the P38-R6 provisioning flag carried front and center (no leg ever plans a run that takes the owner's display); nothing in the removal touches a hardware leg's subject. |
+| A-30-1 row 72 (`SYS_VCPU_SREGS`) | DQ-31-3 | **Parked** — trigger unmet (still no K box); the append point stays reserved. |
+| Rows 67–69 / 78–79 | DQ-37-2(a) / allocation table | **Reserved verbatim** — zero rows consumed this phase (P39-R5). |
+| `s5.1-ir` gate (`IR_TABLE_MAX_SID` widening — IOAPIC-source sid `0xff00 > 2047`) | 27.1/28.4 | **Unchanged** — an R0_6 amendment; the HW campaign decides whether IR space ever exceeds sid space. |
+| G-19-1 reclaim thread (dedicated reclaim context; storm evidence) | P19/P20; DQ-35-2(a) | **Carried, unchanged** — the storm evidence cannot exist on this box (TCG MissingInvariantTsc; `-smp` unreachable); K/HW-parked. |
+| m-36-2 — the MSI(`0x05`) dead letter | 36-rev corrective | **Still closed verbatim** — the ptgpu set carried no `0x05` cap (38.7's confirmed record); re-opens only when a device requires the MSI message-write path — the silicon reading is the 38-HW leg's subject. |
+| MSI delivery on real silicon | roadmap 36 exit / 37.5 / 38.7 | **Carried verbatim** — the TCG arm recorded; delivery never observed (DQ-36-7 floor); 38-K-3/38-HW stay run-ready. |
+| F-15 — the AMD-Vi backend gap (blocked-DTE `Ok(())`, no event-log drain, no `IntRemapEn`; `amd_vi.rs` targets QEMU-10.x) | prior | **Unchanged** — the parked campaign's verbatim substance; nothing in 39 promotes a hardware gate. |
+| `SYS_VIRTIO_*` OwningRoot check; DQ-27-8; F-13; 28.6 deferrals; F-30-05-3; N9; 31.2/31.3 pins; n-31-6 `STORE_CHUNK` | prior DQs/reviews | **Left open — carried unchanged**; the removal surface touches none of them. |
+| Forced-exit doorbell honesty row; I.3B multi-AP KVM HOLD; 25.12 HW run; 24.7 external review | prior | **Unchanged** — same missing K/HW substrate / user-owned. |
+| **F-22-12** (`DmarHwSmoke` — the gs-relative exit-window residual) | P22 / roadmap 39.5 | **Dispositioned this phase — 39.5's named subject** (terminal disposition: pinned host-structural or documented-accepted, never silently carried). |
+| **F-22-1** (register-only replies, ADR-0010) | P22 / roadmap 39.5 | **Dispositioned this phase — 39.5's named subject** (stays a formal deferral named at its owner — the freeze is 40's venue). |
+| **G-19-2b** | P19 | **Left open** — same venue as before (39.5's sweep may note it; it is not the roadmap's named pair). |
+| n-32-1/n-32-2 (IOAPIC eoi/masked-edge; straddling cfg writes; flat-file IOAPIC shape) | 32-rev | **Carried verbatim** — K-settled at first K boot. |
+| n-34-2 in-flight-DMA residual (VT-d invalidation does not fence posted writes) | 34-rev | **Unchanged** — documented-unfenceable; the bounded-poll + fault-probe posture stands. |
+| Claim-window/claim-span contract class | P33-R4 / 36.2 | **Held** — 38.2's `VMM_CLAIM_SPAN` 32..160 re-declaration is the contract machinery doing its job; the removal touches no spec surface. |
+| **Navi33 policy surface** (`pci/topology.rs` — `NAVI33_DEVICE_IDS`/`discover_gpu_candidates`/`GpuConfidence`/`MAX_GPU_CANDIDATES` — machine-specific, must leave the kernel per RING0_SCOPE) | RING0_SCOPE / DQ-38-7(a) / RING0_ROADMAP:960 | **Reaches its owner phase** — 39.7 relocates the policy out of Ring 0 (destination per DQ-39-5); the kernel keeps mechanism only. |
+| The `vbridge` daemon source (authored-but-unexecutable is the DQ-30-3 dead-code shape) | DQ-31-8 / DQ-30-3 | **Carried** — the recipe half discharged at 38.6; the daemon source still does not exist (`VBRIDGE_ELF` staging supported in-tree, the absence recorded verbatim); authoring it unexercised stays the DQ-30-3 shape — rides to the first K-capable phase (38-K-2's peer). |
+| The in-init fb+PS/2 shell (the display-profile fixture — the input/display-adjacent carry) | TRACK-U / 36.7 sweep | **Carried** — the display-profile fixture verbatim (ARCH-DECISION-5's U4 row); input/display never exported over the vsock/LDD surface (the 38.5 record); never a consumer of an exported guest display. |
+| **38.2b — the ptgpu attach-completion** (the milestone's `attach refused Door rc=0xfffffffffffffff8` / `VirtioDevice entry not found` — `kernel/src/virtio/` handoff registration + `vmm_smoke/`) | 38.2 flag / in flight at base | **In flight at base — carried verbatim** — the parallel lane owns that file set; this phase's removal boundary never covers the handoff machinery (P39-R2: mechanism, not a guest-serving model); the plan never claims `attach=Ok` before the lane lands it. |
+| **38.8 + 38-rev** (the phase-38 dispositions + internal review) | in flight at base | **Noted, not gated** — recorded verbatim at whatever state the branch carries; 39's plan is independent of their landing order (P39-R1). |
+| The linux-guest K legs orphaned by the removal (the in-kernel `hypervisor-linux-smoke` legs — 31-K*'s original form) | the removal itself | **Re-pointed per DQ-39-9** — the guest-boot legs the LDD still owns live under the domain-side path (`vmm_smoke` booting the `tools/linux-guest` image — 38-K-2's form); the records name each leg's disposition, never silently drop one. |
+| `hypervisor-smoke` (the synthetic real-mode guest — `launch_smoke_guest`/`prepare_vmcb_*_smoke`/`run_svm_smoke_guest` + the vmx twin) | the inventory | **Boundary-named — DQ-39-2** — not in the roadmap's verbatim set; dispositioned at 39.4 with its own verdict row, never silently kept or silently removed. |
+| The dead tool scripts (`tools/run-qemu-linux-kvm.sh:477`'s doomed features; `tools/validate_phase5_guest_control.sh`) | the removal | **Dispositioned at 39.4 per DQ-39-4** — retire or re-point at the domain-side machinery; a runner that exercises dead features cannot stay. |
+
+## Design questions (provisional — flagged for architect disposition)
+
+- **DQ-39-1 The removal boundary — the exact set.** **(a) the
+  roadmap-verbatim set — recommended**: `hypervisor-linux-smoke`,
+  `linux-guest-debug`, `linux-guest-embedded-payload`, `guest-control`
+  (features + `kernel/src/guest_control/` whole + the embedded
+  payload + its `build.rs` generator + the `main.rs` dispatch arms)
+  and the svm.rs/vmx.rs linux-guest regions (the launch machinery,
+  the guest-serving device models — UART/CMOS/PCI-CF8/ACPI-PM/MTRR,
+  the payload machinery incl. `MOCK_BZIMAGE`, the `handle_*_linux_*`
+  exit arms) — svm.rs/vmx.rs shrink to the R0_5 mechanism list
+  verbatim. **(b) the extended set** — additionally removes
+  `hypervisor-smoke`, `iommu/selftest`, `virtio::boot_selftest`,
+  the kernel virtio transport core — rejected as over-reach: none
+  is a guest-serving device model (the smoke guest is a synthetic
+  guest harness; the selftest is the gate-9 surface; boot_selftest +
+  handoff are the boot-transport/attach mechanism the claim doors
+  ride — 38.2b's live surface); RING0_SCOPE's complaint is
+  guest-serving emulation, not kernel mechanism. **(c) the narrow
+  set** — features/payload stay, only `guest_control` dies —
+  rejected: the roadmap's own list names the wider set verbatim.
+- **DQ-39-2 `hypervisor-smoke`'s disposition.** The synthetic
+  real-mode smoke guest (`launch_smoke_guest`,
+  `prepare_vmcb_{minimal,synthetic}_smoke`, `run_svm_smoke_guest`,
+  the `handle_svm_{cpuid,ioio,npf}_exit` arms) — the roadmap names
+  `hypervisor-linux-smoke`, never `hypervisor-smoke`; but it is the
+  same era's in-kernel guest-running scaffolding and its exit
+  handlers contain device-shaped emulation. **(a) boundary-named
+  with its own verdict — recommended**: dispositioned at 39.4 as
+  either removed-with-the-era (it shares the linux machinery's
+  table surface) or kept-mechanism-justified (if a surviving leg
+  cites it — recorded honestly, not silently kept); **(b) fold into
+  the removal set** — the cleanest reading of "shrink to R0_5
+  mechanism" (a synthetic guest the vmentry contract no longer
+  needs is scaffolding, not mechanism); the plan leans (a)→removed
+  but the architect ratifies the verdict.
+- **DQ-39-3 The test-pin accounting convention.** **(a) the delta
+  table — recommended**: retire-with-machinery + re-anchor +
+  re-baseline — the retired kernel unit tests named (~89 inside
+  `guest_control/`), the 13 svm/vmx source-path references
+  re-anchored to post-removal locations, the r01a-host floor
+  re-baselined at the removal commit with the delta published in
+  the ledger; the count never *silently* decreases and dead code is
+  never pinned alive. **(b) frozen-revision pins** — keep tests
+  asserting against a recorded pre-removal revision — rejected:
+  tests that read a git sha are not coverage of the tree.
+  **(c) exempt the phase entirely** — removal drops whatever it
+  drops, no table — rejected: the audit trail is the point.
+- **DQ-39-4 The domain-side test surface's disposition.**
+  **(a) keep-as-test-infrastructure — recommended**: `vmm_smoke`
+  (the pt/virtio/vb1/boot models), the `init` `pt`/`ptvblk`/`ptgpu`
+  features, and the `tools/run-*-tcg.sh` runner fleet stay — they
+  are Ring-3 or host-side already; RING0_SCOPE's violation is
+  Ring-0 residence, and the TCG evidence floor + every K-leg's
+  re-point machinery live in this surface. The two dead scripts
+  (`run-qemu-linux-kvm.sh`'s doomed-features arm,
+  `validate_phase5_guest_control.sh`) retire or re-point at the
+  domain-side path — a runner that exercises removed features
+  cannot stay. **(b) relocate `vmm_smoke` under `tools/`** —
+  rejected: it is a spawned domain crate (init stages
+  `vmm_smoke.elf`), not a host tool. **(c) remove the pt selftest
+  machinery too** — rejected: it would orphan the TCG evidence
+  floor and every carried K-leg's prerequisites; the roadmap's
+  removal is Ring-0-exact.
+- **DQ-39-5 The Navi33 policy's relocation target.**
+  **(a) relocate to the platform-adapters/host-tool edge —
+  recommended**: `pci/topology.rs`'s candidate-discovery policy
+  (`NAVI33_DEVICE_IDS`, `discover_gpu_candidates`, `GpuConfidence`,
+  `MAX_GPU_CANDIDATES`) moves to a non-Ring-0 surface — the device
+  enum stays mechanism, the "which AMD card is the display
+  candidate" policy moves to wherever the campaign consumes it
+  (a `tools/` inventory helper or the platform layer's non-kernel
+  edge); the kernel keeps only what a claim needs (BDF, class,
+  BARs). **(b) delete outright** — the only consumer is the
+  candidate-discovery print; if no domain or tool consumes the
+  verdict, deletion is the honest end (the 38-HW record keeps the
+  ids verbatim for the bench). **(c) carry to 40+** — rejected:
+  RING0_SCOPE compliance is this phase's track verbatim.
+- **DQ-39-6 What R0.11 hardening concretely covers on TCG.**
+  **(a) the roadmap's own legs verbatim — recommended**: threat-model
+  row (doc), audit brief (doc→cycle), fuzz plan (H), the removal
+  (H+T), the F-22 pair (H), the lifecycle fault matrix (T+K-parked).
+  **(b) expanded sweep** — general kernel audit work — rejected:
+  40 owns the ABI/freeze audit, 41 the matrix; scope creep steals
+  their exit cells.
+- **DQ-39-7 The audit brief's venue + the HOLD/CONFORMANT reading.**
+  **(a) the brief is the deliverable; HOLD is entered — recommended**:
+  the phase authors the scoped brief (artifact under `docs/` per the
+  22.3 brief's convention — `AUDIT-BRIEF-PHASE22-22.3.md` precedent)
+  and records the cycle's state verbatim; the external pass returns
+  CONFORMANT or findings — the phase never fabricates either; if the
+  external cycle cannot run, the exit cell records "audit: brief
+  delivered, cycle pending" honestly. **(b) the internal 39-rev
+  substitutes for the external audit** — rejected: the roadmap's
+  text separates them (the xx-rev gate is the phase's own; the
+  external adversarial audit is the named exit).
+- **DQ-39-8 The fuzz corpus's home + `guest_control`'s harness.**
+  **(a) `conformance/fuzz/` with committed corpus — recommended**
+  (the roadmap's own path): harnesses are host-executable pure-
+  parser drivers over the domain-side wire surfaces; guest_control's
+  `fuzz_harness` corpus is mined for transferable hostile-input
+  cases before the module retires (the VGCP wire dies; generic
+  length/index/sequence attacks on surviving parsers carry).
+  **(b) kernel-crate fuzz scaffolding** — rejected: Ring 0 should
+  not carry fuzz harnesses; the parsers under test live in
+  `vmm_smoke`/`shared`/`virtio` anyway.
+- **DQ-39-9 The orphaned linux-guest K legs.**
+  **(a) re-point, never silently drop — recommended**: the r39-k
+  record walks every K leg whose original subject was the in-kernel
+  linux-guest machinery and dispositions it — re-pointed at the
+  domain-side equivalent where one exists (`vmm_smoke/src/boot/` +
+  the `tools/linux-guest` image is the LDD-shaped guest boot — the
+  38-K-2 form), or closed-as-moot where the leg's entire subject was
+  the deleted mechanism (an in-kernel UART model's guest-visible
+  behaviour has no domain-side twin — it is deleted, and the record
+  says so). **(b) close all as moot** — rejected: it would launder
+  real coverage intent (the guest-boot legs are still the roadmap's
+  K legs in their domain-side form).
+- **DQ-39-10 Ordering vs the in-flight 38 rows.** Does anything here
+  gate on 38.2b/38.8/38-rev? The plan's read: **no** — the removal
+  surface is disjoint from the attach-completion machinery
+  (`handoff.rs` + `vmm_smoke` — mechanism, P39-R2); the base takes
+  whatever `hoplite/parion-f1e092d0` carries at implementation time
+  and the carries table records the in-flight rows verbatim.
+  Flagged for confirmation, not silently assumed.
+
+## Out of scope
+
+Any guest instruction executing (all guest-observation legs
+K-parked run-ready — DQ-29-1's answer stands; P39-R4); any hardware
+execution (the 38-HW campaign + every silicon leg — parked
+run-ready, never claimed); the boot GPU as a run target (P38-R6
+carries verbatim); any ABI/wire change or freeze work (Phase 40's
+subject — P39-R5: zero rows, zero contract text; the F-22-1
+deferral's *disposition* lands, its *contract* stays 40.2's); the
+wrapper-fidelity audit v2 / F-22-9's coverage deferral close (40.3's
+named subject — the K-leg record carries it verbatim); the Intel
+matrix and any multi-platform regression work (Phase 41); Kernel-1.0
+release engineering, the 1.0 boundary statement, and the post-1.0
+note (Phase 42 — 39.4's TCB count is *input* to 42.2, never a
+substitute); GPU sharing between guests, native rendering, audio
+(the roadmap 38 out-of-scope rows carried verbatim); a second LDD or
+per-class split (R-LDD-8 — a 1.x topic); Tier claims of any kind
+(R0.11's own exit clause: the track forbids Tier 1 claims by
+itself); `vmm_smoke`/`init`/`tools` relocation or removal beyond the
+two dead-script dispositions (DQ-39-4); the `framebuffer.rs`/
+`serial.rs` migration (RING0_SCOPE candidates, but the phase's named
+set is the guest-serving emulation — the fb/serial pair is
+bootstrap-owned surface, carried as a scope-candidate note, never
+silently folded); new fuzz findings' *fixes* (39.3 lands harnesses +
+corpus + named findings — a red run is a defect report, dispositioned
+per the findings lane, never silently patched inside a fuzz step);
+`cargo fmt --all`; `docs/ring0/` normative text (status tails
+excepted); ledger rows in PLAN-PHASE38 (its own lanes'); a PR (the
+lane branch is the deliverable; the architect ratifies at merge).
+
+## Ledger
+
+| Step | Outcome | Status | Commit |
+|---|---|---|---|
+| 39-plan | **Plan draft — the R0.11 hardening + Ring-0 device-model removal phase.** Read order executed: the roadmap verbatim via `git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md` (file absent at HEAD by construction) — Phase 39 rows 510–533 quoted verbatim in Normative inputs (39.1 THREAT_MODEL LDD-as-adversary doc; 39.2 external audit brief doc→HOLD/CONFORMANT; 39.3 fuzz plan H under `conformance/fuzz/`; 39.4 the removal H+T — `hypervisor-linux-smoke`/`linux-guest-*`/`guest-control`/embedded payload, svm/vmx shrink to R0_5 mechanism, inventory refresh, TCB before/after; 39.5 F-22-12/F-22-1 dispositions H; 39.6 lifecycle fault-injection T+K; exit "audit CONFORMANT; in-kernel models gone; fuzzers green over a committed corpus; Tier claims unchanged") + row 222's 30.6 freeze verbatim + Phase-40/41/42 rows read (freeze/matrix/1.0 stay out); `docs/ring0/RING0_SCOPE.md` full (the migration candidates verbatim — the removal surface's normative frame); `docs/ring0/RING0_ROADMAP.md` (R0.11 row + :960 — the Navi33 carry's own doc names Phase-39 its home); `PLAN-PHASE38.md` full (the format + the carries — DQ-LDD-4 resolved Buildroot, DQ-38-7(a) names Phase-39 the policy-relocation home, 38.2b/38.8/38-rev in flight); `docs/ring0/IOMMU_STATE.md` + `HYPERVISOR_STATE.md` (the gates — fault-handling TCG-proven post-37; IR/recovery Missing; no hardware gate promotes); `kernel/logs/r38-k/NOTES.md` + `r38-hw/NOTES.md` (the inherited K/HW inventory verbatim); the TCG/removal-boundary inventory verified at base `a30cbb5`: kernel-side removal surface = `guest_control/` 16,576 lines (state 12010 + wire 4325 + harness 221 + ~89 unit tests) + svm.rs linux region ~:1900–3570 (UART/CMOS/PCI-CF8/ACPI-PM/MTRR models + launch + exit arms) + vmx.rs twin (~:1500–2532 incl. `MOCK_BZIMAGE`/`LinuxPayload`/embedded generator `build.rs:32–79`) + features `kernel/Cargo.toml:100,104–107` + `main.rs:42–44,1394–1420`; domain-side stays (`vmm_smoke` Ring-3 libveridian-only; init `pt/ptvblk/ptgpu`; the TCG grid never consumes the doomed features — verified `run-r38-2-tcg.sh:76`); mechanism boundary named (`kernel/src/virtio/` 9300 lines incl. `handoff.rs` — the 38.2b live surface, never inside the boundary); dead scripts (`run-qemu-linux-kvm.sh:477`, `validate_phase5_guest_control.sh`); host suite verified this lane **2515/0/19 + 19 doctests** (zero r01a-host references to removal-surface symbols; 13 svm/vmx path references are re-anchor candidates). Milestone + P39-R1..R8 + DQ-39-1..10 drafted PROPOSED. | done | `phase39 plan:` |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase39: PLAN-PHASE39 draft` |
+| ARCHITECT (rulings P39-R1..R8, DQ-39-1..10 dispositions) | **PROPOSED** — awaiting ratification at merge: DQ-39-1 (a) roadmap-verbatim removal set; DQ-39-2 (a) `hypervisor-smoke` boundary-named → recommended removed-with-the-era; DQ-39-3 (a) delta-table accounting; DQ-39-4 (a) domain-side test surface kept, dead scripts re-pointed or retired; DQ-39-5 (a) Navi33 policy relocates to the non-Ring-0 edge; DQ-39-6 (a) roadmap legs verbatim; DQ-39-7 (a) brief delivered + HOLD entered, CONFORMANT never fabricated; DQ-39-8 (a) `conformance/fuzz/` + committed corpus + harness corpus mined before the module dies; DQ-39-9 (a) orphaned K legs re-pointed/closed-named; DQ-39-10 confirmed — nothing gates on the in-flight 38 rows. |
+| RE-REVIEWER | — |
