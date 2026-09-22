@@ -1,0 +1,197 @@
+r37-2-tcg — phase 37.2 lane (p37/2-tcg)
+
+timestamp=2026-09-22T05:05Z
+runner=devin (lane 37.2 — THE TCG containment milestone: the
+  forced-fault leg on a live-attached domain on the 37.1-landed
+  [P37-FAULT] delivered chain + the binding re-fault idempotence
+  fix + r37_2 host pins)
+base=hoplite/parion-f1e092d0@c8a16f9 (37.1 merged — the delivered
+  chain + drain stats landed verbatim)
+branch=p37/2-tcg
+commit=phase37 37.2: the TCG containment milestone — vblk_fault_arc
+  forces a translation fault on the live-attached fault domain and
+  GETFAULT returns the typed record verbatim beside the [P37-FAULT]
+  delivered chain + the monotonic containment_confirmed fix
+
+binding_disposition_landed=
+  cap/space.rs `dma_domain_process_fault` (~:4649) — the
+  re-fault idempotence fix the 37.1 flag handed down:
+    domain.containment_confirmed |= containment_confirmed;
+  inside `if next_lifecycle == Quarantined`. The `Quarantined`
+  match arm yields `(Quarantined, false)` and the unconditional
+  `=` write silently cleared a committed flag into the n-35-2
+  wedge; the monotonic `|=` is the minimal correct form (the flag
+  only ever sets on a confirmed quarantine — no semantic change
+  elsewhere). One line — the lane's only kernel-code change.
+
+fix_shape=
+  vmm_smoke/src/pt_leg.rs — `vblk_fault_arc` (~:1100), a second
+  arc on the SAME gen-2 vblk claim (the 35.3 lifecycle arc stays
+  byte-identical — its `pt vblk quiesce=Ok` pin could not survive
+  a quarantined domain):
+    mint (dma_domain_create at PT_FAULT_DOMAIN_SLOT=127 — the free
+      slot above the grown claim window 32..127) → dma_map ×2
+      (0x8000000/0x8001000, the gen-2 RAM windows) →
+    edge cell 1+3: the capless preattach arm — virtio_setup_queue
+      raw args at PT_FAULT_IOVA=0x0840_0000 (outside every mapped
+      window AND the aperture's named range → a plain translation
+      fault, not a hole-in-window) + virtio_notify + GETFAULT —
+      the device is still capless (blocked domain), the record
+      drains `unresolved` and our unfaulted domain's door answers
+      `u64::MAX` → `pt fault preattach none` verbatim →
+    dma_attach(127, handle) → `pt fault attach=Ok` (open_authorized
+      domain mints its DID — did=3) →
+    the milestone arm — same queue shape on the LIVE-attached
+      domain → `pt fault armed bogus=0x8400000` → virtio_notify →
+      QEMU's virtio-blk device DMA-reads the bogus ring → the
+      IOMMU translation fault records →
+    GETFAULT — its own drain boundary — polls the door ≤8× with
+      `yield_now()` between attempts: QEMU 6.2 services the
+      doorbell from the virtio bottom-half, so the FRCD record
+      lands ASYNCHRONOUSLY after the notify's MMIO write returns;
+      every attempt prints verbatim (`recorded none` is what the
+      door answered until the record lands) →
+      `pt fault recorded reason=262 iova=0x8400000 id=25` →
+    edge cell 2: a second doorbell on the quarantined domain —
+      `pt fault refault reason=262 iova=0x8400000 id=25` — the
+      log head is never overwritten; the second fault's own
+      record drains `unresolved did=None` on the dead CE, and
+      `containment_confirmed` holds (the monotonic flag) →
+    gen-2 teardown: `pt fault quiesce refused rc=…f8` (the A-16-5
+      gate — Quarantined is not quiesceable, typed wedge verbatim)
+      → `pt fault detach=Ok` → `pt fault settle quiesce refused`.
+  Helpers vblk_fault_arm / vblk_fault_getfault /
+  vblk_fault_arc_settle + constants PT_FAULT_DOMAIN_SLOT=127 /
+  PT_FAULT_IOVA=0x0840_0000; call site in choreo_phase right
+  after vblk_arc(v) on `if let Some(v) = *vblk()`.
+
+  init/src/loader.rs `stage_span` 833→832 — the arc grew the ELF
+  one PT_LOAD page (text 0x29fcc→0x2ac9c → pages 52→53 → demand
+  57→58 = elf+stack+DDENV). The band takes the single free slot
+  at the assistant stage tail — its declared `limit:832` is the
+  boundary marker, not an occupied slot (audit tuple (704,832) is
+  half-open) — zero relayout; audit tuples + span-bound pins
+  updated in fx_provision/r26_2/r26_8/r27_3/r28_1/r29_5/r36_2.
+  FLAGGED for ruling — the lane's file set is
+  vmm_smoke/tests/tools/logs + the one space.rs line; the band
+  grow is the forced accommodation of the lane's own demand (the
+  36.2 relocation precedent for exactly this event).
+
+tcg_grid (tools/run-r37-2-tcg.sh — QEMU 6.2 TCG, timeout-124
+  designed exit, iter1 each):
+  ptvblk × intremap=1 — THE MILESTONE:
+    p37_verdict=recorded attach_at=649 delivered_at=653
+      armed_at=650 recorded_at=659
+    verbatim chain (serial):
+      630 pt fault preattach armed bogus=0x8400000
+      632 [IOMMU][VT-d] drain unresolved unit=0 frcd=0 did=None
+            reason=0x0102 iova=0x8400000 sid=0x0018   (capless)
+      635..642 pt fault preattach none ×8             (none-verdict)
+      649 pt fault attach=Ok
+      650 pt fault armed bogus=0x8400000
+      651 pt fault recorded none                      (BH not yet)
+      653 [P37-FAULT] delivered unit=0 frcd=0 sid=0x0018
+            did=Some(3) domain=2 class=Translation reason=0x0106
+            iova=0x8400000
+      655 [P37-FAULT] quarantine domain=2 did=Some(3)
+            containment_confirmed=true
+      656 [P37-FAULT] domain=2 lifecycle Active -> Quarantined
+            fault_count=1 containment_confirmed=true
+      657 [P37-FAULT] drain unit=0 delivered=1 marked=0
+            unresolved=0
+      659 pt fault recorded reason=262 iova=0x8400000 id=25
+      660 pt fault refault reason=262 iova=0x8400000 id=25
+      662 drain unresolved ... did=None reason=0x0102   (refault)
+      666 pt fault quiesce refused rc=0xfffffffffffffff8
+      670 pt fault detach=Ok
+      672 pt fault settle quiesce refused rc=0xfffffffffffffff8
+    log kernel/logs/r37-2/ptvblk-ir1/r37-2-pttcg.log
+      sha256=2fa3e4ae…; sidecar …/r37-2-pttcg.cmd.txt
+  ptvblk × intremap=0 — the §5.1 IR-gate refusal cell:
+    p37_verdict=attach_refused refused_at=597
+      capless preattach fault resolved `did=Some(1)` to
+      `unresolved` (the IR-gate-refused attach never repointed the
+      device — it faults on the LIVE held binding, the gen-1
+      domain is dead at drain time) — ZERO sever markers on
+      00:03.0 (the drain's unresolved arm never touches the CE —
+      the r35 intremap=0 zero-sever pin still holds, verified by
+      running that cell too), zero `[P37-FAULT] delivered`, zero
+      `pt fault recorded`; `pt fault attach refused rc=…f9`
+      verbatim; `pt fault settle quiesce=Ok`.
+    log kernel/logs/r37-2/ptvblk-ir0/r37-2-pttcg.log
+      sha256=c42b28c2…
+  pt × intremap=1 / pt × intremap=0 — non-regression: zero `pt
+    fault` markers AND zero `[P37-FAULT]` journals per run (the
+    arc never runs — `vblk()` is None under `pt`).
+    logs kernel/logs/r37-2/pt-ir{0,1}/ sha256=b4f67185…/3d73b31d…
+  r35 non-regression (tools/run-r35-pt-tcg.sh verbatim):
+    ptvblk × intremap=1: attach_ok drain_at=613 quiesce_at=621
+      detach_at=625 — the 35.3 lifecycle arc byte-identical
+      through the new sibling arc. sha256=ed65b5f4…
+    ptvblk × intremap=0: zero-sever pin holds WITH the arc running
+      (capless unresolved, no CE touch). sha256=9855cc50…
+    pt × intremap=1: p34_release_count=0. sha256=a4673bd1…
+
+r37_2 pins (kernel/tests/r01a-host/src/r37_2.rs — 5 tests):
+  containment_flag_write_is_monotonic — the `|=` write sits after
+    `domain.lifecycle = next_lifecycle` on the Quarantined arm;
+    the unconditional `=` form absent.
+  refault_preserves_the_committed_flag — lattice cell: fresh
+    space → domain + iommu stamp → FRCD fault → Quarantined →
+    plant containment_confirmed → re-fault → lifecycle stays
+    Quarantined, fault_count=2, the flag survives.
+  fault_arc_runs_after_the_lifecycle_arc — `vblk_arc(v);` <
+    `vblk_fault_arc(v);` < `pt leg complete` in choreo_phase.
+  fault_arc_milestone_sequence — mint < map < preattach arm <
+    preattach get < attach < armed < recorded < refault <
+    quiesce < detach < settle (flat ordering).
+  fault_arc_marker_strings — every runner-scored marker verbatim
+    + the two constants pinned (cptr=127, iova=0x0840_0000).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm —
+    clean.
+  host suite (neutral cwd, RUST_MIN_STACK): **2341/0/19** + 19
+    doctests (2336 base + 5 r37_2).
+  TCG grid above — all cells runner exit 0; r35 non-regression
+    verbatim ×3 cells.
+
+flags_for_architect=
+  (1) loader.rs `stage_span` 833→832 — the forced accommodation:
+      the fault arc grew vmm_smoke one PT_LOAD page past the
+      declared band's zero-headroom edge (demand 57→58); 832 is
+      the assistant band's unused boundary marker. Out of the
+      lane's declared file set — landed for the merge, revert is
+      one line if the ruling prefers a different accommodation
+      (shrink is infeasible: the band had ~52 bytes of text head).
+  (2) QEMU 6.2 posts the FRCD record asynchronously (virtio BH) —
+      GETFAULT polls the door ≤8× with `yield_now` between and
+      prints every attempt; the milestone recorded on attempt 2
+      this run. A `recorded none` ×N run-up is the honest trace,
+      not a floor.
+  (3) intremap=0 posture verified harmless: the capless preattach
+      fault lands on the LIVE held binding (the §5.1 refusal
+      leaves the device on did=1) and drains `unresolved
+      did=Some(1)` — the unresolved arm never severs the CE; the
+      r35 intremap=0 zero-sever pin holds with the arc running.
+      No carry needed.
+  (4) `pt fault recorded reason=262 iova=0x8400000 id=25` — the
+      `id` field is the door's packed record-id verbatim
+      (u64::MAX-shape packing); recorded, not interpreted.
+files=
+  kernel/src/cap/space.rs (the monotonic flag write — one line)
+  vmm_smoke/src/pt_leg.rs (vblk_fault_arc + helpers + constants)
+  init/src/loader.rs (stage_span 833→832 + comments)
+  kernel/tests/r01a-host/src/r37_2.rs (new, 5 tests),
+    lib.rs (mod seat), r37_1.rs (pin needle `=`→`|=`),
+    fx_provision/r26_2/r26_8/r27_3/r28_1/r29_5/r36_2 (band tuples
+    + span-bound needles 833→832)
+  tools/run-r37-2-tcg.sh (new, cloned from run-r35-pt-tcg.sh)
+  kernel/logs/solo-integration/r37-2-tcg.cmd.txt (this file)
+  kernel/logs/r37-2/ (4-cell grid + 3 r35 non-regression runs)
+  PLAN-PHASE37.md (ledger row 37.2)
+timestamp_end=2026-09-22T06:15Z
