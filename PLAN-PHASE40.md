@@ -1,0 +1,523 @@
+# PLAN-PHASE40 — the R0.12 ABI and wire freeze phase: the syscall-table 0–79 final review ratifying every allocated row and reserved verdict into R0_E1, the trust-boundary wire freeze (D3/D3_VFS v1+v1.1+v2, N1 named-absent, DDENV schema, slot_layout bands, vbridge v1, SPAWN [1,2], ASSIST's merged window, CONSOLE [1], INVENTORY 2, G3, component_abi, boot_info) with the compat policy landed, the libveridian wrapper-fidelity audit v2 closing F-22-9's coverage deferral (every row → wrapper + doctest), and the `ABI-FREEZE-1.0` snapshot + amendment-gated CI guard (adopted roadmap, reconciled to the merged tree)
+
+**Base:** `hoplite/parion-f1e092d0` @ `e1b2b0d` (Track-U close
+commit — the U-ledger verdict + carry ownership landed; Phase 39
+substantially landed: 39.1 THREAT_MODEL LDD-as-adversary tail
+`f1baca82`, 39.2 external-audit brief delivered + HOLD recorded
+`4c8f27f8`, 39.3 `conformance/fuzz/` plan + committed 104-case corpus
+green zero findings `fc2da910`, 39.5 the F-22 pair closed —
+F-22-12 pinned host-structural, F-22-1 named at this phase's 40.2
+`b448e2e0`; Phase 38 closed — 38.2b attach=Ok TCG-proven, 38.8
+dispositions, 38-rev in flight; G1..G8 + G-rev + G-corr merged —
+while **in flight at branch time**: the 39.4 Ring-0 removal lane
+(`guest_control/`, `hypervisor/*.rs`, `kernel/Cargo.toml`,
+`build.rs`, `main.rs` — its set), 39.6–39.8/39-rev pending, 38-rev,
+and G9 (the ASSIST extension — `assistant/`,
+`shared/src/assist_contract.rs`, `user/ask/` — its set)).
+Host suite at base: **2550/0/19 + 19 doctests** (verified this
+lane — the count never decreases; P40-R6 carries the P39-R3 honest
+accounting of that convention under a freeze phase).
+
+**Track:** R0.12 verbatim — "*Track: R0.12 (needs C + E:
+R0.9/R0.10 closed; E complete after 33–36)*" — the thirteenth
+phase of the roadmap (row 40; the file is absent at HEAD by
+construction — read verbatim from `487ce77`). The C-posture
+records: R0.9 CLOSED (Phase 20), R0.10 CLOSED (Phase 21); the
+E-posture records: Track E complete after 33–36 — the Ring-3
+driver-domain build-out that put the wire surfaces under real
+service. This is the phase the roadmap itself scheduled to end
+ad-hoc wire drift: RING0_ROADMAP's own R0.12 blocker column reads
+"*Mudanças wire ad hoc*" — the freeze is the thing that ends it.
+
+**Why now.** Because the roadmap's precondition is exactly the
+tree's state: the syscall table reached its final allocated set in
+Phase 36 (rows 76/77 ratified under A-36-1/A-36-2, the bounded
+A-32-4 MSI-X extension landed); the domain wires all ratified
+their served windows (SPAWN v2 window [1,2] landed U.2/U.10;
+D3 v1/v1.1/v2; VB1 frozen-by-record; ASSIST v1 serving, G9's
+extension in flight); every ratified contract already recorded
+"frozen at R0.12" as its own standing disposition —
+`kernel/docs/VBRIDGE-CONTRACT.md` verbatim "*This wire is frozen
+at R0.12 and versioned from v1*"; `shared/src/slot_layout.rs`
+header "*Values are FROZEN ... requires a policy note in this
+file (pre-R0.12 discipline)*"; `shared/src/syscall_abi.rs`
+"POLICY (pre-R0.12 discipline — ABI/wire change note)";
+ARCH-DECISION-3's DQ-LDD-1 "*a frozen contract at R0.12*";
+ARCH-DECISION-4's DQ-AI-1 "*frozen-at-R0.12 surface, designed
+once*". The pre-R0.12 discipline is scattered across a dozen
+files as self-imposed restraint; 40 converts it into one ratified
+freeze with a mechanical guard. And F-22-1's deferral discharge
+is owned here: 39.5 named this phase's 40.2 wire review its
+venue verbatim.
+
+**The freeze boundary is the phase's first ruling (P40-R2):**
+an ABI surface is anything a second party must agree
+byte-for-byte — the syscall door surface (numbers, register
+convention, error taxonomy, cap types, rights, boot layout,
+fault/notification/lifecycle models) plus every `shared/` wire
+crossing a trust boundary — while contract-internal surfaces
+(intra-domain codecs, `sched_gate`'s shared decision fn,
+`d3_session`'s machinery, conformance pins, init/kernel-internal
+shapes) never freeze and never pretend to. The freeze pins the
+**served set**, not a promise that nothing evolves: post-freeze
+change is one of exactly two shapes — an additive minor inside
+the negotiated window or an explicitly negotiated new window —
+each carrying an amendment file (P40-R3, DQ-40-3).
+
+**What Phase 40 produces** (the roadmap's five rows verbatim,
+reconciled to the tree):
+
+1. **40.1** — the syscall table 0–79 final review (doc): every
+   allocated row walked — the A-20-1 discriminant, the ADR-0011
+   block (rows 70–79 + Authority 18 + the `SYS_ERR_DEVICE_*`
+   alphabet + the §1.4 ownership gates), A-30-2's row 73,
+   A-32-1's row 74 (incl. A-38-1's in-place text amendment —
+   `size_bits ∈ {12,21,30}`), A-32-4's row 75 (+ the bounded
+   MSI-X msg-ctrl extension — mask `0xC000_0000`), A-36-1's row
+   76, A-36-2's row 77 (+ A-36-3's INTx record); the reserved
+   verdicts stay verbatim (67–69 `SYS_ERR_DMA_UNSUPPORTED`, 72
+   A-30-1 named-parked — DQ-31-3 trigger still unmet, 78–79
+   reserved); the §9 Provisional→frozen classification ends its
+   provisional era.
+2. **40.2** — the wire freeze + F-22-1 discharge (doc): every
+   domain wire's served version set pinned verbatim + the compat
+   policy's concrete text landed (additive-only until 2.0 +
+   deprecation window + amendment-file discipline) + ADR-0010's
+   register-only-replies asymmetry ratified as the frozen
+   contract's standing text — the deferral closes
+   "ratified-as-is", never by a new door.
+3. **40.3** — the `libveridian` wrapper-fidelity audit v2 (H):
+   F-22-9's coverage deferral closed — every allocated row 0–79
+   audited to a named wrapper + a doctest. The gap at base is
+   honest: wrappers exist for the whole allocated set (r38-k's
+   table, "Missing wrappers: none"), **doctests are zero** —
+   the audit's real delta.
+4. **40.4** — the freeze test (H): `docs/ring0/ABI-FREEZE-1.0.md`
+   authored — the pinned snapshot of every ABI surface — plus the
+   CI guard: a host-executable check that fails a
+   signature/discriminant/wire-const change unless the change
+   carries a companion amendment file. Mechanical, honest about
+   its bound.
+5. **40.5** — architect sign-off + `RING0_ROADMAP` R0.12 row
+   CLOSED (doc) — the freeze effective from the sign-off commit.
+6. **40.6** — doc tails + carries sweep (doc+H): status tails,
+   every open carry re-dispositioned verbatim.
+7. **40.7** — dispositions + hygiene (H+doc): minor findings
+   absorbed; the in-flight rows recorded verbatim at whatever
+   state the branch carries; ledger completeness; `r40_7` pins.
+8. **40-rev** — internal adversarial + fidelity review (the
+   exit gate per P40-R8).
+
+## Normative inputs (binding)
+
+- **The roadmap's Phase-40 text verbatim** — file absent at HEAD
+  by construction (`git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md`,
+  rows 534–548):
+
+  > **Phase 40 — R0.12: ABI and wire freeze**
+  >
+  > **Track:** R0.12 (needs C + E: R0.9/R0.10 closed; E complete
+  > after 33–36).
+  >
+  > **Steps:**
+  >
+  > - **40.1** Syscall table 0–79 final review (amendments A-20-1,
+  >   ADR-0011 block, A-32-1, A-36-1/2/3 ratified into R0_E1;
+  >   reserved rows 67–69 stay reserved) — **doc**
+  > - **40.2** Wire freeze (D3, N1, DDENV schema, `slot_layout`
+  >   bands, vsock bridge protocol `vbridge` v1 — version fields
+  >   pinned; compatibility policy `ABI_POLICY.md`: additive-only
+  >   until 2.0, deprecation window) — **doc**
+  > - **40.3** `libveridian` wrapper-fidelity audit v2 (F-22-9
+  >   coverage deferral closed: every row has a wrapper and a
+  >   doctest) — **H**
+  > - **40.4** Freeze test (pinned ABI snapshot
+  >   `docs/ring0/ABI-FREEZE-1.0.md` + CI check that any
+  >   signature/discriminant change fails without an amendment
+  >   file) — **H**
+  > - **40.5** Architect sign-off + RING0_ROADMAP R0.12 row
+  >   CLOSED — **doc**
+  >
+  > **Exit:** ABI frozen with a CI guard; wire contracts
+  > versioned and frozen.
+
+  The milestone is the roadmap's exit verbatim: *"ABI frozen
+  with a CI guard; wire contracts versioned and frozen."*
+- **The roadmap's 41/42 text** — the boundary read so 40 never
+  swallows it: 41 is the Intel/VMX multi-platform matrix
+  (K-Intel + HW-Intel legs — "*no Tier 1 claim without both
+  vendors on HW*"; nothing in 40 produces a Tier claim or runs a
+  guest); 42 is Kernel-1.0 readiness (gate audit, TCB statement,
+  release engineering, the 1.0 boundary statement + the post-1.0
+  note naming SharedFrame the first 1.x amendment candidate —
+  40's freeze outputs are **input** to 42.1's gate audit, never
+  a substitute for it).
+- **`docs/ring0/RING0_ROADMAP.md`** — row 26 verbatim
+  `| R0.12 | ABI freeze | compat policy/review | Mudanças wire
+  ad hoc |` (the blocker column is the phase's purpose: ad-hoc
+  wire changes end); the :39 convergência "*C+E antes de ABI
+  freeze*"; the C+E posture records at :466/:492.
+- **`docs/ring0/RING0_SCOPE.md`** — the scope contract: the ABI
+  surface is the contract boundary itself, not a migration
+  question; the guest-emulation candidates it names are 39.4's
+  set, never this phase's.
+- **`docs/ring0/ABI_POLICY.md`** — the compat-policy doc 40.2
+  lands concretely: major = breaking change, minor = additive,
+  patch = clarification; experimental surfaces marked
+  explicitly; "*Novos números de syscall, novos códigos de erro
+  e novos tipos de cap são emendas de ABI que exigem revisão de
+  arquiteto (disciplina A-20-1 / R-22-2)*"; the stability classes
+  verbatim (Stable: 0–39/49 + register convention + error
+  taxonomy + cap types 0–11/13 + boot layout + fault/
+  notification/lifecycle; Provisional: 40–48 virtio, 50–59 VM,
+  60–66 DMA, 70–79 device/broker + Authority 18 +
+  SYS_VSPACE_MAP_ANON + SYS_VIRTIO_ROUNDTRIP_RESULT; Deferred:
+  SharedFrame 12, rows 67–69/72/78–79, errors MAX-19+).
+- **`docs/ring0/R0_E1_RING3_ABI_CONTRACT.md`** — the syscall
+  surface itself: §1 registers (RAX in/out, RDI/RSI/RDX/R8/R9/
+  R10 args, R14 receive-dir copyout), §2 error alphabet
+  (typed errors in `u64::MAX-1..=MAX-18`; MAX-19 and below
+  free/reserved), §3 rows 0–79 incl. §3.7 device/broker block,
+  §4 cap types, §5 boot layout, §6 faults, §7 notifications,
+  §8 lifecycle, §9 classes + every Recorded-amendments block
+  (23.3 ADR-0011; 36-era A-32-4/A-36-x; A-38-1's text) + the
+  Recorded-deferral rows — F-22-1 at :530 + the Phase-39.5
+  disposition tail naming 40.2 its venue.
+- **`docs/ring0/ARCH-DECISIONS` / ADR-0010 / ADR-0011** — the
+  amendment-file precedent (every prior ABI change carries a
+  named amendment: the model the 40.4 guard enforces) + the
+  ADR-0011 block's content + ADR-0010's word-parity record
+  (F-22-1's substance: register-only replies ratified at 12.5 —
+  "no free register exists" verbatim).
+- **`kernel/docs/VBRIDGE-CONTRACT.md`** — the ratified freeze
+  precedent every wire follows ("frozen at R0.12 and versioned
+  from v1"; `shared/src/vbridge_contract.rs` the single source of
+  truth included verbatim by vmm + in-guest crate).
+- **`kernel/docs/ARCH-DECISION-3/-4/-5`** — R-LDD-4's
+  hostile-input posture (the wire boundary is exactly where the
+  adversary model lives — the fuzz harnesses exercise it);
+  DQ-LDD-1 + DQ-AI-1's frozen-at-R0.12 dispositions;
+  ARCH-DECISION-5's "no `SYS_DEBUG_*` door" ruling
+  (bookkeeping stays off the ABI — a freeze-adjacent ruling this
+  phase inherits).
+- **The `shared/` wire inventory verified at `e1b2b0d`** —
+  the domain-wire set and its served windows verbatim:
+  `d3_contract.rs` (op bands `0x30`/`0x40`; A-31-BLK v1.1 +
+  A-U6-VFS v2 amendments appended; `D3_VFS_MAX_SESSIONS=4`) +
+  `d3_session.rs` (session-table discipline — wire-adjacent
+  machinery); `spawn_contract.rs` (`SPAWN_VERSION` window
+  [1,2] — v2 KILL/BUDGET appended; ERR alphabet contiguous
+  1..=15); `assist_contract.rs` (`ASSIST_VERSION=1`, window
+  [1,1] — the G9 extension in flight, its set never touched);
+  `console_contract.rs` (`CONSOLE_VERSION=1`, ops 0x60..0x68);
+  `vbridge_contract.rs` (`VB_VERSION=1`, window [1,1]);
+  `ddenv.rs` (`DDENV_VERSION=2`); `inventory.rs`
+  (`INVENTORY_VERSION=2`); `slot_layout.rs` (the
+  `BOOTSTRAP_ROOT_*`/`CHILD_CSPACE_*` bands — self-labeled
+  FROZEN under pre-R0.12 discipline); `g3_contract.rs` (the
+  driver↔broker exchange byte-for-byte); `component_abi.rs`;
+  `boot_info.rs` (MAGIC "VERIDIAN"); `sched_gate.rs`
+  (contract-internal shared decision fn — not a wire);
+  **`n1_contract.rs` absent** — no N1 wire file exists at
+  freeze time (34-K1 K-parked; DQ-40-5).
+- **`libveridian` at `e1b2b0d`** — the wrapper set (~90
+  `pub fn` across `syscalls.rs`/`caps.rs`/`ipc.rs`/`mem.rs`):
+  the r38-k F-22-9 table records "Missing wrappers: none" over
+  the allocated rows; `grep -c '/// ```'` = **0** — zero
+  doctests anywhere; the audit's delta is the doctest leg plus
+  the row-by-row fidelity verdict.
+- **`kernel/logs/r37-k/NOTES.md` + `kernel/logs/r38-k/NOTES.md`**
+  — the inherited K/HW inventory verbatim (K-1..K-5, §9.5,
+  F-22-9's wrapper table, 31-K1..6, 32-K1..5, 33-K1..3, 34-K1,
+  35-K1, 36-K1..4, K-36-1/2, 37-K1/2, 38-K-1..4; the 38-HW
+  campaign RX 7600 + P38-R6 provisioning flag).
+- **`PLAN-PHASE39.md`** — the format + the in-flight set at
+  branch time: 39.4 removal lane running; 39.6–39.8/39-rev
+  pending; 39.2's HOLD cycle outstanding; 39.3 zero findings;
+  39.5's F-22-1 verdict naming this phase the discharge venue;
+  P39-R5's boundary (39 never pre-staged the freeze itself).
+- **`TRACK-U-NATIVE-USERLAND.md`** — the close record at
+  `e1b2b0d` + its carried items (IPC_TIMEOUT_ARMED COM1-print
+  throttle → 39.8's owner row; n-U-2 kernel debug prints over a
+  claimed UART → hygiene carry; the ASSIST pull-arm
+  generation/epoch tag + `ask`'s bounded-stale drain → the
+  G-track contract-v2 note; `MAX_CDT_NODES=2048` → shared with
+  G-track, unratified; the vfs-v2 bulk-read op → the
+  sector-window workaround stands).
+- **`AI-PILLAR-ASSESSMENT.md`** — the G-ledger tail (G1..G8 +
+  G-rev + G-corr merged; G9 in flight) + its carried items (the
+  ASSIST pull-generation tag — a candidate contract-v2 fix; the
+  CDT ceiling shared with U; n-G-4's eviction leg; m-G-6
+  needs a D3 size word / m-G-7 pool policy; the LDD-bridge
+  conformance oracle K-parked).
+
+## Provisional-row allocation
+
+| Row | Current state | Phase-40 verdict |
+|---|---|---|
+| Syscall rows 0–39, 49 | Stable (R0_E1 §9) | Frozen verbatim — ratified as-is |
+| Rows 40–48 (virtio) | Provisional | Frozen verbatim — the provisional era ends |
+| Rows 50–59 (VM) | Provisional | Frozen verbatim |
+| Rows 60–66 (DMA) | Provisional | Frozen verbatim |
+| Rows 67–69 | Reserved (`SYS_ERR_DMA_UNSUPPORTED` — DQ-37-2(a)) | Stay reserved — zero allocation (P40-R4) |
+| Row 70 (`SYS_DEVICE_CLAIM`) | Provisional — ADR-0011 block | Frozen verbatim |
+| Row 71 (`SYS_VCPU_REGS`) | Provisional — A-29-1 | Frozen verbatim |
+| Row 72 | Named-parked — A-30-1 `SYS_VCPU_SREGS` (DQ-31-3 trigger unmet; no K box has ever served it) | Stays named-parked — recorded verbatim, never allocated, never quietly dropped |
+| Row 73 (`SYS_GMEM_MAP_RANGE`) | Provisional — A-30-2 | Frozen verbatim |
+| Row 74 (`SYS_GMEM_MAP_IOMEM`) | Provisional — A-32-1 + A-38-1 text (`size_bits ∈ {12,21,30}`) | Frozen verbatim |
+| Row 75 (`SYS_DEVICE_CFG`) | Provisional — A-32-4 + bounded MSI-X msg-ctrl ext (`0xC000_0000`) | Frozen verbatim |
+| Row 76 (`SYS_VCPU_KICK`) | Provisional — A-36-1 | Frozen verbatim |
+| Row 77 (`SYS_INTERRUPT_MSI_BIND`) | Provisional — A-36-2 | Frozen verbatim |
+| Rows 78–79 | Reserved | Stay reserved — zero allocation (P40-R4) |
+| Errors `MAX-1..=MAX-18` | Typed | Frozen verbatim; `MAX-19`+ stays reserved |
+| Cap types 0–11/13, rights, boot layout, fault/notification/lifecycle | Stable | Frozen verbatim; 12 SharedFrame stays deferred (42.5's named 1.x candidate) |
+| D3 ops (v1/v1.1/v2 bands) | Ratified + served | Frozen verbatim — window discipline carries |
+| SPAWN `VERSION` window [1,2] | Ratified + served | Frozen verbatim — v1/v2 both served post-freeze |
+| ASSIST `VERSION` window [1,1] (or the merged G9 window) | Ratified / in flight | Frozen verbatim at whatever the tree carries at implementation (DQ-40-3/DQ-40-8) |
+| CONSOLE `VERSION` 1 | Ratified + served | Frozen verbatim |
+| VB1 `VERSION` 1 | Ratified + served (frozen-by-record already) | Frozen verbatim — the freeze executes the record |
+| DDENV `VERSION` 2 / INVENTORY `VERSION` 2 / `slot_layout` bands / G3 / `component_abi` / `boot_info` | Ratified | Frozen verbatim |
+| N1 | **Absent** — no wire file at freeze time | Named-absent verbatim (DQ-40-5) |
+| New rows / ops / codes / types | — | **Zero allocated** — the phase freezes what exists (P40-R4) |
+
+## Rulings
+
+| ID | Ruling (PROPOSED — architect ratifies) |
+|---|---|
+| **P40-R1** | **Enter on the Phase-39-substantially-landed base** (`e1b2b0d` or later — the 39.4 removal lane, 39.6–39.8/39-rev, 38-rev and G9 in flight at branch time; the base advances to whatever `hoplite/parion-f1e092d0` carries at implementation time). The P27..P39 ruling chain carries verbatim: contracts normative — the doc wins over the code on conflict; contract files additive-only, never edited to match a change; no hardware claims (TCG proves the emulated path only; QEMU/TCG evidence never reads as hardware evidence); `docs/ring0/` normative text not edited (status tails excepted); benchmark wins recorded, never claimed; park doctrine carries — though this phase authors no guest/silicon legs at all (the freeze is a host-auditable property — P40-R5). |
+| **P40-R2** | **The freeze boundary is trust-boundary-exact.** An ABI surface is anything a second party must agree byte-for-byte: *(syscall-ABI)* the R0_E1 door surface — numbers, register convention, error taxonomy, cap types, rights, boot layout, fault/notification/lifecycle models; *(domain-wire)* every `shared/` wire crossing a trust boundary — D3/D3_VFS (+ `d3_session` discipline), SPAWN, ASSIST, CONSOLE, VB1, DDENV, INVENTORY, `slot_layout` bands, G3, `component_abi`, `boot_info`; *(named-absent)* N1 — no wire file exists at freeze time; *(contract-internal)* everything else — intra-domain codecs, `sched_gate`'s shared fn, conformance/test pins, `vmm_smoke`/init/kernel-internal shapes — never freezes and never gets claimed. Every surface lands a verdict row in the freeze inventory — frozen-at-vN / window [lo,hi] / named-absent / not-ABI — never a silent class assignment (DQ-40-1). |
+| **P40-R3** | **Freeze pins the served set; growth is amendment-gated.** A frozen wire keeps every constant and every served version/op verbatim; post-freeze change is one of exactly two shapes — an additive minor inside the negotiated window (compat-policy legal) or an explicitly negotiated new window (major) — never an in-place edit of a frozen row. The compat text lands in 40.2 verbatim: additive-only until 2.0, the deprecation window honored, each post-freeze change carrying a companion amendment file — the R0.12 blocker column verbatim ("Mudanças wire ad hoc" is what this ends). A frozen ABI is a *process* property — the guard enforces the amendment gate, it does not pretend to prove semantic stability (DQ-40-4). |
+| **P40-R4** | **Zero ABI rows allocated; zero contract text rewritten.** The phase freezes what exists — it allocates no syscall row, error code, cap type, or wire op; consumes no provisional row; rewrites no normative body in place. Rows 67–69, 72 (named-parked), 78–79 stay verbatim; cap type 12 (SharedFrame) stays deferred — its named venue is 42.5's 1.x note. If a freeze leg reaches for a new allocation it refuses and files the finding as a carry. |
+| **P40-R5** | **Class honesty.** The phase is doc + H only: 40.1/40.2/40.5 review and record (doc); 40.3 the wrapper audit and 40.4 the snapshot + guard (H — host-verifiable, never claimed beyond what ran). No guest legs exist in this phase — the freeze is a host-auditable property, so nothing parks and nothing promotes; TCG/K/HW carries stay verbatim under their owners; a frozen ABI is never a working-guest claim, a Tier claim, or a hardware claim (DQ-40-7). |
+| **P40-R6** | **Suite-floor + accounting honesty under freeze.** The "count never decreases" convention records — freeze work adds pins/doctests/tools (the `r40_*` pin sets, 40.3's doctests, 40.4's guard tests): the floor re-baselines upward through named rows only, P39-R3's delta-table shape carried. Doctests the audit authors are real exercised code (compile + run an honest call sequence), never `assert!(true)` filler — 40-rev verifies. |
+| **P40-R7** | **Lane discipline** (the P39-R7 shape carried): one commit per step `phase40 40.X:`; sidecar per step under `kernel/logs/solo-integration/` (`r40-1-*.cmd.txt` …); ledger rows appended at this table's end only — never in other phases' plans; no `cargo fmt --all`; no PR — the lane branch is the deliverable; `git pull --rebase` before push. Disjoint file ownership: 40.1 the R0_E1 status tail + its review artifact; 40.2 the freeze doc + `shared/` header status-lines **except `assist_contract.rs`** (G9's file — recorded verbatim in the freeze table, never edited while the lane runs) + `kernel/docs/` tails + the `ABI_POLICY.md` status tail; 40.3 `libveridian/` + `r40_3` pins; 40.4 `docs/ring0/ABI-FREEZE-1.0.md` + the `tools/`/`conformance/`/`kernel/tests` guard + `r40_4` pins; 40.5 the `RING0_ROADMAP` tail + sign-off; 40.6/40.7 tails + dispositions. **Never touches the in-flight sets**: 39.4's (`kernel/src/guest_control/`, `kernel/src/arch/x86_64/hypervisor/*.rs`, `kernel/Cargo.toml`, `kernel/build.rs`, `kernel/src/main.rs`), G9's (`assistant/`, `shared/src/assist_contract.rs`, `user/ask/`), 38-rev's review set. |
+| **P40-R8** | **Exit gate = 40-rev + the architect's 40.5 sign-off** — the review signed and the H legs green; K/HW legs pending never block close (none authored this phase — the freeze never mints a leg). `RING0_ROADMAP`'s R0.12 row flips CLOSED only at the 40.5 sign-off commit; the phase close-out names the freeze-effective commit. |
+
+## Amendments named by this plan
+
+**Zero consumed; zero drafted.** The phase consumes no
+provisional row and drafts no amendment — every existing
+amendment (A-20-1, A-29-1, A-30-1/2, A-31-BLK, A-32-1/4, A-36-1/2/3,
+A-38-1, A-U6-VFS, ADR-0010/0011) is *ratified into* the frozen
+surface verbatim, recorded by name in the 40.1/40.2 tables. Any
+post-freeze change rides the amendment gate the 40.4 guard
+enforces — an amendment authored *inside* the freeze phase is a
+contradiction (DQ-40-3).
+
+## Steps
+
+| Step | Description | Evidence | Depends on |
+|---|---|---|---|
+| **40.1** | **Syscall table 0–79 final review (doc).** The R0_E1 door surface walked row-by-row into a review artifact: every allocated row's signature + discriminant + register shape cited verbatim (0–39, 49, 40–48 virtio, 50–59 VM, 60–66 DMA, 70 `SYS_DEVICE_CLAIM`, 71 `SYS_VCPU_REGS`, 73 `SYS_GMEM_MAP_RANGE`, 74 `SYS_GMEM_MAP_IOMEM` — `size_bits ∈ {12,21,30}` per A-38-1's in-place text, 75 `SYS_DEVICE_CFG` + the bounded MSI-X msg-ctrl mask `0xC000_0000`, 76 `SYS_VCPU_KICK`, 77 `SYS_INTERRUPT_MSI_BIND`); every amendment ratified by name (A-20-1's discriminant, the ADR-0011 block, A-30-2, A-32-1, A-32-4, A-36-1/2/3, A-38-1); the reserved verdicts verbatim (67–69 `SYS_ERR_DMA_UNSUPPORTED`, 72 A-30-1 named-parked — DQ-31-3 trigger unmet, 78–79); errors `MAX-1..=MAX-18` typed, `MAX-19`+ reserved; cap types 0–11/13, rights, boot layout, fault/notification/lifecycle — each ratified; §9's Provisional classification ends its era (the Provisional→frozen transition recorded, per DQ-40-10). | The review artifact (docs/ or kernel/docs/); `docs/ring0/R0_E1` status tail; sidecar `r40-1-*.cmd.txt` | — |
+| **40.2** | **Wire freeze + F-22-1 discharge (doc).** Every domain wire's served version set pinned verbatim per P40-R2's table: D3 ops (v1 + A-31-BLK v1.1 + A-U6-VFS v2 bands + `d3_session` discipline + `D3_VFS_MAX_SESSIONS=4`), N1 named-absent (DQ-40-5), DDENV schema v2, `slot_layout` bands, VB1 v1 (the ratified "frozen at R0.12" record executed), SPAWN [1,2], ASSIST's merged window verbatim (whatever the tree carries — [1,1] or G9's window, recorded never predicted), CONSOLE [1], INVENTORY 2, G3, `component_abi`, `boot_info`. The compat policy lands its concrete text (additive-only until 2.0; deprecation window honored; each post-freeze change carries an amendment file) — `ABI_POLICY.md` gets its status tail citing the freeze artifact per DQ-40-9. **F-22-1 discharges inside this row's wire review** per 39.5's named verdict: ADR-0010's register-only-replies asymmetry ratified as the frozen contract's standing text — "ratified-as-is", no new ADR, no register repurposed (the 12.5 record: no free register exists; the receive direction's R14 copyout stays the ratified shape). | The freeze artifact's wire table + compat section; `ABI_POLICY.md` status tail; `R0_E1` deferral disposition tail (F-22-1 closed); sidecar | 40.1 |
+| **40.3** | **`libveridian` wrapper-fidelity audit v2 (H).** F-22-9's coverage deferral closed: every allocated row 0–79 audited to (wrapper exists, signature matches R0_E1 verbatim, doctest exercises an honest call sequence). The base is honest: wrappers cover the allocated set (r38-k "Missing wrappers: none"), **zero doctests today** — the leg's real work is the doctest surface plus the row-by-row fidelity verdict table. Gaps land as wrappers/doctests authored inside `libveridian/` only — never a syscall change, never `assert!(true)` filler (P40-R6). | Wrapper×row audit table (sidecar); doctests in `libveridian/`; `r40_3` pin tests; ledger row | 40.1 |
+| **40.4** | **Freeze test (H).** `docs/ring0/ABI-FREEZE-1.0.md` authored — the pinned snapshot: every ABI surface's frozen shape verbatim (the syscall table, discriminants, error alphabet, cap types, rights, boot layout, wire consts, served windows) + the **CI guard**: a host-executable check (a `tools/` runner + `kernel/tests`/`r40_4` pins) that fails on a signature/discriminant/wire-const delta unless the change carries a companion amendment file. Mechanical and honest about its bound — it catches un-amended drift; semantic stability is the amendment review's job, not the check's (P40-R3, DQ-40-4). The check fires on a staged signature delta and stays silent on an amended one — both halves verified and recorded. | `docs/ring0/ABI-FREEZE-1.0.md`; the guard runner + pins; a staged pass/fail pair recorded in the sidecar; ledger row | 40.1, 40.2 |
+| **40.5** | **Architect sign-off + RING0_ROADMAP R0.12 CLOSED (doc).** The R0.12 row flips CLOSED at the sign-off commit; the freeze is effective from that commit — post-freeze the amendment gate is the only change path (P40-R3). | `RING0_ROADMAP` status tail; the sign-off block's ARCHITECT row ratified; ledger row | 40.1–40.4 + 40-rev |
+| **40.6** | **Doc tails + carries sweep (doc+H).** `IOMMU_STATE`/`HYPERVISOR_STATE` status tails (zero rows consumed this phase; no gate flips — the freeze touched no mechanism); `RING0_ROADMAP` Phase-39 close-out + Phase-40 direction sentence; every open carry re-dispositioned verbatim (the Carries table); `r40_6` structural pins. | Status tails; the carries table updated; pins; ledger row | 40.2 |
+| **40.7** | **Dispositions + hygiene (H+doc).** 40.1–40.6's minor findings absorbed; the in-flight rows (39.4, 39.6–39.8/39-rev, 38-rev, G9) recorded verbatim at whatever state the branch carries — never pre-staged; ledger completeness sweep (every row closed or carry-named); `r40_7` pins. | Ledger tail; pins; sidecar | 40.1–40.6 |
+| **40-rev** | **Internal adversarial + fidelity review (review — the exit gate).** Verifies per P40-R8: the boundary's honesty (every trust-boundary surface has a verdict row; nothing trust-boundary-crossing escaped the freeze; nothing contract-internal pretended to freeze); the freeze semantics' honesty (windows pinned verbatim; growth amendment-gated only; the compat text consistent with `ABI_POLICY`); the guard's honesty (it fires on a signature delta, stays silent on an amended one — the staged pair is real); the wrapper audit's honesty (every row's wrapper + doctest real — never a stub); the carries' honesty (every open item verbatim, nothing laundered); the in-flight rows' state quoted verbatim. | Review artifact + verdict; ledger row | 40.1–40.7 |
+
+The standing verification set applies to every implementation
+row, unchanged from the P27..P39 chain: `cargo check -p
+veridian-kernel --target x86_64-unknown-none` (and the
+multi-crate workspace check), the milestone-triple gates per
+leg, and the host suite from a neutral cwd — `cd /tmp &&
+RUST_MIN_STACK=16777216 cargo test --manifest-path
+~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml` —
+the count never decreases (P40-R6); `*.log` files are gitignored
+and force-added when they are evidence. Every row lands one
+commit + one sidecar (P40-R7).
+
+## Carries
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| The promoted K-leg inventory — K-1..K-5, §9.5, the F-22-9 wrapper table, 31-K1..6, 32-K1..5, 33-K1..3, 34-K1 (N1), 35-K1, 36-K1..4, K-36-1/2, 37-K1/2, 38-K-1..4 | r37-k + r38-k NOTES | **Carried verbatim.** The freeze touches no leg's subject — a frozen ABI is a doc/H property; the legs re-run under their own venues, unchanged. |
+| 38-HW campaign (38-HW-1..4 + r37-hw — RX 7600; P38-R6 provisioning flag) | 38.5 | HW-parked verbatim — untouched; a frozen ABI is never a hardware claim (P40-R5). |
+| A-30-1 `SYS_VCPU_SREGS` — row 72 named-parked | Phase 30 (DQ-31-3) | **Carried verbatim** — the trigger (a K box serving sregs) is still unmet; 40.1 records the row named-parked, never allocated, never dropped. |
+| Rows 67–69 / 78–79 reserved; `MAX-19`+ error space reserved; cap type 12 SharedFrame deferred | DQ-37-2(a) / the table / §9 | Stay verbatim — **zero allocation this phase** (P40-R4); SharedFrame's named venue is 42.5's 1.x note. |
+| F-22-9 wrapper-fidelity coverage deferral | r22-k via r38-k | **Discharges this phase** — 40.3 is its named owner: every allocated row → wrapper + doctest (the roadmap's verbatim requirement). |
+| F-22-1 register-only-replies asymmetry (ADR-0010) | R-22-2 → 39.5 disposition | **Discharges this phase** — 39.5 named 40.2's wire review the venue; DQ-40-2(a) closes it "ratified-as-is" — the frozen contract's standing text, no new door. |
+| F-22-12 DMA-drain pin | Phase 39.5 | **Closed** — pinned host-structural at 39.5; recorded closed, never carried again. |
+| s5.1-ir interrupt-remap gate | Phase 25/34-era | Unchanged — no gate flips this phase. |
+| G-19-1 reclaim thread; G-19-2b | G-ledger | Carried unchanged — G-19-2b stays open under its own venue. |
+| m-36-2 MSI dead letter | Phase 36.4 | Still closed verbatim — recorded. |
+| MSI delivery on real silicon; F-15 AMD-Vi gap | K/HW legs | Carried verbatim — the freeze never promotes a claim. |
+| `SYS_VIRTIO_*` OwningRoot note; DQ-27-8; F-13; 28.6 deferrals; F-30-05-3; N9; 31.2/31.3 pins; n-31-6 `STORE_CHUNK` | earlier legs | Left open unchanged — the freeze's subject doesn't cover them. |
+| Forced-exit doorbell honesty; I.3B HOLD; the 25.12 HW run; the 24.7 external review | earlier legs | Carried unchanged — venue is each carry's own. |
+| n-32-1/n-32-2; n-34-2 in-flight-DMA residual; claim-window/claim-span contract class | Phases 32–34 | Carried verbatim / held respectively — unchanged. |
+| Navi33 policy surface | 39.7's owner row (DQ-39-5) | In flight under the 39 lane — the freeze notes it as a *policy* surface (not an ABI surface) and never freezes or preempts it. |
+| vbridge daemon source absent; `VBRIDGE_ELF` staging | vbridge contract record | Carried — rides to the first K-capable phase; the **wire** freezes regardless (the contract is ratified; the daemon's absence is the K-leg's subject, not the wire's). |
+| fb + PS/2 shell display-profile fixture | earlier record | Carried unchanged. |
+| The Phase-39 in-flight rows — **39.4** removal (lane running; its set: `guest_control/`, `hypervisor/*.rs`, `kernel/Cargo.toml`, `build.rs`, `main.rs`), **39.6** lifecycle fault-injection, **39.7** Navi33/doc tails, **39.8** dispositions, **39-rev** | The 39 lane | Recorded verbatim at whatever state the branch carries — **this phase never touches their sets** (P40-R7); the freeze's subject (wire/ABI) is disjoint from the kernel-internal removal set. |
+| **38-rev** in flight | The 38 lane | Noted not gated — a review is never a wire change. |
+| **G9** ASSIST extension in flight (`assistant/`, `shared/src/assist_contract.rs`, `user/ask/`) | The G lane | The freeze consumes **the merged window verbatim** — whatever the tree carries at implementation time ([1,1] or the G9 extension's window) is recorded, never predicted, and the file is never touched by this lane (P40-R7, DQ-40-3/DQ-40-8). |
+| U-track carries (TRACK-U close record `e1b2b0d`) | Track U | Carried verbatim: `IPC_TIMEOUT_ARMED` COM1-print throttle → 39.8's owner row; n-U-2 kernel debug prints over a claimed UART → hygiene carry; the ASSIST pull-arm generation/epoch tag + `ask`'s bounded-stale drain → the G-track contract-v2 note (a **post-freeze amendment class** — recorded, never authored here); `MAX_CDT_NODES=2048` → shared with G-track, unratified; the vfs-v2 bulk-read op → the sector-window workaround stands. |
+| G-track carries (AI-PILLAR ledger) | Track G | Carried verbatim: the ASSIST pull-generation tag — a candidate contract-v2 fix, and the frozen versioned-window machinery is exactly what it would ride (recorded, not authored — a post-freeze amendment class); the CDT ceiling (shared with U); n-G-4's eviction leg → next G lane; m-G-6 (needs a D3 size word) / m-G-7 (pool policy) records; the LDD-bridge conformance oracle → K-parked. |
+| 39.2 external-audit HOLD cycle | Phase 39.2 | Outstanding — the cycle's verdict is its own; the freeze never waits on it and never fabricates CONFORMANT (P39-R7's shape carries). |
+| 39.3 fuzz findings | Phase 39.3 | **None** — the committed 104-case corpus ran green; recorded verbatim (the fuzzed surfaces are this freeze's wire set — zero findings is the freeze's honest base). |
+
+## Design questions
+
+- **DQ-40-1** The ABI-surface boundary — what exactly does the
+  freeze cover. **(a) Trust-boundary-exact — recommended:** the
+  syscall door surface + every `shared/` wire a second party must
+  agree byte-for-byte (D3/D3_VFS + `d3_session` discipline,
+  SPAWN, ASSIST, CONSOLE, VB1, DDENV, INVENTORY, `slot_layout`,
+  G3, `component_abi`, `boot_info`); contract-internal surfaces
+  (`sched_gate`'s shared decision fn — implementation shared for
+  identical behavior, not a wire; conformance pins;
+  `vmm_smoke`/init/kernel-internal shapes) never freeze; every
+  surface lands a verdict row — frozen-at-vN / window [lo,hi] /
+  named-absent / not-ABI. **(b) Kernel-ABI-only** — rejected:
+  leaves the LDD/userland trust boundaries unfrozen while the
+  roadmap's own row names domain wires (D3, DDENV,
+  `slot_layout`, vbridge). **(c) Everything in `shared/`
+  indiscriminately** — rejected: it would freeze implementation
+  detail (`sched_gate`, `d3_session` internals) as if wire — a
+  freeze that over-covers breaks for the wrong reason.
+- **DQ-40-2** F-22-1's discharge venue and shape. **(a)
+  Discharge inside 40.2's wire review — recommended:**
+  ADR-0010's register-only-replies asymmetry ratifies as the
+  frozen contract's standing text — closed "ratified-as-is", no
+  new ADR, no register repurposed (the 12.5 record verbatim: no
+  free register exists; the receive direction's R14 copyout
+  stays the ratified shape). **(b) Author the multi-word-reply
+  ADR now** — rejected: an amendment at freeze time contradicts
+  the freeze's purpose, and no free register exists to build on.
+  **(c) Carry past the freeze** — rejected: 39.5 named this
+  phase the owner row verbatim.
+- **DQ-40-3** What freezes vs what stays a versioned window.
+  **(a) The served version set pins verbatim — recommended:**
+  SPAWN [1,2] (v2 ops exist and are served), ASSIST's merged
+  window verbatim (whatever the tree carries — [1,1] or G9's),
+  CONSOLE [1], VB1 [1], DDENV 2, INVENTORY 2, D3's
+  v1+v1.1+v2 op set, G3/`component_abi`/`boot_info` as-is;
+  post-freeze growth rides amendments inside the negotiated
+  windows (compat-legal) or a new negotiated window (major).
+  **(b) Literal freeze** — every byte fixed, any growth is a
+  new major — rejected: kills the negotiated-window machinery
+  the wires already ratified (the HELLO windows exist precisely
+  so a v2 doesn't re-architect). **(c) Kernel ABI only** —
+  rejected per DQ-40-1(b).
+- **DQ-40-4** The freeze guard's shape. **(a) Pinned snapshot +
+  amendment-gated mechanical check — recommended:**
+  `docs/ring0/ABI-FREEZE-1.0.md` pins the frozen tables
+  verbatim; a host-executable check fails a
+  signature/discriminant/wire-const delta unless the change
+  carries a companion amendment file — it catches un-amended
+  drift and is honest about its bound (semantic stability is
+  the amendment review's job, never the check's). **(b) Full
+  semantic CI** — rejected: semantic fidelity isn't
+  host-verifiable mechanically; pretending so is dishonest
+  coverage. **(c) Doc-only freeze** — rejected: the roadmap's
+  exit names the CI guard verbatim.
+- **DQ-40-5** N1's disposition. **(a) Named-absent verbatim —
+  recommended:** `shared/src/n1_contract.rs` does not exist at
+  freeze time (34-K1 K-parked); the freeze table records N1
+  "no wire — the VB1 FUNC-class net export is the surviving
+  net-provider surface (39.3's n1-vb-wire harness subject);
+  authoring N1 post-freeze is a 1.x amendment, never a silent
+  add". **(b) Author N1 now** — rejected: an unexercised wire
+  authored at freeze time is the DQ-30-3 dead-code shape
+  verbatim; 34-K1 stays K's. **(c) Drop N1 from the table** —
+  rejected: the roadmap names it; the honest record is
+  absent-not-dropped.
+- **DQ-40-6** Suite-floor semantics at freeze. **(a) The floor
+  records upward honestly — recommended:** freeze work adds the
+  `r40_*` pins + 40.3's doctests + 40.4's guard tests; the count
+  moves only up, through named rows (P39-R3's delta shape — a
+  frozen ABI never retires coverage). **(b) Freeze the suite
+  count too** — rejected: the coverage floor isn't an ABI
+  surface; pinning a test count would launder the convention.
+- **DQ-40-7** Hardware-claim honesty under freeze. **(a) The
+  freeze claims nothing about silicon — recommended:**
+  frozen-ABI is a doc/H property; every Tier/verdict claim stays
+  at its evidence class verbatim; the freeze mints no hardware
+  or working-guest claim; K/HW legs stay carried verbatim.
+  **(b) Provisional surfaces promote to "supported" claims at
+  freeze** — rejected: stability-of-shape ≠ evidence-of-work;
+  a frozen provisional is a stable *contract*, not a validated
+  *mechanism*.
+- **DQ-40-8** Ordering vs the in-flight rows. **(a) Nothing
+  gates — recommended:** the freeze's subject (wire/ABI
+  surfaces) is disjoint from 39.4's kernel-internal removal set;
+  ASSIST freezes at whatever window the merged tree carries at
+  implementation (G9 recorded verbatim — if it lands mid-phase
+  the freeze table records the merged window; the file is never
+  touched by this lane); 38-rev is a review — never a wire
+  change; 39.6–39.8/39-rev are non-ABI rows; the plan never
+  pre-stages their outcomes. **(b) Sequence behind the
+  in-flight rows** — rejected: the freeze can't freeze a moving
+  target it doesn't touch either way; recording verbatim is the
+  honest shape. Flagged for the architect's confirmation since
+  the lanes overlap in calendar time.
+- **DQ-40-9** The freeze venue + artifact shape. **(a) A single
+  normative freeze artifact — recommended:**
+  `docs/ring0/ABI-FREEZE-1.0.md` carries the pinned syscall +
+  wire tables verbatim; the compat policy lands as the freeze
+  doc's own section plus an `ABI_POLICY.md` status tail citing
+  it (the doc's own "atualizar" convention); per-file header
+  status-lines append only where lane-clean — `assist_contract.rs`
+  recorded-not-edited while G9 runs; `R0_E1` and the ratified
+  contract bodies are never rewritten in place — the freeze
+  *cites* them verbatim. **(b) Rewrite R0_E1/contract bodies to
+  mark frozen inline** — rejected: the additive-only convention
+  forbids in-place normative edits; a freeze that rewrites the
+  thing it freezes self-invalidates. **(c) Freeze recorded only
+  in this plan** — rejected: the freeze must live where a reader
+  of the contract finds it — under `docs/ring0`.
+- **DQ-40-10** The Provisional→frozen classification's scope.
+  **(a) The full allocated set ratifies — recommended:** rows
+  40–48, 50–59, 60–66, 70–77 all end their provisional era
+  verbatim (the roadmap's named amendment subset — A-20-1,
+  ADR-0011 block, A-32-1, A-36-1/2/3 — plus A-29-1/A-30-2/
+  A-32-4/A-38-1 ratified under the same sweep; a named row never
+  escapes its verdict); 72 stays named-parked; 67–69/78–79 stay
+  reserved under the same rule (allocate only by amendment).
+  **(b) The roadmap's literal amendment list only** — rejected:
+  a review that leaves row 73 (A-30-2, allocated Phase 30)
+  unclassified invents a third state the contract doesn't have.
+
+## Out of scope
+
+- Any guest execution — the phase authors no K legs at all (the
+  freeze is host-auditable; K stays K verbatim under its owners).
+- Any hardware execution — 38-HW stays parked verbatim.
+- The Intel/VMX multi-platform matrix — Phase 41's subject
+  (K-Intel + HW-Intel legs; "no Tier 1 claim without both
+  vendors on HW" verbatim).
+- Kernel-1.0 release engineering — Phase 42's subject (the gate
+  audit, TCB statement, the 1.0 boundary statement, the post-1.0
+  note); 40's freeze outputs are *input* to 42.1, never a
+  substitute.
+- New ABI surfaces — new syscall rows, new wire ops, new error
+  codes, new cap types: including authoring N1 (DQ-40-5), the
+  ASSIST pull-generation tag's v2 fix (a post-freeze amendment
+  class — recorded, never authored), SharedFrame (42.5's named
+  1.x candidate), multi-vCPU guests, audio, a second LDD.
+- The removal's leftovers — 39.4's set is the parallel lane's
+  verbatim (`guest_control/`, `hypervisor/*.rs`,
+  `kernel/Cargo.toml`, `build.rs`, `main.rs`); this phase's
+  freeze is over the *wire/contract* surface, disjoint from the
+  kernel-internal removal set.
+- Semver work on contract-internal surfaces — they never freeze
+  (P40-R2); no version tagging, no compat policy for
+  intra-domain shapes.
+- `cargo fmt --all`; `docs/ring0/` normative text (status tails
+  excepted); ledger rows in other phases' plans; a PR (the lane
+  branch is the deliverable; the architect ratifies at merge).
+
+## Ledger
+
+| Step | Outcome | Status | Commit |
+|---|---|---|---|
+| 40-plan | **Plan draft — the R0.12 ABI and wire freeze phase.** Read order executed: the roadmap verbatim via `git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md` (file absent at HEAD by construction) — Phase 40 rows 534–548 quoted verbatim in Normative inputs (40.1 syscall-table 0–79 final review doc — A-20-1/ADR-0011 block/A-32-1/A-36-1/2/3 ratified into R0_E1, reserved 67–69 stay reserved; 40.2 wire freeze doc — D3, N1, DDENV schema, `slot_layout` bands, `vbridge` v1, version fields pinned, compat policy `ABI_POLICY.md` additive-only until 2.0 + deprecation window; 40.3 `libveridian` wrapper-fidelity audit v2 H — F-22-9 coverage deferral closed, every row a wrapper and a doctest; 40.4 freeze test H — `docs/ring0/ABI-FREEZE-1.0.md` pinned snapshot + CI check failing signature/discriminant change without an amendment file; 40.5 architect sign-off + R0.12 CLOSED doc; exit "ABI frozen with a CI guard; wire contracts versioned and frozen") + Phase-41/42 rows read (the matrix and the 1.0 statement stay out); `docs/ring0/RING0_ROADMAP.md` (R0.12 row 26 verbatim — the blocker column "Mudanças wire ad hoc" is the phase's purpose; :39 convergência "C+E antes de ABI freeze"; C+E posture at :466/:492); `docs/ring0/RING0_SCOPE.md` (the scope contract); `docs/ring0/ABI_POLICY.md` (the compat text 40.2 lands — major/minor/patch, stability classes, A-20-1/R-22-2 discipline); `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` full (the syscall surface: §1 registers, §2 errors `MAX-1..=MAX-18` typed/`MAX-19`+ free, §3 rows incl. §3.7 device/broker, §4 caps, §5 boot, §6 faults, §7 notifs, §8 lifecycle, §9 classes + every recorded amendment + F-22-1 at :530 + the 39.5 disposition tail naming 40.2); `kernel/docs/VBRIDGE-CONTRACT.md` (the ratified freeze precedent — "frozen at R0.12 and versioned from v1"); `kernel/docs/ARCH-DECISION-3/-4/-5` (R-LDD-4 hostile-input; DQ-LDD-1/DQ-AI-1 frozen-at-R0.12; no `SYS_DEBUG_*` door); the `shared/` wire inventory verified at `e1b2b0d` (d3_contract `0x30`/`0x40` bands + A-31-BLK v1.1 + A-U6-VFS v2 + `D3_VFS_MAX_SESSIONS=4`; d3_session discipline; spawn_contract window [1,2] + ERR 1..=15; assist_contract `ASSIST_VERSION=1` [1,1] — G9 in flight; console_contract v1 ops `0x60..0x68`; vbridge_contract `VB_VERSION=1`; ddenv `DDENV_VERSION=2`; inventory `INVENTORY_VERSION=2`; slot_layout bands self-labeled FROZEN; g3_contract; component_abi; boot_info MAGIC "VERIDIAN"; sched_gate contract-internal; **`n1_contract.rs` absent** — 34-K1 K-parked); `libveridian` verified (~90 `pub fn` — r38-k "Missing wrappers: none"; **zero doctests** — `grep -c '/// ```'` = 0, the audit's real delta); `kernel/logs/r37-k/NOTES.md` + `r38-k/NOTES.md` (the inherited K/HW inventory verbatim + F-22-9's table); `PLAN-PHASE39.md` (the format + the in-flight set: 39.4 removal lane, 39.6–39.8/39-rev pending; 39.2 HOLD outstanding; 39.3 zero findings; 39.5's F-22-1 owner naming); `TRACK-U-NATIVE-USERLAND.md` close record at `e1b2b0d` + `AI-PILLAR-ASSESSMENT.md` G-ledger (the carried items verbatim); workspace + in-flight boundaries verified (39.4's set = `guest_control/` + `hypervisor/{backend,cpu,mod}.rs` + `kernel/Cargo.toml` + `build.rs` + `main.rs`; G9's set = `assistant/` + `shared/src/assist_contract.rs` + `user/ask/`; no p40/g9 remote branches); host suite verified this lane **2550/0/19 + 19 doctests** at `e1b2b0d`. Milestone + P40-R1..R8 + DQ-40-1..10 drafted PROPOSED. | done | `phase40 plan:` |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase40: PLAN-PHASE40 draft` |
+| ARCHITECT (rulings P40-R1..R8, DQ-40-1..10 dispositions) | **PROPOSED** — awaiting ratification at merge: DQ-40-1 (a) trust-boundary-exact freeze boundary; DQ-40-2 (a) F-22-1 discharges inside 40.2 — "ratified-as-is", no new door; DQ-40-3 (a) served version set pinned, amendment-gated growth; DQ-40-4 (a) pinned snapshot + amendment-gated mechanical guard; DQ-40-5 (a) N1 named-absent verbatim; DQ-40-6 (a) suite floor records upward through named rows; DQ-40-7 (a) freeze mints no silicon/guest claims; DQ-40-8 (a) nothing gates on the in-flight rows — ASSIST's merged window recorded verbatim; DQ-40-9 (a) `ABI-FREEZE-1.0.md` the single normative artifact + `ABI_POLICY` status tail; DQ-40-10 (a) full allocated set ratified, parked/reserved rows verbatim. |
+| RE-REVIEWER | — |
