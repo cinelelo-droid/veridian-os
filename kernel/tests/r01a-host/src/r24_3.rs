@@ -681,7 +681,8 @@ mod tests {
             cdt_nodes_before,
             "unwind leaks no CDT nodes"
         );
-        // 33.3: the binding table grew to cover the 72-cap e1000 claim.
-        assert_eq!(ownership::claim_capacity_free(), (64, 128));
+        // 38.1: the binding table grew to cover the 192-mint bound
+        // (A-38-1 chunk claims mint up to MAX_CLAIM_IOMEM_MINTS caps).
+        assert_eq!(ownership::claim_capacity_free(), (64, 256));
     }
 }

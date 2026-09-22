@@ -1,0 +1,238 @@
+r38-1-machinery — phase 38.1 lane (p38/1-machinery)
+
+timestamp=2026-09-22T07:45Z
+runner=devin (lane 38.1 — A-38-1 machinery: chunk-granular IoMem mint
+  + PS-bit leaves + DDENV v2 + ROM-BAR probe — the amendment's
+  mechanism half; 38.2 owns the shadow/door consumers)
+base=hoplite/parion-f1e092d0@a1b6908 (phase38 plan + ARCHITECT
+  ratification P38-R1..R8 binding, DQ-38-1..8 disposed)
+branch=p38/1-machinery
+commit=phase38 38.1: A-38-1 machinery — the claim mints one
+  ClaimSlot::IoMem per maximal admitted aligned chunk ({12,21,30})
+  of a declared window (MAX_CLAIM_IOMEM_MINTS=192 replaces
+  MAX_CLAIM_IOMEM_PAGES=72 as the plan bound — a 256 MiB aligned
+  window is 128 mints, never a size_bits=28 object); retype gate
+  admits {12,21,30} via the shared IOMEM_CHUNK_SIZE_BITS;
+  gmem_map_iomem maps whole objects at their granule with the
+  owner's same authority gates; NPT/EPT PS-bit 2 MiB/1 GiB leaf
+  install/walk/translate/unmap where BOTH gpa and phys align
+  (4 KiB path unchanged — the floor); GmemMapping.granule_bits
+  records leaf shape (len_pages stays per-4KiB); DDENV_VERSION=2 —
+  occupancy is one cap slot per CHUNK (DdenvMmio.chunk_count,
+  device_window_len counts chunks; v1 readers refuse cleanly);
+  ROM BAR 0x30 joins the 33.3 probe leg (enable bit held CLEAR in
+  the armed write, originals restored verbatim, window authored at
+  ROM_BAR_INDEX=6 — BarAbsent/BarUnsized/BarUnaligned verdicts
+  typed); A-38-1 amendment appended to the row-74 contract;
+  MAX_DEVICE_BINDINGS 128->256 (192 mints + irq + dma + handle +
+  anchor); pins r38_1 x25; ledger row 38.1 at END; sidecar.
+
+file_set=
+  kernel/src/cap/space.rs (owned — MAX_CLAIM_IOMEM_MINTS: usize =
+    192 :1084 (renamed from MAX_CLAIM_IOMEM_PAGES=72 — the honest
+    semantic is mint count, one binding per minted cap;
+    MAX_CLAIM_WINDOW = mints + MAX_IRQ_SOURCES + 2); claim plan
+    :2846-2895 enumerates chunks via ddenv::iomem_chunk_size_bits
+    per cursor, one ClaimSlot::IoMem{phys,size_bits} per chunk,
+    mmio_mints budget check; retype gate :1757
+    IOMEM_CHUNK_SIZE_BITS.contains(&object_size_bits); frame-
+    registry preflight :2974 sums window_chunk_count;
+    gmem_map_iomem :5854 reads frame.size_bits(), admits {12,21,30},
+    whole-extent P32-R7 exclusivity, owner-root + WRITE gates
+    unchanged)
+  kernel/src/arch/x86_64/svm.rs (owned — NPT_PS bit-7 leaf
+    machinery: NPT_ADDR_MASK_2M/1G, map_leaf/map_ps_leaf at PD and
+    PDPT levels, unmap_leaf, unmap_4k PS guards, PS-aware
+    translate — both-ends-aligned gate, 4 KiB path untouched)
+  kernel/src/arch/x86_64/vmx.rs (owned — EPT twin: EPT_PS,
+    EPT_ADDR_MASK_2M/1G, map_leaf/map_ps_leaf/unmap_leaf, unmap_4k
+    PS guards, PS translate arms — compile-verified only; TCG legs
+    run SVM, EPT is never claimed on TCG per the plan)
+  kernel/src/vm.rs (owned — GmemMapping.granule_bits: u8;
+    GmemBackendMapRecord.granule_bits; map_iomem(gpa,hpa,size_bits,
+    perms) leaf-level select — EXEC refusal, {12,21,30} gate,
+    both-ends InvalidGpa on misalignment; map_range_typed carries
+    granule_bits; coalesce predicates require equal granule;
+    backend_map_range dispatches granule==12 ? 4k : leaf;
+    unmap_4k is leaf-aware — whole/head/tail/interior-split surgery
+    in leaf units)
+  kernel/src/platform/iommu_wiring.rs (owned — PCI_ROM_BAR_OFFSET
+    =0x30, ROM_BAR_INDEX=6; EndpointBarProbe.rom_bar/rom_mask;
+    rom_extent(mask) — 32-bit size-field complement+1 page-rounded;
+    author_bars_one's ROM leg: rom_phys==0 -> BarAbsent{bar:6},
+    mask never landed -> BarUnsized, unaligned -> BarUnaligned,
+    else author_bar_window — the shared window-record shape is
+    extended ADDITIVELY for 38.2's shadow row; precedence fix:
+    complement computed in u32 before widening — a mask that never
+    landed no longer decodes a 4 GiB phantom)
+  kernel/src/main.rs (owned — ROM_BAR_ARM_VALUE=0xFFFF_FFFE;
+    collect_endpoint_bar_probes reads dword 0x30, masks+reads-back
+    inside the COMMAND-masked window with the enable bit held
+    CLEAR, restores the original verbatim before the 6 BARs and
+    COMMAND; [P32-MMIO] print gains rom=/rom_mask=)
+  kernel/src/platform/ownership.rs (owned — MAX_DEVICE_BINDINGS
+    128->256 :400 — one binding per minted cap; single-claim
+    ceiling 192 mints + irq + dma + handle + anchor = 196)
+  shared/src/ddenv.rs (owned — DDENV_VERSION=2 with migration
+    doc; IOMEM_CHUNK_SIZE_BITS=[30,21,12];
+    iomem_chunk_size_bits(phys,remaining) const fn;
+    window_chunk_count(phys,len); device_window_len sums chunks;
+    DdenvMmio.chunk_count: u16 + _reserved[4] (still 24 B);
+    corroborate advances slot by chunk_count; frozen-layout asserts
+    re-pinned — DdenvMmio==24, DdenvIrq==8, DdenvDevice==136,
+    Ddenv==1104)
+  init/src/loader.rs (consumed unchanged — it already sums
+    device_window_len for the claim-span request; the v2 count
+    IS what the claim mints — corroboration by construction)
+  kernel/tests/r01a-host/src/r38_1.rs (new — 25 pins, registered
+    like r37_6)
+  kernel/tests/r01a-host/src/lib.rs (pub mod r38_1; comment)
+  kernel/tests/r01a-host/src/r24_3.rs, r24_6a.rs (binding-table
+    capacity tuple pins (64,128)->(64,256); MAX_DEVICE_BINDINGS
+    pin 128->256 — honest re-sing under A-38-1)
+  kernel/tests/r01a-host/src/r26_5.rs (the framebuffer-shaped
+    refusal re-pointed: page-aligned phys -> 1024 page mints > 192;
+    "size_bits: 12" source pin -> iomem_chunk_size_bits( needle;
+    error-class pin window now 193 mints > bound)
+  kernel/tests/r01a-host/src/r28_2.rs (DDENV_VERSION pins 1->2 —
+    the contract version bump IS this lane)
+  kernel/tests/r01a-host/src/r32_2.rs, r33_2.rs (probe
+    constructors gain rom_bar/rom_mask fields; whole-list verdict
+    asserts gain the trailing BarAbsent{bar:6}; one count pin 6->7)
+  kernel/tests/r01a-host/src/r33_3.rs (over-budget comment +
+    MAX_CLAIM_IOMEM_MINTS=192 + MAX_DEVICE_BINDINGS=256 text pins)
+  kernel/tests/r01a-host/src/r33_6.rs (CLAIM_IOMEM_BOUND 72->192
+    mints; over-bound/whole-set/at-bound windows re-pointed to
+    page-aligned bases that still exercise the bound; radix-8 root
+    where 192 mints must fit; source pins -> the new constant +
+    mmio_mints check)
+  docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (the delegated A-38-1
+    append ONLY — new "Recorded amendments (Phase 38 — A-38-1)"
+    block after A-32-1's :560-614 entry which stands verbatim;
+    records the row-74 relaxation, {12,21,30} chunk mint, both-
+    ends-aligned leaf gate with typed InvalidGpa refusal, atomic
+    whole-object unmap, granule_bits tracker, DDENV v2 occupancy,
+    ROM-window authoring posture; rows 67-69 keep
+    SYS_ERR_DMA_UNSUPPORTED, 72 SYS_DEVICE_CFG, 78-79 reserved)
+  PLAN-PHASE38.md (one ledger row appended at END)
+  kernel/logs/solo-integration/r38-1-machinery.cmd.txt (this file)
+
+mint_shape=
+  Reading B recorded and pinned: chunks are drawn ONLY from the
+  admitted set {12,21,30} — at each offset the maximal ADMITTED
+  aligned chunk is taken (iomem_chunk_size_bits picks the greatest
+  member that divides phys and fits the remaining extent, falling
+  back to 12). A 256 MiB 2 MiB-aligned window mints 128 x 2 MiB
+  caps, NOT one size_bits=28 object — the plan's "size_bits=28 /
+  1 chunk" example is stale sketch text superseded by the ratified
+  set + P38-R3's binding floor (e1000's real TCG windows —
+  0xC10A0000 BAR0 / 0xC1080000 BAR1, 32 pages at non-2MiB-aligned
+  phys — mint 32 page caps byte-identical to the 33.3 stream;
+  verified by r38_1_e1000_window_mints_per_page_byte_identical).
+  Misaligned extents degrade to smaller chunks honestly; nothing
+  silently coalesces. The mint budget is a COUNT OF MINTS
+  (MAX_CLAIM_IOMEM_MINTS=192), sized for the 256 MiB max_hostmem
+  claim (128) + ROM slack (64) — occupancy and DDENV's published
+  count share the SAME enumerator (window_chunk_count) so they
+  cannot diverge.
+
+leaf_levels=
+  size_bits 21 -> PD PS leaf (2 MiB); size_bits 30 -> PDPTE PS leaf
+  (1 GiB); size_bits 12 -> PTE (4 KiB floor, byte-identical path).
+  Both gpa and hpa must align to the leaf size — else InvalidGpa,
+  nothing committed. Coalescing requires equal granule_bits;
+  unmap does leaf-granular interval surgery (whole/head/tail/
+  interior-split) so a 4 KiB unmap inside a leaf cannot tear it.
+  EPT gets the identical machinery compile-verified (--features
+  hypervisor-vmx check clean); SVM is the TCG-selected backend.
+
+ddenv_v2=
+  Version bump is the contract: readers compare ddenv.version ==
+  DDENV_VERSION (userland_rt::corroborate_ddenv_zero returns false
+  on mismatch — v1 readers refuse v2 cleanly, pinned at r38_1).
+  Occupancy semantic: ONE cap slot per chunk — corroborate writes
+  chunk_count per Mmio row and advances cap_slot by it; the
+  claim-span requester consumes device_window_len which now sums
+  chunks — so init's span covers exactly what the claim mints.
+  Zero ABI rows (P38-R5) — a data-contract change only.
+
+rom_probe=
+  bar 0x30 joins the 33.3 leg verbatim in shape: read dword,
+  COMMAND-masked arm writes 0xFFFF_FFFE (all-ones with bit0 —
+  the decode-enable — held CLEAR: never enable a ROM window while
+  arming), read mask, restore original dword before the 6 BARs
+  and COMMAND. Authored when a device carries one: rom_phys!=0 ->
+  extent from the mask -> author_bar_window at ROM_BAR_INDEX=6 —
+  the SAME window record 38.2 shadows (extended additively, no
+  cfgshadow.rs change here per the lane split). Verdicts typed:
+  BarAbsent{6} / BarUnsized{6} / BarUnaligned{6}.
+
+pins_r38_1=
+  kernel/tests/r01a-host/src/r38_1.rs (25 pins):
+  - chunk enumeration: exact-2MiB, exact-1GiB, mixed window
+    {1GiB+2MiB+tail} -> [(30),(21),(12)] in order, 256MiB -> 128
+    2MiB chunks (never 28), misaligned -> honest smaller chunks,
+    sub-page tails page-mint
+  - non-regression floor: e1000-shaped 32-page window at
+    non-leaf-aligned phys mints 32 byte-identical page caps
+  - size_bits gate matrix: retype accepts {12,21,30}, refuses
+    {11,13,20,22,28,29,31} naming the gate; IOMEM_CHUNK_SIZE_BITS
+    source pin
+  - leaf machinery: 2MiB/1GiB leaf install records granule_bits +
+    len_pages per-leaf; adjacent same-granule leaves coalesce;
+    unmap splits in leaf units (head/tail/interior); misaligned
+    gpa refused InvalidGpa; 4KiB path unchanged
+  - NPT/EPT source pins: svm.rs PS consts + map_ps_leaf +
+    translate arms + unmap_4k guards; vmx.rs the twin needles
+  - DDENV v2: VERSION=2, frozen layout sizes, chunk_count field,
+    corroborate writes chunk occupancy + advances cap_slot by it,
+    v1-refusal source pin
+  - ROM probe: BarWindow{bar:6} authored, enable-bit-never-type-
+    flag, degenerate verdicts (absent/unsized/unaligned), arm
+    constant 0xFFFF_FFFE + offsets source-pinned
+  - authority: EXEC refusal + whole-extent P32-R7 exclusivity on
+    leaf maps ("the granule relaxes, never the authority")
+  - contract: A-38-1 block present with the {12,21,30} mint,
+    MAX_CLAIM_IOMEM_MINTS, granule_bits, chunk_count, 0x30 probe,
+    78-79 reserved
+  - space/vm source pins
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none —
+    clean (only pre-existing warnings).
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm — clean.
+  cargo check --features hypervisor-vmx — clean (EPT twin).
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml —
+    test result: ok. 2416 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out (2391 baseline + 25 r38_1 pins;
+    19 doctests separate, all pass).
+  TCG: mechanism-new, no existing-path delta — small windows mint
+    per-page byte-identical (pinned); the leaf machinery only
+    engages for {21,30}-granule objects which no existing ptvblk/pt
+    claim produces, so tools/run-r35-pt-tcg.sh was not re-run.
+
+flags_for_architect=
+  1. Reading B confirmed and pinned (mint_shape= above): the plan's
+     "size_bits=28" sketch is superseded by the ratified {12,21,30}
+     set — 256 MiB mints 128 chunk caps. If the architect intended
+     unrestricted pow2 (fewer caps), the DDENV enumerator, claim
+     mint, and every pin re-derive in lockstep — say the word.
+  2. MAX_DEVICE_BINDINGS grew 128->256 (one binding per minted cap;
+     single-claim ceiling 196 incl. irq+dma+handle+anchor). vmm_smoke
+     MAX_CLAIM_WINDOWS=72 under-covers the kernel's 192 bound —
+     38.2's surface to reconcile (flagged, per the lane split).
+  3. vmm_smoke/pt_leg.rs:515 still does `w.len / 4096` per-page
+     expansion — compiles under v2 (additive field) but produces
+     wrong occupancy for chunk-minted windows until 38.2 lands —
+     expected, per the lane split.
+  4. DDENV v1 readers refuse v2 cleanly by version compare — any
+     stale consumer sees corroborate=false (fail-closed), never a
+     half-read v2 page.
+  5. init/src/loader.rs needed no splice — it consumes
+     device_window_len which now sums chunks; the claim-span check
+     covers the new occupancy by construction.

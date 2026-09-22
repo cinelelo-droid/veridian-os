@@ -336,7 +336,8 @@ mod tests {
     fn r33_3_over_budget_window_refuses_whole_claim() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
-        // 80 pages > 72 — the grown bound still holds a ceiling.
+        // 5 MiB window: {21,21} + 256×12 = 258 mints > 192 — the
+        // A-38-1 chunk bound still holds a ceiling.
         let (mut space, root, caller_cap) =
             fresh_space_with(tree_with_window(32, 0xFE40_0000, 0x50_0000));
         assert_eq!(
@@ -376,8 +377,8 @@ mod tests {
         );
         let plan = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
         assert!(
-            plan.contains("MAX_CLAIM_IOMEM_PAGES: usize = 72"),
-            "the grown page budget is the real e1000 program"
+            plan.contains("MAX_CLAIM_IOMEM_MINTS: usize = 192"),
+            "the A-38-1 chunk budget covers the ptgpu program"
         );
         assert!(
             plan.contains("len % 4096 != 0"),
@@ -398,8 +399,8 @@ mod tests {
         );
         let src = crate::source_pins::read_anchor("kernel/src/platform/ownership.rs");
         assert!(
-            src.contains("MAX_DEVICE_BINDINGS: usize = 128"),
-            "the device-binding journal covers 72-slot claims"
+            src.contains("MAX_DEVICE_BINDINGS: usize = 256"),
+            "the device-binding journal covers the A-38-1 mint bound"
         );
     }
 

@@ -19,7 +19,12 @@
 /// Magic tag at the head of the block — `"DDEV"` little-endian.
 pub const DDENV_MAGIC: u32 = u32::from_le_bytes(*b"DDEV");
 /// Layout version. Any field-level change is a new version.
-pub const DDENV_VERSION: u32 = 1;
+/// 1 → 2 (A-38-1): `DdenvMmio` occupancy becomes per-chunk — the
+/// claim mints one `IoMem` cap per admitted *chunk* of a declared
+/// window, so `cap_slot` names the first chunk's slot and
+/// `chunk_count` names the run. v1 readers decode `len / 4096`
+/// occupancy instead and refuse v2 on the version check.
+pub const DDENV_VERSION: u32 = 2;
 
 /// Maximum device entries one DDENV page carries.
 pub const DDENV_MAX_DEVICES: usize = 8;
@@ -58,35 +63,83 @@ pub const DDENV_CLASS_SERIAL: u8 = 5;
 /// `DeviceType::Generic(tag)` records — `class_tag` carries the tag.
 pub const DDENV_CLASS_GENERIC: u8 = 6;
 
+// ── A-38-1 (DQ-38-3(a)): claim-mint chunk enumeration ──────────────
+// The single definition the kernel's claim plan, the DDENV
+// occupancy writer, and every cap-slot consumer share — a window's
+// mint count is THIS count, never a re-derived page count.
+
+/// The admitted `IoMem` chunk granules, descending — one per
+/// second-level leaf size: 1 GiB PDPTE-PS (30), 2 MiB PD-PS (21),
+/// 4 KiB PT leaf (12). The claim mints the maximal *admitted*
+/// aligned chunk of a declared window at every offset: an offset
+/// whose true maximal power-of-two alignment exceeds the set is
+/// covered by the largest smaller member (a 128 KiB window mints
+/// per-page, its 2 MiB alignment never holding); an offset below the
+/// smallest member's alignment degrades to page chunks honestly —
+/// never a `size_bits` outside {12, 21, 30}, never a silent
+/// coalescing.
+pub const IOMEM_CHUNK_SIZE_BITS: [u8; 3] = [30, 21, 12];
+
+/// The chunk size a window offset admits: the greatest member of
+/// [`IOMEM_CHUNK_SIZE_BITS`] that divides `phys` and fits
+/// `remaining` bytes. Declared windows are 4 KiB-aligned and
+/// page-long (`MmioWindow`'s contract), so the `12` fallback is the
+/// floor, not an error path.
+pub const fn iomem_chunk_size_bits(phys: u64, remaining: u64) -> u8 {
+    let mut i = 0usize;
+    while i < IOMEM_CHUNK_SIZE_BITS.len() {
+        let bits = IOMEM_CHUNK_SIZE_BITS[i];
+        if remaining >> bits != 0 && phys & ((1u64 << bits) - 1) == 0 {
+            return bits;
+        }
+        i += 1;
+    }
+    12
+}
+
+/// The number of `IoMem` chunk caps a window's maximal admitted
+/// decomposition mints — [`DdenvMmio::chunk_count`] and the claim
+/// plan's mint budget count the same enumerator.
+pub const fn window_chunk_count(phys: u64, len: u64) -> u64 {
+    let mut count = 0u64;
+    let mut cursor = 0u64;
+    while cursor < len {
+        let bits = iomem_chunk_size_bits(phys + cursor, len - cursor);
+        count += 1;
+        cursor += 1u64 << bits;
+    }
+    count
+}
+
 /// §2.2 window length a claim installs for a device record: one IoMem
-/// cap PER PAGE of each declared MMIO window (33.3 / DQ-33-3 —
-/// multi-page windows slice at mint) + `irq_count` Interrupt
-/// singletons + one DEVICE_DMA authority iff `has_dma_scope` + the
-/// device handle. `mmio` is the record's declared window list
-/// (`mmio[0..mmio_count]`); each window contributes `len / 4096`
-/// slots. Namespace-2 (authority-record) claims always install
-/// exactly one slot — the grant cap — computed by the caller, not
-/// here. Saturates rather than wraps: an over-`u16` program can never
-/// alias a small claim window.
+/// cap per A-38-1 CHUNK of each declared MMIO window (33.3 minted
+/// per-page, 38.1 lifted to maximal {12,21,30} chunks) + `irq_count`
+/// Interrupt singletons + one DEVICE_DMA authority iff `has_dma_scope`
+/// + the device handle. `mmio` is the record's declared window list
+/// (`mmio[0..mmio_count]`); each window contributes
+/// [`window_chunk_count`] slots. Namespace-2 (authority-record)
+/// claims always install exactly one slot — the grant cap — computed
+/// by the caller, not here. Saturates rather than wraps: an
+/// over-`u16` program can never alias a small claim window.
 pub const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8, has_dma_scope: bool) -> u16 {
     let mut slots = irq_count as u16 + has_dma_scope as u16 + 1;
     let mut i = 0usize;
     while i < mmio.len() {
-        let pages = mmio[i].len / 4096;
-        let pages16 = if pages > u16::MAX as u64 {
+        let chunks = window_chunk_count(mmio[i].phys, mmio[i].len);
+        let chunks16 = if chunks > u16::MAX as u64 {
             u16::MAX
         } else {
-            pages as u16
+            chunks as u16
         };
-        slots = slots.saturating_add(pages16);
+        slots = slots.saturating_add(chunks16);
         i += 1;
     }
     slots
 }
 
-/// One claimed MMIO window (§2.2: one `IoMem` cap per PAGE of the
-/// window — `cap_slot` names the first page's slot and the run
-/// occupies `len / 4096` consecutive slots).
+/// One claimed MMIO window (§2.2 + A-38-1: one `IoMem` cap per
+/// admitted CHUNK of the window — `cap_slot` names the first chunk's
+/// slot and the run occupies `chunk_count` consecutive slots).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DdenvMmio {
@@ -94,9 +147,13 @@ pub struct DdenvMmio {
     pub phys_base: u64,
     /// Window length in bytes.
     pub len: u64,
-    /// Child-root slot the window's FIRST `IoMem` cap was installed at.
+    /// Child-root slot the window's FIRST `IoMem` chunk cap was
+    /// installed at.
     pub cap_slot: u16,
-    pub _reserved: [u8; 6],
+    /// Number of `IoMem` chunk caps the window occupies —
+    /// [`window_chunk_count`] of `(phys_base, len)`.
+    pub chunk_count: u16,
+    pub _reserved: [u8; 4],
 }
 
 /// One claimed IRQ singleton (§2.2: one `Interrupt` cap per declared ISA
@@ -174,7 +231,8 @@ impl DdenvMmio {
         phys_base: 0,
         len: 0,
         cap_slot: DDENV_SLOT_NONE,
-        _reserved: [0; 6],
+        chunk_count: 0,
+        _reserved: [0; 4],
     };
 }
 
@@ -266,21 +324,21 @@ impl Ddenv {
                 entry.irq_count = rec.irq_count;
                 let mut slot = base_slot;
                 for (j, window) in rec.mmio[..rec.mmio_count as usize].iter().enumerate() {
+                    // A-38-1: the claim installs one IoMem cap per
+                    // admitted CHUNK of the window — the entry's
+                    // cap_slot is the first chunk's slot and the run
+                    // extends `chunk_count` slots; the next resource
+                    // lands after the whole run.
+                    let chunks = window_chunk_count(window.phys, window.len);
+                    let chunk_count = u16::try_from(chunks).unwrap_or(u16::MAX);
                     entry.mmio[j] = DdenvMmio {
                         phys_base: window.phys,
                         len: window.len,
                         cap_slot: slot,
-                        _reserved: [0; 6],
+                        chunk_count,
+                        _reserved: [0; 4],
                     };
-                    // 33.3 (DQ-33-3): the claim installs one IoMem cap
-                    // per PAGE of the window — the entry's cap_slot is
-                    // the first page's slot and the run extends
-                    // `len / 4096` slots; the next resource lands after
-                    // the whole run.
-                    let pages = window.len / 4096;
-                    slot = slot.saturating_add(
-                        u16::try_from(pages).unwrap_or(u16::MAX),
-                    );
+                    slot = slot.saturating_add(chunk_count);
                 }
                 for (k, &line) in rec.irq_lines[..rec.irq_count as usize].iter().enumerate() {
                     entry.irq[k] = DdenvIrq {

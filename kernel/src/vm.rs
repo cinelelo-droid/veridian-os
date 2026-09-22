@@ -562,6 +562,13 @@ pub struct GmemMapping {
     pub hpa_base: u64,
     /// Interval length in 4 KiB pages.
     pub len_pages: u32,
+    /// A-38-1: the leaf granularity every page of the interval is
+    /// backed by — 12 (PT), 21 (PD-PS), or 30 (PDPTE-PS). A
+    /// `granule_bits > 12` interval's bases stay leaf-aligned and its
+    /// length a whole number of leaves; `unmap_4k` removes the
+    /// covering leaf whole, never a page slice of it. Part of the
+    /// coalesce predicate — leaves of different sizes never fuse.
+    pub granule_bits: u8,
     /// `GMAP_PERM_*` mask.
     pub perms: u8,
     /// A-32-1 (row 74): the interval's leaf memory type — `true` marks
@@ -621,18 +628,29 @@ pub struct GmemBackendMapRecord {
     pub hpa_base: u64,
     pub len_bytes: u64,
     pub perms: u8,
+    /// A-38-1: the leaf granularity the commit installed (12 / 21 /
+    /// 30) — the leaf-shape evidence the r38_1 pins read.
+    pub granule_bits: u8,
     pub uc: bool,
 }
 #[cfg(test)]
 pub static GMEM_BACKEND_TRACE: Mutex<heapless::Vec<GmemBackendMapRecord, 512>> =
     Mutex::new(heapless::Vec::new());
 #[cfg(test)]
-fn gmem_backend_trace(gpa_base: u64, hpa_base: u64, len_bytes: u64, perms: u8, uc: bool) {
+fn gmem_backend_trace(
+    gpa_base: u64,
+    hpa_base: u64,
+    len_bytes: u64,
+    perms: u8,
+    granule_bits: u8,
+    uc: bool,
+) {
     let _ = GMEM_BACKEND_TRACE.lock().push(GmemBackendMapRecord {
         gpa_base,
         hpa_base,
         len_bytes,
         perms,
+        granule_bits,
         uc,
     });
 }
@@ -667,21 +685,39 @@ impl GuestMemoryObject {
         self.map_range(gpa, hpa, 1, perms)
     }
 
-    /// A-32-1 (row 74) `SYS_GMEM_MAP_IOMEM` — one 4 KiB claim-minted
-    /// IoMem page committed as a **UC leaf** (NPT PWT|PCD / EPT MT=UC).
-    /// Identical gates to [`Self::map_4k`] plus the ratified EXEC
-    /// refusal; the cap/ownership/exclusivity gates live in
+    /// A-38-1 leaf-floor constant: every pre-38 path maps 4 KiB
+    /// leaves — the argument `map_range`/`unmap_4k` pass where the
+    /// leaf shape is not the caller's choice.
+    const GRANULE_4K: u8 = 12;
+
+    /// A-32-1 (row 74), A-38-1: `SYS_GMEM_MAP_IOMEM` — one
+    /// claim-minted IoMem chunk committed as a **UC leaf** of the
+    /// object's own granularity (`size_bits ∈ {12,21,30}` → PT /
+    /// PD-PS / PDPTE-PS). Identical gates to [`Self::map_4k`] plus
+    /// the ratified EXEC refusal and the both-ends leaf-alignment
+    /// gate — a misaligned request fails typed, never silently splits
+    /// the leaf; the cap/ownership/exclusivity gates live in
     /// `cap::space::gmem_map_iomem` (P32-R7).
-    pub fn map_iomem_4k(
+    pub fn map_iomem(
         &mut self,
         gpa: u64,
         hpa: PhysAddr,
+        size_bits: u8,
         perms: u8,
     ) -> Result<(), VmmError> {
         if perms & (crate::syscall::GMAP_PERM_EXEC as u8) != 0 {
             return Err(VmmError::InvalidArgument("iomem map refuses EXEC"));
         }
-        self.map_range_typed(gpa, hpa, 1, perms, true)
+        if !veridian_shared::ddenv::IOMEM_CHUNK_SIZE_BITS.contains(&size_bits) {
+            return Err(VmmError::InvalidArgument(
+                "iomem map serves leaf granules {12,21,30} only",
+            ));
+        }
+        let leaf_len = 1u64 << size_bits;
+        if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        self.map_range_typed(gpa, hpa, 1 << (size_bits - 12), perms, true, size_bits)
     }
 
     /// §2.3 `SYS_GMEM_MAP_RANGE` (A-30-2, row 73) — map `pages`
@@ -704,14 +740,17 @@ impl GuestMemoryObject {
         pages: u64,
         perms: u8,
     ) -> Result<(), VmmError> {
-        self.map_range_typed(gpa_base, hpa_base, pages, perms, false)
+        self.map_range_typed(gpa_base, hpa_base, pages, perms, false, Self::GRANULE_4K)
     }
 
     /// The `map_range` walk with an explicit leaf memory type —
-    /// `uc = true` commits a write-back-disabled leaf (A-32-1 IoMem).
-    /// Every check and the coalesce predicate below run on the same
-    /// rules; the `uc` flag only widens the merge predicate and sets
-    /// the leaf's memory-type bits in [`Self::backend_map_range`].
+    /// `uc = true` commits a write-back-disabled leaf (A-32-1 IoMem)
+    /// — and an explicit leaf granularity (`granule_bits = 12` for
+    /// every pre-38 caller; A-38-1 IoMem chunks pass the object's
+    /// own `size_bits`). Every check and the coalesce predicate below
+    /// run on the same rules; `uc`/`granule_bits` only widen the
+    /// merge predicate and name the leaf the backend installs in
+    /// [`Self::backend_map_range`].
     fn map_range_typed(
         &mut self,
         gpa_base: u64,
@@ -719,6 +758,7 @@ impl GuestMemoryObject {
         pages: u64,
         perms: u8,
         uc: bool,
+        granule_bits: u8,
     ) -> Result<(), VmmError> {
         if (gpa_base & 0xfff) != 0 || (hpa_base.as_u64() & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
@@ -761,11 +801,13 @@ impl GuestMemoryObject {
         let left = self.mappings.iter().position(|iv| {
             iv.perms == perms
                 && iv.uc == uc
+                && iv.granule_bits == granule_bits
                 && iv.gpa_end() == gpa_base && iv.hpa_end() == hpa_base.as_u64()
         });
         let right = self.mappings.iter().position(|iv| {
             iv.perms == perms
                 && iv.uc == uc
+                && iv.granule_bits == granule_bits
                 && iv.gpa_base == new_gpa_end
                 && iv.hpa_base == new_hpa_end
         });
@@ -791,7 +833,9 @@ impl GuestMemoryObject {
             return Err(VmmError::OutOfMemory("gmem mapping tracker"));
         }
 
-        if let Err(err) = self.backend_map_range(gpa_base, hpa_base, len_bytes, perms, uc) {
+        if let Err(err) =
+            self.backend_map_range(gpa_base, hpa_base, len_bytes, perms, uc, granule_bits)
+        {
             self.unmap_range_reverse(gpa_base, pages);
             return Err(err);
         }
@@ -815,6 +859,7 @@ impl GuestMemoryObject {
                     gpa_base,
                     hpa_base: hpa_base.as_u64(),
                     len_pages: merged_len as u32,
+                    granule_bits,
                     perms,
                     uc,
                 };
@@ -826,6 +871,7 @@ impl GuestMemoryObject {
                     gpa_base,
                     hpa_base: hpa_base.as_u64(),
                     len_pages: pages as u32,
+                    granule_bits,
                     perms,
                     uc,
                 })
@@ -877,10 +923,12 @@ impl GuestMemoryObject {
         })
     }
 
-    /// Backend dispatch for [`Self::map_range`]: one contiguous
-    /// `len_bytes` run on the bound second-level table. `uc` selects
-    /// the leaf memory type (A-32-1 — uncacheable for claim-minted
-    /// IoMem; write-back otherwise).
+    /// Backend dispatch for [`Self::map_range`]/[`Self::map_iomem`]:
+    /// one contiguous `len_bytes` run on the bound second-level table
+    /// at `granule_bits` leaf granularity — 12 walks 4 KiB pages, 21 /
+    /// 30 install a single PS leaf (A-38-1: `len_bytes` is then exactly
+    /// one leaf). `uc` selects the leaf memory type (A-32-1 —
+    /// uncacheable for claim-minted IoMem; write-back otherwise).
     fn backend_map_range(
         &mut self,
         gpa_base: u64,
@@ -888,6 +936,7 @@ impl GuestMemoryObject {
         len_bytes: u64,
         perms: u8,
         uc: bool,
+        granule_bits: u8,
     ) -> Result<(), VmmError> {
         match &mut self.backend_state {
             GmemBackendState::ModelOnly => {
@@ -898,7 +947,14 @@ impl GuestMemoryObject {
                     return Err(VmmError::InvalidMapping("model map_range injected failure"));
                 }
                 #[cfg(test)]
-                gmem_backend_trace(gpa_base, hpa_base.as_u64(), len_bytes, perms, uc);
+                gmem_backend_trace(
+                    gpa_base,
+                    hpa_base.as_u64(),
+                    len_bytes,
+                    perms,
+                    granule_bits,
+                    uc,
+                );
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
@@ -907,8 +963,13 @@ impl GuestMemoryObject {
                 if uc {
                     perms = perms.uc();
                 }
-                ept.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
-                    .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed"))
+                if granule_bits == 12 {
+                    ept.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
+                        .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed"))
+                } else {
+                    ept.map_leaf(gpa_base, hpa_base, granule_bits, perms)
+                        .map_err(|_| VmmError::InvalidMapping("ept map_leaf failed"))
+                }
             }
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { npt } => {
@@ -916,8 +977,13 @@ impl GuestMemoryObject {
                 if uc {
                     perms = perms.uc();
                 }
-                npt.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
-                    .map_err(|_| VmmError::InvalidMapping("npt map_range_4k failed"))
+                if granule_bits == 12 {
+                    npt.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
+                        .map_err(|_| VmmError::InvalidMapping("npt map_range_4k failed"))
+                } else {
+                    npt.map_leaf(gpa_base, hpa_base, granule_bits, perms)
+                        .map_err(|_| VmmError::InvalidMapping("npt map_leaf failed"))
+                }
             }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
@@ -950,20 +1016,24 @@ impl GuestMemoryObject {
         }
     }
 
-    /// §2.3 `GuestMemory::unmap(gpa)` — remove one 4 KiB translation.
-    /// Interval-compact tracker: an interior removal splits the extent
-    /// into two entries, consuming one extra slot — a tracker at
-    /// capacity refuses BEFORE the backend walk so the list never
-    /// diverges from the backend tables.
+    /// §2.3 `GuestMemory::unmap(gpa)` — remove the leaf covering
+    /// `gpa`. A-38-1: the removal unit is the interval's own leaf
+    /// granularity — a 4 KiB page for `granule_bits = 12`, a whole
+    /// PD-PS / PDPTE-PS leaf for the IoMem chunk granules (leaves are
+    /// atomic; there is no "4 KiB of a 2 MiB leaf"). Interval-compact
+    /// tracker: an interior removal splits the extent into two
+    /// entries, consuming one extra slot — a tracker at capacity
+    /// refuses BEFORE the backend walk so the list never diverges
+    /// from the backend tables.
     ///
     /// 31.8 / N6 — the interior-on-full refusal is *transient* (the
-    /// PTE stays live, the tracker is untouched), and its consumer set
+    /// leaf stays live, the tracker is untouched), and its consumer set
     /// is exactly two:
     /// - `SYS_GMEM_UNMAP` (`gmem_unmap`) — the caller sees `Err` and may
     ///   retry once a slot frees;
     /// - `unmap_frame_translations` (frame death in `cap::space`) — a
     ///   failed consult retains the dying frame fail-closed: a bounded
-    ///   leak, never a free under a live PTE. The retained frame is
+    ///   leak, never a free under a live leaf. The retained frame is
     ///   re-driven by the orphan sweep and drains as soon as a slot
     ///   frees — via a coalesced `map_range`, a whole-interval unmap
     ///   (boundary shrinks never need a slot), or the GuestMemory's own
@@ -980,7 +1050,14 @@ impl GuestMemoryObject {
             .position(|iv| iv.covers_gpa(gpa))
             .ok_or(VmmError::InvalidMapping("no mapping for gpa"))?;
         let iv = self.mappings[pos];
-        let interior = gpa != iv.gpa_base && gpa != iv.gpa_end() - 4096;
+        // A-38-1: removal happens in the interval's leaf units — the
+        // interval's bases stay leaf-aligned (map-side gate), so the
+        // leaf covering `gpa` sits wholly inside the interval.
+        let leaf_len = 1u64 << iv.granule_bits;
+        let leaf_pages = leaf_len / 4096;
+        let leaf_base = gpa & !(leaf_len - 1);
+        let leaf_end = leaf_base + leaf_len;
+        let interior = leaf_base != iv.gpa_base && leaf_end != iv.gpa_end();
         if interior && self.mappings.is_full() {
             return Err(VmmError::OutOfMemory("gmem mapping tracker (split needs a slot)"));
         }
@@ -989,40 +1066,52 @@ impl GuestMemoryObject {
             GmemBackendState::ModelOnly => {}
             #[cfg(feature = "hypervisor-vmx")]
             GmemBackendState::Vmx { ept } => {
-                ept.unmap_4k(gpa)
-                    .map_err(|_| VmmError::InvalidMapping("ept unmap_4k failed"))?;
+                if iv.granule_bits == Self::GRANULE_4K {
+                    ept.unmap_4k(gpa)
+                        .map_err(|_| VmmError::InvalidMapping("ept unmap_4k failed"))?;
+                } else {
+                    ept.unmap_leaf(gpa)
+                        .map_err(|_| VmmError::InvalidMapping("ept unmap_leaf failed"))?;
+                }
             }
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { npt } => {
-                npt.unmap_4k(gpa)
-                    .map_err(|_| VmmError::InvalidMapping("npt unmap_4k failed"))?;
+                if iv.granule_bits == Self::GRANULE_4K {
+                    npt.unmap_4k(gpa)
+                        .map_err(|_| VmmError::InvalidMapping("npt unmap_4k failed"))?;
+                } else {
+                    npt.unmap_leaf(gpa)
+                        .map_err(|_| VmmError::InvalidMapping("npt unmap_leaf failed"))?;
+                }
             }
             #[allow(unreachable_patterns)]
             _ => return Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
         }
 
-        if iv.len_pages == 1 {
+        if leaf_base == iv.gpa_base && leaf_end == iv.gpa_end() {
             self.mappings.remove(pos);
-        } else if gpa == iv.gpa_base {
-            // Head shrink: the interval now starts one page later.
+        } else if leaf_base == iv.gpa_base {
+            // Head shrink: the interval now starts one leaf later.
             self.mappings[pos] = GmemMapping {
-                gpa_base: iv.gpa_base + 4096,
-                hpa_base: iv.hpa_base + 4096,
-                len_pages: iv.len_pages - 1,
+                gpa_base: iv.gpa_base + leaf_len,
+                hpa_base: iv.hpa_base + leaf_len,
+                len_pages: iv.len_pages - leaf_pages as u32,
+                granule_bits: iv.granule_bits,
                 perms: iv.perms,
                 uc: iv.uc,
             };
-        } else if gpa == iv.gpa_end() - 4096 {
+        } else if leaf_end == iv.gpa_end() {
             // Tail shrink.
-            self.mappings[pos].len_pages = iv.len_pages - 1;
+            self.mappings[pos].len_pages = iv.len_pages - leaf_pages as u32;
         } else {
-            // Interior split: [gpa_base, gpa) keeps `pos`, the
-            // [gpa+4KiB, gpa_end) remainder inserts behind it.
-            let left_pages = ((gpa - iv.gpa_base) / 4096) as u32;
+            // Interior split: [gpa_base, leaf_base) keeps `pos`, the
+            // [leaf_end, gpa_end) remainder inserts behind it.
+            let left_pages = ((leaf_base - iv.gpa_base) / 4096) as u32;
             let right = GmemMapping {
-                gpa_base: gpa + 4096,
-                hpa_base: iv.hpa_base + (gpa - iv.gpa_base) + 4096,
-                len_pages: iv.len_pages - left_pages - 1,
+                gpa_base: leaf_end,
+                hpa_base: iv.hpa_base + (leaf_base - iv.gpa_base) + leaf_len,
+                len_pages: iv.len_pages - left_pages - leaf_pages as u32,
+                granule_bits: iv.granule_bits,
                 perms: iv.perms,
                 uc: iv.uc,
             };

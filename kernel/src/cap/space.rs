@@ -1072,18 +1072,21 @@ enum ClaimSlot {
 /// encodings apart (`release_swept_handoff_latch`).
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
-/// Largest IoMem set a claim can mint (33.3 / DQ-33-3): multi-page
-/// `MmioWindow`s slice into one `size_bits == 12` IoMem cap PER PAGE at
-/// install, so the claim-plan bound is a PAGE budget, not a window
-/// count. Sized for the e1000 passthrough record — BAR0 32 + BAR1 32 +
-/// BAR3 4 = 68 IoMem caps — plus one window's slack; a record whose
-/// declared extents exceed the budget refuses `ClaimError::Failed` at
-/// plan time, never truncates silently.
-const MAX_CLAIM_IOMEM_PAGES: usize = 72;
+/// Largest IoMem set a claim can mint: 33.3 bound the PAGE count
+/// (every chunk was a page); A-38-1 re-expresses the bound as the
+/// CHUNK count of the admitted-granule decomposition
+/// (`veridian_shared::ddenv::iomem_chunk_size_bits` — one
+/// `ClaimSlot::IoMem` per maximal {12,21,30} chunk). Sized for the
+/// ptgpu program — a 256 MiB window mints 128 × 2 MiB chunk caps,
+/// a ≤256 KiB ROM window ≤64 page caps, small BARs a few more —
+/// a record whose mint count exceeds the budget refuses
+/// `ClaimError::Failed` at plan time, never truncates silently.
+const MAX_CLAIM_IOMEM_MINTS: usize = 192;
 
-/// Largest install window a claim can produce: every minted IoMem page
-/// + every IRQ singleton + the DMA authority + the device handle (§2.2).
-const MAX_CLAIM_WINDOW: usize = MAX_CLAIM_IOMEM_PAGES + MAX_IRQ_SOURCES + 2;
+/// Largest install window a claim can produce: every minted IoMem
+/// chunk cap + every IRQ singleton + the DMA authority + the device
+/// handle (§2.2).
+const MAX_CLAIM_WINDOW: usize = MAX_CLAIM_IOMEM_MINTS + MAX_IRQ_SOURCES + 2;
 
 /// R0.8 Phase 24.3 host-test override: the claim inventory the op
 /// resolves (same shape as `B1_TEST_DEVICE_TREE` — `PHASE2_STATE` is a
@@ -1748,8 +1751,11 @@ impl CapabilitySpace {
                 if count != 1 {
                     return Err("IoMem retype supports count=1 only");
                 }
-                if object_size_bits != FRAME_OBJECT_SIZE_BITS_4K {
-                    return Err("IoMem retype expects size_bits=12");
+                // A-38-1: IoMem objects carry leaf-granule sizes —
+                // 4 KiB / 2 MiB / 1 GiB — the same set the claim's
+                // chunk enumeration mints.
+                if !veridian_shared::ddenv::IOMEM_CHUNK_SIZE_BITS.contains(&object_size_bits) {
+                    return Err("IoMem retype expects size_bits in {12,21,30}");
                 }
                 Ok(())
             }
@@ -2837,23 +2843,26 @@ impl CapabilitySpace {
                 .map_err(|_| ClaimError::Failed)?;
         }
         if let Some(resources) = resources {
-            let mut mmio_pages = 0usize;
+            let mut mmio_mints = 0usize;
             for window in resources.mmio_windows() {
                 let len = window.len();
-                // F-24.8a-4 / 26.5, lifted by 33.3 (DQ-33-3): the claim
-                // mints one `size_bits == 12` IoMem cap PER PAGE of a
-                // declared window — the only mappable shape is still a
-                // 4 KiB-aligned page-multiple extent (the restrict moved
-                // from `len == 4096` to `len % 4096 == 0`, enforced at
-                // `MmioWindow` construction and belted here). The
-                // window's `phys + len` cannot wrap (construction), so
-                // the page bases can't either. A record whose declared
-                // pages exceed [`MAX_CLAIM_IOMEM_PAGES`] is terminally
-                // unsatisfiable: DEVICE_FAILED, never a silently
-                // truncated install set. 33.6 (m-33-1): the named
-                // budget is enforced as a bound on the WHOLE IoMem
-                // set, and every tail push below propagates `?` —
-                // the install set can never shrink silently.
+                // F-24.8a-4 / 26.5, lifted by 33.3 (DQ-33-3) and again
+                // by 38.1 (A-38-1 / DQ-38-3(a)): the claim mints one
+                // IoMem cap per maximal *admitted* aligned chunk of a
+                // declared window — granules {12,21,30} only, so a
+                // small page-window mints per-page exactly as before
+                // (P38-R3), a misaligned extent degrades to chunk
+                // granularity honestly, never silently coalesces. The
+                // only mappable shape is still a 4 KiB-aligned
+                // page-multiple extent (enforced at `MmioWindow`
+                // construction and belted here). The window's
+                // `phys + len` cannot wrap (construction), so the
+                // chunk bases can't either. A record whose declared
+                // mint count exceeds [`MAX_CLAIM_IOMEM_MINTS`] is
+                // terminally unsatisfiable: DEVICE_FAILED, never a
+                // silently truncated install set. The mint count is
+                // the SAME enumerator `ddenv::window_chunk_count`
+                // publishes — occupancy cannot diverge from the plan.
                 if window.phys() % 4096 != 0 || len % 4096 != 0 {
                     // The defect is permanent for this record, so the
                     // claim is terminally unsatisfiable: DEVICE_FAILED,
@@ -2861,20 +2870,26 @@ impl CapabilitySpace {
                     // not a lifecycle transition).
                     return Err(ClaimError::Failed);
                 }
-                let pages = (len / 4096) as usize;
-                mmio_pages += pages;
-                if mmio_pages > MAX_CLAIM_IOMEM_PAGES {
-                    // A record whose declared IoMem set exceeds the
-                    // page budget is terminally unsatisfiable —
-                    // refused before any page lands in the plan.
-                    return Err(ClaimError::Failed);
-                }
-                for page in 0..pages {
+                let mut cursor = 0u64;
+                while cursor < len {
+                    let chunk_phys = window.phys() + cursor;
+                    let size_bits = veridian_shared::ddenv::iomem_chunk_size_bits(
+                        chunk_phys,
+                        len - cursor,
+                    );
+                    mmio_mints += 1;
+                    if mmio_mints > MAX_CLAIM_IOMEM_MINTS {
+                        // A record whose declared IoMem set exceeds
+                        // the mint budget is terminally unsatisfiable
+                        // — refused before any chunk lands in the plan.
+                        return Err(ClaimError::Failed);
+                    }
                     plan.push(ClaimSlot::IoMem {
-                        phys: window.phys() + page as u64 * 4096,
-                        size_bits: 12,
+                        phys: chunk_phys,
+                        size_bits,
                     })
                     .map_err(|_| ClaimError::Failed)?;
+                    cursor += 1u64 << size_bits;
                 }
             }
             for source in resources.irq_sources() {
@@ -2950,11 +2965,13 @@ impl CapabilitySpace {
         if CDT.lock().available() < window_count + 1 {
             return Err(ClaimError::CapPlumbing("CDT capacity exhausted for claim"));
         }
-        // IoMem caps mint one Frame registry object PER PAGE of every
-        // declared window — the capacity check counts pages, not windows.
+        // IoMem caps mint one Frame registry object PER CHUNK of
+        // every declared window — the capacity check counts chunks,
+        // not windows (A-38-1: the mint and DDENV share the
+        // `window_chunk_count` enumerator).
         let mmio_count = resources.map_or(0, |r| {
             r.mmio_windows()
-                .map(|w| (w.len() / 4096) as usize)
+                .map(|w| veridian_shared::ddenv::window_chunk_count(w.phys(), w.len()) as usize)
                 .sum()
         });
         let free_frames = self
@@ -5815,18 +5832,25 @@ impl CapabilitySpace {
     }
 
     /// A-32-1 (row 74) `SYS_GMEM_MAP_IOMEM` — map ONE claim-minted
-    /// `IoMem` page into the guest as a **UC leaf** (NPT PWT|PCD /
-    /// EPT MT=UC; `perms` may be any non-zero `GMAP_PERM_READ|WRITE`
-    /// subset, EXEC refused inside `map_iomem_4k`).
+    /// `IoMem` chunk into the guest as a **UC leaf** of the object's
+    /// own granularity (NPT PWT|PCD / EPT MT=UC; `perms` may be any
+    /// non-zero `GMAP_PERM_READ|WRITE` subset, EXEC refused inside
+    /// `map_iomem`).
     ///
     /// Gates beyond the `gmem_map` baseline: the IoMem cap must carry
     /// WRITE and a live CDT node, the frame's `owner_cspace_root` must
     /// equal the caller's CSpace root (the claim's OwningRoot — CDT
     /// liveness of the cap is the live claim generation), and P32-R7
-    /// exclusivity: any live tracker interval covering the page's hpa
-    /// under ANY GuestMemory — including a same-gmem alias — is a typed
-    /// refusal. `SYS_GMEM_UNMAP(gpa)` removes the leaf uniformly and
-    /// `unmap_frame_translations` already covers the hpa on frame death.
+    /// exclusivity: any live tracker interval overlapping the object's
+    /// whole hpa extent under ANY GuestMemory — including a same-gmem
+    /// alias — is a typed refusal. `SYS_GMEM_UNMAP(gpa)` removes the
+    /// covering leaf at any granularity and `unmap_frame_translations`
+    /// already covers the hpa on frame death.
+    ///
+    /// A-38-1: the object's `size_bits` selects the leaf level — 12
+    /// (PT), 21 (PD-PS), 30 (PDPTE-PS) — installed only where the
+    /// object's phys base and the guest GPA are BOTH leaf-aligned;
+    /// anything else is a typed refusal, never a silent split.
     pub(crate) fn gmem_map_iomem(
         &mut self,
         root_cnode: ObjectHandle,
@@ -5861,31 +5885,41 @@ impl CapabilitySpace {
         let frame = self
             .frame_object(iomem_cap.object_ref)
             .ok_or(VmmError::CapSpace("iomem object not found"))?;
-        if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
-            return Err(VmmError::InvalidArgument("iomem map serves 4 KiB pages only"));
+        let size_bits = frame.size_bits();
+        if !veridian_shared::ddenv::IOMEM_CHUNK_SIZE_BITS.contains(&size_bits) {
+            return Err(VmmError::InvalidArgument(
+                "iomem map serves leaf granules {12,21,30} only",
+            ));
         }
-        // The claim mints the IoMem page with `owner_cspace_root =
+        // The claim mints the IoMem object with `owner_cspace_root =
         // target_root` — the caller's root must BE that owner.
         if frame.owner_cspace_root() != root_cnode {
-            return Err(VmmError::CapSpace("iomem page owned by a different CSpace root"));
+            return Err(VmmError::CapSpace("iomem object owned by a different CSpace root"));
         }
         let hpa = frame.phys_base();
+        let hpa_end = hpa
+            .as_u64()
+            .checked_add(1u64 << size_bits)
+            .ok_or(VmmError::InvalidMapping("iomem extent overflows address space"))?;
 
-        // P32-R7: one IoMem page ↔ at most one GuestMemory. A live
-        // interval covering this hpa under ANY gmem refuses the map;
-        // unmap clears exclusivity automatically.
+        // P32-R7: one IoMem extent ↔ at most one GuestMemory. A live
+        // interval overlapping ANY part of the object's hpa extent
+        // under ANY gmem refuses the map; unmap clears exclusivity
+        // automatically.
         if self.gmems.iter().any(|slot| {
-            slot.object
-                .as_ref()
-                .is_some_and(|g| g.mappings.iter().any(|iv| iv.covers_hpa(hpa.as_u64())))
+            slot.object.as_ref().is_some_and(|g| {
+                g.mappings
+                    .iter()
+                    .any(|iv| iv.hpa_base < hpa_end && hpa.as_u64() < iv.hpa_end())
+            })
         }) {
-            return Err(VmmError::InvalidMapping("iomem page already guest-mapped"));
+            return Err(VmmError::InvalidMapping("iomem extent already guest-mapped"));
         }
 
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_iomem_4k(gpa, hpa, perms)
+        gmem.map_iomem(gpa, hpa, size_bits, perms)
     }
 
     /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a

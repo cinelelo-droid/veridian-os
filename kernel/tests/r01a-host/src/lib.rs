@@ -7603,6 +7603,20 @@ pub mod u6_vfs2;
 
 
 
+// ─── Phase 38.1 (p38/1-machinery): the A-38-1 machinery — the
+// chunk-granular claim mint (one IoMem cap per maximal admitted
+// aligned {12,21,30} chunk of a declared window; the e1000/vblk
+// per-page shape byte-identical as the P38-R3 floor), the NPT/EPT
+// PS-bit leaf machinery (map_leaf/unmap_leaf, leaf-atomic remove,
+// PS-aware translate) with vm.rs leaf selection + granule-shaped
+// tracker intervals, DDENV v2 (per-chunk occupancy —
+// cap_slot + chunk_count, version 2 refusing v1 readers), the
+// ROM-BAR 0x30 probe leg (enable-held-clear arm, restore verbatim,
+// verdicts at bar index 6), and the delegated A-38-1 ABI append.
+pub mod r38_1;
+
+
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

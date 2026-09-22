@@ -109,6 +109,13 @@ const EPT_MEMORY_TYPE_WB: u64 = 6 << 3;
 // writer strips it and emits `EPT_MEMORY_TYPE_UC` instead of WB.
 const EPT_PERM_MEM_UC: u64 = 1 << 63;
 const EPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
+/// A-38-1: the PS bit turns a PD or PDPT slot into a leaf — a 2 MiB
+/// or 1 GiB guest-physical mapping (same encoding position as NPT).
+const EPT_PS: u64 = 1 << 7;
+/// Host-physical address field of a 2 MiB PD-PS leaf (bits 51:21).
+const EPT_ADDR_MASK_2M: u64 = 0x000f_ffff_ffe0_0000;
+/// Host-physical address field of a 1 GiB PDPTE-PS leaf (bits 51:30).
+const EPT_ADDR_MASK_1G: u64 = 0x000f_ffff_c000_0000;
 const EPTP_WB: u64 = 6;
 const EPTP_4_LEVEL: u64 = 3 << 3;
 const EPTP_ENABLE_AD: u64 = 1 << 6;
@@ -1106,8 +1113,135 @@ impl Ept {
         Ok(())
     }
 
+    /// A-38-1: install ONE leaf at `size_bits ∈ {12,21,30}` granularity
+    /// — 12 plants a PT leaf, 21 a PD-PS (2 MiB) leaf, 30 a PDPTE-PS
+    /// (1 GiB) leaf. Both `gpa` and `hpa` must carry the leaf's own
+    /// alignment; a live slot at the leaf's level refuses rather than
+    /// orphaning a table pointer or an existing leaf. Compile-verified
+    /// twin of `Npt::map_leaf` — never claimed on TCG.
+    pub(crate) fn map_leaf(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        size_bits: u8,
+        perms: EptPerms,
+    ) -> Result<(), VmxError> {
+        match size_bits {
+            12 => self.map_4k(gpa, hpa, perms),
+            21 | 30 => self.map_ps_leaf(gpa, hpa, size_bits, perms),
+            _ => Err(VmxError::BadEptMapping),
+        }
+    }
+
+    fn map_ps_leaf(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        size_bits: u8,
+        perms: EptPerms,
+    ) -> Result<(), VmxError> {
+        let leaf_len = 1u64 << size_bits;
+        if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+        let raw = perms.bits();
+        let bits = raw & !EPT_PERM_MEM_UC;
+        if bits == 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+        let memory_type = if raw & EPT_PERM_MEM_UC != 0 {
+            EPT_MEMORY_TYPE_UC
+        } else {
+            EPT_MEMORY_TYPE_WB
+        };
+        let addr_mask = if size_bits == 30 {
+            EPT_ADDR_MASK_1G
+        } else {
+            EPT_ADDR_MASK_2M
+        };
+        if hpa.as_u64() & !addr_mask != 0 {
+            return Err(VmxError::GuestMemoryOutOfRange);
+        }
+
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+
+        let pdpt = self.ensure_table(self.pml4, pml4_i, "ept-pdpt")?;
+        unsafe {
+            let pdpt_table = table_mut(pdpt);
+            let pdpte = pdpt_table[pdpt_i];
+            if size_bits == 30 {
+                if pdpte & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 {
+                    return Err(VmxError::BadEptMapping);
+                }
+                pdpt_table[pdpt_i] = hpa.as_u64() | bits | memory_type | EPT_PS;
+            } else {
+                // A covering 1 GiB leaf must never be walked as a PD
+                // table pointer.
+                if pdpte & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 && pdpte & EPT_PS != 0 {
+                    return Err(VmxError::BadEptMapping);
+                }
+                let pd = self.ensure_table(pdpt, pdpt_i, "ept-pd")?;
+                let pd_table = table_mut(pd);
+                if pd_table[pd_i] & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 {
+                    return Err(VmxError::BadEptMapping);
+                }
+                pd_table[pd_i] = hpa.as_u64() | bits | memory_type | EPT_PS;
+            }
+        }
+        Ok(())
+    }
+
+    /// A-38-1: remove the leaf covering `gpa` — a 4 KiB PTE, a 2 MiB
+    /// PD-PS leaf, or a 1 GiB PDPTE-PS leaf. Removal is leaf-atomic.
+    /// The intermediate table pages are retained for teardown.
+    pub(crate) fn unmap_leaf(&mut self, gpa: u64) -> Result<(), VmxError> {
+        if (gpa & 0xfff) != 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = table_mut(self.pml4)[pml4_i];
+            if pml4e & EPT_READ == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            let pdpt = PhysAddr::new(pml4e & EPT_ADDR_MASK);
+            let pdpte = &mut table_mut(pdpt)[pdpt_i];
+            if *pdpte & (EPT_READ | EPT_WRITE | EPT_EXEC) == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            if *pdpte & EPT_PS != 0 {
+                *pdpte = 0;
+                return Ok(());
+            }
+            let pd = PhysAddr::new(*pdpte & EPT_ADDR_MASK);
+            let pde = &mut table_mut(pd)[pd_i];
+            if *pde & (EPT_READ | EPT_WRITE | EPT_EXEC) == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            if *pde & EPT_PS != 0 {
+                *pde = 0;
+                return Ok(());
+            }
+            let pt = PhysAddr::new(*pde & EPT_ADDR_MASK);
+            let pte = &mut table_mut(pt)[pt_i];
+            if *pte & (EPT_READ | EPT_WRITE | EPT_EXEC) == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            *pte = 0;
+        }
+        Ok(())
+    }
+
     /// Remove one 4 KiB guest-physical mapping. The intermediate table
     /// pages are retained for teardown (§9.2 `table_pages`).
+    /// A-38-1: refuses on a PS leaf covering `gpa` — a 4 KiB unmap
+    /// cannot split a large leaf (`unmap_leaf` removes it whole).
     pub(crate) fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmxError> {
         if (gpa & 0xfff) != 0 {
             return Err(VmxError::BadEptMapping);
@@ -1123,11 +1257,11 @@ impl Ept {
                 return Err(VmxError::BadEptMapping);
             }
             let pdpte = table_mut(PhysAddr::new(pml4e & EPT_ADDR_MASK))[pdpt_i];
-            if pdpte & EPT_READ == 0 {
+            if pdpte & EPT_READ == 0 || pdpte & EPT_PS != 0 {
                 return Err(VmxError::BadEptMapping);
             }
             let pde = table_mut(PhysAddr::new(pdpte & EPT_ADDR_MASK))[pd_i];
-            if pde & EPT_READ == 0 {
+            if pde & EPT_READ == 0 || pde & EPT_PS != 0 {
                 return Err(VmxError::BadEptMapping);
             }
             let pt = PhysAddr::new(pde & EPT_ADDR_MASK);
@@ -1190,9 +1324,20 @@ impl Ept {
             if pdpte & EPT_READ == 0 {
                 return None;
             }
+            // A-38-1: PS leaves terminate the walk early.
+            if pdpte & EPT_PS != 0 {
+                return Some(PhysAddr::new(
+                    (pdpte & EPT_ADDR_MASK_1G) + (gpa & ((1u64 << 30) - 1)),
+                ));
+            }
             let pde = table_mut(PhysAddr::new(pdpte & EPT_ADDR_MASK))[pd_i];
             if pde & EPT_READ == 0 {
                 return None;
+            }
+            if pde & EPT_PS != 0 {
+                return Some(PhysAddr::new(
+                    (pde & EPT_ADDR_MASK_2M) + (gpa & ((1u64 << 21) - 1)),
+                ));
             }
             let pte = table_mut(PhysAddr::new(pde & EPT_ADDR_MASK))[pt_i];
             if pte & EPT_READ == 0 {

@@ -401,6 +401,17 @@ pub const MAX_BAR_PROBES: usize = MAX_IRQ_PROBES;
 /// BAR slots in a type-0 PCI header (config dwords `0x10..0x24`).
 pub const PCI_BAR_SLOTS: usize = 6;
 
+/// A-38-1 (DQ-38-4): the expansion-ROM BAR's config dword offset —
+/// a 7th memory-window slot outside `bars[0..6]`, probed by the same
+/// arm/read/restore leg with the decode-enable bit (bit 0) held
+/// CLEAR in the armed write (never enable a ROM window while arming).
+pub const PCI_ROM_BAR_OFFSET: u16 = 0x30;
+
+/// The verdict/journal index naming the ROM BAR — one past the six
+/// type-0 slots. `BarWindow`/`BarAbsent`/`BarUnsized` verdicts carry
+/// it, so the shadow row 38.2 authors consumes the same record shape.
+pub const ROM_BAR_INDEX: u8 = 6;
+
 /// Per-endpoint MMIO verdict bound: each endpoint emits at most one
 /// terminal verdict (`Unprobed`/`RecordAbsent`) plus one entry per BAR
 /// (33.3 authoring is atomic — a BAR yields exactly one verdict). The
@@ -426,6 +437,12 @@ pub struct EndpointBarProbe {
     pub bars: [u32; PCI_BAR_SLOTS],
     /// Size-probe read-backs (33.3): `0` = not probed.
     pub masks: [u32; PCI_BAR_SLOTS],
+    /// A-38-1: the verbatim ROM BAR dword at `0x30` — bit 0 is the
+    /// decode-enable the probe held clear while arming.
+    pub rom_bar: u32,
+    /// The ROM BAR's size-probe read-back (`0xFFFF_FFFE` armed —
+    /// enable held clear); `0` = not probed.
+    pub rom_mask: u32,
 }
 
 /// The join's per-BAR MMIO-window authoring outcome, journaled so the
@@ -671,6 +688,49 @@ fn author_bars_one<const N: usize>(
         }
         i += consumed;
     }
+    // A-38-1 (DQ-38-4): the ROM BAR (`0x30`) — a memory-only window
+    // authored like every other BAR; bit 0 of the dword is the
+    // decode-enable the probe held clear, never a BAR-type flag, so
+    // the base decodes without `decode_bar`. Absent (zero dword or
+    // zero base) journals `BarAbsent`; a mask that never landed
+    // journals `BarUnsized`; `author_bar_window` bounds/conflicts/
+    // aligns identically — the window record shape is shared, so
+    // 38.2's shadow row consumes it unchanged.
+    let rom_phys = u64::from(probe.rom_bar & !0x7FF);
+    if rom_phys == 0 {
+        let _ = verdicts.push((
+            bdf,
+            EndpointMmioVerdict::BarAbsent {
+                bar: ROM_BAR_INDEX,
+            },
+        ));
+    } else {
+        slots_used += author_bar_window(
+            tree,
+            &id,
+            bdf,
+            ROM_BAR_INDEX,
+            rom_phys,
+            rom_extent(probe.rom_mask),
+            slots_used,
+            verdicts,
+        );
+    }
+}
+
+/// The ROM BAR's real extent in bytes, decoded from its size-probe
+/// mask — `None` when the mask never landed or names a
+/// non-expressible extent. ROM BARs are memory-only: the address
+/// field is bits 31:11 (bit 0 is the decode-enable the probe held
+/// clear; bits 10:1 are reserved), so the size field is the same
+/// `!x + 1` complement `bar_extent` uses, masked below bit 11.
+/// Rounded UP to a whole page like every authored window.
+fn rom_extent(rom_mask: u32) -> Option<u64> {
+    let size = u64::from((!(rom_mask & !0x7FF)).wrapping_add(1));
+    if size == 0 {
+        return None;
+    }
+    size.checked_add(4095).map(|end| end & !4095)
 }
 
 /// Author ONE `MmioWindow` covering the BAR's whole probed extent

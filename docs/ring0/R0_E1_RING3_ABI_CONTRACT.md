@@ -613,6 +613,37 @@ invisible to the syscall contract).
   function; the delivery leg is the named K leg on real silicon
   (`kernel/logs/r36-k/NOTES.md` 36-K2).
 
+### Recorded amendments (Phase 38 — A-38-1)
+
+- **A-38-1 — row 74 `SYS_GMEM_MAP_IOMEM` leaf-granule relaxation (no
+  row allocated):** the claim may mint `IoMem` objects at
+  `size_bits ∈ {12, 21, 30}` covering the maximal *admitted* aligned
+  power-of-two chunks of a declared window (DQ-38-3(a) — 4 KiB PT /
+  2 MiB PD-PS / 1 GiB PDPTE-PS granules; a misaligned or sub-granule
+  tail degrades to the next admitted size honestly — a window of the
+  e1000/vblk shape mints per-page exactly as before, P38-R3's floor).
+  `SYS_GMEM_MAP_IOMEM` accepts `size_bits ∈ {12, 21, 30}` and installs
+  the matching leaf level where *both* the object's phys base and the
+  guest GPA are leaf-aligned; misaligned requests fail typed, never
+  silently split. `SYS_GMEM_UNMAP` removes the covering leaf at any
+  granularity (leaves are atomic); translate walks leaves at every
+  level; the per-mapping tracker records leaf shape (`granule_bits`)
+  and the mint budget re-expresses as a bound on chunk *mints*
+  (`MAX_CLAIM_IOMEM_MINTS` = 192 — sized for the ptgpu program). The
+  `SYS_RETYPE` `IoMem` gate admits the same {12,21,30} set. Owner-root
+  + P32-R7 exclusivity (whole-extent overlap) + WRITE gates unchanged —
+  the granule relaxes, never the authority. **DDENV v2** (a
+  data-contract change, not a row — P38-R5): `DdenvMmio` occupancy is
+  per-chunk — `cap_slot` names the window's first cap, `chunk_count`
+  names the run length (never `len / 4096`); v1 readers refuse v2 on
+  the version check. **ROM BAR (`0x30`)** joins the probe leg — the
+  armed write holds the decode-enable bit CLEAR, originals restored
+  verbatim, and a device carrying one authors an `MmioWindow` row like
+  any memory BAR (`BarWindow`/`BarAbsent`/`BarUnsized` verdicts keyed
+  at bar index 6). Rows 67–69 keep `SYS_ERR_DMA_UNSUPPORTED`
+  (DQ-37-2(a)); row 72 stays `SYS_DEVICE_CFG`; rows 78–79 stay
+  reserved. A-32-1's own block is never rewritten.
+
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI

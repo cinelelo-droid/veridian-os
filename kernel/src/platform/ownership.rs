@@ -393,11 +393,11 @@ impl Default for OwnershipTable {
 // (lookups fail closed). Revocation orphans become unreachable on lookup;
 // `unbind_cap` is the sweep hook for Phase 24.5 cleanup.
 /// Bound on live cap→device bindings across all claims (33.3 /
-/// DQ-33-3): per-page IoMem minting multiplies a claim's binding count
-/// — the e1000 record alone carries 68 IoMem caps + irq + dma + handle
-/// + anchor (72 bindings), so the table grew from 64 to cover the real
-/// program plus simultaneous sibling claims.
-pub const MAX_DEVICE_BINDINGS: usize = 128;
+/// DQ-33-3, re-sung by A-38-1): every minted cap binds once — the
+/// A-38-1 mint budget (192 chunk caps + irq + dma + handle + anchor)
+/// makes 196 the single-claim ceiling, so the table covers the real
+/// program plus a sibling claim's headroom.
+pub const MAX_DEVICE_BINDINGS: usize = 256;
 
 /// One cap→device binding: the cap instance at `(cdt_node, cdt_gen)`
 /// derives from `device`'s claim at `claim_gen`.
