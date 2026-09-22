@@ -40,7 +40,7 @@ use core::panic::PanicInfo;
 
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-use libveridian::syscalls::{print, signal, thread_arg0, wait, yield_now};
+use libveridian::syscalls::{cnode_revoke, print, signal, thread_arg0, wait, yield_now};
 use libveridian::types::{
     Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
     CHILD_CSPACE_MBX_RSP_NOTIF_SLOT, CHILD_CSPACE_READY_NOTIF_SLOT,
@@ -448,6 +448,16 @@ fn serve(
     let mut session_tid: u64 = 0;
     let mut w0 = recv_out(door, &mut out, 0);
     loop {
+        // m-U-1: every message may deposit ≤3 caps — the wire
+        // reserve carries no authority and the domain CNode is
+        // bounded, so each message's deposits are freed before
+        // dispatch on every arm.
+        if out[12] > 0 {
+            let _ = cnode_revoke(out[13]);
+            for i in 1..out[12].min(3) {
+                let _ = cnode_revoke(out[13 + i as usize]);
+            }
+        }
         let reply = match w0 {
             D3_VFS_HELLO => {
                 if session_open && out[0] != session_tid {
@@ -459,6 +469,13 @@ fn serve(
                 } else {
                     session_open = true;
                     session_tid = out[0];
+                    // m-U-6: staged read bytes are epoch-scoped — a
+                    // fresh HELLO bind must never serve the prior
+                    // epoch's staged tail on a NEXT-first pull.
+                    unsafe {
+                        RD_LEN = 0;
+                        RD_OFF = 0;
+                    }
                     D3_OP_ACK
                 }
             }
@@ -472,6 +489,14 @@ fn serve(
             // HELLOer's tid owned this door for the whole boot.
             D3_OP_CLOSE if !session_open || out[0] == session_tid => {
                 session_open = false;
+                // m-U-6: staged read bytes die with the epoch — an
+                // idle NEXT after close was DONE anyway, but the
+                // staging is cleared here so no state about the
+                // closed session's reads survives the boundary.
+                unsafe {
+                    RD_LEN = 0;
+                    RD_OFF = 0;
+                }
                 D3_OP_ACK
             }
             _ if !session_open => {
@@ -543,7 +568,9 @@ fn serve(
             D3_VFS_CLOSE => {
                 let fd = FileDescriptor::new(out[5] as i32);
                 let _ = client.close(fd);
-                0
+                // m-U-7: the close replies a proper ACK-class word —
+                // the literal `0` was below every reply class.
+                D3_OP_ACK
             }
             _ => {
                 err_marker(w0, "unknown-op");

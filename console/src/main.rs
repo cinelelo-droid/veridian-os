@@ -249,22 +249,34 @@ fn dispatch(
     session_open: &mut bool,
     session_tid: &mut u64,
 ) -> u64 {
+    // m-U-1: a message may deposit ≤3 caps — the wire reserve carries
+    // no authority on v1 and the domain CNode is bounded, so every
+    // arm's deposits are freed BEFORE dispatch (was HELLO-arm only —
+    // each non-HELLO deposit leaked a slot forever).
+    if out[12] > 0 {
+        let _ = cnode_revoke(out[13]);
+        for i in 1..out[12].min(3) {
+            let _ = cnode_revoke(out[13 + i as usize]);
+        }
+    }
     match w[0] {
         cc::CONSOLE_OP_HELLO => {
-            // A HELLO cap deposit is accepted wire reserve — v1's door
-            // is reply-bound end to end, so the slot is freed again on
-            // every path (the domain CNode is bounded; deposits must
-            // not leak).
-            if out[12] > 0 {
-                let _ = cnode_revoke(out[13]);
-            }
-            // w[1] = ver_min | ver_max<<32 — an empty window or stray
-            // bits are shape errors, detected before semantic checks.
+            // w[1] = ver_min | ver_max<<32 — stray bits are shape
+            // errors; an empty window is NOT a shape error, it is a
+            // version range that can never intersect — the truthful
+            // class is unsupported-version (m-U-4).
             let ver_min = w[1] as u16;
             let ver_max = (w[1] >> 32) as u16;
-            if w[1] & 0xffff_0000_ffff_0000 != 0 || ver_min > ver_max {
+            if w[1] & 0xffff_0000_ffff_0000 != 0 {
                 err_marker(w[0], "malformed");
                 return cc::console_reply(cc::CONSOLE_OP_ERR, cc::CONSOLE_ERR_MALFORMED);
+            }
+            if ver_min > ver_max {
+                err_marker(w[0], "unsupported-version");
+                return cc::console_reply(
+                    cc::CONSOLE_OP_ERR,
+                    cc::CONSOLE_ERR_UNSUPPORTED_VERSION,
+                );
             }
             if *session_open && sender_tid != *session_tid {
                 err_marker(w[0], "busy");
@@ -360,6 +372,18 @@ extern "C" fn rx_thread() -> ! {
         if irq_ack(CPTR_UART_IRQ).is_err() {
             print("[CONSOLE] FAIL reason=irq4-ack\n");
             park();
+        }
+        // m-U-2: IRQ-4 is edge-triggered — a byte that landed between
+        // the last drain byte and the ACK can have its edge swallowed
+        // by the masked-line transition (latched-then-consumed),
+        // leaving data in the FIFO with no pending IRQ. Drain once
+        // more post-ACK so the window is pinned closed; an empty
+        // second drain is the common case and costs one FIFO check.
+        let late = uart_drain_rx();
+        if late > 0 {
+            print("[CONSOLE] rx drained n=");
+            print_dec(late as u64);
+            print("\n");
         }
     }
 }

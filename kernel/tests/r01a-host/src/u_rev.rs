@@ -16,19 +16,28 @@
 //!   * R-U-6: no `SYS_DEBUG` symbol anywhere on the landed userland
 //!     surface — `ps`/`domains`/`mounts` answer from the registry and
 //!     the proc table alone;
-//!   * the RUN name field is traversal-safe: the door's charset guard
-//!     admits `[a-zA-Z0-9_-]` only — no dots, no separators, so the
-//!     `<name>.elf` tar member can never escape the initramfs root;
-//!   * the pool's `release` serves the failed-spawn rollback alone —
-//!     exactly one callsite in the door;
-//!   * the door's HELLO arm carries the deposit-revoke the contract
-//!     claims (coverage ends at HELLO — the non-HELLO deposit gap is
-//!     review finding m-U-1, recorded not pinned);
+//!   * the RUN name field is traversal-safe AND manifest-bound: the
+//!     door's charset guard admits `[a-zA-Z0-9_-]` only — no dots, no
+//!     separators — and the member derivation is `user-<name>.elf`
+//!     (M-U-1a: a service ELF name resolves to an absent member,
+//!     never a spawn);
+//!   * the pool's `release` serves exactly two paths — the
+//!     failed-spawn rollback and the RUN-entry lazy sweep's dead-band
+//!     reap (M-U-1b — the TCB liveness probe, never a SYS_DEBUG
+//!     door: R-U-6 stands);
+//!   * the spawned mints are narrowed — the registry EP copy is
+//!     WRITE+badged (lookup-scoped, M-U-2a: REGISTER refuses a badged
+//!     caller and the badge cannot be reminted without GRANT) and
+//!     `grant_untyped` is off (M-U-2b: no bootstrap untyped at all);
+//!   * cap-deposit revoke is hoisted ahead of dispatch on EVERY
+//!     reply-bound door — spawn, console, vfs, assistant, and the
+//!     registry's refusal paths (m-U-1 landed, now pinned);
 //!   * `registry_door` and `service` are preflight-exclusive — the
 //!     slot-96 mint can't double a service block's first arm;
 //!   * the spec table's only `aux_tcb` user mints at its declared
-//!     `reserved_slot` (34 = 34) — the landing-equals-declared check
-//!     itself is review finding m-U-3, recorded not pinned.
+//!     `reserved_slot` (34 = 34) and the loader enforces
+//!     landing-equals-declared at preflight (m-U-3 landed, now
+//!     pinned).
 
 #[cfg(test)]
 mod tests {
@@ -149,6 +158,7 @@ mod tests {
             include_str!("../../../../console/src/main.rs"),
             include_str!("../../../../userland_rt/src/lib.rs"),
             include_str!("../../../../user/hello/src/main.rs"),
+            include_str!("../../../../user/bye/src/main.rs"),
             include_str!("../../../../vfs_server/src/main.rs"),
             include_str!("../../../../assistant/src/main.rs"),
         ];
@@ -179,6 +189,7 @@ mod tests {
             include_str!("../../../../console/src/main.rs"),
             include_str!("../../../../userland_rt/src/lib.rs"),
             include_str!("../../../../user/hello/src/main.rs"),
+            include_str!("../../../../user/bye/src/main.rs"),
             include_str!("../../../../vfs_server/src/main.rs"),
             include_str!("../../../../shared/src/spawn_contract.rs"),
             include_str!("../../../../shared/src/console_contract.rs"),
@@ -193,31 +204,50 @@ mod tests {
     #[test]
     fn urev_run_name_traversal_guard() {
         // The RUN name field admits `[a-zA-Z0-9_-]` only — no dots and
-        // no separators, so the door-built `<name>.elf` tar member can
-        // never walk the archive. The guard's presence is the pin.
+        // no separators, so the door-built `user-<name>.elf` tar
+        // member can never walk the archive. The guard's presence is
+        // the pin, and the `user-` prefix derivation is M-U-1a's
+        // manifest bound: a service ELF name can never resolve.
         let door = include_str!("../../../../init/src/spawn_door.rs");
         assert!(door.contains("b.is_ascii_alphanumeric() || b == b'_' || b == b'-'"));
+        assert!(door.contains("b\"user-\""));
         assert!(door.contains("b\".elf\""));
     }
 
     #[test]
-    fn urev_pool_release_rollback_only() {
-        // `release` serves the failed-spawn rollback alone — a band is
-        // freed only when `spawn_driver_domain` refuses, never on a
-        // running domain (no reap exists — review carry).
+    fn urev_pool_release_bounded_paths() {
+        // `release` serves exactly two paths — the failed-spawn
+        // rollback and the RUN-entry sweep's dead-band reap (M-U-1b);
+        // a live program's band is still never released.
         let door = include_str!("../../../../init/src/spawn_door.rs");
-        assert_eq!(door.matches("pool.release(").count(), 1);
+        assert_eq!(door.matches("pool.release(").count(), 2);
+        // The sweep's liveness probe is the same-priority
+        // SYS_TCB_SET_PRIORITY no-op on the band TCB — an honest
+        // signal (R-U-6 stands: no SYS_DEBUG door).
+        assert!(door.contains("tcb_set_priority(band.tcb_slot"));
+        assert!(!door.contains("SYS_DEBUG"));
     }
 
     #[test]
-    fn urev_hello_arm_revokes_deposit() {
-        // The contract's deposit-revoke claim is present in both
-        // doors' HELLO arms (coverage ends at HELLO — the non-HELLO
-        // deposit gap is review finding m-U-1, recorded not pinned).
+    fn urev_deposit_revoke_every_arm() {
+        // m-U-1 landed: the deposit revoke is hoisted ahead of
+        // dispatch on every reply-bound door — a refusal or a
+        // non-HELLO arm can no longer leak a receiver root slot.
         let door = include_str!("../../../../init/src/spawn_door.rs");
+        assert!(door.contains("revoke_deposits(&out)"));
         assert!(door.contains("cnode_revoke(out.cap_slots"));
-        let console = include_str!("../../../../console/src/main.rs");
-        assert!(console.contains("cnode_revoke(out[13])"));
+        for src in [
+            include_str!("../../../../console/src/main.rs"),
+            include_str!("../../../../vfs_server/src/main.rs"),
+            include_str!("../../../../assistant/src/main.rs"),
+        ] {
+            assert!(src.contains("cnode_revoke(out[13])"));
+            assert!(src.contains("cnode_revoke(out[13 + i as usize])"));
+        }
+        // The registry keeps a successful REGISTER's cap_slots[0] but
+        // revokes every refusal path's deposits.
+        let registry = include_str!("../../../../registry/src/main.rs");
+        assert!(registry.contains("cnode_revoke(out.cap_slots"));
     }
 
     #[test]
@@ -232,11 +262,58 @@ mod tests {
     #[test]
     fn urev_aux_tcb_lands_on_declared_reserved() {
         // The spec table's only aux_tcb user declares reserved_slot 34
-        // and mints child_slot 34 — landing equals declared territory.
-        // The co-occurrence check itself (review finding m-U-3) is
-        // not enforced door-side; this pins the table's consistency.
+        // and mints child_slot 34 — and the loader now ENFORCES
+        // landing-equals-declared at preflight (m-U-3 landed).
         let loader = include_str!("../../../../init/src/loader.rs");
         assert!(loader.contains("reserved_slot: Some(34)"));
         assert!(loader.contains("child_slot: 34"));
+        assert!(loader.contains("spec.reserved_slot != Some(aux.child_slot)"));
+    }
+
+    #[test]
+    fn urev_spawned_mints_narrowed() {
+        // M-U-2 landed: the spawned registry EP copy is WRITE+badged
+        // (badge = DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE — the mint
+        // lacks GRANT so the badge is unforgeable in-domain), and the
+        // spawned spec holds no bootstrap untyped at all.
+        let loader = include_str!("../../../../init/src/loader.rs");
+        assert!(loader.contains("DOMAIN_SERVICE_REGISTRY_CLIENT_BADGE"));
+        let door = include_str!("../../../../init/src/spawn_door.rs");
+        assert!(door.contains("grant_untyped: false"));
+        // The registry refuses OP_REGISTER from a badged caller —
+        // lookup stays open to both badge classes.
+        let registry = include_str!("../../../../registry/src/main.rs");
+        assert!(registry.contains("out.badge != 0"));
+    }
+
+    #[test]
+    fn urev_rx_ack_window_closed() {
+        // m-U-2 landed: the rx worker drains once more AFTER
+        // irq_ack — a byte landing between the drain and the ACK on
+        // the edge line is picked up even if its edge was swallowed.
+        let console = include_str!("../../../../console/src/main.rs");
+        assert!(console.contains("irq_ack(CPTR_UART_IRQ)"));
+        assert!(console.contains("let late = uart_drain_rx()"));
+    }
+
+    #[test]
+    fn urev_vfs_epoch_scoped_staging() {
+        // m-U-6/m-U-7 landed: the staged read bytes die at the epoch
+        // boundary (cleared on HELLO-bind and CLOSE), and
+        // D3_VFS_CLOSE replies a real ACK-class word.
+        let vfs = include_str!("../../../../vfs_server/src/main.rs");
+        assert!(vfs.contains("RD_LEN = 0"));
+        let close_arm = vfs.find("D3_VFS_CLOSE =>").expect("close arm");
+        let tail = &vfs[close_arm..];
+        assert!(tail.contains("D3_OP_ACK"));
+    }
+
+    #[test]
+    fn urev_con_read_err_distinct() {
+        // m-U-5 landed: the shell's READ leg returns a three-way
+        // ConRead — a busy/error reply can never fold into "no byte".
+        let shell = include_str!("../../../../shell/src/main.rs");
+        assert!(shell.contains("enum ConRead"));
+        assert!(shell.contains("ConRead::Err"));
     }
 }

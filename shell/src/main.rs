@@ -136,16 +136,23 @@ fn con_line(con: u64, line: &str) {
     con_write(con, b"\r\n");
 }
 
-/// READ one byte - `Some(b)` on BYTE, `None` on NONE; an ERR (dead
-/// epoch) is indistinguishable from NONE here but only ever follows a
-/// session fault we already surfaced.
-fn con_read(con: u64) -> Option<u8> {
+/// READ one byte — three honest outcomes (m-U-5): a data byte, an
+/// empty rx ring, or a door-side ERR (a foreign-held/dead epoch's
+/// BUSY or a dead epoch). Folding the ERR into "no byte" hid every
+/// busy/error reply as an idle poll.
+enum ConRead {
+    Byte(u8),
+    None,
+    Err(u64),
+}
+
+fn con_read(con: u64) -> ConRead {
     let reply = call_words(con, &[cc::CONSOLE_OP_READ, 0, 0, 0, 0, 0, 0, 0]);
     let (class, payload) = cc::console_reply_split(reply);
-    if class == cc::CONSOLE_OP_BYTE {
-        Some(payload as u8)
-    } else {
-        None
+    match class {
+        cc::CONSOLE_OP_BYTE => ConRead::Byte(payload as u8),
+        cc::CONSOLE_OP_NONE => ConRead::None,
+        _ => ConRead::Err(payload as u64),
     }
 }
 
@@ -230,10 +237,10 @@ fn pm_err_tag(con: u64, code: u64) {
     );
 }
 
-/// `run <name>` - pm door RUN of `name.elf` as a pool program.
+/// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
 fn cmd_run(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(con, "run <name> - spawn name.elf through the pm door");
+        con_line(con, "run <name> - spawn user-<name>.elf through the pm door");
         return;
     };
     let Some(ep) = pm_open() else {
@@ -310,6 +317,8 @@ fn pm_ps(con: u64) -> bool {
             con_write(con, b" ");
             con_write(con, if state == sc::SPAWN_STATE_LIVE {
                 b"live " as &[u8]
+            } else if state == sc::SPAWN_STATE_EXITED {
+                b"exit "
             } else {
                 b"?    "
             });
@@ -804,12 +813,35 @@ pub extern "C" fn rust_entry() -> ! {
 
     let mut line = [0u8; LINE_CAP];
     let mut len = 0usize;
+    let mut read_err_streak = 0u32;
     loop {
-        let Some(byte) = con_read(con) else {
-            for _ in 0..RX_POLL_SPINS {
-                let _ = yield_now();
+        let byte = match con_read(con) {
+            ConRead::Byte(b) => {
+                read_err_streak = 0;
+                b
             }
-            continue;
+            ConRead::None => {
+                for _ in 0..RX_POLL_SPINS {
+                    let _ = yield_now();
+                }
+                continue;
+            }
+            ConRead::Err(code) => {
+                // m-U-5: a busy/error reply is never "no byte" —
+                // surface the class once per consecutive streak on
+                // the debug channel (the console itself is the
+                // suspect channel, so report via SYS_PRINT).
+                if read_err_streak == 0 {
+                    print("[SHELL] con_read ERR=");
+                    print_dec(code);
+                    print("\n");
+                }
+                read_err_streak = read_err_streak.saturating_add(1);
+                for _ in 0..RX_POLL_SPINS {
+                    let _ = yield_now();
+                }
+                continue;
+            }
         };
         match byte {
             b'\r' | b'\n' => {
