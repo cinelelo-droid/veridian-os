@@ -7821,6 +7821,18 @@ pub mod u12_bulkread;
 // + `svm_exitcode_to_vmexit`; `read_anchor` source pins elsewhere.
 pub mod r41_1;
 
+// ─── Phase 41.2 (p41/2-decode): the host-side parity harness (H) ──────
+// The VMX → `VmExit` decode model (`VM_VMX_EXIT_REASON_*` twins +
+// `VmxExitRecord` + total `vmx_exit_reason_to_vmexit` in vm.rs — the
+// r29_4 shape on the other vendor) machine-checked: twin-drift vs
+// vmx.rs literals, decode totality over the expressible reason set,
+// cross-vendor same-exit-same-variant legs, the encode round-trip
+// parity, the "field not decodable on VMX yet" verdicts (PG-41-1-8/9),
+// descriptor/intercept/leaf coverage parity, and the P41-R4 bound
+// pinned verbatim (decode-contract parity only — never proves VMX
+// executes, never a vmlaunch, never the K-Intel column's substitute).
+pub mod r41_2;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the
