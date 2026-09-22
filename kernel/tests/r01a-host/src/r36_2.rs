@@ -446,9 +446,12 @@ mod tests {
             // CPTR_CON_* rows, ~2.5× headroom over the ~10-slot
             // demand.
             "stage_span:SlotSpan{base:910,limit:934,}",
-            // shell staging (U.4): the same free band, above the
-            // console window and below the CPTR rows at 1000.
-            "stage_span:SlotSpan{base:944,limit:999,}",
+            // shell staging (U.8 relocation): the U8 lifecycle
+            // surface grew the ELF's demand to 59 — over the
+            // CPTR-adjacent band's 55 — so the window moved to the
+            // free top band of the root map (3696..4096 clear of
+            // every declared span, band, and static row).
+            "stage_span:SlotSpan{base:3700,limit:3760,}",
             // tmpfs staging (U.6): the free band above the spawn
             // pool (1065..1129) and below the rodata window (1200).
             "stage_span:SlotSpan{base:1140,limit:1199,}",

@@ -101,7 +101,11 @@ mod tests {
         assert!(sc::SPAWN_MAX_NAME_BYTES + 4 <= sc::SPAWN_NAME_WORDS * 8);
         assert_eq!(sc::SPAWN_SERVICE_NAME, "pm");
         assert_eq!(sc::SPAWN_STATE_LIVE, 1);
-        assert_eq!(sc::SPAWN_VERSION, 1);
+        // U8: the contract serves v2 (KILL/BUDGET amendment); the
+        // negotiation window is [1,2].
+        assert_eq!(sc::SPAWN_VERSION, 2);
+        assert_eq!(sc::SPAWN_VERSION_MIN, 1);
+        assert_eq!(sc::SPAWN_VERSION_MAX, 2);
     }
 
     // ── pool geometry ────────────────────────────────────────────

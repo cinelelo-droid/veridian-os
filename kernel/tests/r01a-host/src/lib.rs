@@ -7623,6 +7623,16 @@ pub mod u7_demos;
 // verdicts at bar index 6), and the delegated A-38-1 ABI append.
 pub mod r38_1;
 
+// ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
+// surface — the v2 additive contract amendment (KILL/BUDGET ops past
+// the reply alphabet, VB1 version window [1,2], the contiguous 1..=13
+// ERR alphabet), the exit-status record (the row's `state` word —
+// `exited`/`killed`; no exit code exists to fabricate, the limit
+// named verbatim), KILL's full typed refusal lattice, the
+// cnode-slot-only `band_index_of` ruling (R-U-3), and the
+// band-occupancy-only accounting with its documented watermark
+// absence (R-U-6).
+pub mod track_u8;
 
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────

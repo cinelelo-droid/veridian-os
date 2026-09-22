@@ -243,9 +243,78 @@ fn pm_err_tag(con: u64, code: u64) {
             sc::SPAWN_ERR_SPAWN_FAILED => b"spawn-failed",
             sc::SPAWN_ERR_NO_SUCH_PID => b"no-such-pid",
             sc::SPAWN_ERR_PROGRAM_TOO_LARGE => b"program-too-large",
+            sc::SPAWN_ERR_NOT_SPAWNED => b"not-spawned",
+            sc::SPAWN_ERR_ALREADY_EXITED => b"already-exited",
+            sc::SPAWN_ERR_KILL_FAILED => b"kill-failed",
             _ => b"err",
         },
     );
+}
+
+/// `<pid>` operand parse - ASCII digits only; `None` on empty or
+/// non-numeric input (the caller's usage line is the refusal).
+fn parse_pid(arg: Option<&[u8]>) -> Option<u64> {
+    let arg = arg?;
+    if arg.is_empty() || arg.len() > 20 {
+        return None;
+    }
+    let mut v = 0u64;
+    for &b in arg {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add((b - b'0') as u64)?;
+    }
+    Some(v)
+}
+
+/// `prefix` + decimal `v` into `buf` as ONE con_write payload - the
+/// scripted session greps `pid=N` whole: kernel SCHED prints splice
+/// between con_write calls but never inside one, so a split
+/// ` pid=` + digits pair could land corrupted.
+fn build_dec_tail(buf: &mut [u8], prefix: &[u8], v: u64) -> usize {
+    buf[..prefix.len()].copy_from_slice(prefix);
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let d = &num[i..];
+    let n = prefix.len();
+    buf[n..n + d.len()].copy_from_slice(d);
+    n + d.len()
+}
+
+/// Append decimal `v` at cursor `n` — line composition for the
+/// single-write rows the scripted session greps whole (SCHED prints
+/// splice between con_write calls, never inside one).
+fn push_dec(buf: &mut [u8], n: usize, v: u64) -> usize {
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let d = &num[i..];
+    buf[n..n + d.len()].copy_from_slice(d);
+    n + d.len()
+}
+
+/// Append `s` at cursor `n`.
+fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
+    buf[n..n + s.len()].copy_from_slice(s);
+    n + s.len()
 }
 
 /// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
@@ -271,9 +340,13 @@ fn cmd_run(con: u64, name: Option<&str>) {
     if class == sc::SPAWN_OP_ACK {
         con_write(con, b"spawned ");
         con_write(con, name.as_bytes());
-        con_write(con, b" pid=");
-        print_dec_sid(con, payload as u32);
-        con_line(con, " state=live");
+        // ` pid=N state=live` lands in ONE write so `pid=N` survives
+        // the SCHED interleave for the scripted session's grep.
+        let mut tail = [0u8; 48];
+        let n = build_dec_tail(&mut tail, b" pid=", payload);
+        let live = b" state=live\r\n";
+        tail[n..n + live.len()].copy_from_slice(live);
+        con_write(con, &tail[..n + live.len()]);
     } else {
         con_write(con, b"run ");
         con_write(con, name.as_bytes());
@@ -282,6 +355,129 @@ fn cmd_run(con: u64, name: Option<&str>) {
         con_write(con, b"\r\n");
     }
     pm_close(ep);
+}
+
+/// `kill <pid>` - pm door KILL: terminate a spawned program domain.
+fn cmd_kill(con: u64, arg: Option<&[u8]>) {
+    let Some(pid) = parse_pid(arg) else {
+        con_line(con, "kill <pid> - pm door: terminate a spawned program");
+        return;
+    };
+    let Some(ep) = pm_open() else {
+        con_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    let reply = call_words(ep, &[sc::SPAWN_OP_KILL, pid, 0, 0, 0, 0, 0, 0]);
+    let (class, payload) = sc::spawn_reply_split(reply);
+    if class == sc::SPAWN_OP_ACK {
+        // `killed pid=N` - the pid rides one write for the grep.
+        let mut tail = [0u8; 48];
+        let n = build_dec_tail(&mut tail, b"killed pid=", payload);
+        tail[n] = b'\r';
+        tail[n + 1] = b'\n';
+        con_write(con, &tail[..n + 2]);
+    } else {
+        con_write(con, b"kill ");
+        print_dec_sid(con, pid as u32);
+        con_write(con, b": ");
+        pm_err_tag(con, payload);
+        con_write(con, b"\r\n");
+    }
+    pm_close(ep);
+}
+
+/// `status <pid>` - pm door STATUS: one proc row, sweep-fresh.
+fn cmd_status(con: u64, arg: Option<&[u8]>) {
+    let Some(pid) = parse_pid(arg) else {
+        con_line(con, "status <pid> - pm door: one proc row (sweep-fresh)");
+        return;
+    };
+    let Some(ep) = pm_open() else {
+        con_line(con, "pm: door absent or epoch busy");
+        return;
+    };
+    let reply = call_words(ep, &[sc::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0]);
+    let (class, payload) = sc::spawn_reply_split(reply);
+    if class != sc::SPAWN_OP_ACK {
+        con_write(con, b"status ");
+        print_dec_sid(con, pid as u32);
+        con_write(con, b": ");
+        pm_err_tag(con, payload);
+        con_write(con, b"\r\n");
+        pm_close(ep);
+        return;
+    }
+    let mut row_buf = [0u64; 6];
+    let mut got = 0usize;
+    while got < sc::SPAWN_ROW_WORDS {
+        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == u64::MAX {
+            break;
+        }
+        let (wc, _) = sc::spawn_reply_split(w);
+        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
+            break;
+        }
+        row_buf[got] = w;
+        got += 1;
+    }
+    if got == sc::SPAWN_ROW_WORDS {
+        pm_row_print(con, &row_buf);
+    }
+    pm_close(ep);
+}
+
+/// One `[pid, state, name]` row the pm pull served - LIST and
+/// STATUS share the decode.
+fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
+    let pid = row_buf[0];
+    let state = row_buf[1];
+    let mut name_bytes = [0u8; 32];
+    for i in 0..4 {
+        name_bytes[i * 8..i * 8 + 8]
+            .copy_from_slice(&row_buf[2 + i].to_le_bytes());
+    }
+    let nlen = name_bytes
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(32);
+    // The whole row rides ONE write: `  pid N kill hello` must grep
+    // whole — SCHED prints splice between con_write calls.
+    let mut line = [0u8; 80];
+    let n = push_str(&mut line, 0, b"  pid ");
+    let n = push_dec(&mut line, n, pid);
+    let n = push_str(&mut line, n, b" ");
+    let n = push_str(&mut line, n, if state == sc::SPAWN_STATE_LIVE {
+        b"live " as &[u8]
+    } else if state == sc::SPAWN_STATE_EXITED {
+        b"exit "
+    } else if state == sc::SPAWN_STATE_KILLED {
+        b"kill "
+    } else {
+        b"?    "
+    });
+    let n = push_str(&mut line, n, &name_bytes[..nlen]);
+    let n = push_str(&mut line, n, b"\r\n");
+    con_write(con, &line[..n]);
+}
+
+/// U8: the BUDGET pull's per-command arm - pull `count` rows of
+/// `SPAWN_BUDGET_ROW_WORDS` into `buf`, return words staged.
+fn pm_pull_words(ep: u64, buf: &mut [u64]) -> usize {
+    let mut got = 0usize;
+    while got < buf.len() {
+        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == u64::MAX {
+            break;
+        }
+        let (wc, _) = sc::spawn_reply_split(w);
+        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
+            break;
+        }
+        buf[got] = w;
+        got += 1;
+    }
+    got
 }
 
 /// `ps` via the pm door's LIST pull - the process table, not the
@@ -314,33 +510,64 @@ fn pm_ps(con: u64) -> bool {
         row_buf[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
         got += 1;
         if got % sc::SPAWN_ROW_WORDS as u64 == 0 {
-            let pid = row_buf[0];
-            let state = row_buf[1];
-            let mut name_bytes = [0u8; 32];
-            for i in 0..4 {
-                name_bytes[i * 8..i * 8 + 8]
-                    .copy_from_slice(&row_buf[2 + i].to_le_bytes());
-            }
-            let nlen = name_bytes
-                .iter()
-                .position(|&b| b == 0)
-                .unwrap_or(32);
-            con_write(con, b"  pid ");
-            print_dec_sid(con, pid as u32);
-            con_write(con, b" ");
-            con_write(con, if state == sc::SPAWN_STATE_LIVE {
-                b"live " as &[u8]
-            } else if state == sc::SPAWN_STATE_EXITED {
-                b"exit "
-            } else {
-                b"?    "
-            });
-            con_write(con, &name_bytes[..nlen]);
-            con_write(con, b"\r\n");
+            pm_row_print(con, &row_buf);
         }
     }
+    pm_budget(con, ep);
     pm_close(ep);
     true
+}
+
+/// U8: the spawn-budget footer - band occupancy verbatim on the same
+/// epoch. The untyped watermark is kernel-internal (the named limit:
+/// no init-readable surface, R-U-6) so occupancy is the whole figure.
+fn pm_budget(con: u64, ep: u64) {
+    let reply = call_words(ep, &[sc::SPAWN_OP_BUDGET, 0, 0, 0, 0, 0, 0, 0]);
+    let (class, rows) = sc::spawn_reply_split(reply);
+    if class != sc::SPAWN_OP_ACK {
+        return;
+    }
+    let want = (rows as usize) * sc::SPAWN_BUDGET_ROW_WORDS;
+    let mut buf = [0u64; 24];
+    let n = want.min(buf.len());
+    let got = pm_pull_words(ep, &mut buf[..n]);
+    if got < sc::SPAWN_BUDGET_ROW_WORDS {
+        return;
+    }
+    // totals row: [max, live, stride, stage_slots, pool_base, pool_limit]
+    // Each line rides ONE write — `bands used=L/T` greps whole.
+    let mut line = [0u8; 96];
+    let n = push_str(&mut line, 0, b"spawn bands used=");
+    let n = push_dec(&mut line, n, buf[1]);
+    let n = push_str(&mut line, n, b"/");
+    let n = push_dec(&mut line, n, buf[0]);
+    let n = push_str(&mut line, n, b" stage=");
+    let n = push_dec(&mut line, n, buf[3]);
+    let n = push_str(&mut line, n, b"-slots region=");
+    let n = push_dec(&mut line, n, buf[4]);
+    let n = push_str(&mut line, n, b"..");
+    let n = push_dec(&mut line, n, buf[5]);
+    let n = push_str(&mut line, n, b"\r\n");
+    con_write(con, &line[..n]);
+    // band rows: [index, used, cnode, tcb, stage_base, stage_limit]
+    for i in 1..got / sc::SPAWN_BUDGET_ROW_WORDS {
+        let r = &buf[i * sc::SPAWN_BUDGET_ROW_WORDS..i * sc::SPAWN_BUDGET_ROW_WORDS + 6];
+        let mut line = [0u8; 80];
+        let n = push_str(&mut line, 0, b"  band ");
+        let n = push_dec(&mut line, n, r[0]);
+        let n = push_str(&mut line, n, if r[1] == 1 {
+            b" used " as &[u8]
+        } else {
+            b" free "
+        });
+        let n = push_str(&mut line, n, b"stage=");
+        let n = push_dec(&mut line, n, r[4]);
+        let n = push_str(&mut line, n, b"..");
+        let n = push_dec(&mut line, n, r[5]);
+        let n = push_str(&mut line, n, b"\r\n");
+        con_write(con, &line[..n]);
+    }
+    con_line(con, "  untyped watermark: kernel-internal (no init-readable surface)");
 }
 
 // ── vfs client legs (per-command epoch) ───────────────────────────
@@ -1157,7 +1384,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask run ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask run kill status ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -1166,7 +1393,9 @@ fn cmd_help(con: u64) {
     con_line(con, "  write/append/rm tmp:<file> - tmpfs write path (blk:=ro)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
-    con_line(con, "  ps/domains - pm door LIST; registry-probe fallback");
+    con_line(con, "  kill <pid> - pm door: terminate a spawned program");
+    con_line(con, "  status <pid> - pm door: one proc row (sweep-fresh)");
+    con_line(con, "  ps/domains - pm door LIST + band budget; probe fallback");
     con_line(con, "  quit - release the console epoch and park (not a shutdown)");
 }
 
@@ -1267,6 +1496,8 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "rm" => cmd_rm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "kill" => cmd_kill(con, arg),
+        "status" => cmd_status(con, arg),
         "ps" | "domains" => cmd_ps(con),
         "mounts" => cmd_mounts(con),
         "quit" | "exit" => return false,

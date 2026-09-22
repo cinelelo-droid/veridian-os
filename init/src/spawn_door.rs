@@ -51,6 +51,25 @@
 //! `userland_rt` spawned programs print through the kernel debug
 //! channel (`SYS_PRINT`) — a console-bind arm for spawned programs is
 //! the recorded deferral, not this step.
+//!
+//! ## The U8 lifecycle surface (v2)
+//!
+//! KILL terminates a spawned domain by pid — probe the band's domain
+//! TCB for liveness, take the real `SYS_TCB_DELETE` on a live one
+//! (its last-binder VSpace reclaim runs kernel-side), revoke the
+//! band, mark the row `killed`, release the band. The refusal
+//! lattice is typed: `no-such-pid` / `already-exited` (dead row or
+//! a dead band — a kill that wins no race gets no credit) /
+//! `not-spawned` (the row names no pool band: R-U-3, service rows
+//! are outside KILL's authority) / `kill-failed` (the kernel's own
+//! refusal, transient). STATUS joins RUN/KILL as a sweep entry so a
+//! served `live` is fresh; LIST stays the read-only view. BUDGET
+//! arms a pull of the spawn-budget rows — band occupancy is the
+//! entire honest figure; the kernel's untyped watermark has no
+//! init-readable surface (the named limit, R-U-6 — no debug door).
+//! Exit status is the row's `state` word — `SYS_PROCESS_EXIT`
+//! carries no status word, so `exited`/`killed` is the record and
+//! no code is fabricated.
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -120,6 +139,46 @@ impl Pull {
 
     fn lapse(&mut self) {
         self.armed = false;
+    }
+
+    /// U8: arm the BUDGET pull — the honest accounting surface.
+    /// Row 0 totals `[max, live, stride, stage_slots, base, limit]`,
+    /// then one row per band `[index, used, cnode, tcb, stage_base,
+    /// stage_limit]`. There is NO untyped watermark on the wire —
+    /// the kernel's watermark is an internal monotone counter with
+    /// no init-readable surface (R-U-6), so band occupancy is the
+    /// whole figure and the contract names that limit.
+    fn arm_budget(&mut self, pool: &SpawnPool) {
+        self.len = 0;
+        let totals = [
+            spawn_pool::MAX_SPAWNED_PROGRAMS as u64,
+            pool.live() as u64,
+            spawn_pool::PROGRAM_BAND_STRIDE,
+            spawn_pool::SPAWNED_STAGE_SLOTS,
+            spawn_pool::SPAWN_POOL_BASE,
+            spawn_pool::SPAWN_POOL_LIMIT,
+        ];
+        for w in totals {
+            self.words[self.len] = w;
+            self.len += 1;
+        }
+        for i in 0..spawn_pool::MAX_SPAWNED_PROGRAMS {
+            let b = spawn_pool::program_band(i as u64);
+            let row = [
+                i as u64,
+                pool.is_used(i) as u64,
+                b.cnode_slot,
+                b.tcb_slot,
+                b.stage_span.base,
+                b.stage_span.limit,
+            ];
+            for w in row {
+                self.words[self.len] = w;
+                self.len += 1;
+            }
+        }
+        self.cursor = 0;
+        self.armed = true;
     }
 
     /// Flatten rows `0..count` of the process table into the stream
@@ -212,6 +271,39 @@ fn decode_name(words: &[u64; 8], out: &mut [u8; 32]) -> Option<usize> {
 /// `bound_tcb_thread_idx` fails and the syscall returns `u64::MAX` —
 /// the dead signal. A dying-but-not-yet-reaped thread still probes
 /// live; the next RUN's sweep catches it.
+/// Every slot a spawn consumed, revoked — the child TCB cap, the
+/// child root-CNode cap, the whole stage span. All tolerated
+/// (`let _ =`): empty/dead slots revoke as no-ops. The TCB_DELETE
+/// itself is the caller's step — tolerated on the dead-band reap
+/// (the exited thread's delete is inert), checked on the KILL path.
+fn revoke_band(band: spawn_pool::ProgramBand) {
+    let _ = cnode_revoke(band.tcb_slot);
+    let _ = cnode_revoke(band.cnode_slot);
+    for slot in band.stage_span.base..band.stage_span.limit {
+        let _ = cnode_revoke(slot);
+    }
+}
+
+/// One provably-dead band's reap — the sweep's per-band body and the
+/// path KILL takes when its own probe finds the domain already gone:
+/// tolerated TCB_DELETE (the erased bound thread makes it a no-op;
+/// its last-binder VSpace reclaim is likewise a no-op — the exit
+/// path already destroyed both roots), tolerated revokes on every
+/// band slot, the proc row to `exited`, the band back to the pool,
+/// and the marker.
+fn reap_dead_band(pool: &mut SpawnPool, index: usize, band: spawn_pool::ProgramBand) {
+    let _ = tcb_delete(band.tcb_slot);
+    revoke_band(band);
+    proc_table::mark_exited(band.cnode_slot);
+    pool.release(index);
+    print("[SPAWN] reaped band ");
+    let digit = [b'0' + index as u8];
+    if let Ok(s) = core::str::from_utf8(&digit) {
+        print(s);
+    }
+    print("\n");
+}
+
 fn reap_dead_bands(pool: &mut SpawnPool) {
     for index in 0..spawn_pool::MAX_SPAWNED_PROGRAMS {
         if !pool.is_used(index) {
@@ -222,24 +314,7 @@ fn reap_dead_bands(pool: &mut SpawnPool) {
             continue; // live (or dying-not-yet-reaped — next sweep)
         }
         // The bound thread is gone — the band's objects are inert.
-        // Best-effort teardown in the spawn-unwind order: TCB_DELETE
-        // (its last-binder VSpace reclaim is a no-op here — the exit
-        // path already destroyed both roots), then a tolerated
-        // revoke on every band slot (empty-slot revoke is a no-op).
-        let _ = tcb_delete(band.tcb_slot);
-        let _ = cnode_revoke(band.tcb_slot);
-        let _ = cnode_revoke(band.cnode_slot);
-        for slot in band.stage_span.base..band.stage_span.limit {
-            let _ = cnode_revoke(slot);
-        }
-        proc_table::mark_exited(band.cnode_slot);
-        pool.release(index);
-        print("[SPAWN] reaped band ");
-        let digit = [b'0' + index as u8];
-        if let Ok(s) = core::str::from_utf8(&digit) {
-            print(s);
-        }
-        print("\n");
+        reap_dead_band(pool, index, band);
     }
 }
 
@@ -362,6 +437,67 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
     sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
 }
 
+/// The KILL op (v2) — terminate a spawned domain by pid through the
+/// same machinery the reap uses. Sweep first (same entry-point rule
+/// as RUN/STATUS), then the typed refusal lattice:
+///   * `no-such-pid` — no proc row carries the pid;
+///   * `already-exited` — the row's state is dead (`exited`/`killed`),
+///     or the band's domain died on its own (the probe or the sweep
+///     found it — a kill that wins no race gets no credit);
+///   * `not-spawned` — the row's anchor maps to no pool band: a
+///     service, agent, or boot row. KILL kills spawned programs only
+///     (R-U-3 — a service-domain pid is outside its authority);
+///   * `kill-failed` — the kernel's TCB_DELETE itself refused (the
+///     only refusal the door doesn't own; transient, retry-legal).
+/// Success: TCB_DELETE erases the domain's thread (the last-binder
+/// VSpace reclaim runs inside the kernel), the band's slots revoke,
+/// the row flips `killed` — the door-initiated death record — and
+/// the band rejoins the pool.
+fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
+    reap_dead_bands(pool);
+    let Some(index) = proc_table::find_pid(pid) else {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID);
+    };
+    let row = proc_table::row(index);
+    if row.state != sc::SPAWN_STATE_LIVE {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    }
+    let Some(band_index) = spawn_pool::band_index_of(row.band_base) else {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NOT_SPAWNED);
+    };
+    let band = spawn_pool::program_band(band_index as u64);
+    if !pool.is_used(band_index) {
+        // The row claims live on a band the pool doesn't hold — the
+        // domain provably isn't running; correct the record and
+        // refuse the death that already happened.
+        proc_table::mark_exited(row.band_base);
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    }
+    // The sweep's own probe, single-band: if the domain already died
+    // (the post-switch reaper erased its thread) this is a reap, not
+    // a kill — record `exited`, refuse `already-exited`.
+    if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) == u64::MAX {
+        reap_dead_band(pool, band_index, band);
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    }
+    // The live teardown — the real TCB_DELETE is checked, never
+    // tolerated: a refusal means the domain still runs and nothing
+    // was torn down.
+    if tcb_delete(band.tcb_slot) == u64::MAX {
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_KILL_FAILED);
+    }
+    revoke_band(band);
+    proc_table::mark_killed(row.band_base);
+    pool.release(band_index);
+    print("[SPAWN] killed band ");
+    let digit = [b'0' + band_index as u8];
+    if let Ok(s) = core::str::from_utf8(&digit) {
+        print(s);
+    }
+    print("\n");
+    sc::spawn_reply(sc::SPAWN_OP_ACK, pid)
+}
+
 extern "C" fn spawn_door_server_entry() -> ! {
     // The door endpoint — retyped by the thread itself so the door's
     // objects exist only while it runs.
@@ -408,6 +544,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
     // The door thread owns the allocator — a local, not shared state.
     let mut pool = SpawnPool::new();
     let mut bound_tid: u64 = 0;
+    let mut epoch_ver: u64 = 0;
     let mut pull = Pull::new();
 
     // The reply-bound serve loop — `ipc_reply_recv` folds each reply
@@ -435,17 +572,19 @@ extern "C" fn spawn_door_server_entry() -> ! {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)
                     } else if bound_tid != 0 && bound_tid != sender {
                         sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_BUSY)
-                    } else if ver_min > sc::SPAWN_VERSION as u64
-                        || ver_max < sc::SPAWN_VERSION as u64
-                    {
+                    } else if let Some(ver) = sc::spawn_negotiate_version(
+                        ver_min as u32,
+                        ver_max as u32,
+                    ) {
+                        bound_tid = sender;
+                        epoch_ver = ver as u64;
+                        pull.lapse();
+                        sc::spawn_reply(sc::SPAWN_OP_ACK, ver as u64)
+                    } else {
                         sc::spawn_reply(
                             sc::SPAWN_OP_ERR,
                             sc::SPAWN_ERR_UNSUPPORTED_VERSION,
                         )
-                    } else {
-                        bound_tid = sender;
-                        pull.lapse();
-                        sc::spawn_reply(sc::SPAWN_OP_ACK, sc::SPAWN_VERSION as u64)
                     }
                 }
                 sc::SPAWN_OP_CLOSE => {
@@ -476,6 +615,11 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                 sc::spawn_reply(sc::SPAWN_OP_ACK, count as u64)
                             }
                             sc::SPAWN_OP_STATUS => {
+                                // U8: STATUS sweeps like RUN — the
+                                // served row is fresh, never the
+                                // optimistic window (a dead domain's
+                                // `exited` lands before the pull).
+                                reap_dead_bands(&mut pool);
                                 let pid = out.words[1];
                                 let found = proc_table::find_pid(pid);
                                 match found {
@@ -487,6 +631,32 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                         sc::SPAWN_OP_ERR,
                                         sc::SPAWN_ERR_NO_SUCH_PID,
                                     ),
+                                }
+                            }
+                            sc::SPAWN_OP_KILL => {
+                                pull.lapse();
+                                if epoch_ver < 2 {
+                                    sc::spawn_reply(
+                                        sc::SPAWN_OP_ERR,
+                                        sc::SPAWN_ERR_UNSUPPORTED_VERSION,
+                                    )
+                                } else {
+                                    op_kill(out.words[1], &mut pool)
+                                }
+                            }
+                            sc::SPAWN_OP_BUDGET => {
+                                if epoch_ver < 2 {
+                                    pull.lapse();
+                                    sc::spawn_reply(
+                                        sc::SPAWN_OP_ERR,
+                                        sc::SPAWN_ERR_UNSUPPORTED_VERSION,
+                                    )
+                                } else {
+                                    pull.arm_budget(&pool);
+                                    sc::spawn_reply(
+                                        sc::SPAWN_OP_ACK,
+                                        (1 + spawn_pool::MAX_SPAWNED_PROGRAMS) as u64,
+                                    )
                                 }
                             }
                             sc::SPAWN_OP_NEXT => {

@@ -51,7 +51,18 @@
 #   6. `ps` ×3 exercises the LIST pull: NEXT-pull rows of
 #      `pid N live hello` AND `pid N exit bye` (the reaped rows'
 #      honest state) instead of the registry-probe fallback.
-#   7. `quit` releases the console epoch and parks — honest, never a
+#   7. U8's lifecycle leg on the v2-negotiated epoch: `status` on an
+#      exited bye row (the state word IS the exit-status record —
+#      `SYS_PROCESS_EXIT` carries no code), `kill` on a service pid
+#      (typed `not-spawned` — R-U-3, KILL kills spawned programs
+#      only), `kill` on the last live hello (`[SPAWN] killed band`
+#      before the `killed pid=` ACK), `ps` showing the `kill` row +
+#      the spawn-budget footer (`bands used=` + the named watermark
+#      limit line), `status` on the killed pid (the dead record
+#      serves), `status 999` (typed `no-such-pid`), and a second
+#      `kill` on the dead pid (typed `already-exited`) — the full
+#      refusal lattice.
+#   8. `quit` releases the console epoch and parks — honest, never a
 #      shutdown claim.
 #
 # ELF path ruling (recorded in init/src/spawn_door.rs): the program's
@@ -411,7 +422,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run missing (NO_SUCH_PROGRAM), run registry (service-ELF typed refusal), run bye x2 (band 0 exit->reap->reuse wedge), ps (exit rows), run hello x2 (bands), ps, run hello x2 (POOL_EXHAUSTED), ps, status <bye> (exit record), kill <svc> (not-spawned R-U-3), kill <live hello> (killed pid=), ps (kill row + bands used=), status <killed> (dead record serves), status 999 (no-such-pid), kill <dead> (already-exited), quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -556,6 +567,15 @@ CHAIN_S=(
     "[SPAWN] reaped band"
     "[SHELL] cmd=ps"
     "processes (pm door LIST):"
+    "bands used="
+    "[SHELL] cmd=status"
+    "[SHELL] cmd=kill"
+    "not-spawned"
+    "[SPAWN] killed band"
+    "killed pid="
+    "kill hello"
+    "no-such-pid"
+    "already-exited"
     "[SHELL] cmd=quit"
     "[SHELL] parked"
 )
@@ -695,7 +715,31 @@ for ((i = 1; i <= repeat_n; i++)); do
         while [[ $(cmd_count "$iter_log") -lt 11 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         printf 'ps\n' >&8;  log "[u5-inject] sent: ps (final row states)"
         while [[ $(cmd_count "$iter_log") -lt 12 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
-        # 7) honest close — release the epoch, park (not shutdown).
+        # 7) U8 lifecycle leg — the v2 ops on the negotiated epoch.
+        #    Pids ride out of the log, never hardcoded: `pid=` ACKs
+        #    land in spawn order (bye,bye,hello,hello), `  pid ` rows
+        #    in table order (services first — the kill on one earns
+        #    `not-spawned`, R-U-3's typed refusal).
+        mapfile -t spawn_pids < <(grep -aoE 'pid=[0-9]+' "$iter_log" | grep -oE '[0-9]+' || true)
+        bye_pid="${spawn_pids[0]:-0}"
+        live_pid="${spawn_pids[$((${#spawn_pids[@]} - 1))]:-0}"
+        svc_pid="$(grep -aoE '  pid [0-9]+' "$iter_log" | head -n1 | grep -oE '[0-9]+' || true)"
+        svc_pid="${svc_pid:-0}"
+        printf 'status %s\n' "$bye_pid" >&8;  log "[u5-inject] sent: status $bye_pid (exit record — state word, no fabricated code)"
+        while [[ $(cmd_count "$iter_log") -lt 13 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'kill %s\n' "$svc_pid" >&8;  log "[u5-inject] sent: kill $svc_pid (service pid -> not-spawned, R-U-3)"
+        while [[ $(cmd_count "$iter_log") -lt 14 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (live hello -> killed)"
+        while [[ $(cmd_count "$iter_log") -lt 15 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'ps\n' >&8;  log "[u5-inject] sent: ps (killed row + spawn-budget footer)"
+        while [[ $(cmd_count "$iter_log") -lt 16 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'status %s\n' "$live_pid" >&8;  log "[u5-inject] sent: status $live_pid (the killed record serves)"
+        while [[ $(cmd_count "$iter_log") -lt 17 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'status 999\n' >&8;  log "[u5-inject] sent: status 999 (no-such-pid)"
+        while [[ $(cmd_count "$iter_log") -lt 18 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        printf 'kill %s\n' "$live_pid" >&8;  log "[u5-inject] sent: kill $live_pid (dead row -> already-exited)"
+        while [[ $(cmd_count "$iter_log") -lt 19 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
+        # 8) honest close — release the epoch, park (not shutdown).
         printf 'quit\n' >&8;  log "[u5-inject] sent: quit"
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
     ) &
@@ -740,7 +784,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # holds vfs through staging). Transient busy rejections are the
     # single-requester discipline working; they're counted as detail
     # below instead.
-    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "HELLO_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent"; do
+    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "SHELL_RDI_MISMATCH" "SHELL_DDENV_FAIL" "HELLO_RDI_MISMATCH" "not-a-domain-spawn" "spawn denied" "spawn deferred" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "reason=no-hello" "reason=no-session" "reason=malformed" "reason=fault" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "WGT_REFUSED" "WGT_FAIL" "WGT_SKIP" "RDI_MISMATCH" "ddenv-not-claims-free" "ioport-enable" "irq4-bind" "irq4-ack" "rx-wait" "console-register" "shell-register" "console-absent" "console-hello" "door NOT armed" "door dead" "serving unregistered" "pm: door absent" "kill-failed" ": unsupported-version"; do
         # The log goes binary once real file/model bytes hit the wire
         # (grep -a), and a hit is only a failure when it is neither an
         # orphan self-heal reply (op=ffffffffffffffff) nor a domain's
@@ -762,7 +806,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # `commands:` is scanned as a prefix — kernel sched prints splice
     # mid-line on the shared UART (documented interleave), so the tail
     # of the help banner is not guaranteed contiguous.
-    for detail in "commands: help echo ls cat ask run" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n="; do
+    for detail in "commands: help echo ls cat stat tail" "no-such-program" "state=live" "pool-exhausted" "processes (pm door LIST):" "live " "exit " "[SPAWN] registered as pm" "[SPAWN] run hello -> band" "[SPAWN] run bye -> band 0" "[SPAWN] reaped band" "[BYE] alive" "[BYE] exit" "[HELLO] alive" "[HELLO] domain-arm corroborated" "[HELLO] registry blk=" "[HELLO] done" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "bands used=" "untyped watermark" "kill hello" "[SPAWN] killed band" "killed pid=" "not-spawned" "no-such-pid" "already-exited"; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -792,6 +836,15 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_live_row_state_count=$(grep -acF 'live ' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_state_live_ack_count=$(grep -acF 'state=live' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_pid_row_count=$(grep -acF '  pid ' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_bands_used_count=$(grep -acF 'bands used=' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_killed_pid_count=$(grep -acF 'killed pid=' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_killed_band_count=$(grep -acF '[SPAWN] killed band' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_kill_hello_row_count=$(grep -acF 'kill hello' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_not_spawned_count=$(grep -acF 'not-spawned' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_no_such_pid_count=$(grep -acF 'no-such-pid' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_already_exited_count=$(grep -acF 'already-exited' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_status_cmd_count=$(grep -acF 'cmd=status' "$iter_log" || true)" >> "$cmd_side"
+    echo "iter${i}_kill_cmd_count=$(grep -acF 'cmd=kill' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_prompt_count=$(grep -acF 'veridian> ' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_rx_byte_count=$(grep -acF '[CONSOLE] rx byte=' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_busy_err_count=$(grep -acF 'reason=busy' "$iter_log" || true)" >> "$cmd_side"
