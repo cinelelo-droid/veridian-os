@@ -133,6 +133,8 @@ mod tests {
             bdf,
             bars,
             masks: [0; PCI_BAR_SLOTS],
+            rom_bar: 0,
+            rom_mask: 0,
         }
     }
 
@@ -143,7 +145,13 @@ mod tests {
         bars: [u32; PCI_BAR_SLOTS],
         masks: [u32; PCI_BAR_SLOTS],
     ) -> EndpointBarProbe {
-        EndpointBarProbe { bdf, bars, masks }
+        EndpointBarProbe {
+            bdf,
+            bars,
+            masks,
+            rom_bar: 0,
+            rom_mask: 0,
+        }
     }
 
     /// The 16 KiB mem32 mask — `~(0x4000-1)` in the address bits.
@@ -415,6 +423,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert_eq!(
@@ -533,6 +542,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert!(mmio_windows(&tree, e).is_empty());
@@ -557,6 +567,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert!(mmio_windows(&tree, e).is_empty());
@@ -641,6 +652,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
             "slot 1 carries the 64-bit high dword — never judged a BAR"
         );
@@ -707,6 +719,7 @@ mod tests {
                 ),
                 (e, EndpointMmioVerdict::WindowBound { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert_eq!(
@@ -770,6 +783,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert!(
@@ -851,8 +865,9 @@ mod tests {
             )],
         );
         // Six mem BARs: four author (the record's bound), BAR4 and
-        // BAR5 hit WindowBound — exactly one verdict per BAR.
-        assert_eq!(mmio.len(), 6);
+        // BAR5 hit WindowBound — exactly one verdict per BAR, plus the
+        // 38.1 ROM row (absent here — this probe carries rom_bar = 0).
+        assert_eq!(mmio.len(), 7);
         assert_eq!(mmio_windows(&tree, e).len(), 4);
     }
 

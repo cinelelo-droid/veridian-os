@@ -188,7 +188,7 @@ mod tests {
         }
         // Behavioral half: the DDENV contract values are the frozen set.
         assert_eq!(DDENV_MAGIC, u32::from_le_bytes(*b"DDEV"));
-        assert_eq!(DDENV_VERSION, 1);
+        assert_eq!(DDENV_VERSION, 2);
         assert_eq!(DDENV_MAP_VADDR, 0x0000_7FFF_FD00_0000);
     }
 
@@ -496,7 +496,7 @@ mod tests {
         // asserts are the corroborate pin's; here the declarations).
         let ddenv = flat(&read_anchor(DDENV));
         assert!(ddenv.contains("pubconstDDENV_MAP_VADDR:u64=0x0000_7FFF_FD00_0000;"));
-        assert!(ddenv.contains("pubconstDDENV_VERSION:u32=1;"));
+        assert!(ddenv.contains("pubconstDDENV_VERSION:u32=2;"));
         // Every DOMAIN_SERVICE_* name vfs references exists in the
         // frozen file — the lane consumed the contract, it didn't
         // grow it.

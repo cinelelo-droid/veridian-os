@@ -236,6 +236,13 @@ const NPT_PERM_EXEC: u64 = 1 << 2;
 // encoding bit. `NptPerms::uc()` sets it and `pte_bits` emits the real
 // PWT|PCD leaf bits (the guest then rides `DEFAULT_PAT` index-3 = UC).
 const NPT_PERM_MEM_UC: u64 = 1 << 3;
+/// A-38-1: the PS (page-size) bit turns a PD or PDPT slot into a leaf
+/// — a 2 MiB or 1 GiB guest-physical mapping.
+const NPT_PS: u64 = 1 << 7;
+/// Host-physical address field of a 2 MiB PD-PS leaf (bits 51:21).
+const NPT_ADDR_MASK_2M: u64 = 0x000f_ffff_ffe0_0000;
+/// Host-physical address field of a 1 GiB PDPTE-PS leaf (bits 51:30).
+const NPT_ADDR_MASK_1G: u64 = 0x000f_ffff_c000_0000;
 const MAX_NPT_TABLE_PAGES: usize = 192;
 
 const IOPM_ORDER: usize = 2; // 16 KiB covers the 12 KiB SVM I/O permission map.
@@ -577,6 +584,8 @@ impl Npt {
 
     /// Remove one 4 KiB guest-physical mapping. The intermediate table
     /// pages are retained for teardown (§9.2 `table_pages`).
+    /// A-38-1: refuses on a PS leaf covering `gpa` — a 4 KiB unmap
+    /// cannot split a large leaf (`unmap_leaf` removes it whole).
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), NptError> {
         if (gpa & (PAGE_SIZE - 1)) != 0 {
             return Err(NptError::BadAlignment);
@@ -592,14 +601,145 @@ impl Npt {
                 return Err(NptError::BadMapping);
             }
             let pdpte = npt_table_mut(PhysAddr::new(pml4e & NPT_ADDR_MASK))[pdpt_i];
-            if pdpte & NPT_PRESENT == 0 {
+            if pdpte & NPT_PRESENT == 0 || pdpte & NPT_PS != 0 {
                 return Err(NptError::BadMapping);
             }
             let pde = npt_table_mut(PhysAddr::new(pdpte & NPT_ADDR_MASK))[pd_i];
-            if pde & NPT_PRESENT == 0 {
+            if pde & NPT_PRESENT == 0 || pde & NPT_PS != 0 {
                 return Err(NptError::BadMapping);
             }
             let pt = PhysAddr::new(pde & NPT_ADDR_MASK);
+            let pte = &mut npt_table_mut(pt)[pt_i];
+            if *pte & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            *pte = 0;
+        }
+        Ok(())
+    }
+
+    /// A-38-1: install ONE leaf at `size_bits ∈ {12,21,30}` granularity
+    /// — 12 plants a PT leaf, 21 a PD-PS (2 MiB) leaf, 30 a PDPTE-PS
+    /// (1 GiB) leaf. Both `gpa` and `hpa` must carry the leaf's own
+    /// alignment; a live slot at the leaf's level refuses rather than
+    /// orphaning a table pointer or an existing leaf.
+    pub fn map_leaf(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        size_bits: u8,
+        perms: NptPerms,
+    ) -> Result<(), NptError> {
+        match size_bits {
+            12 => self.map_4k(gpa, hpa, perms),
+            21 | 30 => self.map_ps_leaf(gpa, hpa, size_bits, perms),
+            _ => Err(NptError::BadAlignment),
+        }
+    }
+
+    fn map_ps_leaf(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        size_bits: u8,
+        perms: NptPerms,
+    ) -> Result<(), NptError> {
+        let leaf_len = 1u64 << size_bits;
+        if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
+            return Err(NptError::BadAlignment);
+        }
+        let bits = perms.pte_bits();
+        if bits & NPT_PRESENT == 0 {
+            return Err(NptError::BadMapping);
+        }
+        let addr_mask = if size_bits == 30 {
+            NPT_ADDR_MASK_1G
+        } else {
+            NPT_ADDR_MASK_2M
+        };
+        if hpa.as_u64() & !addr_mask != 0 {
+            return Err(NptError::AddressOverflow);
+        }
+
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+
+        let pdpt = self.ensure_table(self.pml4, pml4_i, "npt-pdpt")?;
+        unsafe {
+            let pdpt_table = npt_table_mut(pdpt);
+            let pdpte = pdpt_table[pdpt_i];
+            if size_bits == 30 {
+                // A live PDPTE — table pointer or covering 1 GiB leaf
+                // — already names the region; refuse rather than
+                // orphan it.
+                if pdpte & NPT_PRESENT != 0 {
+                    return Err(NptError::BadMapping);
+                }
+                pdpt_table[pdpt_i] = hpa.as_u64() | bits | NPT_PS;
+            } else {
+                // 2 MiB leaf: a covering 1 GiB leaf must never be
+                // walked as a PD table pointer.
+                if pdpte & NPT_PRESENT != 0 && pdpte & NPT_PS != 0 {
+                    return Err(NptError::BadMapping);
+                }
+                let pd = self.ensure_table(pdpt, pdpt_i, "npt-pd")?;
+                let pd_table = npt_table_mut(pd);
+                // A live PDE — PT pointer or 2 MiB leaf — covers the
+                // region already.
+                if pd_table[pd_i] & NPT_PRESENT != 0 {
+                    return Err(NptError::BadMapping);
+                }
+                pd_table[pd_i] = hpa.as_u64() | bits | NPT_PS;
+            }
+        }
+        crate::serial_println!(
+            "[SVM] NPT map leaf gpa={:#x} hpa={:#x} size_bits={} perms={:#x}",
+            gpa,
+            hpa.as_u64(),
+            size_bits,
+            bits
+        );
+        Ok(())
+    }
+
+    /// A-38-1: remove the leaf covering `gpa` — a 4 KiB PTE, a 2 MiB
+    /// PD-PS leaf, or a 1 GiB PDPTE-PS leaf. Removal is leaf-atomic:
+    /// there is no "4 KiB of a 2 MiB leaf". The intermediate table
+    /// pages are retained for teardown (§9.2 `table_pages`).
+    pub fn unmap_leaf(&mut self, gpa: u64) -> Result<(), NptError> {
+        if (gpa & (PAGE_SIZE - 1)) != 0 {
+            return Err(NptError::BadAlignment);
+        }
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = npt_table_mut(self.pml4)[pml4_i];
+            if pml4e & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            let pdpt = PhysAddr::new(pml4e & NPT_ADDR_MASK);
+            let pdpte = &mut npt_table_mut(pdpt)[pdpt_i];
+            if *pdpte & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            if *pdpte & NPT_PS != 0 {
+                *pdpte = 0;
+                return Ok(());
+            }
+            let pd = PhysAddr::new(*pdpte & NPT_ADDR_MASK);
+            let pde = &mut npt_table_mut(pd)[pd_i];
+            if *pde & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            if *pde & NPT_PS != 0 {
+                *pde = 0;
+                return Ok(());
+            }
+            let pt = PhysAddr::new(*pde & NPT_ADDR_MASK);
             let pte = &mut npt_table_mut(pt)[pt_i];
             if *pte & NPT_PRESENT == 0 {
                 return Err(NptError::BadMapping);
@@ -690,6 +830,9 @@ impl Npt {
         Ok(())
     }
 
+    /// Translate a guest-physical address — walks leaves at every
+    /// level: a 1 GiB PDPTE-PS or 2 MiB PD-PS leaf terminates the walk
+    /// early (A-38-1).
     pub fn translate(&self, gpa: u64) -> Option<PhysAddr> {
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
@@ -705,9 +848,19 @@ impl Npt {
             if pdpte & NPT_PRESENT == 0 {
                 return None;
             }
+            if pdpte & NPT_PS != 0 {
+                return Some(PhysAddr::new(
+                    (pdpte & NPT_ADDR_MASK_1G) + (gpa & ((1u64 << 30) - 1)),
+                ));
+            }
             let pde = npt_table_mut(PhysAddr::new(pdpte & NPT_ADDR_MASK))[pd_i];
             if pde & NPT_PRESENT == 0 {
                 return None;
+            }
+            if pde & NPT_PS != 0 {
+                return Some(PhysAddr::new(
+                    (pde & NPT_ADDR_MASK_2M) + (gpa & ((1u64 << 21) - 1)),
+                ));
             }
             let pte = npt_table_mut(PhysAddr::new(pde & NPT_ADDR_MASK))[pt_i];
             if pte & NPT_PRESENT == 0 {

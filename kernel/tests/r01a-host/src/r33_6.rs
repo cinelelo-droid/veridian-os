@@ -74,9 +74,10 @@ mod tests {
         }
     }
 
-    /// The private `cap::space::MAX_CLAIM_IOMEM_PAGES` value — pinned
+    /// The private `cap::space::MAX_CLAIM_IOMEM_MINTS` value — pinned
     /// by `r33_6_claim_tail_source_pin` against the source constant.
-    const CLAIM_IOMEM_BOUND: usize = 72;
+    /// A-38-1 re-expresses the bound in CHUNKS (mints), not pages.
+    const CLAIM_IOMEM_BOUND: usize = 192;
 
     fn packed(ns: u64, id: u64) -> u64 {
         (ns << 56) | id
@@ -507,15 +508,16 @@ mod tests {
 
     // ── m-33-1: the claim tail is fail-closed ──────────────────────
 
-    /// A record declaring more than `MAX_CLAIM_IOMEM_PAGES` pages in a
-    /// single window refuses — typed `ClaimError::Failed`, nothing
-    /// minted, nothing journaled.
+    /// A record whose windows need more than `MAX_CLAIM_IOMEM_MINTS`
+    /// mints refuses — typed `ClaimError::Failed`, nothing minted,
+    /// nothing journaled. (A-38-1: page-aligned phys → one mint per
+    /// page, so 193 pages = 193 mints > 192.)
     #[test]
     fn r33_6_over_bound_iomem_decl_refuses_all_or_nothing() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let id = DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 41);
-        let tree = tree_with_windows(41, &[(0xFE80_0000, 73 * 4096)]);
+        let tree = tree_with_windows(41, &[(0xC10A_0000, 193 * 4096)]);
         let (mut space, root, caller_cap) = fresh_space_with(tree, 7);
 
         let result = space.device_claim(&caller_cap, packed(1, 41), 0, 10, 0, 120);
@@ -543,19 +545,23 @@ mod tests {
     }
 
     /// The bound is on the WHOLE IoMem set: two windows that each fit
-    /// alone (40 ≤ 72) sum over the budget (80 > 72) and refuse.
+    /// alone (100 mints ≤ 192) sum over the budget (200 > 192) and
+    /// refuse. Page-aligned bases keep every mint a 4 KiB chunk.
     #[test]
     fn r33_6_iomem_bound_covers_the_whole_set() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let id = DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 42);
-        let tree = tree_with_windows(42, &[(0xFE80_0000, 40 * 4096), (0xFF00_0000, 40 * 4096)]);
-        let (mut space, root, caller_cap) = fresh_space_with(tree, 7);
+        let tree = tree_with_windows(
+            42,
+            &[(0xC10A_0000, 100 * 4096), (0xC20B_0000, 100 * 4096)],
+        );
+        let (mut space, root, caller_cap) = fresh_space_with(tree, 8);
 
         assert_eq!(
-            space.device_claim(&caller_cap, packed(1, 42), 0, 10, 0, 120),
+            space.device_claim(&caller_cap, packed(1, 42), 0, 10, 0, 250),
             Err(ClaimError::Failed),
-            "80 pages across two windows exceed the named 72-page set bound"
+            "200 mints across two windows exceed the named 192-mint set bound"
         );
         for slot in 10..90 {
             assert!(space.test_slot_cap(root, slot).is_none());
@@ -564,18 +570,20 @@ mod tests {
     }
 
     /// AT the bound the claim succeeds and the tail mints in full:
-    /// 72 per-page IoMem caps then the VirtioDevice handle — the window
-    /// never shrinks to fit.
+    /// 192 per-page IoMem caps (A-38-1 counts mints — a page-aligned
+    /// window mints per-page) then the VirtioDevice handle — the
+    /// window never shrinks to fit.
     #[test]
     fn r33_6_at_bound_claim_installs_the_full_tail() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let id = DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 43);
-        let tree = tree_with_windows(43, &[(0xFE80_0000, CLAIM_IOMEM_BOUND as u64 * 4096)]);
-        let (mut space, root, caller_cap) = fresh_space_with(tree, 7);
+        let tree =
+            tree_with_windows(43, &[(0xC10A_0000, CLAIM_IOMEM_BOUND as u64 * 4096)]);
+        let (mut space, root, caller_cap) = fresh_space_with(tree, 8);
 
         let claim_gen = space
-            .device_claim(&caller_cap, packed(1, 43), 0, 10, 0, 120)
+            .device_claim(&caller_cap, packed(1, 43), 0, 10, 0, 250)
             .expect("a claim at the bound admits");
         assert_eq!(
             ownership::claim_state(&id),
@@ -595,7 +603,7 @@ mod tests {
             "the install set ends at the handle — nothing extra minted"
         );
         // The anchor carries the BROKER_FACING authority (claim parent).
-        let anchor = space.test_slot_cap(root, 120).expect("anchor cap");
+        let anchor = space.test_slot_cap(root, 250).expect("anchor cap");
         assert_eq!(anchor.cap_type, CapType::Authority);
     }
 
@@ -609,12 +617,12 @@ mod tests {
             "every claim plan push must propagate — no discard idiom"
         );
         assert!(
-            src.contains("MAX_CLAIM_IOMEM_PAGES:usize=72"),
-            "CLAIM_IOMEM_BOUND tracks the named constant"
+            src.contains("MAX_CLAIM_IOMEM_MINTS:usize=192"),
+            "CLAIM_IOMEM_BOUND tracks the named constant (38.1: mints, not pages)"
         );
         assert!(
-            src.contains("mmio_pages>MAX_CLAIM_IOMEM_PAGES"),
-            "the named page bound is enforced on the whole set"
+            src.contains("mmio_mints>MAX_CLAIM_IOMEM_MINTS"),
+            "the named mint bound is enforced on the whole set"
         );
         assert!(
             src.contains("plan.push(ClaimSlot::DeviceHandle{handoff_index}).map_err(|_|ClaimError::Failed)?"),

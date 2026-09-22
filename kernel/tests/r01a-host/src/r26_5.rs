@@ -54,8 +54,12 @@ mod tests {
     const DEV2_MMIO_PHYS_B: u64 = 0xFE83_0000;
     /// The TCG-visible framebuffer record's shape (id 3): QEMU reports
     /// 1024x768x32 and the declaration carries `size.next_power_of_two()`
-    /// — a 4 MiB window. The exact live contract 26.5 refuses.
-    const DEV3_FB_PHYS: u64 = 0xC000_0000;
+    /// — a 4 MiB window. A-38-1 mints chunks not pages: at a leaf-
+    /// aligned base this window is 2 mints and claims (that IS the
+    /// phase's intent — VRAM-class BARs claim at all); the refusal
+    /// survives at a page-aligned base, where the same extent is 1024
+    /// page mints — over the 192-mint bound.
+    const DEV3_FB_PHYS: u64 = 0xC10A_0000;
     const DEV3_FB_LEN: u64 = 0x40_0000;
 
     fn setup_usable_ram() {
@@ -227,7 +231,7 @@ mod tests {
         assert_eq!(
             space.device_claim(caller_cap, packed(1, id), 0, base_slot, 0, 30),
             Err(ClaimError::Failed),
-            "a declared program past the claim page budget is terminally refused"
+            "a declared program past the claim mint budget is terminally refused"
         );
         let dev = DeviceId::platform(DECLARED_DEVICE_NAMESPACE, id);
         assert_eq!(
@@ -322,12 +326,12 @@ mod tests {
     }
 
     /// The framebuffer record's shape — `fb.size.next_power_of_two()`
-    /// (4 MiB = 1024 pages on the TCG QEMU GOP mode) — now exceeds the
-    /// claim page budget outright: still DEVICE_FAILED, no partial
-    /// install, but the refusal is the 33.3 bound, not the 26.5 shape
-    /// gate. Flagged to the architect: a framebuffer-sized claim now
-    /// needs a record whose extent fits the budget (or the claim's
-    /// page budget needs the deferred growth).
+    /// (4 MiB) at a page-aligned base — decomposes to 1024 page mints
+    /// under A-38-1's chunk rule (the admitted set is {12,21,30} only),
+    /// past the 192-mint bound: still DEVICE_FAILED, no partial
+    /// install, and the refusal is the mint bound, not the 26.5 shape
+    /// gate. (At a 2 MiB-aligned base the same 4 MiB extent mints two
+    /// chunk caps and claims — the amended contract.)
     #[test]
     fn r26_5_framebuffer_sized_window_refused_at_plan() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -399,8 +403,8 @@ mod tests {
             "the claim plan belts the page-multiple shape (33.3)"
         );
         assert!(
-            plan.contains("size_bits: 12"),
-            "every minted IoMem cap is one page"
+            plan.contains("veridian_shared::ddenv::iomem_chunk_size_bits("),
+            "every minted IoMem cap is one enumerator-picked chunk (38.1)"
         );
     }
 
@@ -416,9 +420,10 @@ mod tests {
     fn r26_5_refusal_error_class_is_device_failed() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
-        // 128-page window >> MAX_CLAIM_IOMEM_PAGES — the bound refuses.
+        // 193-page window at a page-aligned base — 193 mints exceeds
+        // MAX_CLAIM_IOMEM_MINTS = 192 → the bound refuses.
         let (mut space, _root, caller_cap) =
-            fresh_space_with(tree_with_window(12, 0xFE90_0000, 0x8_0000));
+            fresh_space_with(tree_with_window(12, 0xFE90_0000, 0xC_1000));
         let err = space
             .device_claim(&caller_cap, packed(1, 12), 0, 10, 0, 30)
             .expect_err("over-budget window refuses");

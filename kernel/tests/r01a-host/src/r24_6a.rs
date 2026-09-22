@@ -610,8 +610,9 @@ mod tests {
         assert_eq!(ownership::binding_of(stale_key.0, stale_key.1), None);
         assert_eq!(ownership::claim_state(&device0()), None);
         assert_eq!(ownership::claim_state(&device1()), None);
-        // 33.3: the binding table grew to cover the 72-cap e1000 claim.
-        assert_eq!(ownership::claim_capacity_free(), (64, 128));
+        // 38.1: the binding table grew to cover the 192-mint bound
+        // (A-38-1 chunk claims mint up to MAX_CLAIM_IOMEM_MINTS caps).
+        assert_eq!(ownership::claim_capacity_free(), (64, 256));
     }
 
     // ── §B Binding propagation stress ─────────────────────────────
@@ -772,8 +773,8 @@ mod tests {
         let (_of2, bf2) = ownership::claim_capacity_free();
         assert_eq!(bf2, 0, "table is at MAX_DEVICE_BINDINGS");
         assert_eq!(
-            MAX_DEVICE_BINDINGS, 128,
-            "the pinned contract constant (33.3: covers 72-cap claims)"
+            MAX_DEVICE_BINDINGS, 256,
+            "the pinned contract constant (38.1: covers 192-mint claims)"
         );
 
         // A bound copy fails closed — no partial propagation.

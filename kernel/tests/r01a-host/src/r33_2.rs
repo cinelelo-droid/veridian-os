@@ -95,6 +95,8 @@ mod tests {
             bdf,
             bars,
             masks: [0; PCI_BAR_SLOTS],
+            rom_bar: 0,
+            rom_mask: 0,
         }
     }
 
@@ -106,7 +108,13 @@ mod tests {
         bars: [u32; PCI_BAR_SLOTS],
         masks: [u32; PCI_BAR_SLOTS],
     ) -> EndpointBarProbe {
-        EndpointBarProbe { bdf, bars, masks }
+        EndpointBarProbe {
+            bdf,
+            bars,
+            masks,
+            rom_bar: 0,
+            rom_mask: 0,
+        }
     }
 
     /// The production join path with both probe kinds — the exact
@@ -190,6 +198,7 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
+                (e, EndpointMmioVerdict::BarAbsent { bar: 6 }),
             ],
         );
         assert!(

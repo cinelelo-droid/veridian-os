@@ -811,6 +811,11 @@ fn collect_endpoint_irq_probes(
 const COMMAND_DWORD_OFFSET: u16 = 0x04;
 const COMMAND_MSE_BME: u32 = 0x6;
 
+/// A-38-1 (DQ-38-4): the ROM BAR's arm value — all-ones EXCEPT the
+/// decode-enable bit (bit 0), held clear: the probe learns the
+/// window's extent without ever enabling a live ROM decode window.
+const ROM_BAR_ARM_VALUE: u32 = 0xFFFF_FFFE;
+
 /// 32.2 (P32-R3 / DQ-32-6), extended by 33.3 (DQ-33-3): BAR-dword
 /// probe sibling of [`collect_endpoint_irq_probes`] — the same type-1
 /// DMAR endpoint scope walk, reading the six BAR dwords `0x10..0x24`
@@ -882,7 +887,21 @@ fn collect_endpoint_bar_probes(
                 // window and restore the full original dword after the
                 // BAR restores — a firmware-decoded BAR must never see
                 // the armed all-ones inside its live extent.
+                //
+                // A-38-1 (DQ-38-4): the ROM BAR (`0x30`) joins the same
+                // arm/read/restore sequence, armed with
+                // `ROM_BAR_ARM_VALUE` — its decode-enable bit held
+                // CLEAR, so the probe never enables a live ROM window
+                // while sizing it. The original dword is restored
+                // verbatim with the BARs, before COMMAND.
+                let rom_bar = pci::ecam::read_config_dword(
+                    entry,
+                    pci_bdf,
+                    crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
+                )
+                .unwrap_or(0);
                 let mut masks = [0u32; 6];
+                let mut rom_mask = 0u32;
                 if let Ok(command) =
                     pci::ecam::read_config_dword(entry, pci_bdf, COMMAND_DWORD_OFFSET)
                 {
@@ -905,11 +924,31 @@ fn collect_endpoint_bar_probes(
                             )
                             .is_ok();
                         }
+                        armed |= pci::ecam::write_config_u32(
+                            entry,
+                            pci_bdf,
+                            crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
+                            ROM_BAR_ARM_VALUE,
+                        )
+                        .is_ok();
                         if armed {
                             if let Ok(read_back) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
                                 masks = read_back;
                             }
+                            if let Ok(mask) = pci::ecam::read_config_dword(
+                                entry,
+                                pci_bdf,
+                                crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
+                            ) {
+                                rom_mask = mask;
+                            }
                         }
+                        let _ = pci::ecam::write_config_u32(
+                            entry,
+                            pci_bdf,
+                            crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
+                            rom_bar,
+                        );
                         for index in 0..6 {
                             let offset = 0x10 + index as u16 * 4;
                             let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);
@@ -923,7 +962,7 @@ fn collect_endpoint_bar_probes(
                     }
                 }
                 crate::serial_println!(
-                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x}",
+                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom=0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} rom_mask=0x{:08x}",
                     pci_bdf,
                     bars[0],
                     bars[1],
@@ -931,14 +970,22 @@ fn collect_endpoint_bar_probes(
                     bars[3],
                     bars[4],
                     bars[5],
+                    rom_bar,
                     masks[0],
                     masks[1],
                     masks[2],
                     masks[3],
                     masks[4],
-                    masks[5]
+                    masks[5],
+                    rom_mask
                 );
-                let _ = probes.push(EndpointBarProbe { bdf, bars, masks });
+                let _ = probes.push(EndpointBarProbe {
+                    bdf,
+                    bars,
+                    masks,
+                    rom_bar,
+                    rom_mask,
+                });
             }
         }
     }
