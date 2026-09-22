@@ -196,8 +196,8 @@ mod tests {
         ));
         assert_eq!(
             table.matches("service:Some(").count(),
-            4,
-            "four specs carry a service block (27.3 blk + 28.1 vfs + G3 assistant + U.3 console)"
+            5,
+            "five specs carry a service block (27.3 blk + 28.1 vfs + G3 assistant + U.3 console + U.4 shell)"
         );
         assert_eq!(
             table.matches("service:None").count(),

@@ -54,8 +54,8 @@ use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
 use veridian_shared::d3_contract::{
-    D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE,
-    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
+    D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT,
+    D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -903,7 +903,11 @@ const VFS_LOOKUP_RETRIES: u32 = 1 << 22;
 const VFS_LOOKUP_RETRIES: u32 = 64;
 /// vfs read window — the server's RD_STAGE bound (D3_VFS_READ caps at
 /// 2048 bytes; every landed pull is bound-checked before it writes).
-const VFS_READ_WINDOW: u64 = 2048;
+// U.4: 512B = one sector per READ leg — the vfs→blk fetch runs under
+// the caller's 400ms reply deadline, and a 4-sector window consistently
+// lapsed it under TCG (orphaned replies still advance the file cursor
+// server-side, so a lapsed window is unrecoverable by retry anyway).
+const VFS_READ_WINDOW: u64 = 512;
 /// The staged blob — `tools/build_d1_disk.py --model-file` installs
 /// the real GGUF (the G4 `--with-model` flag still emits the 2560-byte
 /// fabricated stub for its own leg).
@@ -981,6 +985,7 @@ fn stage_weights() {
     open[4] = name[3];
     let fd = call_words(vfs_ep, &open);
     if fd == D3_OP_ERR {
+        let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
         print("[ASSIST] WGT_SKIP reason=vfs-open\n");
         return;
     }
@@ -1002,8 +1007,31 @@ fn stage_weights() {
         } else {
             (room as u64).min(VFS_READ_WINDOW)
         };
-        if call_words(vfs_ep, &[D3_VFS_READ, fd, want, 0, 0, 0, 0, 0]) != D3_OP_CHUNK {
+        // The vfs READ leg is the expensive one (sector fetches via
+        // the blk door) — under TCG a dropped-extra-words ERR is
+        // retryable per the wire contract ('callers retry on ERR
+        // until the args land'), but a lapsed reply is NOT: the
+        // server still completes the read, its orphan reply advances
+        // the file cursor, and re-issuing would skip a window — so a
+        // lapse fails staging rather than corrupting the stream.
+        let mut armed = false;
+        for _ in 0..8 {
+            let r = call_words(vfs_ep, &[D3_VFS_READ, fd, want, 0, 0, 0, 0, 0]);
+            if r == D3_OP_CHUNK {
+                armed = true;
+                break;
+            }
+            if r == u64::MAX || r == u64::MAX - 1 {
+                let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+                print("[ASSIST] WGT_FAIL reason=vfs-read\n");
+                return;
+            }
+            let _ = libveridian::syscalls::yield_now();
+        }
+        if !armed {
             let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
             print("[ASSIST] WGT_FAIL reason=vfs-read\n");
             return;
         }
@@ -1015,11 +1043,13 @@ fn stage_weights() {
             }
             if w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
                 let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
                 print("[ASSIST] WGT_FAIL reason=vfs-pull\n");
                 return;
             }
             if off + 8 > cap {
                 let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
                 print("[ASSIST] WGT_REFUSED reason=over-budget\n");
                 return;
             }
@@ -1034,6 +1064,10 @@ fn stage_weights() {
         }
     }
     let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    // U.4: release the door epoch — the ratified D3_OP_CLOSE teardown
+    // (vfs serve implements it as of this lane) so `shell` can be a
+    // sequential requester behind our staging leg.
+    let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
     print("[ASSIST] WGT_STAGED bytes=");
     print_dec(off as u64);
     print("\n");

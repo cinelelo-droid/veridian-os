@@ -1979,6 +1979,52 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_slot: 34,
         }),
     },
+    // shell (Track U.4 / R-U-4, ARCH-DECISION-5): the native shell —
+    // a claims-free service domain exactly like vfs/assistant
+    // (`requests = &[]`, DDENV `device_count == 0`, no claim window,
+    // no `Authority` cap). It is a pure *client*: it binds the
+    // `console` door's single-requester epoch for the line discipline
+    // and opens per-command vfs/assistant sessions — nothing in the
+    // table grants it claim territory. Spawn-last ordering is the
+    // dependency order: console/vfs/assistant/registry must already
+    // serve when the shell looks them up (bounded-try covers the
+    // residual boot overlap).
+    // Slots: the free band below the CPTR_CON_* rows (1000..), above
+    // the console staging window (910..934). Pair 935/936; the
+    // service staging tail 937..942 (the 892..897 pattern); anchor
+    // base 943 declared for shape uniformity but never minted (zero
+    // requests); staging window 944..999 — the ELF's real demand is
+    // 45 PT_LOAD pages + 4 stack + DDENV = 50 slots (the first TCG
+    // leg measured it: 'staging demand 50'), so the band takes every
+    // free slot below the CPTR_CON_* rows.
+    DriverDomainSpec {
+        elf_name: "shell.elf",
+        cnode_slot: 935,
+        tcb_slot: 936,
+        anchor_base: 943,
+        stage_span: SlotSpan {
+            base: 944,
+            limit: 999,
+        },
+        grant_untyped: true,
+        // Claims-free (`requests = &[]`) — no claim territory declared.
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "shell",
+            endpoint_slot: 937,
+            provider_tcb_slot: 938,
+            client_endpoint_slot: 939,
+            req_notif_slot: 940,
+            rsp_notif_slot: 941,
+            irq_notif_slot: 942,
+        }),
+        mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
 ];
 
 /// P26-R8: does a `DRIVER_DOMAINS` spec claim this initramfs member?
