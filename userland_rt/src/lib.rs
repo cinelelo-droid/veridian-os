@@ -23,6 +23,8 @@
 #![no_std]
 #![deny(unsafe_code)]
 
+pub mod toolcall;
+
 use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};

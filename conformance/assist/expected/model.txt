@@ -33,4 +33,10 @@ reset-clears-history	PASS
 save-roundtrip-resume	PASS
 close-autosave-resume	PASS
 resume-owner-isolation	PASS
-summary	pass=34 fail=0 skip=0
+tool-tag-grammar	PASS
+tool-tag-hostile-prose	PASS
+tool-bounds	PASS
+tool-refusal-shape	PASS
+tool-tag-inert-wire	PASS
+tool-turn-persists	PASS
+summary	pass=40 fail=0 skip=0

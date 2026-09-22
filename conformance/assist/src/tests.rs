@@ -81,3 +81,12 @@ fn loose_flags_fails_closed_leg() {
     let (verdicts, n) = run_with_mutation(Mutation::LooseHelloFlags);
     assert!(case_failed(&verdicts[..n], "hello-flags-closed"));
 }
+
+/// A provider whose transcript silently drops `t\n` tool turns must
+/// fail the tool-persist leg — G.11's per-sid persistence clause is
+/// observed, not assumed.
+#[test]
+fn drop_tool_turns_fails_persist_leg() {
+    let (verdicts, n) = run_with_mutation(Mutation::DropToolTurns);
+    assert!(case_failed(&verdicts[..n], "tool-turn-persists"));
+}

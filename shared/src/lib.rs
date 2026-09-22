@@ -6,6 +6,7 @@
 #![no_std]
 
 pub mod assist_contract;
+pub mod assist_toolcall;
 pub mod boot_info;
 pub mod component_abi;
 pub mod console_contract;

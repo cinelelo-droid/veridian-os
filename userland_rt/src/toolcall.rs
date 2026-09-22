@@ -1,0 +1,740 @@
+//! `userland_rt::toolcall` — the door-side half of ASSIST-TOOL v1
+//! (Track G.11): the `[[tool:..]]` convention's client executor plus
+//! the shared ask-turn driver `shell`/`user-ask` both wire through.
+//!
+//! A parsed call executes through the calling client's OWN doors —
+//! fresh lookup + epoch per call, ordinary D3 paths, CLOSE+revoke on
+//! the way out. The tool surface is read-only *by construction*: the
+//! only providers this module can reach are the ones the ruling
+//! permits (vfs `LS`/`CAT`, registry `LOOKUP`, pm `LIST`/`STATUS`) —
+//! no write/create/delete/kill/run op exists here to reach. A refused
+//! leg writes its typed refusal INTO the result buffer — the spliced
+//! `t\n` turn carries `refused code=<n>` back to the model, never a
+//! fabricated success.
+//!
+//! `assist_turn` is the prompt+pull half the clients shared verbatim:
+//! inline PROMPT ≤40B else PROMPT_CHUNK+PROMPT_COMMIT, the TCG
+//! settle-then-drain recovery on a lapsed reply, one NEXT pull armed
+//! per commit — captured into `emit_buf` AND streamed to `sink`
+//! verbatim (the bytes the console shows are the bytes the parser
+//! scans).
+//!
+//! `tool_loop` is the emit→exec→splice→pull cycle: a parsed call
+//! executes, its result splices into a `t\n` turn on the same sid,
+//! and the model's next pull answers grounded. `Emit` selects the
+//! emission source — `Model` (the real pulled text — the live legs),
+//! `Once`/`Every` (a scripted/synthetic tag: the test double the
+//! machinery legs run on — emit is scripted, everything downstream is
+//! the production path).
+
+use libveridian::ipc::ServiceName;
+use libveridian::syscalls::{cnode_revoke, print, yield_now};
+use veridian_shared::assist_contract as ac;
+use veridian_shared::assist_toolcall as tc;
+use veridian_shared::d3_contract as d3;
+use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
+use veridian_shared::spawn_contract as sc;
+
+use crate::{call_words, lookup_service, print_dec};
+
+/// Registry door (frozen service band — same slot every claims-free
+/// domain carries).
+const REG: u64 = DOMAIN_SERVICE_REGISTRY_SLOT;
+/// Bounded retries for the bring-up races (the clients' convention).
+const LOOKUP_RETRIES: u32 = 256;
+/// Yield spins covering a TCG-paced generate after a lapsed PROMPT —
+/// the door is synchronous, so the pull arms only once it returns.
+const ASK_SETTLE_SPINS: u32 = 65536;
+/// Bound on ERR/lapsed NEXT legs inside one pull drain.
+const ASK_STALE_MAX: u32 = 64;
+/// The shell's `ask` token bound per generate.
+const ASK_MAX_NEW: u64 = 32;
+
+// ── small shared utilities ─────────────────────────────────────────
+
+/// COM1 marker line — `[<tag>] <rest>` one print atom at a time.
+fn mark(tag: &str, parts: &[&str]) {
+    print("[");
+    print(tag);
+    print("] ");
+    for p in parts {
+        print(p);
+    }
+    print("\n");
+}
+
+/// `[<tag>] <key=v>` — the value-carrying marker, one line; the
+/// `=` is part of the key text so the marker spells match.
+fn mark_n(tag: &str, key: &str, v: u64) {
+    print("[");
+    print(tag);
+    print("] ");
+    print(key);
+    print_dec(v);
+    print("\n");
+}
+
+/// A reply word is a typed ERR (v2 `op | code<<32`) or the call
+/// sentinels — never a data word by protocol position.
+fn is_err_word(w: u64) -> bool {
+    w & 0xffff_ffff == ac::ASSIST_OP_ERR || w == u64::MAX || w == u64::MAX - 1
+}
+
+/// Decimal append into `buf` at cursor `n` — the print_dec shape.
+fn push_dec(buf: &mut [u8], n: usize, v: u64) -> usize {
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let d = &num[i..];
+    let take = (buf.len() - n).min(d.len());
+    buf[n..n + take].copy_from_slice(&d[..take]);
+    n + take
+}
+
+/// Byte-slice append — bounded by remaining room.
+fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
+    let take = (buf.len() - n).min(s.len());
+    buf[n..n + take].copy_from_slice(&s[..take]);
+    n + take
+}
+
+// ── the ask turn (prompt + armed pull, captured and streamed) ──────
+
+/// One turn's outcome — `pulled` counts drained wire bytes
+/// (8-granular), `captured` the bytes staged into `emit_buf` (≤ buf
+/// len — a longer emission streams past the capture bound, honest),
+/// `staged` the TOKEN payload (or `pulled` once lapsed-recovered),
+/// `refused` the typed ERR code (0 = generated).
+pub struct TurnOut {
+    pub pulled: u64,
+    pub captured: usize,
+    pub staged: u64,
+    pub lapsed: bool,
+    pub refused: u32,
+}
+
+/// Send `text` as one turn on `sid` and drain the answer — inline
+/// PROMPT when it fits a message, CHUNK+COMMIT past it. Pulled bytes
+/// append to `emit_buf` (capture cap `emit_buf.len()`) AND stream to
+/// `sink` verbatim — the parse and the user see the same bytes.
+/// On a refused/lapsed commit the pull still runs when armed — a
+/// `refused != 0` return carries the typed code for the caller's own
+/// refusal line.
+pub fn assist_turn(
+    ep: u64,
+    sid: u32,
+    text: &[u8],
+    emit_buf: &mut [u8],
+    sink: &mut dyn FnMut(&[u8]),
+) -> TurnOut {
+    let mut out = TurnOut {
+        pulled: 0,
+        captured: 0,
+        staged: 0,
+        lapsed: false,
+        refused: 0,
+    };
+    let mut armed = false;
+    if text.len() <= ac::ASSIST_CHUNK_BYTES as usize {
+        let mut w = [0u64; 8];
+        w[0] = ac::ASSIST_OP_PROMPT;
+        w[1] = sid as u64;
+        w[2] = text.len() as u64 | (ASK_MAX_NEW << 32);
+        for j in 0..ac::ASSIST_CHUNK_WORDS {
+            let mut word = 0u64;
+            for k in 0..8usize {
+                if let Some(&b) = text.get(j * 8 + k) {
+                    word |= (b as u64) << (k * 8);
+                }
+            }
+            if let Some(slot) = w.get_mut(3 + j) {
+                *slot = word;
+            }
+        }
+        let reply = call_words(ep, &w);
+        let (class, code) = ac::assist_reply_split(reply);
+        armed = class == ac::ASSIST_OP_TOKEN;
+        if armed {
+            out.staged = code as u64;
+        } else if reply == u64::MAX || reply == u64::MAX - 1 {
+            out.lapsed = true;
+        } else {
+            out.refused = code;
+        }
+    } else {
+        let mut chunks_ok = true;
+        for (off, chunk) in text.chunks(ac::ASSIST_CHUNK_BYTES as usize).enumerate() {
+            let mut w = [0u64; 8];
+            w[0] = ac::ASSIST_OP_PROMPT_CHUNK;
+            w[1] = sid as u64;
+            w[2] = (off * ac::ASSIST_CHUNK_BYTES as usize) as u64;
+            for j in 0..ac::ASSIST_CHUNK_WORDS {
+                let mut word = 0u64;
+                for k in 0..8usize {
+                    if let Some(&b) = chunk.get(j * 8 + k) {
+                        word |= (b as u64) << (k * 8);
+                    }
+                }
+                if let Some(slot) = w.get_mut(3 + j) {
+                    *slot = word;
+                }
+            }
+            let reply = call_words(ep, &w);
+            let (class, _) = ac::assist_reply_split(reply);
+            if class != ac::ASSIST_OP_ACK {
+                chunks_ok = false;
+                out.refused = ac::assist_reply_split(reply).1;
+                break;
+            }
+        }
+        if chunks_ok {
+            let mut w = [0u64; 8];
+            w[0] = ac::ASSIST_OP_PROMPT_COMMIT;
+            w[1] = sid as u64;
+            w[2] = text.len() as u64 | (ASK_MAX_NEW << 32);
+            let reply = call_words(ep, &w);
+            let (class, code) = ac::assist_reply_split(reply);
+            armed = class == ac::ASSIST_OP_TOKEN;
+            if armed {
+                out.staged = code as u64;
+            } else if reply == u64::MAX || reply == u64::MAX - 1 {
+                out.lapsed = true;
+            } else {
+                out.refused = code;
+            }
+        }
+    }
+    // NEXT pull: staged words until DONE — the TCG settle covers the
+    // synchronous door's generate on a lapsed reply; early NEXTs that
+    // still land pre-arm take the instant bad-state ERR and retry a
+    // bounded few times (the committed workaround, verbatim).
+    if armed || out.lapsed {
+        if out.lapsed {
+            for _ in 0..ASK_SETTLE_SPINS {
+                yield_now();
+            }
+        }
+        let mut stale = 0u32;
+        loop {
+            let w = call_words(
+                ep,
+                &[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0],
+            );
+            if w == ac::ASSIST_OP_DONE {
+                break;
+            }
+            if is_err_word(w) {
+                stale += 1;
+                if stale > ASK_STALE_MAX {
+                    break;
+                }
+                yield_now();
+                continue;
+            }
+            let b = w.to_le_bytes();
+            sink(&b);
+            for byte in b {
+                if let Some(slot) = emit_buf.get_mut(out.captured) {
+                    *slot = byte;
+                    out.captured += 1;
+                }
+            }
+            out.pulled += 8;
+            stale = 0;
+        }
+    }
+    // A lapsed prompt that never armed reports the door-side length
+    // as unknown — the pulled bytes are still the wire's truth.
+    if out.lapsed {
+        out.staged = out.pulled;
+    }
+    out
+}
+
+// ── the read-only tool executors ────────────────────────────────────
+
+/// The exec outcome — the result-or-refusal text is already in the
+/// caller's `out` either way (never fabricated success).
+pub enum ExecOut {
+    Ok(usize),
+    RefusedCode(u64, usize),
+    RefusedAbsent(usize),
+}
+
+impl ExecOut {
+    /// Refusal verdict for the caller's marker line.
+    pub fn refused(&self) -> Option<u64> {
+        match self {
+            ExecOut::Ok(_) => None,
+            ExecOut::RefusedCode(c, _) => Some(*c),
+            ExecOut::RefusedAbsent(_) => Some(u64::MAX),
+        }
+    }
+    /// Bytes staged into the result buffer.
+    pub fn len(&self) -> usize {
+        match self {
+            ExecOut::Ok(n) | ExecOut::RefusedCode(_, n) | ExecOut::RefusedAbsent(n) => *n,
+        }
+    }
+}
+
+/// lookup + HELLO on a D3_VFS provider — `Some(ep)` is a bound epoch.
+fn vfs_bind(svc: &str) -> Option<u64> {
+    let ep = lookup_service(REG, svc, LOOKUP_RETRIES);
+    if ep == u64::MAX {
+        return None;
+    }
+    for _ in 0..LOOKUP_RETRIES {
+        if call_words(ep, &[d3::D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) == d3::D3_OP_ACK {
+            return Some(ep);
+        }
+        yield_now();
+    }
+    let _ = cnode_revoke(ep);
+    None
+}
+
+/// fd close (optional) + epoch close + door revoke — the sequential
+/// requester handoff every tool leg ends with.
+fn vfs_release(ep: u64, fd: Option<u64>) {
+    if let Some(fd) = fd {
+        let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    }
+    let _ = call_words(ep, &[d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    let _ = cnode_revoke(ep);
+}
+
+/// Is a D3 reply a typed ERR?
+fn fs_is_err(w: u64) -> bool {
+    w & 0xffff_ffff == d3::D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1
+}
+
+/// `ls` on one bound provider: LS → NEXT pulls of 6-word dirent rows
+/// `[name0..3, byte_len, type]` → `name bytes type\n` lines into
+/// `out`, bounded by `TOOL_ROW_MAX` and the result buffer. The pull
+/// always drains to DONE even once `out` fills (the honest cursor
+/// shape — a mid-pull bail leaves the pull armed).
+fn ls_rows(ep: u64, out: &mut [u8], n: &mut usize, rows: &mut u32) -> Result<(), u64> {
+    let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != d3::D3_OP_CHUNK {
+        return Err(d3::d3_vfs_err_code(r));
+    }
+    let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
+    let mut i = 0usize;
+    loop {
+        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == d3::D3_OP_DONE || fs_is_err(w) {
+            break;
+        }
+        if let Some(slot) = row.get_mut(i) {
+            *slot = w;
+        }
+        i += 1;
+        if i == d3::D3_VFS_DIRENT_WORDS {
+            i = 0;
+            if *rows < tc::TOOL_ROW_MAX {
+                *rows += 1;
+                let mut nameb = [0u8; 32];
+                for j in 0..4 {
+                    if let Some(w) = row.get(j) {
+                        nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                *n = push_str(out, *n, &nameb[..nlen]);
+                *n = push_str(out, *n, b" ");
+                *n = push_dec(out, *n, row[4]);
+                *n = push_str(out, *n, b" ");
+                *n = push_dec(out, *n, row[5]);
+                *n = push_str(out, *n, b"\n");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `cat <ns:name>` — OPEN + one READ_BULK pull into `out` (the whole
+/// tool window fits a single bulk request; the fall-back chunked leg
+/// isn't needed on the v2 providers the fabric serves).
+fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
+    let (svc, name) = tc::resolve_ns(path);
+    let mut n = 0usize;
+    if name.len() > 32 || name.is_empty() {
+        n += tc::push_refusal_code(&mut out[n..], 1); // malformed
+        return ExecOut::RefusedCode(1, n);
+    }
+    let Some(ep) = vfs_bind(svc) else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let mut w = [0u64; 8];
+    w[0] = d3::D3_VFS_OPEN;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let fd = call_words(ep, &w);
+    if fs_is_err(fd) {
+        let code = d3::d3_vfs_err_code(fd);
+        vfs_release(ep, None);
+        n += tc::push_refusal_code(&mut out[n..], code);
+        return ExecOut::RefusedCode(code, n);
+    }
+    let r = call_words(
+        ep,
+        &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
+    );
+    if r != d3::D3_OP_CHUNK {
+        let code = d3::d3_vfs_err_code(r);
+        vfs_release(ep, Some(fd));
+        n += tc::push_refusal_code(&mut out[n..], code);
+        return ExecOut::RefusedCode(code, n);
+    }
+    loop {
+        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == d3::D3_OP_DONE || fs_is_err(w) {
+            break;
+        }
+        for byte in w.to_le_bytes() {
+            if let Some(slot) = out.get_mut(n) {
+                *slot = byte;
+                n += 1;
+            }
+        }
+    }
+    vfs_release(ep, Some(fd));
+    ExecOut::Ok(n)
+}
+
+/// `ls` — the LS pull on the selected provider(s); `Both` prints a
+/// `ns:` header per provider so the two roots never blend.
+fn exec_ls(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
+    let svcs: &[(&str, &[u8])] = match sel {
+        tc::NsSel::Both => &[("vfs", b"vfs"), ("tmpfs", b"tmpfs")],
+        tc::NsSel::Vfs => &[("vfs", b"vfs")],
+        tc::NsSel::Tmpfs => &[("tmpfs", b"tmpfs")],
+    };
+    let mut n = 0usize;
+    let mut rows = 0u32;
+    for (svc, tag) in svcs {
+        let Some(ep) = vfs_bind(svc) else {
+            n += tc::push_refusal_absent(&mut out[n..]);
+            return ExecOut::RefusedAbsent(n);
+        };
+        if svcs.len() > 1 {
+            n = push_str(out, n, tag);
+            n = push_str(out, n, b":\n");
+        }
+        let res = ls_rows(ep, out, &mut n, &mut rows);
+        vfs_release(ep, None);
+        if let Err(code) = res {
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+    }
+    ExecOut::Ok(n)
+}
+
+/// `lookup <name>` — a registry probe; `registered`/`absent`, the
+/// deposited door cap revoked immediately (bounded child CSpace).
+fn exec_lookup(name: &str, out: &mut [u8]) -> ExecOut {
+    let slot = lookup_service(REG, name, 1);
+    let mut n = 0usize;
+    if slot == u64::MAX {
+        n = push_str(out, n, b"absent\n");
+    } else {
+        let _ = cnode_revoke(slot);
+        n = push_str(out, n, b"registered\n");
+    }
+    ExecOut::Ok(n)
+}
+
+/// pm epoch bind — LIST/STATUS are open to every caller class (the
+/// M-U2-3 gate only fences RUN/KILL/BUDGET — the tool layer keeps
+/// itself further inside that fence: it never names those ops).
+fn pm_bind() -> Option<u64> {
+    let ep = lookup_service(REG, "pm", LOOKUP_RETRIES);
+    if ep == u64::MAX {
+        return None;
+    }
+    for _ in 0..LOOKUP_RETRIES {
+        let reply = call_words(
+            ep,
+            &[
+                sc::SPAWN_OP_HELLO,
+                (sc::SPAWN_VERSION_MIN as u64) | ((sc::SPAWN_VERSION_MAX as u64) << 32),
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ],
+        );
+        let (class, _) = sc::spawn_reply_split(reply);
+        if class == sc::SPAWN_OP_ACK {
+            return Some(ep);
+        }
+        yield_now();
+    }
+    let _ = cnode_revoke(ep);
+    None
+}
+
+fn pm_release(ep: u64) {
+    let _ = call_words(ep, &[sc::SPAWN_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    let _ = cnode_revoke(ep);
+}
+
+/// One pm `[pid, state, name0..3]` row → `pid N state name\n`.
+fn pm_row_line(row: &[u64; 6], out: &mut [u8], n: usize) -> usize {
+    let mut nameb = [0u8; 32];
+    for j in 0..4 {
+        nameb[j * 8..j * 8 + 8].copy_from_slice(&row[2 + j].to_le_bytes());
+    }
+    let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+    let mut n = push_str(out, n, b"pid ");
+    n = push_dec(out, n, row[0]);
+    n = push_str(
+        out,
+        n,
+        if row[1] == sc::SPAWN_STATE_LIVE {
+            b" live "
+        } else if row[1] == sc::SPAWN_STATE_EXITED {
+            b" exit "
+        } else if row[1] == sc::SPAWN_STATE_KILLED {
+            b" kill "
+        } else {
+            b" ? "
+        },
+    );
+    n = push_str(out, n, &nameb[..nlen]);
+    push_str(out, n, b"\n")
+}
+
+/// `ps` — the pm LIST pull of proc rows.
+fn exec_ps(out: &mut [u8]) -> ExecOut {
+    let mut n = 0usize;
+    let Some(ep) = pm_bind() else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let reply = call_words(ep, &[sc::SPAWN_OP_LIST, 0, 0, 0, 0, 0, 0, 0]);
+    let (class, count) = sc::spawn_reply_split(reply);
+    if class != sc::SPAWN_OP_ACK {
+        pm_release(ep);
+        n += tc::push_refusal_code(&mut out[n..], count as u64);
+        return ExecOut::RefusedCode(count as u64, n);
+    }
+    let total = (count as u64) * sc::SPAWN_ROW_WORDS as u64;
+    let mut got = 0u64;
+    let mut row = [0u64; 6];
+    let mut rows = 0u32;
+    while got < total {
+        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == u64::MAX {
+            break;
+        }
+        let (wc, _) = sc::spawn_reply_split(w);
+        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
+            break;
+        }
+        row[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
+        got += 1;
+        if got % sc::SPAWN_ROW_WORDS as u64 == 0 && rows < tc::TOOL_ROW_MAX {
+            rows += 1;
+            n = pm_row_line(&row, out, n);
+        }
+    }
+    pm_release(ep);
+    ExecOut::Ok(n)
+}
+
+/// `status <pid>` — the pm STATUS one-row pull.
+fn exec_status(pid: u64, out: &mut [u8]) -> ExecOut {
+    let mut n = 0usize;
+    let Some(ep) = pm_bind() else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let reply = call_words(ep, &[sc::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0]);
+    let (class, payload) = sc::spawn_reply_split(reply);
+    if class != sc::SPAWN_OP_ACK {
+        pm_release(ep);
+        n += tc::push_refusal_code(&mut out[n..], payload as u64);
+        return ExecOut::RefusedCode(payload as u64, n);
+    }
+    let mut row = [0u64; 6];
+    let mut got = 0usize;
+    while got < sc::SPAWN_ROW_WORDS {
+        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == u64::MAX {
+            break;
+        }
+        let (wc, _) = sc::spawn_reply_split(w);
+        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
+            break;
+        }
+        row[got] = w;
+        got += 1;
+    }
+    if got == sc::SPAWN_ROW_WORDS {
+        n = pm_row_line(&row, out, n);
+    }
+    pm_release(ep);
+    ExecOut::Ok(n)
+}
+
+/// Dispatch one parsed call through the caller's own doors —
+/// read-only forever (the closed alphabet is the fence).
+pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
+    match call {
+        tc::ToolCall::Ls(sel) => exec_ls(*sel, out),
+        tc::ToolCall::Cat(path) => exec_cat(path, out),
+        tc::ToolCall::Lookup(name) => exec_lookup(name, out),
+        tc::ToolCall::Ps => exec_ps(out),
+        tc::ToolCall::Status(pid) => exec_status(*pid, out),
+    }
+}
+
+// ── the tool loop ───────────────────────────────────────────────────
+
+/// What feeds the parser each round. `Model` is the real pulled text
+/// (the live path); `Once`/`Every` carry the scripted emitter's tag —
+/// the test double driving the machinery legs — `Once` emits the tag
+/// exactly once then hands the stream back to the model's pull,
+/// `Every` re-emits it each round until the named budget binds.
+pub enum Emit<'a> {
+    Model,
+    Once(&'a [u8]),
+    Every(&'a [u8]),
+}
+
+/// The loop's outcome — `pulled` sums every drained wire pull (the
+/// grounded answers), `calls` the executed calls (≤ TOOL_BUDGET).
+pub struct LoopOut {
+    pub pulled: u64,
+    pub calls: u32,
+    pub exhausted: bool,
+}
+
+/// Emit→exec→splice→pull on `sid`. The round-1 parse input is the
+/// script under `Once`/`Every`, else `emit_buf[..first_len]` — the
+/// real emission the caller just pulled (under `Model`, or the rounds
+/// after a `Once` script). Subsequent pulls overwrite `emit_buf`, so
+/// the parser and the sink see each round's own bytes. COM1 markers
+/// name each step under `[<mark>]`: `TOOL_CALL` (parsed) →
+/// `TOOL_EXEC`/`TOOL_REFUSED` (executed via the caller's own doors)
+/// → `TOOL_SPLICED` (the `t\n` turn committed). `TOOL_BUDGET
+/// exhausted` is the typed bound on a call arriving with the budget
+/// spent; unrecognized or malformed tags are prose and never reach
+/// the loop's error path.
+pub fn tool_loop(
+    ep: u64,
+    sid: u32,
+    first_len: usize,
+    mode: &Emit<'_>,
+    mark_prefix: &str,
+    emit_buf: &mut [u8],
+    res_buf: &mut [u8],
+    call_buf: &mut [u8],
+    turn_buf: &mut [u8],
+    sink: &mut dyn FnMut(&[u8]),
+) -> LoopOut {
+    let mut out = LoopOut {
+        pulled: 0,
+        calls: 0,
+        exhausted: false,
+    };
+    let mut cur_len = first_len;
+    let mut round = 0u32;
+    loop {
+        // Resolve this round's parse input: the scripted emitter's
+        // tag, else the model's last pull sitting in emit_buf.
+        let cur: &[u8] = match mode {
+            Emit::Every(tag) => tag,
+            Emit::Once(tag) if round == 0 => tag,
+            _ => &emit_buf[..cur_len],
+        };
+        round += 1;
+        // Parse the current emission — pulled text already streamed
+        // to the user verbatim (tag included: the emission is the
+        // model's honest output), so nothing here re-prints it.
+        let (_plen, parsed) = tc::parse_emission(cur);
+        let tc::ToolParse::Call(call) = parsed else {
+            break;
+        };
+        // The named bound: a parsed call arriving after TOOL_BUDGET
+        // executions is refused by the budget — typed, logged, and
+        // the loop ends (the session never wedges).
+        if out.calls >= tc::TOOL_BUDGET {
+            print("[");
+            print(mark_prefix);
+            print("] TOOL_BUDGET used=");
+            print_dec(out.calls as u64);
+            print(" bound=");
+            print_dec(tc::TOOL_BUDGET as u64);
+            print("\n");
+            mark(mark_prefix, &["TOOL_BUDGET exhausted"]);
+            out.exhausted = true;
+            break;
+        }
+        out.calls += 1;
+        // Canonicalize + mark before anything can overwrite `cur`.
+        let clen = tc::canonical_call(&call, call_buf);
+        mark(
+            mark_prefix,
+            &[
+                "TOOL_CALL call=\"",
+                core::str::from_utf8(&call_buf[..clen]).unwrap_or("?"),
+                "\"",
+            ],
+        );
+        // Execute through the client's own doors — refused legs land
+        // as `refused code=..`/`refused absent` result text. The
+        // sink'd status line tells the user what the tool did.
+        let ex = exec(&call, res_buf);
+        let rlen = ex.len();
+        match ex.refused() {
+            None => mark_n(mark_prefix, "TOOL_EXEC bytes=", rlen as u64),
+            Some(u64::MAX) => mark(mark_prefix, &["TOOL_REFUSED absent"]),
+            Some(code) => mark_n(mark_prefix, "TOOL_REFUSED code=", code),
+        }
+        mark_n(mark_prefix, "TOOL_RESULT bytes=", rlen as u64);
+        if let Ok(s) = core::str::from_utf8(&res_buf[..rlen]) {
+            print(s);
+        } else {
+            print("<nutf8>");
+        }
+        sink(b"\ntool ");
+        sink(&call_buf[..clen]);
+        sink(match ex.refused() {
+            None => b" ok\n" as &[u8],
+            Some(u64::MAX) => b" refused absent\n",
+            Some(_) => b" refused\n",
+        });
+        // Splice `t\n<call>\n<result>` as the next user turn — the
+        // ordinary PROMPT path, opaque bytes on the wire.
+        let tlen = tc::build_tool_turn(turn_buf, &call_buf[..clen], &res_buf[..rlen]);
+        let t = assist_turn(ep, sid, &turn_buf[..tlen], emit_buf, sink);
+        out.pulled += t.pulled;
+        print("[");
+        print(mark_prefix);
+        print("] TOOL_SPLICED sid=");
+        print_dec(sid as u64);
+        print(" bytes=");
+        print_dec(tlen as u64);
+        print("\n");
+        // Next round's parse input for the `Model`/`Once` cases is
+        // the just-pulled emission (captured into emit_buf); `Every`
+        // re-emits the script regardless.
+        cur_len = t.captured;
+    }
+    out
+}

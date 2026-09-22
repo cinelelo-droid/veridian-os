@@ -7588,6 +7588,17 @@ pub mod g_corr2;
 // ceiling, the spawn band-geometry fence, the headroom arithmetic.
 pub mod g10_cdt;
 
+// ─── Track G.11 (ai/g11-tooluse): client-executed tool-use v1 —
+// the `[[tool:..]]` convention parsed and executed by the calling
+// client (never the claims-free assistant domain), the `t\n` splice
+// riding the ordinary v2 prompt path with zero new wire ops.
+// Structural pins on the tag grammar's closed alphabet, the named
+// bounds (TOOL_BUDGET, tag/result/stage), the refusal-into-
+// transcript rule, per-sid persistence of tool turns, the client
+// wiring in shell + user/ask, the conformance legs, and the TCG
+// runner's chain.
+pub mod g11_tooluse;
+
 // ─── Phase 36.3 (p36/3-msi): SYS_INTERRUPT_MSI_BIND kernel side
 // (A-36-2, ABI row 77) — the claim-authorized mint door (refusal
 // matrix verbatim: IrAbsent / BandExhausted / KindAbsent / Unknown

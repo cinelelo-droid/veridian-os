@@ -1,0 +1,355 @@
+//! ASSIST-TOOL v1 — the client-executed tool-call convention
+//! (Track G.11, "the assistant learns to act").
+//!
+//! ── What this file is not ────────────────────────────────────────
+//!
+//! This is NOT a wire amendment: nothing here is an op the
+//! `assistant` domain serves. The tool-call protocol is a text-level
+//! convention between the model's emitted bytes and the calling
+//! client. The claims-free domain (R-AI-4 verbatim) never gains doors
+//! and never sees tool semantics: a `[[tool:..]]` tag inside a PROMPT
+//! is opaque text on the wire, and the generated answer is pulled and
+//! parsed by the client alone. The domain's history/transcript
+//! machinery records the spliced tool turns exactly like any other
+//! turn — the per-session namespace (M-G2-1) is untouched.
+//!
+//! ── Wire choice: zero new ops (recorded per the ruling) ──────────
+//!
+//! The whole loop lives client-side: the model emits a tagged call as
+//! ordinary generated text; the client parses it, executes the
+//! read-only tool through the vfs/registry/pm doors it already owns,
+//! and splices the result back as the NEXT turn's user text — a
+//! `t\n`-prefixed record riding the ordinary PROMPT/PROMPT_CHUNK/
+//! PROMPT_COMMIT path. The history store carries `(user, assistant)`
+//! pairs of opaque bytes, so the tool turn needs no new record kind:
+//! it persists inside the owning sid's `assist_history_<sid>`
+//! transcript exactly like any other turn, and a v1 session — which
+//! never records history — transports the splice the same way because
+//! the wire only ever moves prompt bytes. A v3 bump for an explicit
+//! tool-turn kind was considered and rejected: the u-role carries the
+//! splice verbatim on every negotiated epoch, so no honest gap
+//! exists. The ASSIST alphabet, the v2 freeze record, and the
+//! domain's door surface are all unchanged.
+//!
+//! ── The grammar (closed alphabet) ────────────────────────────────
+//!
+//!   `[[tool:<verb> <arg>]]` — the whole tag is one bounded span
+//!   (`TOOL_TAG_MAX`); `<verb>` is a single token; `<arg>` is a
+//!   single token and exists only where the verb takes one.
+//!
+//!   Permitted (read-only — the client could already do each):
+//!     `ls`            `[[tool:ls]]` / `[[tool:ls tmp:]]` /
+//!                     `[[tool:ls blk:]]` — enumerate a provider's
+//!                     root (bare = both providers).
+//!     `cat`           `[[tool:cat <ns:name>]]` — read a file on the
+//!                     routed namespace (`tmp:` → tmpfs, `blk:`/bare
+//!                     → vfs).
+//!     `lookup`        `[[tool:lookup <service>]]` — registry probe.
+//!     `ps`            `[[tool:ps]]` — pm door LIST.
+//!     `status`        `[[tool:status <pid>]]` — pm door STATUS row.
+//!
+//!   Forbidden by construction — the closed verb alphabet never
+//!   parses: write / create / delete / rm / append / kill / run and
+//!   anything else not in `TOOL_VERBS`. The tool layer narrows, never
+//!   widens, caller authority (the ruling's read-only bound).
+//!
+//! ── The loop ─────────────────────────────────────────────────────
+//!
+//!   emission → `parse_emission` → Call: the prose before the tag is
+//!   user-facing text; the tag is consumed (it was never prose).
+//!   Prose: unrecognized verbs, unclosed/over-long tags, missing or
+//!   extra args — all plain text, never an error path that wedges the
+//!   session. Budget: each ask runs at most `TOOL_BUDGET` executed
+//!   calls; a further parsed call earns the `TOOL_BUDGET exhausted`
+//!   typed bound and the loop ends. A call whose door leg refuses
+//!   returns its typed refusal INTO the transcript — the spliced
+//!   result reads `refused code=<n>` (or `refused absent`), never a
+//!   fabricated success. The spliced turn is
+//!   `t\n<canonical call>\n<result-or-refusal>` — bounded by
+//!   construction (`2 + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX` ≤ the
+//!   1024B prompt stage), so the tool turn can never exceed the wire
+//!   bound.
+
+use crate::assist_contract::ASSIST_MAX_PROMPT_BYTES;
+
+// ── Tag geometry ──────────────────────────────────────────────────
+
+/// The tag's opening delimiter — `[[tool:` opens a call span.
+pub const TOOL_TAG_OPEN: &[u8] = b"[[tool:";
+/// The closing delimiter — `]]` ends the span.
+pub const TOOL_TAG_CLOSE: &[u8] = b"]]";
+/// Whole-tag bound (open..close inclusive) — an over-long span is
+/// malformed, i.e. prose.
+pub const TOOL_TAG_MAX: usize = 96;
+
+/// Per-ask executed-call bound — the ruling's named budget (2..=4).
+pub const TOOL_BUDGET: u32 = 4;
+/// Tool-result text bound — sized so the whole `t\n` turn fits the
+/// prompt stage: `2 + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX` ≤
+/// `ASSIST_MAX_PROMPT_BYTES` (995 ≤ 1024 — pinned by a conformance
+/// leg, never a runtime clamp).
+pub const TOOL_RESULT_MAX: usize = 896;
+/// Canonical call-echo bound inside the `t\n` turn — equals
+/// TOOL_TAG_MAX: the canonical form is never longer than the raw tag.
+pub const TOOL_CALL_MAX: usize = TOOL_TAG_MAX;
+/// The tool-turn role prefix — the u-record's first line, the same
+/// `u\na\n` splice alphabet the engine's SPM path renders.
+pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
+/// Row bound on enumerated results (ls dirents, pm rows) — the
+/// result byte bound binds first on realistic rows.
+pub const TOOL_ROW_MAX: u32 = 16;
+/// The closed verb alphabet — every permitted verb, in grammar order.
+pub const TOOL_VERBS: [&str; 5] = ["ls", "cat", "lookup", "ps", "status"];
+/// Refusal text prefix on a failed call — typed, never fabricated.
+pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
+/// The absent-provider refusal text — a lookup miss is not a wire ERR.
+pub const TOOL_REFUSED_ABSENT: &[u8] = b"refused absent";
+
+// ── Parsed call ───────────────────────────────────────────────────
+
+/// Provider selection for `ls` — bare lists both namespaces.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NsSel {
+    Both,
+    Tmpfs,
+    Vfs,
+}
+
+/// A parsed tool call — args borrow the emission text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolCall<'a> {
+    /// `[[tool:ls[ tmp:|blk:]]]` — D3_VFS_LS on the selected provider(s).
+    Ls(NsSel),
+    /// `[[tool:cat <ns:name>]]` — D3_VFS_OPEN + read pull.
+    Cat(&'a str),
+    /// `[[tool:lookup <name>]]` — registry OP_LOOKUP probe.
+    Lookup(&'a str),
+    /// `[[tool:ps]]` — SPAWN_OP_LIST pull.
+    Ps,
+    /// `[[tool:status <pid>]]` — SPAWN_OP_STATUS on one pid.
+    Status(u64),
+}
+
+/// The parse verdict — a call, or plain prose (no tag, malformed,
+/// or a verb outside the closed alphabet — all inert text).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolParse<'a> {
+    Call(ToolCall<'a>),
+    Prose,
+}
+
+/// One ASCII-decimal u64 (pid-shaped) — empty/non-numeric → None.
+fn parse_u64(arg: &str) -> Option<u64> {
+    if arg.is_empty() || arg.len() > 20 {
+        return None;
+    }
+    let mut v = 0u64;
+    for &b in arg.as_bytes() {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.checked_mul(10)?.checked_add((b - b'0') as u64)?;
+    }
+    Some(v)
+}
+
+/// Split `verb` / first-space-separated `arg`; a second space in the
+/// arg makes the tag malformed (single-token rule).
+fn split_verb_arg(inner: &str) -> Option<(&str, Option<&str>)> {
+    match inner.find(' ') {
+        None => Some((inner, None)),
+        Some(i) => {
+            let (v, rest) = inner.split_at(i);
+            let arg = &rest[1..];
+            if arg.is_empty() || arg.contains(' ') {
+                return None;
+            }
+            Some((v, Some(arg)))
+        }
+    }
+}
+
+/// Locate the first `[[tool: .. ]]` span: `Some((open, past_close))`,
+/// `None` when the text carries no tag — or none closed inside the
+/// bound (the unclosed span is prose, first-tag-wins).
+fn find_tag(text: &[u8]) -> Option<(usize, usize)> {
+    let open = text
+        .windows(TOOL_TAG_OPEN.len())
+        .position(|w| w == TOOL_TAG_OPEN)?;
+    let inner_start = open + TOOL_TAG_OPEN.len();
+    // `]]` must land inside TOOL_TAG_MAX of the open — an absent or
+    // distant close is prose.
+    let window_end = (inner_start + TOOL_TAG_MAX).min(text.len());
+    let close = text[inner_start..window_end]
+        .windows(TOOL_TAG_CLOSE.len())
+        .position(|w| w == TOOL_TAG_CLOSE)?;
+    Some((open, inner_start + close + TOOL_TAG_CLOSE.len()))
+}
+
+/// Parse one inner span into the closed call alphabet.
+fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
+    let Ok(inner) = core::str::from_utf8(inner) else {
+        return ToolParse::Prose;
+    };
+    let Some((verb, arg)) = split_verb_arg(inner) else {
+        return ToolParse::Prose;
+    };
+    match verb {
+        "ls" => match arg {
+            None => ToolParse::Call(ToolCall::Ls(NsSel::Both)),
+            Some("tmp:") | Some("tmpfs") | Some("tmp") => {
+                ToolParse::Call(ToolCall::Ls(NsSel::Tmpfs))
+            }
+            Some("blk:") | Some("blk") | Some("vfs") => {
+                ToolParse::Call(ToolCall::Ls(NsSel::Vfs))
+            }
+            _ => ToolParse::Prose,
+        },
+        "cat" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::Cat(path)),
+            _ => ToolParse::Prose,
+        },
+        "lookup" => match arg {
+            Some(name) if !name.is_empty() && name.len() <= 32 => {
+                ToolParse::Call(ToolCall::Lookup(name))
+            }
+            _ => ToolParse::Prose,
+        },
+        "ps" => match arg {
+            None => ToolParse::Call(ToolCall::Ps),
+            _ => ToolParse::Prose,
+        },
+        "status" => match arg.and_then(parse_u64) {
+            Some(pid) => ToolParse::Call(ToolCall::Status(pid)),
+            _ => ToolParse::Prose,
+        },
+        _ => ToolParse::Prose,
+    }
+}
+
+/// Scan an emission for its first tag and parse it. Returns
+/// `(prose_len, ToolParse)`: on `Call`, bytes before `prose_len` are
+/// user-facing text and the tag span is consumed by the call (trailing
+/// bytes past `]]` are consumed with it — a well-formed call ends the
+/// turn). On `Prose` the whole emission is user text — the first tag,
+/// even a hostile or malformed one, wins the slot.
+pub fn parse_emission(text: &[u8]) -> (usize, ToolParse<'_>) {
+    let Some((open, close)) = find_tag(text) else {
+        return (text.len(), ToolParse::Prose);
+    };
+    match parse_inner(&text[open + TOOL_TAG_OPEN.len()..close - TOOL_TAG_CLOSE.len()]) {
+        call @ ToolParse::Call(_) => (open, call),
+        ToolParse::Prose => (text.len(), ToolParse::Prose),
+    }
+}
+
+/// Write the canonical call echo (`ls tmp:`, `cat nosuch`, `ps`,
+/// `status 3`, `lookup vfs`) into `buf`; returns bytes written. The
+/// canonical form is what the spliced turn carries — normalized, so
+/// transcripts record `ls tmp:` even if the model emitted `ls tmpfs`.
+pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
+    let mut n = 0usize;
+    let mut push = |s: &[u8]| {
+        let room = buf.len().saturating_sub(n);
+        let take = room.min(s.len());
+        buf[n..n + take].copy_from_slice(&s[..take]);
+        n += take;
+    };
+    match call {
+        ToolCall::Ls(NsSel::Both) => push(b"ls"),
+        ToolCall::Ls(NsSel::Tmpfs) => push(b"ls tmp:"),
+        ToolCall::Ls(NsSel::Vfs) => push(b"ls blk:"),
+        ToolCall::Cat(path) => {
+            push(b"cat ");
+            push(path.as_bytes());
+        }
+        ToolCall::Lookup(name) => {
+            push(b"lookup ");
+            push(name.as_bytes());
+        }
+        ToolCall::Ps => push(b"ps"),
+        ToolCall::Status(pid) => {
+            push(b"status ");
+            let start = n.min(buf.len());
+            n += push_dec_at(&mut buf[start..], *pid);
+        }
+    }
+    n
+}
+
+/// Decimal-append one u64 at the buffer front — the print_dec shape,
+/// slice-get guarded so the digit loop carries no panic site.
+fn push_dec_at(buf: &mut [u8], v: u64) -> usize {
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let d = &num[i..];
+    let take = buf.len().min(d.len());
+    buf[..take].copy_from_slice(&d[..take]);
+    take
+}
+
+/// Build the spliced tool turn: `t\n<call>\n<result>` — the u-record
+/// the client commits as the next PROMPT. `call`/`result` are
+/// convention-bounded (TOOL_CALL_MAX / TOOL_RESULT_MAX) so the write
+/// can never overrun the prompt stage; the copy is still `buf`-bound
+/// for defense in depth. Returns bytes written.
+pub fn build_tool_turn(buf: &mut [u8], call: &[u8], result: &[u8]) -> usize {
+    let mut n = 0usize;
+    for part in [TOOL_TURN_PREFIX, call, b"\n", result] {
+        let room = buf.len().saturating_sub(n);
+        let take = room.min(part.len());
+        buf[n..n + take].copy_from_slice(&part[..take]);
+        n += take;
+    }
+    n
+}
+
+/// The typed refusal text a failed call splices as its result —
+/// `refused code=<n>` (the provider's wire ERR verbatim) or
+/// `refused absent` (the door never resolved). Never fabricated
+/// success.
+pub fn push_refusal_code(buf: &mut [u8], code: u64) -> usize {
+    let mut n = 0usize;
+    let room = buf.len().min(TOOL_REFUSED_PREFIX.len());
+    buf[..room].copy_from_slice(&TOOL_REFUSED_PREFIX[..room]);
+    n += room;
+    let start = n.min(buf.len());
+    n += push_dec_at(&mut buf[start..], code);
+    n
+}
+
+/// `refused absent` — the provider lookup missed.
+pub fn push_refusal_absent(buf: &mut [u8]) -> usize {
+    let take = buf.len().min(TOOL_REFUSED_ABSENT.len());
+    buf[..take].copy_from_slice(&TOOL_REFUSED_ABSENT[..take]);
+    take
+}
+
+/// Route a `tmp:`/`blk:`/bare name to (provider, path) — the shell's
+/// `resolve_ns` convention verbatim, shared by the tool `cat` arg.
+pub fn resolve_ns(name: &str) -> (&'static str, &str) {
+    if let Some(rest) = name.strip_prefix("tmp:") {
+        ("tmpfs", rest)
+    } else if let Some(rest) = name.strip_prefix("blk:") {
+        ("vfs", rest)
+    } else {
+        ("vfs", name)
+    }
+}
+
+/// The spliced-turn bound relation — the arithmetic the leg pins:
+/// `t\n` + a maximal canonical call + `\n` + a maximal result must
+/// never exceed the wire prompt stage.
+pub const fn tool_turn_within_prompt() -> bool {
+    TOOL_TURN_PREFIX.len() + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX
+        <= ASSIST_MAX_PROMPT_BYTES as usize
+}

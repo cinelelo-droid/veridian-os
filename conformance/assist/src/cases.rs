@@ -1015,10 +1015,233 @@ fn c_resume_absent_fresh<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
     Ok(())
 }
 
+// ── G.11 legs — the client-executed tool-call convention ───────────
+//
+// The convention lives client-side (zero new wire ops), so the legs
+// pin the layer the ruling owns: the tag grammar's closed alphabet,
+// the malformed/hostile → prose rule, the named bounds, the refusal
+// text the splice carries verbatim — plus the two wire truths the
+// zero-op claim rests on: a `t\n` turn rides the ordinary PROMPT
+// path and persists inside the owning sid's transcript, and a tag
+// inside a prompt is opaque text the wire never interprets.
+
+fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // Every permitted verb parses into its typed call; the prose
+    // prefix before a tag is preserved (the client prints it as the
+    // emission's own text).
+    let checks: [(&[u8], usize, tc::ToolParse); 8] = [
+        (
+            b"[[tool:ls]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Both)),
+        ),
+        (
+            b"[[tool:ls tmp:]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Tmpfs)),
+        ),
+        (
+            b"[[tool:ls blk:]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Vfs)),
+        ),
+        (
+            b"[[tool:cat tmp:assist_history_1]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Cat("tmp:assist_history_1")),
+        ),
+        (
+            b"[[tool:lookup vfs]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Lookup("vfs")),
+        ),
+        (b"[[tool:ps]]", 0, tc::ToolParse::Call(tc::ToolCall::Ps)),
+        (
+            b"[[tool:status 7]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Status(7)),
+        ),
+        (
+            b"answer [[tool:ls tmp:]]",
+            7,
+            tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Tmpfs)),
+        ),
+    ];
+    for (text, plen, want) in checks {
+        let (got_plen, got) = tc::parse_emission(text);
+        if got != want || got_plen != plen {
+            return Err("permitted tag did not parse to its typed call");
+        }
+    }
+    // The canonical call echo the splice carries is normalized.
+    let mut buf = [0u8; 96];
+    let n = tc::canonical_call(&tc::ToolCall::Ls(tc::NsSel::Tmpfs), &mut buf);
+    if &buf[..n] != b"ls tmp:" {
+        return Err("canonical call echo is not normalized");
+    }
+    let n = tc::canonical_call(&tc::ToolCall::Status(7), &mut buf);
+    if &buf[..n] != b"status 7" {
+        return Err("canonical status echo is not `status <pid>`");
+    }
+    Ok(())
+}
+
+fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The forbidden surface never parses — refusal by construction:
+    // write/create/delete/rm/append/kill/run and every unknown verb,
+    // unclosed or over-long spans, missing/extra args — all plain
+    // prose, never an error path that wedges the session.
+    for text in [
+        b"[[tool:write tmp:x]]" as &[u8],
+        b"[[tool:create tmp:x]]",
+        b"[[tool:delete tmp:x]]",
+        b"[[tool:rm tmp:x]]",
+        b"[[tool:append tmp:x]]",
+        b"[[tool:kill 3]]",
+        b"[[tool:run x]]",
+        b"[[tool:xyzzy]]",
+        b"[[tool:]]",
+        b"[[tool:status abc]]",
+        b"[[tool:status 99999999999999999999]]",
+        b"[[tool:ps 1]]",
+        b"[[tool:cat]]",
+        b"[[tool:lookup]]",
+        b"[[tool:cat a b]]",
+        b"[[tool:ls x]]",
+        b"[[tool:ls tmp: ]]",
+        b"[[tool:ls",
+        b"[[tool:ls tmp:",
+        b"plain prose, no tag",
+    ] {
+        if tc::parse_emission(text).1 != tc::ToolParse::Prose {
+            return Err("hostile or malformed tag parsed as a call");
+        }
+    }
+    // First-tag-wins: a hostile tag ahead of a valid one keeps the
+    // whole emission prose (no second-tag smuggling).
+    let mixed = b"[[tool:rm x]] [[tool:ls tmp:]]";
+    if tc::parse_emission(mixed).1 != tc::ToolParse::Prose {
+        return Err("hostile tag smuggled a later valid tag through");
+    }
+    Ok(())
+}
+
+fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The ruling's named bounds: TOOL_BUDGET ∈ 2..=4; the closed verb
+    // alphabet is exactly the permitted set; and the spliced `t\n`
+    // turn can never exceed the wire's prompt stage by construction.
+    if !(2..=4).contains(&tc::TOOL_BUDGET) {
+        return Err("TOOL_BUDGET outside the ruled 2..=4");
+    }
+    if tc::TOOL_VERBS != ["ls", "cat", "lookup", "ps", "status"] {
+        return Err("the verb alphabet is not the permitted read-only set");
+    }
+    if !tc::tool_turn_within_prompt() {
+        return Err("the t\\n turn can overflow the prompt stage");
+    }
+    if tc::TOOL_CALL_MAX != tc::TOOL_TAG_MAX {
+        return Err("canonical echo bound drifted from the tag bound");
+    }
+    // build_tool_turn is buf-bound even when handed an oversized
+    // result — defensive, though the convention's constants make a
+    // conforming turn always fit the stage.
+    let mut buf = [0u8; 160];
+    let n = tc::build_tool_turn(&mut buf, b"ls tmp:", &[b'x'; 900]);
+    if n > buf.len() {
+        return Err("tool-turn builder overran its buffer");
+    }
+    Ok(())
+}
+
+fn c_tool_refusal_shape<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The spliced refusal is typed text, never fabricated success:
+    // the model reads `refused code=<n>` (or `refused absent`) as the
+    // tool turn's result verbatim.
+    let mut buf = [0u8; 64];
+    let n = tc::push_refusal_code(&mut buf, 5);
+    if &buf[..n] != b"refused code=5" {
+        return Err("typed refusal text is not `refused code=<n>`");
+    }
+    let n = tc::push_refusal_absent(&mut buf);
+    if &buf[..n] != b"refused absent" {
+        return Err("absent-provider refusal text drifted");
+    }
+    let mut t = [0u8; 256];
+    let m = tc::build_tool_turn(&mut t, b"cat nosuch", b"refused code=5");
+    if &t[..m] != b"t\ncat nosuch\nrefused code=5" {
+        return Err("the spliced turn does not carry the refusal verbatim");
+    }
+    if !t[..m].starts_with(tc::TOOL_TURN_PREFIX) {
+        return Err("the spliced turn lacks the t\\n role prefix");
+    }
+    Ok(())
+}
+
+fn c_tool_tag_inert_wire<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    // A `[[tool:..]]` inside a PROMPT is opaque bytes on the wire —
+    // the claims-free domain has no tool semantics: the tag lands in
+    // history like any other text (the next turn's emission provably
+    // shifts), never a parse or a refusal at the contract layer.
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA143, 0)?;
+    let _ = turn(cl.link, 0xA143, sid, b"[[tool:rm x]]", 8)?;
+    let after = turn(cl.link, 0xA143, sid, b"beta two", 8)?;
+    let sid_fresh = open2(&mut cl, 0xA144, 0)?;
+    let fresh = turn(cl.link, 0xA144, sid_fresh, b"beta two", 8)?;
+    if after == fresh {
+        return Err("tag text was dropped instead of recorded as history");
+    }
+    cl.close_all();
+    Ok(())
+}
+
+fn c_tool_turn_persists<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
+    // Per-sid persistence (G-corr-2 semantics): the tool turn is an
+    // ordinary u-record — `t\n<call>\n<result>` prompt bytes — so it
+    // persists inside the owning sid's transcript verbatim. SAVE
+    // rides it, RESUME reproduces the same context, and a provider
+    // that silently drops tool turns fails this leg.
+    let mut cl = Cleanup::new(l);
+    let sid = open2(&mut cl, 0xA140, 0)?;
+    let tool_turn = b"t\nls tmp:\nassist_history_1 8 1\n";
+    let _ = turn(cl.link, 0xA140, sid, tool_turn, 8)?;
+    let reply = call(
+        cl.link,
+        0xA140,
+        &[ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    expect_class(reply, ASSIST_OP_ACK, "SAVE did not ACK the tool turn")?;
+    let _ = call(
+        cl.link,
+        0xA140,
+        &[ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0],
+    )?;
+    let sid_res = open2(&mut cl, 0xA140, ASSIST_FLAG_RESUME)?;
+    let resumed = turn(cl.link, 0xA140, sid_res, b"beta two", 8)?;
+    // Reference: replay the same sequence in-session on a fresh tid.
+    let sid_ref = open2(&mut cl, 0xA141, 0)?;
+    let _ = turn(cl.link, 0xA141, sid_ref, tool_turn, 8)?;
+    let want = turn(cl.link, 0xA141, sid_ref, b"beta two", 8)?;
+    let sid_fresh = open2(&mut cl, 0xA142, 0)?;
+    let fresh = turn(cl.link, 0xA142, sid_fresh, b"beta two", 8)?;
+    if resumed != want {
+        return Err("tool turn lost on the RESUME path");
+    }
+    if resumed == fresh {
+        return Err("tool turn never reached the transcript");
+    }
+    cl.close_all();
+    Ok(())
+}
+
 // ── Driver ──────────────────────────────────────────────────────────
 
 /// The leg count — the pin order below is the rendered table order.
-pub const CASE_COUNT: usize = 34;
+pub const CASE_COUNT: usize = 40;
 
 /// Helper so `run_all` stays a plain loop of named invocations — the
 /// verdict order is the table order, pinned by `expected/`.
@@ -1076,6 +1299,13 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "save-roundtrip-resume", c_save_roundtrip_resume);
     run_case!(l, v, "close-autosave-resume", c_close_autosave_resume);
     run_case!(l, v, "resume-owner-isolation", c_resume_owner_isolation);
+    // ── G.11: the client-executed tool-call convention ──
+    run_case!(l, v, "tool-tag-grammar", c_tool_tag_grammar);
+    run_case!(l, v, "tool-tag-hostile-prose", c_tool_tag_hostile_prose);
+    run_case!(l, v, "tool-bounds", c_tool_bounds);
+    run_case!(l, v, "tool-refusal-shape", c_tool_refusal_shape);
+    run_case!(l, v, "tool-tag-inert-wire", c_tool_tag_inert_wire);
+    run_case!(l, v, "tool-turn-persists", c_tool_turn_persists);
     v.n
 }
 
