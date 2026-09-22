@@ -7896,6 +7896,12 @@ pub mod track_u10;
 // this review's ledger row at END.
 pub mod r39_rev;
 
+// ─── Phase 39-rev-corr (p39/rev-corr): the corrective's ruling pins —
+// every finding's corrected needle present (sweep count, leg naming,
+// gen_corpus path, TCB count), the dead MTRR consts absent, the r38-hw
+// cite annotated, and this lane's ledger row at END.
+pub mod r39_rev_corr;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

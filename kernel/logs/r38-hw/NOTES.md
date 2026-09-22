@@ -342,3 +342,15 @@ finding — record verbatim.
 - The roadmap's out-of-scope rows carry verbatim: GPU sharing
   between guests; native rendering of any kind; audio (deferred
   until a device exists).
+
+## Recorded corrections (Phase 39-rev-corr)
+
+- **n-39-3 — the :52 `kernel/src/pci/topology.rs` cite is
+  pre-relocation.** The candidate-discovery surface named there
+  (`NAVI33_DEVICE_IDS`, `discover_gpu_candidates`, `GpuConfidence`)
+  moved whole to `tools/navi33_candidates.py` at 39.7 (DQ-39-5(a)) —
+  the 8-id set, `AMD_VENDOR_ID=0x1002`, the four `GpuConfidence`
+  classes, `MAX_GPU_CANDIDATES=16`, dedup-by-BDF. The record's
+  discovery flow still resolves verbatim: it keys on the kernel's
+  kept `[PCI] device` print, which the tool consumes. Cite
+  historical; the claim stands.
