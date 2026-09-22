@@ -267,8 +267,9 @@ mod tests {
         );
     }
 
-    /// The table stays six specs; exactly one declares a grant (the
-    /// assistant, valued by the shared consts — never a literal).
+    /// The table is now seven specs (U.3's console joined); exactly
+    /// one declares a grant (the assistant, valued by the shared
+    /// consts — never a literal).
     #[test]
     fn table_grant_declarations() {
         let table = flat(&between(
@@ -276,11 +277,11 @@ mod tests {
             "pub static DRIVER_DOMAINS:",
             "P26-R8: does a `DRIVER_DOMAINS` spec claim",
         ));
-        assert_eq!(table.matches("elf_name:").count(), 6, "six-spec table");
+        assert_eq!(table.matches("elf_name:").count(), 7, "seven-spec table");
         assert_eq!(
             table.matches("mem_grant:None").count(),
-            5,
-            "five specs carry no declared grant"
+            6,
+            "six specs carry no declared grant"
         );
         assert_eq!(
             table.matches("mem_grant:Some(").count(),

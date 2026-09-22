@@ -7,8 +7,8 @@ use veridian_shared::slot_layout::SlotSpan;
 use veridian_shared::syscall_abi::{
     AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
-    CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PCI_BDF,
-    DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
+    CSPACE_INTERRUPT_SLOT, CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY,
+    DEVICE_NS_PCI_BDF, DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
 };
 /// 32.4: the claim-refusal names the `pt` arm prints on the claim-fail
 /// line (the staged double-claim records `DEVICE_CLAIMED` verbatim).
@@ -1192,6 +1192,42 @@ pub struct DomainServiceSpec {
     pub irq_notif_slot: u64,
 }
 
+/// U.3 (R-U-2): a platform-resource claim for service domains whose
+/// device is a fixed platform peripheral with no `DeviceRecord` — the
+/// ISA UART (COM1) is not in the inventory, so it cannot ride
+/// `requests`/`device_claim`; the claim IS the caps. Init mints a
+/// subdivided `IoPort` cap at `claim_span.base` (badge
+/// `ioport_start | ioport_end<<16`, end exclusive) and a singleton
+/// `Interrupt` cap at `claim_span.base + 1` (badge `irq | irq<<16`)
+/// straight into the child's declared claim territory; the territory
+/// window is validated through `claim_span::check_window` like a
+/// resolved request window — inside the span, clear of reserved
+/// slots, overlapping nothing.
+pub struct DomainPlatformClaim {
+    /// First port of the IoPort range (e.g. `0x3F8`).
+    pub ioport_start: u16,
+    /// One past the last port of the IoPort range (e.g. `0x400` for
+    /// the full COM1 register bank).
+    pub ioport_end: u16,
+    /// The ISA IRQ line (e.g. 4 for COM1).
+    pub irq: u16,
+}
+
+/// U.3: a spec-declared auxiliary worker TCB — the domain thread that
+/// owns a leg of the domain the single spawned TCB cannot carry (the
+/// console's RX/IRQ waiter). The minimal-root shape hands a domain
+/// exactly one bound TCB; every further thread needs a retyped TCB
+/// cap of its own, and only init holds the untyped. Retyped into
+/// `init_slot`, minted WRITE at `child_slot` — the spec's declared
+/// `reserved_slot` — and the domain binds/configures/starts the
+/// thread itself (`SYS_TCB_CREATE` is the child's own verb).
+pub struct DomainAuxTcb {
+    /// Init-root slot the worker TCB object is retyped into.
+    pub init_slot: u64,
+    /// Child-CNode slot the WRITE-minted cap lands at.
+    pub child_slot: u64,
+}
+
 /// A declarative driver-domain spawn entry — init's manifest-of-record
 /// for claim-bearing domains while the kernel component-manifest path
 /// does not reach init. Absent ELF = domain skipped (per-initramfs
@@ -1249,6 +1285,13 @@ pub struct DriverDomainSpec {
     /// grant is the domain's whole budget — it holds mapped memory, not
     /// caps, so it can never grow it.
     pub mem_grant: Option<DomainMemGrant>,
+    /// U.3 (R-U-2): optional platform-resource claim — caps minted at
+    /// `claim_span.base..` (see `DomainPlatformClaim`). Independent of
+    /// `requests`: a spec may carry inventory claims, a platform
+    /// claim, both, or neither.
+    pub platform_claim: Option<DomainPlatformClaim>,
+    /// U.3: optional aux worker TCB, minted at `reserved_slot`.
+    pub aux_tcb: Option<DomainAuxTcb>,
 }
 
 /// G4 (R-AI-4): a spec-declared memory grant — a page-aligned, zeroed,
@@ -1299,6 +1342,11 @@ fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
 /// Stack pages every driver domain's spawn provisions (36.2: named so
 /// the stage-demand preflight and the staging loop share the constant).
 const DOMAIN_STACK_PAGES: u64 = 4;
+
+/// U.3 (R-U-2): the platform claim mints its caps at the declared
+/// `claim_span` base — `IoPort` at `base`, the singleton `Interrupt`
+/// at `base + 1`. The claim territory is exactly two slots.
+const PLATFORM_CLAIM_SLOTS: u64 = 2;
 
 /// A domain ELF's staged-page demand — one init-root slot per PT_LOAD
 /// page, the staging loop's own consumption shape. `None` on a
@@ -1429,7 +1477,8 @@ const VMM_CLAIM_SPAN: SlotSpan = SlotSpan {
 /// profiles none of the runners exercise. The grown band relocates to
 /// the free range above the assistant stage tail: declared
 /// `stage_span` 833..890 (demand edge 886), bounded by the console
-/// objects at 1000..
+/// domain's object band at 890.. (Track U.3 — pair 890/891, tail
+/// 892..899, staging 910..934; the in-init CPTR_CON_* rows at 1000..).
 ///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
@@ -1498,6 +1547,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         sync: VMM_SYNC,
         service: None,
         mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
     },
     // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
     // the 24.6 demo claim→DDENV→driver path. Window at 32: IoMem@32,
@@ -1543,6 +1594,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         }),
         service: None,
         mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
     },
     // virtio_blk_driver (P26-26.2, IRQ leg 27.6): claims the DMAR-joined
     // PCI endpoint record for the emulated virtio-blk device at
@@ -1632,6 +1685,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             irq_notif_slot: 277,
         }),
         mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
     },
     // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
     // endpoint record for the emulated e1000 NIC at 00:02.0 — QEMU's
@@ -1711,6 +1766,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         sync: None,
         service: None,
         mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
     },
     // assistant (Track G3 / R-AI-1): the AI pillar's claims-free
     // service domain — `requests = &[]` exactly like vfs, so the
@@ -1766,6 +1823,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             base: ASSISTANT_WEIGHT_BASE,
             bytes: ASSISTANT_WEIGHT_BYTES,
         }),
+        platform_claim: None,
+        aux_tcb: None,
     },
     // vfs_server (28.1, P28-R5 / DQ-28-1): the first claims-free
     // service domain — `requests = &[]`, so the resolve door no-ops,
@@ -1818,6 +1877,67 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             irq_notif_slot: 247,
         }),
         mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
+    // console (Track U.3 / R-U-1, R-U-2): the native-console service
+    // domain — `requests = &[]` exactly like vfs/assistant (claims-free
+    // DDENV: `device_count == 0`), but the COM1 UART is a fixed ISA
+    // peripheral the inventory does not enumerate, so the claim rides
+    // `platform_claim` instead: init mints the subdivided IoPort cap
+    // (0x3F8..0x3FF, the full 16550 register bank) at `claim_span.base`
+    // (32) and the IRQ-4 singleton Interrupt at `base+1` (33); the
+    // domain self-enables the range on its worker TCBs and binds IRQ-4
+    // to the service band's IRQ notification (102). The `aux_tcb` at
+    // `reserved_slot` 34 is the RX/IRQ waiter thread — `SYS_WAIT` is
+    // blocking-only, so the door provider and the notification drainer
+    // must be distinct threads.
+    // Slots: the free band below the console/shell CPTR rows
+    // (CPTR_CON_* at 1000..). Pair 890/891; the service staging tail
+    // 892..897 (the vfs 242..247 pattern); aux TCB staging at 898;
+    // anchor base 899 declared for shape uniformity but never minted
+    // (zero requests); staging window 910..934 — the ELF is ~5
+    // PT_LOAD pages + 4 stack + DDENV ≈ 10 slots, so the declared
+    // bound carries ~2.5× headroom inside the free band.
+    DriverDomainSpec {
+        elf_name: "console.elf",
+        cnode_slot: 890,
+        tcb_slot: 891,
+        anchor_base: 899,
+        stage_span: SlotSpan {
+            base: 910,
+            limit: 934,
+        },
+        grant_untyped: true,
+        // The platform claim IS the claim territory: IoPort@32 +
+        // Interrupt@33 inside the declared span, defended by the same
+        // check_window preflight.
+        claim_span: SlotSpan {
+            base: 32,
+            limit: 34,
+        },
+        reserved_slot: Some(34),
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "console",
+            endpoint_slot: 892,
+            provider_tcb_slot: 893,
+            client_endpoint_slot: 894,
+            req_notif_slot: 895,
+            rsp_notif_slot: 896,
+            irq_notif_slot: 897,
+        }),
+        mem_grant: None,
+        platform_claim: Some(DomainPlatformClaim {
+            ioport_start: 0x3F8,
+            ioport_end: 0x400,
+            irq: 4,
+        }),
+        aux_tcb: Some(DomainAuxTcb {
+            init_slot: 898,
+            child_slot: 34,
+        }),
     },
 ];
 
@@ -1886,6 +2006,9 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
         let _ = cnode_revoke(svc.req_notif_slot);
         let _ = cnode_revoke(svc.rsp_notif_slot);
         let _ = cnode_revoke(svc.irq_notif_slot);
+    }
+    if let Some(aux) = &spec.aux_tcb {
+        let _ = cnode_revoke(aux.init_slot);
     }
     for slot in spec.stage_span.base..stage_hi {
         let _ = cnode_revoke(slot);
@@ -2000,6 +2123,46 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         }
         windows[i] = window;
         resolved[i] = Some(res);
+    }
+
+    // 1.55. U.3 (R-U-2): a declared platform claim is a claim window
+    //    like any resolved one — its territory is `claim_span.base`
+    //    for `PLATFORM_CLAIM_SLOTS` slots — and it runs the same
+    //    preflight (inside the span, clear of every reserved slot, no
+    //    window overlap). A spec with `platform_claim` but an EMPTY or
+    //    under-sized `claim_span` refuses here, before any object
+    //    exists.
+    if spec.platform_claim.is_some() {
+        let plat_window = SlotSpan {
+            base: spec.claim_span.base,
+            limit: spec.claim_span.base + PLATFORM_CLAIM_SLOTS,
+        };
+        match claim_span::check_window(
+            plat_window,
+            spec.claim_span,
+            &reserved,
+            &windows[..spec.requests.len()],
+        ) {
+            Ok(()) => {}
+            Err(claim_span::ClaimSpanRefusal::ChildBounds) => {
+                print("[loader] platform claim window out of child CNode range; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::SpanEscape) => {
+                print("[loader] platform claim window outside declared span; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::ReservedSlot(slot)) => {
+                print("[loader] platform claim covers declared slot ");
+                tcg_print_u64(slot);
+                print("; denied\n");
+                return false;
+            }
+            Err(claim_span::ClaimSpanRefusal::WindowOverlap) => {
+                print("[loader] platform claim overlaps a request window; denied\n");
+                return false;
+            }
+        }
     }
 
     // 1.5. G4 (R-AI-4): a declared `mem_grant` must validate BEFORE any
@@ -2352,6 +2515,70 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to install sync notifications\n");
+            spawn_unwind(spec, stage + 1, claimed, true);
+            return false;
+        }
+    }
+
+    // 7.55. U.3 (R-U-2): the platform-claim mints — the claim IS the
+    //    caps. The subdivided `IoPort` range lands at `claim_span.base`
+    //    and the singleton `Interrupt` at `base + 1` (badges per R0.8
+    //    §5's range-subdivision rule), straight into the child's own
+    //    declared claim territory. The domain's thread self-enables the
+    //    range (SYS_IOPORT_ENABLE) and binds the IRQ singleton to its
+    //    IRQ notification (SYS_INTERRUPT_BIND) after start — init only
+    //    authors the caps.
+    if let Some(pc) = &spec.platform_claim {
+        let ioport_badge = u64::from(pc.ioport_start) | (u64::from(pc.ioport_end) << 16);
+        let irq_badge = u64::from(pc.irq) | (u64::from(pc.irq) << 16);
+        if cnode_mint(
+            CSPACE_IOPORT_SLOT,
+            spec.cnode_slot,
+            spec.claim_span.base,
+            CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+            ioport_badge,
+        ) == u64::MAX
+        {
+            print("[loader] failed to mint platform ioport claim\n");
+            spawn_unwind(spec, stage + 1, claimed, true);
+            return false;
+        }
+        if cnode_mint(
+            CSPACE_INTERRUPT_SLOT,
+            spec.cnode_slot,
+            spec.claim_span.base + 1,
+            CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+            irq_badge,
+        ) == u64::MAX
+        {
+            print("[loader] failed to mint platform irq claim\n");
+            spawn_unwind(spec, stage + 1, claimed, true);
+            return false;
+        }
+        print("[loader] platform claim minted ioport=");
+        tcg_print_u64(u64::from(pc.ioport_start));
+        print("..");
+        tcg_print_u64(u64::from(pc.ioport_end));
+        print(" irq=");
+        tcg_print_u64(u64::from(pc.irq));
+        print("\n");
+    }
+
+    // 7.56. U.3: the aux worker TCB — retyped into the spec's init-root
+    //    slot, minted WRITE at `child_slot` (the spec's declared
+    //    `reserved_slot`); the domain binds + configures + starts the
+    //    thread itself.
+    if let Some(aux) = &spec.aux_tcb {
+        if retype_tcb(aux.init_slot) == u64::MAX
+            || cnode_mint(
+                aux.init_slot,
+                spec.cnode_slot,
+                aux.child_slot,
+                libveridian::types::CapRights::WRITE.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to mint domain aux TCB\n");
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }

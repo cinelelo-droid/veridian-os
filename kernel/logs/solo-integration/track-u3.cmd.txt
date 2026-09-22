@@ -1,0 +1,164 @@
+track-u3 — Track U lane (track-u/3-console): native console service domain (R-U-1/R-U-2)
+
+timestamp=2026-09-21T23:55Z
+runner=devin (lane Track U.3 — console service domain, serial out + in)
+base=hoplite/parion-f1e092d0@96daea2 ("merge: track u2 userland_rt + template")
+branch=track-u/3-console
+commits=track u3: (see git log — ≤3 commits on the branch)
+
+lane_scope=
+  The console is a claims-free-by-inventory DRIVER_DOMAINS service
+  domain (`console.elf`) on `userland_rt` that claims the ISA UART
+  COM1 natively (R-U-2): init mints a subdivided IoPort cap over
+  0x3F8..0x400 plus the IRQ-4 singleton Interrupt cap, the domain
+  self-enables the range on its worker TCBs (SYS_IOPORT_ENABLE),
+  inits the 16550 (8N1 115200, FIFO on, DLAB divisor 1, IER
+  data-ready), binds IRQ-4 to the service band's IRQ notification,
+  registers `console` in the registry, and serves the D3-patterned
+  `console_contract` byte-stream wire — versioned HELLO / WRITE /
+  READ-byte-or-none / FLUSH / CLOSE over the reply-bound door with
+  the cloned epoch rules (HELLO binds sender_tid; foreign tid →
+  BUSY; CLOSE idempotent; closed space of typed ERRs).
+
+read_path=
+  ARCH-DECISION-5-NATIVE-USERLAND.md (R-U-1..7; AD-5 console ops
+    family addendum); TRACK-U-NATIVE-USERLAND.md §5 U3 row.
+  shared/src/d3_contract.rs — the epoch/reply-bound envelope the
+    console contract clones (ops families are per-contract ranges;
+    console takes 0x60+ — the next free family above D3's 0x10..0x5F
+    and the vfs/agent surfaces).
+  userland_rt/src/lib.rs + user/hello — the domain runtime and the
+    template's corroborate-then-serve shape.
+  assistant/src/main.rs — claims-free service skeleton (register +
+    door loop over recv_out/reply_one).
+  init/src/loader.rs — DriverDomainSpec, claim_span::check_window
+    (36.2 preflight), the DOMAIN_SERVICE band mint (7 slots), the
+    spawn_unwind discipline.
+  kernel/src/arch/x86_64/ioapic.rs + syscall/mod.rs
+    SYS_INTERRUPT_BIND — bind programs the RTE MASKED; the first
+    IRQ_ACK is the unmask/arm edge (tcg_driver's verbatim comment),
+    mask-on-arrival + ack re-arms thereafter.
+  kernel/src/serial.rs — the kernel's own 16550 init the domain's
+    uart_init mirrors (IER=0, DLAB divisor, LCR 8N1, FCR FIFO+clear,
+    MCR DTR|RTS|OUT2, IER data-ready).
+  tools/run-blk-conf-tcg.sh — the runner skeleton cloned.
+
+design_notes=
+  * The COM1 claim could NOT go through `requests`/`DomainDeviceRequest`
+    — the ISA UART has no inventory record to resolve. New spec field
+    `platform_claim: Option<DomainPlatformClaim>` instead: init mints
+    IoPort(badge start|end<<16) at `claim_span.base` and
+    Interrupt(irq|irq<<16) at base+1, both R|W. The window
+    `{base, base+2}` runs the SAME claim_span::check_window preflight
+    as resolved requests (span containment, reserved slots incl.
+    `reserved_slot`, window-vs-window) — refusal before any object
+    exists; no signature change to claim_span.rs.
+  * SYS_TCB_CREATE needs a pre-retyped TCB cap (it binds the thread,
+    fails on an occupied/bound slot) — a domain cannot self-mint TCB
+    objects, so `aux_tcb: Option<DomainAuxTcb>` retypes a TCB at an
+    init-root slot and mints WRITE at the spec's `reserved_slot`
+    (console: 898→34; the slot is already defended as pinned by the
+    ReservedSpans machinery).
+  * Console spec = 7th and LAST DRIVER_DOMAINS entry: cnode 890,
+    tcb 891, anchor 899, stage_span 910..934 (≈2.5× the ~10-slot
+    demand: 6 PT_LOAD pages + 4 stack + DDENV), claim_span 32..34,
+    reserved_slot 34 (the aux RX TCB child slot), service "console"
+    892..897, platform_claim 0x3F8..0x400 irq 4, aux_tcb 898→34.
+    The band sat free between vmm's stage limit (890) and the
+    CPTR_CON_* rows (1000..).
+  * Output path choice (recorded per brief): console WRITE commits
+    bytes straight to the UART TX (THRE-gated, bounded spin), NOT a
+    SYS_PRINT mirror — serial stdio carries domain output and kernel
+    debug on the same wire; the boot-evidence lines pre-claim stay
+    kernel-side per R-U-2.
+  * Three threads in the domain: main (corroborate the claims-free
+    env, spawn provider+rx, wait ready, register, then run the
+    built-in evidence client: HELLO v1..1 → WRITE "U3WIRE\r\n" →
+    FLUSH → READ-poll → CLOSE → park); provider@98 (ioport_enable →
+    uart_init → interrupt_bind → irq_ack arm → serve door@97);
+    rx@34 (ioport_enable → wait(102) → drain RBR → SPSC ring + echo
+    each byte + marker → irq_ack re-arm).
+
+evidence=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+    (warnings only, same as base).
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console --features r02b-i1-logical-topology,
+    pci-program,iommu-program-confirm: clean.
+  Host suite (cd /tmp && RUST_MIN_STACK=16777216 cargo test
+    --manifest-path kernel/tests/r01a-host/Cargo.toml):
+    2260 passed; 0 failed; 19 ignored — base 2260 held. (r27_3's
+    service-block count pin updated 3→4 alongside the pre-declared
+    r36_2/r28_1/g4_staging/r29_5 span+shape pins for the 7th spec.)
+  TCG verbatim (THE lane claim — "serial input reaches a service
+    domain"):
+    tools/run-u3-console-tcg.sh --run-root /tmp/u3run --timeout 150
+    → iter1 exit=124 (designed timeout), iter1_marker_chains=
+    all_present_in_order, order_pairs=all_honored, zero fail-pattern
+    hits. log sha256=5545be2726f8f9e05c0532b4249bb594c0a2ff42ef8c369
+    75ad0ffaac64a7eb9 — verbatim log + auto sidecar committed at
+    kernel/logs/track-u3/.
+    Mechanism (verbatim): QEMU `-chardev pipe,id=com1,path=…` +
+    `-serial chardev:com1` — com1.out is guest TX (kernel serial +
+    domain UART writes), com1.in is guest RX; the runner holds a
+    writer fd on .in and a `cat .out` drain. A watcher injects the
+    3-byte token `~K~` (0x7E 0x4B 0x7E) on the `[CONSOLE] irq4 armed`
+    marker — the post-bind IRQ_ACK is the IOAPIC unmask edge; bytes
+    sent earlier would die to the UART's FCR FIFO-clear during init.
+    Serial I/O markers verbatim from the log:
+      [loader] platform claim minted ioport=1016..1024 irq=4
+      [loader] domain service 'console' plumbed
+      [CONSOLE] uart ioport enabled
+      [CONSOLE] uart init 8n1 115200 fifo ier=dr
+      [CONSOLE] irq4 bound notif=102
+      [CONSOLE] irq4 armed
+      [CONSOLE] provider ready
+      [CONSOLE] console registered
+      [CONSOLE] hello ack ver=1
+      [CONSOLE] write ack bytes=8            (wire: U3WIRE\r\n)
+      [CONSOLE] flush ack
+      [CONSOLE] irq4 fired
+      ~[CONSOLE] rx byte=0x000000000000007e  (raw echo interleaved)
+      K[CONSOLE] rx byte=0x000000000000004b
+      ~[CONSOLE] rx byte=0x000000000000007e
+      [CONSOLE] rx drained n=3
+      [CONSOLE] read byte=0x000000000000007e (byte served via door)
+      [CONSOLE] close ack
+      [CONSOLE] serving door=97
+    Caveats recorded honestly: TCG emulation only (no KVM/hardware
+    claim); the echoed `~K~` bytes appear interleaved with marker
+    text on the serial wire (the drain echoes each byte before the
+    marker prints); init's own ioport-validation thread writes two
+    0x55 bytes to COM1 THR pre-claim (boot-evidence noise, expected).
+  Regression: tools/run-blk-conf-tcg.sh — see verdict line below.
+
+regression_verdict=
+  tools/run-blk-conf-tcg.sh --run-root /tmp/blkconf-reg --timeout 300
+  → iter1 exit=124 (designed timeout), iter1_blkconf_verdict=PASS,
+  iter1_blkconf_table=pinned_match, all 28 conformance legs green,
+  iter1_order_pairs=all_honored, domain_spawned_count=3 (console.elf
+  unstaged → correctly skipped). iter1_chainA=broken on the SAME
+  preexisting flap U2 recorded: [PCI] device bdf enumeration ordering
+  vs manifest freeze — kernel boot-side ordering noise, kernel source
+  untouched this lane (diff is init/userspace/tests only); baseline
+  r31-10 sidecars show the same chain flapping between runs.
+
+open_items=
+  - R-U-architect: `platform_claim` is a new DriverDomainSpec field —
+    the COM1 pair can't resolve through the inventory (no record);
+    if the architect wants inventory-authored UART claims instead,
+    that's a schema change upstream of this lane.
+  - R-U-architect: `aux_tcb` mints a domain-bindable TCB — the
+    domain calls SYS_TCB_CREATE+configure+start itself. Alternative
+    shapes (init-spawned second thread, or TCB factory caps) are
+    upstream decisions.
+  - The RX path is a bare SPSC ring (256 B) drained on every IRQ-4;
+    overrun drops bytes silently (`rx dropped` markers count them).
+    Line discipline (canonical/echo modes, >8-bit reads, break
+    detection) is deliberately out — v1 serves the byte stream.
+  - WRITE is THRE-gated with a 1<<16 spin bound; a jammed TX fails
+    ERR FAULT (7) rather than hanging the door.
+
+status=GREEN — all chains in order, host suite held at 2260,
+  ops family 0x60..0x68 committed in shared/src/console_contract.rs.

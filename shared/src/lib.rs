@@ -8,6 +8,7 @@
 pub mod assist_contract;
 pub mod boot_info;
 pub mod component_abi;
+pub mod console_contract;
 pub mod d3_contract;
 pub mod ddenv;
 pub mod g3_contract;
