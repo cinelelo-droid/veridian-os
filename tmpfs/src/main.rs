@@ -1,0 +1,504 @@
+//! `tmpfs.elf` — the Track U.6 in-RAM write-path provider (R-U-4).
+//!
+//! A claims-free `DRIVER_DOMAINS` service on `userland_rt` serving the
+//! SAME D3_VFS wire as `vfs` (A-U6-VFS): HELLO-bind + reply-bound +
+//! per-session pull, the v1 ops OPEN/READ/CLOSE, the v2 enumeration
+//! ops LS/STAT/SEEK — and, uniquely here, the write-path ops
+//! CREATE/WRITE/DELETE. Clients cannot tell the two providers apart at
+//! the contract level; the shell splits namespaces (`tmp:` prefix →
+//! this door, bare path → `vfs`).
+//!
+//! The arena is honest and statically bounded: `TMPFS_MAX_FILES` = 8
+//! files, each a dedicated `TMPFS_FILE_CAP` = 8KiB slice of the
+//! `TMPFS_ARENA_BYTES` = 64KiB arena — total data demand is
+//! structural, never a runtime allocation. Recorded bounds for
+//! disposition: 64KiB bss inside this domain's own address space,
+//! ~1 spawned-domain of CDT headroom under the full fabric (the U5
+//! edge — anything bigger is the architect's call, not a quiet bump).
+//!
+//! Write semantics, recorded per the amendment:
+//!   * `CREATE name` — empty file: reuses a dead slot; an existing
+//!     name truncates in place (len → 0, position preserved).
+//!   * `WRITE fd len d0..d4` — ≤40 bytes at the fd's cursor;
+//!     cursor < len overwrite-extends, cursor == len appends,
+//!     cursor > len is `malformed` (no sparse files).
+//!   * Per-file overflow is `file-too-large`; a ninth CREATE is
+//!     `too-many-files`; `no-space` stays reserved for a shared-pool
+//!     allocator if one is ever wanted.
+//!   * `DELETE name` frees the slot — open fds on a deleted file
+//!     resolve to `bad-handle` (the slot's `used` flag gates them).
+//!   * `SEEK` clamps into 0..=len (position may sit at len for
+//!     append-shaped writes).
+
+#![no_std]
+#![no_main]
+
+use core::panic::PanicInfo;
+
+use libveridian::ddenv::DDENV_MAP_VADDR;
+use libveridian::syscalls::{cnode_revoke, print};
+use veridian_shared::d3_contract::{
+    d3_vfs_err, d3_vfs_val, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_NEXT,
+    D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS, D3_VFS_ERR_BAD_HANDLE,
+    D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
+    D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_ERR_TOO_MANY_FILES,
+    D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
+    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END,
+    D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
+    D3_VFS_WRITE_DATA_WORDS,
+};
+use veridian_shared::d3_session::D3SessionTable;
+use veridian_shared::slot_layout::{
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+};
+use userland_rt::{
+    corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
+};
+
+#[panic_handler]
+fn panic_handler(_info: &PanicInfo) -> ! {
+    print("[TMPFS] PANIC\n");
+    halt()
+}
+
+userland_rt::domain_entry!();
+
+// ── The bounded RAM arena (recorded R-U-4 bounds) ───────────────────
+
+/// Data arena total — the disposition headline.
+const TMPFS_ARENA_BYTES: usize = 64 * 1024;
+/// File count bound — the ninth CREATE is `too-many-files`.
+const TMPFS_MAX_FILES: usize = 8;
+/// Per-file bound — a dedicated slice, so total demand is structural:
+/// 8 × 8KiB = 64KiB exactly.
+const TMPFS_FILE_CAP: usize = TMPFS_ARENA_BYTES / TMPFS_MAX_FILES;
+/// One request carries ≤5 data words (d0..d4).
+const TMPFS_WRITE_CAP: usize = D3_VFS_WRITE_DATA_WORDS * 8;
+
+struct TFile {
+    used: bool,
+    name: [u8; 32],
+    name_len: u8,
+    len: u64,
+}
+
+const EMPTY_FILE: TFile = TFile {
+    used: false,
+    name: [0; 32],
+    name_len: 0,
+    len: 0,
+};
+
+static mut FILES: [TFile; TMPFS_MAX_FILES] = [EMPTY_FILE; TMPFS_MAX_FILES];
+static mut ARENA: [[u8; TMPFS_FILE_CAP]; TMPFS_MAX_FILES] =
+    [[0; TMPFS_FILE_CAP]; TMPFS_MAX_FILES];
+
+/// Per-fd cursor + file binding — `TFDS[s][h]` is session s's fd h.
+#[derive(Clone, Copy)]
+struct TFd {
+    file: u8,
+    cursor: u64,
+}
+
+static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
+    [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
+
+/// Sessions + their pull stages — the A-U6-VFS shape shared with vfs.
+static mut SESS: D3SessionTable = D3SessionTable::new();
+static mut SESS_STAGE: [[u8; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS] =
+    [[0; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS];
+
+// ── Bring-up ────────────────────────────────────────────────────────
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_entry() -> ! {
+    print("[TMPFS] alive\n");
+    let entry_rdi = entry_rdi();
+    if entry_rdi != DDENV_MAP_VADDR {
+        print("[TMPFS] TMPFS_RDI_MISMATCH rdi=");
+        print_hex(entry_rdi);
+        print("\n");
+        print("[TMPFS] FAIL reason=rdi-door\n");
+        park();
+    }
+    if !corroborate_ddenv_zero(entry_rdi) {
+        print("[TMPFS] FAIL reason=ddenv-not-claims-free\n");
+        park();
+    }
+    print("[TMPFS] TMPFS_DDENV_CORROBORATED devices=0\n");
+    print("[TMPFS] arena bytes=");
+    print_dec(TMPFS_ARENA_BYTES as u64);
+    print(" files=");
+    print_dec(TMPFS_MAX_FILES as u64);
+    print(" cap=");
+    print_dec(TMPFS_FILE_CAP as u64);
+    print("\n");
+
+    // The registered name publishes only behind a serving door.
+    if !userland_rt::register_service(
+        DOMAIN_SERVICE_REGISTRY_SLOT,
+        "tmpfs",
+        DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+        64,
+    ) {
+        print("[TMPFS] FAIL reason=tmpfs-register\n");
+        park();
+    }
+    print("[TMPFS] tmpfs registered\n");
+    print("[TMPFS] serving door=97\n");
+    serve(DOMAIN_SERVICE_SELF_ENDPOINT_SLOT)
+}
+
+// ── The serve loop — the same reply-bound D3_VFS shape as vfs ───────
+
+fn err_marker(op: u64, reason: &str) {
+    print("[D3] ERR op=");
+    print_hex(op);
+    print(" reason=");
+    print(reason);
+    print("\n");
+}
+
+fn serve(door: u64) -> ! {
+    let mut out = [0u64; 16];
+    let mut w0 = recv_out(door, &mut out, 0);
+    loop {
+        let tid = out[0];
+        let sess = unsafe { &mut *(&raw mut SESS) };
+        let reply = match w0 {
+            D3_VFS_HELLO => {
+                // A HELLO is a message, not a cap deposit — revoke any
+                // it carried (the console leg's slot-leak hygiene).
+                if out[12] > 0 {
+                    let _ = cnode_revoke(out[13]);
+                }
+                match sess.bind(tid) {
+                    Ok(_) => D3_OP_ACK,
+                    Err(code) => {
+                        err_marker(w0, "sessions-full");
+                        d3_vfs_err(code)
+                    }
+                }
+            }
+            // Idempotent epoch teardown — release the caller's own
+            // session, drop every fd it owned (file slots survive).
+            D3_OP_CLOSE => {
+                if let Some(idx) = sess.find(tid) {
+                    if let Some(closed) = sess.release(idx) {
+                        let tfds = unsafe { &mut *(&raw mut TFDS) };
+                        for h in 0..D3_VFS_MAX_FDS {
+                            if closed.fds[h] != 0 {
+                                tfds[idx][h] = None;
+                            }
+                        }
+                    }
+                }
+                D3_OP_ACK
+            }
+            _ => match sess.find(tid) {
+                None => {
+                    err_marker(w0, "no-session");
+                    d3_vfs_err(D3_VFS_ERR_NO_SESSION)
+                }
+                Some(idx) => serve_op(sess, idx, w0, &out),
+            },
+        };
+        w0 = reply_one(door, reply, &mut out);
+    }
+}
+
+/// `w[1..5]` is the 32-byte name field shared by OPEN/STAT/CREATE/
+/// DELETE — the vfs `name_from_words` shape.
+fn name_from_words(w: &[u64]) -> [u8; 32] {
+    let mut name = [0u8; 32];
+    for (i, word) in w.iter().take(4).enumerate() {
+        name[i * 8..i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+    }
+    name
+}
+
+fn name_len(name: &[u8; 32]) -> usize {
+    name.iter().position(|&b| b == 0).unwrap_or(32)
+}
+
+/// The slot owning `name`, if any.
+fn file_index(name: &[u8]) -> Option<usize> {
+    let files = unsafe { &*(&raw const FILES) };
+    (0..TMPFS_MAX_FILES).find(|&i| {
+        files[i].used && &files[i].name[..files[i].name_len as usize] == name
+    })
+}
+
+/// Allocate a fd in session `idx` for file `f` — the wire fd is the
+/// TFDS slot index (0-based, like the blk provider's fd index).
+fn fd_alloc(sess: &mut D3SessionTable, idx: usize, f: usize) -> Result<u64, u64> {
+    let tfds = unsafe { &mut *(&raw mut TFDS) };
+    for h in 0..D3_VFS_MAX_FDS {
+        if tfds[idx][h].is_none() {
+            tfds[idx][h] = Some(TFd {
+                file: f as u8,
+                cursor: 0,
+            });
+            // Session slots record handle+1 so fd 0 stays a real fd
+            // (0 is the table's empty sentinel).
+            sess.add_fd(idx, h as u64 + 1)?;
+            return Ok(h as u64);
+        }
+    }
+    err_marker(D3_VFS_OPEN, "too-many-fds");
+    Err(D3_VFS_ERR_TOO_MANY_FDS)
+}
+
+/// Gate a wire fd: session must own it AND the bound file must still
+/// be live (DELETE invalidates open fds to bad-handle).
+fn fd_get(sess: &D3SessionTable, idx: usize, fd: u64) -> Option<TFd> {
+    if fd >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, fd + 1) {
+        return None;
+    }
+    let tfds = unsafe { &*(&raw const TFDS) };
+    let tf = tfds[idx][fd as usize]?;
+    let files = unsafe { &*(&raw const FILES) };
+    if files[tf.file as usize].used {
+        Some(tf)
+    } else {
+        None
+    }
+}
+
+fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> u64 {
+    if op != D3_OP_NEXT {
+        sess.lapse_pull(idx);
+    }
+    match op {
+        D3_OP_NEXT => {
+            let stages = unsafe { &*(&raw const SESS_STAGE) };
+            match sess.pull_next(idx) {
+                Some((off, _)) => {
+                    let mut b = [0u8; 8];
+                    b.copy_from_slice(&stages[idx][off as usize..off as usize + 8]);
+                    u64::from_le_bytes(b)
+                }
+                None => D3_OP_DONE,
+            }
+        }
+        D3_VFS_OPEN => {
+            let name = name_from_words(&out[5..9]);
+            match file_index(&name[..name_len(&name)]) {
+                Some(f) => match fd_alloc(sess, idx, f) {
+                    Ok(h) => h,
+                    Err(code) => d3_vfs_err(code),
+                },
+                None => {
+                    err_marker(op, "not-found");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        D3_VFS_CREATE => {
+            let name = name_from_words(&out[5..9]);
+            let nlen = name_len(&name);
+            if nlen == 0 {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            let files = unsafe { &mut *(&raw mut FILES) };
+            let f = match file_index(&name[..nlen]) {
+                // Existing name → truncate in place (the amendment's
+                // recorded CREATE semantics).
+                Some(f) => {
+                    files[f].len = 0;
+                    f
+                }
+                None => match files.iter().position(|e| !e.used) {
+                    Some(f) => {
+                        files[f].used = true;
+                        files[f].name = name;
+                        files[f].name_len = nlen as u8;
+                        files[f].len = 0;
+                        f
+                    }
+                    None => {
+                        err_marker(op, "too-many-files");
+                        return d3_vfs_err(D3_VFS_ERR_TOO_MANY_FILES);
+                    }
+                },
+            };
+            match fd_alloc(sess, idx, f) {
+                Ok(h) => h,
+                Err(code) => d3_vfs_err(code),
+            }
+        }
+        D3_VFS_READ => {
+            // Zero-len is the dropped-extra-words signature (the vfs
+            // shape) — callers retry until the args land.
+            if out[6] == 0 {
+                err_marker(op, "short-args");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            let Some(tf) = fd_get(sess, idx, out[5]) else {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            let len = core::cmp::min(out[6] as usize, D3_VFS_SESS_STAGE);
+            let files = unsafe { &*(&raw const FILES) };
+            let file = &files[tf.file as usize];
+            let avail = file.len.saturating_sub(tf.cursor);
+            let n = core::cmp::min(avail, len as u64);
+            if n > 0 {
+                let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+                let arena = unsafe { &*(&raw const ARENA) };
+                stages[idx][..n as usize].copy_from_slice(
+                    &arena[tf.file as usize]
+                        [tf.cursor as usize..(tf.cursor + n) as usize],
+                );
+            }
+            let tfds = unsafe { &mut *(&raw mut TFDS) };
+            if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
+                t.cursor += n;
+            }
+            sess.arm_pull(idx, n);
+            D3_OP_CHUNK
+        }
+        D3_VFS_WRITE => {
+            let len = out[6];
+            if len == 0 || len > TMPFS_WRITE_CAP as u64 {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            let Some(tf) = fd_get(sess, idx, out[5]) else {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            let files = unsafe { &mut *(&raw mut FILES) };
+            let file = &mut files[tf.file as usize];
+            if tf.cursor > file.len {
+                // Writes are contiguous — SEEK may sit at len for
+                // append, never past it.
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            if tf.cursor + len > TMPFS_FILE_CAP as u64 {
+                err_marker(op, "file-too-large");
+                return d3_vfs_err(D3_VFS_ERR_FILE_TOO_LARGE);
+            }
+            // Payload: words 3..8 of the request (d0..d4).
+            let mut data = [0u8; 40];
+            for (i, word) in out[7..12].iter().enumerate() {
+                data[i * 8..i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            let arena = unsafe { &mut *(&raw mut ARENA) };
+            arena[tf.file as usize][tf.cursor as usize..(tf.cursor + len) as usize]
+                .copy_from_slice(&data[..len as usize]);
+            file.len = core::cmp::max(file.len, tf.cursor + len);
+            let tfds = unsafe { &mut *(&raw mut TFDS) };
+            if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
+                t.cursor += len;
+            }
+            d3_vfs_val(D3_OP_ACK, len)
+        }
+        D3_VFS_CLOSE => {
+            let fdv = out[5];
+            if fdv >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, fdv + 1) {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            let tfds = unsafe { &mut *(&raw mut TFDS) };
+            tfds[idx][fdv as usize] = None;
+            sess.drop_fd(idx, fdv + 1);
+            0
+        }
+        // The flat listing — same 6-word dirent rows as vfs:
+        // [name0..3, byte_len, type].
+        D3_VFS_LS => {
+            let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+            let buf = &mut stages[idx];
+            let files = unsafe { &*(&raw const FILES) };
+            let mut wlen = 0usize;
+            for file in files.iter() {
+                if !file.used {
+                    continue;
+                }
+                let need = D3_VFS_DIRENT_WORDS * 8;
+                if wlen + need > buf.len() {
+                    break;
+                }
+                let mut nw = [0u8; 32];
+                nw[..file.name_len as usize]
+                    .copy_from_slice(&file.name[..file.name_len as usize]);
+                buf[wlen..wlen + 32].copy_from_slice(&nw);
+                buf[wlen + 32..wlen + 40].copy_from_slice(&file.len.to_le_bytes());
+                buf[wlen + 40..wlen + 48]
+                    .copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());
+                wlen += need;
+            }
+            sess.arm_pull(idx, wlen as u64);
+            D3_OP_CHUNK
+        }
+        D3_VFS_STAT => {
+            let name = name_from_words(&out[5..9]);
+            match file_index(&name[..name_len(&name)]) {
+                Some(f) => {
+                    let files = unsafe { &*(&raw const FILES) };
+                    let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+                    stages[idx][0..8].copy_from_slice(&files[f].len.to_le_bytes());
+                    stages[idx][8..16]
+                        .copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());
+                    sess.arm_pull(idx, 16);
+                    D3_OP_CHUNK
+                }
+                None => {
+                    err_marker(op, "not-found");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        // `[op, handle, whence, offset]` — clamped into 0..=len; the
+        // cursor may sit AT len (append position).
+        D3_VFS_SEEK => {
+            let Some(mut tf) = fd_get(sess, idx, out[5]) else {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            let files = unsafe { &*(&raw const FILES) };
+            let flen = files[tf.file as usize].len;
+            let base: i64 = match out[6] {
+                D3_VFS_SEEK_SET => 0,
+                D3_VFS_SEEK_CUR => tf.cursor as i64,
+                D3_VFS_SEEK_END => flen as i64,
+                _ => {
+                    err_marker(op, "malformed");
+                    return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+                }
+            };
+            let want = base.saturating_add(out[7] as i64);
+            let new = want.clamp(0, flen as i64) as u64;
+            tf.cursor = new;
+            let tfds = unsafe { &mut *(&raw mut TFDS) };
+            tfds[idx][out[5] as usize] = Some(tf);
+            d3_vfs_val(D3_OP_ACK, new)
+        }
+        D3_VFS_DELETE => {
+            let name = name_from_words(&out[5..9]);
+            match file_index(&name[..name_len(&name)]) {
+                Some(f) => {
+                    let files = unsafe { &mut *(&raw mut FILES) };
+                    files[f].used = false;
+                    files[f].len = 0;
+                    files[f].name_len = 0;
+                    D3_OP_ACK
+                }
+                None => {
+                    err_marker(op, "not-found");
+                    d3_vfs_err(D3_VFS_ERR_NOT_FOUND)
+                }
+            }
+        }
+        // The write-path reach-back is impossible here — tmpfs IS the
+        // write provider — but keep the refusal arm honest for the
+        // symmetric contract view (a v1 client never sends these).
+        _ => {
+            err_marker(op, "unknown-op");
+            d3_vfs_err(D3_VFS_ERR_UNKNOWN_OP)
+        }
+    }
+}

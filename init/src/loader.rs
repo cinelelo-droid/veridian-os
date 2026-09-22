@@ -2040,6 +2040,49 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_slot: 34,
         }),
     },
+    // tmpfs (Track U.6 / R-U-4): the in-RAM write-path provider — a
+    // claims-free service domain exactly like vfs/console (`requests
+    // = &[]`, DDENV `device_count == 0`, no claim window). It serves
+    // the SAME D3_VFS wire as `vfs` plus the CREATE/WRITE/DELETE ops
+    // the blk-backed mount refuses typed-forever; its 64KiB arena is
+    // internal bss, costing ~one spawned-domain of CDT headroom (the
+    // U5 edge — recorded for disposition, not quietly grown).
+    // Slots: the free band above the spawn pool (1065..1129) and below
+    // the transient rodata window (1200). Pair 1130/1131; service
+    // staging tail 1132..1137 (the 892..897 pattern); anchor base 1138
+    // declared for shape uniformity but never minted (zero requests);
+    // staging window 1140..1199 — the measured ELF demand is ~17
+    // PT_LOAD pages (the 64KiB arena rides bss) + 4 stack + DDENV =
+    // ~22 slots, so the declared bound carries ~38 slots of headroom.
+    DriverDomainSpec {
+        elf_name: "tmpfs.elf",
+        registry_door: false,
+        cnode_slot: 1130,
+        tcb_slot: 1131,
+        anchor_base: 1138,
+        stage_span: SlotSpan {
+            base: 1140,
+            limit: 1199,
+        },
+        grant_untyped: true,
+        // Claims-free (`requests = &[]`) — no claim territory declared.
+        claim_span: SlotSpan::EMPTY,
+        reserved_slot: None,
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "tmpfs",
+            endpoint_slot: 1132,
+            provider_tcb_slot: 1133,
+            client_endpoint_slot: 1134,
+            req_notif_slot: 1135,
+            rsp_notif_slot: 1136,
+            irq_notif_slot: 1137,
+        }),
+        mem_grant: None,
+        platform_claim: None,
+        aux_tcb: None,
+    },
     // shell (Track U.4 / R-U-4, ARCH-DECISION-5): the native shell —
     // a claims-free service domain exactly like vfs/assistant
     // (`requests = &[]`, DDENV `device_count == 0`, no claim window,

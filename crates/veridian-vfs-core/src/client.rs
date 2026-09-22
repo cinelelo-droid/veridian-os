@@ -909,13 +909,14 @@ impl<T: VfsTransport> VfsClient<T> {
         Ok(())
     }
 
-    // -- transport access (test-only) ---------------------------------------
+    // -- transport access ----------------------------------------------------
 
     /// Return a mutable reference to the underlying transport.
     ///
-    /// This is sandbox / test-only API.  Real clients should never need
-    /// to inspect or reconfigure the transport after construction.
-    #[cfg(test)]
+    /// Sandbox/test API — and, since Track U.6 (A-U6-VFS), the serving
+    /// domain's own enumeration path: `vfs_server` inspects the flat
+    /// superblock's entries through it for D3_VFS_LS/STAT. Ordinary
+    /// clients still never need it.
     pub fn transport_mut(&mut self) -> &mut T {
         &mut self.transport
     }

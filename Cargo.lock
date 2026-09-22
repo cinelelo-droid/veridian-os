@@ -126,6 +126,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "filereader"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -419,6 +428,15 @@ name = "tcg_driver"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+]
+
+[[package]]
+name = "tmpfs"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
 ]
 
 [[package]]
