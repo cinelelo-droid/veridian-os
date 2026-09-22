@@ -2773,8 +2773,33 @@ fn dev_teardown_leg(cs: &ClaimSet, dr: &mut RealDoor, desc: &PtGpuDesc) {
         Ok(()) => {
             ptp(tag);
             print("teardown run ok\n");
+            // 38.2b: the milestone's detach leg verdict — printed only
+            // when the plan actually carried a Detach step (a device
+            // whose attach refused has none; the e1000/vblk cells run
+            // no Detach and stay byte-identical).
+            if plan()
+                .steps()
+                .iter()
+                .any(|s| matches!(s, teardown::Step::Detach { .. }))
+            {
+                ptp(tag);
+                print("detach=Ok\n");
+            }
         }
         Err(e) => {
+            // A refusal at the Detach step itself gets its own verbatim
+            // line — the door's rc, same shape as the attach verdict.
+            if let teardown::TearError::Door {
+                step: teardown::Step::Detach { .. },
+                code,
+                ..
+            } = e
+            {
+                ptp(tag);
+                print("detach refused rc=");
+                print_hex(code);
+                print("\n");
+            }
             ptp(tag);
             print("teardown run FAILED ");
             print(tear_err_name(e));
