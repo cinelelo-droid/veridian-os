@@ -23,7 +23,9 @@ use veridian_shared::inventory::{
 };
 
 mod loader;
+mod proc_table;
 mod registry_srv;
+mod spawn_door;
 mod tar;
 
 unsafe extern "C" {
@@ -2731,6 +2733,13 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // without a sync channel.
                         if crate::loader::spawn_driver_domain(domain_data, spec) {
                             crate::loader::start_domain_choreo(spec);
+                            // U.5 (R-U-6): init's spawn records become
+                            // the process table — boot domains record
+                            // the same shape pool programs do.
+                            proc_table::record(
+                                spec.elf_name,
+                                spec.stage_span.base,
+                            );
                         }
                     } else {
                         print("[init] Validation FAIL: invalid driver-domain ELF.\n");
@@ -2755,6 +2764,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }
+
+        // U.5 (R-U-3): arm the `pm` spawn door — a dedicated server
+        //    thread inside init's own spaces (init's main thread never
+        //    idles in sender_loop). Every boot spawn path has settled
+        //    by here, so the recorded proc rows happen-before the
+        //    door's first LIST.
+        crate::spawn_door::arm_spawn_door(initramfs_ptr, initramfs_size);
+
         sender_loop(endpoint_cptr)
     } else {
         print("[init] unknown role\n");

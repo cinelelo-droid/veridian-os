@@ -1,0 +1,160 @@
+//! Track U.5 (R-U-3): the programmatic slot budget for spawned
+//! programs — the "comment-budget" made real. The 8-row
+//! `DRIVER_DOMAINS` static table stays; the 9th+ rows are built here
+//! at RUN time, each out of a declared, disjoint init-root band.
+//!
+//! ## The geometry
+//!
+//! Init's radix-12 root CNode occupancy is surveyed, not guessed:
+//! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds sit
+//! at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
+//! the console band ends below them, the shell band opens at 2000,
+//! the virtio driver window is 2820, and the test-rodata windows
+//! (1200/1300) are transient validation slots freed before the spawn
+//! sequence runs. The door + pool therefore live in the one surveyed
+//! free span no declared structure covers: `1059..1193`.
+//!
+//!   * `1059` — the door's own endpoint;
+//!   * `1060` — the door thread's TCB;
+//!   * `1061..1065` — the door thread's staged stack frames (4 pages —
+//!     the auto-provisioned single page is too thin for the spawn
+//!     path's `Ddenv` + spec frame);
+//!   * `1065 + i*32` — program `i`'s band: `+0` child root-CNode cap,
+//!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
+//!     claims-free specs mint no anchors, the field keeps the spec
+//!     shape uniform), `+3..+32` the staging span.
+//!
+//! Bounds are honest, never aspirational: `MAX_SPAWNED_PROGRAMS = 4`
+//! concurrent programs and a 29-slot stage span (`≤24` PT_LOAD pages +
+//! 4 stack + 1 DDENV — `spawn_driver_domain`'s own demand preflight is
+//! the belt; the pool's bound is declared, never silent). A 5th RUN
+//! takes the typed `pool-exhausted` refusal — the e1000-stub rule:
+//! refuse typed, don't die.
+//!
+//! Pure geometry — no syscalls, no allocation. The door thread drives
+//! `SpawnPool` to mint per-program `DriverDomainSpec` slot sets; the
+//! host harness mounts this file by `#[path]` and drives the same
+//! bounds.
+
+use veridian_shared::slot_layout::SlotSpan;
+
+/// Init-root slot the spawn door's endpoint is retyped into.
+pub const SPAWN_DOOR_EP_SLOT: u64 = 1059;
+/// Init-root slot the spawn-door server TCB is retyped into.
+pub const SPAWN_DOOR_TCB_SLOT: u64 = 1060;
+/// Init-root slot base of the door thread's staged stack frames.
+pub const SPAWN_DOOR_STACK_BASE: u64 = 1061;
+/// Staged stack pages for the door thread (the spawn path's Ddenv +
+/// spec frame is too deep for the kernel's single auto-provisioned
+/// page).
+pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
+
+/// First init-root slot of the spawned-program pool.
+pub const SPAWN_POOL_BASE: u64 = 1065;
+/// Concurrent spawned programs the pool holds — the lane's honest
+/// bound (a 5th RUN is the typed `pool-exhausted` refusal).
+pub const MAX_SPAWNED_PROGRAMS: usize = 4;
+/// Init-root slots reserved per program band.
+pub const PROGRAM_BAND_STRIDE: u64 = 32;
+/// One-past-the-last pool slot — `1193`, below the transient 1200
+/// test-rodata window and the 2000 shell band.
+pub const SPAWN_POOL_LIMIT: u64 =
+    SPAWN_POOL_BASE + MAX_SPAWNED_PROGRAMS as u64 * PROGRAM_BAND_STRIDE;
+/// Stage-span slots inside one program band — `elf_pages + 5`
+/// (4 stack + 1 DDENV) must fit: a program past 24 PT_LOAD pages is
+/// the typed `program-too-large` refusal.
+pub const SPAWNED_STAGE_SLOTS: u64 = 29;
+
+/// One program's declared init-root band — the fields a runtime-built
+/// `DriverDomainSpec` carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProgramBand {
+    /// Init-root slot holding the child root-CNode cap.
+    pub cnode_slot: u64,
+    /// Init-root slot holding the child TCB cap.
+    pub tcb_slot: u64,
+    /// Declared claim-anchor base — claims-free specs mint none; the
+    /// slot is reserved so the band shape stays uniform.
+    pub anchor_base: u64,
+    /// The staging span the ELF/stack/DDENV frames consume.
+    pub stage_span: SlotSpan,
+}
+
+/// Program `index`'s band inside the pool — `index <
+/// MAX_SPAWNED_PROGRAMS`. Every slot lands inside
+/// `[SPAWN_POOL_BASE, SPAWN_POOL_LIMIT)`.
+pub const fn program_band(index: u64) -> ProgramBand {
+    let base = SPAWN_POOL_BASE + index * PROGRAM_BAND_STRIDE;
+    ProgramBand {
+        cnode_slot: base,
+        tcb_slot: base + 1,
+        anchor_base: base + 2,
+        stage_span: SlotSpan {
+            base: base + 3,
+            limit: base + 3 + SPAWNED_STAGE_SLOTS,
+        },
+    }
+}
+
+/// The typed refusal the pool reports — v1's whole lattice is
+/// exhaustion (acquire on a full pool). `release` exists ONLY for the
+/// failed-spawn rollback (unwind already reclaimed the objects);
+/// lifecycle reaping is U8's wire — a live program's band is never
+/// reissued.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoolRefusal {
+    /// No free program band.
+    Exhausted,
+}
+
+/// The allocator — `used[i]` marks band `i` live. Single-accessor:
+/// the door thread is the only post-boot writer, so no locking
+/// machinery is declared (the same serialization the boot-time slot
+/// map already relies on).
+pub struct SpawnPool {
+    used: [bool; MAX_SPAWNED_PROGRAMS],
+    live: usize,
+}
+
+impl SpawnPool {
+    pub const fn new() -> Self {
+        Self {
+            used: [false; MAX_SPAWNED_PROGRAMS],
+            live: 0,
+        }
+    }
+
+    /// Number of live program bands.
+    pub fn live(&self) -> usize {
+        self.live
+    }
+
+    /// Whether band `index` is live.
+    pub fn is_used(&self, index: usize) -> bool {
+        index < MAX_SPAWNED_PROGRAMS && self.used[index]
+    }
+
+    /// Acquire a free program band — the typed `Exhausted` refusal on
+    /// a full pool, never a silent failure.
+    pub fn acquire(&mut self) -> Result<usize, PoolRefusal> {
+        for i in 0..MAX_SPAWNED_PROGRAMS {
+            if !self.used[i] {
+                self.used[i] = true;
+                self.live += 1;
+                return Ok(i);
+            }
+        }
+        Err(PoolRefusal::Exhausted)
+    }
+
+    /// Return band `index` — the failed-spawn rollback path only (a
+    /// `spawn_driver_domain` refusal already unwound its objects; the
+    /// band rejoins the pool). Releasing a live program's band is not
+    /// a U5 operation — process teardown is U8's.
+    pub fn release(&mut self, index: usize) {
+        if index < MAX_SPAWNED_PROGRAMS && self.used[index] {
+            self.used[index] = false;
+            self.live -= 1;
+        }
+    }
+}

@@ -25,6 +25,7 @@ use veridian_shared::syscall_abi::{
 /// its own module so the host harness mounts it by `#[path]` (the
 /// `kernel/src/loader/inventory_fill.rs` precedent).
 mod claim_span;
+pub mod spawn_pool;
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -581,6 +582,19 @@ pub enum AgentKind {
     VfsServer,
 }
 
+impl AgentKind {
+    /// U.5: the kind's process-table name — the record the `pm` door's
+    /// LIST publishes for a boot-spawned agent.
+    pub fn name(self) -> &'static str {
+        match self {
+            AgentKind::Registry => "registry",
+            AgentKind::Llm => "llm",
+            AgentKind::Vision => "vision",
+            AgentKind::VfsServer => "vfs",
+        }
+    }
+}
+
 /// 29.7c (29-rev F-29-03): pages `spawn_agent` will stage into the
 /// `FRAME_ALLOC_START + idx*AGENT_FRAME_STRIDE` band — every PT_LOAD's
 /// page span (the staging loop's own arithmetic) plus the safetensors
@@ -1128,6 +1142,14 @@ pub fn spawn_agent(
         return;
     }
 
+    // U.5 (R-U-6): a completed agent spawn records its process row
+    // — the same table the spawn door's LIST serves (agents take the
+    //    `spawn_agent` band base as their slot anchor).
+    crate::proc_table::record(
+        agent_kind.name(),
+        FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE,
+    );
+
     print("[loader] LLM Agent spawned successfully!\n");
 }
 
@@ -1332,6 +1354,15 @@ pub struct DriverDomainSpec {
     pub platform_claim: Option<DomainPlatformClaim>,
     /// U.3: optional aux worker TCB, minted at `reserved_slot`.
     pub aux_tcb: Option<DomainAuxTcb>,
+    /// U.5 (R-U-3): program-client registry door — when set (and
+    /// `service` is `None`), the loader mints ONLY the registry
+    /// endpoint copy at `DOMAIN_SERVICE_REGISTRY_SLOT` (96): a
+    /// spawned program is a service *client* — it binds no door of
+    /// its own, so the rest of the DOMAIN_SERVICE band stays
+    /// unminted. Mutually exclusive with `service` (which mints the
+    /// same slot as its first arm); a spec carrying both refuses at
+    /// the spawn preflight.
+    pub registry_door: bool,
 }
 
 /// G4 (R-AI-4): a spec-declared memory grant — a page-aligned, zeroed,
@@ -1410,6 +1441,25 @@ fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
         pages += (end_page - start_page) / 4096;
     }
     Some(pages)
+}
+
+/// U.5: PT_LOAD page demand for a staged ELF, header parse included —
+/// the spawn door's `program-too-large` preflight uses the same demand
+/// arithmetic `spawn_driver_domain` enforces against `stage_span`
+/// (`demand + DOMAIN_STACK_PAGES + 1` must fit the span).
+pub(crate) fn elf_demand_pages(elf_data: &[u8]) -> Option<u64> {
+    if elf_data.len() < size_of::<Elf64_Ehdr>() {
+        return None;
+    }
+    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+    let magic_ok = elf_data[0] == 0x7F
+        && elf_data[1] == b'E'
+        && elf_data[2] == b'L'
+        && elf_data[3] == b'F';
+    if !magic_ok {
+        return None;
+    }
+    elf_load_pages(ehdr, elf_data)
 }
 
 /// The vmm spec's second request — present only under `pt` (32.4 /
@@ -1535,6 +1585,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // and sync channel come from the gated consts above (DQ-32-9).
     DriverDomainSpec {
         elf_name: "vmm_smoke.elf",
+        registry_door: false,
         cnode_slot: 250,
         tcb_slot: 251,
         anchor_base: 400,
@@ -1595,6 +1646,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // Interrupt@33, VirtioDevice handle@34.
     DriverDomainSpec {
         elf_name: "tcg_driver.elf",
+        registry_door: false,
         cnode_slot: 260,
         tcb_slot: 261,
         anchor_base: 408,
@@ -1660,6 +1712,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // spec declares exactly one (the 27.5 re-claim uses 417).
     DriverDomainSpec {
         elf_name: "virtio_blk_driver.elf",
+        registry_door: false,
         cnode_slot: 270,
         tcb_slot: 271,
         anchor_base: 416,
@@ -1773,6 +1826,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // free=0 on the same three sites) — verdict unchanged.
     DriverDomainSpec {
         elf_name: "e1000_claim_stub.elf",
+        registry_door: false,
         cnode_slot: 280,
         tcb_slot: 281,
         anchor_base: 445,
@@ -1833,6 +1887,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // image; 128 slots is generous headroom).
     DriverDomainSpec {
         elf_name: "assistant.elf",
+        registry_door: false,
         cnode_slot: 643,
         tcb_slot: 644,
         anchor_base: 651,
@@ -1887,6 +1942,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // slot-free (G4).
     DriverDomainSpec {
         elf_name: "vfs_server.elf",
+        registry_door: false,
         cnode_slot: 240,
         tcb_slot: 241,
         anchor_base: 248,
@@ -1941,6 +1997,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // bound carries ~2.5× headroom inside the free band.
     DriverDomainSpec {
         elf_name: "console.elf",
+        registry_door: false,
         cnode_slot: 890,
         tcb_slot: 891,
         anchor_base: 899,
@@ -1999,6 +2056,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // free slot below the CPTR_CON_* rows.
     DriverDomainSpec {
         elf_name: "shell.elf",
+        registry_door: false,
         cnode_slot: 935,
         tcb_slot: 936,
         anchor_base: 943,
@@ -2139,9 +2197,16 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     // bootstrap pair always; the sync pair when `sync` is declared; the
     // DOMAIN_SERVICE band when `service` is declared; the spec's
     // `reserved_slot` when declared.
+    // U.5: `registry_door` and `service` mint into the same child
+    //    slot (DOMAIN_SERVICE_REGISTRY_SLOT) — a spec declaring both
+    //    refuses before any object exists.
+    if spec.registry_door && spec.service.is_some() {
+        print("[loader] spec declares both registry_door and service; spawn denied\n");
+        return false;
+    }
     let reserved = claim_span::ReservedSpans::build(
         spec.sync.map(|s| (s.child_i2d_slot, s.child_d2i_slot)),
-        spec.service.is_some(),
+        spec.service.is_some() || spec.registry_door,
         spec.reserved_slot,
     );
     let mut resolved = [None; DDENV_MAX_DEVICES];
@@ -2665,6 +2730,28 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to mint domain aux TCB\n");
+            spawn_unwind(spec, stage + 1, claimed, true);
+            return false;
+        }
+    }
+
+    // 7.65. U.5 (R-U-3): a program-client spec mints the registry
+    //      endpoint copy ALONE at DOMAIN_SERVICE_REGISTRY_SLOT (96) —
+    //      the discovery channel is the spawned program's whole
+    //      service surface (it serves nothing: no self door, provider
+    //      TCB, client EP, or doorbells). `registry_door &&
+    //      service.is_some()` refused at preflight above, so this
+    //      mint never doubles the service block's first arm.
+    if spec.registry_door {
+        if cnode_mint(
+            CPTR_REGISTRY_ENDPOINT,
+            spec.cnode_slot,
+            veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+        {
+            print("[loader] failed to inject program registry endpoint\n");
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }

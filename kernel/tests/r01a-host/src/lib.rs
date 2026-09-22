@@ -66,6 +66,23 @@ pub mod inventory_fill;
 #[path = "../../../../init/src/loader/claim_span.rs"]
 pub mod claim_span;
 
+/// Track U.5 (R-U-3): the `pm` spawn-door wire contract — mounted so
+/// the u5 pins assert the real op/err band and reply codec, not a
+/// copy.
+#[path = "../../../../shared/src/spawn_contract.rs"]
+pub mod spawn_contract;
+
+/// Track U.5 (R-U-3): the programmatic spawn-slot pool — mounted so
+/// the u5 pins drive the production allocator geometry (band layout,
+/// typed exhaustion), not a copy.
+#[path = "../../../../init/src/loader/spawn_pool.rs"]
+pub mod spawn_pool;
+
+/// Track U.5 (R-U-6): init's process table — mounted so the u5 pins
+/// drive the record/pid/row-word contract the door's LIST serves.
+#[path = "../../../../init/src/proc_table.rs"]
+pub mod proc_table;
+
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
@@ -7476,6 +7493,15 @@ pub mod r36_4;
 // fixed order, the store band's slot discipline, and the untouched
 // reclaim path.
 pub mod fx_provision;
+
+// ─── Track U.5 (track-u/5-spawn): the `pm` spawn door + programmatic
+// slot pool + process table — the mounted contract band (0x70.. ops,
+// 0x76.. replies, the closed 10-code ERR alphabet, `class|payload<<32`
+// packing, the 6-word row shape), the allocator's declared bounds
+// (4-program pool, 32-slot bands, 29-slot stage spans, every band
+// disjoint inside [1065,1193)), the typed Exhausted refusal, and the
+// proc-table record/pid/wire-word contract the LIST pull serves.
+pub mod u5_spawn;
 
 
 
