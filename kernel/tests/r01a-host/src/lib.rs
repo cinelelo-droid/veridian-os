@@ -7622,6 +7622,11 @@ pub mod u7_demos;
 // ROM-BAR 0x30 probe leg (enable-held-clear arm, restore verbatim,
 // verdicts at bar index 6), and the delegated A-38-1 ABI append.
 pub mod r38_1;
+// Phase 38.3 (p38/3-pins): the A-38-1 contract pins — host-pinned
+// mint-chunk enumeration, the size-bits gate matrix, leaf-level
+// selection/translate/unmap across levels, DDENV v2 layout, the ROM
+// shadow class, budget semantics, and 4 KiB-path non-regression.
+pub mod r38_3;
 pub mod r38_6;
 
 // ─── Track U.8 (track-u/8-proc): the `pm` lifecycle + observability
