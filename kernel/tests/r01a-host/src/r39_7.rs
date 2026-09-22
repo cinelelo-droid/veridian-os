@@ -354,10 +354,15 @@ mod tests {
             "the 39.7 ledger row is incomplete: {row}"
         );
         let tail_after = ledger.split("| 39.7 |").nth(1).unwrap_or("");
-        assert!(
-            !tail_after.contains("| 39."),
-            "a ledger row lands after 39.7's — the row must be at END"
-        );
+        // Rows after 39.7 may only be the phase's closing rows —
+        // corrective rows merge after the numerically-last content row,
+        // then 39.8, then 39-rev; nothing else belongs in the tail.
+        for row_id in tail_after.lines().filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next())) {
+            assert!(
+                matches!(row_id, "39.6-corr" | "39.8" | "39-rev"),
+                "unexpected ledger row after 39.7's: {row_id}"
+            );
+        }
     }
 
     /// The sidecar run-record exists at the convention path.
