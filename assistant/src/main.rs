@@ -1910,7 +1910,7 @@ fn stage_weights() {
                 *(&raw mut STAGED) = Some(staged);
             }
         }
-        Err(_) => print("[ASSIST] WGT_FAIL reason=gguf-parse\n"),
+        Err(_) => { print("[ASSIST] WGT_FAIL reason=gguf-parse\n"); },
     }
 }
 
@@ -2795,7 +2795,7 @@ extern "C" fn provider_server() -> ! {
     let staged = unsafe { *(&raw const STAGED) };
     match staged {
         Some(blob) => load_real_model(blob),
-        None => print("[ASSIST] ASSIST_MODEL_ABSENT reason=no-staged-blob\n"),
+        None => { print("[ASSIST] ASSIST_MODEL_ABSENT reason=no-staged-blob\n"); },
     }
 
     // ── Phase A: the in-domain mailbox session ──

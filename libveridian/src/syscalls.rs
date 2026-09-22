@@ -71,8 +71,15 @@ pub unsafe fn syscall7(
 }
 
 /// Send an IPC message to an endpoint.
+///
+/// Returns the row-1 result verbatim: `0` when the message delivered
+/// (or the send committed after a block); on wake the kernel surfaces
+/// the frozen wake/copyout codes here unmodified (`u64::MAX` refusal,
+/// `SYS_ERR_IPC_TIMEOUT`, `SYS_ERR_OBJECT_DESTROYED`, the post-commit
+/// copyout code). Callers that never needed the code keep compiling —
+/// the IPC class returns raw `u64` like `ipc_receive`/`ipc_reply_recv`.
 #[inline(always)]
-pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
+pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) -> u64 {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
     let extra_ptr = if extra_count > 0 {
         msg.words[1..].as_ptr() as u64
@@ -93,10 +100,11 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
     } else {
         0
     };
+    let ret: u64;
     unsafe {
         core::arch::asm!(
             "syscall",
-            inout("rax") SYS_SEND => _,
+            inout("rax") SYS_SEND => ret,
             inout("rdi") endpoint => _,
             inout("rsi") msg.words[0] => _,
             inout("rdx") msg.info.label => _,
@@ -111,6 +119,7 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             options(nostack, preserves_flags)
         );
     }
+    ret
 }
 
 /// Receive an IPC message from an endpoint.
@@ -321,7 +330,8 @@ pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
     unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
 }
 
-/// Configure a managed user thread.
+/// Configure a managed user thread (`initial_rdi = 0` convenience —
+/// the frozen row-17 R9 channel carries 0 = "none").
 #[inline(always)]
 pub fn tcb_configure(
     tcb_cptr: u64,
@@ -338,6 +348,34 @@ pub fn tcb_configure(
             user_stack_top,
             vspace_root,
             cspace_root_cptr,
+        )
+    }
+}
+
+/// Full form of `tcb_configure`: also emits the frozen `initial_rdi`
+/// argument on R9 (extended arg6) — the value the child's first
+/// instruction reads in RDI (R0.8 §3 entry-register delivery; the
+/// driver-domain spawn path passes `DDENV_MAP_VADDR`). Pass 0 for the
+/// same wire `tcb_configure` emits.
+#[inline(always)]
+pub fn tcb_configure_rdi(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+    initial_rdi: u64,
+) -> u64 {
+    unsafe {
+        syscall7(
+            SYS_TCB_CONFIGURE,
+            tcb_cptr,
+            entry,
+            user_stack_top,
+            vspace_root,
+            cspace_root_cptr,
+            initial_rdi,
+            0,
         )
     }
 }
@@ -411,11 +449,12 @@ pub fn yield_now() {
     }
 }
 
-/// Print a string to the kernel serial output.
+/// Print a string to the kernel serial output. Returns the row-4
+/// result verbatim (`0` on success, `u64::MAX` on refusal).
 #[inline(always)]
-pub fn print(s: &str) {
+pub fn print(s: &str) -> u64 {
     unsafe {
-        syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0);
+        syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0)
     }
 }
 

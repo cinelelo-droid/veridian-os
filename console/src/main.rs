@@ -526,7 +526,7 @@ pub extern "C" fn rust_entry() -> ! {
             print_hex(byte as u64);
             print("\n");
         }
-        None => print("[CONSOLE] read none\n"),
+        None => { print("[CONSOLE] read none\n"); },
     }
 
     // CLOSE: release the epoch for future clients.

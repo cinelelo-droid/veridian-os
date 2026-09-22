@@ -7829,6 +7829,16 @@ pub mod r40_rev;
 // Structural pins plus one mechanical mutation self-test leg.
 pub mod r40_rev_corr;
 
+// ─── Phase 40 wfix-1 (p40/wfix-1): the amendment-or-fix lane pins ───
+// F-40-3-1 resolved direction (a) — `tcb_configure_rdi` carries the
+// frozen row-17 R9 arg via `syscall7` (no §13 record, no manifest
+// regen) and init's private syscall7 arm dies; F-40-3-3 resolved —
+// `ipc_send` returns the row-1 code (F-40-3-4 folds in: `print` too);
+// the caller sweep (zero `ipc_send` call sites, every SYS_SEND
+// consumer already reads RAX) is pinned; the 40-wfix-1 ledger row
+// sits at END. Structural pins only, zero ABI rows.
+pub mod r40_wfix;
+
 // ─── Track U.12 (track-u/12-bulkread): A-U12-BULK — the U6 carry
 // closed: `D3_VFS_READ_BULK` = 0x4A additive under the ASSIST
 // alphabet, `D3_BULK_MAX` = 4096 measured honest (8× the chunked

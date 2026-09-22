@@ -281,8 +281,8 @@ pub extern "C" fn _start() -> ! {
         Ok(backend) => {
             print("[vmm_smoke] vm_create OK backend=");
             match backend {
-                VM_BACKEND_VMX => print("VMX"),
-                VM_BACKEND_SVM => print("SVM"),
+                VM_BACKEND_VMX => { print("VMX"); },
+                VM_BACKEND_SVM => { print("SVM"); },
                 _ => print_u64(backend),
             }
             print("\n");
@@ -591,13 +591,13 @@ pub extern "C" fn _start() -> ! {
                     Err(SYS_ERR_VM_INVALID) => {
                         print("[vmm_smoke] vcpu_regs nrip write refused\n");
                     }
-                    _ => print("[vmm_smoke] vcpu_regs nrip write NOT refused\n"),
+                    _ => { print("[vmm_smoke] vcpu_regs nrip write NOT refused\n"); },
                 }
                 match vcpu_regs(vcpu_cptr, 4, VCPU_REG_RAX, 0, &mut out) {
                     Err(SYS_ERR_VM_INVALID) => {
                         print("[vmm_smoke] vcpu_regs unallocated op refused\n");
                     }
-                    _ => print("[vmm_smoke] vcpu_regs unalloc op NOT refused\n"),
+                    _ => { print("[vmm_smoke] vcpu_regs unalloc op NOT refused\n"); },
                 }
             }
 
@@ -610,7 +610,7 @@ pub extern "C" fn _start() -> ! {
             //     F-22-9 "not on this leg" wrapper-coverage gap.  The
             //     wrong-typed call is the refused lifecycle op for §9.5.
             match vm_inject_interrupt(vm_cptr, 0x40) {
-                Ok(()) => print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"),
+                Ok(()) => { print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"); },
                 Err(e) => {
                     print("[vmm_smoke] vm_inject_interrupt FAILED ");
                     print(describe_err(e));
@@ -623,7 +623,7 @@ pub extern "C" fn _start() -> ! {
                     print(describe_err(e));
                     print("\n");
                 }
-                Ok(()) => print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"),
+                Ok(()) => { print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"); },
             }
 
             // 8. `SYS_VCPU_PAUSE` on the never-entered vcpu (30.6 leg),
@@ -643,7 +643,7 @@ pub extern "C" fn _start() -> ! {
                     print(describe_err(e));
                     print("\n");
                 }
-                Ok(()) => print("[vmm_smoke] vcpu_pause on non-vcpu NOT refused\n"),
+                Ok(()) => { print("[vmm_smoke] vcpu_pause on non-vcpu NOT refused\n"); },
             }
 
             // 8a. `SYS_VCPU_KICK` legs (A-36-1, row 76, Phase 36.1):
@@ -658,7 +658,7 @@ pub extern "C" fn _start() -> ! {
             //     (d) kick on an empty slot → refused (dead cap).
             //     The resident-IPI leg is K-parked (`kernel/logs/r36-k`).
             match vcpu_kick(vcpu_cptr) {
-                Ok(()) => print("[vmm_smoke] vcpu_kick accepted\n"),
+                Ok(()) => { print("[vmm_smoke] vcpu_kick accepted\n"); },
                 Err(e) => {
                     print("[vmm_smoke] vcpu_kick FAILED ");
                     print(describe_err(e));
@@ -684,14 +684,14 @@ pub extern "C" fn _start() -> ! {
                 }
             }
             match (vcpu_kick(vcpu_cptr), vcpu_kick(vcpu_cptr)) {
-                (Ok(()), Ok(())) => print("[vmm_smoke] double vcpu_kick coalesced\n"),
-                _ => print("[vmm_smoke] double vcpu_kick NOT coalesced\n"),
+                (Ok(()), Ok(())) => { print("[vmm_smoke] double vcpu_kick coalesced\n"); },
+                _ => { print("[vmm_smoke] double vcpu_kick NOT coalesced\n"); },
             }
             match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
                 Ok(()) if exit == VCPU_RUN_EXIT_KICK => {
                     print("[vmm_smoke] latched kick reports KICK once\n");
                 }
-                _ => print("[vmm_smoke] latched kick did NOT report KICK\n"),
+                _ => { print("[vmm_smoke] latched kick did NOT report KICK\n"); },
             }
             match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
                 Err(SYS_ERR_VM_UNSUPPORTED) => {
@@ -714,7 +714,7 @@ pub extern "C" fn _start() -> ! {
                     print(describe_err(e));
                     print("\n");
                 }
-                Ok(()) => print("[vmm_smoke] vcpu_kick on non-vcpu NOT refused\n"),
+                Ok(()) => { print("[vmm_smoke] vcpu_kick on non-vcpu NOT refused\n"); },
             }
             match vcpu_kick(DEAD_SLOT) {
                 Err(e) => {
@@ -722,7 +722,7 @@ pub extern "C" fn _start() -> ! {
                     print(describe_err(e));
                     print("\n");
                 }
-                Ok(()) => print("[vmm_smoke] vcpu_kick on dead cap NOT refused\n"),
+                Ok(()) => { print("[vmm_smoke] vcpu_kick on dead cap NOT refused\n"); },
             }
 
             // 8b. `SYS_GMEM_UNMAP` ordering leg (30.6): the two
@@ -730,7 +730,7 @@ pub extern "C" fn _start() -> ! {
             //     re-unmap of an already-unmapped GPA must refuse — the
             //     interval tracker rejects a GPA with no mapping.
             match gmem_unmap(gmem_cptr, GPA_BLOB) {
-                Ok(()) => print("[vmm_smoke] gmem_unmap GPA 0x0 ok\n"),
+                Ok(()) => { print("[vmm_smoke] gmem_unmap GPA 0x0 ok\n"); },
                 Err(e) => {
                     print("[vmm_smoke] gmem_unmap GPA 0x0 FAILED ");
                     print(describe_err(e));
@@ -738,7 +738,7 @@ pub extern "C" fn _start() -> ! {
                 }
             }
             match gmem_unmap(gmem_cptr, GPA_SCRATCH) {
-                Ok(()) => print("[vmm_smoke] gmem_unmap GPA 0x1000 ok\n"),
+                Ok(()) => { print("[vmm_smoke] gmem_unmap GPA 0x1000 ok\n"); },
                 Err(e) => {
                     print("[vmm_smoke] gmem_unmap GPA 0x1000 FAILED ");
                     print(describe_err(e));
@@ -751,7 +751,7 @@ pub extern "C" fn _start() -> ! {
                     print(describe_err(e));
                     print("\n");
                 }
-                Ok(()) => print("[vmm_smoke] gmem_unmap re-unmap NOT refused\n"),
+                Ok(()) => { print("[vmm_smoke] gmem_unmap re-unmap NOT refused\n"); },
             }
             let _ = GPA_UNMAPPED; // documentation constant — never mapped
 
@@ -763,7 +763,7 @@ pub extern "C" fn _start() -> ! {
             //     cnode + its frames drain under the R-19-3 sweeps, and
             //     the Vm family then tears down inside the bound.
             match cnode_revoke(WIN_CN_SLOT) {
-                0 => print("[vmm_smoke] window cnode revoked\n"),
+                0 => { print("[vmm_smoke] window cnode revoked\n"); },
                 rc if rc == SYS_ERR_RECLAIM_RETAINED => {
                     print("[vmm_smoke] window cnode revoked (reclaim retained)\n");
                 }

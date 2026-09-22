@@ -145,8 +145,10 @@ mod tests {
     /// Non-driver spawns keep the legacy convention: `tcb_configure`
     /// still uses the 5-arg `syscall` form (implicit `R9 = 0`), and
     /// `tcb_configure_rdi` has exactly one call site — the driver-domain
-    /// spawn. Fault-reply restart/patch paths keep a zeroed initial RDI
-    /// (remediation re-entry is not a driver-domain spawn).
+    /// spawn. Since wfix-1 the init shim delegates to the libveridian
+    /// sibling (no private `syscall7` arm remains). Fault-reply
+    /// restart/patch paths keep a zeroed initial RDI (remediation
+    /// re-entry is not a driver-domain spawn).
     #[test]
     fn r24_8c_non_driver_threads_keep_rdi_zero() {
         let rt = read_anchor(INIT_RUNTIME);
@@ -165,8 +167,12 @@ mod tests {
             "tcb_configure_rdi wrapper missing from init runtime"
         );
         assert!(
-            rt_flat.contains("syscall7(SYS_TCB_CONFIGURE"),
-            "tcb_configure_rdi must reach arg6/R9 via syscall7"
+            rt_flat.contains("libveridian::syscalls::tcb_configure_rdi("),
+            "tcb_configure_rdi must delegate to the libveridian sibling"
+        );
+        assert!(
+            !rt_flat.contains("syscall7(SYS_TCB_CONFIGURE"),
+            "init must not hand-roll TCB_CONFIGURE — the lib carries R9"
         );
 
         // init/src-wide: tcb_configure_rdi is called exactly once
