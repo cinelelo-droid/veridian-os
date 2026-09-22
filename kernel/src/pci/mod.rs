@@ -26,9 +26,8 @@ pub fn probe(tables: &AcpiTables) -> Result<PciTopology, PciError> {
     let mut topology = PciTopology::new();
     probe_into(tables, &mut topology)?;
     crate::serial_println!(
-        "[PCI] enumeration complete devices={} gpu_candidates={}",
-        topology.devices.len(),
-        topology.gpu_candidates.len()
+        "[PCI] enumeration complete devices={}",
+        topology.devices.len()
     );
     Ok(topology)
 }

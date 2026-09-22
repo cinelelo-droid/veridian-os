@@ -76,7 +76,9 @@ impl From<BoundsError> for IommuError {
 // Backend kind + per-device coverage live in `scope` (Phase 25.4):
 // the resolution rules are host-pinned there; these re-exports keep the
 // `iommu::IommuBackendKind` / `iommu::IommuCoverage` paths stable.
-pub use self::scope::{IommuBackendKind, IommuCoverage};
+pub use self::scope::IommuBackendKind;
+#[cfg(all(test, not(feature = "iommu-program")))]
+pub use self::scope::IommuCoverage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IommuTableKind {
@@ -194,6 +196,7 @@ impl IommuUnit {
         }
     }
 
+    #[cfg(all(test, not(feature = "iommu-program")))]
     pub fn covers(&self, bdf: Bdf) -> IommuCoverage {
         self.as_scope().covers(bdf)
     }
@@ -230,7 +233,6 @@ pub struct IommuProgramReport {
     pub dry_run: bool,
     pub devices_total: usize,
     pub blocked_devices: usize,
-    pub gpu_candidates_blocked: usize,
     pub intel_units: usize,
     pub amd_units: usize,
     pub te_enabled_units: usize,
@@ -295,7 +297,6 @@ impl IommuManager {
         }
 
         self.log_backend_counts();
-        self.log_gpu_coverage(pci_topology);
         Ok(())
     }
 
@@ -620,13 +621,6 @@ impl IommuManager {
         for device in pci_topology.devices.iter() {
             self.set_blocked_domain(device.bdf)?;
         }
-        for candidate in pci_topology.gpu_candidates.iter() {
-            self.set_blocked_domain(candidate.bdf)?;
-            crate::serial_println!(
-                "[IOMMU] gpu candidate bdf={} forced state=Blocked",
-                candidate.bdf
-            );
-        }
 
         let intel_units = self
             .units
@@ -693,17 +687,15 @@ impl IommuManager {
             dry_run: !options.confirm_te,
             devices_total: pci_topology.devices.len(),
             blocked_devices: self.assignments.len(),
-            gpu_candidates_blocked: pci_topology.gpu_candidates.len(),
             intel_units,
             amd_units,
             te_enabled_units,
         };
         crate::serial_println!(
-            "[IOMMU] program summary dry_run={} devices={} blocked={} gpu_blocked={} intel_units={} amd_units={} te_enabled_units={}",
+            "[IOMMU] program summary dry_run={} devices={} blocked={} intel_units={} amd_units={} te_enabled_units={}",
             report.dry_run,
             report.devices_total,
             report.blocked_devices,
-            report.gpu_candidates_blocked,
             report.intel_units,
             report.amd_units,
             report.te_enabled_units
@@ -1753,32 +1745,6 @@ impl IommuManager {
         crate::serial_println!("[IOMMU] backend=AmdVi units={}", amd);
     }
 
-    fn log_gpu_coverage(&self, pci_topology: &PciTopology) {
-        for candidate in pci_topology.gpu_candidates.iter() {
-            let coverage = self.coverage_for_bdf(candidate.bdf);
-            crate::serial_println!(
-                "[IOMMU] gpu candidate bdf={} iommu_coverage={:?}",
-                candidate.bdf,
-                coverage
-            );
-        }
-    }
-
-    fn coverage_for_bdf(&self, bdf: Bdf) -> IommuCoverage {
-        let mut saw_unknown = false;
-        for unit in self.units.iter() {
-            match unit.covers(bdf) {
-                IommuCoverage::Known => return IommuCoverage::Known,
-                IommuCoverage::Unknown => saw_unknown = true,
-                IommuCoverage::Missing => {}
-            }
-        }
-        if saw_unknown {
-            IommuCoverage::Unknown
-        } else {
-            IommuCoverage::Missing
-        }
-    }
 }
 
 pub fn smoke(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
