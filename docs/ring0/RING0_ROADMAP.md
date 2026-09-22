@@ -1061,3 +1061,28 @@ all re-pointed per DQ-39-9(a) verbatim; every open carry
 re-dispositioned at its owner. **39-rev is the exit gate** — the
 internal adversarial + fidelity review over the phase (the audit
 HOLD stands verbatim at it: brief delivered, cycle pending).
+
+## Phase-41 close-out (2026-09-22, PLAN-PHASE41 — status text only)
+
+**Phase 41 — the R0.13 multiplatform matrix: CLOSED-with-named-carry
+(architect sign-off, 41-rev SOUND 0c/0M/1m/3n).** The phase
+published `docs/ring0/R0_13_PLATFORM_MATRIX.md` — 79 rows × 5
+columns = 395 cells: 63 evidenced (all TCG-SVM, the one live
+column), 282 gated ("not run — gated on X" verbatim, incl. the 15
+KVM-Intel contract-parity cells), zero Tier 1 rows (the
+HARDWARE_SUPPORT_POLICY Tier rows were written from the matrix
+only — "no Tier 1 claim without both vendors on HW" held).
+Deliverables: the 61-point cfg census + 18 PG rows (41.1); the
+VMX→`VmExit` decode model — contract parity only, never execution
+(41.2); the 6-cell TCG SVM regression grid, ptvblk-ir0
+byte-identical to the r39-6-corr baseline (41.3); the two-vendor
+silicon record — AMD's 42 legs verbatim re-pointed + Intel's
+KI-1..7 authored run-ready (41.4); the matrix + Tier rows + the
+DQ-41-3 discharge (41.5); dispositions + hygiene (41.6); the
+inventory sweep (41-inv); and 41-corr's F-40-1-5 fix
+(`VirtioDeviceEntry::clear_window_on_unmap` — exact-match
+retirement on UNMAP success, manifest byte-identical). **The
+carry:** the four silicon columns stay gated-named — user-owned
+logistics (DQ-RM-6 verbatim); the 42.1 gate audit reads this
+verdict's form, never a claimed parity. **Next: R0.14** — Kernel
+1.0 readiness; `PLAN-PHASE42.md` ratified (`0131c32`).
