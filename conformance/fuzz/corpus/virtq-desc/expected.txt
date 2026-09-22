@@ -1,0 +1,37 @@
+# Phase 39.3 pinned verdicts — one "<case-stem> = <verdict>" per
+# committed case. Audit note lives in conformance/fuzz/FINDINGS.md;
+# a replay that differs lands as a finding (P39-R8: never edit
+# this file to silence real drift).
+001-single = pop:h0:n1:t64;done;nr0
+002-chain-2 = pop:h0:n2:t128;done;nr0
+003-self-loop = err:ChainCycle { table: Direct, index: 0 };nr0
+004-loop-2 = err:ChainCycle { table: Direct, index: 0 };nr0
+005-next-oob = err:NextIndex { table: Direct, index: 0, next: 9 };nr0
+006-head-oob = err:AvailRingIndex { slot: 0, index: 9, size: 8 };nr0
+007-addr-wrap = err:BufferOutOfRange { table: Direct, index: 0 };nr0
+008-addr-oob = err:BufferOutOfRange { table: Direct, index: 0 };nr0
+009-bad-flags = err:DescFlags { table: Direct, index: 0, flags: 16 };nr0
+010-chain-8-cyclic = err:ChainTooLong { size: 8 };nr0
+011-indirect-ok = pop:h0:n3:t128;done;nr0
+012-indirect-not-neg = err:IndirectNotNegotiated { index: 0 };nr0
+013-indirect-next-set = err:IndirectNextSet { index: 0 };nr0
+014-indirect-len-zero = err:IndirectLenZero { index: 0 };nr0
+015-indirect-len-odd = err:IndirectLenNotMultiple { index: 0, len: 17 };nr0
+016-indirect-addr-mis = err:IndirectAddrMisaligned { index: 0, addr: 327684 };nr0
+017-indirect-table-oob = err:IndirectTableOutOfRange { index: 0 };nr0
+018-indirect-nested = err:NestedIndirect { index: 0 };nr0
+019-indirect-3-entries = pop:h0:n4:t90000;done;nr0
+020-len-wrap = err:BufferOutOfRange { table: Direct, index: 0 };nr0
+021-avail-idx-jump = err:AvailIdxJump { prev: 0, cur: 9, size: 8 };nr0
+022-avail-slot-oob = pop:h7:n1:t0;done;nr0
+023-layout-ok = layout:ok:0x12014:0x14044
+024-layout-size-bad = layout:err:SizeInvalid { size: 3 }
+025-layout-nonpow2 = layout:err:SizeInvalid { size: 12 }
+026-layout-misaligned = layout:err:Misaligned { area: Desc, gpa: 65544, align: 16 }
+027-layout-overlap = layout:err:AreaOverlap { a: Desc, b: Avail }
+028-layout-oor = layout:err:AreaOutOfRange { area: Used }
+029-layout-wrap = layout:err:AreaOutOfRange { area: Desc }
+030-event-basic = need:true;irq:false;nr0
+031-event-wrap = need:true;irq:false;nr0
+032-event-none = need:false;irq:false;nr0
+033-event-edge = need:true;irq:false;nr0

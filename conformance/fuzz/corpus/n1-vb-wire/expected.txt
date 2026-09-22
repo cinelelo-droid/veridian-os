@@ -1,0 +1,20 @@
+# Phase 39.3 pinned verdicts — one "<case-stem> = <verdict>" per
+# committed case. Audit note lives in conformance/fuzz/FINDINGS.md;
+# a replay that differs lands as a finding (P39-R8: never edit
+# this file to silence real drift).
+001-hello-session = dec:frame:0:1:8:ok;sess:f1:e1:c0:d0;s-ev:HelloDone:2;conn:f1:e1:c0:d0;hdr:8:0:1:1
+002-short-8 = dec:need:8;sess:f0:e0:c0:d0;conn:f0:e0:c0:d0;hdr:short
+003-bad-magic = dec:fatal:1;sess:f1:e1:c1:d0;s-ev:Closed;conn:f1:e1:c1:d0;c-ev:Err:11:1:1:1;c-ev:Closed;hdr:err:1
+004-oversize = dec:fatal:6;sess:f1:e1:c1:d0;s-ev:Closed;conn:f1:e1:c1:d0;c-ev:Err:11:1:1:1;c-ev:Closed;hdr:err:6
+005-unknown-class = dec:frame:9:0:0:err:3;sess:f1:e1:c0:d0;conn:f1:e1:c0:d0;hdr:0:9:0:1
+006-unknown-op = dec:frame:0:153:0:err:4;sess:f1:e1:c0:d0;conn:f1:e1:c0:d0;hdr:0:0:153:1
+007-short-payload = dec:frame:0:1:4:err:1;sess:f1:e1:c0:d0;conn:f1:e1:c0:d0;hdr:4:0:1:1
+008-net-export = dec:frame:0:1:8:ok;dec:frame:0:3:7:ok;sess:f2:e2:c0:d0;s-ev:HelloDone:2;s-ev:Exported:1;conn:f2:e2:c0:d0;hdr:8:0:1:1
+009-attach-wrong-dir = dec:frame:0:1:8:ok;dec:frame:0:5:4:ok;sess:f2:e2:c0:d0;s-ev:HelloDone:2;conn:f2:e2:c0:d0;hdr:8:0:1:1
+010-twin-frames = dec:frame:0:1:8:ok;dec:frame:0:12:8:ok;sess:f2:e2:c0:d0;s-ev:HelloDone:2;conn:f2:e2:c0:d0;hdr:8:0:1:1
+011-truncated-payload = dec:need:4;sess:f0:e0:c0:d0;conn:f0:e0:c0:d0;hdr:8:0:1:1
+012-bye-closes = dec:frame:0:1:8:ok;dec:frame:0:9:4:ok;sess:f2:e2:c1:d0;s-ev:HelloDone:2;s-ev:Bye:0;s-ev:Closed;s-ev:Closed;conn:f2:e2:c0:d0;hdr:8:0:1:1
+013-garbage-tail = dec:frame:0:1:8:ok;dec:need:9;sess:f1:e1:c0:d0;s-ev:HelloDone:2;conn:f1:e1:c0:d0;hdr:8:0:1:1
+014-connector-side = dec:frame:0:2:12:ok;dec:frame:0:4:4:ok;dec:frame:0:5:4:ok;dec:frame:0:13:8:ok;sess:f1:e1:c1:d0;s-ev:Closed;conn:f2:e1:c1:d0;c-ev:SessionOpen:7:0;c-ev:Closed;hdr:12:0:2:1
+015-max-len-partial = dec:need:65504;sess:f0:e0:c0:d0;conn:f0:e0:c0:d0;hdr:65536:2:1:5
+016-empty = sess:f0:e0:c0:d0;conn:f0:e0:c0:d0;hdr:short

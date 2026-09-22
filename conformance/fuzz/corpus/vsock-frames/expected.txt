@@ -1,0 +1,27 @@
+# Phase 39.3 pinned verdicts — one "<case-stem> = <verdict>" per
+# committed case. Audit note lives in conformance/fuzz/FINDINGS.md;
+# a replay that differs lands as a finding (P39-R8: never edit
+# this file to silence real drift).
+001-request = pkt0:q1:ok:ch1:cmp1:nj1:nr0
+002-request-dup = pkt0:q1:ok:ch1:cmp1:nj1:nr0;pkt1:q1:err:DupRequest:nr1
+003-short-packet = pkt0:q1:err:ShortPacket { have: 30 }:nr1
+004-len-mismatch = pkt0:q1:err:LenMismatch { claimed: 16, have: 0 }:nr1
+005-packet-too-large = pkt0:q1:err:PacketTooLarge { len: 5000 }:nr1
+006-bad-dst-cid = pkt0:q1:err:BadDstCid { cid: 9 }:nr1
+007-bad-src-cid = pkt0:q1:err:BadSrcCid { cid: 7 }:nr1
+008-bad-port = pkt0:q1:err:BadPort { port: 0 }:nr1
+009-bad-type = pkt0:q1:err:BadType { ty: 2 }:nr1
+010-bad-op = pkt0:q1:err:BadOp { op: 0 }:nr1
+011-bad-flags = pkt0:q1:err:BadFlags { op: 1, flags: 8 }:nr1
+012-len-on-ctrl = pkt0:q1:err:LenOnCtrl { op: 1 }:nr1
+013-rst-dead = pkt0:q1:ok:ch1:cmp1:nj1:nr0
+014-tx-writable = pkt0:q1:err:TxDescWritable { index: 0 }:nr1
+015-rx-not-writable = pkt0:q0:err:RxDescNotWritable { index: 0 }:nr1
+016-split-chain = pkt0:q1:ok:ch1:cmp1:nj1:nr0
+017-indirect-tx = pkt0:q1:ok:ch1:cmp1:nj1:nr0
+018-event-park = pkt0:q2:ok:ch1:cmp0:nj0:nr0
+019-shutdown-then-rw = pkt0:q1:ok:ch1:cmp1:nj1:nr0;pkt1:q1:ok:ch1:cmp1:nj1:nr0;pkt2:q1:err:InboundShut:nr1
+020-credit-exceeded = pkt0:q1:ok:ch1:cmp1:nj1:nr0;pkt1:q1:ok:ch1:cmp1:nj1:nr0;pkt2:q1:err:CreditExceeded { have: 4097, window: 4096 }:nr1
+021-conn-full = pkt0:q1:ok:ch1:cmp1:nj1:nr0;pkt1:q1:ok:ch1:cmp1:nj1:nr0;pkt2:q1:ok:ch1:cmp1:nj1:nr0;pkt3:q1:ok:ch1:cmp1:nj1:nr0;pkt4:q1:ok:ch1:cmp1:nj1:nr0;pkt5:q1:ok:ch1:cmp1:nj1:nr0;pkt6:q1:ok:ch1:cmp1:nj1:nr0;pkt7:q1:ok:ch1:cmp1:nj1:nr0;pkt8:q1:ok:ch1:cmp1:nj1:nr0;pkt9:q1:ok:ch1:cmp1:nj1:nr0
+022-rx-buf-then-req = pkt0:q0:ok:ch1:cmp0:nj0:nr0;pkt1:q1:ok:ch1:cmp2:nj2:nr0
+023-lifecycle = pkt0:q0:ok:ch1:cmp0:nj0:nr0;pkt1:q1:ok:ch1:cmp2:nj2:nr0;pkt2:q1:ok:ch1:cmp1:nj1:nr0;pkt3:q1:ok:ch1:cmp1:nj1:nr0;pkt4:q1:ok:ch1:cmp1:nj1:nr0;pkt5:q1:ok:ch1:cmp1:nj1:nr0

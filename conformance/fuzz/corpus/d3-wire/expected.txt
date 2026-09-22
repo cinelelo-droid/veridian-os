@@ -1,0 +1,21 @@
+# Phase 39.3 pinned verdicts — one "<case-stem> = <verdict>" per
+# committed case. Audit note lives in conformance/fuzz/FINDINGS.md;
+# a replay that differs lands as a finding (P39-R8: never edit
+# this file to silence real drift).
+001-hello-bind = hello:ack:0
+002-hello-rehello = hello:ack:0;hello:ack:0
+003-sessions-full = hello:ack:0;hello:ack:1;hello:ack:2;hello:ack:3;hello:err:4
+004-close-idempotent = close:no-session;hello:ack:0;close:ack:0;close:no-session
+005-pull-next = hello:ack:0;read:arm:17;next:chunk:0:17;next:chunk:8:17;next:chunk:16:17;next:done
+006-pull-lapse = hello:ack:0;read:arm:64;next:chunk:0:64;op:lapse;next:done
+007-fd-cap = hello:ack:0;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:ok;open:err:10
+008-fd-foreign = hello:ack:0;hello:ack:1;open:ok;hclose:foreign;hclose:owned;hclose:foreign;hclose:no-session
+009-release-rebind = hello:ack:0;close:ack:0;hello:ack:0;next:done
+010-unknown-ops = hello:ack:0;unknown:0x32:true:rep:err:5;unknown:0x33:true:rep:err:5;unknown:0x34:true:rep:err:5;unknown:0x35:true:rep:err:5;unknown:0x36:true:rep:err:5;unknown:0x37:true:rep:err:5;unknown:0x99:true:rep:err:5;unknown:0x0:true:rep:err:5
+011-unknown-val-word = unknown:0x99:true:rep:val:57005
+012-short-tail = hello:ack:0;tail:short
+013-empty = empty
+014-op-space-sweep = hello:ack:0;read:arm:0;unknown:0x32:true:rep:val:0;unknown:0x33:true:rep:val:0;unknown:0x34:true:rep:val:0;unknown:0x35:true:rep:val:0;unknown:0x36:true:rep:val:0;unknown:0x37:true:rep:val:0;next:done;close:ack:0;unknown:0x3a:true:rep:val:0;unknown:0x3b:true:rep:val:0;unknown:0x3c:true:rep:val:0;unknown:0x3d:true:rep:val:0;unknown:0x3e:true:rep:val:0;unknown:0x3f:true:rep:val:0;hello:ack:0;open:ok;read:arm:0;hclose:owned;op:lapse;op:lapse;op:lapse;open:ok;op:lapse;op:lapse;unknown:0x4a:true:rep:val:0;unknown:0x4b:true:rep:val:0;unknown:0x4c:true:rep:val:0;unknown:0x4d:true:rep:val:0;unknown:0x4e:true:rep:val:0;unknown:0x4f:true:rep:val:0
+015-cross-tid-fd = hello:ack:0;hello:ack:1;open:ok;hclose:foreign;next:done
+016-store-range-arm = hello:ack:0;read:arm:200;next:chunk:0:200
+017-next-no-session = next:no-session;read:no-session

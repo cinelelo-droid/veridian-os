@@ -7678,6 +7678,14 @@ pub mod track_u8;
 // structural pins where the host can't reach.
 pub mod r38_2;
 
+// ─── Phase 39.3 (p39/3-fuzz): conformance/fuzz registration pins ─────
+// The committed-corpus convention (DQ-39-8(a)): five harness modules,
+// per-harness `.hex` corpus + `expected.txt` verdicts, FINDINGS.md,
+// the `fuzz-run` runner, and the guest_control mining record —
+// structural `read_anchor` pins; the sweeps themselves are not
+// pin-counted.
+pub mod r39_3;
+
 // ─── Track U.10 (track-u/10-milestone): the "Recognizable OS"
 // milestone — the runner exists/executable and scripts every
 // manifest member's leg, the quickstart names the runner path
