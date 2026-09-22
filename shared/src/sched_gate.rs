@@ -9,6 +9,7 @@
 //! so the legacy skew rule (`max>5 && diff*100/max>30` over all four slots)
 //! fired on absent cores and the syscall migrated a thread to a CPU the
 //! frozen topology has no APIC for — a kernel panic on the IPI edge.
+//! Freeze status: contract-internal — not ABI (P40-R2; recorded at R0.12, Phase 40.2).
 
 /// Scheduler run-queue slots tracked by the telemetry page and the kernel
 /// placement model (`CORE_QUEUE_COUNT`).

@@ -96,6 +96,7 @@
 //! | `RESUME` (1) | — | — | — | — | — |
 //! | `RESTART_AT` (2) | entry | — | — | — | — |
 //! | `PATCH_CONTEXT` (3) | mask | rip | rsp | rflags | rax |
+//! Freeze status: the syscall-ABI const twin — frozen at R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md`); new numbers, error codes, and cap types are amendment-gated (§8).
 
 // ── Syscall Numbers ────────────────────────────────────────────────
 

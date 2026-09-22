@@ -7729,6 +7729,19 @@ pub mod track_u8;
 // Structural pins only; every assertion survives the freeze (P40-R4).
 pub mod r40_1;
 
+// ─── Phase 40.2: the wire freeze + F-22-1 discharge (row 40.2) ────────
+// The freeze artifact's own survival pins: frozen-set shape (74
+// implemented + reserved dispositions), the four freeze fields named,
+// reserved-arm codes, named-not-consumed slots, the amendment-gate
+// clause, the shared/ wire-verdict rows (frozen-at-vN + windows +
+// named-absent n1_contract + not-ABI files), the F-22-1
+// ratified-as-is discharge wording, the orphans marked
+// implemented-unserved, the F-40-1-4 degrade matrix pinned, and the
+// F-40-1-5 known-divergence clause pinned to EXIST — plus the additive
+// tails in the contract (Phase-40.2 dispositions block after the 39.5
+// record, doc-drift corrections) and ABI_POLICY's status tail.
+pub mod r40_2;
+
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the

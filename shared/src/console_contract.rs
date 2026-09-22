@@ -88,6 +88,7 @@
 //! negotiated mask under VB1's AND rule is always 0. A future version
 //! that needs a negotiated-version reply adds it to the v2 alphabet
 //! rather than overloading ACK's payload shape per-op.
+//! Freeze status: frozen at v1, window [1,1] — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 // ── Wire geometry ───────────────────────────────────────────────────
 

@@ -1,0 +1,95 @@
+# r40-2 — Phase 40.2: the wire freeze + F-22-1 discharge (H)
+# lane: p40/2-wirefreeze off hoplite/parion-f1e092d0 (freeze point dd71a12)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-7bd07c5886d749029d9b570d6dd957d7)
+BASE: hoplite/parion-f1e092d0 @ dd71a12c
+BRANCH: p40/2-wirefreeze
+COMMITS: (see ledger; phase40 40.2: ×1)
+SCOPE: PLAN-PHASE40.md row 40.2 verbatim — the freeze statement +
+       F-22-1 discharge + doc-drift reconciliations + r40_2 pins.
+       This row is the lane rule's exception: docs/ normative text
+       allowed (the freeze text IS normative). Zero ABI rows allocated
+       or consumed; zero contract text rewritten in place (additive
+       dispositions + named census corrections only) — P40-R4.
+
+METHOD: read plan row + rulings + the 40.1 census verbatim; verified
+  every wire-shape fact against dispatch (mod.rs arms), the const
+  twins, the fastpath (arch/x86_64/syscall.rs), the wrappers
+  (libveridian), and the deferred-verdict record (R0_E1 §9 + ADR-0010);
+  drafted ABI-FREEZE-1.0.md from the census; applied the four named
+  doc-drift corrections to R0_E1; appended the Phase-40.2 dispositions
+  block (additive — r39_5's F-22-1 pin untouched); appended the
+  ABI_POLICY status tail + its stale enumerations; appended the
+  VBRIDGE-CONTRACT §10 freeze-execution record; wrote r40_2 ×12 pins.
+
+DELIVERABLES:
+- docs/ring0/ABI-FREEZE-1.0.md — the single normative freeze artifact
+  (DQ-40-9): frozen set, per-row freeze fields, boundary statement,
+  feature-conditional matrix, behavior surface, shared/ wire verdicts,
+  amendment gate, F-22-1 discharge, finding dispositions, versioning
+  transition, reproduction recipe for 40.4's guard.
+- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — doc-drift corrections (§2
+  band, §3.5 tail, §3.2 dual-gate, §9 feature list) + additive
+  "### Recorded dispositions (Phase 40.2)" block.
+- docs/ring0/ABI_POLICY.md — status tail citing the freeze +
+  stale enumeration corrections (MAX-18 band, allocated 70–77).
+- kernel/docs/VBRIDGE-CONTRACT.md — §10 freeze-execution record.
+- kernel/tests/r01a-host/src/r40_2.rs — 12 structural pins.
+- kernel/tests/r01a-host/src/lib.rs — r40_2 registration.
+
+RESULTS:
+- frozen set: 74 implemented rows (0–66, 70, 71, 73–77) frozen verbatim;
+  reserved-typed 67–69 frozen as the SYS_ERR_DMA_UNSUPPORTED (MAX-6)
+  refusal; reserved-unknown 72/78/79 frozen as u64::MAX via `_`;
+  named-not-consumed A-37-1 SYS_DMA_DOMAIN_SET_NOTIFY @67 +
+  A-30-1 SYS_VCPU_SREGS @72 recorded in their slots; 0 dead rows.
+- F-22-1: closed "ratified-as-is" (DQ-40-2(a)) — register-only replies
+  stand verbatim; R14 copyout direction preserved; no register
+  repurposed; multi-word replies amendment-gated only.
+- 40.1 findings: F-40-1-1/2/3/10 doc-drift corrected in contract;
+  F-40-1-4 degrade matrix pinned per-row verbatim; F-40-1-5 recorded
+  in the known-divergence clause (residual entry.window pinned as-is,
+  flagged for a 41.x follow-up); F-40-1-8 recorded in §6; F-40-1-6/7
+  carried to 40.4; F-40-1-9 no action.
+- orphans: 39 VSPACE_MAP_ANON + 46 VIRTIO_DMA_UNMAP frozen-as-is
+  (implemented-unserved, per the census's discharge proposal).
+- ASSIST window recorded [1,2] verbatim (G9 merged); N1 named-absent
+  (DQ-40-5); VB1 frozen at v1 window [1,1].
+- census-note correction drafted: S5's "(RDX=cap count)" shorthand
+  resolved — R9=cap count / R12=slot0 on 33/34 wakes + RecvOutput on
+  2; RDX carries the label (delivery arms + fastpath + wrappers agree).
+
+PINS: r40_2 ×12 — frozen-set declaration; four freeze fields + block
+  headers; named-not-consumed slots; amendment-gate clause (incl.
+  additive-only-2.0 + companion-file + 40.4-forward); wire verdicts
+  (windows [1,2]/[1,1], named-absent, not-ABI); F-22-1 wording;
+  orphans marked; degrade matrix; known-divergence clause EXISTS;
+  contract dispositions block ordered after 39.5's; contract
+  drift-correction needles; ABI_POLICY tail.
+
+COMMANDS:
+- cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+  -p console -p shell -p tmpfs --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm,hypervisor-vmx → clean
+- cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → PASS
+
+SUITE: 2594 passed / 0 failed / 19 ignored + 19 doctests
+       (floor ≥2567 — records upward, P40-R6; +12 r40_2 pins +15 from
+       parallel-lane merges since 40.1).
+
+ARTIFACTS: docs/ring0/ABI-FREEZE-1.0.md; this sidecar; r40_2.rs.
+
+FLAGS FOR 40.3/40.4:
+- 40.3 (wrapper audit): RecvOutput wake surface on 2/33/34 = R9 cap
+  count / R12 slot0 / RDX label / R8 flag / RSI tid / RDI badge —
+  wrappers must cover the same registers the freeze pins.
+- 40.4 (CI guard + snapshot): F-40-1-6 (row 74 normative text inlining)
+  + F-40-1-7 (syscall_abi.rs doc-map coverage) carry over; §12
+  reproduction recipe in the freeze doc is the guard's spec.
+- 41.x candidate: F-40-1-5 entry.window residual lifecycle — the
+  freeze pins the divergence exists; a corrective row owns the fix.

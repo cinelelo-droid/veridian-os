@@ -6,6 +6,7 @@
 //! output section at [`G3_DMA_VADDR_BASE`] with length [`G3_DMA_WINDOW_LEN`];
 //! both sides must agree byte-for-byte. Marker texts here are consumed by the
 //! twin validators and the boot matrix greps.
+//! Freeze status: frozen verbatim — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 /// Fixed virtual address of the driver's DMA window (must equal `agent.ld`
 /// `.g3_dma` VMA). Chosen above every agent image segment base (0x400000) so a

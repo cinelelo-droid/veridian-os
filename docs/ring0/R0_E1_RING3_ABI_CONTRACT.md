@@ -81,7 +81,7 @@ Rules:
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
-error in the reserved band `u64::MAX-1 ..= u64::MAX-15`:
+error in the reserved band `u64::MAX-1 ..= u64::MAX-18`:
 
 | Value | Name | Semantics |
 |---|---|---|
@@ -164,7 +164,7 @@ listed.
 | 38 | `SYS_SET_AFFINITY` | RDI=tcb_cptr, RSI=cpu_mask | 0 | Tcb+WRITE, bound, isolation |
 | 39 | `SYS_VSPACE_MAP_ANON` | RDI=vaddr, RSI=size, RDX=flags | 0 | feature `vspace-map-anon` only — otherwise `u64::MAX`; vaddr page-aligned ≤ `USER_CANONICAL_TOP`; W^X |
 
-### 3.2 VirtIO block (40–48) — feature `virtio`; absent feature → `u64::MAX` (unknown-syscall path)
+### 3.2 VirtIO block (40–48) — feature `virtio`; absent feature → `u64::MAX` (unknown-syscall path). Row 48's arm additionally requires `pci-program` (dual gate): under `virtio`-without-`pci-program` row 48 returns `u64::MAX` while rows 40–44 return the 0 no-op shape.
 
 | # | Name | Args (in) | Returns | Auth |
 |---|---|---|---|---|
@@ -226,8 +226,10 @@ Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
 | 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 | 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 
-**70+** and any unlisted number: generic `u64::MAX` via the
-unknown-syscall arm.
+**Unallocated numbers** — row 72 (pending its named A-30-1 amendment),
+78–79, and anything ≥80 — take generic `u64::MAX` via the
+unknown-syscall arm. Rows 70–77 are allocated in §3.7; rows 67–69
+return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above.
 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
@@ -511,8 +513,9 @@ experimental features are explicit and excluded from the stable
 profile.
 
 Feature-gated surface in this contract: `virtio` (40–48),
-`pci-program` (40, 41, 44, 45 real effects + 48),
-`iommu-program` (46 real unmap), `vspace-map-anon` (39),
+`pci-program` (40, 41, 42, 43, 44 real effects + 48's arm exists only
+under it), `iommu-program` (45 real DMA map + 46 real unmap),
+`vspace-map-anon` (39),
 `r01b-runtime-ipc` (fault-injection test arm inside SYS_SEND —
 test-only, never contractual), `pi-inheritance` (scheduling donation,
 invisible to the syscall contract).
@@ -656,6 +659,30 @@ invisible to the syscall contract).
   **zero ABI rows, zero contract text**; no door signature, wire
   shape, or contract clause changed, and the provisional-row table
   (rows 67–69/72/78–79) stays verbatim.
+
+### Recorded dispositions (Phase 40.2)
+
+- **F-22-1 — closed, ratified-as-is at the ABI freeze** (DQ-40-2(a)):
+  the Phase-22.4e deferral's verdict is discharged at its named owner.
+  ADR-0010 register-only replies are the frozen wire verbatim —
+  `SYS_REPLY_RECV` replies carry word0 + label + ≤3 caps
+  (RAX/RDX/R9/R12); R10=0 on request, extra reply words remain rejected
+  fail-closed on both sides; the receive direction's copyout stays via
+  R14. The 12.5 record stands: no free register exists for a reply
+  extra-words pointer (RCX/R11 clobbered at entry; R13/R14/R15
+  consumed; R8 is the receive-side window) — the freeze repurposes no
+  reserved register. A future multi-word reply channel enters only
+  through the amendment gate as a new ABI surface; no door opened here.
+  The freeze statement is `docs/ring0/ABI-FREEZE-1.0.md` §9.
+- **The wire freeze executed** (DQ-40-9/10): the served set is frozen
+  verbatim in `docs/ring0/ABI-FREEZE-1.0.md` — 74 implemented rows
+  (0–66, 70, 71, 73–77); reserved-typed 67–69 frozen as the
+  `SYS_ERR_DMA_UNSUPPORTED` refusal; reserved-unknown 72/78/79 frozen
+  as `u64::MAX`; A-30-1/A-37-1 named-not-consumed in their slots.
+  Zero ABI rows allocated or consumed; zero contract text rewritten in
+  place — the corrections above are the census-flagged doc-drift
+  reconciliations (§2 error-band bound, §3.5 tail, §3.2 dual-gate,
+  §9 feature list), not new contract.
 
 ### Amendment rule
 

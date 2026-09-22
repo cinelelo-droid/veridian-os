@@ -269,3 +269,13 @@ working v1.
 | DQ-VB-3 | PING/PONG in v1 — carried from the roadmap branch's P31-R7 sketch (its 31.4 K-exit needs a timed round trip); confirm v1 membership or defer the pair | Keep in v1 — the K-exit evidence line depends on it |
 | DQ-VB-4 | `epoch` on the wire in HELLO_ACK (adopted — reconnect observability, honest epoch accounting) vs keeping the epoch counter `vmm`-local | Keep on the wire — a guest-visible epoch makes reconnect/re-export auditable from both ends |
 | DQ-VB-5 | `reserved`/reason strictness: HELLO_ACK reserved-nonzero is `VB_ERR_MALFORMED` but unknown BYE reasons are tolerated-but-reserved — asymmetric on purpose (future fields need a hard fail; teardown reason never changes the teardown) | Ratify the asymmetry, or rule both strict |
+
+## 10. Freeze execution record (Phase 40.2)
+
+The R0.12 freeze declared above executed at Phase 40.2: VB1 is recorded
+in `docs/ring0/ABI-FREEZE-1.0.md` §7 **frozen at v1, window [1,1]** —
+the v1 tables (op space, ERR space, header layout, direction rules)
+are the served set verbatim. Growth inside the pinned window rides
+this document's minor-version negotiation (`VB_ERR_UNSUPPORTED_VERSION`
+refusal); a new window or a reshape of the pinned set is a major ABI
+amendment through the freeze's gate.

@@ -4,6 +4,7 @@
 //! and passes to the kernel entry point. This is the sole communication
 //! channel between bootloader and kernel — after `ExitBootServices()`,
 //! no UEFI services are available.
+//! Freeze status: frozen verbatim — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 /// Maximum number of memory map entries we support.
 pub const MAX_MEMORY_MAP_ENTRIES: usize = 256;

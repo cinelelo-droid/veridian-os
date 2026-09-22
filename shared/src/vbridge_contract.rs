@@ -12,6 +12,7 @@
 //!
 //! `no_std`-clean and dependency-free so the `vmm` crate and the guest's
 //! `vbridge` (x86_64-unknown-linux-musl) include this file verbatim.
+//! Freeze status: frozen at v1, window [1,1] — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 // ── Binding (§2) ─────────────────────────────────────────────────────
 

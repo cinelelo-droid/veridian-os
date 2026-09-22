@@ -28,6 +28,7 @@
 //! window. `resolve()` fails closed on any of it: a truncated page must
 //! never under-publish the claimable set — the published set must equal
 //! the set the kernel's claim path will install.
+//! Freeze status: frozen at v2 — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 #![allow(dead_code)]
 

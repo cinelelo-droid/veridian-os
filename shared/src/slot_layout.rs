@@ -19,6 +19,7 @@
 //!
 //! The agent memory-grant untyped slots live in
 //! [`crate::syscall_abi::AGENT_MEM_UNTYPED_SLOTS`] (same contract status).
+//! Freeze status: frozen verbatim — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 #![allow(dead_code)]
 

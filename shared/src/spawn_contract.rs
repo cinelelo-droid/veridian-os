@@ -84,6 +84,7 @@
 //! (the domain spawn path's own preflight refused), `no-such-pid`
 //! (STATUS on an unregistered pid), `program-too-large` (ELF staging
 //! demand over the declared per-program bound).
+//! Freeze status: frozen at v2, window [1,2] — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 /// v1 request ops.
 pub const SPAWN_OP_HELLO: u64 = 0x70;

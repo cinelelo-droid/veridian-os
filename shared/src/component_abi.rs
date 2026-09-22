@@ -1,5 +1,6 @@
 //! Versioned native-component ABI metadata shared by boot tooling, user space,
 //! and the kernel manifest consumer.
+//! Freeze status: frozen at v1.0 — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ComponentAbiVersion {

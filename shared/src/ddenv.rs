@@ -13,6 +13,7 @@
 //! singleton per declared ISA source, the DEVICE_DMA authority iff the
 //! record declares a DMA scope, then the device handle); a DDENV entry
 //! without its cap present is a loader bug, fail-closed at the driver.
+//! Freeze status: frozen at v2 — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
 #![allow(dead_code)]
 

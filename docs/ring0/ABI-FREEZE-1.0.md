@@ -1,0 +1,372 @@
+# VeridianOS ABI Freeze 1.0 — the wire freeze (Phase 40.2)
+
+**Status:** RATIFIED-B — Phase 40.2, integration branch
+`hoplite/parion-f1e092d0` (freeze point `dd71a12`).
+
+**Authority:** `PLAN-PHASE40.md` row 40.2, rulings P40-R1..R8. This
+document is the normative freeze statement for the R0.12 exit — "ABI
+frozen with a CI guard; wire contracts versioned and frozen". The CI
+guard itself lands in Phase 40.4; this text is the statement the guard
+enforces.
+
+**Basis:** the Phase 40.1 machine census
+(`docs/audits/AUDIT-BRIEF-PHASE40-40.1.md` — dispatch-arm enumeration of
+`kernel/src/syscall/mod.rs`, const-twin parity, served-set and
+wire-shape inventories). Where this text and the census prose differ,
+this text states the verified kernel truth (see §10 findings).
+
+The normative contract for every row remains
+`docs/ring0/R0_E1_RING3_ABI_CONTRACT.md`; the freeze *pins* it — it does
+not restate it. Per-row semantic references cite the contract section
+that carries the row's normative text.
+
+## 1. Scope and boundary (P40-R1)
+
+**Frozen here:**
+
+- The **syscall ABI** — rows 0–79 of the dispatch table: numbering,
+  name, arg/register shape, return/out shape, error-code surface,
+  capability-authority surface, and semantic contract (§3–§5).
+- The **`shared/` wire structures** enumerated in §7 — their frozen
+  versions and negotiated windows as recorded.
+
+**Not frozen — contract-internal wires** (P40-R1): the D3 provider
+protocol, the ASSIST door, the SPAWN door, CONSOLE, VB1, DDENV,
+INVENTORY, G3, component-ABI and slot-layout constants version under
+their own convention — the v2 precedent (additive minor inside a
+negotiated window; a new window is a major amendment). §7 records each
+wire's served set verbatim at freeze time; growth inside a pinned
+window rides that wire's own amendment machinery, not this freeze's.
+
+**Never contractual** (implementation-internal, observable but not
+ABI): serial breadcrumb strings, log formats, dispatch-internal
+ordering, `SyscallFrame` internals, and the behavior surface listed in
+§6. Those are documented because they are *observable*; an amendment
+does not have to re-litigate them.
+
+## 2. The frozen set
+
+- **74 implemented rows** — rows **0–66, 70, 71, 73–77**: every
+  allocated row has a dispatch arm. Frozen with the arg/out/error/auth
+  shape of §3–§4 verbatim.
+- **3 reserved-typed rows** — rows **67–69**: the single alternation
+  arm returns `SYS_ERR_DMA_UNSUPPORTED` (`u64::MAX-6`). Frozen *as a
+  refusal shape*: the typed refusal is the contract for these numbers.
+- **3 reserved-unknown rows** — rows **72, 78, 79**: the `_` arm returns
+  `u64::MAX`. Frozen *as unknown-syscall behavior*.
+- **2 named-not-consumed slots** — recorded in their slots, not
+  allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
+  DQ-37-2(a); `notification` field `None` everywhere) and **A-30-1
+  `SYS_VCPU_SREGS` @72** (name parked; `VCPU_REG_END`=19 covers the
+  register-enum growth A-30-1 needs). A parked name is a reservation
+  marker, never a claim on the row — allocation still requires the
+  amendment (§8).
+- **0 dead rows.** Implemented-but-unserved rows are frozen honestly
+  (§10).
+
+Const twin: **86 `pub const SYS_*` names over 80 rows** — the six
+`SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
+(deliberate allocation history; `abi_gates` asserts twin parity).
+**77 dispatch arm-pattern members** in the frozen `match`.
+
+## 3. Per-row freeze table
+
+An amendment touching a row must state, against every frozen field:
+**arg/register shape**, **error-code surface**,
+**cap-authority surface**, **semantic contract**. Frozen
+abbreviations: `MAX` =
+`u64::MAX`; `MAX-n` = the typed code; `0` = success zero. R11 is never
+an argument — the CPU stores the RFLAGS image there at `syscall`
+entry; `SyscallFrame` carries no R11 field.
+
+### 3.1 Core (0–39) — contract §3.1
+
+| # | Name | Args (in) | Out | Errors | Authority | Semantics |
+|---|---|---|---|---|---|---|
+| 0 | `SYS_YIELD` | — | 0 | — | none | §3.1 |
+| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 delivered; block → 0 or wake error | MAX; MAX-1/MAX-10 on wake; MAX-2 post-commit copyout | Endpoint+WRITE; GRANT per transferred cap; R0.8 §1.4 ownership gate; Authority never transfers | §3.1 + §1 |
+| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved–ignored**, R14=out_ptr, R15=timeout | word0 + `RecvOutput` copyout→R14 (sender_tid/label/length/badge/words/extra_caps_count/cap_slots) | MAX; MAX-1/MAX-2/MAX-10 | Endpoint+READ | §3.1 + §3.6.1 |
+| 3 | `SYS_RETYPE` | RDI=ut, RSI=dest_slot(root-CNode index), RDX=obj_type, R10=size_bits, R8=count | 0 | MAX | Untyped+WRITE; slot empty; §7 type gates; R0.8 §1.3 ownership gate | §3.1 + §3.6.12 |
+| 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len≤4096 | 0 | MAX | none | §3.1 |
+| 5 | `SYS_THREAD_ID` | — | caller tid | — | none | §3.1 |
+| 6 | `SYS_THREAD_ARG0` | — | caller arg0 | — | none | §3.1 |
+| 7 | `SYS_CNODE_COPY` | RDI=src, RSI=dest_cnode, RDX=dest_slot | 0 | MAX | src non-Null+GRANT; dest CNode+WRITE; slot empty; ownership gate; Authority non-delegable | §3.1 |
+| 8 | `SYS_FRAME_MAP` | RDI=frame, RSI=vaddr, RDX=flags | 0 | MAX | Frame+READ (+WRITE/EXECUTE per flags); cross-root REVOKE; W^X | §3.1 |
+| 9 | `SYS_FRAME_UNMAP` | RDI=frame | unmapped vaddr | MAX | Frame+WRITE; non-owner unmaps own mappings only w/ REVOKE | §3.1 |
+| 10 | `SYS_FRAME_PROTECT` | RDI=frame, RSI=new_flags | 0 | MAX | Frame+READ (+WRITE/EXECUTE per flags); REVOKE for non-owner | §3.1 |
+| 11 | `SYS_CSPACE_ROOT_RADIX` | — | radix bits (12) | — | none | §3.1 |
+| 12 | `SYS_TCB_BIND_CURRENT` | RDI=tcb | 0 | MAX | Tcb+WRITE; rebind needs REVOKE | §3.1 |
+| 13 | `SYS_TCB_SET_PRIORITY` | RDI=tcb, RSI=priority(0..255) | 0 | MAX | Tcb+WRITE, bound, isolation | §3.1 |
+| 14 | `SYS_TCB_BIND_THREAD` | RDI=tcb, RSI=target_tid | 0 | MAX | Tcb+WRITE; target live; isolation; REVOKE for rebind | §3.1 |
+| 15 | `SYS_TCB_SUSPEND` | RDI=tcb | 0 | MAX | Tcb+WRITE, bound, isolation; cancels in-flight IPC | §3.1 |
+| 16 | `SYS_TCB_RESUME` | RDI=tcb | 0 | MAX | Tcb+WRITE, bound, isolation | §3.1 |
+| 17 | `SYS_TCB_CONFIGURE` | RDI=tcb, RSI=entry, RDX=stack_top(0=auto), R10=vspace_root(0=keep), R8=cspace_cptr(0=keep), R9=initial_rdi(0=none) | provisioned stack top or 0 | MAX | Tcb+WRITE, bound, isolation; R8 cap CNode+READ; entry nonzero user-canonical; stack 16-byte aligned | §3.1 |
+| 18 | `SYS_TCB_START` | RDI=tcb | 0 | MAX | Tcb+WRITE, bound, isolation | §3.1 |
+| 19 | `SYS_TCB_CREATE` | RDI=tcb(unbound), RSI=arg0, RDX=0 | new tid | MAX | Tcb+WRITE; inherits caller CSpace+VSpace+priority | §3.1 |
+| 20 | `SYS_TCB_DELETE` | RDI=tcb | 0 | MAX | Tcb+WRITE, bound, isolation; unbinds after delete | §3.1 |
+| 21 | `SYS_CNODE_MINT` | RDI=src, RSI=dest_cnode, RDX=dest_slot, R10=new_rights, R8=badge | 0 | MAX | src non-Null+GRANT; dest CNode+WRITE; rights masked by source; badge §7; ownership gate | §3.1 |
+| 22 | `SYS_CNODE_MOVE` | RDI=src, RSI=dest_cnode, RDX=dest_slot | 0 | MAX | src non-Null+GRANT; dest CNode+WRITE; source cleared; ownership gate | §3.1 |
+| 23 | `SYS_CNODE_REVOKE` | RDI=tgt | 0 or MAX-9 | MAX; MAX-9 informational | any valid cptr in caller root; CDT subtree invalidated; reclaim best-effort | §3.1 |
+| 24 | `SYS_SIGNAL` | RDI=notif, RSI=bits | 0 | MAX | Notification+WRITE | §3.1 |
+| 25 | `SYS_WAIT` | RDI=notif | pending word (consume-and-clear); blocks if zero; **no timeout** | MAX | Notification+READ | §3.1 + §7 |
+| 26 | `SYS_TCB_SET_FAULT_HANDLER` | RDI=tcb, RSI=ep | 0 | MAX | Tcb+WRITE, bound, isolation; Endpoint+WRITE; generation-exact revalidate | §3.1 |
+| 27 | `SYS_TCB_FAULT_REPLY` | RDI=tcb, RSI=action, RDX/R10/R8/R9/R12 per action | 0 | MAX | Tcb+WRITE, bound, isolation | §3.1 + §6 + §3.6.6 |
+| 28 | `SYS_TCB_FAULT_GET_SNAPSHOT` | RDI=tcb, RSI=out_ptr `FaultSnapshotAbi`, RDX/R10/R8/R9/R12=0 | 0 | MAX | Tcb+READ, bound, isolation | §3.1 + §3.6.5 |
+| 29 | `SYS_VSPACE_CREATE` | — | new PML4 phys addr | MAX | none (registered to caller root) | §3.1 |
+| 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | MAX | Frame or IoMem+WRITE; RAM→Frame, non-RAM→IoMem; cross-root REVOKE; vspace caller/owned/TCB-authorized; W^X | §3.1 + §4 |
+| 31 | `SYS_IOPORT_ENABLE` | RDI=tcb, RSI=ioport | 0 | MAX | Tcb+WRITE+isolation; IoPort+READ; ≤4 ranges, idempotent | §3.1 |
+| 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt, RSI=notif, RDX=badge | 0 | MAX | Interrupt+READ; Notification+WRITE; singleton IRQ only; registry ≤16 | §3.1 + §5 |
+| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout, R13=**reserved–ignored** | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; server wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9/R12 cap surface | MAX; MAX-1/MAX-2/MAX-10 | Endpoint+WRITE; GRANT per cap; ownership gate | §3.1 + §3.6.3/4 |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, R10=0 (extra reply words rejected — ADR-0010), R8=**reserved–ignored**, R9=reply_caps, R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8 flag, R9 cap count, R12 slot0; copyout→R14 | MAX; MAX-1/MAX-2/MAX-10 | Endpoint+READ; GRANT per reply cap; ownership gate; non-CALL-target RSI copyout per §3.6.13 | §3.1 + §3.6.13 |
+| 35 | `SYS_POLICY_INJECT` | RDI=policy, RSI=`PolicyRules` ptr | 0 | MAX | Policy+WRITE; new_period≠0; budget≤period; target live | §3.1 |
+| 36 | `SYS_IRQ_ACK` | RDI=interrupt | 0 | MAX | Interrupt+READ; unmasks bound IRQ; singleton rule | §3.1 + §7 |
+| 37 | `SYS_TCB_MIGRATE` | RDI=policy, RSI=target_tid, RDX=target_cpu | 0 | MAX | Policy+WRITE; target live | §3.1 |
+| 38 | `SYS_SET_AFFINITY` | RDI=tcb, RSI=cpu_mask | 0 | MAX | Tcb+WRITE, bound, isolation | §3.1 |
+| 39 | `SYS_VSPACE_MAP_ANON` | RDI=vaddr, RSI=size, RDX=flags | 0 | MAX | feature `vspace-map-anon` only, else MAX; aligned ≤ `USER_CANONICAL_TOP`; W^X | §3.1 — **implemented-unserved** (§10) |
+
+### 3.2 VirtIO block (40–48) — contract §3.2
+
+Gate: `virtio`; absent → all 9 rows return MAX. Row 48's arm
+additionally requires `pci-program` (dual gate — under
+`virtio`-without-`pci-program` row 48 returns MAX while 40–44 return
+the 0 no-op; §5 pins the full matrix).
+
+| # | Name | Args (in) | Out | Errors | Authority | Semantics |
+|---|---|---|---|---|---|---|
+| 40 | `SYS_VIRTIO_SETUP_QUEUE` | RDI=dev, RSI=queue_idx(u16), RDX=queue_size(u16), R10=desc_iova, R8=avail_iova, R9=used_iova | queue_notify_off(u16) | MAX | VirtioDevice+WRITE, device active | §3.2 |
+| 41 | `SYS_VIRTIO_NOTIFY` | RDI=dev, RSI=queue_idx | 0 | MAX | VirtioDevice+WRITE, active | §3.2 |
+| 42 | `SYS_VIRTIO_READ_ISR` | RDI=dev | ISR byte; 0 when no ISR cfg | MAX | VirtioDevice+READ, active | §3.2 |
+| 43 | `SYS_VIRTIO_GET_STATUS` | RDI=dev | device status byte | MAX | VirtioDevice+READ, active | §3.2 |
+| 44 | `SYS_VIRTIO_SET_STATUS` | RDI=dev, RSI=status(u8) | 0 | MAX | VirtioDevice+WRITE; DRIVER_OK write runs negotiation + FEATURES_OK | §3.2 |
+| 45 | `SYS_VIRTIO_DMA_MAP` | RDI=dev, RSI=vaddr, RDX=len, R10=perms | 0 | MAX | VirtioDevice+WRITE; device-window authorize; aligned nonzero len; contiguous backing | §3.2 — real impl `iommu-program`-gated |
+| 46 | `SYS_VIRTIO_DMA_UNMAP` | RDI=dev, RSI=iova, RDX=len | 0 | MAX | VirtioDevice+WRITE | §3.2 — real unmap `iommu-program`-gated; **implemented-unserved** (§10) |
+| 47 | `SYS_VIRTIO_BIND` | RDI=dest_cnode, RSI=slot, R10=device_handle | 0 | MAX | dest CNode+WRITE; mints VirtioDevice cap R\|W\|G\|V; claim-equivalent bind | §3.2 |
+| 48 | `SYS_VIRTIO_ROUNDTRIP_RESULT` | RDI=dev, RSI=verdict, RDX=used_idx(unused), R10=FNV-1a checksum | 0 | MAX | VirtioDevice+WRITE; `all(virtio,pci-program)` arm; single-shot latch; kernel re-verifies before PASS | §3.2 + §6 |
+
+### 3.3 Process exit (49) — contract §3.3
+
+| 49 | `SYS_PROCESS_EXIT` | — | **never returns on success** | MAX on sibling-shared CSpace/VSpace Running, full pending-exit table, or retained TCB caps | none | §3.3 |
+
+### 3.4 VM family (50–59) — contract §3.4
+
+Typed `SYS_ERR_VM_*` (MAX-3/4/5) on all rows; MAX only for pre-mapping
+plumbing failure. No VM destroy verb — teardown is cap lifecycle
+(revoke the Vm cap). When no vCPU backend is built, rows return
+`SYS_ERR_VM_UNSUPPORTED`-class verdicts — arm unconditional, verdict
+runtime.
+
+| # | Name | Args (in) | Out | Errors | Authority | Semantics |
+|---|---|---|---|---|---|---|
+| 50 | `SYS_VM_CREATE` | RDI=authority, RSI=dest_cnode, RDX=dest_slot, R10=backend_hint(0/1/2) | backend kind (`VM_BACKEND_*`) | MAX-3/4/5; MAX plumbing | Authority(18)+WRITE grant-class `VM_HOSTING` (kernel-minted via row 70, mint-once, non-delegable); dest CNode+WRITE; fail-closed | §3.4 |
+| 51 | `SYS_VCPU_CREATE` | RDI=vm, RSI=dest_cnode, RDX=dest_slot | vcpu table index | MAX-3/4/5 | Vm+WRITE; dest CNode+WRITE | §3.4 |
+| 52 | `SYS_VCPU_RUN` | RDI=vcpu | 0 + **RDX=exit kind, R8=payload0, R9=payload1** (`VCPU_RUN_EXIT_*`) | MAX-3/4/5 | Vcpu+WRITE; calling-thread run-latch; the only blocking VM call | §3.4 + §3.6.7 |
+| 53 | `SYS_VCPU_PAUSE` | RDI=vcpu | 0 | MAX-3/4/5 | Vcpu+WRITE; cooperative | §3.4 |
+| 54 | `SYS_GMEM_MAP` | RDI=gmem, RSI=frame, RDX=gpa, R10=perms | 0 | MAX-3/4/5 | GuestMemory+WRITE; Frame+WRITE | §3.4 |
+| 55 | `SYS_GMEM_UNMAP` | RDI=gmem, RSI=gpa | 0 | MAX-3/4/5 | GuestMemory+WRITE | §3.4 |
+| 56 | `SYS_VM_INJECT_INTERRUPT` | RDI=vm, RSI=vector(u8) | 0 | MAX-3/4/5 | Vm+WRITE | §3.4 |
+| 57 | `SYS_VM_SET_MSR_INTERCEPT` | RDI=vm, RSI=msr(u32), RDX=flags(`MSR_INTERCEPT_*`) | 0 | MAX-3/4/5 | Vm+WRITE | §3.4 |
+| 58 | `SYS_VM_SET_IO_INTERCEPT` | RDI=vm, RSI=port(u16), RDX=flags(`IO_INTERCEPT_*`) | 0 | MAX-3/4/5 | Vm+WRITE | §3.4 |
+| 59 | `SYS_VM_DERIVE_GMEM` | RDI=vm, RSI=dest_cnode, RDX=dest_slot | 0 | MAX-3/4/5 | Vm+GRANT; dest CNode+WRITE; GuestMemory CDT-child of Vm | §3.4 |
+
+### 3.5 DMA domain (60–66) — contract §3.5
+
+Typed `SYS_ERR_DMA_*` on all rows; DmaDomain rights `R|W|G|V` (never
+EXECUTE).
+
+| # | Name | Args (in) | Out | Errors | Authority | Semantics |
+|---|---|---|---|---|---|---|
+| 60 | `SYS_DMA_DOMAIN_CREATE` | RDI=authority, RSI=dest_cnode, RDX=dest_slot | 1-based domain object id | MAX; MAX-6..8 | Authority(18)+WRITE `DEVICE_DMA`/`VM_HOSTING`, **or** Vm+WRITE; dest CNode+WRITE | §3.5 |
+| 61 | `SYS_DMA_DOMAIN_QUIESCE` | RDI=domain | 0 | MAX; MAX-6..8 | DmaDomain+WRITE | §3.5 |
+| 62 | `SYS_DMA_MAP` | RDI=domain, RSI=iova, **RDX=frame_cptr**, R10=len, R8=perms(u8) | 0 | MAX; MAX-6..8 | DmaDomain+WRITE; Frame rights cover DMA perms; alignment/no-overlap/len≤frame gates; **RSI=iova / RDX=frame order ratified, `abi_gates`-pinned** | §3.5 + §3.6.9 |
+| 63 | `SYS_DMA_UNMAP` | RDI=domain, RSI=iova, RDX=len | 0 | MAX; MAX-6..8 | DmaDomain+WRITE | §3.5 |
+| 64 | `SYS_DMA_ATTACH_DEVICE` | RDI=domain, R8=device | 0 | MAX; MAX-6..8 | DmaDomain+WRITE; device VirtioDevice+READ; non-test builds → MAX-6 | §3.5 + §3.6.10 |
+| 65 | `SYS_DMA_DETACH_DEVICE` | RDI=domain, R8=device | 0 | MAX; MAX-6..8 | same as attach | §3.5 |
+| 66 | `SYS_DMA_DOMAIN_GETFAULT` | RDI=domain | 0 + **RSI=reason, RDX=iova, R10=attachment id**; MAX when none | MAX | DmaDomain+READ | §3.5 + §3.6.8 |
+
+### 3.6 Device/broker block (70–77) — contract §3.7
+
+| # | Name | Args (in) | Out | Errors | Authority | Semantics |
+|---|---|---|---|---|---|---|
+| 70 | `SYS_DEVICE_CLAIM` | RDI=packed target (ns 63:56; reserved-zero 55:48; id 47:0), RSI=target CNode, RDX=base slot, R10=access, R8=anchor slot; **R9/R12–R15 must be 0 — fail-closed checked** (`SYS_ERR_CLAIM_INVALID`) | 0 + **RDX=claim_generation** | MAX-11..15; MAX | SystemManager root profile; all-or-nothing mint set; anchor-CDT release | §3.7 + §3.6.9a |
+| 71 | `SYS_VCPU_REGS` (A-29-1) | RDI=vcpu, RSI=op(0..3), RDX=reg_id(0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | 0 + **RDX=value** (ops 0/3) | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; scalars only — no user pointer; parked non-dying vcpu; `VCPU_REG_END`=19 closed-extensible | §3.7 |
+| 73 | `SYS_GMEM_MAP_RANGE` (A-30-2) | RDI=gmem, RSI=window CNode, RDX=gpa_base in / pages out, R10=perms, R8=page_count, R9=slot_base | 0 + **RDX=pages committed** | MAX-3/4/5; MAX plumbing | GuestMemory+WRITE; window CNode+WRITE; ≤1 interval/call; unwind on partial failure | §3.7 |
+| 74 | `SYS_GMEM_MAP_IOMEM` (A-32-1) | per `PLAN-PHASE32.md` §Amendments (normative text — F-40-1-6 carries its inlining to 40.4) | per A-32-1 | MAX-3/4/5 | GuestMemory-class; owner gate per A-32-1 | §3.7 |
+| 75 | `SYS_DEVICE_CFG` (A-32-4 + 36.4 bounded extension) | RDI=device, RSI=offset(<0x1000 dword-aligned), RDX=dir(0/1), R10=value | 0 + **RDX=dword** (dir 0) | MAX | VirtioDevice claim handle; write mask = COMMAND/STATUS pair (`0x0407`) or MSI-X msg-ctrl (`0xC000_0000`) only; ownership gate; journaled | §3.7 |
+| 76 | `SYS_VCPU_KICK` (A-36-1) | RDI=vcpu | 0 | MAX-3/4/5; MAX plumbing | Vcpu+WRITE; latch + kick IPI 254 for resident; coalesce on re-kick; `VCPU_RUN_EXIT_KICK`=16 | §3.7 |
+| 77 | `SYS_INTERRUPT_MSI_BIND` (A-36-2) | RDI=device, RSI=table index, RDX=notification(WRITE), R10=badge, R9=out_slot | 0 + **RDX=msg addr, R8=msg data** | MAX-16..18; MAX-15; MAX | VirtioDevice+WRITE owner-gated; Notification+WRITE; out_slot empty; singleton Interrupt cap mint; edge semantics | §3.7 + §7 |
+
+## 4. Reserved and named rows
+
+| # | Slot | Return | Frozen disposition |
+|---|---|---|---|
+| 67 | `SYS_DMA_RESERVED_67` — named for A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; allocate only via A-37-1 |
+| 68 | `SYS_DMA_RESERVED_68` | MAX-6 | keep-reserved verbatim |
+| 69 | `SYS_DMA_RESERVED_69` | MAX-6 | keep-reserved verbatim |
+| 72 | `SYS_DEVICE_RESERVED_72` — named for A-30-1 `SYS_VCPU_SREGS` | `u64::MAX` (`_` arm) | keep-reserved verbatim; name parked, never consumed |
+| 78 | `SYS_DEVICE_RESERVED_78` | `u64::MAX` | keep-reserved verbatim |
+| 79 | `SYS_DEVICE_RESERVED_79` | `u64::MAX` | keep-reserved verbatim |
+
+## 5. Feature-conditional return matrix (pinned verbatim — F-40-1-4)
+
+The fail-open degrade class is *frozen as shipped*, stated per row so
+no reader infers fail-closed where the kernel is fail-open:
+
+| Build profile | Rows | Frozen return |
+|---|---|---|
+| `virtio` absent | 40–48 | `u64::MAX` (arm absent) |
+| `virtio` present, `pci-program` absent | 40, 41, 42, 43, 44 | **0 — success-shaped no-op** (only row 40's contract text documented this pre-freeze) |
+| `virtio` present, `pci-program` absent | 48 | `u64::MAX` (arm gated `all(virtio, pci-program)`) |
+| `iommu-program` absent | 45 | `u64::MAX` (stub fails closed) |
+| `iommu-program` absent | 46 | 0 (unmap block skipped) |
+| `iommu-program` absent | 64, 65 | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) via `UnsupportedBackend` fallback — real impl `all(not(test), iommu-program, virtio, r02b-i1-logical-topology)`; `#[cfg(test)]` path aside |
+| `vspace-map-anon` absent | 39 | `u64::MAX` (cfg-paired arm) |
+| no vCPU backend built | 50–59 | `SYS_ERR_VM_*` typed verdicts (runtime, arm unconditional) |
+
+## 6. Documented behavior surface (observable, non-contractual)
+
+Pinned as "what the kernel does" — amendments need not re-litigate:
+
+- **Dispatch-prelude fault drain**: under `iommu-program`, rows 60–69 —
+  including the *reserved* 67–69 — run `crate::iommu::drain_faults()`
+  before dispatch (F-40-1-8). Side-channel-visible timing; harmless;
+  frozen as observed.
+- **Serial breadcrumbs**: `[SYSCALL]`/`[DMA]` error-path prints are
+  observable but never contractual.
+- **IRQ_ACK re-arm**: row 36 unmasks/re-arms the bound IRQ (edge
+  semantics, §7 singleton rule).
+- **Row-48 latch**: single-shot; kernel independently re-verifies
+  device-visible memory before accepting PASS.
+- **Copyout-after-commit** (C3): on copyout failure the message is
+  lost, deposited caps REMAIN, the woken side gets `SYS_ERR_IPC_COPYOUT`.
+- **Register zeroing on wake**: woken peer's R13 stores 0 (F-22-2 —
+  the caller's value is never echoed); non-CALL-target REPLY_RECV
+  delivery echoes R8/R10/R14 verbatim.
+- **`entry.window` residual** — see §10 known divergence.
+- **Checked-zero vs ignored** reserved args stay distinct: row 70
+  fail-closed checks R9/R12–R15; the F-22-2 set (RECV RDX, REPLY_RECV
+  R8, CALL/REPLY_RECV R13) is ignored-but-0-by-convention; rows 75/77
+  per §3.7.
+
+## 7. `shared/` wire-structure verdicts
+
+Recorded verbatim at freeze time. "Frozen at vN" means the wire's
+*served set* at freeze; growth inside a pinned window rides the wire's
+own amendment convention (the v2 precedent), never a silent reshape.
+
+| Wire | Verdict | Version / window | Frozen content |
+|---|---|---|---|
+| `syscall_abi.rs` (const twin) | frozen | — | 86 `SYS_*` names / 80 rows; error band MAX-1..=MAX-18; `VCPU_REG_*` 0–19; `CAP_TYPE_*` 0–18; rights bits; `AGENT_MEM_UNTYPED_SLOTS` |
+| `d3_contract.rs` (D3 device ops) | frozen at v1 | served v1 | ops 0x30–0x39 {HELLO, LOAD_RANGE, CHUNK, STORE_CHUNK, STORE_RANGE, DONE, ACK, ERR, NEXT, CLOSE}; A-31-BLK v1.1 semantics |
+| `d3_contract.rs` (D3_VFS ops) | frozen at v2 | window [1,2] | ops 0x40–0x49 + typed `D3_OP_ERR|(code<<32)`; `D3_VFS_ERR_*` 1..=12; `D3_VFS_MAX_SESSIONS`=4, `D3_VFS_MAX_FDS`=8 (A-U6-VFS v2) |
+| `d3_session.rs` | frozen (D3-adjacent) | — | multi-session table discipline: bind/find/release, per-session fds[8] + pull cursor; internals contract-internal |
+| `spawn_contract.rs` | frozen at v2 | window [1,2] | ops HELLO 0x70..CLOSE 0x75 + v2 KILL 0x79/BUDGET 0x7A; replies ACK 0x76/ERR 0x77/DONE 0x78; ERR 1..=15; states LIVE/EXITED/KILLED |
+| `assist_contract.rs` | frozen at v2 | window **[1,2]** (G9 merged — recorded verbatim) | req v1 0x50–0x57 ×8 + v2 SAVE 0x5E; replies 0x58–0x5D; ERR 1..=10; `ASSIST_MAX_SESSIONS`=4; PROMPT 1024B / OUT 2048B / NEW_TOKENS 256 / TRANSCRIPT 8192B |
+| `console_contract.rs` | frozen at v1 | window [1,1] | ops 0x60–0x64; replies 0x65–0x68; ERR 1..=7 |
+| `vbridge_contract.rs` (VB1) | frozen at v1 | window [1,1] | `VB_MAGIC`="VB1\0"; vsock port 1024, CIDs 2/3; CTL 0x0001–0x000D; FUNC 0x0001/0x0002; classes BLK=1/NET=2; ERR 1..=11; HDR 16B / payload 64KiB / inflight 64 |
+| `ddenv.rs` | frozen at v2 | — | "DDEV", DDENV_VERSION=2 (A-38-1 per-chunk `DdenvMmio`); MAX 8 dev / 4 MMIO / 2 IRQ; `DDENV_MAP_VADDR`; slot `0xFFFF`; classes 0–4 |
+| `inventory.rs` | frozen at v2 | — | "INVT", INVENTORY_VERSION=2; `INVENTORY_MAP_VADDR`; bounds 16/8/4/2 |
+| `slot_layout.rs` | frozen | — | self-declared FROZEN bands: `BOOTSTRAP_ROOT_*`, `CHILD_CSPACE_*`, `DOMAIN_SERVICE_*` (96–103 + 73), blk-provider 6–10, `VFS_MBX_CHILD_VADDR` |
+| `g3_contract.rs` | frozen | — | `G3_DMA_VADDR_BASE`/`WINDOW_LEN`/`QUEUE_SIZE`=8; ring offsets OFF_DESC..OFF_STATUS 0xB00; `DATA_LEN_MAX`=2048; `D3_MAX_SECTORS`=4 |
+| `component_abi.rs` | frozen at v1.0 | — | `COMPONENT_ABI_V1`=(1,0); `ComponentRole` 1–4 |
+| `boot_info.rs` | frozen | — | `MAGIC`="VERIDIAN"; `MAX_MEMORY_MAP_ENTRIES`=256; `MemoryRegion` repr(C); `MemoryRegionKind` enum |
+| `sched_gate.rs` | **not ABI** | — | contract-internal shared decision fn (P40-R2) |
+| `r05_vm_policy.rs`, `r06_iommu_policy.rs` | **not ABI** | — | doc-level policy notes, no consts |
+| `n1_contract.rs` | **named-absent** | — | file does not exist (DQ-40-5); the VB1 FUNC-class net export is the surviving net-provider surface |
+
+## 8. Amendment gate (P40-R3)
+
+- The served set is pinned verbatim: a **new row**, a **changed arg or
+  out shape**, a **new error code**, or a **new cap type** is an **ABI
+  amendment** — an `ARCH-DECISION`-style ratified record under
+  `docs/ring0/decisions/` (the A-NN-N series),
+  never a silent allocation (A-20-1 discipline, R-22-2).
+- **Compat policy** (concrete, per `ABI_POLICY.md` now frozen):
+  changes are **additive-only until ABI 2.0**; an unused or replaced
+  row is **deprecated** — kept functional at its pinned shape for the
+  deprecation window — never silently recycled; every post-freeze
+  change carries its companion amendment file naming the rows, fields,
+  and shapes it touches.
+- Contract-internal wires (§7) grow inside their negotiated windows
+  under their own convention; a *new window* or a reshape of a pinned
+  set is a major amendment through this gate.
+- **The enforcement guard lands in Phase 40.4** — this freeze text is
+  the statement it enforces; the arm-count and needle assertions in
+  `r40_2` are the structural pins in the meantime.
+
+## 9. F-22-1 discharge — verdict: **ratified-as-is**
+
+The 39.5 deferral's verdict is discharged here, at its named owner.
+The deferral record (contract §9, Phase-22.4e dispositions + 39.5
+tail) stands verbatim:
+
+> **F-22-1 — formal deferral:** ADR-0010 register-only replies stand
+> (`SYS_REPLY_RECV` extra reply words remain rejected; the receive
+> direction's copyout is via `R14`). A multi-word reply channel would
+> be an ABI amendment — deferred pending an ADR; no free register
+> exists for a reply extra-words pointer without repurposing a
+> reserved one.
+
+**Verdict — closed, ratified-as-is** (DQ-40-2(a)): the frozen
+contract's standing text is the verdict. `SYS_REPLY_RECV` replies are
+register-only — word0 + label + ≤3 caps (RAX/RDX/R9/R12); R10=0 on
+request, extra reply words rejected fail-closed on both sides; the
+receive direction's copyout stays via R14 (ADR-0010's R8 window). The
+12.5 record stands: no free register exists for a reply extra-words
+pointer (RCX/R11 clobbered at entry; R13/R14/R15 consumed; R8 is the
+receive-side window) — the freeze repurposes no reserved register. A
+future multi-word reply channel enters only through the §8 amendment
+gate as a new ABI surface; no new door is opened here.
+
+## 10. 40.1-finding dispositions
+
+| Finding | Disposition |
+|---|---|
+| F-40-1-1 (L) | corrected in contract §2 — band is `MAX-1..=MAX-18` |
+| F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm |
+| F-40-1-3 (L) | corrected in contract §9 feature list — 42/43 named under `pci-program`, 45 under `iommu-program`; §5 matrix pins the full per-row truth |
+| F-40-1-4 (M) | **pinned per-row in §5** — the freeze explicitly freezes the fail-open degrade shape; no corrective row named (the shape is the ratified wire) |
+| F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:317` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. |
+| F-40-1-6 (L) | owned by 40.4 (contract snapshot inlines row 74's PLAN-PHASE32 normative text) |
+| F-40-1-7 (I) | owned by 40.4 (`syscall_abi.rs` doc-map coverage) |
+| F-40-1-8 (I) | recorded in §6 — drain prelude on 60–69 including reserved rows is part of the frozen observed wire |
+| F-40-1-9 (I) | no action — 86-name/80-row twin census is deliberate; `abi_gates` pins parity |
+| F-40-1-10 (L) | corrected in contract §3.2 intro — row 48's dual gate named; §5 pins it |
+
+**Census-note correction (drafted, not a finding):** the census's S5
+shorthand "cap-count writes on 2/33/34 (`RDX=cap count`)" resolves to
+the verified shape — **R9=cap count / R12=slot0** on the 33/34 wake
+deliveries and inside the `RecvOutput` copyout on 2; **RDX carries the
+label**, never the cap count (delivery arms + fastpath + libveridian
+wrappers agree). §3 pins the true shape.
+
+## 11. Versioning and stability transition
+
+- **Provisional → frozen** (DQ-40-10): at freeze the Provisional class
+  retires — the whole class set collapses into the served set. Only
+  what is frozen counts, and the numbers are stable. The Stable /
+  Deferred rows keep their classification; everything previously
+  Provisional is now either in this freeze's pinned set or reserved.
+- `docs/ring0/ABI_POLICY.md` carries a status tail citing this freeze
+  artifact (DQ-40-9: this document is the single normative freeze
+  artifact).
+- Version axes unchanged: ABI major/minor, feature bitmap, arch,
+  backend capabilities, security profile (contract §9).
+
+## 12. Reproduction (for the 40.4 guard)
+
+The frozen set is machine-derived: enumerate the dispatch `match`
+arm-pattern members in `kernel/src/syscall/mod.rs` (77 members),
+cross-check the const twins (`shared/src/syscall_abi.rs` ≡
+`kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
+implemented / reserved-typed / reserved-unknown by its return shape,
+and diff the served set against `libveridian` + raw-`syscall` call
+sites. Method + full per-row arm map:
+`docs/audits/AUDIT-BRIEF-PHASE40-40.1.md` §2–§5, reproduction appendix.
+
+---
+
+*Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),
+`kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` (twins),
+`docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` (contract),
+`docs/ring0/ABI_POLICY.md` (policy), `PLAN-PHASE40.md` (rulings),
+`docs/audits/AUDIT-BRIEF-PHASE40-40.1.md` (census).*
