@@ -1,0 +1,168 @@
+timestamp=2026-09-22T02:45:00Z
+runner=ai/g8-hugepage lane — Track-G step G8: hugepage grant frames
+  lift the CDT bound + real SmolLM2-135M run on TCG
+branch=ai/g8-hugepage off hoplite/parion-f1e092d0 head ffb2cdb
+  (rebased pre-push; 966bd8e -> ffb2cdb by the p38/4-hwrecord merge)
+
+architect ruling (binding, verbatim)=
+  "The CDT bound is structural, not a node-count problem: grant
+  frames mint at hugepage granularity where the region allows. The
+  assistant's mem_grant provisions its region as 2 MiB frame caps
+  (1 CDT node per 2MiB -> 96MiB ≈ 48 nodes) instead of 4KiB;
+  sub-hugepage residue stays 4KiB. provision_zeroed_region and the
+  claim-window math must handle mixed granularity honestly
+  (alignment, partial hugepage at edges -> 4KiB tail). Do NOT raise
+  MAX_CDT_NODES wholesale — that pays node-cost for every domain;
+  the granularity ruling pays only where the region is large."
+
+change=
+  ABI surface — shared/src/syscall_abi.rs gains
+    FRAME_2M_SIZE_BITS: u8 = 21 (the frame-object size_bits for a
+    2 MiB page); kernel/src/syscall/abi.rs mirrors
+    FRAME_OBJECT_SIZE_BITS_2M = 21. validate_retype_request's Frame
+    arm accepts {12, 21} (error text names both). MAX_CDT_NODES
+    unchanged at 2048 per the ruling.
+
+  VMM — kernel/src/mm/vmm.rs gains map_huge_page: W^X panic on
+    WRITABLE+!NO_EXECUTE (same as map_page_no_flush), both
+    addresses must be 2 MiB-aligned or refuse, walks/creates
+    PDPT+PD, refuses a present PDE, writes the PS-leaf PTE
+    ((phys & PTE_ADDR_MASK) | flags | HUGE_PAGE), batched
+    shootdown + rollback via unmap_page_no_flush. unmap_page_no_flush
+    clears 1 GiB (PDPT) and 2 MiB (PD) PS leaves returning the leaf
+    base phys. destroy_vspace's PD level skips cap-owned huge leaves
+    (spawn_unwind safe) and refuses foreign ones.
+
+  Syscall gates — SYS_FRAME_MAP and SYS_VSPACE_MAP_FRAME accept
+    size_bits {12,21}: vaddr must be aligned to the frame's own
+    granularity (huge maps refuse sub-2 MiB windows), phys alignment
+    strengthened to (1<<size_bits)-1, is_address_in_usable_ram
+    bounds by the frame's size. SYS_FRAME_PROTECT stays 4K-only
+    (attribute granularity is honest).
+
+  Loader — init/src/runtime.rs gains retype_frame_2m_from_into.
+    loader.rs: GRANT_HUGE_PAGES=512 (pages per 2 MiB frame),
+    SCRATCH_HUGE = SCRATCH + 32 MiB (2 MiB-aligned, clear of the
+    4 KiB scratch band's installed PT). grant_mint_huge probes
+    AGENT_MEM_UNTYPED_SLOTS from AGENT_MEM_NEXT_SRC — the cursor
+    stores ONLY on success, a failed probe leaves the source for
+    the 4 KiB leg. provision_zeroed_region and
+    provision_domain_grant run while-loops: aligned 2 MiB span ->
+    one huge frame (scratch-window zero, 512-page stride); residue
+    and sub-huge leftovers -> the 4 KiB leg unchanged. Store
+    indexing counts OBJECTS (parked>>12 store, parked&4095 slot) —
+    an honest bound under mixed granularity. Journal prints
+    'grant_pages=.. nodes=.. huge=.. small=.. stores=..' — the CDT
+    delta in the open.
+
+  Declared grant — ASSISTANT_WEIGHT_BYTES back to 96 MiB
+    (ruling's value; the G7 5 MiB bound record stays in
+    kernel/logs/g7/bound-denial/). Spec stage_span 704..832 hosts
+    ELF page counts (demand 72) — grant-size independent, preflight
+    holds verbatim.
+
+  Evidence prompt — the scripted ASSIST session asks the real
+    question in ChatML: 'What is a microkernel?' (72 bytes, 2
+    chunks), max_new 32 — ctx=36 under the 96 MiB carve is the
+    real bound (printed verbatim by ASSIST_MODEL).
+
+evidence=
+  kernel/logs/g8/logs/g7-instruct-tcg.r1.log +
+    kernel/logs/g8b/logs/g7-instruct-tcg.log: TWO clean runs of the
+    milestone boot, verbatim:
+      [loader] grant_pages=24576 nodes=49 huge=48 small=0 stores=1
+      [loader] memory grant provisioned bytes=100663296
+      [ASSIST] WGT_GRANT base=0000600000000000 bytes=100663296
+    48 huge frames + 1 store CNode = 49 CDT nodes — the same grant
+    that died at page 1783 (~6.96 MiB, 24x 'failed to allocate CDT
+    root node') now provisions fully at boot.
+  runs: g8 iter1 exit=0 chains=ARBVGCP (EVIDENCE_PASS -> door=97);
+    g8 iter2 staged+loaded then hit the 7200 s cap mid-generation at
+    T4i (ARBVG!CP, host throughput — log preserved);
+    g8b iter1 exit=0 chains=ARBVGCP — the second clean run, answer
+    byte-identical to run 1.
+  g5 non-regression: kernel/logs/g5-nonreg/logs/
+    g5-realmodel-tcg.cmd.txt — iter1_marker_chains=
+    all_present_in_order, exit_status=0 (SPM leg, mixed-granularity
+    provisioning path exercised end-to-end).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+  cargo check feature-matrix (7 pkgs, r02b-i1-logical-topology,
+    pci-program,iommu-program-confirm): clean
+  host suite (from /tmp, RUST_MIN_STACK=16777216): 2300/0/19
+    (base 2284 -> head added r36_4 to 2292; g8 adds 8 pins, never
+    decreased).
+
+bound record (timeout, first attempt)=
+  kernel/logs/g8/timeout-bound/serial.log (sha256 sidecar iter1.cmd.txt):
+    the runner's 3600 s per-iteration timeout landed mid-staging —
+    ~105842 serial lines, the full pull leg plus boot under TCG. All
+    pre-staging chains A/Ar/B/V/C present_in_order; the G7 chain
+    broke only at WGT_STAGED (pull leg still running at timeout).
+    iter1_exit_status=124 / iter1_timeout_status=timed_out —
+    a host-throughput bound, not a verdict on the change: the CDT
+    delta and the 96 MiB provision are already on the log before
+    the stage leg starts. Rerun at --timeout 7200.
+
+field finding (preexisting BPE carve bug, fixed)=
+  kernel/logs/g8/timeout-bound/iter2-pagefault.log: iter1 at 7200 s
+    staged the real file (WGT_STAGED bytes=91893088) and printed
+    WGT_MODEL_OK …Smollm2 135M 8k Lc100K Mix1 Ep2 params=134515008,
+    then the provider thread faulted: #PF read at cr2=0x100000000
+    inside memcmp (rip 0x4363f0), halting the domain.
+  Root cause — assistant/src/main.rs's BPE carve layout (G7 code,
+    never exercised on TCG: the stories260k runs take the SPM leg,
+    which carves nothing in the grant). tk_bytes priced token refs
+    at 8 B each, but &'static [u8] is a 16-byte fat slice —
+    idx_carve (blob_end+vocab*8) and rules_carve
+    (blob_end+vocab*12) both landed inside toks_carve's live range
+    (blob_end..+vocab*16). build_sorted_index's u32 writes rewrote
+    the upper half of toks_carve: slot ptr := idx[4k] | idx[4k+1]<<32
+    — for (0,1) that is exactly 0x100000000. find_token's binary-
+    search memcmp then dereferenced the fabricated ptr.
+  Fix — fat-slice offsets: tk_bytes = vocab*16+vocab*4+merges_n*16;
+    idx at +vocab*16; rules at +vocab*20. The whole load leg was
+    re-run on host over the real file (49152 toks / 48900 merges /
+    gpt2 codec) — clean once the carves no longer overlap
+    (assist_engine/tokenizer/tests/tiny_vocab.rs::real_smollm2_vocab_loads,
+    #[ignore] under fixtures/real/). Host pin: g8_hugepage::
+    bpe_carve_layout_uses_fat_slice_offsets.
+
+field finding (context-tight evidence flow, fixed)=
+  kernel/logs/g8/timeout-bound/iter3-ctxfull-park.log: iter1 (carve fix
+    landed) reached the answer —
+      ASSIST_MODEL … ctx=36 codec=bpe tk_bytes=1765440 kv_bytes=6635520
+        grant_used=100646912
+      T5 pull-done out="A microkernel is a type of operating system that
+        is implemented as a separate, independent, and lightweight kernel
+        kernel"
+    then parked at T8: PROMPT_COMMIT answered context-full — the
+    session's ctx=36 (the honest slack-derived bound under the 96 MiB
+    carve for 135M dims: kv ring = MAX_LIVE*2*30*3*64*4 ≈ 184 KiB/pos)
+    was spent by prompt (~14 ids) + 22 generated ids. The post-answer
+    wire legs assume headroom that only exists for small-context
+    models. ASSIST_MAX_SESSIONS=4 is contract-frozen, so the evidence
+    flow RESETs the session after T7 (clears prompt_len + recreates
+    the engine — same pattern T10 already uses): T8's ~8-slot
+    chunk-commit and T9's ~18-slot abort-lapse fit in ctx=36. The
+    model-answer legs themselves are unaffected — ctx=36 is recorded
+    verbatim as the real bound.
+
+answer text (VERBATIM, both clean runs — byte-identical)=
+  run1 = kernel/logs/g8/logs/g7-instruct-tcg.r1.log T5 pull-done,
+  run2 = kernel/logs/g8b/logs/g7-instruct-tcg.log T5 pull-done
+  "A microkernel is a type of operating system that is implemented as a
+  separate, independent, and lightweight kernel kernel"
+  (ids=49,2514,18837,314,253,1502,282,5496,817,338,314,7513,347,253,4447,
+   28,4791,28,284,19319,11498,11498 — emitted=22 bytes=121; generation
+   self-stopped at the ctx=36 bound, pull drained)
+
+reproduce=
+  G7_MODEL_FILE=assist_engine/fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf \
+    tools/run-g7-instruct-tcg.sh --repeat 2 --timeout 7200 --run-root kernel/logs/g8
+  G7_MODEL_FILE=assist_engine/fixtures/real/SmolLM2-135M-Instruct-Q4_0.gguf \
+    tools/run-g7-instruct-tcg.sh --repeat 1 --timeout 10800 --run-root kernel/logs/g8b
+  (the ~110 min staging pull leg + ~10 min evidence legs means the
+  per-iteration cap wants >=3 h headroom on this host's TCG)
+  model sha256 bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03

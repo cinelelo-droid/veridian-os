@@ -1255,6 +1255,12 @@ fn evidence_session() {
     }
     print("[ASSIST] T7 unknown-op ok\n");
 
+    // The instruct leg's generation can spend the session's whole
+    // context (ctx_cap is model-bounded — 36 for the 96 MiB carve on
+    // SmolLM2-135M): clear it so the post-answer legs exercise the
+    // wire ops, not the context bound.
+    let _ = mbx_call(&[ASSIST_OP_RESET, sid as u64, 0, 0, 0, 0, 0, 0]);
+
     // Chunked prompt: splice "veridian" (8B) + COMMIT → TOKEN armed.
     let mut c = [0u64; 8];
     c[0] = ac::ASSIST_OP_PROMPT_CHUNK;
