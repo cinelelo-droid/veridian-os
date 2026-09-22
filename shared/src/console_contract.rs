@@ -285,8 +285,10 @@ mod tests {
         }
         let mut sorted = CONSOLE_REQUEST_OPS_V1;
         sorted.sort();
-        sorted.dedup();
-        assert_eq!(sorted.len(), CONSOLE_REQUEST_OPS_V1.len(), "dup request op");
+        assert!(
+            sorted.windows(2).all(|w| w[0] != w[1]),
+            "dup request op"
+        );
     }
 
     #[test]
