@@ -301,7 +301,7 @@ roadmap text is never laundered):
 
 ## Rulings
 
-| ID | Ruling (PROPOSED — architect ratifies) |
+| ID | Ruling (RATIFIED — architect, 2026-09-22) |
 |---|---|
 | **P41-R1** | **Enter on the post-removal/post-freeze base** (`af0031c5` or later — U12, G-corr-2, 39.6-corr in flight at branch time; the base advances to whatever `hoplite/parion-f1e092d0` carries at implementation time). The P27..P40 ruling chain carries verbatim: contracts normative — the doc wins over the code on conflict; contract files additive-only; no hardware claims (TCG proves the emulated path only; QEMU/TCG evidence never reads as hardware evidence); `docs/ring0/` normative text not edited (status tails excepted); benchmark wins recorded, never claimed; the park doctrine carries verbatim — every guest-executing or silicon leg is recorded run-ready in `kernel/logs/r41-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on a box. |
 | **P41-R2** | **The matrix's subject is mechanism fidelity — zero ABI surface.** The freeze already pinned the wire the backends serve (rows 50–59 + 71/73/74/76 + the `VCPU_RUN_EXIT_*` alphabet); the phase authors **zero ABI changes, zero amendments** — the decode model consumes the frozen alphabet, never adds to it; `vm.rs` sits outside the freeze guard's watch set, so 41.2's additions are plain implementation code. If any leg's correct execution would touch a frozen shape (a wire field, a `VCPU_RUN_EXIT_*` encoding), the leg refuses and files the finding as a carry — the matrix measures mechanism, it never re-opens the freeze. |
