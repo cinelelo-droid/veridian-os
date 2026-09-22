@@ -1,0 +1,133 @@
+fix-g3-wedge — corrective lane: un-wedge tools/run-g3-assist-tcg.sh
+
+timestamp=2026-09-22T00:45Z
+runner=devin (lane fix/g3-runner-wedge, corrective — not a phase step)
+base=hoplite/parion-f1e092d0@1bc3ab3 ("merge: phase36 36.5 INTx authoring")
+branch=fix/g3-runner-wedge
+commit=fix: g3 runner vfs-absent profile — bounded lookup + in-image model
+
+lane_scope=
+  tools/run-g3-assist-tcg.sh wedged on HEAD: the assistant's
+  stage_weights() vfs OP_LOOKUP loop ran VFS_LOOKUP_RETRIES=1<<22 in a
+  profile whose initramfs stages no vfs_server — ~4.19M deadline-armed
+  NOT_FOUND round-trips at ~3.5K/s under TCG ≈ 1200s against the
+  runner's 300s timeout. Flagged by the U2 lane (track-u2.cmd.txt).
+  No PR, no ledger phase row (a fix-row carry note under G-ledger
+  stands instead), no cargo fmt --all, no docs/ring0/.
+
+read_path=
+  tools/run-g3-assist-tcg.sh — initramfs stages ONLY registry.elf +
+  assistant.elf (every other DRIVER_DOMAINS spec absent → skipped);
+  chainS expects alive → RDI_MATCH → DDENV_CORROBORATED → provider →
+  T0..T12 → EVIDENCE_PASS → REGISTERED → door=97.
+  assistant/src/main.rs — stage_weights() grant probe → inline
+  OP_LOOKUP loop on DOMAIN_SERVICE_REGISTRY_SLOT → WGT_SKIP
+  reason=vfs-absent on exhaustion → vfs HELLO/OPEN/NEXT-pull/CLOSE →
+  GgufFile::parse → STAGED publish. provider_server() →
+  load_real_model(STAGED) → mailbox evidence → register → serve.
+  userland_rt::lookup_service/call_deadline (400 ms armed calls).
+  init/src/loader.rs — assistant spec: stage_span 704..832 (128
+  slots), mem_grant 4 MiB, claims-free requests=&[].
+  shared/src/ddenv.rs — DDENV v1 is contract-frozen (1104 B, claims
+  only) — it cannot carry profile composition; no runtime channel
+  tells a domain "your profile has no vfs".
+
+verdict_before (verbatim, pristine HEAD 1bc3ab3, /tmp/vos-before
+worktree — the run's own ESP/target/logs):
+  iter1_chainA=present_in_order
+  iter1_chainR=present_in_order
+  iter1_chainS_marker_missing=[ASSIST] provider thread started  (first
+    of 16; guest log: WGT_GRANT then ~511K lines of registry
+    OP_LOOKUP→UNKNOWN flood — the armed-lookup spin)
+  iter1_chainS=broken
+  iter1_order_pair_unresolved=registry -> ASSIST_REGISTERED (b@missing)
+  iter1_exit_status=124
+  iter1_timeout_status=timed_out
+  iter1_marker_chains=BROKEN
+  iter1_log_sha256=7063074384607b62d120b6a5ece645397b70de55000200fb7a04acaf42e8a02a
+  exit_status=1
+
+fix_shape= (a)+(c): build-declared profile truth — an `vfs-absent`
+  cargo feature on the assistant crate, asserted by the g3 runner's
+  assistant build (same convention as init's `blk-conf-profile`; the
+  DDENV env channel is frozen and carries claims only, so the profile
+  is declared at build time):
+  - VFS_LOOKUP_RETRIES cfg-split: vfs-present keeps 1<<22 verbatim —
+    the staging window (vfs's own blk lookup → HELLO → mount →
+    register, spawned AFTER the assistant in table order) is real and
+    the bound must cover it. vfs-absent drops to 64 (REGISTER_RETRIES'
+    bound) — the registry is already serving when domains spawn, so
+    NOT_FOUND IS the absence verdict; exhaustion still lands on the
+    pinned `WGT_SKIP reason=vfs-absent` path. Never an unbounded spin.
+  - In vfs-absent builds the skip arm also publishes
+    STAGED = embedded fixtures/tiny-llama.gguf (~102 KiB,
+    make_tiny_llama_gguf.py — deterministic SplitMix64 weights, llama
+    arch dim32/L1/vocab259 byte-fallback SPM). The provider's
+    GgufModel+SPM load path then runs verbatim — the wedge fix alone
+    left ASSIST_MODEL_ABSENT/no-staged-blob and T2 HELLO→FAULT, a
+    second latent gap the wedge was masking (G5 removed the stub
+    engine; a vfs-less profile then had no model at all).
+    stories260k.gguf itself does NOT fit: +1.1 MiB .rodata → staging
+    demand 361 > declared span 704..832 (128 slots) → spawn refused.
+  Not done: (b) staging vfs_server in the g3 profile — vfs parks at
+    blk-lookup without the blk/disk stack, and staging that stack
+    re-derives G4 against the lane's stated isolation.
+
+verdict_after (verbatim, this branch, /tmp/g3-after):
+  iter1_chainA=present_in_order
+  iter1_chainR=present_in_order
+  iter1_chainS=present_in_order
+  iter1_order_pairs=all_honored
+  iter1_exit_status=124            (designed — the guest idles post-evidence)
+  iter1_timeout_status=timed_out
+  iter1_marker_chains=all_present_in_order
+  iter1_log_sha256=ef6ee4446ef4cea8ee20dd71c5e093a0a58354af6e0c8f3b48c63e5fc801acad
+  exit_status=0
+  guest leg (verbatim): WGT_GRANT base=0000600000000000 bytes=4194304
+  → [ASSIST] WGT_SKIP reason=vfs-absent → provider thread started →
+  ASSIST_MODEL name=tinyllama-g3 vocab=259 dim=32 layers=1 heads=2
+  kv_heads=1 head_dim=16 hidden=48 ctx=128 kv_bytes=65536
+  stack_bytes=131072 grant_used=303104 → session open sid=1 → T0..T12
+  → ASSIST_EVIDENCE_PASS → ASSIST_REGISTERED name=assistant →
+  door loop live → serving door=97. Generated stream is deterministic
+  id-65 bytes (the fixture's pinned argmax — evidence is the wire, not
+  the text).
+
+non_regression=
+  tools/run-blk-conf-tcg.sh --run-root /tmp/blk-conf:
+  iter1_blkconf_verdict=PASS, iter1_blkconf_table=pinned_match,
+  chainAr/B/CONF/C present_in_order, claim_delivered_count=2,
+  busy_gate=exactly_twice, blkconf_pass_count=1, exit=124.
+  chainA flapped on `[PCI] device bdf=` enumeration ordering —
+  identical to the U2 lane's recorded baseline ("kernel boot-side
+  noise; baseline r31-10 sidecar shows the same chain flapping").
+  blk-conf never builds the assistant — orthogonal by construction.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean
+  multi-crate featured check (kernel,shared,init,libveridian,
+    vmm_smoke,vfs_server,assistant,userland_rt +
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm) — clean
+  cargo check -p assistant --features vfs-absent — clean
+  host r01a-host suite (cd /tmp, RUST_MIN_STACK=16MiB):
+    2272 passed / 0 failed / 19 ignored — base ~2246 did not decrease
+    (2272 > 2246; 36.5 merge added pins). Stub-absence pins hold —
+    no TinyTransformer/MODEL_SEED/fabricate/WeightPlan tokens.
+
+architect_items=
+  - DDENV v1 cannot carry profile composition (frozen layout);
+    declaring vfs-absence at build time via a cargo feature is the
+    available channel. A runtime "profile word" would need an ABI
+    amendment — deliberately not done here.
+  - The vfs-absent assistant embeds a fabricated-weight llama GGUF.
+    The G3 lane's declared premise was a stub TinyTransformer
+    (R-AI-3); this restores model-present evidence on the REAL
+    GgufModel+SPM path rather than a parallel codec.
+  - assistant stage_span 704..832 now covers ~97-slot real demand
+    with the embedded blob; declared 128 slots unchanged.
+
+chain_diff (before → after):
+  chainS broken (16 missing markers; lookup spin past 300s) →
+  chainS present_in_order: WGT_SKIP reason=vfs-absent at the bounded
+  absence verdict, then the full T0..T12 evidence session on the
+  in-image model, REGISTERED + door=97. exit_status 1 → 0.

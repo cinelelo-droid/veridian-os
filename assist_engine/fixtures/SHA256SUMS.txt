@@ -11,3 +11,8 @@
 # tools/gguf_quantize.py (reference ggml quantizers). Committed.
 e09d15fbd04274d1214c5b25f14710274431e7bcc04e51e28c58563d93c3cba3  stories260k.q8_0.gguf
 0cfa908b8abf21dae18c2d5b323662c6141e49b49a9afb84c5c57f8972f6dc46  stories260k.mixed.gguf
+# G3 vfs-absent in-image model — minimal llama GGUF (dim 32, 1 layer,
+# vocab 259 byte-fallback+▁+bos/eos), deterministic SplitMix64 weights
+# from make_tiny_llama_gguf.py. Committed; embedded into assistant.elf
+# under the `vfs-absent` feature.
+35e871271ace1f309712e790a3476276e82d3da9d2cbbccb729bce908a1003f2  tiny-llama.gguf
