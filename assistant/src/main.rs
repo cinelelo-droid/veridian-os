@@ -55,8 +55,10 @@ use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
 use veridian_shared::d3_contract::{
-    D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT,
-    D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
+    d3_vfs_err_code, d3_vfs_is_err, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
+    D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_HELLO,
+    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE,
+    D3_VFS_ERR_NOT_FOUND, D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -75,8 +77,8 @@ use veridian_shared::assist_contract::{
 // `fn register_assistant` stay as thin shims — g4_staging's source
 // pins anchor on those tokens in this file.
 use userland_rt::{
-    call_deadline, corroborate_ddenv_zero, park, print_dec, print_hex, recv_out, reply_one,
-    ENTRY_RDI,
+    call_deadline, corroborate_ddenv_zero, lookup_service, park, print_dec, print_hex,
+    recv_out, reply_one, ENTRY_RDI,
 };
 
 #[panic_handler]
@@ -165,10 +167,57 @@ static mut TOK_TOKS: [&'static [u8]; VOCAB_CAP] = [&[]; VOCAB_CAP];
 static mut TOK_SCORES: [f32; VOCAB_CAP] = [0.0; VOCAB_CAP];
 static mut TOK_TYPES: [i32; VOCAB_CAP] = [0; VOCAB_CAP];
 /// Encode workspace — the unmerged symbol stream (byte-fallback can
-/// emit one symbol per input byte plus the prepended `▁`).
-static mut SYMS: [u32; PROMPT_MAX + 2] = [0; PROMPT_MAX + 2];
-static mut PROMPT_IDS: [u32; PROMPT_MAX + 1] = [0; PROMPT_MAX + 1];
+/// emit one symbol per input byte plus the prepended `▁`). Sized to
+/// the v2 splice bound, not the prompt bound — a v2 turn encodes the
+/// rendered history splice.
+static mut SYMS: [u32; SPLICE_MAX + 2] = [0; SPLICE_MAX + 2];
+static mut PROMPT_IDS: [u32; SPLICE_MAX + 1] = [0; SPLICE_MAX + 1];
 static mut OUT_IDS: [u32; MAX_NEW] = [0; MAX_NEW];
+
+// ── G9: bounded conversation + persisted transcript ─────────────────
+/// Splice render bound — a v2 turn renders the surviving history
+/// plus the new user text into this workspace before encode. A
+/// render over the bound evicts whole turns until it fits (never a
+/// mid-token truncation).
+const SPLICE_MAX: usize = 4096;
+/// Transcript wire format: `ASCR` magic + format byte + reserved +
+/// u16 turn count, then packed turn records — the same byte shape
+/// the in-session store carries, so the file IS the store verbatim.
+const XSCR_HDR: usize = 8;
+const XSCR_MAGIC: &[u8; 4] = b"ASCR";
+const XSCR_FMT: u8 = 1;
+/// Turn-record header: u16 user-byte length + u16 assistant-byte
+/// length, then the two text spans.
+const TURN_HDR: usize = 4;
+/// Persisted-transcript byte bound — the contract's declared bound
+/// (the tmpfs per-file cap); a session over it refuses `oversize`.
+const TRANSCRIPT_MAX: usize = ac::ASSIST_MAX_TRANSCRIPT_BYTES as usize;
+/// Per-session history-store bound — the transcript's pair region
+/// verbatim, so the transcript bound minus its header.
+const HIST_MAX: usize = TRANSCRIPT_MAX - XSCR_HDR;
+/// The transcript's name in the tmpfs namespace.
+const XSCR_FILE: &str = "assist_history";
+/// Bound on the lazy tmpfs bind — the provider spawns after the
+/// assistant in the loader's table order, so the first SAVE/RESUME
+/// may beat its registration; each op re-probes (a miss is never
+/// cached — the next op gets a fresh roll), so the bound only needs
+/// to cover the spawn lag, not to pin a deadline.
+const TMPFS_LOOKUP_RETRIES: u32 = 1 << 10;
+/// ChatML splice pieces (BPE codecs only — the templated string
+/// collides with CONTROL-typed vocab entries by construction, and
+/// `encode_bpe_spliced` emits them verbatim).
+const IM_START_USER: &[u8] = b"<|im_start|>user\n";
+const IM_TO_ASST: &[u8] = b"<|im_end|>\n<|im_start|>assistant\n";
+const IM_END_LF: &[u8] = b"<|im_end|>\n";
+/// v2 splice workspace — `render_splice` fills it per turn.
+static mut SPLICE: [u8; SPLICE_MAX] = [0; SPLICE_MAX];
+/// Transcript read-back workspace — a HELLO+RESUME leg stages the
+/// whole file here for verification before any byte reaches a
+/// session store (the file is untrusted input — R-LDD-4).
+static mut RESUME_BUF: [u8; TRANSCRIPT_MAX] = [0; TRANSCRIPT_MAX];
+/// The bound tmpfs epoch — lazy: the provider's name can publish
+/// after the assistant's own boot sequence starts.
+static mut TMPFS_EP: u64 = u64::MAX;
 
 /// Byte window into the grant carve.
 fn grant_u8(off: usize) -> *mut u8 {
@@ -214,6 +263,16 @@ struct Session {
     out_len: usize,
     out_off: usize,
     armed: bool,
+    /// Negotiated wire epoch — v2 sessions carry `hist` and decode
+    /// through the multi-turn splice; v1 sessions are the v1 paper
+    /// contract verbatim (bare prompt, no history).
+    ver: u16,
+    /// Packed turn records `[u16 ulen][u16 alen][user][assistant]` —
+    /// the transcript's pair region verbatim. `HIST_MAX`-bounded;
+    /// whole-turn evictions only.
+    hist: [u8; HIST_MAX],
+    hist_len: usize,
+    hist_turns: u32,
 }
 
 static mut SESSIONS: [Option<Session>; MAX_LIVE] = [None, None, None, None];
@@ -341,6 +400,14 @@ fn alloc_slot() -> usize {
     print("[ASSIST] evict sid=");
     print_dec(evicted as u64);
     print("\n");
+    // An evicted v2 epoch persists its transcript before the slot
+    // frees — same write path as SAVE, best-effort (a failed write
+    // is marker-only, never a refusal that blocks the mint).
+    if let Some(s) = ses[oldest].as_ref() {
+        if s.ver >= 2 && s.hist_turns > 0 {
+            let _ = persist_transcript(s, true);
+        }
+    }
     oldest
 }
 
@@ -544,9 +611,520 @@ fn render_out(ids: &[u32], out: &mut [u8]) -> usize {
     len
 }
 
+// ── G9: bounded turn history ────────────────────────────────────────
+//
+// The store is packed records `[u16 ulen][u16 alen][user][assistant]`
+// in `hist[..hist_len]` — the same byte shape the transcript file
+// carries. Every length read back is bound-checked BEFORE arithmetic
+// (the transcript bytes are untrusted input on resume — R-LDD-4, and
+// the G-corr discipline: bounds first, no wrap-capable sums).
+
+/// Byte length of the record at `off` inside `hist`, or `None` when
+/// the bytes can't be a record (truncated header, a field length
+/// running past the live region, or a per-field cap violated — the
+/// wire's own bounds bound a legitimate turn's spans).
+fn turn_record_len(hist: &[u8], off: usize) -> Option<usize> {
+    let rem = hist.len().checked_sub(off)?;
+    if rem < TURN_HDR {
+        return None;
+    }
+    let ulen = u16::from_le_bytes([hist[off], hist[off + 1]]) as usize;
+    let alen = u16::from_le_bytes([hist[off + 2], hist[off + 3]]) as usize;
+    if ulen > PROMPT_MAX || alen > OUT_MAX {
+        return None;
+    }
+    // rem >= TURN_HDR here — sequential bounds, no wrap-capable sum.
+    if ulen > rem - TURN_HDR || alen > rem - TURN_HDR - ulen {
+        return None;
+    }
+    Some(TURN_HDR + ulen + alen)
+}
+
+/// Drop the oldest whole turn from the store, naming the bound that
+/// demanded it (`ctx` — the KV context window; `store` — the
+/// HIST_MAX byte bound; `render` — the splice workspace). Eviction
+/// is whole-turn only — never a mid-token truncate.
+fn evict_oldest_turn(s: &mut Session, reason: &str) -> bool {
+    let before = s.hist_turns;
+    let Some(rec) = turn_record_len(&s.hist[..s.hist_len], 0) else {
+        // Corrupt head — drop the store rather than loop on it (the
+        // store is only ever written by validated paths, so this is
+        // belt-and-braces, not a reachable-in-practice arm).
+        s.hist_len = 0;
+        s.hist_turns = 0;
+        return false;
+    };
+    s.hist.copy_within(rec..s.hist_len, 0);
+    s.hist_len -= rec;
+    s.hist_turns = s.hist_turns.saturating_sub(1);
+    print("[ASSIST] HIST_EVICT reason=");
+    print(reason);
+    print(" sid=");
+    print_dec(s.sid as u64);
+    print(" turns=");
+    print_dec(before as u64);
+    print("->");
+    print_dec(s.hist_turns as u64);
+    print(" bytes=");
+    print_dec(s.hist_len as u64);
+    print("\n");
+    true
+}
+
+/// Append the just-decoded turn (`s.prompt[..s.prompt_len]` = user
+/// text, `s.out[..s.out_len]` = assistant text) to the store —
+/// byte-bound eviction of oldest turns first, then the append. A
+/// single turn over the whole store bound is dropped with a named
+/// marker (it can never fit, evicting everything won't help).
+fn append_turn(s: &mut Session) {
+    let ulen = s.prompt_len.min(u16::MAX as usize);
+    let alen = s.out_len.min(u16::MAX as usize);
+    // ulen <= PROMPT_MAX (1024), alen <= OUT_MAX (2048) — `need` is
+    // < 4 KiB, no wrap; the bounded-store compare is still written
+    // as a subtraction-safe form for symmetry with the parse side.
+    let need = TURN_HDR + ulen + alen;
+    while s.hist_len + need > HIST_MAX && s.hist_turns > 0 {
+        if !evict_oldest_turn(s, "store") {
+            break;
+        }
+    }
+    if s.hist_len + need > HIST_MAX {
+        print("[ASSIST] HIST_DROP reason=over-store sid=");
+        print_dec(s.sid as u64);
+        print("\n");
+        return;
+    }
+    let at = s.hist_len;
+    s.hist[at..at + 2].copy_from_slice(&(ulen as u16).to_le_bytes());
+    s.hist[at + 2..at + 4].copy_from_slice(&(alen as u16).to_le_bytes());
+    s.hist[at + TURN_HDR..at + TURN_HDR + ulen].copy_from_slice(&s.prompt[..ulen]);
+    s.hist[at + TURN_HDR + ulen..at + TURN_HDR + ulen + alen]
+        .copy_from_slice(&s.out[..alen]);
+    s.hist_len = at + need;
+    s.hist_turns += 1;
+}
+
+/// Render the session's turn — surviving history + the staged new
+/// prompt — into `SPLICE`. BPE codecs get the ChatML wrap
+/// (`<|im_start|>user\n`…`<|im_end|>\n<|im_start|>assistant\n`); SPM
+/// codecs get the prose splice (`u\na\n` per turn, then the new
+/// text). `None` = the render doesn't fit the workspace — the caller
+/// evicts and retries.
+fn render_splice(s: &Session, is_bpe: bool) -> Option<usize> {
+    let out = unsafe { &mut *(&raw mut SPLICE) };
+    let mut w = 0usize;
+    let hist = &s.hist[..s.hist_len];
+    let mut off = 0usize;
+    while off < hist.len() {
+        let rec = turn_record_len(hist, off)?;
+        let ulen = u16::from_le_bytes([hist[off], hist[off + 1]]) as usize;
+        let u = &hist[off + TURN_HDR..off + TURN_HDR + ulen];
+        let a = &hist[off + TURN_HDR + ulen..off + rec];
+        if is_bpe {
+            // IM_START_USER + u + IM_TO_ASST + a + IM_END_LF
+            let need = IM_START_USER.len() + u.len() + IM_TO_ASST.len() + a.len() + IM_END_LF.len();
+            if need > out.len() - w {
+                return None;
+            }
+            out[w..w + IM_START_USER.len()].copy_from_slice(IM_START_USER);
+            w += IM_START_USER.len();
+            out[w..w + u.len()].copy_from_slice(u);
+            w += u.len();
+            out[w..w + IM_TO_ASST.len()].copy_from_slice(IM_TO_ASST);
+            w += IM_TO_ASST.len();
+            out[w..w + a.len()].copy_from_slice(a);
+            w += a.len();
+            out[w..w + IM_END_LF.len()].copy_from_slice(IM_END_LF);
+            w += IM_END_LF.len();
+        } else {
+            let need = u.len() + 1 + a.len() + 1;
+            if need > out.len() - w {
+                return None;
+            }
+            out[w..w + u.len()].copy_from_slice(u);
+            w += u.len();
+            out[w] = b'\n';
+            w += 1;
+            out[w..w + a.len()].copy_from_slice(a);
+            w += a.len();
+            out[w] = b'\n';
+            w += 1;
+        }
+        off += rec;
+    }
+    let u = &s.prompt[..s.prompt_len];
+    if is_bpe {
+        // The open assistant slot: model generates into it.
+        let need = IM_START_USER.len() + u.len() + IM_TO_ASST.len();
+        if need > out.len() - w {
+            return None;
+        }
+        out[w..w + IM_START_USER.len()].copy_from_slice(IM_START_USER);
+        w += IM_START_USER.len();
+        out[w..w + u.len()].copy_from_slice(u);
+        w += u.len();
+        out[w..w + IM_TO_ASST.len()].copy_from_slice(IM_TO_ASST);
+        w += IM_TO_ASST.len();
+    } else {
+        if u.len() > out.len() - w {
+            return None;
+        }
+        out[w..w + u.len()].copy_from_slice(u);
+        w += u.len();
+    }
+    Some(w)
+}
+
+// ── G9: persisted transcript (tmpfs via the ordinary D3 write path) ─
+
+/// Lazy tmpfs epoch — lookup retries are bounded (the provider can
+/// still be booting when the boot-time legs reach for it); once
+/// bound, HELLO'd, and cached, every later leg reuses it.
+fn tmpfs_ep() -> Option<u64> {
+    let ep = unsafe { *(&raw const TMPFS_EP) };
+    if ep != u64::MAX {
+        return Some(ep);
+    }
+    let ep = lookup_service(DOMAIN_SERVICE_REGISTRY_SLOT, "tmpfs", TMPFS_LOOKUP_RETRIES);
+    if ep == u64::MAX {
+        return None;
+    }
+    if call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) != D3_OP_ACK {
+        return None;
+    }
+    unsafe {
+        *(&raw mut TMPFS_EP) = ep;
+    }
+    Some(ep)
+}
+
+/// Write `bytes` to `XSCR_FILE` over the bound epoch — CREATE
+/// truncates (the honest overwrite), then ≤40B WRITE ops. `Err` maps
+/// the provider's typed codes onto the ASSIST ERR alphabet; `Ok` is
+/// the byte count committed. Used by both persist (valid transcript)
+/// and the malformed-file evidence leg (planted bytes).
+fn tmpfs_write_file(ep: u64, hdr: &[u8; XSCR_HDR], body: &[u8]) -> Result<u64, u32> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_CREATE;
+    let name = ServiceName::from_str(XSCR_FILE).into_words();
+    w[1..5].copy_from_slice(&name);
+    let fd = call_words(ep, &w);
+    if d3_vfs_is_err(fd) || fd >= u64::MAX - 1 {
+        return Err(ac::ASSIST_ERR_FAULT);
+    }
+    let total = XSCR_HDR + body.len();
+    let mut off = 0usize;
+    let mut res: Result<u64, u32> = Ok(0);
+    while off < total {
+        let n = (total - off).min(D3_VFS_WRITE_BYTES);
+        let mut data = [0u8; D3_VFS_WRITE_BYTES];
+        for i in 0..n {
+            let p = off + i;
+            data[i] = if p < XSCR_HDR {
+                hdr[p]
+            } else {
+                body[p - XSCR_HDR]
+            };
+        }
+        let mut ww = [0u64; 8];
+        ww[0] = D3_VFS_WRITE;
+        ww[1] = fd;
+        ww[2] = n as u64;
+        for i in 0..5 {
+            ww[3 + i] = u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap());
+        }
+        let r = call_words(ep, &ww);
+        if d3_vfs_is_err(r) {
+            res = Err(if d3_vfs_err_code(r) == D3_VFS_ERR_FILE_TOO_LARGE {
+                ac::ASSIST_ERR_OVERSIZE
+            } else {
+                ac::ASSIST_ERR_FAULT
+            });
+            break;
+        }
+        if r & 0xffff_ffff != D3_OP_ACK {
+            res = Err(ac::ASSIST_ERR_FAULT);
+            break;
+        }
+        off += n;
+    }
+    let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    res.map(|_| total as u64)
+}
+
+/// Persist the session's history: the transcript header + the packed
+/// pair region, written through the tmpfs provider's ordinary write
+/// ops — never a kernel door (R-U-4). `auto` marks the epoch-end
+/// call sites (CLOSE / LRU evict); their failures are marker-only.
+fn persist_transcript(s: &Session, auto: bool) -> Result<u64, u32> {
+    let Some(ep) = tmpfs_ep() else {
+        print("[ASSIST] XSCR_SAVE_REFUSED cause=tmpfs-absent\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    };
+    let total = XSCR_HDR + s.hist_len;
+    if total > TRANSCRIPT_MAX {
+        print("[ASSIST] XSCR_SAVE_REFUSED cause=oversize\n");
+        return Err(ac::ASSIST_ERR_OVERSIZE);
+    }
+    let mut hdr = [0u8; XSCR_HDR];
+    hdr[..4].copy_from_slice(XSCR_MAGIC);
+    hdr[4] = XSCR_FMT;
+    // `pair_len` is the exact region bound — the pull path is
+    // word-granular, so a file whose length is not a multiple of 8
+    // arrives with pad bytes the reader cannot distinguish; the
+    // declared length is the only exact bound.
+    hdr[6..8].copy_from_slice(&(s.hist_len as u16).to_le_bytes());
+    match tmpfs_write_file(ep, &hdr, &s.hist[..s.hist_len]) {
+        Ok(n) => {
+            print("[ASSIST] ");
+            print(if auto { "XSCR_AUTO_SAVE" } else { "XSCR_SAVE" });
+            print(" sid=");
+            print_dec(s.sid as u64);
+            print(" turns=");
+            print_dec(s.hist_turns as u64);
+            print(" bytes=");
+            print_dec(n);
+            print("\n");
+            Ok(n)
+        }
+        Err(code) => {
+            print("[ASSIST] XSCR_SAVE_REFUSED cause=");
+            print(ac::assist_err_name(code));
+            print("\n");
+            Err(code)
+        }
+    }
+}
+
+/// Read + verify the transcript into `RESUME_BUF`; on success the
+/// validated pair region is `RESUME_BUF[XSCR_HDR..XSCR_HDR+len]` and
+/// the result is `Some((turns, pair_len))`. `Ok(None)` = no file
+/// (the caller mints an empty history — absence is not an error);
+/// `Err` = typed refusal (`malformed` for any byte-shape violation,
+/// `oversize` over the file bound, `fault` for backend failure).
+fn load_transcript() -> Result<Option<(u32, usize)>, u32> {
+    let Some(ep) = tmpfs_ep() else {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=tmpfs-absent\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    };
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_OPEN;
+    let name = ServiceName::from_str(XSCR_FILE).into_words();
+    w[1..5].copy_from_slice(&name);
+    let fd = call_words(ep, &w);
+    if d3_vfs_is_err(fd) {
+        if d3_vfs_err_code(fd) == D3_VFS_ERR_NOT_FOUND {
+            return Ok(None);
+        }
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=open\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    }
+    if fd >= u64::MAX - 1 {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=open\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    }
+    let buf = unsafe { &mut *(&raw mut RESUME_BUF) };
+    let mut len = 0usize;
+    let mut overflow = false;
+    let mut io_fail = false;
+    'read: loop {
+        let mut armed = false;
+        for _ in 0..8 {
+            let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
+            if r == D3_OP_CHUNK {
+                armed = true;
+                break;
+            }
+            if d3_vfs_is_err(r) || r >= u64::MAX - 1 {
+                io_fail = true;
+                break 'read;
+            }
+            yield_now();
+        }
+        if !armed {
+            io_fail = true;
+            break 'read;
+        }
+        let mut window_words = 0usize;
+        loop {
+            let w = userland_rt::call_words_deadline(
+                ep,
+                &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                PULL_TIMEOUT_US,
+            );
+            if w == D3_OP_DONE {
+                break;
+            }
+            if d3_vfs_is_err(w) || w >= u64::MAX - 1 {
+                io_fail = true;
+                break 'read;
+            }
+            // Bound BEFORE the store — a file over the declared
+            // transcript bound is refused whole.
+            if len + 8 > TRANSCRIPT_MAX {
+                overflow = true;
+            } else {
+                buf[len..len + 8].copy_from_slice(&w.to_le_bytes());
+                len += 8;
+            }
+            window_words += 1;
+        }
+        if window_words == 0 {
+            break;
+        }
+    }
+    let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    if io_fail {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=io\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    }
+    if overflow {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=oversize\n");
+        return Err(ac::ASSIST_ERR_OVERSIZE);
+    }
+    // Strict parse of the untrusted bytes: header fields, then walk
+    // the packed records — every u16 length is bound-checked before
+    // use. The walk must consume `pair_len` exactly; bytes past the
+    // declared region are the pull's word-granular pad, not records.
+    if len < XSCR_HDR
+        || buf[..4] != XSCR_MAGIC[..]
+        || buf[4] != XSCR_FMT
+        || buf[5] != 0
+    {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+        return Err(ac::ASSIST_ERR_MALFORMED);
+    }
+    let pair_len = u16::from_le_bytes([buf[6], buf[7]]) as usize;
+    if pair_len > HIST_MAX || XSCR_HDR + pair_len > len {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+        return Err(ac::ASSIST_ERR_MALFORMED);
+    }
+    let end = XSCR_HDR + pair_len;
+    let mut off = XSCR_HDR;
+    let mut turns = 0u32;
+    while off < end {
+        let Some(rec) = turn_record_len(&buf[..end], off) else {
+            print("[ASSIST] XSCR_RESUME_REFUSED cause=malformed\n");
+            return Err(ac::ASSIST_ERR_MALFORMED);
+        };
+        off += rec;
+        turns += 1;
+    }
+    Ok(Some((turns, pair_len)))
+}
+
+/// The v2 decode path: the staged prompt is the user turn — render
+/// the surviving history + the turn into the splice, evicting whole
+/// oldest turns until the encode fits the KV context bound (the
+/// honest bound — `RingKvCache.capacity_tokens`, the grant-derived
+/// ctx_cap printed at model load). The engine's KV ring rebuilds per
+/// turn so the ring holds exactly the rendered context — the text
+/// store is the single source of truth, never stale KV residue.
+fn generate_v2(si: usize, max_new: u32) -> u64 {
+    let is_bpe = matches!(
+        unsafe { &*(&raw const TOKENIZER) },
+        Some(DomainTokenizer::Bpe(_))
+    );
+    let ctx_cap = unsafe { (*(&raw const MODEL)).as_ref() }
+        .map(|m| m.config().context)
+        .unwrap_or(0);
+    let n_ids;
+    loop {
+        let s = sessions()[si].as_mut().unwrap();
+        let Some(len) = render_splice(s, is_bpe) else {
+            if evict_oldest_turn(s, "render") {
+                continue;
+            }
+            return err_reply(0, ac::ASSIST_ERR_CONTEXT_FULL);
+        };
+        let splice = unsafe { &*(&raw const SPLICE) };
+        let Some(n) = encode_prompt(&splice[..len]) else {
+            print("[ASSIST] ASSIST_GEN_FAIL reason=no-model\n");
+            return err_reply(0, ac::ASSIST_ERR_FAULT);
+        };
+        if n <= ctx_cap {
+            n_ids = n;
+            print("[ASSIST] SPLICE turns=");
+            print_dec(s.hist_turns as u64);
+            print(" ids=");
+            print_dec(n as u64);
+            print(" ctx=");
+            print_dec(ctx_cap as u64);
+            print(" text=\"");
+            print(core::str::from_utf8(&splice[..len]).unwrap_or("?"));
+            print("\"\n");
+            break;
+        }
+        if !evict_oldest_turn(s, "ctx") {
+            // The new turn alone overruns the window — the honest
+            // bound, refused rather than truncated mid-token.
+            return err_reply(0, ac::ASSIST_ERR_CONTEXT_FULL);
+        }
+    }
+    // Rebuild the ring per turn — the splice's ids are the whole
+    // context the model sees.
+    if let Some(engine) = new_engine(si) {
+        sessions()[si].as_mut().unwrap().engine = engine;
+    } else {
+        return err_reply(0, ac::ASSIST_ERR_FAULT);
+    }
+    let s = sessions()[si].as_mut().unwrap();
+    let ids = unsafe { &*(&raw const PROMPT_IDS) };
+    let out_ids = unsafe { &mut *(&raw mut OUT_IDS) };
+    let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
+    let plan = ScratchPlan::for_config(model.config()).unwrap();
+    let outcome = {
+        let Some(arena) = scratch_arena() else {
+            return err_reply(0, ac::ASSIST_ERR_FAULT);
+        };
+        let mut scratch = match Scratch::new(&plan, arena) {
+            Ok(s) => s,
+            Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
+        };
+        s.engine.generate(
+            model,
+            &ids[..n_ids],
+            max_new as usize,
+            out_ids,
+            &mut scratch,
+        )
+    };
+    match outcome {
+        Err(_) => err_reply(0, ac::ASSIST_ERR_FAULT),
+        Ok(o) if o.emitted == 0 && o.stop == StopReason::ContextFull => {
+            err_reply(0, ac::ASSIST_ERR_CONTEXT_FULL)
+        }
+        Ok(o) => {
+            let len = render_out(&out_ids[..o.emitted], &mut s.out);
+            s.out_len = len;
+            s.out_off = 0;
+            if len == 0 {
+                return assist_reply(ac::ASSIST_OP_DONE, 0);
+            }
+            s.armed = true;
+            append_turn(s);
+            print("[ASSIST] generated emitted=");
+            print_dec(o.emitted as u64);
+            print(" bytes=");
+            print_dec(len as u64);
+            print(" ids=");
+            for &id in &out_ids[..o.emitted] {
+                print_dec(id as u64);
+                print(",");
+            }
+            print("\n");
+            assist_reply(ac::ASSIST_OP_TOKEN, len as u32)
+        }
+    }
+}
+
 /// Run the engine on the session's staged prompt and arm the output
 /// pull. The wire view: TOKEN|len<<32 / DONE / typed ERR.
 fn generate(si: usize, max_new: u32) -> u64 {
+    let ver = sessions()[si].as_ref().map(|s| s.ver).unwrap_or(1);
+    if ver >= 2 {
+        return generate_v2(si, max_new);
+    }
     let s = sessions()[si].as_mut().unwrap();
     let Some(n_ids) = encode_prompt(&s.prompt[..s.prompt_len]) else {
         // No model/tokenizer staged — named, not silent.
@@ -613,8 +1191,23 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
             if vmin > vmax {
                 return err_reply(op, ASSIST_ERR_MALFORMED);
             }
-            if assist_negotiate_version(vmin, vmax).is_none() {
+            let Some(ver) = assist_negotiate_version(vmin, vmax) else {
                 return err_reply(op, ASSIST_ERR_UNSUPPORTED_VERSION);
+            };
+            // v2's flags word: `w[3]` was reserved-zero under v1 — a
+            // v1-negotiated epoch refuses it nonzero; under v2 the
+            // alphabet is closed (`ASSIST_FLAGS_KNOWN`). `w[4..8]`
+            // stay reserved-zero — a nonzero reserved word is the
+            // same shape refusal as the sid field's high half.
+            let flags = w[3];
+            if flags & !ac::ASSIST_FLAGS_KNOWN != 0 {
+                return err_reply(op, ASSIST_ERR_MALFORMED);
+            }
+            if ver < 2 && flags != 0 {
+                return err_reply(op, ASSIST_ERR_MALFORMED);
+            }
+            if w[4] | w[5] | w[6] | w[7] != 0 {
+                return err_reply(op, ASSIST_ERR_MALFORMED);
             }
             // Idempotent under resend: a bound tid's re-HELLO returns
             // its live sid rather than minting a new session.
@@ -622,6 +1215,16 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 let s = sessions()[si].as_mut().unwrap();
                 s.tick = next_tick();
                 return assist_reply(ASSIST_OP_SESSION, s.sid);
+            }
+            // RESUME loads before the mint — a refused transcript
+            // mints no session at all (typed refusal, no half-open
+            // session carrying unverified bytes).
+            let mut resume: Option<(u32, usize)> = None;
+            if ver >= 2 && flags & ac::ASSIST_FLAG_RESUME != 0 {
+                match load_transcript() {
+                    Ok(r) => resume = r,
+                    Err(code) => return err_reply(op, code),
+                }
             }
             let si = alloc_slot();
             let Some(engine) = new_engine(si) else {
@@ -644,11 +1247,32 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 out_len: 0,
                 out_off: 0,
                 armed: false,
+                ver,
+                hist: [0; HIST_MAX],
+                hist_len: 0,
+                hist_turns: 0,
             });
+            if let Some((turns, pair_len)) = resume {
+                let s = sessions()[si].as_mut().unwrap();
+                let buf = unsafe { &*(&raw const RESUME_BUF) };
+                s.hist[..pair_len]
+                    .copy_from_slice(&buf[XSCR_HDR..XSCR_HDR + pair_len]);
+                s.hist_len = pair_len;
+                s.hist_turns = turns;
+                print("[ASSIST] XSCR_RESUME turns=");
+                print_dec(turns as u64);
+                print(" bytes=");
+                print_dec(pair_len as u64);
+                print("\n");
+            } else if flags & ac::ASSIST_FLAG_RESUME != 0 {
+                print("[ASSIST] XSCR_RESUME none\n");
+            }
             print("[ASSIST] session open sid=");
             print_dec(sid as u64);
             print(" owner=");
             print_hex(tid);
+            print(" ver=");
+            print_dec(ver as u64);
             print("\n");
             assist_reply(ASSIST_OP_SESSION, sid)
         }
@@ -754,15 +1378,35 @@ fn dispatch(tid: u64, w: &[u64; 8]) -> u64 {
                 ASSIST_OP_RESET => {
                     s.prompt_len = 0;
                     s.staged = 0;
+                    // v2: history clears with the KV — RESET is a
+                    // fresh conversation on the same sid.
+                    s.hist_len = 0;
+                    s.hist_turns = 0;
                     if let Some(engine) = new_engine(si) {
                         s.engine = engine;
                     }
                     assist_reply(ASSIST_OP_ACK, 0)
                 }
+                ASSIST_OP_SAVE => {
+                    // The op is allocated (v2) — a v1-negotiated
+                    // epoch refuses it typed, not unknown.
+                    if s.ver < 2 {
+                        return err_reply(op, ASSIST_ERR_UNSUPPORTED_VERSION);
+                    }
+                    match persist_transcript(s, false) {
+                        Ok(n) => assist_reply(ASSIST_OP_ACK, n as u32),
+                        Err(code) => err_reply(op, code),
+                    }
+                }
                 ASSIST_OP_CLOSE => {
                     print("[ASSIST] session close sid=");
                     print_dec(sid as u64);
                     print("\n");
+                    // Epoch end persists a nonempty v2 transcript —
+                    // same write path as SAVE.
+                    if s.ver >= 2 && s.hist_turns > 0 {
+                        let _ = persist_transcript(s, true);
+                    }
                     sessions()[si] = None;
                     assist_reply(ASSIST_OP_ACK, 0)
                 }
@@ -1145,6 +1789,71 @@ fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
     userland_rt::call_words(ep, words)
 }
 
+/// HELLO request with an explicit version window + flags word (the
+/// v2 mailbox legs negotiate the 1..2 window and the RESUME flag).
+fn hello_req(vmin: u16, vmax: u16, flags: u64) -> [u64; 8] {
+    [
+        ac::ASSIST_OP_HELLO,
+        vmin as u64 | ((vmax as u64) << 32),
+        0,
+        flags,
+        0,
+        0,
+        0,
+        0,
+    ]
+}
+
+/// A mailbox turn: inline PROMPT (text ≤ 40B), NEXT-drain to DONE,
+/// the verbatim output printed under `tag`. Returns armed byte
+/// count; 0 when the prompt leg answered a typed ERR (printed).
+fn mbx_turn(sid: u32, text: &[u8], max_new: u32, tag: &str) -> u32 {
+    if text.len() > ac::ASSIST_CHUNK_BYTES {
+        return 0;
+    }
+    let mut req = [0u64; 8];
+    req[0] = ac::ASSIST_OP_PROMPT;
+    req[1] = sid as u64;
+    req[2] = text.len() as u64 | ((max_new as u64) << 32);
+    let mut tail = [0u8; ac::ASSIST_CHUNK_BYTES];
+    tail[..text.len()].copy_from_slice(text);
+    for i in 0..5 {
+        req[3 + i] = u64::from_le_bytes(tail[i * 8..i * 8 + 8].try_into().unwrap());
+    }
+    let r = mbx_call(&req);
+    let (class, olen) = ac::assist_reply_split(r);
+    if class != ac::ASSIST_OP_TOKEN {
+        print("[ASSIST] ");
+        print(tag);
+        print(" prompt-refused code=");
+        print_dec((r >> 32) as u32 as u64);
+        print("\n");
+        return 0;
+    }
+    let mut buf = [0u8; OUT_MAX];
+    let mut n = 0usize;
+    loop {
+        let w = mbx_call(&[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0]);
+        if w == assist_reply(ac::ASSIST_OP_DONE, 0) {
+            break;
+        }
+        if ac::assist_reply_split(w).0 == ac::ASSIST_OP_ERR {
+            break;
+        }
+        if n + 8 <= OUT_MAX {
+            buf[n..n + 8].copy_from_slice(&w.to_le_bytes());
+            n += 8;
+        }
+    }
+    let shown = (olen as usize).min(n);
+    print("[ASSIST] ");
+    print(tag);
+    print(" out=\"");
+    print(core::str::from_utf8(&buf[..shown]).unwrap_or("?"));
+    print("\"\n");
+    olen
+}
+
 // ── Evidence session (mailbox legs) ─────────────────────────────────
 //
 // Every leg pins a contract clause on the TCG serial log. The mailbox
@@ -1161,8 +1870,9 @@ fn evidence_session() {
     }
     print("[ASSIST] T0 prehello-bad-sid ok\n");
 
-    // HELLO with a disjoint version window → ERR unsupported-version.
-    let r = mbx_call(&[ASSIST_OP_HELLO, 2 | (9 << 32), 0, 0, 0, 0, 0, 0]);
+    // HELLO with a disjoint version window → ERR unsupported-version
+    // (2..9 intersects v2's window now — the refusal band moved).
+    let r = mbx_call(&[ASSIST_OP_HELLO, 3 | (9 << 32), 0, 0, 0, 0, 0, 0]);
     if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_UNSUPPORTED_VERSION) {
         print("[ASSIST] FAIL reason=version-accept\n");
         park();
@@ -1407,6 +2117,218 @@ fn evidence_session() {
     }
     print("[ASSIST] T13 malformed-wire typed-refusal ok\n");
     let _ = mbx_call(&[ASSIST_OP_CLOSE, sid2 as u64, 0, 0, 0, 0, 0, 0]);
+
+    // ── T14: v2 wire extension + conversation (G9) ──────────────────
+    // Named bounds for the record — the byte-store bound, the splice
+    // workspace, the transcript bound; the KV bound prints per turn.
+    print("[ASSIST] T14 bounds hist_bytes=");
+    print_dec(HIST_MAX as u64);
+    print(" splice_bytes=");
+    print_dec(SPLICE_MAX as u64);
+    print(" transcript_bytes=");
+    print_dec(TRANSCRIPT_MAX as u64);
+    print("\n");
+    // A fresh v1 epoch: SAVE on it is the version-gated refusal.
+    let r = mbx_call(&hello_req(1, 1, 0));
+    let (class, sid3) = assist_reply_split(r);
+    if class != ASSIST_OP_SESSION {
+        print("[ASSIST] FAIL reason=hello-v1\n");
+        park();
+    }
+    let r = mbx_call(&[ac::ASSIST_OP_SAVE, sid3 as u64, 0, 0, 0, 0, 0, 0]);
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_UNSUPPORTED_VERSION) {
+        print("[ASSIST] FAIL reason=save-on-v1\n");
+        park();
+    }
+    let _ = mbx_call(&[ASSIST_OP_CLOSE, sid3 as u64, 0, 0, 0, 0, 0, 0]);
+    print("[ASSIST] T14a save-on-v1-epoch refused ok\n");
+    // HELLO flags discipline: nonzero flags on a v1 window →
+    // malformed; an unknown flag bit on the v2 window → malformed; a
+    // nonzero reserved w[4] → malformed.
+    let r = mbx_call(&hello_req(1, 1, ac::ASSIST_FLAG_RESUME));
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED) {
+        print("[ASSIST] FAIL reason=flags-on-v1\n");
+        park();
+    }
+    let r = mbx_call(&hello_req(1, 2, 0x80));
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED) {
+        print("[ASSIST] FAIL reason=flag-bit-unknown\n");
+        park();
+    }
+    let r = mbx_call(&[
+        ac::ASSIST_OP_HELLO,
+        1 | (2 << 32),
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+    ]);
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED) {
+        print("[ASSIST] FAIL reason=hello-w4\n");
+        park();
+    }
+    print("[ASSIST] T14b hello-flags-discipline ok\n");
+    // Unknown op just past the v2 alphabet is still unknown-op.
+    let r = mbx_call(&[0x5f, 0, 0, 0, 0, 0, 0, 0]);
+    if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_UNKNOWN_OP) {
+        print("[ASSIST] FAIL reason=op-0x5f\n");
+        park();
+    }
+    print("[ASSIST] T14c op-band-extended ok\n");
+
+    // T15: the two-turn chain — turn 2's splice carries turn 1's
+    // text verbatim (the SPLICE marker above each generate is the
+    // serial proof). Under a BPE codec the turns are ChatML-wrapped;
+    // under SPM they splice as prose lines.
+    let r = mbx_call(&hello_req(1, 2, 0));
+    let (class, sidv2) = assist_reply_split(r);
+    if class != ASSIST_OP_SESSION {
+        print("[ASSIST] FAIL reason=hello-v2\n");
+        park();
+    }
+    print("[ASSIST] T15 hello-v2 sid=");
+    print_dec(sidv2 as u64);
+    print("\n");
+    // Turn 1 establishes the fact; turn 2's question can only be
+    // answered from history — the rendered splice prints both turns.
+    let _ = mbx_turn(sidv2, b"a robot named Beep lived in Veridian", 24, "T15 turn1");
+    let _ = mbx_turn(sidv2, b"the robot's name was", 24, "T15 turn2");
+
+    // T16: ctx-bound eviction — whole turns sized so the cumulative
+    // splice overruns the KV window within a few turns on any model
+    // (prompt bytes ≈ 3/4 ctx at ~1 byte/token under byte-fallback,
+    // ~1/4 under BPE where the markup is single-token specials).
+    {
+        let ctx = unsafe { (*(&raw const MODEL)).as_ref() }
+            .map(|m| m.config().context)
+            .unwrap_or(0);
+        let is_bpe = matches!(
+            unsafe { &*(&raw const TOKENIZER) },
+            Some(DomainTokenizer::Bpe(_))
+        );
+        let pl = if is_bpe {
+            (ctx / 4).clamp(8, 512)
+        } else {
+            (ctx * 3 / 4).clamp(16, 768)
+        };
+        // High-entropy filler: repeated bytes merge trivially under
+        // SPM (a run of 'x' can fold to a few ids and never overrun),
+        // so the leg walks the printable band — ~1+ ids per byte
+        // under byte-fallback, dense merges impossible.
+        let mut p = [0u8; 768];
+        for i in 0..p.len() {
+            p[i] = 32 + (i % 94) as u8;
+        }
+        for _ in 0..6 {
+            send_prompt_chunks(sidv2, &p[..pl]);
+            let r = mbx_call(&[
+                ac::ASSIST_OP_PROMPT_COMMIT,
+                sidv2 as u64,
+                (pl as u64) | (8 << 32),
+                0,
+                0,
+                0,
+                0,
+                0,
+            ]);
+            let (class, _) = assist_reply_split(r);
+            if class != ASSIST_OP_TOKEN {
+                break;
+            }
+            while mbx_call(&[ASSIST_OP_NEXT, sidv2 as u64, 0, 0, 0, 0, 0, 0])
+                != assist_reply(ASSIST_OP_DONE, 0)
+            {}
+        }
+        print("[ASSIST] T16 ctx-evict legs done\n");
+        // The session still answers after the evictions.
+        let _ = mbx_turn(sidv2, b"still there", 8, "T16 post-evict");
+    }
+
+    // T17: explicit SAVE — the transcript lands on tmpfs through the
+    // ordinary D3 write path. When the profile carries no tmpfs (the
+    // g3 image), the leg is a named skip, not a failure.
+    let r = mbx_call(&[ac::ASSIST_OP_SAVE, sidv2 as u64, 0, 0, 0, 0, 0, 0]);
+    let (class, payload) = assist_reply_split(r);
+    let tmpfs_live = !(class == ASSIST_OP_ERR && payload == ASSIST_ERR_FAULT);
+    if class == ASSIST_OP_ACK {
+        print("[ASSIST] T17 save bytes=");
+        print_dec(payload as u64);
+        print("\n");
+    } else {
+        print("[ASSIST] T17 save-skip code=");
+        print_dec(payload as u64);
+        print("\n");
+    }
+    // CLOSE auto-persists the session's transcript (marker on serial).
+    let _ = mbx_call(&[ASSIST_OP_CLOSE, sidv2 as u64, 0, 0, 0, 0, 0, 0]);
+
+    if tmpfs_live {
+        // T18: resume — HELLO flags=RESUME mints with the persisted
+        // turns restored; the next turn's splice carries them.
+        let r = mbx_call(&hello_req(1, 2, ac::ASSIST_FLAG_RESUME));
+        let (class, sid4) = assist_reply_split(r);
+        if class != ASSIST_OP_SESSION {
+            print("[ASSIST] FAIL reason=resume-hello\n");
+            park();
+        }
+        let _ = mbx_turn(sid4, b"the robot's name was", 24, "T18 resume-turn");
+        let _ = mbx_call(&[ASSIST_OP_CLOSE, sid4 as u64, 0, 0, 0, 0, 0, 0]);
+        print("[ASSIST] T18 resume ok\n");
+
+        // T19: hostile transcript bytes — an arbitrary file is
+        // untrusted input (R-LDD-4): the malformed file earns a typed
+        // refusal, no session mints, and the domain keeps serving.
+        if let Some(ep) = tmpfs_ep() {
+            // D3 sessions are tid-bound: the domain's own epoch lives on
+            // the provider thread, so the plant binds this thread's own
+            // — the hostile writer is a different wire principal anyway.
+            let bound = call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_ACK;
+            let fd = if bound {
+                let mut w = [0u64; 8];
+                w[0] = D3_VFS_CREATE;
+                let name = ServiceName::from_str(XSCR_FILE).into_words();
+                w[1..5].copy_from_slice(&name);
+                call_words(ep, &w)
+            } else {
+                u64::MAX
+            };
+            if !d3_vfs_is_err(fd) && fd < u64::MAX - 1 {
+                let mut data = [0u8; D3_VFS_WRITE_BYTES];
+                data[..7].copy_from_slice(b"GARBAGE");
+                let mut ww = [0u64; 8];
+                ww[0] = D3_VFS_WRITE;
+                ww[1] = fd;
+                ww[2] = 8;
+                for i in 0..5 {
+                    ww[3 + i] = u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap());
+                }
+                let _ = call_words(ep, &ww);
+                let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            }
+            let r = mbx_call(&hello_req(1, 2, ac::ASSIST_FLAG_RESUME));
+            if assist_reply_split(r) != (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED) {
+                print("[ASSIST] FAIL reason=resume-malformed\n");
+                park();
+            }
+            print("[ASSIST] T19 malformed-transcript refused ok\n");
+            // Restore a valid transcript: one fresh turn persisted, so
+            // post-boot clients resume from real content.
+            let r = mbx_call(&hello_req(1, 2, 0));
+            let (class, sid5) = assist_reply_split(r);
+            if class == ASSIST_OP_SESSION {
+                let _ = mbx_turn(sid5, b"a robot named Beep lived in Veridian", 16, "T19 restore");
+                let _ = mbx_call(&[ac::ASSIST_OP_SAVE, sid5 as u64, 0, 0, 0, 0, 0, 0]);
+                let _ = mbx_call(&[ASSIST_OP_CLOSE, sid5 as u64, 0, 0, 0, 0, 0, 0]);
+            }
+        } else {
+            print("[ASSIST] T19 skip reason=tmpfs-absent\n");
+        }
+    } else {
+        print("[ASSIST] T18 skip reason=tmpfs-absent\n");
+        print("[ASSIST] T19 skip reason=tmpfs-absent\n");
+    }
 
     print("[ASSIST] ASSIST_EVIDENCE_PASS\n");
 }

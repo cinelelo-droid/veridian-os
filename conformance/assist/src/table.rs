@@ -1,4 +1,4 @@
-//! The verdict table renderer — `ASSIST-CONF v1` plus one row per
+//! The verdict table renderer — `ASSIST-CONF v2` plus one row per
 //! case plus a `summary` line; `expected/` files pin the rendered
 //! bytes exactly.
 
@@ -7,7 +7,7 @@ use core::fmt::{self, Write};
 use crate::cases::{Outcome, Verdict};
 
 pub fn render(provider: &str, verdicts: &[Verdict], out: &mut impl Write) -> fmt::Result {
-    writeln!(out, "ASSIST-CONF v1 provider={provider}")?;
+    writeln!(out, "ASSIST-CONF v2 provider={provider}")?;
     let mut pass = 0;
     let mut fail = 0;
     let skip = 0;

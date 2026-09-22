@@ -1213,8 +1213,17 @@ fn cmd_tail(con: u64, name: Option<&str>) {
 
 // ── assistant client legs (the G5-deferred second client) ─────────
 
-/// `ask <text>` - HELLO → PROMPT (inline ≤40B or chunked) → NEXT pull
-/// → CLOSE sid. Every refusal is the wire's typed ERR, surfaced as-is.
+/// The shell's conversation sid — one persistent v2 session whose
+/// turns the next `ask` continues (0 = none minted yet). Stored
+/// here, not on the stack, because `ask` is a per-line command and
+/// the conversation outlives the command.
+static mut ASK_SID: u32 = 0;
+
+/// `ask <text>` — the shell's conversation session: a persistent v2
+/// sid (minted with RESUME on first use — the persisted transcript
+/// continues whatever the last save left), PROMPT (inline ≤40B or
+/// chunked), NEXT pull, SAVE, no close. Every refusal is the wire's
+/// typed ERR, surfaced as-is.
 #[inline(never)]
 fn cmd_ask(con: u64, text: Option<&str>) {
     let Some(text) = text else {
@@ -1230,18 +1239,48 @@ fn cmd_ask(con: u64, text: Option<&str>) {
         con_line(con, "ask: assistant not registered");
         return;
     }
-    // HELLO: ver window 1..1, no features → SESSION|sid.
-    let mut w = [0u64; 8];
-    w[0] = ac::ASSIST_OP_HELLO;
-    w[1] = (ac::ASSIST_VERSION_MIN as u64) | ((ac::ASSIST_VERSION_MAX as u64) << 32);
-    let reply = call_words(ep, &w);
-    let (class, sid) = ac::assist_reply_split(reply);
-    if class != ac::ASSIST_OP_SESSION {
-        con_write(con, b"ask: HELLO refused (ERR ");
-        print_dec_sid(con, sid);
-        con_line(con, ")");
-        let _ = cnode_revoke(ep);
-        return;
+    // The persistent conversation sid: probe the live one (a
+    // non-consuming ABORT answers bad-sid once the epoch lapsed),
+    // else mint — RESUME first so a persisted transcript continues
+    // the conversation, a typed refusal falling back to a fresh v2
+    // session.
+    let mut sid = unsafe { *(&raw mut ASK_SID) };
+    if sid != 0 {
+        let probe = call_words(ep, &[ac::ASSIST_OP_ABORT, sid as u64, 0, 0, 0, 0, 0, 0]);
+        let (pclass, pcode) = ac::assist_reply_split(probe);
+        if pclass == ac::ASSIST_OP_ERR && pcode == ac::ASSIST_ERR_BAD_SID {
+            sid = 0;
+        }
+    }
+    if sid == 0 {
+        let mut w = [0u64; 8];
+        w[0] = ac::ASSIST_OP_HELLO;
+        w[1] = (ac::ASSIST_VERSION_MIN as u64)
+            | ((ac::ASSIST_VERSION_MAX as u64) << 32);
+        w[3] = ac::ASSIST_FLAG_RESUME;
+        let reply = call_words(ep, &w);
+        let (class, s) = ac::assist_reply_split(reply);
+        if class == ac::ASSIST_OP_SESSION {
+            sid = s;
+            print("[SHELL] ask resumed sid=");
+            print_dec(sid as u64);
+            print("\n");
+        } else {
+            w[3] = 0;
+            let reply = call_words(ep, &w);
+            let (class, s) = ac::assist_reply_split(reply);
+            if class != ac::ASSIST_OP_SESSION {
+                con_write(con, b"ask: HELLO refused (ERR ");
+                print_dec_sid(con, s);
+                con_line(con, ")");
+                let _ = cnode_revoke(ep);
+                return;
+            }
+            sid = s;
+        }
+        unsafe {
+            *(&raw mut ASK_SID) = sid;
+        }
     }
     print("[SHELL] ask sid=");
     print_dec(sid as u64);
@@ -1358,8 +1397,21 @@ fn cmd_ask(con: u64, text: Option<&str>) {
         }
         let _ = con_write(con, b"\r\n");
     }
-    // CLOSE the sid - the epoch stays the door's.
-    let _ = call_words(ep, &[ac::ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0]);
+    // The sid persists — this conversation's turns carry into the
+    // next `ask`. SAVE keeps the transcript current for the resume
+    // knob; a refused save is named on the console, never fatal to
+    // the answered turn.
+    let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0]);
+    let (class, saved) = ac::assist_reply_split(reply);
+    if class == ac::ASSIST_OP_ACK {
+        print("[SHELL] ask save bytes=");
+        print_dec(saved as u64);
+        print("\n");
+    } else if class == ac::ASSIST_OP_ERR {
+        con_write(con, b"ask: save skipped (ERR ");
+        print_dec_sid(con, saved);
+        con_line(con, ")");
+    }
     let _ = cnode_revoke(ep);
     print("[SHELL] ask done bytes=");
     print_dec(got);

@@ -165,12 +165,16 @@ mod tests {
     /// filereader is `[FR]`, not `[FILEREADER]`).
     #[test]
     fn u10_manifest_members_referenced_by_runner_chains() {
+        // The roster grew past this lane's runner: fsbind/fsprobe/
+        // pmprobe are driven by u-corr2's scripted session instead —
+        // the coverage claim is over the union of both runners.
         let src = read_anchor(RUNNER);
-        let f = flat(&src);
+        let corr2 = read_anchor("tools/run-u-corr2-tcg.sh");
+        let f = flat(&src) + &flat(&corr2);
         let members = parse_manifest(&read_anchor(MANIFEST));
         assert_eq!(
             members.len(),
-            14,
+            17,
             "manifest roster changed — re-audit the milestone coverage"
         );
         let tokens: &[(&str, &[&str])] = &[
@@ -188,6 +192,9 @@ mod tests {
             ("fetch", &["[FETCH]", "runfetch"]),
             ("ask", &["[ASK]", "runask"]),
             ("bench", &["[BENCH]", "runbench"]),
+            ("fsbind", &["[FSBIND]", "runfsbind"]),
+            ("fsprobe", &["[FSPROBE]", "runfsprobe"]),
+            ("pmprobe", &["[PMPROBE]", "runpmprobe"]),
         ];
         for (name, kind, _, run) in &members {
             let (_, expected) = tokens
