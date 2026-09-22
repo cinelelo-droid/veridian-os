@@ -11,11 +11,11 @@ Baseline inicial: nenhum componente recebeu A. Classes: A consolidado e usado; B
 
 | Componente | Classe | Ficheiros | Boot normal | Feature gate | Testes | Unsafe | Próximo gate |
 | --- | ---: | --- | --- | --- | ---: | --- |
-| Boot/loader | B | main.rs, loader/* | Sim | nenhum | build | 20 | run reproduzível |
+| Boot/loader | B | main.rs, loader/* | Sim | nenhum | build | 27 | run reproduzível |
 | CPU/GDT/TSS/IDT | B | arch/x86_64/* | Sim | nenhum | build | alto | fault tests |
-| APIC/timer | B | smp.rs, timer.rs, smp_bootstrap_model (I.LC selected targets) | Sim | A.1 snapshot targets | host I.LC + KVM A.1 | 33 | topologia ACPI |
-| PMM/VMM | B | mm/pmm.rs, vmm.rs | Sim | nenhum | build | 23 | stress MM |
-| TLB | C | mm/tlb.rs, mm/tlb_protocol.rs | Sim | `r01d-tlb-ack` | host + normal/timeout QEMU | 5 | concurrent repeats |
+| APIC/timer | B | smp.rs, timer.rs, smp_bootstrap_model (I.LC selected targets) | Sim | A.1 snapshot targets | host I.LC + KVM A.1 | 62 | topologia ACPI |
+| PMM/VMM | B | mm/pmm.rs, vmm.rs | Sim | nenhum | build | 35 | stress MM |
+| TLB | C | mm/tlb.rs, mm/tlb_protocol.rs | Sim | `r01d-tlb-ack` | host + normal/timeout QEMU | 18 | concurrent repeats |
 | Scheduler/TCB | B | sched/* | Sim | nenhum | gated | 20 | stress SMP |
 
 R0.1C.2 validation (2026-07-13): Scheduler/TCB keeps class B. Three temporary
@@ -23,26 +23,25 @@ QEMU `-smp 4` passes cover legitimate wakeup, duplicate containment, both
 migration directions, bidirectional contention, and timeout rollback. This is
 a bounded four-queue/Q8 contract, not a claim of generic topology, TLB
 shootdown acknowledgments, or priority-inheritance coverage.
-| Capabilities | B | cap/* | Sim | nenhum | gated | 2 | lifecycle tests |
-| IPC/notifications | B | ipc/*, syscall | Sim | nenhum | gated | 0 | timeout/PI |
-| ELF/initramfs | B | loader/* | Sim | nenhum | build | 9 | Ring 3 loader |
-| FPU/context | B | context.rs | Sim | nenhum | nenhum | 19 | SIMD switching |
-| ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build + host HPET parser | 10 | MADT/caps |
-| HPET F.0 prereq | C | acpi/hpet.rs, arch/x86_64/pre_if_hpet.rs | Não | `r02b-i3af0-hpet` | host pure + KVM F.0 | 2 | I.3A-F calibration |
-| HPET F.0E temp enable | C | pre_if_hpet.rs, hpet_temp_enable
-- `tsc_hpet_calibration` — R0.2B-I.3A-F pure models + HPET/TSC sample math.rs | Não | `r02b-i3af0e-hpet-temp-enable` | host + KVM F.0E | 1 store pair | I.3A-F |
+| Capabilities | B | cap/* | Sim | nenhum | gated | 9 | lifecycle tests |
+| IPC/notifications | B | ipc/*, syscall | Sim | nenhum | gated | 47 | timeout/PI |
+| ELF/initramfs | B | loader/* | Sim | nenhum | build | 10 | Ring 3 loader |
+| FPU/context | B | context.rs | Sim | nenhum | nenhum | 11 | SIMD switching |
+| ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build + host HPET parser | 12 | MADT/caps |
+| HPET F.0 prereq | C | acpi/hpet.rs, arch/x86_64/pre_if_hpet.rs | Não | `r02b-i3af0-hpet` | host pure + KVM F.0 | 6 | I.3A-F calibration |
+| HPET F.0E temp enable | C | pre_if_hpet.rs, hpet_temp_enable.rs, tsc_hpet_calibration.rs (R0.2B-I.3A-F pure models + HPET/TSC sample math) | Não | `r02b-i3af0e-hpet-temp-enable` | host + KVM F.0E | 1 store pair | I.3A-F |
 | PM Timer F.0W | C | acpi/fadt.rs, arch/x86_64/pre_if_pm_timer.rs | Não | `r02b-i3af0w-pm-timer` | host pure + KVM F.0W | 3 | F.0E enable tx |
-| IOMMU | C | iommu/* | Não | iommu* | build | 8 | DMA maps |
+| IOMMU | C | iommu/* | Não | iommu* | build | 41 | DMA maps |
 | VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 82 | Intel run |
 | SVM/NPT | C | svm.rs | Não | hypervisor-svm | histórico | 40 | current run/init |
 | Common VMM API | D | hypervisor/backend.rs | Não | hypervisor-common | nenhum | 0 | vCPU objects |
-| Device ownership | D | ausente | Não | n/a | nenhum | 0 | design/ABI |
-| Serial/framebuffer | B | serial.rs, framebuffer.rs | Sim | nenhum | histórico | 20 | Ring 3 services |
+| Device ownership | D | platform/ownership.rs | Não | n/a | host | 0 | design/ABI |
+| Serial/framebuffer | B | serial.rs, framebuffer.rs | Sim | nenhum | histórico | 17 | Ring 3 services |
 | Panic/hardening | C | panic.rs, handlers | Sim | nenhum | nenhum | 2+ | threat tests |
 
 ## Especificidade e limitações
 
-Intel: VMX/EPT. AMD: SVM/NPT e AMD-Vi. Genérico: ACPI, PCI, cap, IPC, MM e scheduler. Há conflito de limites: quatro scheduler queues contra oito ACTIVE_VSPACES em mm/tlb.rs:27-37; AP IDs e policy Navi33 são específicos da máquina.
+Intel: VMX/EPT. AMD: SVM/NPT e AMD-Vi. Genérico: ACPI, PCI, cap, IPC, MM e scheduler. Há conflito de limites: quatro scheduler queues contra oito ACTIVE_VSPACES em mm/tlb.rs:52-61; AP IDs e policy Navi33 são específicos da máquina.
 
 ## Decisões pendentes e atualização
 
@@ -138,7 +137,7 @@ terminal through the existing I.2 quarantine path.
 The Phase-7-era in-kernel device-model set is removed (features
 guest-control, linux-guest-debug, linux-guest-embedded-payload,
 hypervisor-linux-smoke, hypervisor-smoke; kernel/src/guest_control/ whole;
-kernel/build.rs; svm.rs/ 1604 lines, vmx.rs 1611). VMX/EPT and SVM/NPT
+kernel/build.rs; svm.rs/ 1602 lines, vmx.rs 1608). VMX/EPT and SVM/NPT
 remain class C — the kept-mechanism surface per P39-R2 (vmentry contract,
 VMCB/VMCS setup, exit dispatch, the R0_5 inventory): vmx.rs unsafe 108→82,
 asm 19→17; svm.rs unsafe 53→40, asm 7→6 (the 47 baseline was stale;
@@ -146,3 +145,34 @@ recontagem no checkout era 53). Common VMM API keeps class D; backend.rs
 lost only the launch_*_smoke_guest cfg arms. guest_control leaves no
 component row — removed with the era, its 84 #[cfg(test)] unit tests
 retired-named.
+
+## 41-inv recount status tail (2026-09-22)
+
+Doc-fidelity sweep: every numeric/mechanical cite re-derived on the
+current checkout; per-cite command + value in
+kernel/logs/solo-integration/r41-inv-sweep.cmd.txt. Convention for the
+Unsafe column and the 39.4 figures: the project's declared lexical
+recount (`unsafe fn` + `unsafe {` per file, the UNSAFE_INVENTORY method);
+asm via `grep -c 'asm!'`. svm.rs/vmx.rs line counts refreshed
+1604/1611→1602/1608 — cause: 39-rev-corr (be0b2ed4) removed 2 dead MTRR
+consts (`IA32_MTRR_CAP`, `IA32_MTRR_DEF_TYPE`) per backend; the 1611
+figure had already read 1610 at its own commit. The 39.4 unsafe/asm
+claims reproduce verbatim under the lexical recount (82/17, 53→40, 7→6)
+and stay; vmx.rs reads 84 under `grep -c 'unsafe '` — the delta is the
+2 `unsafe extern "C" fn` stubs (:1161/:1229) outside the lexical class.
+The baseline-era table column was an approximate hand-count, not one
+mechanical convention (TLB 5 vs 15–20 lines then; IPC 0 vs 35 in
+syscall/) — refreshed under the stated recount; Scheduler/TCB 20,
+PM Timer 3, VMX 82, SVM 40, Common VMM API 0, Panic 2+ kept verbatim.
+Device ownership: `platform/ownership.rs` has existed since Phase 24.1
+(918 lines, 0 unsafe; `SYS_DEVICE_CLAIM` cap/space.rs:908+; host-model
+tests) — the 'ausente'/'nenhum' cells were refreshed; class D, gate n/a
+and the design/ABI next-gate stand. The HPET F.0E row was spliced across
+two source lines in 97028fb8 (malformed table row) — rejoined; the three
+files verified, and 'HPET/TSC sample math.rs' resolves to the sample
+math inside tsc_hpet_calibration.rs (no math.rs exists). The
+ACTIVE_VSPACES cite re-anchored :27-37→:52-61 (the array literal;
+MAX_TRACKED_CPUS=8 at mm/tlb_targets.rs:4 — 'oito' unchanged). Dated
+era counts (28/29/44/14 harness tests) and the 'alto'/'1 store pair'
+qualitative cells kept verbatim — era records, not current-state
+claims.
