@@ -1,8 +1,10 @@
 //! Track U.5 (R-U-3 / ARCH-DECISION-5): the `pm` spawn-door wire
 //! contract — init's own spawn authority served as a bounded
 //! reply-bound door, registered under the service name `pm` by init's
-//! spawn-door thread. The ops band is `0x70..0x78` (past CONSOLE
-//! `0x60..0x68`), and the wire discipline is the A-31-BLK session shape
+//! spawn-door thread. The ops band is `0x70..0x7A` (past CONSOLE
+//! `0x60..0x68`; v2 appends KILL/BUDGET past the reply alphabet —
+//! the amendment block below), and the wire discipline is the
+//! A-31-BLK session shape
 //! the D3/CONSOLE contracts already ratified, verbatim:
 //!
 //!   * one requester epoch, bound by `sender_tid` on HELLO;
@@ -96,10 +98,31 @@ pub const SPAWN_OP_ACK: u64 = 0x76;
 pub const SPAWN_OP_ERR: u64 = 0x77;
 pub const SPAWN_OP_DONE: u64 = 0x78;
 
-/// The single version this contract serves.
-pub const SPAWN_VERSION: u32 = 1;
+/// v2 request ops (Track U.8 — appended past the reply alphabet
+/// under the file's own D3-v1.1 amendment convention: existing ops'
+/// wire shapes never change; new ops continue the number sequence).
+pub const SPAWN_OP_KILL: u64 = 0x79;
+pub const SPAWN_OP_BUDGET: u64 = 0x7A;
+
+/// The single version this contract serves — v2 adds KILL/BUDGET;
+/// a v1-negotiated epoch refuses them `unsupported-version`.
+pub const SPAWN_VERSION: u32 = 2;
 pub const SPAWN_VERSION_MIN: u32 = 1;
-pub const SPAWN_VERSION_MAX: u32 = 1;
+pub const SPAWN_VERSION_MAX: u32 = 2;
+
+/// VB1 negotiation — max-of-intersection, the assist/console rule
+/// verbatim. `None` is the empty window: the door replies
+/// `unsupported-version`, never a silent fallback.
+pub const fn spawn_negotiate_version(client_min: u32, client_max: u32) -> Option<u32> {
+    if client_max < SPAWN_VERSION_MIN || client_min > SPAWN_VERSION_MAX {
+        return None;
+    }
+    if client_max < SPAWN_VERSION_MAX {
+        Some(client_max)
+    } else {
+        Some(SPAWN_VERSION_MAX)
+    }
+}
 
 /// Request words (`w[0]` = op).
 pub const SPAWN_REQUEST_WORDS: usize = 8;
@@ -123,6 +146,10 @@ pub const SPAWN_STATE_LIVE: u64 = 1;
 /// The row's domain exited — its band TCB failed the door's liveness
 /// probe on a later RUN and the band was reaped.
 pub const SPAWN_STATE_EXITED: u64 = 2;
+/// The row's domain was killed by KILL — a door-initiated teardown,
+/// distinct from the sweep-observed `exited` (the exit-status record
+/// is the state word — see the v2 amendment note).
+pub const SPAWN_STATE_KILLED: u64 = 3;
 
 /// The closed ERR payload space.
 pub const SPAWN_ERR_MALFORMED: u64 = 1;
@@ -135,6 +162,15 @@ pub const SPAWN_ERR_POOL_EXHAUSTED: u64 = 7;
 pub const SPAWN_ERR_SPAWN_FAILED: u64 = 8;
 pub const SPAWN_ERR_NO_SUCH_PID: u64 = 9;
 pub const SPAWN_ERR_PROGRAM_TOO_LARGE: u64 = 10;
+/// v2 refusals (U8): the pid's row names no pool band — a service,
+/// agent, or boot row; KILL kills spawned programs only (R-U-3).
+pub const SPAWN_ERR_NOT_SPAWNED: u64 = 11;
+/// The row's domain is already dead — a `exited`/`killed` state, or
+/// the liveness probe found the band's domain gone mid-request.
+pub const SPAWN_ERR_ALREADY_EXITED: u64 = 12;
+/// The kernel's TCB_DELETE refused the kill (the only refusal the
+/// door doesn't own — transient, retry-legal).
+pub const SPAWN_ERR_KILL_FAILED: u64 = 13;
 
 /// The service name the door registers under (`registry` OP_REGISTER).
 pub const SPAWN_SERVICE_NAME: &str = "pm";
@@ -178,6 +214,57 @@ pub const SPAWN_ERR_CODES_V1: [u64; 10] = [
     SPAWN_ERR_PROGRAM_TOO_LARGE,
 ];
 
+/// The v2 request ops — appended under the amendment convention.
+pub const SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET];
+
+/// The v2 ERR codes — the refusal alphabet stays contiguous 1..=13.
+pub const SPAWN_ERR_CODES_V2: [u64; 3] = [
+    SPAWN_ERR_NOT_SPAWNED,
+    SPAWN_ERR_ALREADY_EXITED,
+    SPAWN_ERR_KILL_FAILED,
+];
+
+/// One BUDGET pull row — `[totals|band_index, live|used, ...]`; the
+/// pull carries one totals row then one row per pool band:
+/// totals `[max_programs, live_bands, band_stride, stage_slots,
+/// pool_base, pool_limit]`, band `[band_index, used, cnode_slot,
+/// tcb_slot, stage_base, stage_limit]`.
+pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
+
+// ─── Track U.8 amendment (lifecycle + observability) ─────────────
+//
+// `SPAWN_OP_KILL` `0x79` — `[op, pid]` — terminate a spawned domain
+// by pid through the same teardown the lazy reap uses (liveness
+// probe → real TCB_DELETE → band revokes → row state → pool
+// release). The refusal lattice, all typed: `no-such-pid` (no proc
+// row), `already-exited` (row not `live`, or the band's domain
+// already died — a kill that wins no race), `not-spawned` (the row
+// names no pool band — service/agent/boot rows sit outside KILL's
+// authority: R-U-3), `kill-failed` (the kernel's TCB_DELETE itself
+// refused — the only refusal the door doesn't own; transient,
+// retry-legal). A successful kill records `SPAWN_STATE_KILLED`.
+//
+// `SPAWN_OP_BUDGET` `0x7A` — `[op]` — arms a pull over the spawn
+// budget: `ACK | row_count<<32` (1 totals row + 1 row per pool band,
+// `SPAWN_BUDGET_ROW_WORDS` words each). The accounting's named
+// limit, verbatim: the kernel's untyped watermark is an internal
+// monotone retype counter with NO init-readable surface — band
+// occupancy is the entire honest budget figure (R-U-6 stands; no
+// debug-syscall door exists).
+//
+// Exit status, verbatim: `SYS_PROCESS_EXIT` carries no status word —
+// the kernel's arm ignores message registers entirely, so no exit
+// code exists on the wire. The proc row's `state` field IS the
+// honest record: `exited` (sweep-observed, the 28.7 contract) or
+// `killed` (door-initiated, this amendment). No code is fabricated.
+//
+// STATUS becomes a sweep entry point like RUN/KILL (the U-rev
+// read-only rule is amended here): a served row's `live` is fresh —
+// checked against the band TCB, never the optimistic window — while
+// LIST stays the read-only pull. v2 ops on a v1-negotiated epoch
+// take `unsupported-version`; the reply alphabet, row shapes, and
+// every v1 op's wire are unchanged.
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +293,12 @@ mod tests {
         }
         assert_eq!(SPAWN_REPLY_OPS_V1.len(), 3);
         assert_eq!(SPAWN_ERR_CODES_V1.len(), 10);
+        // v2 ops continue the sequence past the reply alphabet.
+        for (i, op) in SPAWN_REQUEST_OPS_V2.iter().enumerate() {
+            assert_eq!(*op, SPAWN_OP_DONE + 1 + i as u64);
+        }
+        assert_eq!(SPAWN_ERR_CODES_V2.len(), 3);
+        assert_eq!(SPAWN_ERR_CODES_V2[0], SPAWN_ERR_CODES_V1[9] + 1);
     }
 
     #[test]

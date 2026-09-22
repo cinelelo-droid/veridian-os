@@ -126,8 +126,9 @@ mod tests {
 
     #[test]
     fn urev_console_and_spawn_bands_disjoint() {
-        // 0x60..0x68 and 0x70..0x78 — the two U-track door alphabets
-        // never alias an op in either direction.
+        // 0x60..0x68 and 0x70..0x7A — the two U-track door alphabets
+        // never alias an op in either direction (v2 appends past the
+        // reply alphabet under the contract's own amendment rule).
         for c in cc::CONSOLE_REQUEST_OPS_V1
             .iter()
             .chain(cc::CONSOLE_REPLY_OPS_V1.iter())
@@ -143,6 +144,13 @@ mod tests {
             assert!(*s >= 0x70 && *s <= 0x78);
             assert!(!cc::CONSOLE_REQUEST_OPS_V1.contains(s));
             assert!(!cc::CONSOLE_REPLY_OPS_V1.contains(s));
+        }
+        // U8: the v2 ops continue the sequence past the reply
+        // alphabet — still disjoint from the console band.
+        for s in sc::SPAWN_REQUEST_OPS_V2 {
+            assert!(s == 0x79 || s == 0x7A);
+            assert!(!cc::CONSOLE_REQUEST_OPS_V1.contains(&s));
+            assert!(!cc::CONSOLE_REPLY_OPS_V1.contains(&s));
         }
     }
 
@@ -216,11 +224,12 @@ mod tests {
 
     #[test]
     fn urev_pool_release_bounded_paths() {
-        // `release` serves exactly two paths — the failed-spawn
-        // rollback and the RUN-entry sweep's dead-band reap (M-U-1b);
-        // a live program's band is still never released.
+        // `release` serves exactly three paths — the failed-spawn
+        // rollback, the sweep's dead-band reap (M-U-1b), and U8's
+        // KILL live teardown (TCB_DELETE checked first); a live
+        // program's band is still never released without a proof.
         let door = include_str!("../../../../init/src/spawn_door.rs");
-        assert_eq!(door.matches("pool.release(").count(), 2);
+        assert_eq!(door.matches("pool.release(").count(), 3);
         // The sweep's liveness probe is the same-priority
         // SYS_TCB_SET_PRIORITY no-op on the band TCB — an honest
         // signal (R-U-6 stands: no SYS_DEBUG door).

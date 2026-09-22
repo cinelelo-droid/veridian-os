@@ -8,7 +8,11 @@
 //! spawn, `exited` is the RUN-time lazy sweep's record once the
 //! domain's band TCB stops resolving (U-rev M-U-1b — a row's `live`
 //! is still optimistic between the exit and the next RUN that reaps
-//! the band).
+//! the band). U8 adds `killed`: the KILL op's door-initiated record.
+//! The state word IS the exit status — `SYS_PROCESS_EXIT` carries
+//! no status word (the kernel's arm ignores message registers), so
+//! no exit code exists and none is fabricated (the limit is named
+//! verbatim in the v2 contract amendment).
 //!
 //! The table is `static mut` with single-writer serialization: the
 //! boot path records every row before the door thread starts, and the
@@ -31,7 +35,9 @@ pub struct ProcRow {
     /// Monotonic pid — registration order, `1..`.
     pub pid: u64,
     /// `SPAWN_STATE_LIVE` (1) while the domain runs;
-    /// `SPAWN_STATE_EXITED` (2) once the pool sweep reaps its band.
+    /// `SPAWN_STATE_EXITED` (2) once the pool sweep reaps its band;
+    /// `SPAWN_STATE_KILLED` (3) once KILL tears it down. The state
+    /// word is the whole exit-status record — no exit code exists.
     pub state: u64,
     /// Program name bytes (NUL-padded, `.elf` stripped at record).
     pub name: [u8; PROC_NAME_BYTES],
@@ -175,5 +181,19 @@ pub(crate) fn mark_exited(band_base: u64) {
             && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
     }) {
         row.state = veridian_shared::spawn_contract::SPAWN_STATE_EXITED;
+    }
+}
+
+/// Mark the band's still-live row `SPAWN_STATE_KILLED` — the KILL
+/// op's record: the death was door-initiated, not sweep-observed
+/// (`exited` stays the sweep's mark). Same at-most-one-live-row-per-
+/// band invariant as `mark_exited`.
+pub(crate) fn mark_killed(band_base: u64) {
+    let table = unsafe { &mut *core::ptr::addr_of_mut!(PROC_TABLE) };
+    if let Some(row) = table.rows[..table.len].iter_mut().find(|r| {
+        r.band_base == band_base
+            && r.state == veridian_shared::spawn_contract::SPAWN_STATE_LIVE
+    }) {
+        row.state = veridian_shared::spawn_contract::SPAWN_STATE_KILLED;
     }
 }
