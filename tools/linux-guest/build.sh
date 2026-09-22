@@ -3,8 +3,9 @@
 # (Phase 38.6). Fetches the pinned Buildroot release, stages the
 # recipe's board files, applies veridian_ldd_defconfig, and builds
 # target/linux-guest/{bzImage,initramfs.cpio} — the payload pair the
-# r37-k/r38-k records and tools/run-qemu-linux-kvm.sh
-# (--linux-guest-smoke) consume verbatim.
+# r37-k/r38-k records named verbatim. The K-leg consumer
+# (run-qemu-linux-kvm.sh --linux-guest-smoke) was retired by Phase 39.4's
+# in-kernel device-model removal; the recipe stays kept-test-infrastructure.
 #
 # Honest boundary: building the image is host-side evidence-of-recipe
 # (H). The guest booting under the LDD is K (38-K-2), never claimed
@@ -205,7 +206,9 @@ cat <<EOF
 [LDD-GUEST] expected outputs:
   target/linux-guest/bzImage        — guest kernel, built-in cmdline carrying console=tty0 console=ttyS0 console=hvc0
   target/linux-guest/initramfs.cpio — /init payload (busybox + vsock-probe; vbridge absent — recorded)
-consumer (K legs — 38-K-2; never run on this box):
+consumer (K legs — 38-K-2; retired by Phase 39.4 — the kernel-side
+  smoke mode was removed with the era; record kept for the domain-side
+  surface, never re-run on this box):
   tools/run-qemu-linux-kvm.sh --linux-guest-smoke \\
       --linux-kernel-path target/linux-guest/bzImage \\
       --linux-initramfs-path target/linux-guest/initramfs.cpio

@@ -13,8 +13,8 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 
 | Cluster | unsafe | asm | Categoria | Evidência |
 | --- | ---: | ---: | --- | --- |
-| VMX | 108 | 19 | Critical | kernel/src/arch/x86_64/vmx.rs |
-| SVM | 47 | 7 | Critical | kernel/src/arch/x86_64/svm.rs |
+| VMX | 82 | 17 | Critical | kernel/src/arch/x86_64/vmx.rs |
+| SVM | 40 | 6 | Critical | kernel/src/arch/x86_64/svm.rs |
 | SMP | 29 | 6 | High | arch/x86_64/smp.rs |
 | Syscall dispatcher | 25 | 0 | High | syscall/mod.rs |
 | Scheduler | 20 | 10 | High | sched/scheduler.rs |
@@ -30,10 +30,10 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 
 | ID | Ficheiro/símbolo | Categoria | Operação | Pré-condições | Risco SMP | Cobertura | Estado |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| UNSAFE-VMX-001 | vmx.rs:2310 init_bsp_vmxon | Critical | VMXON/CR4/MSRs | BSP, CPUID, região alinhada | APs não suportados | build | por auditar |
-| UNSAFE-VMX-002 | vmx.rs:3199 vmexit_stub | Critical | frame asm/VMRESUME | layout e stack host | reentrância | build | por auditar |
-| UNSAFE-SVM-001 | svm.rs:3483 enable_svme | Critical | EFER.SVME | AMD/SVM habilitado | estado BSP | histórico | por auditar |
-| UNSAFE-SVM-002 | svm.rs:3520 svm_vmrun_stub | Critical | VMRUN/host save | VMCB/HSAVE válidos | vCPU única | histórico | por auditar |
+| UNSAFE-VMX-001 | vmx.rs:890 init_bsp_vmxon | Critical | VMXON/CR4/MSRs | BSP, CPUID, região alinhada | APs não suportados | build | por auditar |
+| UNSAFE-VMX-002 | vmx.rs:1163 vmexit_stub | Critical | frame asm/VMRESUME | layout e stack host | reentrância | build | por auditar |
+| UNSAFE-SVM-001 | svm.rs:1318 enable_svme | Critical | EFER.SVME | AMD/SVM habilitado | estado BSP | histórico | por auditar |
+| UNSAFE-SVM-002 | svm.rs:1359 svm_vmrun_stub | Critical | VMRUN/host save | VMCB/HSAVE válidos | vCPU única | histórico | por auditar |
 | UNSAFE-SMP-001 | smp.rs:250 boot_aps | High | trampoline/IPI/MMIO | endereço físico fixo | todos os APs | nenhum | por auditar |
 | UNSAFE-SMP-002 | smp.rs bootstrap payload | High | volatile trampoline payload | 0x8000 copied, serial BSP writer, Release/Acquire slot | AP late/alias | host layout/slot tests | I.2 |
 | UNSAFE-SMP-003 | smp.rs I.3A deadline waits | High | ordered RDTSC / APIC IPI | validated invariant TSC and checked CPUID frequency before INIT | late AP / expiry | host clock tests, QEMU fallback | I.3A |
@@ -57,3 +57,12 @@ I.3A-F is CLOSED; its HPET/PM Timer ownership boundary is unchanged. The
 not-started R0.2B-I.LD handoff may alter only the legacy BSP observation of
 already-published AP state. It must add no MMIO, timer, IRQ, scheduler, slot,
 epoch, INIT/SIPI, or TLB unsafe surface.
+
+### 39.4 removal refresh (2026-09-22)
+
+Recontagem lexical (`unsafe fn` + `unsafe {`) após a remoção do conjunto
+Phase-7 do Ring 0: VMX 108→82, asm 19→17; SVM 53→40 (a contagem 47 da
+linha-base era anterior à recontagem — o valor auditado no checkout era 53),
+asm 7→6. UNSAFE-VMX-002 (vmexit_stub) e UNSAFE-SVM-001/002 (enable_svme,
+svm_vmrun_stub) permanecem — mecanismo kept per P39-R2; as linhas dos IDs
+foram re-ancoradas ao checkout pós-remoção.

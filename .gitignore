@@ -108,3 +108,11 @@ kernel/logs/r36-4/**/build-stage/
 kernel/logs/r36-4/**/esp/
 kernel/logs/r36-4/**/ovmf/
 kernel/logs/r36-4/**/disks/
+
+# Phase 39.4 removal T-half TCG evidence serial logs are tracked (kept-mechanism non-regression proof).
+!kernel/logs/r39-4-tcg/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r39-4-tcg/**/build-stage/
+kernel/logs/r39-4-tcg/**/esp/
+kernel/logs/r39-4-tcg/**/ovmf/
+kernel/logs/r39-4-tcg/**/disks/

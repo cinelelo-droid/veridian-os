@@ -21,7 +21,9 @@ Consumed verbatim by `tools/run-qemu-linux-kvm.sh --linux-guest-smoke
 --linux-kernel-path target/linux-guest/bzImage
 --linux-initramfs-path target/linux-guest/initramfs.cpio` — the
 expected-outputs shape `kernel/logs/r37-k/NOTES.md` and
-`kernel/logs/r38-k/NOTES.md` name.
+`kernel/logs/r38-k/NOTES.md` name. That consumer mode was retired by
+Phase 39.4's in-kernel device-model removal; this recipe is kept
+test-infrastructure and the record is kept verbatim, never re-run.
 
 ## The guest image's device set (R-LDD-3's allowed list, all built-in)
 

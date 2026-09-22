@@ -33,8 +33,8 @@ shootdown acknowledgments, or priority-inheritance coverage.
 - `tsc_hpet_calibration` — R0.2B-I.3A-F pure models + HPET/TSC sample math.rs | Não | `r02b-i3af0e-hpet-temp-enable` | host + KVM F.0E | 1 store pair | I.3A-F |
 | PM Timer F.0W | C | acpi/fadt.rs, arch/x86_64/pre_if_pm_timer.rs | Não | `r02b-i3af0w-pm-timer` | host pure + KVM F.0W | 3 | F.0E enable tx |
 | IOMMU | C | iommu/* | Não | iommu* | build | 8 | DMA maps |
-| VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 108 | Intel run |
-| SVM/NPT | C | svm.rs | Não | hypervisor-svm | histórico | 47 | current run/init |
+| VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 82 | Intel run |
+| SVM/NPT | C | svm.rs | Não | hypervisor-svm | histórico | 40 | current run/init |
 | Common VMM API | D | hypervisor/backend.rs | Não | hypervisor-common | nenhum | 0 | vCPU objects |
 | Device ownership | D | ausente | Não | n/a | nenhum | 0 | design/ABI |
 | Serial/framebuffer | B | serial.rs, framebuffer.rs | Sim | nenhum | histórico | 20 | Ring 3 services |
@@ -132,3 +132,17 @@ the retained serial bootstrap. It does not change the trampoline, payload,
 epochs, state transitions, targets, scheduler, or TLB policy. Missing timing
 capability remains a pre-INIT BSP-only outcome; a post-INIT deadline expiry is
 terminal through the existing I.2 quarantine path.
+
+## 39.4 removal status tail (2026-09-22)
+
+The Phase-7-era in-kernel device-model set is removed (features
+guest-control, linux-guest-debug, linux-guest-embedded-payload,
+hypervisor-linux-smoke, hypervisor-smoke; kernel/src/guest_control/ whole;
+kernel/build.rs; svm.rs/ 1604 lines, vmx.rs 1611). VMX/EPT and SVM/NPT
+remain class C — the kept-mechanism surface per P39-R2 (vmentry contract,
+VMCB/VMCS setup, exit dispatch, the R0_5 inventory): vmx.rs unsafe 108→82,
+asm 19→17; svm.rs unsafe 53→40, asm 7→6 (the 47 baseline was stale;
+recontagem no checkout era 53). Common VMM API keeps class D; backend.rs
+lost only the launch_*_smoke_guest cfg arms. guest_control leaves no
+component row — removed with the era, its 84 #[cfg(test)] unit tests
+retired-named.
