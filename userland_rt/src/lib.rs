@@ -417,6 +417,52 @@ pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
     call_words_deadline(ep, &[d3_contract::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], timeout_us)
 }
 
+/// A-U12-BULK client side: ONE `D3_VFS_READ_BULK` request arms a pull
+/// of up to `D3_BULK_MAX` staged bytes — the chunked READ's shape with
+/// the 512-B window raised — and the pull is drained into `buf` one
+/// `D3_OP_NEXT` word at a time until `D3_OP_DONE`. Returns
+/// `Ok(copied)` — bytes delivered into `buf`, word-granular like the
+/// chunked path (the wire pads the tail word to 8B; a short `buf`
+/// truncates the copy but the pull still drains to DONE) — or
+/// `Err(code)` carrying the reply's typed refusal verbatim:
+/// `D3_VFS_ERR_UNKNOWN_OP` is the caller's cue that the provider
+/// speaks an earlier alphabet (fall to the chunked READ loop on the
+/// same fd — the cursor is shared, so the fallback resumes where bulk
+/// left off); every other code is a real fault.
+pub fn vfs_read_bulk(ep: u64, fd: u64, len: u64, buf: &mut [u8]) -> Result<u64, u64> {
+    let r = call_words(
+        ep,
+        &[d3_contract::D3_VFS_READ_BULK, fd, len, 0, 0, 0, 0, 0],
+    );
+    if r != d3_contract::D3_OP_CHUNK {
+        return Err(d3_contract::d3_vfs_err_code(r));
+    }
+    let mut n = 0usize;
+    loop {
+        let w = next_word(ep);
+        if w == d3_contract::D3_OP_DONE
+            || d3_contract::d3_vfs_is_err(w)
+            || w == u64::MAX
+            || w == u64::MAX - 1
+        {
+            break;
+        }
+        // The pull must run to DONE even once `buf` is full — bailing
+        // mid-stream leaves the session's armed pull behind (the next
+        // op would lapse it anyway, but the honest shape drains it).
+        for byte in w.to_le_bytes() {
+            match buf.get_mut(n) {
+                Some(slot) => {
+                    *slot = byte;
+                    n += 1;
+                }
+                None => break,
+            }
+        }
+    }
+    Ok(n as u64)
+}
+
 // ── Registry wire ──────────────────────────────────────────────────
 
 /// `OP_LOOKUP` on a registry door: the reply's cap deposit is a fresh

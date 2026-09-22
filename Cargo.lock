@@ -78,6 +78,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bulkread"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
+]
+
+[[package]]
 name = "bye"
 version = "0.1.0"
 dependencies = [

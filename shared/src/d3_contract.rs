@@ -200,6 +200,48 @@ pub const D3_OP_CLOSE: u64 = 0x39;
 // No wire change: the sweep is provider-internal. `sessions-full`,
 // `no-session`, and the whole op/err alphabet are unchanged — a
 // client cannot tell whether its admission followed a sweep.
+//
+// ── A-U12-BULK — the bulk-read band (status: PROPOSED — Track U.12
+// lane) ────────────────────────────────────────────────────────────
+//
+// Additive only, the same rule as A-31-BLK/A-U6-VFS: every prior op
+// code keeps its value and its row — no renumber, no prior row
+// re-speced; a client speaking only ops ≤ 0x49 is unaffected. The
+// named U.6 carry it disposes: bulk reads above the 512-byte pull
+// window walked `D3_VFS_READ` chunks one rendezvous round-trip per
+// window — a 4 KiB file cost eight READ requests plus their pulls.
+// `D3_VFS_READ_BULK` is the contract revisit: ONE request arms a pull
+// of up to `D3_BULK_MAX` bytes — the same `D3_OP_CHUNK` + per-word
+// `D3_OP_NEXT` + `D3_OP_DONE` band machinery, a bigger window. The
+// request round-trips collapse; the pull stream is unchanged.
+//
+// **`D3_VFS_READ_BULK` — words `[op, handle, len]`, the READ shape.**
+// Same gates as `D3_VFS_READ`: `len == 0` is the dropped-extra-words
+// signature → `malformed`; a handle the session did not open is
+// `bad-handle`; an unbound caller is `no-session`; a provider that
+// does not serve the op takes the wildcard arm → `unknown-op` — a
+// refusal is typed on the wire, never silent. `len` CLAMPS to
+// `D3_BULK_MAX` (the READ op's own clamp rule carried up: a request
+// for more serves the band's worth, not a refusal). On success the
+// reply is `D3_OP_CHUNK` arming a pull of `min(len, remaining)`
+// staged bytes; the staged bytes live in the session's own stage —
+// independent windows per session, the A-U6-VFS pull discipline
+// verbatim. The handle's own cursor advances by the served bytes —
+// the SAME cursor `D3_VFS_READ` advances, so a chunked read and a
+// bulk read interleaved on one fd keep one honest position.
+//
+// **`D3_BULK_MAX` — the honest bound.** Declared 4096: eight times
+// the chunked window, twice the blk provider's real reply band
+// (`g3`'s four-sector load-range bound — 2048 staged bytes per hop,
+// the largest payload a provider reply band carries today; a bulk
+// serve of 4 KiB rides two such hops inside the blk-backed
+// provider). The wire itself bounds nothing further:
+// a pull streams one u64 per `D3_OP_NEXT` for as long as `pull_len`
+// runs — the band's real capacity is provider stage memory, and
+// `D3_BULK_MAX` is declared as exactly the per-session staged bound,
+// `D3_VFS_MAX_SESSIONS` × 4096 = 16 KiB per provider — measured
+// inside both domains' declared staging spans, not inflated past
+// them.
 
 /// Client → provider: words `[op]` — enumerate the mounted namespace
 /// (VRD1FS is flat; the listing is its root entries). Replies
@@ -229,6 +271,18 @@ pub const D3_VFS_WRITE: u64 = 0x48;
 /// `D3_OP_ACK`, or `not-found` / `read-only` ERR.
 pub const D3_VFS_DELETE: u64 = 0x49;
 
+/// Client → provider: words `[op, handle, len]` — the A-U12-BULK band:
+/// reads up to `min(len, D3_BULK_MAX)` bytes at the handle's cursor in
+/// ONE request, replies `D3_OP_CHUNK` arming the session's staged pull
+/// (`D3_OP_NEXT` words, `D3_OP_DONE` at the end) — the chunked READ
+/// shape with the window raised from `D3_VFS_SESS_STAGE` to
+/// `D3_BULK_MAX`. `len == 0` is `malformed`; `len > D3_BULK_MAX`
+/// clamps to the band (the READ op's own rule). The cursor is the
+/// fd's own — chunked and bulk reads on one fd keep one position.
+/// `unknown-op` on a provider that does not serve it — typed, never
+/// silent (the v2 wildcard arm is the refusal).
+pub const D3_VFS_READ_BULK: u64 = 0x4A;
+
 /// v2 session bound — the per-tid session table on every vfs-band
 /// provider. Chosen against the CDT-arena headroom U.5 proved tight:
 /// covers shell + a spawned program + assistant + one spare.
@@ -240,6 +294,16 @@ pub const D3_VFS_MAX_FDS: usize = 8;
 /// client already issues; larger `len` reads serve 512 B per READ and
 /// the client loops.
 pub const D3_VFS_SESS_STAGE: usize = 512;
+/// A-U12-BULK band bound in bytes — the ceiling one
+/// `D3_VFS_READ_BULK` request may stage (and therefore the per-session
+/// stage size on a bulk-serving provider). Declared against the wire's
+/// real reply capacity, not inflated past it: the reply word carries
+/// one u64 and the pull streams one word per `D3_OP_NEXT`, so the
+/// honest bound is provider stage memory — `D3_VFS_MAX_SESSIONS` ×
+/// `D3_BULK_MAX` = 16 KiB — sized at twice the blk provider's own
+/// 2048-byte reply band (four sectors per `g3` load hop, the largest
+/// staged payload a provider reply carries today).
+pub const D3_BULK_MAX: usize = 4096;
 /// Name words on the wire (the 32-byte ServiceName layout).
 pub const D3_VFS_NAME_WORDS: usize = 4;
 /// Words per LS dirent row `[name0..name3, byte_len, type]`.
