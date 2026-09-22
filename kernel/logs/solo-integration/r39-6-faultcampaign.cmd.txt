@@ -1,0 +1,158 @@
+# r39-6 — the lifecycle fault-injection campaign sidecar (Phase 39.6 lane, T+K)
+# Branch p39/6-faultcampaign off hoplite/parion-f1e092d0 (base head
+# 720ca22, the merged-removal tree). The Phase-35 lifecycle matrix under
+# injected faults — host-side injected-fault drivers + the TCG ptvblk
+# arc's fault2 arm + the verbatim K-park record. No guest executes
+# (DQ-29-1's bound stands; TCG is emulation, never silicon).
+
+## The cell grid — where each cell ran
+
+* Host-side injected-fault drivers —
+  `kernel/tests/r01a-host/src/r39_6.rs`, 12 tests, all green; registered
+  in `lib.rs` after r39_5. The lifecycle machinery's seams called in the
+  fault-posture orders a racing fault could leave behind:
+  - `quiesce_refusal_lattice_under_injected_states` — planted
+    Quarantined/Quiescing/Faulted postures each refuse
+    `SYS_DMA_DOMAIN_QUIESCE` with `InvalidState("DmaDomain not
+    quiesceable")` verbatim and the lifecycle unmoved; Created quiesces
+    Ok; a second quiesce is the confirmed no-op.
+  - `quiesce_refusals_on_faulted_and_wedged_postures` — process_fault →
+    Quarantined → typed refusal; the UnsupportedBackend wedge path lands
+    Quarantined+unconfirmed and re-quiesce still refuses — a wedge never
+    becomes a silent quiesce (37.2's verdict re-proven post-removal).
+  - `refused_quiesce_on_confirmed_quarantine_records_the_flag` —
+    FINDING-39-6-2's record (below).
+  - `map_refuses_on_quarantined_domain` — map Ok on Active; after the
+    fault → `InvalidState("DmaDomain not in an active lifecycle")` and
+    the mapping table untouched.
+  - `reclaim_verdicts_under_recorded_fault` — the gen-2 lattice: claim
+    dev1 → gen1, domain mint bound to it, fault → Quarantined with the
+    claim record still Live; re-claim → `SYS_ERR_DEVICE_CLAIMED`;
+    `mark_claim_indeterminate` → `SYS_ERR_DEVICE_INDETERMINATE`;
+    `complete_indeterminate_revoke` → re-claim Ok at gen2 = gen1+1;
+    `mark_claim_failed` → `SYS_ERR_DEVICE_FAILED`.
+  - `teardown_orderings_under_delivered_fault` — pending-reclaim entry
+    at Quiesced+confirmed survives a delivered fault (drain frees it);
+    the same entry at Active→faulted-unconfirmed is Retained and
+    re-enqueued (`pending_reclaim_len()==1`) with the fault record still
+    in the log.
+  - `release_on_live_binding_refuses_unsafe_leaves_byte_identical` —
+    `release_held_binding` on a live binding with the queue armed →
+    `UnsafeToEnable`, mappings/assignment/armed stamp all unchanged.
+  - `drain_retry_is_the_blocked_no_op_never_a_sever` — drain → re-drain
+    `Ok(())`; stale-DID drain → `Ok(())` (the blocked check precedes the
+    foreign-DID refusal); never-assigned drain → `DomainNotFound`.
+  - `disarm_clears_every_queue_stamp_and_tolerates_unarmed` — dual-queue
+    arm → `disarm_queue_for_bdf` → `armed_notify_for_bdf == None`, the
+    entry stays active; unarmed disarm → `false`, nothing mutated.
+  - `drain_and_release_failure_shapes_on_source` — the mid-leg failure
+    SHAPES pinned flat-string on source (the TCG box can't force a
+    mid-leg fault single-threaded): the `[P35-DRAIN-FAIL]` revoke /
+    probe / detach legs in order, `tail?;` before
+    `Err(HardwareTimeout)`, `[P34-RELEASE-FAIL]` + the idempotent-tail
+    comment verbatim.
+  - `attach_door_carries_no_lifecycle_gate_on_source` +
+    `quiesce_gate_table_on_source` — the source pins behind the two
+    findings (below).
+
+* TCG — `tools/run-r39-6-tcg.sh` (`--features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+  --init-features ptvblk --intremap {0,1} --repeat 3 --timeout 300`),
+  cells `kernel/logs/r39-6/ptvblk-ir{0,1}/` (`r39-6-pttcg.{cmd.txt,
+  r1..r3.log}`). The `pt fault2` arc (new in `vmm_smoke/src/pt_leg.rs`)
+  runs after the surviving `pt fault` arc in the same boot:
+  - ir1 (the emulated VT-d live): `pt fault2 map refused
+    rc=0xfffffffffffffff8` on the still-Quarantined domain — the map
+    door's lifecycle gate verbatim; **`pt fault2 attach=Ok` — the same
+    Quarantined domain accepts a re-attach: FINDING-39-6-1 live on
+    TCG**; `detach=Ok` + `settle quiesce=Ok` — the resurrected domain
+    then quiesces cleanly (the attach's unconditional `Active` write's
+    consequence, verbatim). Then the re-provisioned second domain
+    (`cptr=128`): `dma_map ok` ×2, `reattach=Ok`, `armed bogus=
+    0x8400000`, `recorded reason=262 iova=0x8400000 id=25`, `refault`
+    same record, `quiesce refused rc=0xfffffffffffffff8` (Quarantined
+    not quiesceable — 37.2's verdict on the second domain),
+    `re-detach=Ok`, `settle quiesce refused rc=0xfffffffffffffff8`.
+  - ir0 (intremap off — no backend): `map refused
+    rc=0xfffffffffffffff8` (the gate is backend-independent),
+    `attach refused rc=0xfffffffffffffff9` (no backend — the missing
+    lifecycle gate never gets exercised), `domain cptr=128`,
+    `dma_map ok` ×2, `reattach refused rc=0xfffffffffffffff9`,
+    `settle quiesce=Ok`. The ir0/ir1 split is the honest verdict pair —
+    the defect needs a backend to manifest, which is itself a record.
+  - Repeat discipline: `--repeat 3` per cell, each iteration the same
+    marker chain, exit 124 by design (the vm never halts — the runner's
+    `-no-reboot -no-shutdown` + 300s window is the harness bound).
+
+* K-park — `kernel/logs/r39-k/NOTES.md` authored this lane (the r38-k
+  inventory promoted verbatim + the DQ-39-9(a) disposition table + this
+  phase's own legs). **39-K-1** drain begun, device dies mid-leg —
+  the mid-fail legs' live interleave; **39-K-2** the bounded probe vs a
+  still-armed queue on real timing; **39-K-3** gen-2 re-claim racing an
+  in-flight drain (needs `-smp`); **39-K-4** the teardown storm under
+  recorded faults; **39-K-5** Quiescing + fault delivered in the
+  door's transient window (m-35-3's live interleave). Each named with
+  its trigger, its carrier (the phase-39 KVM carrier = the TCG
+  invocation verbatim with `-accel kvm -cpu host`), and its verdict
+  family — run-ready, never fabricated.
+
+## Findings — reported verbatim, corrective disposition is the architect's
+
+* **FINDING-39-6-1 — `dma_domain_attach_device` carries no lifecycle
+  gate.** `kernel/src/cap/space.rs` `dma_domain_attach_device`
+  (:4802–5198) never reads `domain.lifecycle` before unconditionally
+  writing `lifecycle = Active` at :5198 — a `Quarantined` (or
+  `Quiescing`/`Quiesced`/`Draining`) domain accepts a re-attach and is
+  resurrected to `Active`. The map door refuses on the same domain
+  (`"DmaDomain not in an active lifecycle"`) — the attach door's gate
+  is simply absent. Live proof: ir1 `pt fault2 attach=Ok` on the
+  Quarantined domain, followed by `settle quiesce=Ok` on the
+  resurrected domain. Host pins: `attach_door_carries_no_lifecycle_
+  gate_on_source` (the 4802→5198 span contains no `domain.lifecycle`
+  read and no domain-lifecycle refusal text before the `Active`
+  write). Corrective disposition (the architect's call): the attach
+  door takes the map door's gate — `Quarantined`/`Quiescing`/… refuse
+  with `InvalidState("DmaDomain not in an active lifecycle")` before
+  any state write; the TCG arc's `attach=Ok` verdict then becomes
+  `attach refused` and the pin flips.
+* **FINDING-39-6-2 — a refused quiesce strips the monotonic
+  `containment_confirmed` flag.** `kernel_quiesce_dma_domain` (the
+  door-side arm at `kernel/src/cap/space.rs:4210`) commits
+  `claim.post_*` unconditionally when `domain.lifecycle ==
+  claim.pre_lifecycle`, and the door claim seeds
+  `post_containment_confirmed: false` — a refused quiesce on a
+  `Quarantined` domain that had already confirmed containment
+  overwrites the flag to `false`. `process_fault` is monotonic
+  (`containment_confirmed |=`), the drain-side claim seeds from the
+  live flag — only the quiesce door seeds `false`. Consequence: a
+  confirmed-quarantine domain whose quiesce is refused loses its
+  confirmation permanently (the flag can never be re-set — the domain
+  is already Quarantined) and is teardown-ineligible forever.
+  Verified live by `refused_quiesce_on_confirmed_quarantine_records_
+  the_flag` — the test asserts today's (buggy) shape verbatim so the
+  corrective lane flips it: the claim should seed `post_containment_
+  confirmed` from `domain.containment_confirmed` (drain-side idiom).
+
+## Gates
+
+* `cargo check -p veridian-kernel --target x86_64-unknown-none` — clean.
+* `cargo check -p veridian-kernel -p veridian-shared -p init -p
+  libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt
+  -p console -p shell -p tmpfs --features r02b-i1-logical-topology,
+  pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx` —
+  clean.
+* `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml` —
+  **2571 passed / 0 failed / 19 ignored + 19 doctests** (the 2559
+  re-baselined floor + 12 new r39_6 pins — pins only ever add).
+
+## vmm_smoke staging note
+
+The `pt fault2` arc landed inside the existing `stage_span
+832..890` demand bound only by deduplicating the fault helpers:
+`vblk_fault_{arm,getfault}_at` + `vblk_fault_arc_settle_at` are the
+shared bodies (arc/tag/prefix parameters); the r37_2-pinned names
+`vblk_fault_arm`/`vblk_fault_getfault`/`vblk_fault_arc_settle` and
+the `pt fault2` counterparts are thin wrappers preserving the pinned
+call sites and the contiguous `… settle quiesce` literal byte-for-byte.
+`.text` = 0x29fac → 42 pages → demand 58 = the pre-39.6 demand.

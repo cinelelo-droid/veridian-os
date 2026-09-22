@@ -7695,6 +7695,25 @@ pub mod r38_8;
 // wire review — zero ABI rows, P39-R5). Structural pins only.
 pub mod r39_5;
 
+// ─── Phase 39.6 (p39/6-faultcampaign): the lifecycle fault-injection
+// campaign — the Phase 35 matrix under adversarial timing on the
+// post-removal tree. The refused/mid-fail drain legs' refusal +
+// failure-shape lattice (release-on-live `UnsafeToEnable` byte-
+// identical, the blocked no-op retry, the disarm leg's whole-BDF
+// scope, the `[P35-DRAIN-FAIL]`/`[P34-RELEASE-FAIL]` journal shapes
+// pinned on source), the quiesce refusal table re-proven under
+// injected lifecycles (Quarantined/Quiescing/Faulted → the typed
+// refusal; Created → Quiescing → Quiesced; the wedge retry), the
+// gen-2 re-claim lattice under a recorded fault + an in-flight drain
+// tombstone, and the teardown orderings under a delivered fault
+// (eligible-then-faulted frees; live-then-faulted Retains). The
+// campaign's two findings pin today's shape verbatim — attach's
+// missing lifecycle gate (FINDING-39-6-1, TCG-exercised) and the
+// refused quiesce stripping the monotonic containment flag
+// (FINDING-39-6-2) — both named for corrective disposition, never
+// fixed in-lane.
+pub mod r39_6;
+
 // ─── Phase 39.7 (p39/7-navi33): the Navi33 relocation + doc tails ───
 // The policy surface out of kernel/src/pci/topology.rs (mechanism
 // only — BDF enumeration + claim surface), its new verbatim home in
