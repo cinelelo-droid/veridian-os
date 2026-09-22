@@ -163,6 +163,10 @@ const PT_LIVE_OFF_USED: u64 = 0x180;
 /// domain slot — above the vblk claim window (`120..127` exclusive)
 /// and clear of the MSI cap band (130..132).
 const PT_FAULT_DOMAIN_SLOT: u64 = 127;
+/// 39.6 (the lifecycle fault-injection campaign): the re-provision
+/// cell's own domain slot — the free notch between the fault domain
+/// (127) and the MSI cap band (130..132).
+const PT_FAULT2_DOMAIN_SLOT: u64 = 128;
 
 /// 38.2 (row 38.2(iii)): the ptgpu variant's own leg band — above the
 /// ptgpu claim windows (gpu `136..144`, kbd `144..151`, tbl
@@ -1360,8 +1364,20 @@ fn vblk_fault_arc(v: DdenvDevice) {
 /// set from the live-drive arm, so the epilogue short-circuits the
 /// translation probe). `tag` is the full event name — `preattach
 /// armed` for the capless arm, `armed` for the milestone arm.
-#[inline(never)]
+/// The arc-1 arm — the r37_2/p37-rev pins' own name; body shared via
+/// `_at` (the 39.6 staging-span budget is page-exact).
 fn vblk_fault_arm(handle: u64, tag: &str) {
+    vblk_fault_arm_at(handle, "fault", tag)
+}
+
+/// 39.6: the fault2 arm — queue 0 at the bogus IOVA on the
+/// re-provisioned domain.
+fn vblk_fault2_arm(handle: u64) {
+    vblk_fault_arm_at(handle, "fault2", "armed")
+}
+
+#[inline(never)]
+fn vblk_fault_arm_at(handle: u64, arc: &str, tag: &str) {
     match virtio_setup_queue(
         handle,
         0,
@@ -1371,14 +1387,18 @@ fn vblk_fault_arm(handle: u64, tag: &str) {
         PT_FAULT_IOVA + PT_LIVE_OFF_USED,
     ) {
         Ok(_) => {
-            print("[vmm_smoke] pt fault ");
+            print("[vmm_smoke] pt ");
+            print(arc);
+            print(" ");
             print(tag);
             print(" bogus=");
             print_hex(PT_FAULT_IOVA);
             print("\n");
         }
         Err(()) => {
-            print("[vmm_smoke] pt fault ");
+            print("[vmm_smoke] pt ");
+            print(arc);
+            print(" ");
             print(tag);
             print(" refused\n");
         }
@@ -1394,11 +1414,13 @@ fn vblk_fault_arm(handle: u64, tag: &str) {
 /// printing every attempt verbatim: whatever the door last answered
 /// is the evidence.
 #[inline(never)]
-fn vblk_fault_getfault(tag: &str) {
+fn vblk_fault_getfault_at(domain_slot: u64, arc: &str, tag: &str) {
     for _ in 0..8 {
-        match dma_domain_getfault(PT_FAULT_DOMAIN_SLOT) {
+        match dma_domain_getfault(domain_slot) {
             Ok((reason, iova, id)) => {
-                print("[vmm_smoke] pt fault ");
+                print("[vmm_smoke] pt ");
+                print(arc);
+                print(" ");
                 print(tag);
                 print(" reason=");
                 print_u64(reason);
@@ -1410,7 +1432,9 @@ fn vblk_fault_getfault(tag: &str) {
                 return;
             }
             Err(_) => {
-                print("[vmm_smoke] pt fault ");
+                print("[vmm_smoke] pt ");
+                print(arc);
+                print(" ");
                 print(tag);
                 print(" none\n");
             }
@@ -1419,21 +1443,198 @@ fn vblk_fault_getfault(tag: &str) {
     }
 }
 
+/// The arc-1 getfault — the pins' own name; body shared via `_at`.
+fn vblk_fault_getfault(tag: &str) {
+    vblk_fault_getfault_at(PT_FAULT_DOMAIN_SLOT, "fault", tag)
+}
+
+/// 39.6: `SYS_DMA_DOMAIN_GETFAULT` on the re-provisioned domain — the
+/// same bounded door-boundary poll, verdicts verbatim.
+fn vblk_fault2_getfault(tag: &str) {
+    vblk_fault_getfault_at(PT_FAULT2_DOMAIN_SLOT, "fault2", tag)
+}
+
 /// 37.2: leave the fault domain reclaim-eligible on every posture —
 /// on the milestone path it is `Quarantined` + `containment_confirmed`
 /// (eligible verbatim through A-16-5 and the quiesce refusal is the
 /// typed wedge); on every earlier exit it is Created/Active and the
 /// quiesce lands `Quiesced`.
 #[inline(never)]
-fn vblk_fault_arc_settle() {
-    match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
-        Ok(()) => print("[vmm_smoke] pt fault settle quiesce=Ok\n"),
+fn vblk_fault_arc_settle_at(domain_slot: u64, prefix: &str) {
+    match door().dma_quiesce(domain_slot) {
+        Ok(()) => {
+            print(prefix);
+            print("=Ok\n");
+        }
         Err(code) => {
-            print("[vmm_smoke] pt fault settle quiesce refused rc=");
+            print(prefix);
+            print(" refused rc=");
             print_hex(code);
             print("\n");
         }
     }
+}
+
+/// The arc-1 settle — the r37_2 pin's own name + call shape; the body
+/// rides the shared `_at` (the 39.6 .text budget — the staging span's
+/// demand edge is page-exact).
+#[inline(never)]
+fn vblk_fault_arc_settle() {
+    vblk_fault_arc_settle_at(PT_FAULT_DOMAIN_SLOT, "[vmm_smoke] pt fault settle quiesce")
+}
+
+/// 39.6: the fault2 arc's settle, same shape.
+#[inline(never)]
+fn vblk_fault2_arc_settle() {
+    vblk_fault_arc_settle_at(PT_FAULT2_DOMAIN_SLOT, "[vmm_smoke] pt fault2 settle quiesce")
+}
+
+/// 39.6 (the lifecycle fault-injection campaign): the adversarial
+/// second arc on the same gen-2 claim — every outcome recorded
+/// verbatim, never a leg failure. On the domain the 37.2 arc left
+/// `Quarantined` + `containment_confirmed` (under `intremap=0` the
+/// first arc's settle already landed `Quiesced` — every posture's own
+/// verdict prints):
+/// (a) `pt fault2 map` — a `dma_map` against the quarantined domain
+///   (the lifecycle gate's own verdict — `DmaDomain not in an active
+///   lifecycle` under the quarantine shape);
+/// (b) `pt fault2 attach` — `SYS_DMA_ATTACH_DEVICE` naming the
+///   quarantined domain: the door's own verdict, verbatim, whatever
+///   it returns;
+/// (c) the re-provision cell — a fresh domain minted at
+///   `PT_FAULT2_DOMAIN_SLOT` beside the faulted one → `dma_map` ×2 →
+///   attach the same device → the same bogus arm → the doorbell
+///   re-faults and the SECOND domain's own GETFAULT resolves it: the
+///   generation lattice's verdict that a recorded fault on domain A
+///   never follows the device into domain B's containment.
+/// Every refusal lands its typed code verbatim; an unexpected Ok is
+/// the cell's evidence, never silenced.
+#[inline(never)]
+fn vblk_fault2_arc(v: DdenvDevice) {
+    let Some(dma_auth) = set().dma_authority else {
+        print("[vmm_smoke] pt fault2 no authority\n");
+        return;
+    };
+    let handle = u64::from(v.handle_slot);
+    // (a) — map against the quarantined domain.
+    match door().dma_map(
+        PT_FAULT_DOMAIN_SLOT,
+        PT_RAM_GPA0,
+        PT_DMA_FRAME0_SLOT,
+        0x1000,
+        GMAP_RW,
+    ) {
+        Ok(()) => print("[vmm_smoke] pt fault2 map=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 map refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // (b) — attach against the quarantined domain. If it lands, the
+    // device sits bound to the faulted domain — detach restores the
+    // blocked posture so the re-provision cell below runs the honest
+    // path, and the settle leg leaves the domain reclaim-eligible.
+    let reattached = match door().dma_attach(PT_FAULT_DOMAIN_SLOT, handle) {
+        Ok(()) => {
+            print("[vmm_smoke] pt fault2 attach=Ok\n");
+            true
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 attach refused rc=");
+            print_hex(code);
+            print("\n");
+            false
+        }
+    };
+    if reattached {
+        match door().dma_detach(PT_FAULT_DOMAIN_SLOT, handle) {
+            Ok(()) => print("[vmm_smoke] pt fault2 detach=Ok\n"),
+            Err(code) => {
+                print("[vmm_smoke] pt fault2 detach refused rc=");
+                print_hex(code);
+                print("\n");
+            }
+        }
+        match door().dma_quiesce(PT_FAULT_DOMAIN_SLOT) {
+            Ok(()) => print("[vmm_smoke] pt fault2 settle quiesce=Ok\n"),
+            Err(code) => {
+                print("[vmm_smoke] pt fault2 settle quiesce refused rc=");
+                print_hex(code);
+                print("\n");
+            }
+        }
+    }
+    // (c) — mint the second domain and re-provision the device through
+    // it: attach → arm → doorbell → the second delivered fault
+    // quarantines domain 2 with its own record (fresh DID, fresh log —
+    // domain 1's recorded fault never transfers).
+    match dma_domain_create(dma_auth, ROOT_CN_SLOT, PT_FAULT2_DOMAIN_SLOT) {
+        Ok(_) => {
+            print("[vmm_smoke] pt fault2 domain cptr=");
+            print_u64(PT_FAULT2_DOMAIN_SLOT);
+            print("\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 domain refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    for (gpa, slot) in [
+        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
+        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
+    ] {
+        match door().dma_map(PT_FAULT2_DOMAIN_SLOT, gpa, slot, 0x1000, GMAP_RW) {
+            Ok(()) => {
+                print("[vmm_smoke] pt fault2 dma_map iova=");
+                print_hex(gpa);
+                print(" ok\n");
+            }
+            Err(code) => {
+                print("[vmm_smoke] pt fault2 dma_map refused rc=");
+                print_hex(code);
+                print("\n");
+                vblk_fault2_arc_settle();
+                return;
+            }
+        }
+    }
+    match door().dma_attach(PT_FAULT2_DOMAIN_SLOT, handle) {
+        Ok(()) => print("[vmm_smoke] pt fault2 reattach=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 reattach refused rc=");
+            print_hex(code);
+            print("\n");
+            vblk_fault2_arc_settle();
+            return;
+        }
+    }
+    vblk_fault2_arm(handle);
+    let _ = virtio_notify(handle, 0);
+    vblk_fault2_getfault("recorded");
+    // A second doorbell on the quarantined re-provision domain — the
+    // refault arm on the same shape the 37.2 arc pins.
+    let _ = virtio_notify(handle, 0);
+    vblk_fault2_getfault("refault");
+    match door().dma_quiesce(PT_FAULT2_DOMAIN_SLOT) {
+        Ok(()) => print("[vmm_smoke] pt fault2 quiesce=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 quiesce refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    match door().dma_detach(PT_FAULT2_DOMAIN_SLOT, handle) {
+        Ok(()) => print("[vmm_smoke] pt fault2 re-detach=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt fault2 re-detach refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    vblk_fault2_arc_settle();
 }
 
 // ── 36.3 (A-36-2, ABI row 77): the `SYS_INTERRUPT_MSI_BIND` leg ─────
@@ -3131,6 +3332,11 @@ fn choreo_phase(gmem_cptr: u64) {
         // rides the same gen-2 claim on its own domain arc so the
         // 35.3 lifecycle arc above stays byte-identical.
         vblk_fault_arc(v);
+        // 39.6: the fault-injection campaign's second arc — the
+        // adversarial cells on the quarantined domain plus the
+        // re-provision-under-fault lattice, riding the same gen-2
+        // claim so the arcs above stay byte-identical.
+        vblk_fault2_arc(v);
     }
     // 38.2: each ptgpu device's gen-2 re-claim probes — the re-minted
     // handle's cfg dword0 + the first chunk's vspace map + read,
