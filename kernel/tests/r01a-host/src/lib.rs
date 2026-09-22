@@ -7481,6 +7481,20 @@ pub mod r37_2;
 // notification-absent arm, and claim-drain ↔ fault interplay.
 pub mod r37_3;
 
+// ─── Phase 37.5 (p37/5-doctails): the doc tails + policy + carries
+// sweep (doc + structural pins — zero kernel/src). IOMMU_STATE's
+// fault-handling gate flipped TCG-proven end-to-end + the Phase-37
+// tail quoting the verbatim `[P37-FAULT]` milestone chain and the
+// DQ-37-2(a) GETFAULT-only record; HYPERVISOR_STATE's Phase-37 note
+// (Phase 36 consumed rows 76/77, Phase 37 consumed zero ABI rows);
+// HARDWARE_SUPPORT_POLICY's emulated-VT-d promotion with no silicon
+// tier claim; RING0_ROADMAP's Phase-36 close-out + Phase-37
+// direction; the PLAN-PHASE37 carries sweep (all rows re-
+// dispositioned at 37.5 + the §4.6 notification-surface row); the
+// ABI reserved rows standing (67–69 `SYS_ERR_DMA_UNSUPPORTED`,
+// A-37-1 named-not-consumed); and the r37-hw/r37-k run-ready records.
+pub mod r37_5;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

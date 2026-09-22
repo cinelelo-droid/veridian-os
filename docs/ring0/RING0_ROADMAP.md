@@ -877,3 +877,40 @@ guest-observed kick ordering — are the named K legs (36-K1..36-K4);
 `containment_confirmed` on real silicon; n-35-1's queue-index fix is
 a 37.x lane; the roadmap's own Phase-37 agenda proceeds per the
 carries table.
+
+## Phase-36 close-out and Phase-37 direction (2026-09-22, PLAN-PHASE37 37.5 — status text only)
+
+**Phase 36 — the interrupt-door completion phase: CLOSED.** The 36-rev
+internal review returned REVISE and the 36.8 corrective discharged it
+(the isr_253 EOI-only gate + the `MSI_BIND` dedupe recheck; sign-off in
+`PLAN-PHASE36.md`). Delivered: `SYS_VCPU_KICK` (row 76, A-36-1) and
+`SYS_INTERRUPT_MSI_BIND` (row 77, A-36-2) — the only ABI rows consumed —
+the claim-span contract (36.2), the cfg-shadow un-excision + the
+bounded `SYS_DEVICE_CFG` MSI-X message-control extension (36.4), the
+INTx authored bindings (A-36-3, 36.5), and the m-35-1..3 dispositions
+(36.6); MSI/MSI-X delivery on real silicon stays the named leg
+(`r36-k` 36-K2, carried verbatim into `r37-k`). Host suite
+2264→2272/0/19 across the phase.
+
+**Phase 37 — the containment-verdict phase (in flight — the TCG
+milestone landed).** `PLAN-PHASE37.md` (rulings P37-R1..R8;
+dispositions DQ-37-1..6 all (a)-ratified): the roadmap's 37.3
+fault-injection leg executed on the emulated VT-d backend — the
+delivered-verdict journal (37.1, `[P37-FAULT]` chain); the TCG
+milestone (37.2): queue armed at the unmapped IOVA `0x8400000` on the
+live-attached domain → doorbell → FRCD → delivered →
+`Quarantined` + `containment_confirmed` → `SYS_DMA_DOMAIN_GETFAULT`
+typed record (`pt fault recorded reason=262 iova=0x8400000 id=25`) →
+A-16-5 reclaim eligibility; the verdict-contract pins (37.3,
+`r37_3` ×18); and the bare-metal AMD campaign recorded run-ready
+verbatim — `kernel/logs/r37-hw/NOTES.md` (37-HW-1..37-HW-5) +
+`kernel/logs/r37-k/NOTES.md` (the r36-k inventory promoted +
+37-K1/37-K2) — parked per the row's own clause, never a claimed
+result. **Zero ABI rows consumed** — DQ-37-2(a) GETFAULT-only:
+A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` stays named-not-consumed; rows
+67–69 keep the `SYS_ERR_DMA_UNSUPPORTED` reserved arm and 78–79 stay
+reserved. **Phase-38 direction:** per the roadmap row's own exit
+clause ("parked, not skipped, and 38 proceeds on the emulated leg
+only"), Phase 38 — GPU, display and input via the LDD — proceeds on
+the emulated leg (38.1's QEMU virtio-gpu/virtio-input passthrough
+leg); the 37-HW campaign stays run-ready until the AMD box exists.

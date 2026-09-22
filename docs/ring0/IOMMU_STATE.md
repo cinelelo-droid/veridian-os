@@ -55,7 +55,7 @@ Fixar o limite atual de AMD-Vi, VT-d e DMA comum antes de qualquer passthrough. 
 | 2. domain lifecycle | Partially implemented | `DmaDomain` é objeto CSpace/CDT (`cap/space.rs`) com teardown rank `Vcpu→Vm→DmaDomain→GuestMemory`; hardware teardown continua host-gated. Ver `F-15-4`, `F-15-5`. |
 | 3. map/unmap | Partially implemented | `SYS_DMA_MAP`/`UNMAP` expõem o contrato; a programação de page-table continua atrás de `iommu-program`. Ver `F-15-2`, `F-15-6`. |
 | 4. IOTLB invalidation | Partially implemented | Flush global existe; invalidação por domínio/IOVA continua design-gated. Ver `F-15-7`. |
-| 5. fault handling | Partially implemented | `dma_domain_process_fault`/`GETFAULT` codificam o contrato; faults reais continuam host-gated. Ver `F-15-8`. |
+| 5. fault handling | Implemented — TCG-proven end-to-end no backend VT-d emulado (Phase 37) | A cadeia completa executou na milestone 37.2 (QEMU 6.2 `intel-iommu`): FRCD → delivered → `Quarantined`+`containment_confirmed` → registo tipado `SYS_DMA_DOMAIN_GETFAULT` → elegibilidade A-16-5 — o *veredicto*, não só o registo. Faltas em silício real continuam host-gated (a campanha AMD estacionada, 37-HW-3). Ver `F-15-8`. |
 | 6. interrupt remapping | Missing | IR/IntRemapEn não modelado; MSI/MSI-X circula sem tradução; `dma_domain_attach_device` recusa fechado. Ver `F-15-9`. |
 | 7. reset/quarantine | Partially implemented | Quiesce + quarantine on teardown implementados; API per-device reset/quarantine continua por implementar. Ver `F-15-10`. |
 | 8. recovery | Missing | Recreate via CDT revoke está disponível; `recover`/`reset` explícito e notificação ao dono continuam por implementar. Ver `F-15-11`. |
@@ -296,3 +296,83 @@ linha de DMA-domain (as portas 60–63 permanecem o ciclo de vida):
    (`kernel/logs/r36-k/NOTES.md`, forma final em 36.7). A linha
    `containment_confirmed` continua a ler prova em VT-d emulado —
    silício real é Phase 37 — e a sandbox continua **QEMU/TCG**.
+
+## Atualização da Phase 37 — o veredicto de contenção provado em TCG (status; sem nova norma)
+
+A fase 37 executou a perna de injeção de falta do roadmap 37.3 sobre o
+backend VT-d emulado (QEMU 6.2 `intel-iommu`, TCG — sem KVM, sem
+silício), **sem alterar o corpo ratificado** de `R0_6_IOMMU_DESIGN.md`
+e **sem consumir nenhuma linha ABI**. O gate 5 (fault handling) da
+tabela acima fica **TCG-proven end-to-end**: não basta o FRCD gravado
+— a cadeia de entrega-ao-veredicto inteira executou e ficou registada
+verbatim na milestone (`ptvblk` + `intremap=1`,
+`tools/run-r37-2-tcg.sh`, `kernel/logs/r37-2/ptvblk-ir1/`):
+
+- a falta forçada é driver-shaped por design (P37-R3): a fila 0 do
+  dispositivo live-attached é armada no IOVA não-mapeado `0x8400000`
+  (fora de toda janela mapeada *e* fora da faixa nomeada da apertura —
+  falta de tradução pura) e o doorbell faz o device model DMA-ler o
+  ring bogus → FRCD;
+- a cadeia serial verbatim:
+
+  ```text
+  [P37-FAULT] delivered unit=0 frcd=0 sid=0x0018 did=Some(3)
+        domain=2 class=Translation reason=0x0106 iova=0x8400000
+  [P37-FAULT] quarantine domain=2 did=Some(3)
+        containment_confirmed=true
+  [P37-FAULT] domain=2 lifecycle Active -> Quarantined
+        fault_count=1 containment_confirmed=true
+  [P37-FAULT] drain unit=0 delivered=1 marked=0 unresolved=0
+  pt fault recorded reason=262 iova=0x8400000 id=25
+  pt fault quiesce refused rc=0xfffffffffffffff8
+  pt fault detach=Ok
+  pt fault settle quiesce refused rc=0xfffffffffffffff8
+  ```
+
+  — o registo *delivered* (DID resolve para um domínio mintado) → o
+  veredito `quarantine containment_confirmed=true` → o commit
+  `lifecycle Active -> Quarantined` → o stats da fronteira de porta →
+  o registo tipado de `SYS_DMA_DOMAIN_GETFAULT` → a elegibilidade
+  A-16-5 exercida verbatim (o quiesce é recusado tipado `…f8` sobre o
+  estado terminal — `Quarantined` não é pré-estado quiesceable; o
+  `detach=Ok` e o settle recusado são o caminho de reclaim do gate
+  confirmado). Células de borda verbatim: a falta capless pré-attach
+  drena `unresolved did=None` (o braço nunca toca a CE — o pin
+  zero-sever de intremap=0 segue); a re-falta no domínio quarantinado
+  preserva a cabeça do log e `containment_confirmed` mantém-se — a
+  escrita do flag é monotónica (`|=`, corrigida nesta fase: o braço
+  `Quarantined` rende `(Quarantined, false)` e a escrita incondicional
+  apagava um flag cometido). Sob `intremap=0` o gate §5.1 recusa o
+  attach primeiro (`p37_verdict=attach_refused`) — recusa sem efeitos;
+  as células `pt` correm byte-idênticas sem nenhum marcador.
+
+**DQ-37-2 — disposição (a): GETFAULT-only (verbatim).** O braço de
+notificação ao dono do §4.6 permanece **não-cabeado por design**:
+`SYS_DMA_DOMAIN_GETFAULT` continua a superfície de falta nomeada do
+roadmap; A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` fica **nomeado, não
+consumido** — a linha 67 (com 68–69) mantém o braço reservado
+`SYS_ERR_DMA_UNSUPPORTED` verbatim e as linhas 78–79 continuam
+reservadas; zero linhas ABI consumidas na fase. Em
+`kernel/src/dma_domain.rs` o campo `notification: Option<u64>` é `None`
+em todo o lado — a condição nunca é fixada, o braço `Some` nunca
+dispara fora do pin plantado (honesto, pinado em `r37_3` e `r37_5`).
+
+**As linhas AMD-Vi continuam o gap F-15** — DTE por dispositivo
+do `attach` (`mod.rs:1946`, o `Ok(())` de bookkeeping sob DTE
+bloqueada), o drain do event-log e `IntRemapEn` não existem;
+`amd_vi.rs` mira o modelo `amd-iommu` de QEMU 10.x contra o 6.2
+desta caixa. A campanha AMD bare-metal fica registada run-ready e
+estacionada — a cláusula própria da linha do roadmap ("parked, not
+skipped, and 38 proceeds on the emulated leg only") — em
+`kernel/logs/r37-hw/NOTES.md` (37-HW-1..37-HW-5, onde 37-HW-3 é o
+gémeo em silício desta milestone TCG com a cadeia emulada citada
+verbatim como o piso a reproduzir), com o inventário K promovido em
+`kernel/logs/r37-k/NOTES.md` (36-K2 = 37-HW-5).
+
+`containment_confirmed` lê a prova no backend VT-d emulado
+(DQ-35-5(a)/P37-R4 — TCG executa o re-point real da CE + o flush por
+domínio); a leitura "em silício real" fica com a campanha. Os pins de
+contrato do veredicto correm em host (`r37_3` ×18) e os pins
+estruturais desta cauda em `r37_5`. A sandbox continua **QEMU/TCG**;
+nenhum suporte de hardware, passthrough em silício ou AMD-Vi em
+runtime é afirmado.
