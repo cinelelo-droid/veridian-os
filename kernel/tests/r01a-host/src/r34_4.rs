@@ -112,18 +112,27 @@ mod tests {
         );
     }
 
-    /// DQ-34-5 ledger, disjoint pool: AGENT_MEM_UNTYPED_SLOTS stays a
-    /// 5×4 MiB disjoint pool at child-untyped slots 24..28, and every
-    /// qualified use of it inside init lives in
-    /// `provision_zeroed_region` (spawn_agent heaps) — a path the
+    /// DQ-34-5 ledger, disjoint pool: AGENT_MEM_UNTYPED_SLOTS is the
+    /// disjoint 4 MiB untyped pool — the original five at 24..28 plus
+    /// the G7 extension band 1040..1058 (the r28_1 free run above the
+    /// console objects) — and every qualified use of it inside init
+    /// lives in `provision_zeroed_region` (spawn_agent heaps) or
+    /// `provision_domain_grant` (domain mem grants) — paths the
     /// ptvblk profile never walks (no agent ELF is staged).
     #[test]
     fn agent_mem_pools_are_disjoint_and_agent_only() {
         let abi = read_anchor(SYSCALL_ABI);
-        assert!(
-            abi.contains("pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];"),
-            "agent-mem pool: five disjoint 4 MiB untypeds at 24..28"
-        );
+        for token in [
+            "[u64; 24] = [",
+            "24, 25, 26, 27, 28,",
+            "1040, 1041",
+            "1058,",
+        ] {
+            assert!(
+                abi.contains(token),
+                "agent-mem pool: 24 disjoint 4 MiB untypeds (24..28 + 1040..1058) — missing {token}"
+            );
+        }
         let loader = read_anchor(LOADER);
         // The pool's consumers are exactly the two provisioning
         // paths: the agent-heap shape and the G4 domain grant (the

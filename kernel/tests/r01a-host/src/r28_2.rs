@@ -288,6 +288,9 @@ mod tests {
         let call = flat_between(&src, "fncall_deadline(", "fnpark()");
         for token in [
             "inlateout(\"rax\")33u64=>ret", // SYS_CALL
+            // U.2 hoisted the parametrized leg into userland_rt
+            // (call_words_deadline → call_deadline_us); the local
+            // pinned copy keeps the fixed IPC_REPLY_TIMEOUT_US arm.
             "inout(\"r15\")IPC_REPLY_TIMEOUT_US=>_",
             "out.cap_slots[0]=cap_slot",
         ] {
@@ -302,7 +305,11 @@ mod tests {
             &[
                 "call_words(ep,&[D3_OP_LOAD_RANGE,lba,count",
                 "first!=D3_OP_CHUNK",
-                "call_words(ep,&[D3_OP_NEXT",
+                // G7: NEXT pulls run unarmed — rt's
+                // `call_words_deadline` with PULL_TIMEOUT_US (0);
+                // only the control legs arm.
+                "call_words_deadline(ep,&[D3_OP_NEXT",
+                "PULL_TIMEOUT_US",
                 "complete=false;break;",
             ],
         );

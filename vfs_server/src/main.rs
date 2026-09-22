@@ -70,7 +70,15 @@ use veridian_vfs_proto::{
 // loop are source-pinned by r28_2/r28_5/r28_7/r28_8 and stay in place;
 // the pinned `call_deadline` remains the lookup/register leg while
 // `call_words` now resolves to rt's (identical asm shape).
-use userland_rt::{call_words, print_hex as print_num, recv_out, IPC_REPLY_TIMEOUT_US};
+use userland_rt::{
+    call_words, call_words_deadline, print_hex as print_num, recv_out, IPC_REPLY_TIMEOUT_US,
+};
+/// The NEXT pull loop runs UNARMED (timeout 0 = block on reply): on
+/// TCG each armed call costs ~4.6 ms of timer-queue push + serial
+/// marker — the model-weight leg streams ~23 M words. A wedged stream
+/// is bounded by the runner's QEMU timeout instead; the wire shape is
+/// unchanged (NEXT pulls were already the unbounded leg).
+const PULL_TIMEOUT_US: u64 = 0;
 /// Bounded `blk` lookup: the vfs domain is the last DRIVER_DOMAINS
 /// entry (spawn order is the pacing), but blk's own pre-registration
 /// legs still run — a lapsed/missed lookup retries with a yield.
@@ -593,7 +601,7 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
         let mut off = 0usize;
         let mut complete = true;
         while off < stream {
-            let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+            let w = call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
             if w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
                 // Early DONE (underrun) or a lapsed pull — the stream
                 // cursor state is uncertain; restart the whole range.
@@ -622,7 +630,7 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
             continue;
         }
         // Drain the terminator.
-        if call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_DONE {
+        if call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US) == D3_OP_DONE {
             return Ok(());
         }
         yield_now();
@@ -676,8 +684,10 @@ fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
 /// provider leg that would otherwise park forever when a reply is
 /// dropped. Returns the reply word0 (rax), or `u64::MAX` /
 /// `u64::MAX - 1` on error/timeout. Pinned in place by r28_2;
-/// `userland_rt` carries the canonical copy for every other domain.
+/// `userland_rt` carries the canonical copy (and the parametrized
+/// `call_words_deadline` — the NEXT pull loop's unarmed leg).
 fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
+
     let extra_count = msg.info.length.saturating_sub(1) as u64;
     let extra_ptr = if extra_count > 0 {
         msg.words[1..].as_ptr() as u64

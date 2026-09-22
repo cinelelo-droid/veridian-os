@@ -16,3 +16,12 @@ e09d15fbd04274d1214c5b25f14710274431e7bcc04e51e28c58563d93c3cba3  stories260k.q8
 # from make_tiny_llama_gguf.py. Committed; embedded into assistant.elf
 # under the `vfs-absent` feature.
 35e871271ace1f309712e790a3476276e82d3da9d2cbbccb729bce908a1003f2  tiny-llama.gguf
+
+# G7 instruct model — SmolLM2-135M-Instruct Q4_0 (bartowski HF GGUF
+# mirror): 91,893,088 B, gpt2 model + smollm pretok, vocab 49152,
+# ChatML specials (<|im_start|>=1 / <|im_end|>=2). Fetched by
+# fetch-vocab.sh into real/ (never committed — 92 MiB). NB: the
+# CDT-bound declared grant (5 MiB) cannot stage it on TCG yet —
+# kernel/logs/g7/bound-denial/ is the verbatim denial; the path is
+# host-validated and G7_MODEL_FILE re-points post-ruling.
+bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03  real/SmolLM2-135M-Instruct-Q4_0.gguf

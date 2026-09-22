@@ -24,6 +24,11 @@ pub enum PretokenizerKind {
     Gpt2,
     /// llama.cpp `llama-bpe` split (`pre = "llama-bpe"`).
     LlamaBpe,
+    /// llama.cpp `smollm` split: `\p{N}` digit fragments first, then the
+    /// GPT-2 alternation without the bare `\s+` tail — whitespace runs
+    /// ahead of content stay whole pieces, and digits never take a ` ?`
+    /// prefix (the digit stage already cut them loose).
+    Smollm,
 }
 
 impl PretokenizerKind {
@@ -34,6 +39,7 @@ impl PretokenizerKind {
         match pre {
             b"llama-bpe" => Self::LlamaBpe,
             b"gpt2" => Self::Gpt2,
+            b"smollm" => Self::Smollm,
             _ => Self::None,
         }
     }
@@ -57,6 +63,7 @@ pub fn piece_ranges<'a, E: FnMut(&'a str)>(
         }
         PretokenizerKind::Gpt2 => split_gpt2(text, &mut emit),
         PretokenizerKind::LlamaBpe => split_llama_bpe(text, &mut emit),
+        PretokenizerKind::Smollm => split_smollm(text, &mut emit),
     }
 }
 
@@ -196,6 +203,89 @@ fn split_gpt2<'a, E: FnMut(&'a str)>(text: &'a str, emit: &mut E) -> usize {
         }
 
         // consume a maximal run of the run body class
+        let start_bytes = lead;
+        let body_slice = &rest[start_bytes..];
+        let run_chars = body_slice
+            .chars()
+            .take_while(|&w| body_of(w) == run_start_body)
+            .count();
+        let piece_bytes = start_bytes + byte_len_of_chars(body_slice, run_chars);
+        emit(&rest[..piece_bytes]);
+        byte_pos += piece_bytes;
+        count += 1;
+    }
+    count
+}
+
+/// llama.cpp `smollm`: stage 1 splits `\p{N}` into single-digit pieces,
+/// stage 2 runs the GPT-2 alternation on the digit-free fragments with
+/// one difference — a whitespace run before content is never split
+/// (no bare `\s+` fallback), so it becomes one raw piece.
+fn split_smollm<'a, E: FnMut(&'a str)>(text: &'a str, emit: &mut E) -> usize {
+    let mut count = 0;
+    let mut pos = 0usize;
+    let n = text.len();
+    while pos < n {
+        let rest = &text[pos..];
+        let c = rest.chars().next().unwrap();
+        if is_n(c) {
+            emit(&rest[..c.len_utf8()]);
+            pos += c.len_utf8();
+            count += 1;
+            continue;
+        }
+        let run_chars = rest.chars().take_while(|&w| !is_n(w)).count();
+        let run_bytes = byte_len_of_chars(rest, run_chars);
+        count += split_smollm_body(&rest[..run_bytes], emit);
+        pos += run_bytes;
+    }
+    count
+}
+
+fn split_smollm_body<'a, E: FnMut(&'a str)>(text: &'a str, emit: &mut E) -> usize {
+    let mut count = 0;
+    let mut byte_pos = 0usize;
+    let n = text.len();
+    while byte_pos < n {
+        let rest = &text[byte_pos..];
+        let c = rest.chars().next().unwrap();
+
+        let cl = contraction_len_gpt2(rest);
+        if cl != 0 {
+            emit(&rest[..cl]);
+            byte_pos += cl;
+            count += 1;
+            continue;
+        }
+
+        // ` ?`-prefixed alternatives: one space attaches to a following
+        // letter or punct run (digits cannot occur — stage 1 cut them).
+        let (lead, mut run_start_body) = if c == ' ' {
+            let after = &rest[1..];
+            match after.chars().next() {
+                Some(n2) if is_l(n2) => (1usize, Body::Letter),
+                Some(n2) if !is_w(n2) => (1usize, Body::Punct),
+                _ => (0usize, Body::Space),
+            }
+        } else {
+            (0usize, body_of(c))
+        };
+
+        if c == ' ' && lead == 0 {
+            // `\s+(?!\S)` or an unmatched run before content — either way
+            // the whole run is one piece.
+            let run_chars = rest.chars().take_while(|&w| is_w(w)).count();
+            let run_bytes = byte_len_of_chars(rest, run_chars);
+            emit(&rest[..run_bytes]);
+            byte_pos += run_bytes;
+            count += 1;
+            continue;
+        }
+
+        if c != ' ' {
+            run_start_body = body_of(c);
+        }
+
         let start_bytes = lead;
         let body_slice = &rest[start_bytes..];
         let run_chars = body_slice

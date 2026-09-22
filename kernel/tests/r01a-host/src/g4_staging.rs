@@ -82,14 +82,16 @@ mod tests {
     // ── Shared contract ─────────────────────────────────────────────
 
     /// The grant contract consts exist in the shared ABI with the
-    /// pinned values: the weight-payload band convention `0x6000…`, one
-    /// 4 MiB slot's worth of declared budget, and the pool arithmetic.
+    /// pinned values: the weight-payload band convention `0x6000…`, the
+    /// G7-measured declared budget (5 MiB — the CDT-bound pool-fit; the
+    /// 96 MiB ruling died verbatim at grant page 1783 under a 2048-node
+    /// CDT), and the pool arithmetic (24 untyped slots × 4 MiB).
     #[test]
     fn shared_contract_consts() {
         assert_eq!(ASSISTANT_WEIGHT_BASE, 0x6000_0000_0000);
-        assert_eq!(ASSISTANT_WEIGHT_BYTES, 4 * 1024 * 1024);
+        assert_eq!(ASSISTANT_WEIGHT_BYTES, 5 * 1024 * 1024);
         assert_eq!(AGENT_MEM_SLOT_BYTES, 4 * 1024 * 1024);
-        assert_eq!(AGENT_MEM_POOL_BYTES, 20 * 1024 * 1024);
+        assert_eq!(AGENT_MEM_POOL_BYTES, 96 * 1024 * 1024);
         // The declared budget fits the pool it draws from (and a real
         // GGUF stream needs only a fraction of it).
         assert!(ASSISTANT_WEIGHT_BYTES <= AGENT_MEM_POOL_BYTES);
@@ -99,7 +101,7 @@ mod tests {
         let src = flat(&read_anchor(SHARED_ABI));
         for token in [
             "pubconstASSISTANT_WEIGHT_BASE:u64=0x6000_0000_0000",
-            "pubconstASSISTANT_WEIGHT_BYTES:u64=AGENT_MEM_SLOT_BYTES",
+            "pubconstASSISTANT_WEIGHT_BYTES:u64=5*1024*1024",
             "pubconstAGENT_MEM_SLOT_BYTES:u64=4*1024*1024",
             "AGENT_MEM_SLOT_BYTES*AGENT_MEM_UNTYPED_SLOTS.len()asu64",
         ] {
@@ -160,23 +162,26 @@ mod tests {
                 && bytes % 4096 == 0
                 && bytes != 0
                 && bytes <= AGENT_MEM_POOL_BYTES
-                // 4096 parked-cap slots (radix-12 store CNode) = 16 MiB.
-                && bytes / 4096 <= 4096
+                // 24576 parked-cap slots (six radix-12 store CNodes) =
+                // 96 MiB — the pool's whole capacity.
+                && bytes / 4096 <= 24576
                 && base
                     .checked_add(bytes)
                     .is_some_and(|end| end <= 0x0000_7FFF_FD00_0000)
         }
         // The declared grant is inside the band.
         assert!(in_band(ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES));
-        // Under-budget and boundary-exact (the 4096-page store
-        // capacity = 16 MiB, still below DDENV) are legal
-        // declarations.
+        // Under-budget declarations stay legal; the old 16 MiB bound
+        // is now well inside the lattice.
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096));
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096 * 4096));
-        // Over the store radix or the pool total refuses — the full
-        // 20 MiB pool declaration is beyond the parked-cap bound.
-        assert!(!in_band(ASSISTANT_WEIGHT_BASE, 4097 * 4096));
-        assert!(!in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES));
+        // G7: the pool-boundary declaration IS legal now — the grant
+        // is exactly the 24-slot pool's total.
+        assert!(in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES));
+        // Over the store capacity (24577 pages) or past the pool
+        // total refuses — both bounds fail closed.
+        assert!(!in_band(ASSISTANT_WEIGHT_BASE, 24577 * 4096));
+        assert!(!in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES + 4096));
         // Misaligned, zero, out-of-band, and DDENV-colliding windows
         // refuse.
         assert!(!in_band(ASSISTANT_WEIGHT_BASE + 512, 4096));
@@ -240,9 +245,10 @@ mod tests {
         for token in ["cnode_slot:643", "tcb_slot:644", "anchor_base:651"] {
             assert!(table.contains(token), "assistant band token {token}");
         }
-        // The provision loop itself: caps parked into the store CNode
-        // (never revoked mid-stream), the store revoked wholesale on
-        // any leg of the per-page path failing.
+        // The provision loop itself: caps parked into the page's own
+        // store CNode (GRANT_STORE_CNODE_SLOTS[p/4096] — never revoked
+        // mid-stream), every store revoked wholesale on any leg of the
+        // per-page path failing.
         let prov = flat(&between(
             &read_anchor(INIT_LOADER),
             "fn provision_domain_grant",
@@ -251,16 +257,27 @@ mod tests {
         assert_in_order(
             &prov,
             &[
-                "retype_cnode_into(GRANT_STORE_CNODE_SLOT,GRANT_STORE_RADIX_BITS)",
+                "retype_cnode_into(store_slot,GRANT_STORE_RADIX_BITS)",
                 "vspace_map_frame(",
-                "cnode_move(AGENT_MEM_GRANT_SLOT,GRANT_STORE_CNODE_SLOT,p)",
+                "cnode_move(AGENT_MEM_GRANT_SLOT,store_slot,in_store)",
             ],
         );
         assert_eq!(
-            prov.matches("cnode_revoke(GRANT_STORE_CNODE_SLOT)").count(),
-            5,
-            "every per-page failure arm revokes the store"
+            prov.matches("revoke_grant_stores(store_idx").count(),
+            6,
+            "every per-page failure arm unwinds the stores parked so far"
         );
+        // The stores themselves are pinned: slot 498 (≤16 MiB legacy
+        // role) + the overflow band 892..896 (the r28_1 free run).
+        let src = flat(&read_anchor(INIT_LOADER));
+        for token in [
+            "constGRANT_STORE_CNODE_SLOTS:[u64;6]=[498,892,893,894,895,896];",
+            "GRANT_STORE_CNODE_SLOTS.len()asu64*(1<<GRANT_STORE_RADIX_BITS)",
+            "fnrevoke_grant_stores(upto:usize)",
+            "cnode_revoke(slot)",
+        ] {
+            assert!(src.contains(token), "grant-store lattice missing {token}");
+        }
         assert!(
             !prov.contains("cnode_revoke(AGENT_MEM_GRANT_SLOT)"),
             "no per-page revoke — that unmaps the grant it just made"

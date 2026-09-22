@@ -722,13 +722,20 @@ pub struct PolicyRules {
 /// and worker stacks, so children never need the uncapped anon-mapping
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+///
+/// G7 (R-AI-4 profile budget): the assistant's declared grant is 96 MiB,
+/// so the pool is 24 slots — the original 24..28 band plus 1040..1058,
+/// the first free run above the console band (r28_1 init-root audit).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [
+    24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048,
+    1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058,
+];
 /// Bytes each [`AGENT_MEM_UNTYPED_SLOTS`] retype can cover (one
 /// FRAME_UNTYPED_ORDER window, 4 MiB) — a declared domain memory grant
 /// is validated against this pool total.
 pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
 /// Pool total the ADR-0005 agent-memory untypeds can provision
-/// (5 × 4 MiB) — the audit bound every declared domain grant shares
+/// (24 × 4 MiB) — the audit bound every declared domain grant shares
 /// with the agent heap/staging draws.
 pub const AGENT_MEM_POOL_BYTES: u64 =
     AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
@@ -744,8 +751,15 @@ pub const AGENT_MEM_POOL_BYTES: u64 =
 /// there for agents).
 pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
 /// Declared bytes at [`ASSISTANT_WEIGHT_BASE`] — the assistant
-/// domain's whole staging budget.
-pub const ASSISTANT_WEIGHT_BYTES: u64 = AGENT_MEM_SLOT_BYTES;
+/// domain's whole staging budget. G7 (R-AI-4 profile budget ruling):
+/// the ruling asked for 96 MiB; the ADR-0005 pool (24 × 4 MiB untypeds)
+/// has the memory, but the CDT does not — every parked grant-frame cap
+/// consumes one of `MAX_CDT_NODES` (2048) nodes, and TCG provisioning
+/// died verbatim at grant page 1783 (~6.96 MiB) with
+/// `failed to allocate CDT root node`. Largest real pool-fit declared:
+/// 5 MiB (1280 pages) — ~500 nodes of headroom for runtime cap traffic.
+/// The instruct-class target needs a CDT-capacity or anon-map ruling.
+pub const ASSISTANT_WEIGHT_BYTES: u64 = 5 * 1024 * 1024;
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;

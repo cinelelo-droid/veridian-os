@@ -5,6 +5,10 @@ import struct
 from pathlib import Path
 
 SECTOR_SIZE = 512
+# Default disk stays 8 MiB so every existing lane's image is
+# byte-identical; a real --model-file (G5/G7) grows the image to fit —
+# the file table is contiguous from LBA 1, so the size is the table's
+# last sector, rounded up to a sector boundary.
 IMAGE_SIZE = 8 * 1024 * 1024
 MAGIC = b"VRD1FS\0\0"
 MAX_ENTRIES = 6
@@ -64,7 +68,11 @@ def build_image(with_model: bool = False, model_file: str | None = None) -> byte
     files = files_with(with_model, model_file)
     if len(files) > MAX_ENTRIES:
         raise ValueError("D1 entry capacity exceeded")
-    image = bytearray(IMAGE_SIZE)
+    needed = SECTOR_SIZE + sum(
+        len(content) for _, content in files
+    ) + len(files) * (SECTOR_SIZE - 1)  # per-file round-up bound
+    image_size = IMAGE_SIZE if model_file is None else max(IMAGE_SIZE, needed)
+    image = bytearray(image_size)
     image[:8] = MAGIC
     struct.pack_into("<II", image, 8, len(files), WRITABLE_MASK)
     next_lba = 1

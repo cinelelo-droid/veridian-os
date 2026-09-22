@@ -1,0 +1,87 @@
+timestamp=2026-09-22T00:45:00Z
+runner=ai/g7-instruct lane — Track-G step G7: real instruct-class
+  model end-to-end on TCG inside the capability-disciplined
+  assistant domain (ASSIST v1 wire unchanged)
+branch=ai/g7-instruct off hoplite/parion-f1e092d0 head 399499b
+
+change=
+  ITEM A — codec dispatch + instruct decode path (committed
+    a33ef87). `TOKENIZER: Option<DomainTokenizer>` (Spm | Bpe) by
+    `tokenizer.ggml.model`; byte-level BPE with sorted-merge index +
+    CONTROL-token longest-match splice (`encode_bpe_spliced`) —
+    caller passes the fully-templated ChatML string, the domain
+    tokenizes verbatim. Host-verified encode of
+    "<|im_start|>user\nWhat is 2+2?<|im_end|>\n<|im_start|>assistant\n"
+    -> [1,4093,198,1780,314,216,34,27,34,47,2,198,1,520,9531,198]
+    (exact ChatML splice, add_bos=false honored). SmolLM2-135M
+    -Instruct Q4_0 fetched (91,893,088 B, sha256 bcc3af28..4b03,
+    fixtures/real/, gitignored). Grant carve layout: blob -> BPE
+    tables -> scratch -> KV rings -> provider stack, all inside the
+    declared grant; staging pulls unarmed (r15=0), control ops keep
+    the 400 ms deadline.
+
+  ITEM B — the architect-ruled 96 MiB assistant grant is CDT-BOUND,
+    measured verbatim (kernel/logs/g7/bound-denial/serial.log,
+    sha256 fa96beba..8711):
+      [CAP] CDT initialized (2048 slots)
+      24x [SYSCALL] SYS_RETYPE: failed to allocate CDT root node
+      [loader] agent-memory untypeds exhausted at grant page 1783
+      [loader] memory grant provisioning failed; spawn denied
+    Every parked 4 KiB grant-frame cap consumes one of
+    MAX_CDT_NODES=2048 CDT nodes (frame retype locked to
+    size_bits=12/count=1); ~265 nodes are spent at boot, so the
+    grant dies at page 1783 (~6.96 MiB) — fail-closed, spawn
+    denied. Per the ruling's fallback clause the declared grant is
+    the largest real pool-fit: ASSISTANT_WEIGHT_BYTES=5 MiB
+    (1,280 pages; ~500-node headroom for the rest of boot). Even so,
+    console-srv's framebuffer retype still hits the CDT wall
+    post-provision (non-fatal: "framebuffer retype failed", TTY
+    online) — collateral CDT pressure recorded verbatim in run
+    logs. No real instruct-class GGUF exists under ~7 MiB
+    (smallest found ~12 MiB IQ2_M) — the instruct leg is staged and
+    host-validated, and G7_MODEL_FILE=<path> re-points the runner at
+    SmolLM2 the moment a CDT/anon-map ruling lands.
+
+  ITEM C — ride-along fix: tools/gguf_v1_to_v3.py Q5_1 block
+    (32,22) -> (32,24) per ggml layout (d+m+qh+qs).
+
+evidence=
+  kernel/logs/g7/run1/, run2/ (pre-rebase), run3-postrebase/
+    (post-rebase onto 37d77ac — Track U.2's userland_rt hoist
+    merged in) — three clean TCG boots, chains=ARBVGCP each:
+    WGT_GRANT bytes=5242880 ->
+    WGT_OPEN model.gguf -> WGT_STAGED bytes=1185344 ->
+    WGT_MODEL_OK name=tinyllamas-stories-260k params=292800
+    (real model, sha256 3c4a7c3a..f7bb9a9 — largest real GGUF the
+    bound admits; it is the SPM leg, not instruct-class — recorded
+    honestly) -> ASSIST_MODEL codec=spm grant_used=3948544 (<5 MiB)
+    -> generated emitted=48 -> T5 pull-done verbatim answer ->
+    ASSIST_EVIDENCE_PASS -> ASSIST_REGISTERED -> door=97.
+  kernel/logs/g7/bound-denial/ — the verbatim 96 MiB CDT denial.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean
+  cargo check feature-matrix (7 pkgs, r02b-i1-logical-topology,
+    pci-program,iommu-program-confirm): clean
+  host suite (from /tmp, RUST_MIN_STACK=16777216): 2284/0/19
+    post-rebase (upstream Track U.2 added 24; G7's 2260 base held).
+
+answer text (run1 verbatim)=
+  T5 pull-done out=", there was a little girl named Lily. She
+  loved to play outside in the park. One day, she went to the
+  park with her mommy. They saw a big,"
+
+architect ruling requested=
+  The 96 MiB declared grant cannot be carried: options are (a)
+  raise MAX_CDT_NODES — needs the revoke traversal's
+  [u32;2048]x2 stack arrays reworked; (b) grant via
+  SYS_VSPACE_MAP_ANON (exists, feature-gated vspace-map-anon,
+  PMM-backed, zero CDT — changes cap accounting); (c) 2 MiB frame
+  objects (new size_bits + PDE map). None land under lane
+  authority — the assistant's profile budget is parked at 5 MiB
+  pending ruling.
+
+reproduce=
+  G7_MODEL_FILE=assist_engine/fixtures/stories260k.gguf \
+    bash tools/run-g7-instruct-tcg.sh --run-root kernel/logs/g7/runN \
+    --timeout 420

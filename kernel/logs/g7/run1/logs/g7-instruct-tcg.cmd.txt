@@ -1,0 +1,51 @@
+timestamp_start=2026-09-22T00:58:00+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=420
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+model_sha256=3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9
+model_file=assist_engine/fixtures/stories260k.gguf bytes=1185344 codec=spm
+disk_sha256=556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 00:58:00 up  2:01,  0 users,  load average: 0.70, 0.70, 1.31
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 512M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/g7/run1/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq -drive file=kernel/logs/g7/run1/disks/g7_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/g7/run1/ovmf/OVMF_VARS-g7.fd -display none
+note=TCG emulated-evidence for the G7 instruct leg (SmolLM2-135M-Instruct-Q4_0.gguf sha256=bcc3af2849ad6095af57e9b5cd43775256efdc66e306acb529172f92d0c04b03 staged into the 96 MiB mem_grant via vfs; GgufModel + byte-level BPE/smollm pretok + ChatML splice; verbatim answer on the ASSIST NEXT pull); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG7=present_in_order
+iter1_chainC=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@464 -> [VFS] alive@476
+iter1_order_pair_ok=[loader] Spawning driver domain 'assistant.elf@412 -> [ASSIST] alive@467
+iter1_order_pair_ok=[D3] blk provider registered@540 -> [VFS] blk provider endpoint ok@545
+iter1_order_pair_ok=[D3] vfs registered@771 -> [ASSIST] WGT_OPEN name=model.gguf@777
+iter1_order_pairs=all_honored
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_found=handle=70
+iter1_detail_found=dma_auth=69
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_found=slot=73
+iter1_detail_found=00007ffffd000000
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_domain_spawned_count=4
+iter1_wgt_staged_count=1
+iter1_g7_model_meta=WGT_MODEL_OK bytes=1185344
+iter1_g7_assist_model=ASSIST_MODEL name=
+iter1_g7_generated=generated emitted=
+iter1_g7_answer_line=3371:[ASSIST] T5 pull-done out=", there was a little girl named Lily. She loved to play outside in the park. One day, she went to the park with her mommy. They saw a big,"
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=abdb8b014b5c2d86c9f05041b5dbc5bdc06aa9de5d3d262640057c2693517c7c
+timestamp_end=2026-09-22T01:05:01+00:00
+exit_status=0
