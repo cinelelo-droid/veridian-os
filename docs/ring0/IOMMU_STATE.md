@@ -467,3 +467,33 @@ AMD-Vi continuam o gap F-15; as campanhas K/HW ficam run-ready —
 nunca afirmadas. A sandbox continua **QEMU/TCG**; nenhum suporte
 de hardware, passthrough em silício ou AMD-Vi em runtime é
 afirmado.
+
+## Atualização da Phase 40 — o freeze R0.12 da ABI/wire (status; sem nova norma)
+
+**A Phase 40 executou o freeze R0.12 da ABI e dos wires de
+fronteira-de-confiança.** `docs/ring0/ABI-FREEZE-1.0.md` é o
+artefacto normativo único (DQ-40-9): o conjunto servido congela
+verbatim — 74 linhas implementadas (0–66, 70, 71, 73–77),
+disposições reservadas congeladas (67–69 refusal tipado
+`SYS_ERR_DMA_UNSUPPORTED`; 72/78/79 `u64::MAX`; A-30-1 e A-37-1
+nomeados-não-consumidos nos seus slots), e os wires
+VB1/ASSIST/D3_VFS/D3_FS/D3_CON/DDENV pinados nas suas janelas.
+O guarda mecânico aterrou na Phase 40.4 —
+`tools/freeze_manifest.py` re-deriva a superfície para o
+manifesto committed `conformance/abi-freeze-1.0.manifest.txt` e
+`tools/check-abi-freeze.sh` falha qualquer deriva sem marcador de
+emenda (linha nova no §13 ou ficheiro `decisions/`); o freeze é
+efetivo desde o sign-off do arquiteto na Phase 40.5
+(`31dd2a84` — R0.12 CLOSED).
+
+**Zero linhas ABI consumidas esta phase; nenhuma disposição de
+gate vira.** O freeze é propriedade da superfície ABI/wire —
+doc+H — nunca de silício nem de mecanismo (P40-R5, DQ-40-7): a
+tabela de gates fica verbatim, e as DMA rows 60–66 + o bloco
+device/broker 70–77 congelam como *forma* (uma linha Provisional
+congelada é um contrato estável, não um mecanismo validado).
+O gap F-15 AMD-Vi continua verbatim e as campanhas K/HW ficam
+run-ready — `kernel/logs/r38-k/NOTES.md`,
+`kernel/logs/r38-hw/NOTES.md` — nunca afirmadas. A sandbox
+continua **QEMU/TCG**; nenhum suporte de hardware, passthrough
+em silício ou AMD-Vi em runtime é afirmado.

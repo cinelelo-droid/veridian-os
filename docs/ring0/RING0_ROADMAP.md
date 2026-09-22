@@ -994,3 +994,47 @@ adjacent consumer surface (`gpu_candidates_blocked`, the
 candidate block loop, the coverage log) left with the policy. The
 37/38-HW campaigns stay run-ready until the AMD box exists —
 parked, not skipped.
+
+## Phase-39 close-out and Phase-40 direction (2026-09-22, PLAN-PHASE40 40.6 — status text only)
+
+**Phase 39 — the R0.11 hardening / Ring-0 device-model removal
+phase: recorded at branch state.** Landed on
+`hoplite/parion-f1e092d0`: **39.4** THE REMOVAL (`b0379add`,
+pins/delta `d57be88d`, docs `720ca229`) — the Phase-7-era
+in-kernel device-model set out of Ring 0, mechanism surviving
+per P39-R2; **39.5** the F-22 pair verdicts (`b448e2e0`) —
+F-22-12 pinned host-structural, F-22-1 dispositioned at its
+named owner (40.2's freeze venue); **39.6** the lifecycle
+fault-injection campaign (`5e5446c4` + TCG `a85bdbbe`,
+FINDING-39-6-1/2 live) and **39.6-corr** its corrective
+(`0fb6ee84`); **39.7** the DQ-39-5(a) Navi33 relocation
+(`2b3631bc`/`eca33dd9`). Still running under parallel lanes at
+this branch: **39.8** (dispositions + hygiene) and **39-rev** —
+recorded verbatim, never pre-staged (DQ-40-8(a)).
+
+**Phase 40 — the R0.12 ABI and wire freeze phase: R0.12
+CLOSED.** The milestone reads verbatim at the architect's 40.5
+sign-off — freeze-effective commit `31dd2a84`: *ABI frozen with
+a CI guard; wire contracts versioned and frozen.* The phase's
+legs: **40.1** the machine-derived 0–79 census (74 implemented /
+3 reserved-typed / 3 reserved-unknown / 0 dead / 2 orphans /
+2 named-not-consumed); **40.2** `docs/ring0/ABI-FREEZE-1.0.md`
+authored — the served set pinned verbatim, the amendment gate
+stated, F-22-1 closed ratified-as-is; **40.3** F-22-9
+discharged (74/74 wrapped, zero gaps); **40.4** the mechanical
+guard — `tools/freeze_manifest.py` derives the frozen surface
+into the committed `conformance/abi-freeze-1.0.manifest.txt`,
+`tools/check-abi-freeze.sh` fails any drift without a §13-record
+or `decisions/` amendment marker, `.github/workflows/abi-freeze.yml`
+runs it in CI; **40.5** the architect's sign-off — R0.12 CLOSED,
+outstanding items named to owners (F-40-1-5 → a 41.x corrective
+row; F-40-3-1/3 → the amendment-or-fix lane); **40.6/40.7** this
+tail + the dispositions sweep; **40-rev** the phase's exit gate,
+running under its own lane. Post-freeze growth rides the
+amendment gate only — additive minors inside negotiated windows,
+or an explicitly negotiated new window — each change carrying
+its companion amendment file; the row's blocker column
+("Mudanças wire ad hoc") is the discipline this ends. **Next:
+R0.13** — the multi-platform matrix; `PLAN-PHASE41.md` ratified
+(`a541909a`), "no Tier 1 claim without both vendors on HW"
+verbatim.

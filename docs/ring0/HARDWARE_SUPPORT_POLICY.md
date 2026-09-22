@@ -202,3 +202,25 @@ bare-metal campaign stays **run-ready — never executed** at
 `kernel/logs/r38-hw/NOTES.md` (P38-R6 provisioning; the ids stay
 verbatim for the bench). The relocation changes *where the policy
 lives*, never the evidence class — the table above gains no row.
+
+## Phase 40 — the ABI/wire freeze lands (2026-09-22, PLAN-PHASE40 40.6 — status text only)
+
+Phase 40 executed the R0.12 freeze: `docs/ring0/ABI-FREEZE-1.0.md`
+pins the served set verbatim (74 implemented rows; reserved
+dispositions 67–69 typed-refusal, 72/78/79 `u64::MAX`; A-30-1 /
+A-37-1 named-not-consumed; the VB1/ASSIST/D3_VFS/D3_FS/D3_CON/
+DDENV wires in their negotiated windows) and the Phase-40.4 guard
+(`tools/check-abi-freeze.sh` + the committed manifest + the CI
+workflow) fails any drift without an amendment marker — effective
+from the 40.5 sign-off (`31dd2a84` — R0.12 CLOSED).
+
+**No tier claim flips.** The freeze is an ABI-surface property,
+not a silicon one (P40-R5, DQ-40-7): every hardware-support row
+keeps its evidence class verbatim, the support table gains no
+row, and **zero ABI rows were consumed** this phase. The
+bare-metal campaign stays **run-ready — never executed** at
+`kernel/logs/r38-hw/NOTES.md` (38-HW-1..4; the P38-R6
+provisioning flag stands); the emulated-VT-d posture and every
+Tier cell are unchanged. The matrix's multi-vendor claims are
+Phase-41's subject (`PLAN-PHASE41.md` — a silicon claim requires
+both vendors on HW).

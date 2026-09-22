@@ -519,3 +519,36 @@ bare-metal RX 7600 campaign stays recorded run-ready at
 GPU untouched per P38-R6). VMX rows unchanged (Phase-41 Intel
 matrix). **No gate disposition flips** — the hardware-gate rows
 keep their verbatim posture.
+
+## Phase-40 status note (2026-09-22, PLAN-PHASE40 40.6 — status text only)
+
+Phase 40 is the R0.12 ABI/wire freeze phase — it **consumed zero
+ABI rows** and touched no hypervisor mechanism:
+
+- The VM/VCPU/GMEM surface — rows 50–59, 71 (`SYS_VCPU_REGS`),
+  73–74 (`SYS_GMEM_MAP_RANGE`/`SYS_GMEM_MAP_IOMEM`), 76
+  (`SYS_VCPU_KICK`) — is **frozen verbatim as contract** in
+  `docs/ring0/ABI-FREEZE-1.0.md` §3; the former Provisional
+  class retires (DQ-40-10). A frozen provisional row is a
+  stable *contract*, never a validated *mechanism* (DQ-40-7) —
+  no row's evidence class moves.
+- The freeze's enforcement is mechanical since Phase 40.4:
+  `tools/freeze_manifest.py` re-derives the frozen surface into
+  the committed `conformance/abi-freeze-1.0.manifest.txt`,
+  `tools/check-abi-freeze.sh` fails any wire/ABI drift without
+  an amendment marker (a §13 record or a `decisions/` file),
+  and `.github/workflows/abi-freeze.yml` runs it in CI; the
+  freeze is effective from the Phase-40.5 sign-off (`31dd2a84`
+  — R0.12 CLOSED).
+- The kept post-removal mechanism (vmentry/vmexit contract,
+  VMCB/VMCS setup, VMXON lifecycle, NPT/EPT leaf machinery,
+  probe) is untouched — the freeze's subject is the wire
+  surface, disjoint from 39.4's kernel-internal set.
+
+All SVM runtime rows stay **host-gated (K)** verbatim — the
+carried inventory stays promoted at `kernel/logs/r38-k/NOTES.md`;
+the bare-metal RX 7600 campaign stays recorded run-ready at
+`kernel/logs/r38-hw/NOTES.md` (user-owned provisioning; the boot
+GPU untouched per P38-R6). VMX rows unchanged (Phase-41 Intel
+matrix). **No gate disposition flips** — the freeze is
+ABI-surface, never silicon.
