@@ -9,7 +9,7 @@ members = [
     "userland_rt",
     "user/hello",
     "user/bye", "user/filereader", "user/fetch", "user/ask", "user/bench",
-    "user/fsbind", "user/fsprobe", "user/pmprobe",
+    "user/bulkread", "user/fsbind", "user/fsprobe", "user/pmprobe",
     "console",
     "shell",
     "tmpfs",

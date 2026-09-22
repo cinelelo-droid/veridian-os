@@ -40,9 +40,11 @@ use libveridian::syscalls::{cnode_revoke, print, yield_now};
 use veridian_shared::assist_contract as ac;
 use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT,
-    D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS, D3_VFS_HELLO,
-    D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK, D3_VFS_SEEK_END, D3_VFS_STAT,
+    d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
+    D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
+    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
+    D3_VFS_STAT,
     D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
@@ -824,16 +826,43 @@ fn fs_delete(ep: u64, name: &str) -> Result<(), u64> {
     }
 }
 
-/// Read `fd` to EOF onto the wire in ≤`VFS_READ_WINDOW` stages,
-/// NEXT-pulling each armed window. Returns total bytes delivered —
-/// word-granular: the wire pads the tail word to 8B (D3_VFS v1
-/// carries no exact byte count back to the client).
+/// Read `fd` to EOF onto the wire — A-U12-BULK first: one
+/// `D3_VFS_READ_BULK` request arms a pull of ≤ `D3_BULK_MAX` bytes vs
+/// the 512-B `VFS_READ_WINDOW` chunked shape (one rendezvous per
+/// window either way — the bulk window is 8× wider). A provider on an
+/// earlier wire alphabet answers the typed `unknown-op` refusal —
+/// the chunked loop takes over verbatim and the cursor is shared, so
+/// nothing is reread. Every other ERR ends the read exactly as the
+/// chunked loop did (the wire refusal is never silent — it lands in
+/// the COM1 marker stream even when `cat` itself just stops).
+/// Returns total
+/// bytes delivered — word-granular: the wire pads the tail word to 8B
+/// (D3_VFS carries no exact byte count back to the client). The
+/// request round-trips are printed — `bulk_reads` vs the count of
+/// 512-B windows the same bytes would have walked (`chunked_equiv`).
 #[inline(never)]
 fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
     let mut total = 0u64;
+    let mut bulk_reads = 0u64;
+    let mut chunked_reads = 0u64;
+    let mut bulk = true;
     loop {
-        let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
+        let r = if bulk {
+            call_words(
+                ep,
+                &[D3_VFS_READ_BULK, fd, D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
+            )
+        } else {
+            call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0])
+        };
         if r != D3_OP_CHUNK {
+            if bulk && d3_vfs_err_code(r) == D3_VFS_ERR_UNKNOWN_OP {
+                // Typed refusal — the provider speaks the pre-U12
+                // alphabet; the chunked path it does serve resumes at
+                // the same fd cursor.
+                bulk = false;
+                continue;
+            }
             break;
         }
         let mut window_words = 0u64;
@@ -850,7 +879,21 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
         if window_words == 0 {
             break; // armed window served nothing - EOF
         }
+        if bulk {
+            bulk_reads += 1;
+        } else {
+            chunked_reads += 1;
+        }
     }
+    print("[SHELL] cat bulk_reads=");
+    print_dec(bulk_reads);
+    print(" chunked_equiv=");
+    print_dec(total.saturating_add(511) / 512);
+    if chunked_reads != 0 {
+        print(" chunked_reads=");
+        print_dec(chunked_reads);
+    }
+    print("\n");
     total
 }
 

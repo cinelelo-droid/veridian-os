@@ -51,15 +51,15 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err, d3_vfs_val, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK, D3_OP_CHUNK,
-    D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE, D3_OP_NEXT,
-    D3_OP_STORE_CHUNK,
+    d3_vfs_err, d3_vfs_val, D3_BULK_MAX, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK,
+    D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE,
+    D3_OP_NEXT, D3_OP_STORE_CHUNK,
     D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
     D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
-    D3_VFS_LS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK,
-    D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT,
-    D3_VFS_TYPE_FILE, D3_VFS_WRITE,
+    D3_VFS_LS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK,
+    D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE,
+    D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
@@ -430,15 +430,19 @@ fn register_vfs(s: ServiceSlots) {
 /// (`D3_VFS_MAX_SESSIONS` = 4, the shared `D3SessionTable`); a HELLO
 /// with no free slot is the typed `sessions-full` ERR, and a non-HELLO
 /// op from an unbound tid is `no-session`. Sessions own their fds and
-/// their armed pull — `SESS_STAGE[i]` is session i's 512-byte stage
-/// (the sector window every v1 client already issues; the total staged
-/// bytes equal the v1 single 2048B stage exactly, so the ELF's stage
-/// demand does not move). Write-path ops (CREATE/WRITE/DELETE) are the
-/// typed `read-only` refusal here — the blk-backed mount stays RO
-/// forever; the RAM provider is the write path (R-U-4).
+/// their armed pull — `SESS_STAGE[i]` is session i's staged-pull
+/// window: A-U6-VFS sized it `D3_VFS_SESS_STAGE` = 512 B (the sector
+/// window every v1 client issues, and the v1 single 2048B footprint
+/// verbatim); A-U12-BULK raised it to `D3_BULK_MAX` = 4 KiB so ONE
+/// `D3_VFS_READ_BULK` request stages the whole band — chunked READ
+/// still clamps to `D3_VFS_SESS_STAGE`, the pull machinery is
+/// untouched, and the staged bytes stay per-session. Write-path ops
+/// (CREATE/WRITE/DELETE) are the typed `read-only` refusal here — the
+/// blk-backed mount stays RO forever; the RAM provider is the write
+/// path (R-U-4).
 static mut SESS: D3SessionTable = D3SessionTable::new();
-static mut SESS_STAGE: [[u8; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS] =
-    [[0; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS];
+static mut SESS_STAGE: [[u8; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS] =
+    [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
 
 /// 28.2 typed-ERR taxonomy (the 27.4 shape): every rejection names its
 /// cause on serial so the evidence chain can tell them apart — and
@@ -653,6 +657,39 @@ fn serve_op(
                 Ok(bytes) => {
                     sess.arm_pull(idx, bytes as u64);
                     // CHUNK arms the caller's per-word NEXT pull.
+                    D3_OP_CHUNK
+                }
+                Err(_) => {
+                    err_marker(op, "read-failed");
+                    d3_vfs_err(D3_VFS_ERR_IO)
+                }
+            }
+        }
+        // A-U12-BULK: the READ shape with the window raised to
+        // `D3_BULK_MAX` — one request stages the whole band in the
+        // session's own stage (independent windows per requester), the
+        // pull machinery and the fd's own cursor are verbatim the
+        // chunked op's, so a bulk read interleaved with chunked reads
+        // on the same fd keeps one honest position. `len` clamps to
+        // the band (READ's own rule), never a refusal.
+        D3_VFS_READ_BULK => {
+            if out[6] == 0 {
+                err_marker(op, "short-args");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            if !sess.owns_fd(idx, out[5] + 1) {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            }
+            let fd = FileDescriptor::new(out[5] as i32);
+            let len = core::cmp::min(out[6] as usize, D3_BULK_MAX);
+            let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+            let stage = &mut stages[idx];
+            let read =
+                client.read(fd, BufferRef::new(stage.as_mut_ptr() as u64, len as u32));
+            match read {
+                Ok(bytes) => {
+                    sess.arm_pull(idx, bytes as u64);
                     D3_OP_CHUNK
                 }
                 Err(_) => {

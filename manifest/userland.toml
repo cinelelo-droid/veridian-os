@@ -144,6 +144,14 @@ run = "bench"
 note = "u7 demo — bounded compute loop; [BENCH] iters=N done"
 
 [[member]]
+name = "bulkread"
+kind = "program"
+elf = "user-bulkread.elf"
+package = "bulkread"
+run = "bulkread"
+note = "u12 — A-U12-BULK evidence: bulk-read band, same-fd cursor, two-requester interleave, refusal legs"
+
+[[member]]
 name = "fsbind"
 kind = "program"
 elf = "user-fsbind.elf"

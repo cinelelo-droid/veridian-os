@@ -38,14 +38,15 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{cnode_revoke, print, retype, tcb_bind_thread};
 use veridian_shared::d3_contract::{
-    d3_vfs_err, d3_vfs_val, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_NEXT,
-    D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS, D3_VFS_ERR_BAD_HANDLE,
+    d3_vfs_err, d3_vfs_val, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
+    D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
+    D3_VFS_ERR_BAD_HANDLE,
     D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
     D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_ERR_TOO_MANY_FILES,
     D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
-    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END,
-    D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
-    D3_VFS_WRITE_DATA_WORDS,
+    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_CUR,
+    D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE, D3_VFS_STAT, D3_VFS_TYPE_FILE,
+    D3_VFS_WRITE, D3_VFS_WRITE_DATA_WORDS,
 };
 use veridian_shared::d3_session::D3SessionTable;
 use veridian_shared::slot_layout::{
@@ -115,10 +116,13 @@ struct TFd {
 static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
     [[None; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS];
 
-/// Sessions + their pull stages — the A-U6-VFS shape shared with vfs.
+/// Sessions + their pull stages — the A-U6-VFS shape shared with vfs;
+/// A-U12-BULK raised each stage to `D3_BULK_MAX` so one
+/// `D3_VFS_READ_BULK` request stages the whole band (chunked READ
+/// still clamps to `D3_VFS_SESS_STAGE`).
 static mut SESS: D3SessionTable = D3SessionTable::new();
-static mut SESS_STAGE: [[u8; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS] =
-    [[0; D3_VFS_SESS_STAGE]; D3_VFS_MAX_SESSIONS];
+static mut SESS_STAGE: [[u8; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS] =
+    [[0; D3_BULK_MAX]; D3_VFS_MAX_SESSIONS];
 
 // ── Bring-up ────────────────────────────────────────────────────────
 
@@ -417,6 +421,41 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             };
             let len = core::cmp::min(out[6] as usize, D3_VFS_SESS_STAGE);
+            let files = unsafe { &*(&raw const FILES) };
+            let file = &files[tf.file as usize];
+            let avail = file.len.saturating_sub(tf.cursor);
+            let n = core::cmp::min(avail, len as u64);
+            if n > 0 {
+                let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
+                let arena = unsafe { &*(&raw const ARENA) };
+                stages[idx][..n as usize].copy_from_slice(
+                    &arena[tf.file as usize]
+                        [tf.cursor as usize..(tf.cursor + n) as usize],
+                );
+            }
+            let tfds = unsafe { &mut *(&raw mut TFDS) };
+            if let Some(t) = tfds[idx][out[5] as usize].as_mut() {
+                t.cursor += n;
+            }
+            sess.arm_pull(idx, n);
+            D3_OP_CHUNK
+        }
+        // A-U12-BULK: the READ shape with the window raised to
+        // `D3_BULK_MAX` — one request stages the whole band in this
+        // session's own stage (independent windows per requester); the
+        // fd's own cursor advances, so a bulk read interleaved with
+        // chunked reads on the same fd keeps one honest position.
+        // `len` clamps to the band (READ's own rule), never a refusal.
+        D3_VFS_READ_BULK => {
+            if out[6] == 0 {
+                err_marker(op, "short-args");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
+            let Some(tf) = fd_get(sess, idx, out[5]) else {
+                err_marker(op, "bad-handle");
+                return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
+            };
+            let len = core::cmp::min(out[6] as usize, D3_BULK_MAX);
             let files = unsafe { &*(&raw const FILES) };
             let file = &files[tf.file as usize];
             let avail = file.len.saturating_sub(tf.cursor);

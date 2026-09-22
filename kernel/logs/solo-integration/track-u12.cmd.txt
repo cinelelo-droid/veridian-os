@@ -1,0 +1,111 @@
+timestamp_start=2026-09-22T18:57:11+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/tmp/u12-run/logs/track-u12-bulkread-tcg.com1 (-serial chardev:com1); guest RX scripted via /tmp/u12-run/logs/track-u12-bulkread-tcg.com1.in, guest TX drained from /tmp/u12-run/logs/track-u12-bulkread-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: mounts, ls, write tmp:hello.tmp, cat tmp:hello.tmp, append, cat, stat, write blk:ro.tmp (read-only), tail multisector.bin (SEEK), run bulkread (refusals + same-fd + armed-pull pause), cat tmp:br_big.tmp INSIDE the pause (independent windows), cat tmp:br_big.tmp + cat multisector.bin (bulk_reads=1 counts), run filereader (concurrent bind + arena exhaustion), cat hello.txt + ls tmp: while filereader holds epochs, rm, cat (not-found), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 18:57:11 up  2:00,  0 users,  load average: 0.88, 0.70, 1.07
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/tmp/u12-run/logs/track-u12-bulkread-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u12-run/esp -drive file=/tmp/u12-run/disks/u12_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u12-run/ovmf/OVMF_VARS-u12.fd -display none
+note=TCG emulated-evidence for Track U.12 — 'D3_VFS_READ_BULK arms a ≤D3_BULK_MAX pull in one request; per-session stages give requesters independent windows; one fd cursor serves chunked+bulk alike; refusals are typed on the wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainU=present_in_order
+iter1_chainF=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@549 -> [CONSOLE] irq4 fired@982
+iter1_order_pair_ok=[CONSOLE] close ack@991 -> [SHELL] console hello ack ver=1@994
+iter1_order_pair_ok=[SHELL] prompt up@1000 -> [SHELL] cmd=mounts@1063
+iter1_order_pair_ok=[D3] blk provider registered@449 -> [VFS] blk provider endpoint ok@564
+iter1_order_pair_ok=[D3] vfs registered@938 -> [ASSIST] WGT_OPEN name=model.gguf@967
+iter1_order_pair_ok=[SPAWN] door thread armed@557 -> [SPAWN] registered as pm@588
+iter1_order_pair_ok=[TMPFS] serving door=97@569 -> [SHELL] cmd=mounts@1063
+iter1_order_pair_ok=[TMPFS] tmpfs registered@568 -> [SHELL] cmd=ls@1143
+iter1_order_pair_ok=[SHELL] cmd=run@2283 -> [BR] alive@2293
+iter1_order_pair_ok=[BR] pull-armed half=256@3222 -> chunked_equiv=8@4347
+iter1_order_pair_ok=chunked_equiv=8@4347 -> [BR] resumed-pull words=256 verified=1@15824
+iter1_order_pair_ok=[BR] parked@16457 -> [FR] alive@17879
+iter1_order_pair_ok=[FR] parking epochs-held vfs+tmpfs@18956 -> [SHELL] cmd=quit@19428
+iter1_order_pair_ok=[SHELL] cmd=quit@19428 -> [SHELL] parked@19435
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=malformed:10441:[ASSIST] ERR op=0000000000000053 reason=malformed
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_found=[SHELL] append name=tmp:hello.tmp bytes=8
+iter1_detail_found=bytes type=file
+iter1_detail_found=seek-off=256
+iter1_detail_found=read-only
+iter1_detail_found=tag=read-only
+iter1_detail_found=[SHELL] ls ns=vfs
+iter1_detail_found=[SHELL] ls ns=tmpfs
+iter1_detail_found=[FR] bound vfs=1 tmpfs=1
+iter1_detail_found=exhaust write err code=
+iter1_detail_found=exhaust create err code=
+iter1_detail_found=file-too-large
+iter1_detail_found=too-many-files
+iter1_detail_found=not-found
+iter1_detail_found=epochs-held
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=bulk_reads=
+iter1_detail_found=chunked_equiv=
+iter1_detail_found=[BR] fill wrote=4096
+iter1_detail_found=[BR] resumed-pull
+iter1_detail_found=[BR] clamp
+iter1_detail_found=[BR] refusal
+iter1_detail_found=reason=short-args
+iter1_detail_found=reason=bad-handle
+iter1_detail_found=reason=unknown-op
+iter1_detail_found=[BR] epochs-released
+iter1_verbatim16_count=1
+iter1_verbatim_write_count=1
+iter1_verbatim_append_count=1
+iter1_read_only_err_count=1
+iter1_file_too_large_count=1
+iter1_too_many_files_count=1
+iter1_not_found_count=1
+iter1_fr_bound_count=1
+iter1_fr_parked_count=1
+iter1_ls_vfs_count=1
+iter1_ls_tmpfs_count=2
+iter1_tmpfs_serving_count=1
+iter1_tail_seek_count=1
+iter1_session_err_count=0
+iter1_shell_cmd_count=19
+iter1_prompt_count=19
+iter1_rx_byte_count=314
+iter1_busy_err_count=51
+iter1_br_no_session_count=1
+iter1_br_short_args_count=1
+iter1_br_bad_handle_count=1
+iter1_br_unknown_op_count=4
+iter1_bulk_reads1_count=6
+iter1_chunked_equiv8_count=2
+iter1_chunked_equiv2_count=1
+iter1_chunked_fallback_count=0
+iter1_br_parked_count=1
+iter1_shell_cmd_count=19
+iter1_registered_probe_count=15
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=f3c11a2af9becbe2b75e6359789d59b4d194eb3ff8e83ac05bd14caa50e53450
+timestamp_end=2026-09-22T19:22:11+00:00
+exit_status=0

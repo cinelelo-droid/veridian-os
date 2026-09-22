@@ -26,6 +26,7 @@ mod tests {
 
     const RUNNER: &str = "tools/run-userland-tcg.sh";
     const RUNNER_CORR2: &str = "tools/run-u-corr2-tcg.sh";
+    const RUNNER_U12: &str = "tools/run-u12-bulkread-tcg.sh";
     const QUICKSTART: &str = "docs/QUICKSTART.md";
     const README: &str = "README.md";
     const MANIFEST: &str = "manifest/userland.toml";
@@ -166,17 +167,20 @@ mod tests {
     /// filereader is `[FR]`, not `[FILEREADER]`).
     #[test]
     fn u10_manifest_members_referenced_by_runner_chains() {
-        // A member's chain tokens may live in either runner: the
-        // milestone's `run-userland-tcg.sh`, or the corrective evidence
+        // A member's chain tokens may live in any runner: the
+        // milestone's `run-userland-tcg.sh`, the corrective evidence
         // runner `run-u-corr2-tcg.sh` (fsbind/fsprobe/pmprobe — the
-        // death-blind sweep programs u-corr2 added to the manifest).
+        // death-blind sweep programs u-corr2 added to the manifest),
+        // or the bulk-read lane's `run-u12-bulkread-tcg.sh`
+        // (bulkread — the U12 evidence program u12 added).
         let src = read_anchor(RUNNER);
         let src_corr2 = read_anchor(RUNNER_CORR2);
-        let f = flat(&src) + &flat(&src_corr2);
+        let src_u12 = read_anchor(RUNNER_U12);
+        let f = flat(&src) + &flat(&src_corr2) + &flat(&src_u12);
         let members = parse_manifest(&read_anchor(MANIFEST));
         assert_eq!(
             members.len(),
-            17,
+            18,
             "manifest roster changed — re-audit the milestone coverage"
         );
         let tokens: &[(&str, &[&str])] = &[
@@ -197,6 +201,7 @@ mod tests {
             ("fsbind", &["[FSBIND]", "runfsbind"]),
             ("fsprobe", &["[FSPROBE]", "runfsprobe"]),
             ("pmprobe", &["[PMPROBE]", "runpmprobe"]),
+            ("bulkread", &["[BR]", "runbulkread"]),
         ];
         for (name, kind, _, run) in &members {
             let (_, expected) = tokens
