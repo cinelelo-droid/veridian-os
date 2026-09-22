@@ -1756,6 +1756,20 @@ pub fn drain_unit_faults(
         let fault = super::fault::fault_record_to_dma(&record, segment);
         match did.and_then(|did| space.dma_domain_by_iommu_did(did)) {
             Some(object) if budget.admit(object) => {
+                // P37-R2: the delivered arm was silent — the record→DID→
+                // domain link journals verbatim ahead of the lifecycle
+                // leg (its own [P37-FAULT] lines follow inside `space`).
+                crate::serial_println!(
+                    "[P37-FAULT] delivered unit={} frcd={} sid={:#06x} did={:?} domain={} class={:?} reason={:#06x} iova={:#x}",
+                    unit_index,
+                    index,
+                    record.source_id,
+                    did,
+                    object,
+                    super::fault::classify_reason(record.reason),
+                    fault.reason,
+                    fault.iova
+                );
                 space.dma_domain_process_fault(
                     object,
                     fault.reason,

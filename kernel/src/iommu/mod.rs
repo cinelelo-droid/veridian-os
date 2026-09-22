@@ -1554,7 +1554,21 @@ impl IommuManager {
         let mut total = fault::DrainStats::default();
         for index in 0..self.units.len() {
             match intel_vtd::drain_unit_faults(self, index, space, &mut budget) {
-                Ok(stats) => total.merge(&stats),
+                Ok(stats) => {
+                    // P37-R2/R5: the delivered arm was invisible — the
+                    // per-unit stats line makes every link observable at
+                    // the door boundary before merging into the total.
+                    if stats.records != 0 || stats.overflows != 0 {
+                        crate::serial_println!(
+                            "[P37-FAULT] drain unit={} delivered={} marked={} unresolved={}",
+                            index,
+                            stats.delivered,
+                            stats.marked,
+                            stats.unresolved
+                        );
+                    }
+                    total.merge(&stats);
+                }
                 Err(err) => {
                     crate::serial_println!("[IOMMU][VT-d] drain unit={} failed: {:?}", index, err)
                 }

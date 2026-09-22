@@ -1,0 +1,151 @@
+r37-1-journal — phase 37.1 lane (p37/1-journal)
+
+timestamp=2026-09-22T04:31Z
+runner=devin (lane 37.1 — the delivered-verdict journal: [P37-FAULT]
+  verbatim markers on the delivered arm + the door-boundary stats
+  line + the quarantine verdict, r37_1 host pins)
+base=hoplite/parion-f1e092d0@269db94 (Phase 36 CLOSED — the 36.8
+  corrective merged mid-lane; rebased onto it before push, one
+  adjacent-line conflict in r01a-host/lib.rs resolved by keeping
+  both mod seats)
+branch=p37/1-journal
+commit=phase37 37.1: the delivered-verdict journal — [P37-FAULT]
+  lands the record→DID→domain→lifecycle→quarantine chain verbatim
+  on the delivered arm + the door-boundary stats line, r37_1 pins
+
+fix_shape=
+  intel_vtd.rs (~:1763, `drain_unit_faults` delivered arm) —
+    the delivered record was the silent arm (unresolved/marked
+    printed; delivered did not). `[P37-FAULT] delivered` journals
+    verbatim BEFORE `dma_domain_process_fault` runs so the serial
+    chain reads in causal order — record → DID → domain → verdict
+    → lifecycle → per-unit stats → pass total:
+      "[P37-FAULT] delivered unit={} frcd={} sid={:#06x}
+        did={:?} domain={} class={:?} reason={:#06x} iova={:#x}"
+    fields: unit index, FRCD slot, requester sid, resolved DID,
+    domain object index, classify_reason() class cell, the packed
+    reason, the fault IOVA.
+  iommu/mod.rs (~:1563, `IommuManager::drain_faults` per-unit
+    merge) — the door-boundary stats line prints delivered/
+    marked/unresolved per unit, gated on activity
+    (`stats.records != 0 || stats.overflows != 0`) so quiet units
+    stay silent:
+      "[P37-FAULT] drain unit={} delivered={} marked={}
+        unresolved={}"
+    TCG verbatim on this lane's own run: `[P37-FAULT] drain unit=0
+      delivered=0 marked=0 unresolved=1` — landed beside the
+      preexisting `[IOMMU][VT-d] drain unresolved unit=0 frcd=0
+      did=Some(1) reason=0x0106 iova=0x40020000 sid=0x0018` at
+      00:03.0's gen-1 held-binding probe.
+  cap/space.rs `dma_domain_process_fault` (~:4653) — the
+    lifecycle-commit journal sits AFTER the `domain.lifecycle` /
+    `domain.containment_confirmed` writes and reads the committed
+    flag back:
+      "[P37-FAULT] domain={} lifecycle {:?} -> {:?}
+        fault_count={} containment_confirmed={}"
+  cap/space.rs `dma_domain_attempt_quarantine` (~:4719/:4732) —
+    the verdict journals where the proof commits, in BOTH cfg
+    arms: the iommu-program arm binds `confirmed` from
+    `manager.quarantine_domain(DmaDomainId(did)).is_ok()` (the CE
+    re-point + domain-scoped flush outcome) and prints it; the
+    non-program arm prints `containment_confirmed=false` verbatim
+    — fail-closed, no backend exists to prove the hardware half:
+      "[P37-FAULT] quarantine domain={} did={:?}
+        containment_confirmed={}"
+      "[P37-FAULT] quarantine domain={} did={:?}
+        containment_confirmed=false"
+    (`let _ = domain_id;` superseded — the id is consumed by the
+    print in both arms.)
+  JOURNAL-ONLY: zero behavior change — drain order, budgets,
+    lifecycle transitions, and verdict semantics all untouched;
+    `serial_println!` is a host-harness no-op so the r37_1 pins
+    verify by source lattice.
+
+r37_1 pins (kernel/tests/r01a-host/src/r37_1.rs — 9 tests):
+  delivered_arm_journals_the_chain — marker ordering on the
+    delivered arm (`delivered` journal → `dma_domain_process_fault`
+    call → `stats.delivered += 1`) + every chain field named in
+    the plan present verbatim (unit/frcd/sid/did/domain/class/
+    reason/iova).
+  per_unit_stats_line_at_the_door_boundary — the per-unit stats
+    line's `delivered={} marked={} unresolved={}` shape, its
+    activity gate, and the merge-into-total ordering.
+  quarantine_verdict_journals_where_the_proof_commits — both cfg
+    arms journal; the program arm binds the
+    `quarantine_domain().is_ok()` result into the printed field.
+  lifecycle_commit_journals_the_committed_state — the journal
+    sits after the lifecycle/flag writes and prints the committed
+    `domain.containment_confirmed`.
+  classify_reason_cells — Translation / InterruptRemap /
+    ScalablePasid / Unclassified cells on FR 0x04 / 0x22 / 0x59 /
+    unknown.
+  pack_fault_reason_shape — FR[7:0] T[8] AT[10:9] PP[11]
+    PV[31:12] class[34:32].
+  drain_order_and_domain_budget_bounds — FIFO `drain_order`,
+    FAULT_DRAIN_PASS_BUDGET=8, FAULT_DRAIN_DOMAIN_BUDGET=4,
+    DEFAULT_FAULT_BUDGET=1, MAX_DMA_FAULT_LOG=4.
+  drain_stats_accounting — DrainStats field accumulation + merge.
+  delivered_fault_quarantines_on_the_lattice — the live lattice
+    path: create domain → delivered Translation fault → Faulted →
+    budget reached → `attempt_quarantine` → Quarantined +
+    containment_confirmed (non-program arm: false — the honest
+    fail-closed state) → GETFAULT serves the typed record.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none — clean.
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm —
+    clean.
+  host suite (neutral cwd, RUST_MIN_STACK): **2336/0/19** + 19
+    doctests at 269db94 — the rebase absorbed r36_8's 9 pins
+    (2327 base at merged head + 9 r37_1).
+  tools/run-r35-pt-tcg.sh --init-features ptvblk --intremap 1
+    --run-root kernel/logs/r37-1 — iter1 exit=124 (the designed
+    timeout), marker_chains=present_in_order, p35 verdict
+    `attach_ok drain_at=607 quiesce_at=615 detach_at=619`,
+    p34_release_count=0, [PHASE3] iommu roundtrip PASS +
+    fault-path PASS; log_sha256=e780fc80…1db99a; runner sidecar
+    kernel/logs/r37-1/r35-3-pttcg.cmd.txt + log
+    kernel/logs/r37-1/r35-3-pttcg.log. The new door-boundary line
+    fired verbatim on the run itself.
+
+flags_for_architect=
+  (1) containment_confirmed clobber on a re-faulted confirmed-
+      Quarantined domain — `dma_domain_process_fault`'s
+      `Quarantined` match arm yields `(Quarantined, false)` and
+      `domain.containment_confirmed = containment_confirmed`
+      writes unconditionally: a second delivered fault silently
+      clears the flag into the n-35-2 wedge state. Effectively
+      unreachable via the hardware drain (post-quarantine the
+      DID's devices sit on the blocked table →
+      `context_domain_did` → None → the unresolved arm), but
+      reachable on the software lattice via direct
+      `process_fault` calls — the sole production caller is
+      `drain_unit_faults` (intel_vtd.rs:1773). Bears on 37.3's
+      re-fault-idempotence pin; flagged per the journal-only
+      constraint — no fix taken.
+  (2) observed on the TCG run: the gen-1 probe's fault record
+      resolves `did=Some(1)` yet lands on the unresolved arm —
+      `domain_for_did(1)` misses at drain time because the gen-1
+      domain was already dead on the claim lattice
+      (`pt vblk gen1 handle dead` precedes the probe in the log).
+      Expected per DQ-35-4; the delivered arm's chain stays
+      unexercised on silicon until 37.2's live-domain forced
+      fault — the markers wait in place.
+
+ledger=PLAN-PHASE37.md row | 37.1 | filled in place at the shipped
+  empty slot (the "appended at END" rule honored as no-reordering —
+  per the r36 convention).
+files=
+  kernel/src/iommu/intel_vtd.rs (delivered-arm journal)
+  kernel/src/iommu/mod.rs (door-boundary stats line)
+  kernel/src/cap/space.rs (lifecycle-commit + quarantine-verdict
+    journals, both cfg arms)
+  kernel/tests/r01a-host/src/r37_1.rs (new), lib.rs (mod seat)
+  kernel/logs/solo-integration/r37-1-journal.cmd.txt (this file)
+  kernel/logs/r37-1/ (TCG run evidence — serial log + runner
+    sidecar)
+  PLAN-PHASE37.md (ledger row 37.1)
+timestamp_end=2026-09-22T04:50Z
