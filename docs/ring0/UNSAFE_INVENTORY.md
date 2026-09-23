@@ -66,3 +66,23 @@ linha-base era anterior à recontagem — o valor auditado no checkout era 53),
 asm 7→6. UNSAFE-VMX-002 (vmexit_stub) e UNSAFE-SVM-001/002 (enable_svme,
 svm_vmrun_stub) permanecem — mecanismo kept per P39-R2; as linhas dos IDs
 foram re-ancoradas ao checkout pós-remoção.
+
+### 42.6 refresh row (2026-09-23, PLAN-PHASE42 42.6 — re-derived at HEAD `9495733d`)
+
+Lexical recount under the declared convention (`unsafe fn` + `unsafe {`
++ `unsafe impl` per line; `asm!` per line — the 42.2 TCB statement's
+convention verbatim):
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,584
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
+Identical to the 42.2 TCB statement — zero delta this phase (doc+H
+only; the merges since 42.2's HEAD touched docs, tools, and userland
+lanes, never `kernel/src`). Cluster anchors re-verified: VMX 82
+unsafe / 17 `asm!` @ 1,608 lines, SVM 40 / 6 @ 1,602, smp.rs 58 / 10,
+ioapic.rs 5 / 0. The baseline-era cluster table above stays
+era-recorded; the Critical/High ID rows' anchors stand unchanged.

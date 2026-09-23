@@ -1086,3 +1086,13 @@ carry:** the four silicon columns stay gated-named — user-owned
 logistics (DQ-RM-6 verbatim); the 42.1 gate audit reads this
 verdict's form, never a claimed parity. **Next: R0.14** — Kernel
 1.0 readiness; `PLAN-PHASE42.md` ratified (`0131c32`).
+
+<!-- pending-signoff — the R0.14 close-out row is drafted at 42.6 and
+     lands here ONLY on the architect's 42-rev sign-off (P42-R8 /
+     DQ-42-2). Until then this marker stands in its place. Phase 42 —
+     the R0.14 Kernel-1.0-readiness phase — at branch state: 42.1 the
+     gate audit + 42.2 the TCB statement + 42.3 release engineering
+     (`tools/release.sh` + MANIFEST.sha256, --verify byte-identical
+     25/25) + 42.4 the 1.0 boundary statement + 42.5 the direction
+     note all landed; 42.6's dispositions sweep records at branch
+     state; 42-rev pending. Never a closed claim unearned. -->

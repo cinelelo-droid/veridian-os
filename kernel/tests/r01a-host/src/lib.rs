@@ -8071,6 +8071,18 @@ pub mod r42_4;
 // sidecar fields; and this lane's ledger row at END.
 pub mod r42_5;
 
+// ─── Phase 42.6 (p42/6-tails): dispositions + hygiene (doc+H) ──────
+// Structural pins: every carries-table row marked at the sweep (the
+// re-disposition tail or an appended row's own verdict); A-42-1-2's
+// doc-status tail landed on HYPERVISOR_STATE; F-42-2-1's whitelist
+// amendment verbatim in the TCB statement; the A-G1-* dispositions
+// under owner a-g1-corr; the inventory refresh counts re-derived
+// in-pin (248/140,584/556/132 at 9495733d); the roadmap's
+// pending-signoff marker with no unearned close-out claim; ledger
+// completeness 42.1..42.6; the sidecar fields; this lane's row at
+// END.
+pub mod r42_6;
+
 // ─── Phase 39.2-corr (p39/corr-2): the audit findings' corrective ────
 // F-39-2-A mirrors dma_ref_count onto the SLPT record's life —
 // dma_map_and_record retains the resolved HPA range before install

@@ -67,7 +67,9 @@ The gate audit's consolidated carry table names exactly six
 `carried-into-1.x` rows — *"3 milestones (R0.3, R0.4, R0.7) + 3
 sub-rows (R0.1B.4, R0.2B, R0.2B-I.3B)"* — the 1.x venue set. Each
 lands here with its carry cell verbatim; the name-diff vs
-`R0_14_GATE_AUDIT.md` §5 is empty:
+`R0_14_GATE_AUDIT.md` §5 is empty. One amendment-class row rides the
+table by **42.6's re-disposition** — recorded verbatim, outside the
+audit six (the audit's own cell stays "open" at its snapshot HEAD):
 
 | audit row | the audit's carry cell (verbatim) | the 1.x venue (this doc) |
 |-----------|-----------------------------------|---------------------------|
@@ -77,6 +79,7 @@ lands here with its carry cell verbatim; the name-diff vs
 | **R0.3** | *"The whole SVM runtime-evidence leg set — reason verbatim: the gate (nested-SVM KVM box absent; DQ-29-1's TCG bound `qemu64,+svm,+npt`, never nrip-save). Owner: the user (DQ-RM-6 logistics); park: `r41-k` AMD column."* | The K-AMD box — user-owned (DQ-RM-6). |
 | **R0.4** | *"The Intel execution-evidence set — reason: the gate (nested-VMX KVM or rented bare-metal Intel absent). Owner: the user (DQ-RM-6); park: `r41-k` Intel column + matrix KVM-Intel column."* | The K-Intel box — user-owned. |
 | **R0.7** | *"Real-silicon legs — reason: the gate (real VT-d hardware absent; `37-HW-3` parked run-ready; authored legs `KI-3` + `HWI-2` at `r41-k`). Owner: the user (DQ-RM-6)."* | Real VT-d hardware legs — user-owned. |
+| **m-38-2** | *"open — honestly open at 'a 42.x row' (the audit §5's cell verbatim); re-dispositioned at 42.6 — carried-into-1.x: the DDENV corroborate-vs-mint precondition divergence is amendment-class on a frozen wire (mint side cap/space.rs ~:2909; corroborate side shared/src/ddenv.rs:351–355 + inventory.rs:267–271)"* | **The DDENV amendment lane** — the §8 amendment gate when a phase consumes it (added at 42.6's sweep). |
 
 ## 4. The Track-G continuation — the AI pillar at branch state
 

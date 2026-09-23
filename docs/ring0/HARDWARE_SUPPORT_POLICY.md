@@ -257,3 +257,18 @@ claim the matrix does not carry.
 the promotion moves exactly the cells that ran — the matrix's own
 cells, cited — and a Tier-1 promotion still requires both vendors
 evidenced on HW (the roadmap's verbatim rule, P41-R3).
+
+## Phase 42 — the 1.0 boundary record lands (2026-09-23, PLAN-PHASE42 42.6 — status text only)
+
+`docs/ring0/R0_14_BOUNDARY_1.0.md` is the user-facing 1.0 contract
+this policy feeds — its three lists land verbatim: **6 supported
+under-emulation / 15 gated / 6 refused** (P42-R6: "supported" means
+TCG-proven only; zero Tier-1 hardware claim — the roadmap's "no Tier
+1 claim without both vendors on HW" survives intact). This policy's
+Tier rows stand unchanged: every silicon cell still reads
+`not run — gated on X` — the matrix's own verdicts, user-owned
+provisioning per DQ-RM-6 (the parked legs live run-ready at
+`kernel/logs/r41-k/NOTES.md`). No gate/tier flips this phase; no
+silicon evidence exists to move one. The phase-history's last row
+stays `pending-signoff` on the roadmap until the architect signs
+42-rev.

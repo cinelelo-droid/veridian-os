@@ -115,7 +115,7 @@ device knowledge.
 
 | member | file set | LoC | what the code actually does |
 | --- | --- | ---: | --- |
-| **PCI ECAM** | `pci/{mod,topology,device,capchain,ecam}.rs` | 1,124 | Enumerates BDF through the MCFG ECAM window (`topology`/`device`), walks capability chains (`capchain`, the §6.5 unsafe-capability analysis, the MSI-X cap walk), maps ECAM pages into the physmap and reads dwords (`ecam::read_dword_phys` → `read_config_u32`/`read_config_dword`/`read_config_dump`). **Plus a bounded write leg — flagged §4.3.** The Navi33 policy lives outside Ring 0 (`tools/navi33_candidates.py` since 39.7). |
+| **PCI ECAM** | `pci/{mod,topology,device,capchain,ecam}.rs` | 1,124 | Enumerates BDF through the MCFG ECAM window (`topology`/`device`), walks capability chains (`capchain`, the §6.5 unsafe-capability analysis, the MSI-X cap walk), maps ECAM pages into the physmap and reads dwords (`ecam::read_dword_phys` → `read_config_u32`/`read_config_dword`/`read_config_dump`). **Plus a bounded config-write leg — the member's bound amended in place at 42.6 to "PCI ECAM read + bounded-config-write leg (BDF-scoped, 4B, gate-checked)"; the flag's mechanics stay verbatim at §4.3.** The Navi33 policy lives outside Ring 0 (`tools/navi33_candidates.py` since 39.7). |
 | **IOMMU** | `iommu/` (14 files: `mod`, `intel_vtd`, `amd_vi`, `intel_ir`, `intel_encoding`, `amd_encoding`, `intel_caps`, `intel_invscope`, `fault`, `domain`, `scope`, `bounds`, `tables`, `selftest`) | 7,872 | Programs the translation machinery: DMAR root/context-table entries (`intel_vtd`, 36 volatile sites), GCMD.TE translation enable behind `iommu-program-confirm`, IOTLB invalidation drains, IVHD/DTE side (`amd_vi`, 15), FRCD fault drain → `Quarantined` (`fault.rs`), IRTE/IR surface (`intel_ir`). |
 | **APIC/IOAPIC** | `x86_64/ioapic.rs` (180), `idt.rs`, `smp.rs` (2,483), `bootstrap_slot.rs`, `timer.rs`, `mm/{mod,vmm,tlb}.rs`, `acpi/madt.rs` | — | IOAPIC IOREGSEL/IOWIN window at `0xFEC0_0000` + `mask()` (`ioapic.rs`); LAPIC EOI writes at `0xFEE0_0000+0xB0` (`idt.rs`, `x86_64/mod.rs` `lapic_write`, `timer.rs`); `smp.rs` ICR writes + the INIT/SIPI sequence + the `0x8000` trampoline payload stores (`bootstrap_slot.rs`); `madt.rs` is the APIC-ID/IOAPIC *table parse* — the knowledge source, never a device write; `mm/{mod,vmm}` map the LAPIC/IOAPIC physmap pages with UC hygiene, `tlb.rs` carries `LAPIC_BASE` for shootdown vectors. |
 | **timers** | `x86_64/timer.rs` (110), `smp.rs` (the PIT delay), `pre_if_hpet.rs` (1,565), `pre_if_pm_timer.rs` (678), `hpet_temp_enable.rs` + `tsc_hpet_calibration.rs` (pure models), `acpi/{hpet,fadt}.rs` (parse side) | — | PIT channel-0 programming `0x40`/`0x43` (`timer.rs`); the PIT channel-2/`0x61` micro-delay the INIT-SIPI wait uses (`smp.rs`); HPET MMIO volatile reads + the F.0E-only General-Configuration `0x10` store + `invlpg` (`pre_if_hpet.rs`); PM-timer `inl`/MMIO reads (`pre_if_pm_timer.rs`). `hpet_temp_enable.rs`/`tsc_hpet_calibration.rs` carry zero MMIO — pure models driving the access; `acpi/{hpet,fadt}.rs` are table parse only. |
@@ -145,6 +145,19 @@ Enable/Function-Mask dword, the 36.4 leg), both through
 (`ecam.rs:190`). The leg is bounded — two door-masked targets, claimed
 functions only — but "read" it is not. Recorded for the architect's
 disposition at 42.6, never smoothed into the member's "read-side" claim.
+
+**Disposition landed at 42.6 (the architect's call, recorded in the
+lane's input set): the member's bound is amended in place** — the
+PCI ECAM whitelist entry now reads "read + bounded-config-write leg
+(BDF-scoped, 4B, gate-checked)". The leg was always inside
+device-mediation scope (`SYS_DEVICE_CFG` is the device-doors row the
+boundary's supported claim rides); this doc's own delta-table
+convention covers the honest posture — the member's cell carries the
+amended bound, this flag's mechanics stay verbatim, and nothing about
+the write leg's shape changed (two door-masked targets, claimed
+functions only). Amended, never silently widened: the whitelist quote
+above remains the roadmap's verbatim; the member's recorded bound is
+what changed.
 
 ### 4.4 The coverage sweep (the sixth-delta check)
 
@@ -221,7 +234,7 @@ tail (`RING0_COMPONENT_INVENTORY` :149–178):
 
 | finding | class | substance | owner |
 | --- | --- | --- | --- |
-| **F-42-2-1** | minor — member-bound exceeded | The PCI ECAM member carries a bounded **write** leg beyond the whitelist's literal "read" bound: `SYS_DEVICE_CFG` → `write_config_u32` → `door_cfg_write_command` (PCI_COMMAND RMW) + `door_cfg_write_msix_mc` (MSI-X MC) — §4.3. A direction extension on a whitelisted member, not a new device class; the sweep found no sixth. | the architect — disposition at 42.6 |
+| **F-42-2-1** | minor — member-bound exceeded | The PCI ECAM member carries a bounded **write** leg beyond the whitelist's literal "read" bound: `SYS_DEVICE_CFG` → `write_config_u32` → `door_cfg_write_command` (PCI_COMMAND RMW) + `door_cfg_write_msix_mc` (MSI-X MC) — §4.3. A direction extension on a whitelisted member, not a new device class; the sweep found no sixth. | the architect — **dispositioned at 42.6**: the whitelist entry amended in place ("read + bounded-config-write leg (BDF-scoped, 4B, gate-checked)") — §4.3's landed record |
 
 ## 8. The lane's own pins
 
@@ -234,6 +247,21 @@ table sums to the totals, the arch sub-splits verbatim (VMX 82/17, SVM
 sweep produced no unnamed MMIO sites — the single bound-exceeding leg is
 named as F-42-2-1), the removal's before/after numbers verbatim, the
 honesty sentences carried, the sidecar fields, the ledger row at END.
+
+---
+
+## 42.6 disposition tail (2026-09-23, PLAN-PHASE42 42.6 — status text only)
+
+**F-42-2-1 dispositioned at 42.6 — the PCI ECAM whitelist entry
+amended in place** (the architect's call, carried in the 42.6 lane's
+input set verbatim): the member's recorded bound now reads "PCI ECAM
+read + bounded-config-write leg (BDF-scoped, 4B, gate-checked)". The
+leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
+the device-doors wire the 1.0 boundary's claims ride — so the doc's
+own delta-table convention covers it rather than a named 1.x carry.
+The counts above are untouched (248 / 140,584 / 556 / 132 re-derived
+identical at `9495733d`); the amendment is bound-record, never
+code — amended openly, never silently widened.
 
 ---
 

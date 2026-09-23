@@ -176,3 +176,18 @@ MAX_TRACKED_CPUS=8 at mm/tlb_targets.rs:4 — 'oito' unchanged). Dated
 era counts (28/29/44/14 harness tests) and the 'alto'/'1 store pair'
 qualitative cells kept verbatim — era records, not current-state
 claims.
+
+## 42.6 recount status tail (2026-09-23, PLAN-PHASE42 42.6 — re-derived at HEAD `9495733d`)
+
+Re-derived under the declared lexical recount (`unsafe fn` +
+`unsafe {` + `unsafe impl` per file; `asm!` via `rg -c 'asm!'`):
+`kernel/src` = **248 .rs / 140,584 LoC / 556 unsafe / 132 `asm!`** —
+identical to the 42.2 TCB statement (the merges since are doc/tools/
+userland lanes; `kernel/src` untouched). Row figures verified: VMX
+82/17 @ 1,608 lines, SVM 40/6 @ 1,602, Scheduler/TCB 20, IOMMU 41,
+PM Timer 3, Common VMM API 0, Panic 2+ — all stand. `platform/`
+41,898 LoC + `component/` 17,862 + the `virtio/{core,queue,device}`
+halves stay `#![forbid(unsafe_code)]` (the 7 virtio unsafe live in
+`virtio/transport.rs`, the ported-model's non-forbid half). No class
+flips; no component added or removed this phase; the phase-history
+row stays `pending-signoff` until 42-rev.
