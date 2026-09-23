@@ -7,13 +7,15 @@
 //! What the pins prove without booting (axis-1 pins re-aimed
 //! post-i1-corr2 to the landed fix):
 //!
-//!   * M-I1-1's post-fix anchors: `entry.tcb.dying = was_dying` is
-//!     written on all three fail-closed gates (the mark at
-//!     `entry.tcb.dying = true` captures `was_dying` first — no
-//!     unconditional `dying = false` survives), the exit path's own
-//!     mark sits at `SYS_PROCESS_EXIT`, the reaper's `ready` is
-//!     `dying && Inactive`, and `release_pending_exit` gained a
-//!     delete-path call site — the stranded-record arm closed;
+//!   * M-I1-1's post-fix anchors: `entry.tcb.dying = was_dying ||
+//!     pending_exit_recorded(thread_idx)` is written on all three
+//!     fail-closed gates (the mark at `entry.tcb.dying = true`
+//!     captures `was_dying` first; the architect's option-1 ruling
+//!     OR-ed the standing record — no unconditional `dying = false`
+//!     survives), the exit path's own mark sits at `SYS_PROCESS_EXIT`,
+//!     the reaper's `ready` is `dying && Inactive`, and
+//!     `release_pending_exit` gained a delete-path call site — the
+//!     stranded-record arm closed;
 //!   * m-I1-1's closed seam: `thread_idx_by_tid(frame.rsi)` resolves
 //!     BEFORE `with_tcb_object_mut` takes the hold, and the in-hold
 //!     check re-verifies the occupant's `tcb.tid == frame.rsi`;
@@ -68,13 +70,16 @@ mod tests {
 
     // ── the verified defect/fidelity cells ─────────────────────────
 
-    /// (axis 1 — M-I1-1 evidence) re-aimed post-i1-corr2: `dying` is
-    /// monotonic-per-owner — the mark captures `was_dying`, all three
-    /// fail-closed gates restore the SAVED value (no unconditional
-    /// `dying = false` survives), the exit path marks the same field
-    /// before `block_current`, the reaper's `ready` is `dying &&
-    /// Inactive`, and `release_pending_exit` gained a delete-path call
-    /// site — the corpse + stranded-record arms closed at anchor.
+    /// (axis 1 — M-I1-1 evidence) re-aimed post-i1-corr2 (+ the
+    /// architect's option-1 ruling): `dying` is monotonic-per-owner —
+    /// the mark captures `was_dying`, all three fail-closed gates
+    /// restore `was_dying || pending_exit_recorded(thread_idx)` (the
+    /// conditional closes the straddler a plain restore left open; no
+    /// unconditional `dying = false` survives), the exit path marks
+    /// the same field before `block_current`, the reaper's `ready` is
+    /// `dying && Inactive`, and `release_pending_exit` gained a
+    /// delete-path call site — the corpse + stranded-record arms
+    /// closed at anchor.
     #[test]
     fn axis1_dying_undo_clobber_and_record_leak_shape() {
         let s = read_anchor(SCHEDULER);
@@ -89,9 +94,10 @@ mod tests {
         );
         let f = flat(&s);
         assert_eq!(
-            s.matches("entry.tcb.dying = was_dying").count(),
+            s.matches("entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx)")
+                .count(),
             3,
-            "a fail-closed gate does not restore was_dying — re-aim drifted"
+            "a fail-closed gate lacks the conditional restore — re-aim drifted"
         );
         assert!(
             f.contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),

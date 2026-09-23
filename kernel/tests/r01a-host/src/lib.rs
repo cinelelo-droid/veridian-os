@@ -1294,8 +1294,9 @@ pub mod sched {
         /// VSpace (lone-thread kill) unmaps and frees the stack once.
         /// The two skip arms are observably distinct via
         /// `DELETE_THREAD_VSPACE_CLASS`.
-        /// i1-corr2 mirror: the undo restores the SAVED flag — a mark
-        /// this mock did not author (SYS_PROCESS_EXIT's) survives.
+        /// i1-corr2 mirror: the undo restores the SAVED flag OR-ed with
+        /// a standing pending-exit record — a mark this mock did not
+        /// author (SYS_PROCESS_EXIT's) survives, incl. the straddler.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             let stack = {
                 let mut entry = THREADS
@@ -1310,7 +1311,7 @@ pub mod sched {
                 entry.tcb.dying = true;
                 // In the real kernel there are IPC queue purges and other checks
                 // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = was_dying;
+                entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
                 entry
                     .tcb
                     .provisioned_user_stack
@@ -1365,6 +1366,16 @@ pub mod sched {
                     *slot = (0, crate::mm::address::PhysAddr::ZERO);
                 }
             }
+        }
+
+        /// i1-corr2 ruling mirror: read-only pending-record scan — a
+        /// standing record ⇔ an exit committed, so its `dying` mark is
+        /// irrevocable by any deleter's undo.
+        pub fn pending_exit_recorded(thread_idx: usize) -> bool {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .any(|(idx, _)| *idx == thread_idx)
         }
 
         #[cfg(test)]

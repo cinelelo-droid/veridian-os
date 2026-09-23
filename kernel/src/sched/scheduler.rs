@@ -3489,9 +3489,14 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // published but the switch has not happened) or its register save is
         // deferred (`switch_out_pending`) — deletion must fail closed. A
         // refused delete must leave a live thread fully functional, so the
-        // T2 dying mark is undone before returning.
+        // T2 dying mark is undone before returning. i1-corr2 ruling: undo
+        // to the SAVED flag OR-ed with a standing pending-exit record —
+        // once the exit path recorded (:1252, always before its mark) the
+        // mark is irrevocable by any deleter's undo (the straddler arm:
+        // a deleter marking pre-mark but restoring inside the
+        // mark→block_current gap keeps the exit's mark standing).
         if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
-            entry.tcb.dying = was_dying;
+            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread owns a core switch slot (current or mid switch-out)");
@@ -3501,7 +3506,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // process of entering) a vCPU run.  Undo the T2 dying mark and refuse
         // so the runner can return and clear `active_vcpu` itself.
         if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
-            entry.tcb.dying = was_dying;
+            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread is inside a vCPU run (authoritative gate)");
@@ -3511,7 +3516,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             ThreadState::Running => {
                 // Unreachable while the gate above stands (a Running thread
                 // is always current on its core); kept as belt-and-braces.
-                entry.tcb.dying = was_dying;
+                entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
                 return Err("cannot delete running thread");
             }
             ThreadState::Ready => {
@@ -3810,6 +3815,18 @@ pub fn release_pending_exit(thread_idx: usize) {
             *slot = (0, crate::mm::address::PhysAddr::ZERO);
         }
     }
+}
+
+/// i1-corr2/M-I1-1 (architect ruling): does the pending-exit table carry
+/// a record for this index? Read-only scan — safe to call inside the
+/// delete gates' CORE_QUEUES + THREADS hold: the table is its own lock,
+/// taken bare at every site, so the nest has no inverse. The record is
+/// written before the exit path's `dying` mark, so "a record exists" ⇔
+/// "an exit committed" — the signal the conditional undo reads: once a
+/// record stands, `dying` is irrevocable by any deleter's undo.
+fn pending_exit_recorded(thread_idx: usize) -> bool {
+    let table = PENDING_EXIT_VSPACES.lock();
+    table.iter().any(|(idx, _)| *idx == thread_idx)
 }
 
 /// A3 conservation baseline (bringup evidence only): captured before the

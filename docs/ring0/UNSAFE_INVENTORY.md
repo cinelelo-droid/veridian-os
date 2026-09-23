@@ -108,12 +108,13 @@ Lexical recount under the declared convention:
 
 ```
 find kernel/src -name '*.rs' | wc -l                                  -> 248
-cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,662
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,679
 rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
 rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 ```
 
-+26 LoC vs the a-i1-corr row — the i1-corr2 kernel/src delta
-(`sched/scheduler.rs` +18, `syscall/mod.rs` +8; the i-rev-1
-corrective's `was_dying` capture/restore, pending-exit release on
-erase, and in-hold tid re-verify); no `unsafe`/`asm!` delta.
++43 LoC vs the a-i1-corr row — the i1-corr2 kernel/src delta
+(`sched/scheduler.rs` +35, `syscall/mod.rs` +8; the i-rev-1
+corrective's `was_dying || pending_exit_recorded` conditional
+restore, pending-exit release on erase, the pending-record reader,
+and in-hold tid re-verify); no `unsafe`/`asm!` delta.
