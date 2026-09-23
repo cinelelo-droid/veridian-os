@@ -8653,3 +8653,11 @@ pub mod r_sch_rev1;
 // conformant anchors, the ledger-row-END + sidecar fields, and the
 // README tally.
 pub mod r_virt_audit1;
+
+// Lane `mem-rev-1` (review/mem-1): adversarial + fidelity review pins
+// for the a-mem-corr corrective — report shape + verdict, per-finding
+// anchors (incarnation resurrection, consult→walk TOCTOU, detector
+// wedge, register-vs-destroy TOCTOU, mid-walk-Err leak semantics,
+// cfg'd diagnostic door, doc-drift), the verified-good invariants,
+// and the ledger-row-END + sidecar fields.
+pub mod r_mem_rev1;

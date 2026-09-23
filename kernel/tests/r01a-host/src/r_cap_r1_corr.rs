@@ -466,6 +466,7 @@ mod tests {
             .iter()
             .position(|l| l.starts_with("| cap-r1-corr |"))
             .expect("the cap-r1-corr ledger row is missing");
+        // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
@@ -476,7 +477,8 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| sch")
-                    || next_row.starts_with("| corr"),
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| mem-"),
                 "an unexpected U-ledger row follows cap-r1-corr: {next_row:?}"
             );
         }

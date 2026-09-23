@@ -1,0 +1,663 @@
+//! Lane `mem-rev-1` (review/mem-1): adversarial + fidelity review pins
+//! for merged `a-mem-corr` (the audit-mem-1 corrective — merge
+//! `23d17142`, reviewed at `84352a37`). Source-anchor assertions per
+//! convention. Review lanes never touch source — these pins freeze the
+//! review verdict, each finding's verbatim anchors, the verified-good
+//! invariants, and the ledger position. Verdict: REVISE — 0c/2M/2m/3n.
+//!
+//!   * F-MEM-REV-1-1 (major): phys-incarnation resurrection — a
+//!     recycled root phys re-issues Registered; stale mapping records
+//!     and stale bound-TCB grants revive against the new incarnation;
+//!     the is_registered-only doors have no phys-match to fall back on.
+//!   * F-MEM-REV-1-2 (major): consult→walk TOCTOU on TCB_CONFIGURE,
+//!     MAP_FRAME's decoded arm, and release_provisioned_user_stack —
+//!     the liveness consult is not serialized with the walk it
+//!     authorizes (a concurrent destroy frees the tables between).
+//!   * F-MEM-REV-1-3 (minor): DetectorOffline refuse-all wedges
+//!     detectorless hardware configs (>64 managed regions, >~128GiB
+//!     span, carve failure) — availability, not just posture.
+//!   * F-MEM-REV-1-4 (minor): register-vs-destroy TOCTOU —
+//!     register_vspace_record stamps Registered + clears the tombstone
+//!     unconditionally; a racing destroy leaves a live record on
+//!     freed tables.
+//!   * F-MEM-REV-1-5 (note): mid-walk Err → permanent tail leak; the
+//!     claim's "record the retry can complete against" is not the
+//!     landed shape (record released first, tombstone blocks retry).
+//!   * F-MEM-REV-1-6 (note): ungated stored-root walk survives behind
+//!     cfg `r01e-tcb-pf-diagnostic` (read-only).
+//!   * F-MEM-REV-1-7 (note): doc-drift cells + `let _ =` discard
+//!     residue (F-CAP-REV-1-3 class).
+//!   * Verified-good: all six door gates + decode source land as
+//!     claimed; copy leaf-flag check inside one EDIT hold;
+//!     DetectorOffline precedes the bitmap gate; tombstone precedes
+//!     every free + honored frees; spawn registration at both sites;
+//!     minors anchors; recount re-derives 248/141,883/557/132; no
+//!     allow/cfg evasion; `| mem-rev-1 |` at ledger END.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/reviews/REV-MEM-1.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/mem-rev-1.cmd.txt";
+    const VMM: &str = "kernel/src/mm/vmm.rs";
+    const PMM: &str = "kernel/src/mm/pmm.rs";
+    const ADDRESS: &str = "kernel/src/mm/address.rs";
+    const MM_MOD: &str = "kernel/src/mm/mod.rs";
+    const USERCOPY: &str = "kernel/src/mm/usercopy.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const CONSUMER: &str = "kernel/src/component/consumer.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const KLOADER: &str = "kernel/src/loader/mod.rs";
+    const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_mem_audit1.rs";
+    const R42_6: &str = "kernel/tests/r01a-host/src/r42_6.rs";
+    const R42_2: &str = "kernel/tests/r01a-host/src/r42_2.rs";
+    const PMM_HOST: &str = "kernel/tests/r01a-host/src/phase2_tests/pmm_reservation.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn arm<'a>(src: &'a str, start: &str, next: &str) -> &'a str {
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} missing"));
+        let e = src[s..]
+            .find(next)
+            .map(|i| s + i)
+            .unwrap_or_else(|| panic!("{next} must follow {start}"));
+        &src[s..e]
+    }
+
+    // ── Report shape ────────────────────────────────────────────────
+
+    /// The report exists at the convention path, carries the REVISE
+    /// verdict with the compact count, and names all seven findings.
+    #[test]
+    fn report_shape_verdict_and_finding_census() {
+        let report = read_anchor(REPORT);
+        assert!(report.contains("# REV-MEM-1 — review of a-mem-corr"));
+        assert!(report.contains("**REVISE** — 0 critical / 2 major / 2 minor / 3 notes"));
+        assert!(report.contains("`0c/2M/2m/3n`"));
+        for id in [
+            "F-MEM-REV-1-1", "F-MEM-REV-1-2", "F-MEM-REV-1-3",
+            "F-MEM-REV-1-4", "F-MEM-REV-1-5", "F-MEM-REV-1-6",
+            "F-MEM-REV-1-7",
+        ] {
+            assert!(report.contains(id), "report missing finding {id}");
+        }
+        for disposition in ["**major**", "minor", "note", "VERIFIED"] {
+            assert!(report.contains(disposition));
+        }
+        // The findings carry their verbatim anchors.
+        for needle in [
+            "cap/space.rs:7763-7774",
+            "syscall/mod.rs:2665-2677",
+            "helpers.rs:258",
+            "vmm.rs:1475-1485",
+            "sched/scheduler.rs:285",
+        ] {
+            assert!(report.contains(needle), "report missing anchor {needle}");
+        }
+    }
+
+    // ── F-MEM-REV-1-1: phys-incarnation resurrection ────────────────
+
+    /// Registry is phys-keyed: Registered-first consult, register
+    /// stamps + clears tombstone, root freed to PMM at destroy — so a
+    /// re-issued phys revives every stale keying. The decode source's
+    /// own comment states the recycled-phys invariant the check does
+    /// not achieve; four doors gate on is_registered/registration_state
+    /// alone (no phys-match).
+    #[test]
+    fn rev1_1_incarnation_resurrection_anchors() {
+        let vmm = flat(&read_anchor(VMM));
+        // Registered is checked first — a recycled phys reads live.
+        // (The `///` markers survive flat() — assert each line's
+        // fragment rather than spanning the comment break.)
+        assert!(
+            vmm.contains("`Registered`ischeckedfirstsoa")
+                && vmm.contains("afreshrecordonastill-tombstonedphyspage)is")
+                && vmm.contains("///live,notdestroyed"),
+            "Registered-first consult moved"
+        );
+        // register_vspace_record stamps unconditionally + clears the
+        // tombstone — the mechanism that re-issues the incarnation.
+        assert!(vmm.contains("pubfnregister_vspace_record("));
+        let reg = &vmm[vmm.find("pubfnregister_vspace_record(").unwrap()..];
+        assert!(reg.contains("clear_vspace_tombstone(root);"));
+        // destroy frees the root phys to the PMM — re-issue source.
+        assert!(vmm.contains("pmm.lock().free(root,0).is_ok()"));
+        // No generation/incarnation field exists on VSpaceRecord.
+        assert!(!vmm.contains("incarnation") && !vmm.contains("generation:"));
+
+        let space = flat(&read_anchor(SPACE));
+        // The decode source names the recycled-phys threat, then
+        // authorizes on a phys-valued is_registered anyway.
+        assert!(
+            space.contains("arecycledphyswould")
+                && space.contains("otherwiseinheritthestalebinding'sgrant"),
+            "decode-source stale-grant comment moved"
+        );
+        assert!(
+            space.contains("vspace_is_registered(target_vspace)||target_vspace==crate::mm::vmm::active_pml4()"),
+            "decode-source liveness check moved"
+        );
+
+        // The four is_registered-only doors (no per-record phys-match).
+        let syscall = flat(&read_anchor(SYSCALL));
+        assert!(
+            syscall.contains("!crate::mm::vmm::vspace_is_registered(vspace_root)"),
+            "TCB_CONFIGURE is_registered gate moved"
+        );
+        assert!(
+            syscall.contains("!crate::mm::vmm::vspace_is_registered(v)"),
+            "MAP_FRAME decoded-arm gate moved"
+        );
+        let usercopy = flat(&read_anchor(USERCOPY));
+        assert!(usercopy.contains("vspace_registration_state(vspace_root)"));
+        let helpers = flat(&read_anchor(HELPERS));
+        assert!(helpers.contains("vspace_registration_state(vspace_root)"));
+    }
+
+    // ── F-MEM-REV-1-2: consult→walk TOCTOU on three doors ───────────
+
+    /// MAP_FRAME's gate precedes `with_frame_mut` (CAP_SPACE) in source
+    /// order; TCB_CONFIGURE's consult precedes `new_for_process` with no
+    /// intervening CAP_SPACE; release_provisioned_user_stack consults
+    /// then walks lock-free. Destroy serializes tombstone+walk under
+    /// CAP_SPACE→EDIT — the interleave is real.
+    #[test]
+    fn rev1_2_consult_walk_toctou_anchors() {
+        let syscall = read_anchor(SYSCALL);
+        let flat_sys = flat(&syscall);
+
+        // MAP_FRAME decoded arm: the is_registered gate sits before the
+        // with_frame_mut hold that performs the map.
+        let map_arm = arm(
+            &syscall,
+            "SYS_VSPACE_MAP_FRAME =>",
+            "SYS_IOPORT_ENABLE =>",
+        );
+        let gate_pos = map_arm
+            .find("vspace_is_registered(v)")
+            .expect("MAP_FRAME gate moved");
+        let hold_pos = map_arm
+            .find("with_frame_mut")
+            .expect("MAP_FRAME with_frame_mut moved");
+        assert!(
+            gate_pos < hold_pos,
+            "MAP_FRAME consult is no longer outside the with_frame_mut hold — re-review"
+        );
+
+        // TCB_CONFIGURE: consult precedes the provisioned-stack map.
+        let cfg_arm = arm(&syscall, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
+        let consult_pos = cfg_arm
+            .find("vspace_is_registered(vspace_root)")
+            .expect("TCB_CONFIGURE consult moved");
+        let walk_pos = cfg_arm
+            .find("PageTableManager::new_for_process(vspace_root)")
+            .expect("TCB_CONFIGURE walk moved");
+        assert!(
+            consult_pos < walk_pos,
+            "TCB_CONFIGURE consult no longer precedes the walk — re-review"
+        );
+        let between = &cfg_arm[consult_pos..walk_pos];
+        assert!(
+            !between.contains("CAP_SPACE.lock()"),
+            "a CAP_SPACE hold appeared between consult and walk — re-review"
+        );
+
+        // release_provisioned_user_stack: consult at entry, walk after,
+        // no CAP_SPACE between.
+        let helpers = read_anchor(HELPERS);
+        let rel = arm(
+            &helpers,
+            "fn release_provisioned_user_stack",
+            "fn bound_tcb_thread_idx",
+        );
+        let consult = rel
+            .find("vspace_registration_state(vspace_root)")
+            .expect("stack-release consult moved");
+        let walk = rel
+            .find("PageTableManager::new_for_process(vspace_root)")
+            .expect("stack-release walk moved");
+        assert!(consult < walk);
+        assert!(
+            !rel[consult..walk].contains("CAP_SPACE.lock()"),
+            "a CAP_SPACE hold appeared between consult and walk — re-review"
+        );
+
+        // Destroy holds CAP_SPACE→EDIT across tombstone+walk — the
+        // serializing hold the three doors never take.
+        let vmm = read_anchor(VMM);
+        let destroy = arm(&vmm, "pub fn destroy_vspace", "/// A1 bringup evidence");
+        let cap_pos = destroy.find("CAP_SPACE.lock()").unwrap();
+        let edit_pos = destroy.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
+        let tomb_pos = destroy.find("note_vspace_destroyed(root)").unwrap();
+        let free_pos = destroy.find("pmm.lock().free(leaf_phys, 0)").unwrap();
+        assert!(cap_pos < edit_pos && edit_pos < tomb_pos && tomb_pos < free_pos);
+
+        // Contrast: UNMAP/PROTECT consult INSIDE with_frame_mut;
+        // copy_to_user holds EDIT across consult+check+store.
+        assert!(flat_sys.contains("with_frame_mut(&frame_cap,|frame_obj|"));
+        let usercopy = flat(&read_anchor(USERCOPY));
+        let edit = usercopy.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
+        let consult = usercopy.find("vspace_registration_state(vspace_root)").unwrap();
+        let store = usercopy.find("copy_nonoverlapping").unwrap();
+        assert!(edit < consult && consult < store);
+    }
+
+    // ── F-MEM-REV-1-3: DetectorOffline refuse-all wedge ─────────────
+
+    /// The refusal precedes the bitmap gate; the three real
+    /// detector_disabled triggers exist; the trait-level frees discard
+    /// the Err.
+    #[test]
+    fn rev1_3_detector_offline_wedge_anchors() {
+        let pmm = read_anchor(PMM);
+        let flat_pmm = flat(&pmm);
+        assert!(flat_pmm.contains("DetectorOffline,"));
+        assert!(
+            flat_pmm.contains(
+                "ifself.alloc_map==0||self.detector_disabled{returnErr(PmmError::DetectorOffline);}"
+            ),
+            "the DetectorOffline refusal moved"
+        );
+        let offline = flat_pmm
+            .find("returnErr(PmmError::DetectorOffline);")
+            .unwrap();
+        let bitmap_gate = flat_pmm.find("ifself.alloc_map!=0{").unwrap();
+        assert!(offline < bitmap_gate, "refusal must precede the bitmap gate");
+        // The three disable triggers latch detector_disabled.
+        assert!(
+            flat_pmm.matches("self.detector_disabled=true;").count() >= 3,
+            "detector disable exits drifted"
+        );
+        assert!(flat_pmm.contains("MAX_MANAGED_RANGES:usize=64"));
+        assert!(flat_pmm.contains("spantoolarge;double-freedetectordisabled"));
+        assert!(flat_pmm.contains("bitmapcarvefailed;detectordisabled"));
+        // Trait-level frees still discard the Err silently.
+        assert!(flat_pmm.contains("let_=self.free(frame.start_address(),0);"));
+        assert!(flat_pmm.contains("let_=self.free(frame.start_address(),order);"));
+    }
+
+    // ── F-MEM-REV-1-4: register-vs-destroy TOCTOU ───────────────────
+
+    /// register_vspace_record stamps Registered unconditionally and
+    /// clears the tombstone — no check that the root was just
+    /// destroyed; destroy's registry holds are scoped windows, not a
+    /// hold across the walk.
+    #[test]
+    fn rev1_4_register_destroy_toctou_anchors() {
+        let vmm = read_anchor(VMM);
+        let reg = arm(&vmm, "pub fn register_vspace_record", "pub fn update_vspace_affinity");
+        // Dedup + unconditional stamp + tombstone clear; NO
+        // Destroyed-refusal arm.
+        assert!(reg.contains("entry.root == root"));
+        assert!(reg.contains("*slot = Some(VSpaceRecord"));
+        assert!(reg.contains("clear_vspace_tombstone(root);"));
+        assert!(
+            !reg.contains("VSpaceRegistration::Destroyed"),
+            "a tombstone-aware registration appeared — re-review"
+        );
+        // destroy's tombstone guard still refuses a second pass.
+        let destroy = arm(&vmm, "pub fn destroy_vspace", "/// A1 bringup evidence");
+        assert!(destroy.contains("vspace already destroyed"));
+    }
+
+    // ── F-MEM-REV-1-5: mid-walk Err → permanent tail leak ───────────
+
+    /// The record is released + tombstoned BEFORE the walk; the Err
+    /// arms sit post-tombstone; a retry refuses at the top — the
+    /// un-walked tail has no recovery object.
+    #[test]
+    fn rev1_5_midwalk_err_leak_anchors() {
+        let vmm = read_anchor(VMM);
+        let destroy = arm(&vmm, "pub fn destroy_vspace", "/// A1 bringup evidence");
+        let tomb_pos = destroy.find("note_vspace_destroyed(root)").unwrap();
+        let first_free = destroy.find("pmm.lock().free(leaf_phys, 0)").unwrap();
+        let err_pos = destroy
+            .find("huge leaf in user half (unsupported)")
+            .unwrap();
+        let root_free = destroy.find("pmm.lock().free(root, 0)").unwrap();
+        // Tombstone precedes every free; the Err arms sit between
+        // tombstone and the root free — a mid-walk Err after committed
+        // frees leaks the tail; the retry refuses.
+        assert!(tomb_pos < first_free, "tombstone must precede the frees");
+        assert!(tomb_pos < err_pos && err_pos < root_free);
+        assert_eq!(
+            destroy.matches("huge leaf in user half (unsupported)").count(),
+            3,
+            "the post-tombstone Err-arm census drifted"
+        );
+        assert!(destroy.contains("vspace already destroyed"));
+        // Honored frees, not attempts.
+        assert!(destroy.contains("report.free_failures += 1;"));
+        assert!(!destroy.contains("let _ = pmm.lock().free("));
+    }
+
+    // ── F-MEM-REV-1-6: cfg'd diagnostic door ────────────────────────
+
+    /// The r01e diagnostic walks a stored `tcb.vspace_root` through
+    /// `new_for_process` (read-only inspect_page), compiled only under
+    /// the diagnostic feature.
+    #[test]
+    fn rev1_6_r01e_diagnostic_door_anchors() {
+        let sched = read_anchor(SCHED);
+        assert!(sched.contains("#[cfg(feature = \"r01e-tcb-pf-diagnostic\")]"));
+        let diag = arm(&sched, "pub fn r01e_trace_tcb", "#[cfg(not(feature = \"r01e-tcb-pf-diagnostic\"))]");
+        assert_eq!(
+            diag.matches("PageTableManager::new_for_process(vspace)").count(),
+            2,
+            "the diagnostic's stored-root walk drifted"
+        );
+        assert!(diag.contains("inspect_page"));
+        assert!(
+            !diag.contains("vspace_registration_state")
+                && !diag.contains("vspace_is_registered"),
+            "the diagnostic gained a liveness consult — re-review"
+        );
+    }
+
+    // ── F-MEM-REV-1-7: doc-drift + silent-discard residue ───────────
+
+    /// r42_6's doc comment carries three conflicting merged-HEAD
+    /// recounts; the re-aimed F-MEM-1-5 pin's name/doc describes the
+    /// pre-fix ordering while asserting post-fix truth; `let _ =` free
+    /// discards persist at teardown doors.
+    #[test]
+    fn rev1_7_doc_drift_anchors() {
+        let r42_6 = read_anchor(R42_6);
+        assert!(r42_6.contains("141,883 LoC / 557 unsafe / 132 asm"));
+        assert!(r42_6.contains("140,860 LoC / 556 unsafe / 132 asm"));
+        assert!(r42_6.contains("141,233 LoC / 557 unsafe / 132 asm"));
+
+        let audit = read_anchor(AUDIT_PINS);
+        assert!(audit.contains("fn f_mem_1_5_frame_arm_keeps_pre_corrective_ordering"));
+        assert!(audit.contains("intentionally still asserts the pre-corrective ordering"));
+        assert!(audit.contains("Re-aim (cap-r1-corr)"));
+        let flat_audit = flat(&audit);
+        assert!(
+            flat_audit.contains("f_free<f_clear"),
+            "the F-MEM-1-5 pin's post-fix ordering assertion moved"
+        );
+
+        // The `let _ =` discard class persists outside destroy_vspace.
+        let helpers = flat(&read_anchor(HELPERS));
+        assert!(helpers.contains("let_=crate::mm::pmm::PMM.lock().free(stack_phys,0);"));
+        let flat_sys = flat(&read_anchor(SYSCALL));
+        assert!(flat_sys.contains("let_=crate::mm::pmm::PMM.lock().free(stack_phys,0);"));
+        let flat_pmm = flat(&read_anchor(PMM));
+        assert!(flat_pmm.contains("let_=self.free(frame.start_address()"));
+    }
+
+    // ── Verified-good: the six-door gate census ─────────────────────
+
+    /// Every claimed door carries its consult with the claimed
+    /// exemption, and the decode source gates stale bindings — the
+    /// F-MEM-1-1 shapes all landed.
+    #[test]
+    fn verified_six_door_gate_census() {
+        let syscall = read_anchor(SYSCALL);
+        let flat_sys = flat(&syscall);
+
+        // Door 1 — UNMAP: per-record tri-state inside with_frame_mut.
+        let unmap = arm(&syscall, "SYS_FRAME_UNMAP =>", "SYS_FRAME_PROTECT =>");
+        assert!(unmap.contains("vspace_registration_state(mapping.vspace_root)"));
+        assert!(unmap.contains("VSpaceRegistration::Destroyed"));
+        assert!(unmap.contains("VSpaceRegistration::NeverRegistered"));
+        assert!(unmap.contains("mapping.vspace_root != crate::mm::vmm::active_pml4()"));
+        assert!(unmap.contains("unmap_page_expect(mapped_virt, frame_obj.phys_base())"));
+
+        // Door 2 — PROTECT: tri-state + exemption + expect-verify.
+        let protect = arm(&syscall, "SYS_FRAME_PROTECT =>", "SYS_CSPACE_ROOT_RADIX =>");
+        assert!(protect.contains("vspace_registration_state(mapping.vspace_root)"));
+        assert!(protect.contains("mapping.vspace_root == crate::mm::vmm::active_pml4()"));
+        let flat_protect = flat(protect);
+        assert!(flat_protect.contains("unmap_page_expect"));
+
+        // Door 3 — TCB_CONFIGURE: one gate covering both r10 legs.
+        assert!(flat_sys.contains(
+            "ifvspace_root!=crate::mm::vmm::active_pml4()&&!crate::mm::vmm::vspace_is_registered(vspace_root)"
+        ));
+
+        // Door 4 — release_provisioned_user_stack tri-state.
+        let helpers = flat(&read_anchor(HELPERS));
+        assert!(helpers.contains("VSpaceRegistration::Destroyed=>"));
+        assert!(helpers.contains("VSpaceRegistration::NeverRegistered=>"));
+
+        // Door 5 — reply leg inside copy_to_user_in_vspace.
+        let usercopy = flat(&read_anchor(USERCOPY));
+        assert!(usercopy.contains("returnErr(UserCopyError::VSpaceNotLive);"));
+
+        // Door 6 — MAP_FRAME decoded arm.
+        let map_arm = arm(&syscall, "SYS_VSPACE_MAP_FRAME =>", "SYS_IOPORT_ENABLE =>");
+        let flat_map = flat(map_arm);
+        assert!(flat_map.contains("!crate::mm::vmm::vspace_is_registered(v)"));
+        assert!(flat_map.contains("v!=crate::mm::vmm::active_pml4()"));
+
+        // Decode source.
+        let space = flat(&read_anchor(SPACE));
+        assert!(space.contains("tcb.vspace_root==target_vspace"));
+
+        // Spawn registration at both sites + the syscall create path.
+        let consumer = flat(&read_anchor(CONSUMER));
+        assert!(consumer.contains("register_vspace_record(vspace,root_cap.object_handle());"));
+        let kloader = flat(&read_anchor(KLOADER));
+        assert!(kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle());"));
+        assert!(flat_sys.contains("register_created_vspace(pml4_phys,caller_root);"));
+    }
+
+    // ── Verified-good: unmap_page_expect shape ──────────────────────
+
+    /// The conditional unmap checks phys BEFORE clearing at all three
+    /// leaf levels under one EDIT hold — strictly stronger than
+    /// translate-then-unmap (+1 unsafe recount delta).
+    #[test]
+    fn verified_unmap_page_expect_shape() {
+        let vmm = read_anchor(VMM);
+        let f = arm(&vmm, "pub fn unmap_page_expect", "/// Translate a virtual");
+        assert!(f.contains("PAGE_TABLE_EDIT_LOCK.lock()"));
+        assert!(f.contains("unsafe {"));
+        // phys-match before clear at each of the three leaf arms.
+        assert_eq!(f.matches("return Ok(ExpectUnmap::PhysMismatch(phys))").count(), 3);
+        assert_eq!(f.matches("ExpectUnmap::Unmapped(phys)").count(), 3);
+        assert!(f.contains("entries[pdpt_idx] = 0;"));
+        assert!(f.contains("entries[pd_idx] = 0;"));
+        assert!(f.contains("entries[pt_idx] = 0;"));
+        let flat_f = flat(f);
+        // PhysMatch precedes clear on every arm (flat order check).
+        let first_mismatch = flat_f.find("returnOk(ExpectUnmap::PhysMismatch(phys))").unwrap();
+        let first_clear = flat_f.find("pdpt.entries[pdpt_idx]=0;").unwrap();
+        assert!(first_mismatch < first_clear);
+        // Shootdown inside the same hold.
+        assert!(f.contains("flush_vspace_invalidations_batched"));
+    }
+
+    // ── Verified-good: F-MEM-1-2 copy leaf-flag under one hold ──────
+
+    #[test]
+    fn verified_copy_leaf_flag_inside_edit_hold() {
+        let usercopy = read_anchor(USERCOPY);
+        let body = arm(
+            &usercopy,
+            "pub fn copy_to_user_in_vspace",
+            "pub fn validate_user_window",
+        );
+        let edit = body.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
+        let consult = body.find("vspace_registration_state(vspace_root)").unwrap();
+        let flag = body.find("REQUIRED_LEAF_FLAGS").unwrap();
+        let store = body.find("copy_nonoverlapping").unwrap();
+        assert!(
+            edit < consult && consult < flag && flag < store,
+            "the copy ordering lock<consult<flag<store broke"
+        );
+        let flat_body = flat(body);
+        assert!(flat_body.contains(
+            "PageFlags::WRITABLE.bits()|PageFlags::USER.bits()"
+        ));
+        assert!(flat_body.contains("returnErr(UserCopyError::NotWritable);"));
+        assert!(flat_body.contains("inspect_page(VirtAddr::new(vaddr))"));
+        // The exemption: caller's own running root.
+        assert!(flat_body.contains("vspace_root!=crate::mm::vmm::active_pml4()"));
+    }
+
+    // ── Verified-good: F-MEM-1-3 DetectorOffline gate shape ─────────
+
+    #[test]
+    fn verified_detector_offline_typed_refusal() {
+        let pmm = flat(&read_anchor(PMM));
+        assert!(pmm.contains("DetectorOffline,"));
+        assert!(pmm.contains(
+            "ifself.alloc_map==0||self.detector_disabled{returnErr(PmmError::DetectorOffline);}"
+        ));
+        // mark_frames/frames_marked_allocated remain bitmap-gated.
+        assert!(pmm.contains("fnmark_frames(&mutself,addr:u64,frames:usize,allocated:bool){ifself.alloc_map==0{return;}"));
+        // finalize_detector early-return arms.
+        assert!(pmm.contains("self.detector_disabled||self.managed_count==0||self.alloc_map!=0"));
+        // The re-aimed lenient host test now expects the refusal.
+        let host = flat(&read_anchor(PMM_HOST));
+        assert!(host.contains("Err(crate::mm_s7a::pmm::PmmError::DetectorOffline)"));
+    }
+
+    // ── Verified-good: minors ───────────────────────────────────────
+
+    #[test]
+    fn verified_minors_f_mem_1_6_and_1_7() {
+        let addr = flat(&read_anchor(ADDRESS));
+        assert!(addr.contains("pubconstKERNEL_VMA:u64=0xFFFF_FFFF_8000_0000;"));
+        let mm = flat(&read_anchor(MM_MOD));
+        assert!(mm.contains(
+            "letrsp_phys=ifrsp>=address::KERNEL_VMA{rsp-address::KERNEL_VMA}elseifrsp>=address::DIRECT_MAP_OFFSET{rsp-address::DIRECT_MAP_OFFSET}else{rsp};"
+        ));
+        assert!(mm.contains("rsp_phys.saturating_sub(16*1024*1024)&!0xFFFu64"));
+
+        let loader = read_anchor(LOADER);
+        assert!(loader.contains("const VIRTIO_DRIVER_FRAME_END: u64 = 3092;"));
+        assert!(loader.contains("file_pos < elf_data.len()"));
+        assert!(loader.contains("current_frame_slot >= VIRTIO_DRIVER_FRAME_END"));
+        // The claim's surface is spawn_virtio_driver specifically —
+        // inside it, the phdr/end arithmetic is checked and the
+        // unchecked pattern is gone. (The same unchecked pattern
+        // survives in agent_staged_pages:798's budget estimate —
+        // outside the claimed surface; recorded in the report's
+        // residuals.)
+        let spawn = arm(&loader, "pub fn spawn_virtio_driver", "fn grant_mint_huge");
+        let flat_spawn = flat(spawn);
+        assert!(flat_spawn.contains("phdr.p_vaddr.checked_add(phdr.p_memsz)"));
+        assert!(!flat_spawn.contains("(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF"));
+    }
+
+    // ── Verified-good: recount cells re-derive ──────────────────────
+
+    #[test]
+    fn verified_recount_cells_rederive() {
+        // Mirror r42_6::recount_kernel_src byte-faithfully.
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut unsafe_lines = 0usize;
+        let mut asm_lines = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    for line in bytes.split(|&b| b == b'\n') {
+                        let has = |needle: &[u8]| {
+                            line.windows(needle.len()).any(|w| w == needle)
+                        };
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
+                            unsafe_lines += 1;
+                        }
+                        if has(b"asm!") {
+                            asm_lines += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_lines, asm_lines),
+            (248, 141_883, 557, 132),
+            "the a-mem-corr recount cells drifted"
+        );
+        // The pins carry the same constants.
+        let r42_2 = read_anchor(R42_2);
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 557;"));
+    }
+
+    // ── Verified-good: no evasion ───────────────────────────────────
+
+    /// Re-aim markers present and equal-strength; no `#[allow]` was
+    /// added by the corrective's kernel diff surface; F-MEM-1-5 pin
+    /// asserts the landed (cap-r1-corr) ordering.
+    #[test]
+    fn verified_no_evasion_markers() {
+        let audit = read_anchor(AUDIT_PINS);
+        assert!(
+            audit.matches("Re-aim (a-mem-corr)").count() >= 7,
+            "a-mem-corr re-aim markers missing"
+        );
+        // The consult census honestly spans three files and says so.
+        assert!(audit.contains("the census predates them"));
+        // No new allow/lint suppression in the touched kernel files.
+        for path in [VMM, USERCOPY, PMM, MM_MOD, ADDRESS, SYSCALL, HELPERS] {
+            let src = read_anchor(path);
+            for line in src.lines() {
+                assert!(
+                    !line.contains("#[allow(") || !line.contains("a-mem-corr"),
+                    "an allow-attribute appeared adjacent to corrective edits in {path}"
+                );
+            }
+        }
+    }
+
+    // ── Ledger position + sidecar ───────────────────────────────────
+
+    /// `| mem-rev-1 |` is the LAST row of `## U-ledger` (the file's
+    /// last table row); the sidecar exists at the convention path.
+    /// (The section header string appears verbatim inside the
+    /// audit-mem-1 row — scan the whole file's rows, the ledger is the
+    /// file's final section.)
+    #[test]
+    fn ledger_row_at_end_and_sidecar() {
+        let tracker = read_anchor(TRACKER);
+        assert!(tracker.contains("## U-ledger"));
+        let mut rows: Vec<&str> = tracker
+            .lines()
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last_row = *rows.last().expect("no ledger rows");
+        assert!(
+            last_row.starts_with("| mem-rev-1 |"),
+            "mem-rev-1 is not the last ledger row: {last_row}"
+        );
+        assert_eq!(
+            rows.iter()
+                .filter(|l| l.starts_with("| mem-rev-1 |"))
+                .count(),
+            1,
+            "mem-rev-1 row duplicated"
+        );
+        // The sidecar exists and carries its fields.
+        let sidecar_path = repo_root().join(SIDECAR);
+        assert!(sidecar_path.exists(), "mem-rev-1 sidecar missing");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        for field in [
+            "VERDICT:", "REVISE", "0c/2M/2m/3n", "F-MEM-REV-1-1",
+            "SUITE RESULT:", "ABI FREEZE:",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing `{field}`");
+        }
+    }
+}
