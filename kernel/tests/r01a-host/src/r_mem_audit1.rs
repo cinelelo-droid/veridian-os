@@ -758,17 +758,18 @@ mod tests {
         }
     }
 
-    /// The audits README tally counts this report: `findings-filed` 9
-    /// and a `| 9 |` row naming the report.
+    /// The audits README tally counts this report: `findings-filed` 10
+    /// and a `| 10 |` row naming the report (merge-renumbered —
+    /// audit-sched-1 took row 9 in the same merge window).
     #[test]
-    fn readme_tally_counts_nine() {
+    fn readme_tally_counts_ten() {
         let readme = read_anchor(README);
         assert!(
-            readme.contains("findings-filed` 9") || readme.contains("findings-filed 9"),
-            "README tally did not reach 9"
+            readme.contains("findings-filed` 10") || readme.contains("findings-filed 10"),
+            "README tally did not reach 10"
         );
         assert!(
-            readme.contains("| 9 |") && readme.contains("AUDIT-REPORT-MEM-1.md"),
+            readme.contains("| 10 |") && readme.contains("AUDIT-REPORT-MEM-1.md"),
             "README missing the audit-mem-1 row"
         );
     }

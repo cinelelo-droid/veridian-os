@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 9 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 10 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
