@@ -67,7 +67,11 @@ mod tests {
     // +6 — the named lock edge); unsafe/asm unchanged → merged
     // recount 144,096 / 560 / 133 (lane cut pre-ulib-merge at
     // 143,642 — recomputed).
-    const EXPECT_LOC: usize = 144_096;
+    // Re-aim (boot-r1-corr): `framebuffer` +3 — the F-BOOT-REV-1-1
+    // checked-mul mirror bound (the loader-side checked chain +
+    // u32-geometry gate live in bootloader/src, outside this tally)
+    // → lane recount 144,099 / 560 / 133.
+    const EXPECT_LOC: usize = 144_099;
     const EXPECT_UNSAFE: usize = 560;
     const EXPECT_ASM: usize = 133;
 
@@ -242,7 +246,9 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "144,096", "560", "133"] {
+        // Re-aim (boot-r1-corr): published figure is the lane recount
+        // 144,099 — the historical hop carries still cite 144,096.
+        for s in ["248", "144,099", "560", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

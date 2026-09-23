@@ -385,3 +385,14 @@ doc; `platform/` +17: `broker` +11 — the symmetric
 `attachment_issued`/`attachment_domain` clear-and-restore pair,
 `ownership` +6 — the named `CAP_SPACE → PHASE2_BROKER →
 CLAIM_TABLES` lock edge); unsafe and `asm!` unchanged.
+
+
+## boot-r1-corr recount row (2026-09-23 — re-derived post-boot-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,099 LoC / 560 lexical unsafe / 133 `asm!`** — +3
+LoC net over the a-comp-corr-merge figure; the boot-r1-corr
+kernel/src delta (`framebuffer` +3 — the F-BOOT-REV-1-1 checked-mul
+mirror bound; the loader-side checked chain + the u32-geometry gate
+live in `bootloader/src`, outside this `kernel/src` tally); unsafe
+and `asm!` unchanged.

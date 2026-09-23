@@ -120,13 +120,16 @@ impl FramebufferConsole {
     /// 4, stride covers the width, and stride*height*bpp fits the
     /// declared aperture.
     pub unsafe fn new(info: FramebufferInfo) -> Self {
+        // F-BOOT-REV-1-1 (boot-r1-corr): the mirror bound is exact —
+        // a checked product refuses a wrap instead of passing a
+        // truncated window.
+        let raster_bytes = u64::from(info.stride)
+            .checked_mul(u64::from(info.height))
+            .and_then(|px| px.checked_mul(u64::from(info.bytes_per_pixel)));
         assert!(
             info.bytes_per_pixel == 4
                 && info.stride >= info.width
-                && u64::from(info.stride)
-                    * u64::from(info.height)
-                    * u64::from(info.bytes_per_pixel)
-                    <= info.size,
+                && raster_bytes.map_or(false, |bytes| bytes <= info.size),
             "[FB] framebuffer contract violated — refusing to bind (F-BOOT-1-7 fail-closed)"
         );
         let max_col = info.width as usize / font::GLYPH_WIDTH;

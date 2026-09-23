@@ -471,14 +471,28 @@ fn get_framebuffer_info() -> Option<FramebufferInfo> {
 
     // Contract bound: stride is pixels/line and must cover the width;
     // the whole raster at 32 bpp must fit the declared aperture size.
+    // F-BOOT-REV-1-1 (boot-r1-corr): the bound is exact — a checked
+    // product refuses a wrap instead of passing a truncated window,
+    // and >u32 geometry refuses below instead of narrowing at the
+    // handoff stores.
     let stride_px = stride as u64;
+    let raster_bytes = stride_px
+        .checked_mul(height as u64)
+        .and_then(|px| px.checked_mul(4));
     if fb_base == 0
         || width == 0
         || height == 0
         || stride_px < width as u64
-        || stride_px * height as u64 * 4 > fb_size
+        || raster_bytes.map_or(true, |bytes| bytes > fb_size)
     {
         log::warn!("[BOOT] GOP framebuffer contract violated (stride*height*4 > size) — refusing");
+        return None;
+    }
+    if width > u32::MAX as usize
+        || height > u32::MAX as usize
+        || stride > u32::MAX as usize
+    {
+        log::warn!("[BOOT] GOP framebuffer geometry exceeds the u32 handoff contract — refusing");
         return None;
     }
 

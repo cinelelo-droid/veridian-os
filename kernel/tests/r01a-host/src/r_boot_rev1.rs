@@ -25,8 +25,12 @@
 //!     `mm/` while `acpi` +10/`framebuffer` +18 go unattributed —
 //!     and the ledger's "29 re-aimed defect pins" vs the mechanical
 //!     32 `Re-aim` markers) — Re-aim targets for the next corrective:
-//!     these pins assert the *recorded* finding text so a fix must
-//!     re-aim them;
+//!     these pins asserted the *recorded* finding text so a fix must
+//!     re-aim them. Re-aim (boot-r1-corr): both finding pins were
+//!     re-aimed at the post-fix truth — the bound is a checked_mul
+//!     chain both sides with a u32-geometry refusal gate, and the
+//!     prose cells carry the corrected per-file cells; the recount
+//!     pin re-derives 248 / 144,099 / 560 / 133.
 //!   * the report's shape and the `| boot-rev-1 |` ledger position —
 //!     the successor-family whitelist admits `| boot-` for the next
 //!     boot-* lane (prior lanes' pins untouched per the review-lane
@@ -348,40 +352,74 @@ mod tests {
         );
     }
 
-    /// Finding F-BOOT-REV-1-1 — the fb-contract bound is a bare u64
-    /// multiply on both sides of the handoff; it wraps for hostile
-    /// stride/height, and the `as u32` stores truncate unchecked.
-    /// These anchors pin the recorded defect text — a corrective must
-    /// re-aim them at the checked-arithmetic shape.
+    /// Finding F-BOOT-REV-1-1 — Re-aim (boot-r1-corr): the
+    /// fb-contract bound is now exact on both sides of the handoff —
+    /// a `checked_mul` chain feeds each aperture comparison so a
+    /// wrapped product refuses (loader warn+`None`, kernel fail-closed
+    /// assert), and the loader's `as u32` handoff stores sit behind an
+    /// explicit `> u32::MAX` refusal gate instead of truncating.
     #[test]
     fn rev1_f_boot_rev_1_1_contract_multiply_unchecked() {
         let bl = flat(&read_anchor(BL_MAIN));
+        // Re-aim (boot-r1-corr): the loader bound runs on a checked_mul
+        // chain — overflow lands in the same refusal arm; the bare
+        // u64 product is gone.
         assert!(
-            bl.contains("stride_px*heightasu64*4>fb_size"),
-            "F-BOOT-REV-1-1 anchor moved: loader-side unchecked multiply"
+            bl.contains("stride_px.checked_mul(heightasu64)"),
+            "loader bound lost its checked_mul chain"
         );
-        for trunc in ["width:widthasu32", "height:heightasu32", "stride:strideasu32"] {
-            assert!(
-                bl.contains(trunc),
-                "F-BOOT-REV-1-1 anchor moved: truncating store {trunc}"
-            );
+        assert!(
+            bl.contains(".and_then(|px|px.checked_mul(4))"),
+            "the *4 leg of the loader chain moved"
+        );
+        assert!(
+            bl.contains("raster_bytes.map_or(true,|bytes|bytes>fb_size)"),
+            "the overflow-refusing bound arm moved"
+        );
+        assert!(
+            !bl.contains("stride_px*heightasu64*4>fb_size"),
+            "the bare u64 multiply survived — re-check F-BOOT-REV-1-1"
+        );
+        // Re-aim (boot-r1-corr): the `as u32` stores survive but are
+        // gated — the explicit `> u32::MAX` refusal precedes the
+        // FramebufferInfo literal, so >u32 geometry can never reach
+        // a truncating store.
+        for gate in [
+            "width>u32::MAXasusize",
+            "height>u32::MAXasusize",
+            "stride>u32::MAXasusize",
+        ] {
+            assert!(bl.contains(gate), "the u32 geometry gate moved: {gate}");
         }
+        let gate = bl
+            .find("stride>u32::MAXasusize")
+            .expect("the u32 gate moved");
+        let stores = bl
+            .find("width:widthasu32")
+            .expect("the u32 stores moved");
+        assert!(
+            gate < stores,
+            "the u32 gate no longer precedes the truncating stores"
+        );
         let fb = flat(&read_anchor(FB));
+        // Re-aim (boot-r1-corr): the kernel mirror runs the same
+        // checked chain into the fail-closed assert — None fails the
+        // contract rather than wrapping through it.
         assert!(
-            fb.contains(
-                "u64::from(info.stride)*u64::from(info.height)*u64::from(info.bytes_per_pixel)<=info.size"
-            ),
-            "F-BOOT-REV-1-1 anchor moved: kernel-side unchecked multiply"
-        );
-        // Neither side uses checked_/division-form yet — when a
-        // corrective lands one, this pin must be re-aimed.
-        assert!(
-            !bl.contains("stride_px.checked_mul"),
-            "loader bound gained checked_mul — re-aim this pin"
+            fb.contains("u64::from(info.stride).checked_mul(u64::from(info.height))"),
+            "kernel bound lost its checked_mul chain"
         );
         assert!(
-            !fb.contains("checked_mul"),
-            "kernel bound gained checked_mul — re-aim this pin"
+            fb.contains(".and_then(|px|px.checked_mul(u64::from(info.bytes_per_pixel)))"),
+            "the bpp leg of the kernel chain moved"
+        );
+        assert!(
+            fb.contains("raster_bytes.map_or(false,|bytes|bytes<=info.size)"),
+            "the kernel overflow arm no longer fails the assert"
+        );
+        assert!(
+            !fb.contains("u64::from(info.stride)*u64::from(info.height)"),
+            "the bare kernel-side multiply survived — re-check F-BOOT-REV-1-1"
         );
         let rep = read_anchor(REPORT);
         assert!(
@@ -390,32 +428,61 @@ mod tests {
         );
     }
 
-    /// Finding F-BOOT-REV-1-2 — published recount prose drifts from
-    /// mechanical truth: hop (xvii)'s per-file cells and the ledger's
-    /// re-aim count. The pinned totals verify — these record the
-    /// prose cells for the corrective to restate.
+    /// Finding F-BOOT-REV-1-2 — Re-aim (boot-r1-corr): the published
+    /// recount prose now matches mechanical truth — hop (xvii)
+    /// attributes `main` +6 inside the `mm/` +175 decomposition with
+    /// `acpi` +10 and `framebuffer` +18 attributed and the `paging.rs`
+    /// bound named bootloader-side, and the ledger row states the
+    /// 32-marker convention scoped to the a-boot-corr merge.
     #[test]
     fn rev1_f_boot_rev_1_2_recount_prose_drift() {
         let tcb = read_anchor(TCB_DOC);
+        // Re-aim (boot-r1-corr): the corrected hop (xvii) cells pinned
+        // verbatim — `main` +6, the `paging.rs` bound named
+        // bootloader-side, `acpi` +10 / `framebuffer` +18 attributed.
+        for needle in [
+            "`main` +6",
+            "`framebuffer` +18",
+            "`acpi` +10",
+            "`mm/` +175",
+            "`paging.rs` bounded-PT-frames half lives bootloader-side",
+        ] {
+            assert!(
+                tcb.contains(needle),
+                "hop (xvii) lost the corrected cell {needle}"
+            );
+        }
         assert!(
-            tcb.contains("`main.rs` +24"),
-            "F-BOOT-REV-1-2 anchor moved: hop narrative main.rs cell"
+            !tcb.contains("`main.rs` +24"),
+            "the drifted +24 cell survived — re-check F-BOOT-REV-1-2"
         );
         let ledger = u_ledger();
         let corr_row = ledger
             .lines()
             .find(|l| l.starts_with("| a-boot-corr |"))
             .expect("the a-boot-corr row is missing");
+        // Re-aim (boot-r1-corr): the row now states the 32-marker
+        // convention scoped to the a-boot-corr merge.
         assert!(
-            corr_row.contains("29 `r_boot_audit1` defect pins re-aimed"),
-            "F-BOOT-REV-1-2 anchor moved: the re-aim count cell"
+            corr_row.contains("32 `Re-aim` markers"),
+            "the re-aim count cell drifted"
         );
-        // Mechanical truth: 32 markers, not 29 — the pin records both.
+        assert!(
+            !corr_row.contains("29 `r_boot_audit1` defect pins re-aimed"),
+            "the drifted 29-cell survived — re-check F-BOOT-REV-1-2"
+        );
+        // Mechanical floor holds: the file still carries the 29
+        // `Re-aim (a-boot-corr)` lane markers and never drops below
+        // the review-mechanical 32 `Re-aim` occurrences.
         let audit = read_anchor(AUDIT_PINS);
         assert_eq!(
-            audit.matches("Re-aim").count(),
-            32,
-            "the Re-aim marker count drifted"
+            audit.matches("Re-aim (a-boot-corr)").count(),
+            29,
+            "the a-boot-corr marker count drifted"
+        );
+        assert!(
+            audit.matches("Re-aim").count() >= 32,
+            "the file-mechanical Re-aim count dropped below the review's 32"
         );
         let rep = read_anchor(REPORT);
         assert!(
@@ -427,6 +494,8 @@ mod tests {
     /// Mechanical recount, re-derived in-pin — Re-aimed
     /// (a-comp-corr-merge): merged truth 248 / 144,096 / 560 / 133
     /// (the review cut pre-comp-merge at 143,725/559).
+    /// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
+    /// carries `framebuffer` +3 — lane truth 248 / 144,099 / 560 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -457,7 +526,7 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_096, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
