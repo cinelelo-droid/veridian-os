@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 16 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 17 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -28,6 +28,7 @@ changes).
 | 14 | [AUDIT-REPORT-ULIB-1.md](AUDIT-REPORT-ULIB-1.md) | 2026-09-23 | the userland library + agent-user boundary — libveridian marshal/unmarshal vs the kernel's actual SYS_REPLY_RECV delivery arms, cap-slot encoding, vision_agent pixel handoff, registry caller-side claim path | `findings-filed` | 0c/2M/2m/4n — F-ULIB-1-1..8 | 2M: reply_recv badge provenance dead off-fastpath (M-U-2a gate inert) + rax-only no-copyout arms echo inputs over a stale `out` — 8 findings |
 | 15 | [AUDIT-REPORT-COMP-1.md](AUDIT-REPORT-COMP-1.md) | 2026-09-23 | the ported component + platform model machinery — component spawn/lifecycle, broker claim→grant wiring, ownership tables, domain adapters | `findings-filed` | 0c/0M/1m/3n — F-COMP-1-1..4 | none — 4 findings |
 | 16 | [AUDIT-REPORT-IPC-1.md](AUDIT-REPORT-IPC-1.md) | 2026-09-23 | the IPC endpoint/queue/deliver machinery — endpoint state machine, CALL/REPLY_RECV legs, pending installs, park/cancel, badge provenance, cap-carrier deposit, the arch fastpath parallel delivery | `findings-filed` | 1c/6M/2m/4n — F-IPC-1-1..13 | 1c + 6M: suspend-in-block-window TCB duplicate, pending_send_error arm/consume mismatch, fastpath chained badge/cap/pairing divergences, reply_thread staleness + missing revalidation, queued fault-forward — 13 findings |
+| 17 | [AUDIT-REPORT-SYSCALL-1.md](AUDIT-REPORT-SYSCALL-1.md) | 2026-09-23 | the syscall dispatch surface — door census, per-door argument validation, error-encoding discipline, register hygiene on return, wire-shape vs manifest | `findings-filed` | 0c/0M/3m/2n — F-SYS-1-1..5 | none — 5 findings |
 
 ## Companion records
 
