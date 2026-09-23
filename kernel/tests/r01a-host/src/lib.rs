@@ -9030,3 +9030,13 @@ pub mod r_sys_audit1;
 // arm typed-refused, and allowed_io_ranges Option-occupied so a
 // port-0-only grant records and survives the switch-time rebuild.
 pub mod r_sys_corr1;
+
+// r_g15 — G15 (ai/g15-toolwave2): the tool alphabet's second
+// OBSERVATION wave — df/find/grep/wc/head/tail/stat/file/mem, nine
+// read arms on the caller's own doors inside userland_rt. Pins
+// assert the 15-verb alphabet, the wave-2 grammar + dispatch arms,
+// the shared read_window/ls_drain machinery, the named bounds +
+// marker vocabulary, the ask t10..t18 legs, the in-place
+// conformance extensions, the recorded uptime/sys + du drops, the
+// ledger row at END, and the sidecar fields.
+pub mod r_g15;

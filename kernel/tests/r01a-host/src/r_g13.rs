@@ -134,7 +134,7 @@ mod tests {
             "TOOL_TAG_CLOSE:&[u8]=b\"]]\"",
             "TOOL_TAG_MAX:usize=96",
             "TOOL_BUDGET:u32=4",
-            "TOOL_VERBS:[&str;6]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\"]",
+            "TOOL_VERBS:[&str;15]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\"]",
             "_=>ToolParse::Prose",
         ] {
             assert!(f.contains(m), "assist_toolcall changed at {m}");

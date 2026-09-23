@@ -98,6 +98,31 @@ const SCRIPT_MEM_CAT: &[u8] = b"[[tool:cat tmp:assist_mem_notes]]";
 /// spliced into the transcript.
 const SCRIPT_CAT_MISS: &[u8] = b"[[tool:cat nosuch]]";
 
+// ── G.15 scripted legs — the second observation wave, every verb
+// end-to-end on the canned emitter (emit is scripted; parse → exec →
+// splice → pull is the production path verbatim). Each reads the
+// `assist_mem_notes` file t7 wrote (or the providers' roots).
+/// `df` — both providers' usage rows (`files=… capacity=ro-na` +
+/// `slots=F/8 bytes=B/65536`).
+const SCRIPT_DF: &[u8] = b"[[tool:df]]";
+/// `find mem` — literal substring over both providers' dirents;
+/// `tmp:assist_mem_notes` is the hit row.
+const SCRIPT_FIND_MEM: &[u8] = b"[[tool:find mem]]";
+/// `mem` — the `assist_mem_*` census: the memory namespace only.
+const SCRIPT_MEM_CENSUS: &[u8] = b"[[tool:mem]]";
+/// `stat` — D3_VFS_STAT's two-word row on the mem file.
+const SCRIPT_STAT_MEM: &[u8] = b"[[tool:stat tmp:assist_mem_notes]]";
+/// `file` — the ≤64B sample classifies the mem file `ASCII text`.
+const SCRIPT_FILE_MEM: &[u8] = b"[[tool:file tmp:assist_mem_notes]]";
+/// `wc` — `<l> <w> <c>` over the window (`0 3 14` for the note).
+const SCRIPT_WC_MEM: &[u8] = b"[[tool:wc tmp:assist_mem_notes]]";
+/// `head` — the leading window's first ≤10 lines (the note's one).
+const SCRIPT_HEAD_MEM: &[u8] = b"[[tool:head tmp:assist_mem_notes]]";
+/// `tail` — the trailing window's last ≤10 lines (the note's one).
+const SCRIPT_TAIL_MEM: &[u8] = b"[[tool:tail tmp:assist_mem_notes]]";
+/// `grep pie:` — the matching line verbatim.
+const SCRIPT_GREP_MEM: &[u8] = b"[[tool:grep pie:tmp:assist_mem_notes]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -402,13 +427,36 @@ pub extern "C" fn rust_entry() -> ! {
     // ── G.12 legs — the memory write arm on ask's own tmpfs door ──
     // t7: `write|assist_mem_notes|…` — CREATE+WRITE through ask's
     // tmpfs door; `ok <n>` splices verbatim into the t-record.
-    let n7 = tool_leg(ep, sid as u32, SCRIPT_MEM_WRITE, false, "t7", &mut emit, &mut res, &mut callb, &mut turn);
+    let n7 = tool_leg(ep, sid as u32, SCRIPT_MEM_WRITE,false,"t7", &mut emit, &mut res, &mut callb, &mut turn);
     // t8: `ls tmp:` surfaces the new dirent — recall needs no new
     // verb; the existing read arms cover the namespace.
-    let n8 = tool_leg(ep, sid as u32, SCRIPT_LS_TMP, false, "t8", &mut emit, &mut res, &mut callb, &mut turn);
+    let n8 = tool_leg(ep, sid as u32, SCRIPT_LS_TMP,false,"t8", &mut emit, &mut res, &mut callb, &mut turn);
     // t9: `cat tmp:assist_mem_notes` reads the bytes back verbatim —
     // the same-session recall leg (a later turn of this sid).
-    let n9 = tool_leg(ep, sid as u32, SCRIPT_MEM_CAT, false, "t9", &mut emit, &mut res, &mut callb, &mut turn);
+    let n9 = tool_leg(ep, sid as u32, SCRIPT_MEM_CAT,false,"t9", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.15 legs — the read-only wave on ask's own doors, every
+    // verb end-to-end (tag → exec → TOOL_RESULT → splice → pull) ──
+    // t10 `df` — both providers' capacity/usage rows.
+    let n10 = tool_leg(ep, sid as u32, SCRIPT_DF,false,"t10", &mut emit, &mut res, &mut callb, &mut turn);
+    // t11 `find mem` — the substring enumeration names the mem file.
+    let n11 = tool_leg(ep, sid as u32, SCRIPT_FIND_MEM,false,"t11", &mut emit, &mut res, &mut callb, &mut turn);
+    // t12 `mem` — the `assist_mem_*` census (the memory namespace
+    // only — the genuinely different path the verb adds).
+    let n12 = tool_leg(ep, sid as u32, SCRIPT_MEM_CENSUS,false,"t12", &mut emit, &mut res, &mut callb, &mut turn);
+    // t13 `stat` — the mem file's (len, type) metadata row.
+    let n13 = tool_leg(ep, sid as u32, SCRIPT_STAT_MEM,false,"t13", &mut emit, &mut res, &mut callb, &mut turn);
+    // t14 `file` — the ≤64B sample classifies it `ASCII text`.
+    let n14 = tool_leg(ep, sid as u32, SCRIPT_FILE_MEM,false,"t14", &mut emit, &mut res, &mut callb, &mut turn);
+    // t15 `wc` — the note's `<l> <w> <c>` (`0 3 14` — lines count
+    // `\n` verbatim, the shell's own wc semantics).
+    let n15 = tool_leg(ep, sid as u32, SCRIPT_WC_MEM,false,"t15", &mut emit, &mut res, &mut callb, &mut turn);
+    // t16 `head` — the leading window's first lines: the note's one.
+    let n16 = tool_leg(ep, sid as u32, SCRIPT_HEAD_MEM,false,"t16", &mut emit, &mut res, &mut callb, &mut turn);
+    // t17 `tail` — the trailing window's last lines: the note's one.
+    let n17 = tool_leg(ep, sid as u32, SCRIPT_TAIL_MEM,false,"t17", &mut emit, &mut res, &mut callb, &mut turn);
+    // t18 `grep pie:` — the matching line verbatim.
+    let n18 = tool_leg(ep, sid as u32, SCRIPT_GREP_MEM,false,"t18", &mut emit, &mut res, &mut callb, &mut turn);
 
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
@@ -432,11 +480,19 @@ pub extern "C" fn rust_entry() -> ! {
     // once per `run ask` session. A refused turn reports `u64::MAX`;
     // summing it wraps, so the aggregate names the refusal honestly
     // instead of printing a wrapped count.
-    if [n1, n2, n3, n4, n5, n6, n7, n8, n9].contains(&u64::MAX) {
+    if [
+        n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
+        n17, n18,
+    ]
+    .contains(&u64::MAX)
+    {
         print("[ASK] emitted=refused\n");
     } else {
         print("[ASK] emitted=");
-        print_dec(n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9);
+        print_dec(
+            n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
+                + n14 + n15 + n16 + n17 + n18,
+        );
         print("\n");
     }
 

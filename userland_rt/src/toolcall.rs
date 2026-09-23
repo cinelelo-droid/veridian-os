@@ -1274,6 +1274,705 @@ fn exec_write(name: &str, text: &str, out: &mut [u8]) -> ExecOut {
     ExecOut::Ok(n)
 }
 
+// ── G.15 — the second observation wave ───────────────────────────
+//
+// Every verb below is a read arm: the same bind → drain → release
+// shape on the caller's own doors, the same armed-length pull
+// discipline (A-G1-1), and the same typed-refusal text. The
+// alphabet's only mutating surface stays `write`'s.
+
+/// A reply word's typed code, or the IO fault class when the word
+/// isn't a decodable ERR (a-d3-corr/F-D3-A-6 — `err_code` decodes
+/// only on an actual ERR reply).
+fn err_code_or_io(w: u64) -> u64 {
+    if d3::d3_vfs_err_reply(w) {
+        d3::d3_vfs_err_code(w)
+    } else {
+        d3::D3_VFS_ERR_IO
+    }
+}
+
+/// The wave-2 refusal funnel — code 0 is the wire-level class
+/// (`refused wire-ambiguity`), anything else the provider's typed
+/// code. One shared site keeps the ambiguity vocabulary verbatim.
+fn push_refuse(out: &mut [u8], n: usize, code: u64) -> usize {
+    if code == 0 {
+        push_refuse_ambiguity(out, n)
+    } else {
+        n + tc::push_refusal_code(&mut out[n..], code)
+    }
+}
+
+/// One bounded LS drain on `ep`, calling `on_row(name, byte_len,
+/// type)` per dirent — the enumeration leg `df`/`find`/`mem` ride.
+/// `ls_rows`' can't-know arm verbatim: `Ok(true)` records a
+/// row-boundary terminator (the undeliverable tail is unknowable on
+/// this wire), a mid-row sentinel is a proven collision (`Err(0)` —
+/// armed windows are 6-word multiples), and the LS op's own typed
+/// ERR/lapse folds to its code or the IO fault class.
+fn ls_drain(
+    ep: u64,
+    mut on_row: impl FnMut(&[u8], u64, u64),
+) -> Result<bool, u64> {
+    let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != d3::D3_OP_CHUNK {
+        return Err(err_code_or_io(r));
+    }
+    let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
+    let drain = pull_bounded(
+        || call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        usize::MAX,
+        d3_pull_word,
+        |i, w| {
+            let j = i % d3::D3_VFS_DIRENT_WORDS;
+            row[j] = w;
+            if j == d3::D3_VFS_DIRENT_WORDS - 1 {
+                let mut nameb = [0u8; 32];
+                for j in 0..4 {
+                    if let Some(w) = row.get(j) {
+                        nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                on_row(&nameb[..nlen], row[4], row[5]);
+            }
+        },
+    );
+    match drain {
+        // Boundary terminator — the can't-know close.
+        PullDrain::Ambiguous { got, .. } if got % d3::D3_VFS_DIRENT_WORDS == 0 => {
+            Ok(true)
+        }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => Err(0),
+        PullDrain::Lapsed { .. } | PullDrain::Done { .. } => Ok(false),
+    }
+}
+
+/// What a windowed read delivered — `got` staged bytes; `more_file`
+/// records the file outgrowing the window (or the can't-know arm —
+/// the un-pulled rest is unknowable either way, `+? more`).
+struct WinOut {
+    got: usize,
+    more_file: bool,
+}
+
+/// A windowed read's refusal class.
+enum WinFail {
+    Code(u64),
+    Absent,
+}
+
+/// OPEN + SEEK_END + reposition + ONE armed READ_BULK pull — the
+/// shared leg the line verbs run (`tail = true` takes the trailing
+/// window, else the leading). A-G1-1 verbatim: SEEK_END declares the
+/// file's length out-of-band and the pull bounds by it, so a
+/// sentinel inside the window is a proven collision, never a silent
+/// hole. A SEEK fault keeps cat's self-heal on the leading arm —
+/// a `usize::MAX` can't-know drain plus `more_file`; on the trailing
+/// arm it refuses typed (an end window can't be placed can't-know).
+fn read_window(path: &str, tail: bool, buf: &mut [u8]) -> Result<WinOut, WinFail> {
+    let (svc, name) = tc::resolve_ns(path);
+    if name.len() > 32 || name.is_empty() {
+        return Err(WinFail::Code(1)); // malformed
+    }
+    let Some(ep) = vfs_bind(svc) else {
+        return Err(WinFail::Absent);
+    };
+    let mut w = [0u64; 8];
+    w[0] = d3::D3_VFS_OPEN;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let fd = call_words(ep, &w);
+    if fs_is_err(fd) {
+        let code = err_code_or_io(fd);
+        vfs_release(ep, None);
+        return Err(WinFail::Code(code));
+    }
+    // SEEK_END answers the file's length — the pull's armed bound.
+    w[0] = d3::D3_VFS_SEEK;
+    w[1] = fd;
+    w[2] = d3::D3_VFS_SEEK_END;
+    w[3] = 0;
+    let r2 = call_words(ep, &w);
+    let flen = if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
+        Some(d3::d3_vfs_val_payload(r2))
+    } else {
+        None
+    };
+    let mut more_file;
+    let win = match flen {
+        Some(flen) => {
+            let win = flen.min(buf.len() as u64);
+            more_file = flen > win;
+            // The trailing arm positions at `flen - win`; the leading
+            // arm rewinds to 0 (SEEK_END left the cursor at append).
+            w[2] = d3::D3_VFS_SEEK_SET;
+            w[3] = if tail { flen - win } else { 0 };
+            let r3 = call_words(ep, &w);
+            if fs_is_err(r3) || r3 & 0xffff_ffff != d3::D3_OP_ACK {
+                let code = err_code_or_io(r3);
+                vfs_release(ep, Some(fd));
+                return Err(WinFail::Code(code));
+            }
+            win
+        }
+        None => {
+            if tail {
+                // No can't-know arm exists for an end window — the
+                // failed SEEK's code is the typed refusal.
+                let code = err_code_or_io(r2);
+                vfs_release(ep, Some(fd));
+                return Err(WinFail::Code(code));
+            }
+            more_file = true;
+            buf.len() as u64
+        }
+    };
+    w[0] = d3::D3_VFS_READ_BULK;
+    w[1] = fd;
+    w[2] = win;
+    let r = call_words(ep, &w);
+    if r != d3::D3_OP_CHUNK {
+        let code = err_code_or_io(r);
+        vfs_release(ep, Some(fd));
+        return Err(WinFail::Code(code));
+    }
+    // Armed length known → `want` is the window in words; the
+    // can't-know arm pulls to the first sentinel and takes `got`
+    // (exec_cat's fallback verbatim — the cursor is drained either
+    // way).
+    let want = if flen.is_some() {
+        (win as usize).div_ceil(8)
+    } else {
+        usize::MAX
+    };
+    let mut got = 0usize;
+    let err: Option<u64> = match d3_pull_bounded(ep, want, buf) {
+        PullDrain::Done { got: g, tail } if tail == d3::D3_OP_DONE => {
+            got = (g * 8).min(win as usize);
+            None
+        }
+        PullDrain::Done { got: g, tail } => {
+            if flen.is_some() {
+                // The window delivered but its terminator was a
+                // refusal, not DONE — typed.
+                Some(err_code_or_io(tail))
+            } else {
+                got = (g * 8).min(win as usize);
+                None
+            }
+        }
+        PullDrain::Ambiguous { got: g, .. } | PullDrain::Overrun { got: g, .. } => {
+            if flen.is_none() {
+                got = (g * 8).min(win as usize);
+                None
+            } else {
+                Some(0)
+            }
+        }
+        PullDrain::Lapsed { got: g } => {
+            // Transport fault after a partial window — the landed
+            // bytes are honest, `more_file` names the rest.
+            got = (g * 8).min(win as usize);
+            more_file = true;
+            None
+        }
+    };
+    vfs_release(ep, Some(fd));
+    if let Some(code) = err {
+        return Err(WinFail::Code(code));
+    }
+    Ok(WinOut { got, more_file })
+}
+
+/// `WinFail`/`refusal` → the typed refusal text + ExecOut — the one
+/// funnel every read verb shares.
+fn win_refuse(err: WinFail, out: &mut [u8], n: usize) -> ExecOut {
+    match err {
+        WinFail::Absent => {
+            let n = n + tc::push_refusal_absent(&mut out[n..]);
+            ExecOut::RefusedAbsent(n)
+        }
+        WinFail::Code(code) => {
+            let n = push_refuse(out, n, code);
+            ExecOut::RefusedCode(code, n)
+        }
+    }
+}
+
+/// The `+? more` can't-know marker — drops trailing rows until it
+/// fits (exec_ls's verbatim shape).
+fn emit_more_unknowable(
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    starts: &[usize; tc::TOOL_ROW_MAX as usize],
+) {
+    let marker = b"+? more\n";
+    while *n + marker.len() > out.len() && *rows > 0 {
+        *rows -= 1;
+        *n = starts[*rows as usize];
+    }
+    *n = push_str(out, *n, marker);
+}
+
+/// `df [tmp:|blk:]` — one bounded LS drain per selected provider
+/// counts files/bytes against declared geometry: tmpfs reports its
+/// own `slots=F/8 bytes=B/65536` (the provider's own consts, the
+/// shell `df` row verbatim); vfs reports `files=F bytes=B
+/// capacity=ro-na` — the wire carries no capacity op. `+? more`
+/// names a can't-know tail on either provider.
+fn exec_df(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
+    let svcs: &[(&str, &[u8], bool)] = match sel {
+        tc::NsSel::Both => &[("vfs", b"vfs", false), ("tmpfs", b"tmpfs", true)],
+        tc::NsSel::Vfs => &[("vfs", b"vfs", false)],
+        tc::NsSel::Tmpfs => &[("tmpfs", b"tmpfs", true)],
+    };
+    let mut n = 0usize;
+    let mut rows = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    for &(svc, tag, is_tmpfs) in svcs {
+        let Some(ep) = vfs_bind(svc) else {
+            n += tc::push_refusal_absent(&mut out[n..]);
+            return ExecOut::RefusedAbsent(n);
+        };
+        if svcs.len() > 1 {
+            n = push_str(out, n, tag);
+            n = push_str(out, n, b":\n");
+        }
+        let mut files = 0u64;
+        let mut bytes = 0u64;
+        let res = ls_drain(ep, |_, len, _| {
+            files += 1;
+            bytes += len;
+        });
+        vfs_release(ep, None);
+        let ambiguous = match res {
+            Ok(a) => a,
+            Err(code) => {
+                n = push_refuse(out, n, code);
+                return ExecOut::RefusedCode(code, n);
+            }
+        };
+        if rows < tc::TOOL_ROW_MAX {
+            starts[rows as usize] = n;
+            rows += 1;
+        }
+        if is_tmpfs {
+            n = push_str(out, n, b"slots=");
+            n = push_dec(out, n, files);
+            n = push_str(out, n, b"/8 bytes=");
+            n = push_dec(out, n, bytes);
+            n = push_str(out, n, b"/65536\n");
+        } else {
+            n = push_str(out, n, b"files=");
+            n = push_dec(out, n, files);
+            n = push_str(out, n, b" bytes=");
+            n = push_dec(out, n, bytes);
+            n = push_str(out, n, b" capacity=ro-na\n");
+        }
+        if ambiguous {
+            emit_more_unknowable(out, &mut n, &mut rows, &starts);
+        }
+    }
+    ExecOut::Ok(n)
+}
+
+/// `find [ns:]<substr>` — literal substring over dirent names on the
+/// selected provider(s); rows print `tmp:<name>`/`blk:<name>` so
+/// each hit is cat-routable as written. `no-match` on zero hits;
+/// `+N more`/`+? more` name the suppression/can't-know bounds.
+fn exec_find(sel: tc::NsSel, pat: &str, out: &mut [u8]) -> ExecOut {
+    let svcs: &[(&str, &[u8])] = match sel {
+        tc::NsSel::Both => &[("vfs", b"blk:"), ("tmpfs", b"tmp:")],
+        tc::NsSel::Vfs => &[("vfs", b"blk:")],
+        tc::NsSel::Tmpfs => &[("tmpfs", b"tmp:")],
+    };
+    let pat = pat.as_bytes();
+    let mut n = 0usize;
+    let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut ambiguous = false;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    for &(svc, tag) in svcs {
+        let Some(ep) = vfs_bind(svc) else {
+            n += tc::push_refusal_absent(&mut out[n..]);
+            return ExecOut::RefusedAbsent(n);
+        };
+        let res = ls_drain(ep, |name, _, _| {
+            if name.windows(pat.len()).any(|w| w == pat) {
+                if rows < tc::TOOL_ROW_MAX {
+                    starts[rows as usize] = n;
+                    rows += 1;
+                    n = push_str(out, n, tag);
+                    n = push_str(out, n, name);
+                    n = push_str(out, n, b"\n");
+                } else {
+                    more += 1;
+                }
+            }
+        });
+        vfs_release(ep, None);
+        match res {
+            Ok(a) => ambiguous |= a,
+            Err(code) => {
+                n = push_refuse(out, n, code);
+                return ExecOut::RefusedCode(code, n);
+            }
+        }
+    }
+    emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
+    if ambiguous {
+        emit_more_unknowable(out, &mut n, &mut rows, &starts);
+    }
+    if rows == 0 {
+        n = push_str(out, n, b"no-match\n");
+    }
+    ExecOut::Ok(n)
+}
+
+/// `mem` — the `assist_mem_*` census on the caller's own tmpfs
+/// epoch: one bounded LS drain filtered to the write arm's prefix —
+/// the genuinely different path the verb adds over `ls tmp:` (it
+/// sees only the memory namespace). Rows read `assist_mem_<slug>
+/// <len>` in dirent order; `no-mem` on an empty namespace.
+fn exec_mem(out: &mut [u8]) -> ExecOut {
+    // The resolved-svc bind — the read ops' own shape (mem_collect's
+    // verbatim; the literal `"tmpfs"` call site stays exec_write's).
+    let svc = "tmpfs";
+    let mut n = 0usize;
+    let Some(ep) = vfs_bind(svc) else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    let res = ls_drain(ep, |name, len, _| {
+        if name.starts_with(tc::TOOL_WRITE_PREFIX.as_bytes()) {
+            if rows < tc::TOOL_ROW_MAX {
+                starts[rows as usize] = n;
+                rows += 1;
+                n = push_str(out, n, name);
+                n = push_str(out, n, b" ");
+                n = push_dec(out, n, len);
+                n = push_str(out, n, b"\n");
+            } else {
+                more += 1;
+            }
+        }
+    });
+    vfs_release(ep, None);
+    let ambiguous = match res {
+        Ok(a) => a,
+        Err(code) => {
+            n = push_refuse(out, n, code);
+            return ExecOut::RefusedCode(code, n);
+        }
+    };
+    emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
+    if ambiguous {
+        emit_more_unknowable(out, &mut n, &mut rows, &starts);
+    }
+    if rows == 0 {
+        n = push_str(out, n, b"no-mem\n");
+    }
+    ExecOut::Ok(n)
+}
+
+/// `stat <ns:name>` — D3_VFS_STAT's armed two-word pull rendered
+/// `<name> <len> <type>` (the metadata row `ls` prints per dirent).
+/// A mid-window sentinel is a proven collision (`refused
+/// wire-ambiguity`); a lapsed pull renders each undelivered word as
+/// `?` — the wire's truth, never a fabricated field.
+fn exec_stat(path: &str, out: &mut [u8]) -> ExecOut {
+    let (svc, name) = tc::resolve_ns(path);
+    let mut n = 0usize;
+    if name.len() > 32 || name.is_empty() {
+        n += tc::push_refusal_code(&mut out[n..], 1); // malformed
+        return ExecOut::RefusedCode(1, n);
+    }
+    let Some(ep) = vfs_bind(svc) else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let mut w = [0u64; 8];
+    w[0] = d3::D3_VFS_STAT;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let r = call_words(ep, &w);
+    if r != d3::D3_OP_CHUNK {
+        let code = err_code_or_io(r);
+        vfs_release(ep, None);
+        n = push_refuse(out, n, code);
+        return ExecOut::RefusedCode(code, n);
+    }
+    let mut row = [0u64; d3::D3_VFS_STAT_WORDS];
+    let drain = pull_bounded(
+        || call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        d3::D3_VFS_STAT_WORDS,
+        d3_pull_word,
+        |i, w| {
+            if let Some(slot) = row.get_mut(i) {
+                *slot = w;
+            }
+        },
+    );
+    vfs_release(ep, None);
+    let got = match drain {
+        PullDrain::Done { got, tail } if tail == d3::D3_OP_DONE => got,
+        PullDrain::Done { tail, .. } => {
+            let code = err_code_or_io(tail);
+            n = push_refuse(out, n, code);
+            return ExecOut::RefusedCode(code, n);
+        }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            n = push_refuse(out, n, 0);
+            return ExecOut::RefusedCode(0, n);
+        }
+        PullDrain::Lapsed { got } => got,
+    };
+    n = push_str(out, n, name.as_bytes());
+    for (i, _) in row.iter().enumerate() {
+        n = push_str(out, n, b" ");
+        if got > i {
+            n = push_dec(out, n, row[i]);
+        } else {
+            n = push_str(out, n, b"?");
+        }
+    }
+    n = push_str(out, n, b"\n");
+    ExecOut::Ok(n)
+}
+
+/// `file <ns:name>` — ≤64 leading bytes classify `empty` (zero
+/// delivered) / `ASCII text` (every byte printable-or-whitespace) /
+/// `data` — the shell's magic-free heuristic verbatim.
+fn exec_file(path: &str, out: &mut [u8]) -> ExecOut {
+    let mut buf = [0u8; 64];
+    let mut n = 0usize;
+    match read_window(path, false, &mut buf) {
+        Err(err) => win_refuse(err, out, n),
+        Ok(w) => {
+            let (_, name) = tc::resolve_ns(path);
+            n = push_str(out, n, name.as_bytes());
+            n = push_str(out, n, b": ");
+            let class: &[u8] = if w.got == 0 {
+                b"empty"
+            } else if buf[..w.got]
+                .iter()
+                .all(|&b| (0x20..=0x7e).contains(&b) || matches!(b, b'\n' | b'\r' | b'\t' | 0x0b | 0x0c))
+            {
+                b"ASCII text"
+            } else {
+                b"data"
+            };
+            n = push_str(out, n, class);
+            n = push_str(out, n, b"\n");
+            ExecOut::Ok(n)
+        }
+    }
+}
+
+/// `wc <ns:name>` — `<lines> <words> <bytes>` over the delivered
+/// window (lines count `\n` verbatim, words count whitespace-run
+/// starts — the shell's `wc` semantics verbatim); `+? more` names
+/// the undelivered rest.
+fn exec_wc(path: &str, out: &mut [u8]) -> ExecOut {
+    let mut buf = [0u8; TOOL_WIN_MAX];
+    let mut n = 0usize;
+    match read_window(path, false, &mut buf) {
+        Err(err) => win_refuse(err, out, n),
+        Ok(w) => {
+            let mut lines = 0u64;
+            let mut words = 0u64;
+            let mut in_word = false;
+            for &b in &buf[..w.got] {
+                if b == b'\n' {
+                    lines += 1;
+                }
+                if matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c) {
+                    in_word = false;
+                } else if !in_word {
+                    in_word = true;
+                    words += 1;
+                }
+            }
+            n = push_dec(out, n, lines);
+            n = push_str(out, n, b" ");
+            n = push_dec(out, n, words);
+            n = push_str(out, n, b" ");
+            n = push_dec(out, n, w.got as u64);
+            n = push_str(out, n, b"\n");
+            if w.more_file {
+                let marker = b"+? more\n";
+                if n + marker.len() <= out.len() {
+                    n = push_str(out, n, marker);
+                }
+            }
+            ExecOut::Ok(n)
+        }
+    }
+}
+
+/// The line-verb cap — `head`/`tail` bound at the shell's own 10.
+const TOOL_HEAD_LINES: u32 = 10;
+/// The pull-window bound the file verbs read — the bulk pull's own
+/// wire ceiling (no read verb pulls further by design).
+const TOOL_WIN_MAX: usize = d3::D3_BULK_MAX;
+
+/// `head <ns:name>` — the leading window's first ≤`TOOL_HEAD_LINES`
+/// lines; suppressed in-window lines count `+N more`, the file's
+/// undelivered rest `+? more` (both markers the convention's
+/// verbatim).
+fn exec_head(path: &str, out: &mut [u8]) -> ExecOut {
+    let mut buf = [0u8; TOOL_WIN_MAX];
+    let mut n = 0usize;
+    match read_window(path, false, &mut buf) {
+        Err(err) => win_refuse(err, out, n),
+        Ok(w) => {
+            let text = &buf[..w.got];
+            let mut rows = 0u32;
+            let mut more = 0u32;
+            let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+            let mut pos = 0usize;
+            for (i, &b) in text.iter().enumerate() {
+                if b == b'\n' {
+                    if rows < TOOL_HEAD_LINES {
+                        starts[rows as usize] = n;
+                        rows += 1;
+                        n = push_str(out, n, &text[pos..=i]);
+                    } else {
+                        more += 1;
+                    }
+                    pos = i + 1;
+                }
+            }
+            // A trailing unterminated span counts as a line.
+            if pos < text.len() {
+                if rows < TOOL_HEAD_LINES {
+                    starts[rows as usize] = n;
+                    rows += 1;
+                    n = push_str(out, n, &text[pos..]);
+                    n = push_str(out, n, b"\n");
+                } else {
+                    more += 1;
+                }
+            }
+            emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
+            if w.more_file {
+                emit_more_unknowable(out, &mut n, &mut rows, &starts);
+            }
+            ExecOut::Ok(n)
+        }
+    }
+}
+
+/// `tail <ns:name>` — the trailing window's last ≤`TOOL_HEAD_LINES`
+/// lines; in-window drops count `-N earlier` and the file's
+/// pre-window content `-? earlier` (the coverage-cut marker — the
+/// shell `tail`'s `-? earlier` verbatim).
+fn exec_tail(path: &str, out: &mut [u8]) -> ExecOut {
+    let mut buf = [0u8; TOOL_WIN_MAX];
+    let mut n = 0usize;
+    match read_window(path, true, &mut buf) {
+        Err(err) => win_refuse(err, out, n),
+        Ok(w) => {
+            let text = &buf[..w.got];
+            let mut total = 0u32;
+            for &b in text.iter() {
+                if b == b'\n' {
+                    total += 1;
+                }
+            }
+            if ends_mid_line(text) {
+                total += 1;
+            }
+            let skip = total.saturating_sub(TOOL_HEAD_LINES);
+            let mut seen = 0u32;
+            let mut pos = 0usize;
+            for (i, &b) in text.iter().enumerate() {
+                if b == b'\n' {
+                    if seen >= skip {
+                        n = push_str(out, n, &text[pos..=i]);
+                    }
+                    seen += 1;
+                    pos = i + 1;
+                }
+            }
+            if pos < text.len() && seen >= skip {
+                n = push_str(out, n, &text[pos..]);
+                n = push_str(out, n, b"\n");
+            }
+            if skip > 0 && n + 30 <= out.len() {
+                n = push_str(out, n, b"-");
+                n = push_dec(out, n, skip as u64);
+                n = push_str(out, n, b" earlier\n");
+            }
+            if w.more_file && n + 11 <= out.len() {
+                n = push_str(out, n, b"-? earlier\n");
+            }
+            ExecOut::Ok(n)
+        }
+    }
+}
+
+/// The text ends mid-line (a non-empty, non-`\n`-terminated span).
+fn ends_mid_line(text: &[u8]) -> bool {
+    text.last() != Some(&b'\n') && !text.is_empty()
+}
+
+/// `grep <pat>:<ns:name>` — literal substring per line over the
+/// leading window; `no-match` on zero hits, `+N more` suppressed
+/// rows, `+? more` the file's undelivered rest.
+fn exec_grep(pat: &str, path: &str, out: &mut [u8]) -> ExecOut {
+    let mut buf = [0u8; TOOL_WIN_MAX];
+    let mut n = 0usize;
+    match read_window(path, false, &mut buf) {
+        Err(err) => win_refuse(err, out, n),
+        Ok(w) => {
+            let pat = pat.as_bytes();
+            let text = &buf[..w.got];
+            let mut rows = 0u32;
+            let mut more = 0u32;
+            let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+            let mut pos = 0usize;
+            for (i, &b) in text.iter().enumerate() {
+                if b == b'\n' {
+                    if text[pos..i].windows(pat.len()).any(|w| w == pat) {
+                        if rows < tc::TOOL_ROW_MAX {
+                            starts[rows as usize] = n;
+                            rows += 1;
+                            n = push_str(out, n, &text[pos..=i]);
+                        } else {
+                            more += 1;
+                        }
+                    }
+                    pos = i + 1;
+                }
+            }
+            if pos < text.len() && text[pos..].windows(pat.len()).any(|w| w == pat) {
+                if rows < tc::TOOL_ROW_MAX {
+                    starts[rows as usize] = n;
+                    rows += 1;
+                    n = push_str(out, n, &text[pos..]);
+                    n = push_str(out, n, b"\n");
+                } else {
+                    more += 1;
+                }
+            }
+            emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
+            if w.more_file {
+                emit_more_unknowable(out, &mut n, &mut rows, &starts);
+            }
+            if rows == 0 {
+                n = push_str(out, n, b"no-match\n");
+            }
+            ExecOut::Ok(n)
+        }
+    }
+}
+
 /// Dispatch one parsed call through the caller's own doors — the
 /// closed alphabet is the fence, and the write arm's fence is its
 /// own name grammar + byte/file bounds (never a wider authority).
@@ -1285,6 +1984,15 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::Ps => exec_ps(out),
         tc::ToolCall::Status(pid) => exec_status(*pid, out),
         tc::ToolCall::Write { name, text } => exec_write(name, text, out),
+        tc::ToolCall::Df(sel) => exec_df(*sel, out),
+        tc::ToolCall::Find { sel, pat } => exec_find(*sel, pat, out),
+        tc::ToolCall::Grep { pat, path } => exec_grep(pat, path, out),
+        tc::ToolCall::Wc(path) => exec_wc(path, out),
+        tc::ToolCall::Head(path) => exec_head(path, out),
+        tc::ToolCall::Tail(path) => exec_tail(path, out),
+        tc::ToolCall::Stat(path) => exec_stat(path, out),
+        tc::ToolCall::File(path) => exec_file(path, out),
+        tc::ToolCall::Mem => exec_mem(out),
     }
 }
 

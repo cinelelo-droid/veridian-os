@@ -2,7 +2,10 @@
 //! (Track G.11, "the assistant learns to act"; Track G.12 grows the
 //! alphabet by exactly one bounded write arm — `assist_mem_<slug>`,
 //! the assistant's persistent-memory namespace on the caller's own
-//! tmpfs door).
+//! tmpfs door; Track G.15 lands the second OBSERVATION wave —
+//! `df`/`find`/`grep`/`wc`/`head`/`tail`/`stat`/`file`/`mem`, the
+//! read-only senses so the assistant sees the whole system surface
+//! the caller's doors already reach, not just enumerates it).
 //!
 //! ── What this file is not ────────────────────────────────────────
 //!
@@ -71,10 +74,53 @@
 //!                     path, `..`, an `assist_history_*` transcript
 //!                     name), `refused too-large`, `refused mem-bound`.
 //!
+//!   The G.15 observation wave (all read arms — the alphabet's one
+//!   mutating surface stays `write`'s):
+//!     `df`            `[[tool:df]]` / `[[tool:df tmp:]]` /
+//!                     `[[tool:df blk:]]` — usage summary over each
+//!                     selected provider's own LS pull (the `ls`
+//!                     selector verbatim): tmpfs's declared geometry
+//!                     `slots=F/8 bytes=B/65536`, vfs's
+//!                     `files=F bytes=B capacity=ro-na` — the wire
+//!                     carries no capacity op.
+//!     `find`          `[[tool:find <substr>]]` /
+//!                     `[[tool:find tmp:<substr>]]` /
+//!                     `[[tool:find blk:<substr>]]` — literal
+//!                     substring over dirent names; a leading
+//!                     `tmp:`/`blk:` with a non-empty rest restricts
+//!                     the provider, bare scans both. Rows print
+//!                     `tmp:<name>`/`blk:<name>` — cat-routable as
+//!                     written.
+//!     `grep`          `[[tool:grep <pat>:<ns:name>]]` — literal
+//!                     substring per line over a bounded window; the
+//!                     FIRST `:` splits pattern from path (a bare
+//!                     `pat` with no `:` is prose).
+//!     `wc`            `[[tool:wc <ns:name>]]` — `<l> <w> <c>` over
+//!                     the delivered window (`\n` count, whitespace-
+//!                     run words — the shell's wc semantics).
+//!     `head`          `[[tool:head <ns:name>]]` — first ≤10 lines
+//!                     of the leading window.
+//!     `tail`          `[[tool:tail <ns:name>]]` — last ≤10 lines
+//!                     of the SEEK_END-armed trailing window.
+//!     `stat`          `[[tool:stat <ns:name>]]` — D3_VFS_STAT's
+//!                     two-word pull `<name> <len> <type>`.
+//!     `file`          `[[tool:file <ns:name>]]` — ≤64B sample →
+//!                     `empty` / `ASCII text` / `data`.
+//!     `mem`           `[[tool:mem]]` — the `assist_mem_*` census:
+//!                     `<name> <len>` rows over the caller's own
+//!                     tmpfs namespace — a genuinely different path
+//!                     than `ls tmp:` (only the memory namespace).
+//!
 //!   Forbidden by construction — the closed verb alphabet never
-//!   parses: create / delete / rm / append / kill / run, the
-//!   space-formed `write <arg>` shape, and anything else not in
-//!   `TOOL_VERBS`. The tool layer narrows, never widens, caller
+//!   parses: create / delete / rm / append / mkdir / rmdir / mv /
+//!   cp / kill / run / spawn — every mutating door outside the
+//!   memory namespace — the space-formed `write <arg>` shape, and
+//!   the recorded wave-2 drops: `uptime`/`sys` (the spawned
+//!   callers' pm surface carries no tick/uptime counter and
+//!   BUDGET stays fenced by M-U2-3 — no honest row exists to
+//!   print) and `du` (subsumed by `df`'s provider totals and
+//!   `stat`'s single-file row). Anything else not in `TOOL_VERBS`
+//!   is prose. The tool layer narrows, never widens, caller
 //!   authority — the write arm uses only the CREATE+WRITE surface
 //!   the caller's own tmpfs door already carries.
 //!
@@ -135,8 +181,13 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 /// Row bound on enumerated results (ls dirents, pm rows) — the
 /// result byte bound binds first on realistic rows.
 pub const TOOL_ROW_MAX: u32 = 16;
-/// The closed verb alphabet — every permitted verb, in grammar order.
-pub const TOOL_VERBS: [&str; 6] = ["ls", "cat", "lookup", "ps", "status", "write"];
+/// The closed verb alphabet — every permitted verb, in grammar
+/// order. The G.15 wave appends the nine observation verbs; the
+/// mutating arm set stays exactly `write`.
+pub const TOOL_VERBS: [&str; 15] = [
+    "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
+    "wc", "head", "tail", "stat", "file", "mem"
+];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
 /// The absent-provider refusal text — a lookup miss is not a wire ERR.
@@ -196,6 +247,29 @@ pub enum ToolCall<'a> {
     /// borrow the emission verbatim; every refused class is typed
     /// text the splice carries, never fabricated success.
     Write { name: &'a str, text: &'a str },
+    /// `[[tool:df[ tmp:|blk:]]]` — usage summary per provider's own
+    /// LS drain (G.15 read arm).
+    Df(NsSel),
+    /// `[[tool:find [ns:]<substr>]]` — literal substring over dirent
+    /// names; `tmp:`/`blk:` restrict like `ls`'s selector.
+    Find { sel: NsSel, pat: &'a str },
+    /// `[[tool:grep <pat>:<ns:name>]]` — literal substring per line
+    /// over the leading read window.
+    Grep { pat: &'a str, path: &'a str },
+    /// `[[tool:wc <ns:name>]]` — `<lines> <words> <bytes>`.
+    Wc(&'a str),
+    /// `[[tool:head <ns:name>]]` — first ≤10 lines of the leading
+    /// window.
+    Head(&'a str),
+    /// `[[tool:tail <ns:name>]]` — last ≤10 lines of the trailing
+    /// window.
+    Tail(&'a str),
+    /// `[[tool:stat <ns:name>]]` — D3_VFS_STAT's (len,type) row.
+    Stat(&'a str),
+    /// `[[tool:file <ns:name>]]` — ≤64B sample → empty|ASCII|data.
+    File(&'a str),
+    /// `[[tool:mem]]` — the `assist_mem_*` census (name+len rows).
+    Mem,
 }
 
 /// The parse verdict — a call, or plain prose (no tag, malformed,
@@ -315,8 +389,79 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             Some(pid) => ToolParse::Call(ToolCall::Status(pid)),
             _ => ToolParse::Prose,
         },
+        // ── The G.15 observation wave — read arms only. Each arg
+        // grammar pins at the layer that owns it: `df`'s selector is
+        // `ls`'s verbatim; `find`'s leading `tmp:`/`blk:` restricts
+        // like the selector (the non-empty-rest rule); `grep` splits
+        // pattern from path on the FIRST `:`; the file verbs take
+        // `cat`'s `<ns:name>` shape; `mem` takes none.
+        "df" => match arg {
+            None => ToolParse::Call(ToolCall::Df(NsSel::Both)),
+            Some("tmp:") | Some("tmpfs") | Some("tmp") => {
+                ToolParse::Call(ToolCall::Df(NsSel::Tmpfs))
+            }
+            Some("blk:") | Some("blk") | Some("vfs") => {
+                ToolParse::Call(ToolCall::Df(NsSel::Vfs))
+            }
+            _ => ToolParse::Prose,
+        },
+        "find" => match arg {
+            Some(pat) if !pat.is_empty() => {
+                let (sel, pat) = find_ns(pat);
+                ToolParse::Call(ToolCall::Find { sel, pat })
+            }
+            _ => ToolParse::Prose,
+        },
+        "grep" => match arg.and_then(|a| a.split_once(':')) {
+            Some((pat, path)) if !pat.is_empty() && !path.is_empty() => {
+                ToolParse::Call(ToolCall::Grep { pat, path })
+            }
+            _ => ToolParse::Prose,
+        },
+        "wc" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::Wc(path)),
+            _ => ToolParse::Prose,
+        },
+        "head" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::Head(path)),
+            _ => ToolParse::Prose,
+        },
+        "tail" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::Tail(path)),
+            _ => ToolParse::Prose,
+        },
+        "stat" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::Stat(path)),
+            _ => ToolParse::Prose,
+        },
+        "file" => match arg {
+            Some(path) if !path.is_empty() => ToolParse::Call(ToolCall::File(path)),
+            _ => ToolParse::Prose,
+        },
+        "mem" => match arg {
+            None => ToolParse::Call(ToolCall::Mem),
+            _ => ToolParse::Prose,
+        },
         _ => ToolParse::Prose,
     }
+}
+
+/// `find`'s provider selector — a leading `tmp:`/`blk:` with a
+/// non-empty rest restricts the enumeration (the `ls` selector's
+/// convention); everything else is a bare pattern over both
+/// providers. `find tmp:` alone is the pattern `tmp:`.
+fn find_ns(arg: &str) -> (NsSel, &str) {
+    if let Some(rest) = arg.strip_prefix("tmp:") {
+        if !rest.is_empty() {
+            return (NsSel::Tmpfs, rest);
+        }
+    }
+    if let Some(rest) = arg.strip_prefix("blk:") {
+        if !rest.is_empty() {
+            return (NsSel::Vfs, rest);
+        }
+    }
+    (NsSel::Both, arg)
 }
 
 /// Scan an emission for its first tag and parse it. Returns
@@ -371,6 +516,45 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(b"|");
             push(text.as_bytes());
         }
+        ToolCall::Df(NsSel::Both) => push(b"df"),
+        ToolCall::Df(NsSel::Tmpfs) => push(b"df tmp:"),
+        ToolCall::Df(NsSel::Vfs) => push(b"df blk:"),
+        ToolCall::Find { sel, pat } => {
+            push(b"find ");
+            match sel {
+                NsSel::Both => {}
+                NsSel::Tmpfs => push(b"tmp:"),
+                NsSel::Vfs => push(b"blk:"),
+            }
+            push(pat.as_bytes());
+        }
+        ToolCall::Grep { pat, path } => {
+            push(b"grep ");
+            push(pat.as_bytes());
+            push(b":");
+            push(path.as_bytes());
+        }
+        ToolCall::Wc(path) => {
+            push(b"wc ");
+            push(path.as_bytes());
+        }
+        ToolCall::Head(path) => {
+            push(b"head ");
+            push(path.as_bytes());
+        }
+        ToolCall::Tail(path) => {
+            push(b"tail ");
+            push(path.as_bytes());
+        }
+        ToolCall::Stat(path) => {
+            push(b"stat ");
+            push(path.as_bytes());
+        }
+        ToolCall::File(path) => {
+            push(b"file ");
+            push(path.as_bytes());
+        }
+        ToolCall::Mem => push(b"mem"),
     }
     n
 }

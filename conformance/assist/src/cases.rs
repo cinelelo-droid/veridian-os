@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 8] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 19] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1067,6 +1067,67 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             7,
             tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Tmpfs)),
         ),
+        // ── the G.15 observation wave ───────────────────────────
+        (
+            b"[[tool:df]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Df(tc::NsSel::Both)),
+        ),
+        (
+            b"[[tool:df blk:]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Df(tc::NsSel::Vfs)),
+        ),
+        (
+            b"[[tool:find mem]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Find {
+                sel: tc::NsSel::Both,
+                pat: "mem",
+            }),
+        ),
+        (
+            b"[[tool:find tmp:assist_]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Find {
+                sel: tc::NsSel::Tmpfs,
+                pat: "assist_",
+            }),
+        ),
+        (
+            b"[[tool:grep pie:tmp:assist_mem_notes]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Grep {
+                pat: "pie",
+                path: "tmp:assist_mem_notes",
+            }),
+        ),
+        (
+            b"[[tool:wc tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Wc("tmp:x")),
+        ),
+        (
+            b"[[tool:head tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Head("tmp:x")),
+        ),
+        (
+            b"[[tool:tail tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Tail("tmp:x")),
+        ),
+        (
+            b"[[tool:stat tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Stat("tmp:x")),
+        ),
+        (
+            b"[[tool:file tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::File("tmp:x")),
+        ),
+        (b"[[tool:mem]]", 0, tc::ToolParse::Call(tc::ToolCall::Mem)),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1083,6 +1144,36 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let n = tc::canonical_call(&tc::ToolCall::Status(7), &mut buf);
     if &buf[..n] != b"status 7" {
         return Err("canonical status echo is not `status <pid>`");
+    }
+    // The wave-2 echoes normalize the same way — the `t\n` record
+    // carries what the client executed, verbatim.
+    let n = tc::canonical_call(&tc::ToolCall::Df(tc::NsSel::Both), &mut buf);
+    if &buf[..n] != b"df" {
+        return Err("canonical df echo drifted");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::Find {
+            sel: tc::NsSel::Tmpfs,
+            pat: "mem",
+        },
+        &mut buf,
+    );
+    if &buf[..n] != b"find tmp:mem" {
+        return Err("canonical find echo is not `find <sel><pat>`");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::Grep {
+            pat: "pie",
+            path: "tmp:x",
+        },
+        &mut buf,
+    );
+    if &buf[..n] != b"grep pie:tmp:x" {
+        return Err("canonical grep echo is not `grep <pat>:<path>`");
+    }
+    let n = tc::canonical_call(&tc::ToolCall::Mem, &mut buf);
+    if &buf[..n] != b"mem" {
+        return Err("canonical mem echo drifted");
     }
     Ok(())
 }
@@ -1120,6 +1211,30 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
         b"[[tool:ls",
         b"[[tool:ls tmp:",
         b"plain prose, no tag",
+        // The wave-2 drops and malformed forms are prose verbatim —
+        // `uptime`/`sys`/`du` were ruled off the alphabet (no honest
+        // row exists on the spawned callers' pm surface; `du` is
+        // subsumed by `df`+`stat`), and every mutating verb stays
+        // unparasable by construction.
+        b"[[tool:uptime]]",
+        b"[[tool:sys]]",
+        b"[[tool:du tmp:x]]",
+        b"[[tool:mkdir x]]",
+        b"[[tool:rmdir x]]",
+        b"[[tool:mv x]]",
+        b"[[tool:cp x]]",
+        b"[[tool:spawn x]]",
+        b"[[tool:find]]",
+        b"[[tool:grep x]]",
+        b"[[tool:grep :x]]",
+        b"[[tool:grep x:]]",
+        b"[[tool:wc]]",
+        b"[[tool:head]]",
+        b"[[tool:tail]]",
+        b"[[tool:stat]]",
+        b"[[tool:file]]",
+        b"[[tool:mem 1]]",
+        b"[[tool:df x]]",
     ] {
         if tc::parse_emission(text).1 != tc::ToolParse::Prose {
             return Err("hostile or malformed tag parsed as a call");
@@ -1142,7 +1257,12 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if !(2..=4).contains(&tc::TOOL_BUDGET) {
         return Err("TOOL_BUDGET outside the ruled 2..=4");
     }
-    if tc::TOOL_VERBS != ["ls", "cat", "lookup", "ps", "status", "write"] {
+    if tc::TOOL_VERBS
+        != [
+            "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
+            "wc", "head", "tail", "stat", "file", "mem"
+        ]
+    {
         return Err("the verb alphabet is not the permitted set");
     }
     if !tc::tool_turn_within_prompt() {
