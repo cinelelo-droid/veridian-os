@@ -10,23 +10,29 @@
 //! resolution-before-hold seam) landed as the in-hold tid re-verify;
 //! m-I1-2 + n-I1-1 (unchecked phdr survivors in `init/src/loader.rs`,
 //! outside this lane's file surface) and n-I1-2..n-I1-4 are recorded
-//! residuals verbatim per the report.
+//! residuals verbatim per the report. Pins re-aimed post-i2-corr: the
+//! restore now reads `pending_exit_committed` (i2-corr's committed-flag
+//! discipline — a SPECULATIVE record never reads as exit-committed;
+//! M-I2-1's inverse), and the reproducer model gained the committed
+//! field + the destroy-failure step + Arm D.
 //!
 //! What the pins prove without booting:
 //!
 //!   * the conditional-restore anchors — the mark saves the pre-mark
 //!     flag, every fail-closed gate restores
-//!     `was_dying || pending_exit_recorded(thread_idx)`, the reader is
-//!     a bare read-only scan of `PENDING_EXIT_VSPACES`, and no
-//!     unconditional `dying = false` survives in `delete_thread`;
+//!     `was_dying || pending_exit_committed(thread_idx)`, the reader is
+//!     a bare read-only COMMITTED-only scan of `PENDING_EXIT_VSPACES`,
+//!     and no unconditional `dying = false` survives in `delete_thread`;
 //!   * the erase path releases the erased idx's pending-exit record —
 //!     `release_pending_exit` gained a delete-path call site after
 //!     `*thread = None` and before the binding sweep;
 //!   * the second-deleter reproducer (n-I1-4's missing actor) — a
 //!     host-side model of kill×exit that fails on the pre-fix
-//!     ordering: refused-delete undo on an exit-marked thread leaves
-//!     `dying` set, and erase inside the unreaped window releases the
-//!     record;
+//!     ordering AND on the i1-corr2 standing-record ordering:
+//!     refused-delete undo on an exit-marked thread leaves `dying`
+//!     set, erase inside the unreaped window releases the record,
+//!     and a refusal inside the speculative-record window leaves
+//!     the live thread unmarked;
 //!   * the in-hold tid re-verify — BIND_THREAD's check now reads the
 //!     occupant's `tcb.tid` under the CAP_SPACE hold and refuses on
 //!     `tid != frame.rsi`;
@@ -72,13 +78,14 @@ mod tests {
     // ── M-I1-1 arm (i): restore-was_dying undo ─────────────────────
 
     /// Every fail-closed gate restores the SAVED pre-mark flag OR-ed
-    /// with a standing pending-exit record (the architect's option-1
-    /// ruling): the mark SYS_PROCESS_EXIT owns survives a refused
-    /// delete racing it — including the straddler (deleter marking
-    /// before the exit's mark, refusal in the mark→block gap).
-    /// Anchors: `was_dying` captured immediately before the mark, the
-    /// conditional restore on all three gates, a read-only reader,
-    /// and no unconditional `entry.tcb.dying = false` survivor.
+    /// with a standing COMMITTED pending-exit record (the architect's
+    /// option-1 ruling + i2-corr's committed-flag discipline): the mark
+    /// SYS_PROCESS_EXIT owns survives a refused delete racing it —
+    /// including the straddler (deleter marking before the exit's mark,
+    /// refusal in the mark→block gap). Anchors: `was_dying` captured
+    /// immediately before the mark, the conditional restore on all
+    /// three gates, a read-only committed-only reader, and no
+    /// unconditional `entry.tcb.dying = false` survivor.
     #[test]
     fn was_dying_capture_and_restore_on_every_gate() {
         let s = read_anchor(SCHEDULER);
@@ -88,7 +95,7 @@ mod tests {
             "the mark no longer captures the pre-mark flag"
         );
         assert_eq!(
-            s.matches("entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx)")
+            s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
                 .count(),
             3,
             "a fail-closed gate lacks the conditional restore — M-I1-1 arm (i) incomplete"
@@ -98,17 +105,19 @@ mod tests {
             0,
             "an unconditional `dying = false` survivor — the non-monotonic undo is back"
         );
-        // The reader is a bare read-only scan — sanctioned to run
-        // inside the CORE_QUEUES + THREADS hold (no writes under the
-        // nest; the table is its own lock, never taken under scheduler
-        // locks anywhere else).
+        // The reader is a bare read-only committed-only scan —
+        // sanctioned to run inside the CORE_QUEUES + THREADS hold (no
+        // writes under the nest; the table is its own lock, never taken
+        // under scheduler locks anywhere else).
         assert!(
-            f.contains("fnpending_exit_recorded(thread_idx:usize)->bool"),
-            "the pending_exit_recorded reader moved"
+            f.contains("fnpending_exit_committed(thread_idx:usize)->bool"),
+            "the pending_exit_committed reader moved"
         );
         assert!(
-            f.contains("PENDING_EXIT_VSPACES.lock();table.iter().any(|(idx,_)|*idx==thread_idx)"),
-            "the reader must be a read-only scan — no writes under the nest"
+            f.contains(
+                "PENDING_EXIT_VSPACES.lock();table.iter().any(|(idx,_,committed)|*idx==thread_idx&&*committed)"
+            ),
+            "the reader must be a read-only committed-only scan — no writes under the nest"
         );
         // The capture precedes the mark inside delete_thread itself.
         let body = delete_thread_body(&s);
@@ -122,13 +131,14 @@ mod tests {
             f.contains("entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"),
             "the reaper `ready` predicate moved"
         );
-        // The exit path's own mark ordering is unchanged.
+        // The exit path's own mark ordering is unchanged (mark+commit
+        // under one hold, then block).
         let y = read_anchor(SYSCALL);
         let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
         assert!(
-            pos(exit_arm, "tcb.dying = true")
+            pos(exit_arm, "mark_dying_commit_pending_exit(self_idx)")
                 < pos(exit_arm, "block_current(ThreadState::Inactive)"),
-            "exit mark must precede block_current"
+            "exit mark+commit must precede block_current"
         );
     }
 
@@ -157,7 +167,7 @@ mod tests {
         );
         let f = flat(&s);
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr);8]>"),
+            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"),
             "the pending-exit table shape moved"
         );
     }
@@ -167,24 +177,34 @@ mod tests {
     /// n-I1-4's missing actor, grown: kill×exit modeled struct-for-struct
     /// on the kernel's post-fix semantics. Arm A — an exit-marked
     /// thread hit by a refused delete keeps `dying` (the undo restores
-    /// the SAVED flag OR a standing record, not `false`), so the
-    /// reaper's `dying && Inactive` still fires. Arm B — a kill inside
-    /// the unreaped window erases the thread AND releases its
+    /// the SAVED flag OR a standing COMMITTED record, not `false`), so
+    /// the reaper's `dying && Inactive` still fires. Arm B — a kill
+    /// inside the unreaped window erases the thread AND releases its
     /// pending-exit record. Arm C — the straddler: a deleter whose
     /// mark lands BEFORE the exit's mark (was_dying=false) but whose
     /// refusal lands in the mark→block_current gap keeps the mark —
-    /// the pending-record-conditional undo, not plain `was_dying`.
+    /// the committed-record-conditional undo, not plain `was_dying`.
+    /// Arm D — M-I2-1's speculative-record arm: the deleter's mark +
+    /// refusal straddle the record→mark window WHILE the record is
+    /// still speculative (uncommitted): the restore revokes only the
+    /// deleter's own mark, the destroy then fails and releases the
+    /// record, and the live thread was never poisoned.
     ///
     /// THIS TEST FAILS ON THE PRE-FIX ORDERING — and on the
-    /// was_dying-only ordering: unconditional-false clobbers arm A's
-    /// mark and plain was_dying clobbers arm C's mark (both leave a
-    /// permanent corpse + stranded record); pre-fix the erase path
-    /// also lacked `release_pending_exit` (arm B's record strands).
+    /// was_dying-only ordering AND on the i1-corr2 standing-record
+    /// ordering: unconditional-false clobbers arm A's mark, plain
+    /// was_dying clobbers arm C's mark, and reading any standing
+    /// record as committed installs `dying` on arm D's live thread
+    /// (the M-I1-1 inverse — IPC-absent but schedulable, self-
+    /// perpetuating). Pre-fix the erase path also lacked
+    /// `release_pending_exit` (arm B's record strands).
     #[test]
     fn m_i1_1_second_deleter_reproducer() {
         // Model the kernel's delete_thread choreography, struct for
         // struct: THREADS as idx -> entry, one core queue's `current`,
-        // and the 8-slot pending-exit table.
+        // and the 8-slot pending-exit table — (idx, vspace, committed)
+        // rows: the record lands uncommitted; `committed` flips under
+        // the same hold that writes `dying` (i2-corr's indivisibility).
         #[derive(Clone, Copy, PartialEq)]
         enum State {
             Running,
@@ -199,7 +219,7 @@ mod tests {
         struct Machine {
             threads: Vec<Option<Entry>>,
             current: Option<usize>,
-            pending: Vec<(usize, u64)>,
+            pending: Vec<(usize, u64, bool)>,
         }
         impl Machine {
             // delete_thread's T2 mark, split out so the straddler can
@@ -215,20 +235,22 @@ mod tests {
             }
             // The gate section + erase + release, mirroring the
             // kernel's arms: every refusal restores
-            // `was_dying || pending_exit_recorded(idx)` — pre-fix
+            // `was_dying || pending_exit_committed(idx)` — pre-fix
             // `entry.tcb.dying = false`, was_dying-only without the
-            // record scan; arm A fails under either, arm C fails under
-            // was_dying-only.
+            // record scan, and i1-corr2's standing-record read (any
+            // record, committed or speculative — arm D fails under
+            // that ordering); arm A fails under either older shape,
+            // arm C under was_dying-only.
             fn delete_rest(&mut self, idx: usize, was_dying: bool) -> Result<(), &'static str> {
-                let recorded = |m: &Self| m.pending.iter().any(|(i, _)| *i == idx);
+                let committed = |m: &Self| m.pending.iter().any(|(i, _, c)| *i == idx && *c);
                 if self.current == Some(idx) {
-                    self.threads[idx].as_mut().unwrap().dying = was_dying || recorded(self);
+                    self.threads[idx].as_mut().unwrap().dying = was_dying || committed(self);
                     return Err("thread owns a core switch slot");
                 }
                 match self.threads[idx].as_ref().unwrap().state {
                     State::Running => {
                         self.threads[idx].as_mut().unwrap().dying =
-                            was_dying || recorded(self);
+                            was_dying || committed(self);
                         return Err("cannot delete running thread");
                     }
                     State::Inactive => {}
@@ -236,17 +258,40 @@ mod tests {
                 self.threads[idx] = None; // `*thread = None`
                 // Post-fix erase-path release — absent pre-fix, so
                 // arm B's assertion fails on the old ordering.
-                self.pending.retain(|(i, _)| *i != idx);
+                self.pending.retain(|(i, _, _)| *i != idx);
                 Ok(())
             }
             fn delete_thread(&mut self, idx: usize) -> Result<(), &'static str> {
                 let was_dying = self.delete_mark(idx)?;
                 self.delete_rest(idx, was_dying)
             }
-            // SYS_PROCESS_EXIT's :1271 mark + block_current(Inactive).
-            fn process_exit(&mut self, idx: usize) {
-                self.pending.push((idx, 0x1000));
+            // `record_pending_exit` — the record lands UNCOMMITTED:
+            // the exit can still abort (destroy_cspace may fail and
+            // release it), so it must not read as exit-committed yet.
+            fn exit_record(&mut self, idx: usize) {
+                self.pending.push((idx, 0x1000, false));
+            }
+            // The destroy-failure rollback — `release_pending_exit`
+            // drops the speculative record and the mark never lands.
+            fn exit_destroy_failed(&mut self, idx: usize) {
+                self.pending.retain(|(i, _, _)| *i != idx);
+            }
+            // SYS_PROCESS_EXIT's :1271 mark + commit under ONE hold —
+            // mark_dying_commit_pending_exit: `dying` and `committed`
+            // flip together, indivisible to any deleter's read.
+            fn exit_mark_commit(&mut self, idx: usize) {
                 self.threads[idx].as_mut().unwrap().dying = true;
+                for r in self.pending.iter_mut() {
+                    if r.0 == idx {
+                        r.2 = true;
+                    }
+                }
+            }
+            // The success path: record (speculative) → destroy ok →
+            // mark+commit under one hold → block_current(Inactive).
+            fn process_exit(&mut self, idx: usize) {
+                self.exit_record(idx);
+                self.exit_mark_commit(idx);
             }
             fn block_current(&mut self, idx: usize) {
                 self.threads[idx].as_mut().unwrap().state = State::Inactive;
@@ -275,7 +320,7 @@ mod tests {
             dying: false,
             state: State::Running,
         });
-        m.process_exit(3); // record + mark; still current pre-commit
+        m.process_exit(3); // record + mark+commit; still current
         assert!(m.delete_thread(3).is_err(), "kill on a current thread refuses");
         assert!(
             m.threads[3].unwrap().dying,
@@ -292,16 +337,17 @@ mod tests {
         assert!(m.delete_thread(3).is_ok(), "kill on the Inactive corpse proceeds");
         assert!(m.threads[3].is_none(), "erase frees the slot");
         assert!(
-            !m.pending.iter().any(|(i, _)| *i == 3),
+            !m.pending.iter().any(|(i, _, _)| *i == 3),
             "erase must release the pending-exit record — pre-fix strands it"
         );
 
         // Arm C — the straddler: the kill's mark lands BEFORE the
-        // exit's mark (was_dying=false), the exit records + marks,
-        // and the kill's refusal lands inside the mark→block_current
-        // gap. The conditional restore keeps the exit's mark via the
-        // standing record — plain was_dying (and unconditional-false
-        // before it) clobbers the mark → reap_ready never fires.
+        // exit's mark (was_dying=false), the exit records + marks +
+        // commits, and the kill's refusal lands inside the
+        // mark→block_current gap. The conditional restore keeps the
+        // exit's mark via the standing COMMITTED record — plain
+        // was_dying (and unconditional-false before it) clobbers the
+        // mark → reap_ready never fires.
         m.threads[4] = Some(Entry {
             tid: 77,
             dying: false,
@@ -310,17 +356,76 @@ mod tests {
         m.current = Some(4);
         let was = m.delete_mark(4).expect("mark precedes exit's");
         assert!(!was, "the kill's capture saw the pre-mark flag");
-        m.process_exit(4); // record + the :1271 mark
+        m.process_exit(4); // record + mark + commit
         assert!(
             m.delete_rest(4, was).is_err(),
             "the gate refusal lands in the mark→block gap"
         );
         assert!(
             m.threads[4].as_ref().unwrap().dying,
-            "the standing record must keep the exit's mark — was_dying-only writes false"
+            "the standing committed record must keep the exit's mark — was_dying-only writes false"
         );
         m.block_current(4);
         assert!(m.reap_ready(4), "straddler: the mark survives → the reaper fires");
+
+        // Arm D — M-I2-1's speculative-record arm. The record lands
+        // UNCOMMITTED (the exit can still abort); the deleter's mark
+        // and its refusal straddle the record→mark window WHILE the
+        // record is still speculative: the restore reads
+        // `was_dying || committed` = `false || false` → the deleter
+        // revokes only its own mark. The destroy then FAILS →
+        // release drops the record → the live thread stays unmarked.
+        // THIS ARM FAILS under the i1-corr2 ordering — any standing
+        // record reads committed there, so `false || true` installs
+        // `dying` on the live thread (the M-I1-1 inverse: IPC-absent
+        // but schedulable, self-perpetuating — nothing clears it).
+        m.threads[5] = Some(Entry {
+            tid: 91,
+            dying: false,
+            state: State::Running,
+        });
+        m.current = Some(5);
+        m.exit_record(5); // speculative record stands (uncommitted)
+        let was = m.delete_mark(5).expect("deleter marks inside the window");
+        assert!(!was, "the deleter's capture saw the pre-mark flag");
+        assert!(
+            m.delete_rest(5, was).is_err(),
+            "the refusal lands while the record is still speculative"
+        );
+        assert!(
+            !m.threads[5].as_ref().unwrap().dying,
+            "a speculative record must NOT keep the deleter's mark — pre-fix installed `dying` on a live thread"
+        );
+        m.exit_destroy_failed(5); // destroy fails → release_pending_exit
+        assert!(
+            !m.threads[5].as_ref().unwrap().dying && !m.reap_ready(5),
+            "the live thread stays unmarked after release — the M-I1-1 inverse is closed"
+        );
+        assert!(
+            m.pending.iter().all(|(i, _, _)| *i != 5),
+            "the failed destroy released the speculative record"
+        );
+
+        // Arm E — the e4 residual: refusal landing AFTER the release
+        // reads no record at all → `was_dying` only → the deleter
+        // revokes its own mark on the still-live thread.
+        m.threads[6] = Some(Entry {
+            tid: 55,
+            dying: false,
+            state: State::Running,
+        });
+        m.current = Some(6);
+        m.exit_record(6);
+        m.exit_destroy_failed(6); // record released before the mark
+        let was = m.delete_mark(6).expect("deleter marks post-release");
+        assert!(
+            m.delete_rest(6, was).is_err(),
+            "the refusal lands after the record drained"
+        );
+        assert!(
+            !m.threads[6].as_ref().unwrap().dying,
+            "post-release refusal restores was_dying only — live thread unmarked"
+        );
     }
 
     // ── m-I1-1: the in-hold tid re-verify ──────────────────────────

@@ -738,12 +738,22 @@ fn fs_err_show(con: u64, cmd: &str, w: u64) {
 
 /// A non-`D3_OP_CHUNK` request reply — the pull never armed. A lapsed
 /// call is the wire's `io` class (never `err err`); a typed refusal
-/// prints its own code.
+/// prints its own code; an off-alphabet reply (non-ERR, non-lapse —
+/// a bare DONE/ACK or garbage word) prints the bare `err err` anomaly
+/// marker the replaced `fs_err_show` emitted for this class — the
+/// adversary-class arm carries no trustworthy payload to decode, so
+/// the marker is a refusal-totality note, never a verdict.
 fn fs_arm_err(con: u64, cmd: &str, r: u64) {
     if r == u64::MAX || r == u64::MAX - 1 {
         u13_err(con, cmd, D3_VFS_ERR_IO);
     } else if fs_is_err(r) {
         fs_err_show(con, cmd, r);
+    } else {
+        con_write(con, cmd.as_bytes());
+        con_write(con, b": err err\r\n");
+        print("[SHELL] ");
+        print(cmd);
+        print(" err off-alphabet reply\n");
     }
 }
 
@@ -1823,9 +1833,11 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
                 break;
             }
         };
-        if n == 0 {
-            break;
-        }
+        // Covers the got==0 fold too (want >= 1 inside the loop): a
+        // first-word sentinel-alias or transport lapse is the wire's
+        // io class, and the legit concurrent-truncate early-EOF is a
+        // race verdict — never a clean `no-match`. Same ordering as
+        // fs_copy's `n < want` arm.
         if n < want {
             read_err = D3_VFS_ERR_IO;
             break;

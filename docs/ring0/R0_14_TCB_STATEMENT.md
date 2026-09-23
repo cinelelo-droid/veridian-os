@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | --- |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **140,679** | **+295** |
+| `kernel/src` LoC | 140,384 | **140,727** | **+343** |
 | lexical unsafe sites | 556 | **556** | 0 |
 | `asm!` invocations | 132 | **132** | 0 |
 
@@ -65,7 +65,13 @@ to 140,636. (iv) +43 — `i1-corr2` (the i-rev-1 corrective):
 `sched/scheduler.rs` +35, `syscall/mod.rs` +8 (the
 `was_dying || pending_exit_recorded` conditional restore, the
 pending-exit release on erase, the reader, and the in-hold tid
-re-verify) — 140,636 carried to 140,679. No hop carries any
+re-verify) — 140,636 carried to 140,679. (v) +48 — `i2-corr` (the
+i-rev-2 corrective): `sched/scheduler.rs` +41, `syscall/mod.rs` +7
+(the committed-flag discipline — `mark_dying_commit_pending_exit`
+flips `dying` and the record's `committed` bit under one THREADS
+hold, the `pending_exit_committed` reader, the `(idx, vspace,
+committed)` triple rows, and the mark-site comment) — 140,679
+carried to 140,727. No hop carries any
 `unsafe`/`asm!` delta — the counts reproduce exactly; the touched
 clusters' unsafe/asm cells are byte-identical (syscall 47/0, iommu
 41/0, cap 9/0, sched 20/13).
@@ -76,9 +82,9 @@ clusters' unsafe/asm cells are byte-identical (syscall 47/0, iommu
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,897 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 4,773 | 61 | 17 | `vmm` 20/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 7,679 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 7,686 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,532 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 6,573 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 747 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 11,808 | 9 | 0 | `space` 9 |
@@ -89,7 +95,7 @@ clusters' unsafe/asm cells are byte-identical (syscall 47/0, iommu
 | `component/` | 58 | 17,862 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **140,679** | **556** | **132** | sums re-derived in-pin |
+| **total** | **248** | **140,727** | **556** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -269,10 +275,11 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry later lanes' kernel/src deltas (248 / 140,679 /
-556 / 132 re-derived post-i1-corr2 — a-i1-corr `cap/space.rs` +27,
+The figures since carry later lanes' kernel/src deltas (248 / 140,727 /
+556 / 132 re-derived post-i2-corr — a-i1-corr `cap/space.rs` +27,
 `sched/scheduler.rs` +10, `syscall/mod.rs` +15; i1-corr2
-`sched/scheduler.rs` +35, `syscall/mod.rs` +8; no unsafe/asm delta);
+`sched/scheduler.rs` +35, `syscall/mod.rs` +8; i2-corr
+`sched/scheduler.rs` +41, `syscall/mod.rs` +7; no unsafe/asm delta);
 the amendment was amended openly, never silently widened.
 
 ---

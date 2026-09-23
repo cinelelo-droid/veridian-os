@@ -3489,14 +3489,18 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // published but the switch has not happened) or its register save is
         // deferred (`switch_out_pending`) — deletion must fail closed. A
         // refused delete must leave a live thread fully functional, so the
-        // T2 dying mark is undone before returning. i1-corr2 ruling: undo
-        // to the SAVED flag OR-ed with a standing pending-exit record —
-        // once the exit path recorded (:1252, always before its mark) the
-        // mark is irrevocable by any deleter's undo (the straddler arm:
-        // a deleter marking pre-mark but restoring inside the
-        // mark→block_current gap keeps the exit's mark standing).
+        // T2 dying mark is undone before returning. i1-corr2 ruling + the
+        // i2-corr committed-flag discipline: undo to the SAVED flag OR-ed
+        // with a standing COMMITTED pending-exit record — once the exit
+        // path committed (the :1271 mark flipped the record's committed bit
+        // inside the same THREADS hold) the mark is irrevocable by any
+        // deleter's undo (the straddler arm: a deleter marking pre-mark
+        // but restoring inside the mark→block_current gap keeps the exit's
+        // mark standing). A speculative record reads false — a refusal
+        // inside the record→destroy-fail→release window revokes only this
+        // mark (M-I2-1's inverse stays closed).
         if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
-            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
+            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread owns a core switch slot (current or mid switch-out)");
@@ -3506,7 +3510,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // process of entering) a vCPU run.  Undo the T2 dying mark and refuse
         // so the runner can return and clear `active_vcpu` itself.
         if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
-            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
+            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread is inside a vCPU run (authoritative gate)");
@@ -3516,7 +3520,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             ThreadState::Running => {
                 // Unreachable while the gate above stands (a Running thread
                 // is always current on its core); kept as belt-and-braces.
-                entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
+                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
                 return Err("cannot delete running thread");
             }
             ThreadState::Ready => {
@@ -3785,20 +3789,27 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 
 // ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
 
-/// VSpaces whose owning process exited: the thread index (not yet reaped)
-/// and the VSpace root to destroy once that thread is switched out for
-/// good. Recorded by the SYS_PROCESS_EXIT handler before it blocks itself
-/// permanently; consumed by the reaper below.
-pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr); 8]> =
-    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+/// VSpaces whose owning process exited: the thread index (not yet reaped),
+/// the VSpace root to destroy once that thread is switched out for good,
+/// and `committed` — false while the record is speculative (written by
+/// `record_pending_exit` before `destroy_cspace`; released on its
+/// failure), flipped under the same THREADS hold that writes the exit's
+/// `dying` mark so a deleter observes mark and commit indivisibly.
+/// Consumed by the reaper below.
+pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, bool); 8]> =
+    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO, false); 8]);
 
 /// Record an exiting process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
+/// The record lands UNCOMMITTED: the exit can still abort (a
+/// `destroy_cspace` failure rolls it back via `release_pending_exit`),
+/// so it must not read as exit-committed to a deleter until the mark is
+/// being written — `committed` flips only at the mark, never at record.
 pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == 0 {
-            *slot = (thread_idx, vspace);
+            *slot = (thread_idx, vspace, false);
             return true;
         }
     }
@@ -3807,26 +3818,56 @@ pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAd
 
 /// R-19-3 §3.10: undo a `record_pending_exit` when the CSpace destroy it
 /// preceded fails — the record was speculative and the process stays
-/// intact, so the table entry must not leak.
+/// intact, so the table entry must not leak. Also the erase-path and
+/// reaper drains: every site is idx-scoped, so a recycled index can never
+/// inherit a stale `committed` flag (the row clears to `false`).
 pub fn release_pending_exit(thread_idx: usize) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == thread_idx {
-            *slot = (0, crate::mm::address::PhysAddr::ZERO);
+            *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
         }
     }
 }
 
-/// i1-corr2/M-I1-1 (architect ruling): does the pending-exit table carry
-/// a record for this index? Read-only scan — safe to call inside the
-/// delete gates' CORE_QUEUES + THREADS hold: the table is its own lock,
-/// taken bare at every site, so the nest has no inverse. The record is
-/// written before the exit path's `dying` mark, so "a record exists" ⇔
-/// "an exit committed" — the signal the conditional undo reads: once a
-/// record stands, `dying` is irrevocable by any deleter's undo.
-fn pending_exit_recorded(thread_idx: usize) -> bool {
+/// i2-corr/M-I2-1 (architect's committed-flag ruling): the exit's `dying`
+/// mark and the record's `committed` bit flip under ONE THREADS hold —
+/// a deleter reads `entry.tcb.dying` and calls `pending_exit_committed`
+/// under its own THREADS hold, so it observes both writes or neither:
+/// `dying`-marked ⇔ record committed is indivisible to the only reader
+/// that can undo the mark. Runs only after `destroy_cspace` succeeded —
+/// once the mark is being written the exit cannot abort, which is exactly
+/// the point at which the speculative window closes. The table take is a
+/// bare scoped lock nested inside THREADS — the same one-way order the
+/// deleter's own `pending_exit_committed` call uses (no inverse exists).
+pub fn mark_dying_commit_pending_exit(thread_idx: usize) {
+    let mut thread = THREADS[thread_idx].lock();
+    if let Some(ref mut entry) = *thread {
+        entry.tcb.dying = true;
+    }
+    let mut table = PENDING_EXIT_VSPACES.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx {
+            slot.2 = true;
+        }
+    }
+}
+
+/// i2-corr/M-I2-1 (committed-flag ruling): does the pending-exit table
+/// carry a COMMITTED record for this index? Read-only scan — safe to call
+/// inside the delete gates' CORE_QUEUES + THREADS hold: the table is its
+/// own lock, taken bare at every site, so the nest has no inverse. A
+/// standing COMMITTED record ⇔ an exit committed (the commit flipped
+/// inside the mark's own hold), so `dying` is irrevocable by any
+/// deleter's undo. A speculative (uncommitted) record reads false — a
+/// deleter refusing inside the record→destroy-fail→release window
+/// restores only `was_dying` and revokes its own mark, never installing
+/// `dying` on a live thread.
+fn pending_exit_committed(thread_idx: usize) -> bool {
     let table = PENDING_EXIT_VSPACES.lock();
-    table.iter().any(|(idx, _)| *idx == thread_idx)
+    table
+        .iter()
+        .any(|(idx, _, committed)| *idx == thread_idx && *committed)
 }
 
 /// A3 conservation baseline (bringup evidence only): captured before the
@@ -3877,7 +3918,7 @@ fn reap_exited_thread(thread_idx: usize) {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
             if slot.0 == thread_idx {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
             }
         }
     }

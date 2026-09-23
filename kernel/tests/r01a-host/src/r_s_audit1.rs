@@ -328,8 +328,9 @@ mod tests {
             "vfs_read_bulk's Overrun arm changed"
         );
         let shell = flat(&read_anchor(SHELL));
-        // grep's consumption: vfs_read_bulk at D3_BULK_MAX, `n == 0`
-        // is the only fold guard — no `n < want` anywhere in cmd_grep.
+        // grep's consumption: vfs_read_bulk at D3_BULK_MAX with the
+        // `n < want` bound covering the got==0 fold too (i2-corr
+        // dropped the `n == 0` arm — want ≥ 1 in-loop).
         assert!(
             shell.contains("letn=matchuserland_rt::vfs_read_bulk("),
             "cmd_grep's vfs_read_bulk call moved — re-audit A-S1-2"
@@ -342,9 +343,11 @@ mod tests {
             .map(|e| grep_start + e)
             .expect("cmd_grep not terminated");
         let grep_body = &shell[grep_start..grep_end];
-        // RE-AIMED post-fix: grep now carries the fs_copy convention —
-        // STAT first, `want=min(D3_BULK_MAX, flen-scanned)`, the
-        // `n < want` anomaly bound, and the scan never sees the pad.
+        // RE-AIMED post-fix (+ post-i2-corr): grep carries the fs_copy
+        // convention — STAT first, `want=min(D3_BULK_MAX, flen-
+        // scanned)`, the `n < want` anomaly bound (covers the got==0
+        // fold — the `n == 0` arm is gone), and the scan never sees
+        // the pad.
         assert!(
             grep_body.contains("fs_stat_typed(ep,path)"),
             "cmd_grep does not STAT first — A-S1-2 not fixed"
@@ -354,8 +357,8 @@ mod tests {
             "cmd_grep's want arm moved — A-S1-2 not fixed"
         );
         assert!(
-            grep_body.contains("ifn==0{break;}"),
-            "cmd_grep's EOF-only break is gone"
+            !grep_body.contains("ifn==0{break;}"),
+            "an n==0 arm survives — the zero fold pre-empts the io arm again"
         );
         assert!(
             grep_body.contains("ifn<want{read_err=D3_VFS_ERR_IO;break;}"),
@@ -677,8 +680,7 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i-")
-                    || next_row.starts_with("| i1-"),
+                    || next_row.starts_with("| i"),
                 "an unexpected U-ledger row follows audit-shell-1: {next_row:?}"
             );
         }

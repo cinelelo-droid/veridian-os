@@ -118,3 +118,21 @@ rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 corrective's `was_dying || pending_exit_recorded` conditional
 restore, pending-exit release on erase, the pending-record reader,
 and in-hold tid re-verify); no `unsafe`/`asm!` delta.
+
+### i2-corr recount row (2026-09-23 — re-derived post-i2-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,727
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++48 LoC vs the i1-corr2 row — the i2-corr kernel/src delta
+(`sched/scheduler.rs` +41, `syscall/mod.rs` +7; the i-rev-2
+corrective's committed-flag discipline —
+`mark_dying_commit_pending_exit` (mark + `committed` flip under one
+THREADS hold), the `pending_exit_committed` reader, the
+`(idx, vspace, committed)` triple rows); no `unsafe`/`asm!` delta.

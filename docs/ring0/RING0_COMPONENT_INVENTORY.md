@@ -214,3 +214,15 @@ pending-exit release on erase, the pending-record reader, and
 in-hold tid re-verify). No `unsafe`/`asm!` delta; no component
 added or removed; the phase-history row stays `pending-signoff`
 until 42-rev.
+
+## i2-corr recount tail (2026-09-23 — re-derived post-i2-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,727 LoC / 556 unsafe / 132 `asm!`** — +48 LoC vs the i1-corr2
+recount, the i2-corr kernel/src delta (`sched/scheduler.rs` +41,
+`syscall/mod.rs` +7; the i-rev-2 corrective's committed-flag
+discipline — `mark_dying_commit_pending_exit` (mark + `committed`
+flip under one THREADS hold), the `pending_exit_committed` reader,
+the `(idx, vspace, committed)` triple rows). No `unsafe`/`asm!`
+delta; no component added or removed; the phase-history row stays
+`pending-signoff` until 42-rev.

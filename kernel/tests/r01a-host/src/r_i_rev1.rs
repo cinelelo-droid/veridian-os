@@ -8,10 +8,11 @@
 //! post-i1-corr2 to the landed fix):
 //!
 //!   * M-I1-1's post-fix anchors: `entry.tcb.dying = was_dying ||
-//!     pending_exit_recorded(thread_idx)` is written on all three
+//!     pending_exit_committed(thread_idx)` is written on all three
 //!     fail-closed gates (the mark at `entry.tcb.dying = true`
 //!     captures `was_dying` first; the architect's option-1 ruling
-//!     OR-ed the standing record — no unconditional `dying = false`
+//!     OR-ed the standing record — i2-corr narrowed the reader to
+//!     committed rows only — no unconditional `dying = false`
 //!     survives), the exit path's own mark sits at `SYS_PROCESS_EXIT`,
 //!     the reaper's `ready` is `dying && Inactive`, and
 //!     `release_pending_exit` gained a delete-path call site — the
@@ -71,15 +72,17 @@ mod tests {
     // ── the verified defect/fidelity cells ─────────────────────────
 
     /// (axis 1 — M-I1-1 evidence) re-aimed post-i1-corr2 (+ the
-    /// architect's option-1 ruling): `dying` is monotonic-per-owner —
+    /// architect's option-1 ruling) and again post-i2-corr (the
+    /// committed-flag discipline): `dying` is monotonic-per-owner —
     /// the mark captures `was_dying`, all three fail-closed gates
-    /// restore `was_dying || pending_exit_recorded(thread_idx)` (the
-    /// conditional closes the straddler a plain restore left open; no
-    /// unconditional `dying = false` survives), the exit path marks
-    /// the same field before `block_current`, the reaper's `ready` is
-    /// `dying && Inactive`, and `release_pending_exit` gained a
-    /// delete-path call site — the corpse + stranded-record arms
-    /// closed at anchor.
+    /// restore `was_dying || pending_exit_committed(thread_idx)` (the
+    /// conditional closes the straddler a plain restore left open,
+    /// and the committed-only reader closes M-I2-1's speculative-
+    /// record window; no unconditional `dying = false` survives), the
+    /// exit path marks the same field before `block_current`, the
+    /// reaper's `ready` is `dying && Inactive`, and
+    /// `release_pending_exit` gained a delete-path call site — the
+    /// corpse + stranded-record arms closed at anchor.
     #[test]
     fn axis1_dying_undo_clobber_and_record_leak_shape() {
         let s = read_anchor(SCHEDULER);
@@ -94,7 +97,7 @@ mod tests {
         );
         let f = flat(&s);
         assert_eq!(
-            s.matches("entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx)")
+            s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
                 .count(),
             3,
             "a fail-closed gate lacks the conditional restore — re-aim drifted"
@@ -108,7 +111,7 @@ mod tests {
             "the reaper `ready` predicate moved"
         );
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr);8]>"),
+            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"),
             "the pending-exit table shape moved"
         );
         // The exit path's own failure arm still releases the record —
@@ -124,9 +127,11 @@ mod tests {
             s.matches("release_pending_exit(").count() >= 2,
             "no delete-path release_pending_exit call — the stranded-record arm reopened"
         );
-        // The exit path's mark ordering: dying=true then block_current.
+        // The exit path's mark ordering: mark+commit then block_current
+        // (post-i2-corr the mark is `mark_dying_commit_pending_exit` —
+        // dying and committed flip under one THREADS hold).
         let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
-        let mark_at = pos(exit_arm, "tcb.dying = true");
+        let mark_at = pos(exit_arm, "mark_dying_commit_pending_exit(self_idx)");
         let block_at = pos(exit_arm, "block_current(ThreadState::Inactive)");
         assert!(mark_at < block_at, "exit mark must precede block_current");
     }
@@ -349,13 +354,13 @@ mod tests {
             rows[rev_pos - 1]
         );
         // Successor lanes append at END after i-rev-1 (the audit and
-        // corrective families, incl. the i1-* corrective generation).
+        // corrective families, incl. the i1-*/i2-* corrective
+        // generations — `| i` covers every i-family successor).
         for next_row in &rows[rev_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i-")
-                    || next_row.starts_with("| i1-"),
+                    || next_row.starts_with("| i"),
                 "an unexpected U-ledger row follows i-rev-1: {next_row:?}"
             );
         }
