@@ -1258,7 +1258,7 @@ fn c_tool_write_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     use veridian_shared::assist_toolcall as tc;
     // The write arm parses `write|<name>|<text>` — pipe-separated,
     // `<text>` verbatim including spaces and pipes past the second.
-    let checks: [(&[u8], usize, tc::ToolParse); 5] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 6] = [
         (
             b"[[tool:write|assist_mem_a|x]]",
             0,
@@ -1273,6 +1273,17 @@ fn c_tool_write_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolParse::Call(tc::ToolCall::Write {
                 name: "assist_mem_notes",
                 text: "beep likes pie",
+            }),
+        ),
+        // Pipes in text — the split stops at the second pipe, so
+        // `a|b` lands verbatim as the text (n-G4-2: the shape the
+        // pipe grammar's own doc claims but no corpus case pinned).
+        (
+            b"[[tool:write|assist_mem_a|a|b]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "assist_mem_a",
+                text: "a|b",
             }),
         ),
         // Empty text is a legitimate truncate-to-empty write.

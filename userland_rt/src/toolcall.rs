@@ -831,48 +831,80 @@ fn exec_status(pid: u64, out: &mut [u8]) -> ExecOut {
 }
 
 /// `assist_mem_*` census on one bound tmpfs epoch: LS dirents are
-/// pulled to DONE, counting names under `TOOL_WRITE_PREFIX` and
+/// pulled bounded, counting names under `TOOL_WRITE_PREFIX` and
 /// answering whether `name` already owns a slot. Runs BEFORE the
-/// create leg inside the same epoch — the same-hold ordering the
-/// MEM_FILES_MAX bound needs (count and create share one hold, so a
-/// racing writer can't slip the bound between them).
+/// create leg inside the same epoch — the epoch binds this session,
+/// not the file table, so the hold orders only this caller's own
+/// LS→CREATE legs; a foreign bound session's CREATE can still slip
+/// between the census snapshot and ours. The provider's typed
+/// `too-many-files` ERR is the real last bound, not the hold (m-G4-1).
 fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
         return Err(d3::d3_vfs_err_code(r));
     }
     let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
-    let mut i = 0usize;
     let mut mem = 0u64;
     let mut exists = false;
-    loop {
-        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == d3::D3_OP_DONE || fs_is_err(w) {
-            break;
-        }
-        if let Some(slot) = row.get_mut(i) {
-            *slot = w;
-        }
-        i += 1;
-        if i == d3::D3_VFS_DIRENT_WORDS {
-            i = 0;
-            let mut nameb = [0u8; 32];
-            for j in 0..4 {
-                if let Some(w) = row.get(j) {
-                    nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+    // M-G4-1: the `usize::MAX` can't-know arm, same shape as
+    // `ls_rows` — the LS armed length is never told, so every
+    // terminator is ambiguous by position. A DONE at a row boundary
+    // is the can't-know close (a sentinel-shaped dirent word0 — a
+    // file named `5` — reads identically on this wire, so the
+    // landed count stands with `too-many-files` as the last bound);
+    // a sentinel INSIDE a row can't be a real terminator (armed
+    // windows are 6-word multiples) — a proven collision, refused
+    // typed. A truncated count is never an `Ok`: sentinel-shaped
+    // dirent words (a 53/55-byte file's own row, mid-window), a
+    // lapsed pull, and a mid-stream ERR all refuse, so the
+    // MEM_FILES_MAX gate can't read a silent undercount.
+    let drain = pull_bounded(
+        || call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        usize::MAX,
+        d3_pull_word,
+        |i, w| {
+            let j = i % d3::D3_VFS_DIRENT_WORDS;
+            row[j] = w;
+            if j == d3::D3_VFS_DIRENT_WORDS - 1 {
+                let mut nameb = [0u8; 32];
+                for j in 0..4 {
+                    if let Some(w) = row.get(j) {
+                        nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                let nstr = core::str::from_utf8(&nameb[..nlen]).unwrap_or("");
+                if nstr == name {
+                    exists = true;
+                }
+                if nstr.starts_with(tc::TOOL_WRITE_PREFIX) {
+                    mem += 1;
                 }
             }
-            let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
-            let nstr = core::str::from_utf8(&nameb[..nlen]).unwrap_or("");
-            if nstr == name {
-                exists = true;
-            }
-            if nstr.starts_with(tc::TOOL_WRITE_PREFIX) {
-                mem += 1;
-            }
+        },
+    );
+    match drain {
+        // Boundary DONE — the can't-know terminator (the `+? more`
+        // class; the census surfaces no row text to mark it): a real
+        // DONE and a sentinel-shaped dirent word0 read identically,
+        // so the delivered count stands.
+        PullDrain::Ambiguous { got, word }
+            if got % d3::D3_VFS_DIRENT_WORDS == 0 && word == d3::D3_OP_DONE =>
+        {
+            Ok((mem, exists))
         }
+        // Every other sentinel — mid-row (proven collision) or
+        // ERR-class at a boundary — refuses typed: a real ERR
+        // surfaces its code, sentinel-shaped data lands `code=0`
+        // (the wire-level refusal class, out of the 1..=12 band).
+        PullDrain::Ambiguous { word, .. } => Err(if d3::d3_vfs_is_err(word) {
+            d3::d3_vfs_err_code(word)
+        } else {
+            0
+        }),
+        PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => Err(0),
+        PullDrain::Done { .. } => Ok((mem, exists)),
     }
-    Ok((mem, exists))
 }
 
 /// `write|<name>|<text>` — the alphabet's one write arm (G.12). The
@@ -903,7 +935,11 @@ fn exec_write(name: &str, text: &str, out: &mut [u8]) -> ExecOut {
         Ok(v) => v,
         Err(code) => {
             vfs_release(ep, None);
-            n += tc::push_refusal_code(&mut out[n..], code);
+            if code == 0 {
+                n = push_refuse_ambiguity(out, n);
+            } else {
+                n += tc::push_refusal_code(&mut out[n..], code);
+            }
             return ExecOut::RefusedCode(code, n);
         }
     };

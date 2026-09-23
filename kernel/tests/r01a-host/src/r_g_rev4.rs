@@ -108,31 +108,39 @@ mod tests {
         }
     }
 
-    /// (axis 2/3 — M-G4-1 evidence) `mem_census` is the reviewed
-    /// surface's only unconverted pull leg: its drain still breaks on
-    /// `w == D3_OP_DONE || fs_is_err(w)` — sentinel-shaped dirent
-    /// words, transport lapses, and mid-stream typed ERRs all fold
-    /// into one silently-truncated `Ok`, and `exec_write`'s
-    /// `!exists && mem >= MEM_FILES_MAX` gate reads that count.
+    /// (axis 2/3 — M-G4-1 evidence, re-aimed by a-g4-corr)
+    /// `mem_census` was the reviewed surface's only unconverted pull
+    /// leg; the corrective landed the sanctioned `pull_bounded`
+    /// conversion, so this pin now anchors the POST-fix shape: the
+    /// drain is `pull_bounded(.., usize::MAX, d3_pull_word, ..)` and
+    /// the old `w == D3_OP_DONE || fs_is_err(w) { break; }` fold is
+    /// gone — sentinel-shaped dirent words, transport lapses, and
+    /// mid-stream typed ERRs can never fold into a silently-truncated
+    /// `Ok` again.
     #[test]
     fn mem_census_sentinel_drain_current_shape() {
         let t = read_anchor(URT_TC);
         let f = flat(&t);
-        // The defect's verbatim anchors (the corrective re-aims these).
         for needle in [
             "fnmem_census(ep:u64,name:&str)->Result<(u64,bool),u64>",
-            "ifw==d3::D3_OP_DONE||fs_is_err(w){break;}",
             "fnfs_is_err(w:u64)->bool{w&0xffff_ffff==d3::D3_OP_ERR||w==u64::MAX||w==u64::MAX-1}",
             "if!exists&&mem>=tc::MEM_FILES_MAX",
             "nstr.starts_with(tc::TOOL_WRITE_PREFIX)",
         ] {
             assert!(f.contains(needle), "mem_census anchor `{needle}` gone");
         }
-        // The census never touches the bounded pull — the hole is real.
+        // The defect anchors: the fold is dead, the bounded pull is
+        // the drain (the hole closed by construction — the a-g4-corr
+        // verdict).
         let census = &t[pos(&t, "fn mem_census")..pos(&t, "fn exec_write")];
         assert!(
-            !census.contains("pull_bounded"),
-            "mem_census gained the bounded pull — re-aim this pin (M-G4-1 corrective)"
+            census.contains("pull_bounded"),
+            "mem_census lost the bounded pull — the M-G4-1 fix regressed"
+        );
+        let cf = flat(census);
+        assert!(
+            !cf.contains("ifw==d3::D3_OP_DONE||fs_is_err(w){break;}"),
+            "the pre-corr sentinel fold is back"
         );
         // The gate's ordering: census → bound-check → CREATE.
         let ew = &t[pos(&t, "fn exec_write")..];
@@ -193,12 +201,13 @@ mod tests {
             t.contains("b\"refused wire-ambiguity\""),
             "the shared refusal text moved"
         );
-        // The four userland sites: exec_cat, exec_ls's Err(0) arm,
-        // exec_ps, exec_status.
+        // The five userland sites (a-g4-corr grew exec_write's
+        // census code-0 arm): exec_cat, exec_ls's Err(0) arm,
+        // exec_ps, exec_status, exec_write.
         assert_eq!(
             t.matches("push_refuse_ambiguity").count(),
-            5,
-            "push_refuse_ambiguity site count drifted (def + 4 uses)"
+            6,
+            "push_refuse_ambiguity site count drifted (def + 5 uses)"
         );
         assert!(
             t.matches("RefusedCode(0,").count() >= 3,
@@ -339,8 +348,10 @@ mod tests {
         }
     }
 
-    /// The `G-rev-4` row is the last row of `## G-ledger` and carries
-    /// the convention needles; the `a-g1-corr` row precedes it.
+    /// The `G-rev-4` row carries the convention needles in
+    /// `## G-ledger`; the a-g1-corr row precedes it and the a-g4-corr
+    /// corrective follows it (a-g4-corr re-aim: this lane's own row
+    /// is no longer last — the corrective's row is).
     #[test]
     fn ledger_row_at_end() {
         let ledger = g_ledger();
@@ -349,11 +360,11 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
-        assert!(
-            last.starts_with("| G-rev-4 |"),
-            "last G-ledger row is `{last}`, expected `| G-rev-4 |`"
-        );
+        let rev4 = rows
+            .iter()
+            .find(|l| l.starts_with("| G-rev-4 |"))
+            .copied()
+            .expect("ledger missing the G-rev-4 row");
         for needle in [
             "ai/g-rev-4",
             "ai g-rev-4:",
@@ -363,13 +374,22 @@ mod tests {
             "M-G4-1",
             "g-rev-4.cmd.txt",
         ] {
-            assert!(last.contains(needle), "G-rev-4 row missing `{needle}`");
+            assert!(rev4.contains(needle), "G-rev-4 row missing `{needle}`");
         }
-        // The immediate predecessor is the a-g1-corr corrective row.
-        let prev = rows[rows.len() - 2];
+        // Immediate neighbors: a-g1-corr before, a-g4-corr after.
+        let idx = rows
+            .iter()
+            .position(|l| l.starts_with("| G-rev-4 |"))
+            .unwrap();
         assert!(
-            prev.starts_with("| a-g1-corr |"),
-            "the row before G-rev-4 is `{prev}`, expected `| a-g1-corr |`"
+            rows[idx - 1].starts_with("| a-g1-corr |"),
+            "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
+            rows[idx - 1]
+        );
+        assert!(
+            rows[idx + 1].starts_with("| a-g4-corr |"),
+            "the row after G-rev-4 is `{}`, expected `| a-g4-corr |`",
+            rows[idx + 1]
         );
     }
 

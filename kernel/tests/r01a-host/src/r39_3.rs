@@ -20,8 +20,10 @@ mod tests {
     // wrap-boundary cases (018..021) — 17 → 21.
     // a-g1-corr re-aim: the four A-G1-1 armed-window sentinel-in-data
     // cases (022..025) — 21 → 25.
+    // a-g4-corr re-aim: the two M-G4-1 census-sentinel drain cases
+    // (026 mid-row byte_len, 027 boundary name word0) — 25 → 27.
     const HARNESSES: [(&str, usize); 5] = [
-        ("d3-wire", 25),
+        ("d3-wire", 27),
         ("n1-vb-wire", 16),
         ("vsock-frames", 23),
         ("virtq-desc", 33),

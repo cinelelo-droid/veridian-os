@@ -13,8 +13,11 @@ SCOPE: shared/src/assist_toolcall.rs (the lone pipe-formed verb arm
        TOOL_WRITE_PREFIX="assist_mem_", TOOL_WRITE_SLUG_MAX=16;
        three typed refusal consts + push_refusal_reason),
        userland_rt/src/toolcall.rs (exec_write — mem_census LS
-       inside the one tmpfs epoch BEFORE D3_VFS_CREATE so count and
-       create share a hold; Refused::Reason arm -> `TOOL_REFUSED
+       inside the one tmpfs epoch BEFORE D3_VFS_CREATE — same-session
+       ordering of the caller's own LS->CREATE legs (m-G4-1
+       corrected: the epoch binds the session, not the table; the
+       provider's typed `too-many-files` ERR is the last bound, not
+       the hold); Refused::Reason arm -> `TOOL_REFUSED
        <reason>` marker; `ok <n>`/`refused <reason>` spliced
        verbatim), user/ask/src/main.rs (t7..t9 legs: write -> ls
        -> cat), conformance/assist (3 legs, CASE_COUNT=43), tools/
@@ -184,7 +187,12 @@ ORDER_PAIRS: all honored — ask's write executes before the shell's
   reply; the shell's own `cat` prints the same `approx-bytes`
   pad on every file). The mem file's bytes are verbatim at the
   head of the result; the dirent `assist_mem_notes 14 1` records
-  the exact length.
+  the exact length. — n-G4-3 provenance: this serial's `cat`
+  pads are the PRE-a-g1-corr unbounded-pull emit shape
+  (`got*8`); post-corr `exec_cat` emits exactly `armed` bytes
+  when SEEK serves (tmpfs does) and the pad survives only on
+  the SEEK-less can't-know arm (`got*8` + `+N more`). Record
+  only — owner: evidence lane.
 - The over-byte leg (text >768) is H-pinned not T-run: a 768B
   text cannot fit inside the 94-byte tag window (~61B max), so
   the bound is unreachable through the grammar — enforced at
@@ -199,6 +207,11 @@ ORDER_PAIRS: all honored — ask's write executes before the shell's
        boot.log bad-name; history_9 bad-name; overwrite ok 12;
        overwrite cat verbatim; shell ls names the mem file)
   iter1_mem_write_call_count=5 (1 ask + 4 shell)
+  — n-G4-4 provenance: this quoted figure is the run-1 hand census;
+    the committed machine verdict in track-g12-tcg.cmd.txt:82 says 6
+    (1 ask + 5 shell; scan log TOOL_CALL lines :5350,:6469,:6718,
+    :6955,:7213,:7493). Verdict and serial agree; the 5 is a
+    transcription slip, annotated not amended (owner: evidence lane).
   iter1_mem_refused_membound_count=1
   iter1_mem_refused_badname_count=2
 
@@ -207,7 +220,7 @@ ORDER_PAIRS: all honored — ask's write executes before the shell's
   tool-write-grammar / tool-write-name-grammar / tool-write-bounds).
 - r01a-host: baseline 2934/0/19 + r_g12 pins x10 (match arm +
   gate order, named bounds, slug grammar + all three refusal
-  classes, same-hold census-before-create, verbatim splice,
+  classes, same-session census-before-create, verbatim splice,
   claims-free domain grep-pins, contract record, conformance
   legs, runner chain, ledger row at END + sidecar fields);
   g11_tooluse pins updated for the grown alphabet.
