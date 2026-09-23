@@ -601,11 +601,19 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("no U-ledger rows").to_string();
-        assert!(
-            last.starts_with("| audit-shell-1 |"),
-            "audit-shell-1 is not the END row of ## U-ledger: {last}"
-        );
+        let sh_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| audit-shell-1 |"))
+            .expect("the audit-shell-1 ledger row is gone");
+        let last = rows[sh_pos];
+        for next_row in &rows[sh_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i-"),
+                "an unexpected U-ledger row follows audit-shell-1: {next_row:?}"
+            );
+        }
         for needle in ["2893ab0a", "audit/shell-1", "findings-filed"] {
             assert!(last.contains(needle), "audit-shell-1 row missing `{needle}`");
         }

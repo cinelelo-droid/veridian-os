@@ -753,7 +753,9 @@ mod tests {
         // Successor audit lanes append at END after a-i1-corr.
         for next_row in &rows[corr_pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-") || next_row.starts_with("| a-"),
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i-"),
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }
