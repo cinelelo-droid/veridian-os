@@ -6218,7 +6218,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let cpu = crate::mm::tlb::current_cpu_index() as u8;
+            let cpu_index = crate::mm::tlb::current_cpu_index();
+            // F-VMM-1-4: the run-CPU/flush masks are u64 and
+            // `resident_cpu`/`Entered{cpu}` are u8 — a raw APIC-ID
+            // index ≥64 would truncate and mis-shift (1u64<<64 is a
+            // debug panic / release masked shift recording the WRONG
+            // cpu into the §9.5 flush set). Refuse typed before the
+            // cast — the `cpu_bit`-style bound shape in mm/tlb.rs.
+            if cpu_index >= 64 {
+                return crate::vm::VmmError::UnsupportedBackendFeature(
+                    "vcpu run: cpu index exceeds the 64-bit cpu mask",
+                )
+                .as_return_code();
+            }
+            let cpu = cpu_index as u8;
 
             // Mark the runner as entering a vCPU run *before* `CAP_SPACE`.
             let mut active = match crate::sched::scheduler::enter_vcpu_run(runner) {

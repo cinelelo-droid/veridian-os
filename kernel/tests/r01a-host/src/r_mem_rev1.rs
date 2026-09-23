@@ -678,14 +678,22 @@ mod tests {
         // gen+state hold — the two reads, syscall `mod` 35→37).
         // Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
         // revalidation carries arch/x86_64/syscall +12 → 144,763.
+        // Re-aim (a-vmm-corr): +325/+5-unsafe → 145,076 / 564 (the
+        // F-VMM-1-* fixes — bound helpers + unwind residue + pause
+        // fold + cpu bound in vm.rs +105/+1; door bounds + all-latch
+        // inject in cap/space.rs +42/+3; cpu bound in syscall/mod.rs
+        // +13/+0; walker belts + lapic probe + SAFETY + r-m-w in
+        // svm.rs +102/+1; the compile-verified twin in vmx.rs +63/+0).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
             (248, 144_763, 559, 133),
             "the post-ipc-r1-corr merged recount cells drifted"
+            (248, 145_076, 564, 133),
+            "the post-a-vmm-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 559;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 564;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

@@ -66,6 +66,34 @@ pub const MAX_IO_INTERCEPTS: usize = 64;
 /// mapping pressure does not fill the tracker.
 pub const MAX_GMEM_MAPPINGS: usize = 16;
 
+/// F-VMM-1-1: the architectural guest-physical bound the NPT/EPT index
+/// machinery names — only the low 48 bits of a gpa reach the walk, so a
+/// gpa at or above it aliases the low guest-physical space. The bound
+/// is checked everywhere a gpa enters the chain — each door body, the
+/// record layer below, and both backend walkers — and the high bits
+/// are NEVER masked: presence above the bound is a caller bug or
+/// hostile input and answers the typed `InvalidGpa` refusal.
+pub const GUEST_PHYS_LIMIT: u64 = 1u64 << 48;
+
+/// F-VMM-1-1 canonical point bound: refuse `gpa >= GUEST_PHYS_LIMIT`.
+pub fn gpa_within_limit(gpa: u64) -> Result<(), VmmError> {
+    if gpa >= GUEST_PHYS_LIMIT {
+        return Err(VmmError::InvalidGpa);
+    }
+    Ok(())
+}
+
+/// F-VMM-1-1 canonical range bound: refuse a `[gpa, gpa + len)` whose
+/// last byte index reaches or passes [`GUEST_PHYS_LIMIT`] —
+/// `(gpa + len - 1) < 2^48` must hold. Callers refuse `len == 0`
+/// upstream; a zero length here still refuses a base at the limit.
+pub fn gpa_range_within_limit(gpa: u64, len: u64) -> Result<(), VmmError> {
+    match gpa.checked_add(len) {
+        Some(end) if end <= GUEST_PHYS_LIMIT && gpa < GUEST_PHYS_LIMIT => Ok(()),
+        _ => Err(VmmError::InvalidGpa),
+    }
+}
+
 /// The hardware backend a `Vm` is bound to — selected at creation from
 /// CPUID, never switched (§1.1). `Vmx`/`Svm` are also the `SYS_VM_CREATE`
 /// success return encoding.
@@ -772,6 +800,12 @@ impl GuestMemoryObject {
         {
             return Err(VmmError::InvalidGpa);
         }
+        // F-VMM-1-1 belt at the record layer: the walk only names the
+        // low 48 bits, so a base at/above the limit — or a range whose
+        // END crosses it — would alias the low guest-physical space.
+        if gpa_base >= GUEST_PHYS_LIMIT || gpa_base + len_bytes > GUEST_PHYS_LIMIT {
+            return Err(VmmError::InvalidGpa);
+        }
         if (perms & !0x7) != 0 {
             return Err(VmmError::InvalidArgument("reserved map perms bits"));
         }
@@ -836,7 +870,14 @@ impl GuestMemoryObject {
         if let Err(err) =
             self.backend_map_range(gpa_base, hpa_base, len_bytes, perms, uc, granule_bits)
         {
-            self.unmap_range_reverse(gpa_base, pages);
+            // The unwind's own residue is secondary to the map failure —
+            // `unmap_range_reverse` logs and names any stranded leaves;
+            // the caller still sees the primary error.
+            if self.unmap_range_reverse(gpa_base, pages).is_err() {
+                crate::serial_println!(
+                    "[VM] gmem map_range unwind left stranded backend leaves"
+                );
+            }
             return Err(err);
         }
 
@@ -992,28 +1033,60 @@ impl GuestMemoryObject {
 
     /// Best-effort per-page unmap of `[gpa_base, gpa_base +
     /// pages·4KiB)` in map-REVERSE order — the `map_range` failure
-    /// unwind. `unmap_4k` on a never-mapped tail page returns
-    /// `BadMapping` and is ignored; the sweep is bounded by the window
+    /// unwind. `unmap_4k` on a never-mapped tail page returns the
+    /// not-mapped class (`BadMapping`/`BadEptMapping`) — that refusal is
+    /// the expected answer for the unmapped tail and is discarded.
+    /// F-VMM-1-3: ANY other backend error is residue — a stranded leaf
+    /// the never-committed tracker cannot see — so the sweep counts and
+    /// names it: every residue page is serial-logged with its class,
+    /// and a non-empty residue returns the typed `InvalidMapping`
+    /// naming the stranded leaves. The sweep is bounded by the window
     /// CNode's radix (≤ 4096 pages) and never recurses.
-    fn unmap_range_reverse(&mut self, gpa_base: u64, pages: u64) {
+    fn unmap_range_reverse(&mut self, gpa_base: u64, pages: u64) -> Result<(), VmmError> {
+        let mut stranded: u64 = 0;
+        let mut first_stranded_gpa: Option<u64> = None;
         for i in (0..pages).rev() {
             let gpa = gpa_base + i * 4096; // gpa_end was overflow-checked
             #[cfg(test)]
             gmem_unwind_trace(gpa);
-            match &mut self.backend_state {
-                GmemBackendState::ModelOnly => {}
+            let residue: Option<&'static str> = match &mut self.backend_state {
+                GmemBackendState::ModelOnly => None,
                 #[cfg(feature = "hypervisor-vmx")]
-                GmemBackendState::Vmx { ept } => {
-                    let _ = ept.unmap_4k(gpa);
-                }
+                GmemBackendState::Vmx { ept } => match ept.unmap_4k(gpa) {
+                    Ok(()) | Err(crate::arch::x86_64::vmx::VmxError::BadEptMapping) => None,
+                    Err(_) => Some("ept unmap_4k"),
+                },
                 #[cfg(feature = "hypervisor-svm")]
-                GmemBackendState::Svm { npt } => {
-                    let _ = npt.unmap_4k(gpa);
-                }
+                GmemBackendState::Svm { npt } => match npt.unmap_4k(gpa) {
+                    Ok(()) | Err(crate::arch::x86_64::svm::NptError::BadMapping) => None,
+                    Err(_) => Some("npt unmap_4k"),
+                },
                 #[allow(unreachable_patterns)]
-                _ => {}
+                _ => None,
+            };
+            if let Some(class) = residue {
+                stranded += 1;
+                if first_stranded_gpa.is_none() {
+                    first_stranded_gpa = Some(gpa);
+                }
+                crate::serial_println!(
+                    "[VM] gmem unwind residue: {} stranded leaf at gpa={:#x}",
+                    class,
+                    gpa
+                );
             }
         }
+        if stranded != 0 {
+            crate::serial_println!(
+                "[VM] gmem unwind stranded {} backend leaves (first gpa={:#x})",
+                stranded,
+                first_stranded_gpa.unwrap_or(0)
+            );
+            return Err(VmmError::InvalidMapping(
+                "map_range unwind stranded backend leaves",
+            ));
+        }
+        Ok(())
     }
 
     /// §2.3 `GuestMemory::unmap(gpa)` — remove the leaf covering
@@ -1044,6 +1117,9 @@ impl GuestMemoryObject {
         if (gpa & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
         }
+        // F-VMM-1-1: unmap/consult paths bound the caller's gpa
+        // identically — a gpa at the limit aliases the low space.
+        gpa_within_limit(gpa)?;
         let pos = self
             .mappings
             .iter()
@@ -1175,6 +1251,12 @@ impl VmObject {
     /// Sets the abstract `irq_injection` latch and applies the backend field
     /// where the control page is memory-mapped (SVM) or staged for the run
     /// entry (VMX / ModelOnly).
+    ///
+    /// F-VMM-1-2 latch contract: `pending_vector` is Vm-level state the
+    /// run arm consumes non-atomically under its own vCPU latch — this
+    /// write is only safe while the caller holds EVERY populated vCPU's
+    /// latch of this `Vm` (`cap::space::vm_inject_interrupt`), so no run
+    /// arm can interleave a read→arm→clear against it.
     pub fn inject_interrupt(&mut self, vector: u8) -> Result<(), VmmError> {
         self.irq_injection.pending_vector = Some(vector);
         Ok(())
@@ -1182,6 +1264,9 @@ impl VmObject {
 
     /// §2.4 inject, per-vCPU backend half: SVM writes `VMCB_CONTROL_INT_CTL`
     /// and the `int_vector` field directly; VMX/ModelOnly stage for run.
+    /// F-VMM-1-2: call only while the caller holds THIS vCPU's latch —
+    /// the SVM arm writes live control fields that the hardware owns
+    /// while a run is in flight.
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
         match &mut vcpu.backend_state {
             VcpuBackendState::ModelOnly { .. } => {
@@ -1597,8 +1682,10 @@ impl VcpuObject {
         // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
         // A4, cross-CPU remote execution is not implemented, so any
         // `last_cpu != current_cpu` is quarantined and logged.
-        let current_cpu = crate::mm::tlb::current_cpu_index() as u8;
-        if last_cpu != current_cpu {
+        // F-VMM-1-4: compare in usize — never truncate a raw APIC-ID
+        // index to u8 for the quarantine check.
+        let current_cpu = crate::mm::tlb::current_cpu_index();
+        if last_cpu as usize != current_cpu {
             return Err("vCPU cross-CPU detach not implemented in A4");
         }
 
@@ -1876,6 +1963,14 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
 /// the runner holds the vCPU latch.
 #[allow(dead_code)] // wired by the 14.3 run-entry path
 pub fn record_run_cpu(vm: &VmObject, gmem: &GuestMemoryObject, cpu: u8) {
+    // F-VMM-1-4 belt: the u64 masks name only 64 CPUs — the SYS_VCPU_RUN
+    // door's typed bound makes `cpu >= 64` unreachable; `1u64 << 64`
+    // would panic in debug and mis-shift in release, so refuse to
+    // record rather than fabricate a wrong-cpu bit.
+    debug_assert!(cpu < 64);
+    if cpu >= 64 {
+        return;
+    }
     vm.run_cpu_mask.fetch_or(1u64 << cpu, Ordering::Release);
     gmem.flush_cpu_mask.fetch_or(1u64 << cpu, Ordering::Release);
 }
@@ -2415,8 +2510,11 @@ fn svm_vcpu_run(
         }
     }
     unsafe { (*vm).irq_injection.pending_vector = None; }
-    // §9.4: the pause marker was already honored — `pause()` armed the
-    // HLT intercept on this VMCB at set time.
+    // §9.4/F-VMM-1-5: consume the pause marker — whether a pending
+    // pause was honored at this entry decides the exit fold below: an
+    // HLT exit after a consumed pause reports `VmExit::Pause` (backend
+    // parity with the ModelOnly arm), an unpaused HLT stays `Halt`.
+    let pause_consumed = unsafe { (*vcpu).pause_pending };
     unsafe { (*vcpu).pause_pending = false; }
     vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
 
@@ -2463,6 +2561,13 @@ fn svm_vcpu_run(
     // the kick IPI as a host-vector `ExternalInterrupt`.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
         return Ok(VmExit::Kick);
+    }
+    // F-VMM-1-5: a guest HLT reached with a pause consumed at this
+    // entry is the `VmExit::Pause` the door contract pairs with
+    // `SYS_VCPU_PAUSE` — the SVM fold now reports it (the ModelOnly
+    // arm always did); an unpaused HLT stays `Halt`.
+    if raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed {
+        return Ok(VmExit::Pause);
     }
     Ok(svm_exitcode_to_vmexit(&record))
 }

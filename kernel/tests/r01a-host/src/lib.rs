@@ -9100,3 +9100,13 @@ pub mod r_ipc_r1_corr;
 // byte-identical parity gate, ctx-bound anchors, ledger row at END,
 // and the sidecar fields.
 pub mod r_g16;
+
+// r_vmm_corr — a-vmm-corr: corrective lane for AUDIT-REPORT-VMM-1
+// (corr/vmm-1). Behavioral pins run the production door bodies
+// against ModelOnly (gpa >= 2^48 refuses typed InvalidGpa at every
+// gpa door; the inject door delivers pending_vector/staged_inject
+// under the held latch set); structural pins census the walker belts,
+// the unwind residue typing, the cpu bound, the SVM pause fold, the
+// probed LAPIC base, the SAFETY comments + intercept r-m-w, and the
+// report/ledger-row-END/sidecar fields.
+pub mod r_vmm_corr;

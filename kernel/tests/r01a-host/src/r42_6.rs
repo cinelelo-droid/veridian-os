@@ -349,12 +349,17 @@ mod tests {
     /// `arch/x86_64/syscall` +12, +0 unsafe +0 asm! — 248 .rs /
     /// 144,763 LoC / 559 unsafe / 133 asm!; the doc tails gained an
     /// ipc-r1-corr recount row each.
+    /// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
+    /// +5 unsafe +0 asm! — 248 .rs / 145,076 LoC / 564 unsafe /
+    /// 133 asm!; the doc tails gained an a-vmm-corr recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
         assert_eq!(loc, 144_763, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 559, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 145_076, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
@@ -362,6 +367,7 @@ mod tests {
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
             for s in ["42.6", "9495733d", "248", "144,763", "559", "133"] {
+            for s in ["42.6", "9495733d", "248", "145,076", "564", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

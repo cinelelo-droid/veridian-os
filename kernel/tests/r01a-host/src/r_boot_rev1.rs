@@ -545,6 +545,11 @@ mod tests {
         // revalidation carries arch/x86_64/syscall +12 → 144,763.
         assert_eq!(loc, 144_763, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 559, "lexical unsafe drifted: {uns}");
+        // Re-aim (a-vmm-corr): merged truth recounts at
+        // 145,076 / 564 — the VMM corrective's +325 LoC / +5 unsafe
+        // over the a-ipc-corr merged base.
+        assert_eq!(loc, 145_076, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 564, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
 

@@ -47,6 +47,8 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
 | `kernel/src` LoC | 140,384 | **144,763** | **+4,379** |
 | lexical unsafe sites | 556 | **559** | +3 |
+| `kernel/src` LoC | 140,384 | **145,076** | **+4,692** |
+| lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
 **Drift explained verbatim:** the +3,765 LoC lands in twenty-one
@@ -258,19 +260,33 @@ F-IPC-REV-1-1 fastpath chained-pick `gen + state == BlockedOnSend`
 revalidation + its bound comment) — 144,751 carried to 144,763.
 Hop (xxv) carries +0 unsafe +0 `asm!` (the revalidation is a
 safe-code `.filter` arm beside the existing callsite).
+lane cut pre-sys-merge at 144,512/561). (xxv) +325 +5 `unsafe`
+— `a-vmm-corr` (the audit-vmm-1 corrective): `vm` +105 (the
+F-VMM-1-1 `GUEST_PHYS_LIMIT` helpers + record-layer bound, the
+F-VMM-1-3 typed unwind residue, the F-VMM-1-4 cpu belt, the
+F-VMM-1-5 pause fold — +1 `unsafe` for the `pause_consumed`
+snapshot read), `cap/space` +42 (the four door bounds + the
+all-latch inject rewrite — +3 `unsafe` for the raw-ptr latch
+acquisition + held-guard deref), `syscall/mod` +13 (the
+cpu_index >= 64 typed refusal), `arch/x86_64/svm` +102 (the
+walker belts + PS-leaf descent refusal + live-slot refusal +
+lapic base probe — +1 `unsafe` for `unsafe { read_msr }` — +
+SAFETY docs + the owned-bits MISC r-m-w), `arch/x86_64/vmx` +63
+(the compile-verified twin) — 144,751 carried to 145,076.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,310 | **281** | **88** | splits in §3.1 |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,463 | **282** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,810 | 47 | 0 | `mod` 37, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,823 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,952 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,196 | 9 | 0 | `space` 9 |
+| `cap/` | 8 | 12,238 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -279,13 +295,15 @@ safe-code `.filter` arm beside the existing callsite).
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
 | **total** | **248** | **144,763** | **559** | **133** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **248** | **145,076** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
 | sub-cluster | file set | unsafe | asm |
 | --- | --- | ---: | ---: |
-| VMX (kept mechanism) | `x86_64/vmx.rs` (1,656 lines) | **82** | **17** |
-| SVM (kept mechanism) | `x86_64/svm.rs` (1,649 lines) | **40** | **6** |
+| VMX (kept mechanism) | `x86_64/vmx.rs` (1,719 lines) | **82** | **17** |
+| SVM (kept mechanism) | `x86_64/svm.rs` (1,751 lines) | **41** | **6** |
 | SMP / AP bootstrap | `smp.rs` (2,493) 58/10; `bootstrap_slot.rs` 4/0; `bootstrap_deadline.rs` 3/1; `smp_bootstrap_model.rs` 0/0 | 65 | 11 |
 | IDT / interrupts / PIC / GDT / TSS | `idt.rs` 9/5; `interrupts.rs` 21/10; `pic.rs` 3/1; `gdt.rs` 1/4; `tss.rs` 5/0 | 39 | 20 |
 | context switch / FPU | `context.rs` | 12 | 16 |
@@ -293,7 +311,7 @@ safe-code `.filter` arm beside the existing callsite).
 | IOAPIC | `ioapic.rs` | 5 | 0 |
 | syscall entry (arch side) | `x86_64/syscall.rs` | 12 | 8 |
 | module roots + hypervisor façade | `arch/mod.rs` 1/0; `x86_64/mod.rs` 12/5; `hypervisor/{mod,backend,cpu}.rs` 0/0 | 13 | 5 |
-| **arch total** | 24 files, 16,204 LoC | **281** | **88** |
+| **arch total** | 24 files, 16,463 LoC | **282** | **88** |
 
 ## 4. Ring-0 device knowledge vs the roadmap's whitelist
 

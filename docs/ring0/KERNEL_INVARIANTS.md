@@ -733,3 +733,23 @@ the slowpath's mod.rs:4189 gate — plus its bound comment); `asm!`
 unchanged. The I-* invariant table gains no new evidence rows; the
 fastpath/slowpath consume-parity discipline the row belongs to is
 recorded in REV-IPC-1's disposition.
+
+
+## a-vmm-corr recount row (2026-09-23 — re-derived post-a-vmm-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 145,076 LoC / 564 lexical unsafe / 133 `asm!`** — +325
+LoC net, +5 unsafe over the a-ipc-corr figure; the a-vmm-corr
+kernel/src delta (`vm.rs` +105/+1 — the F-VMM-1-1
+`GUEST_PHYS_LIMIT` helpers + record-layer bound, the F-VMM-1-3
+typed unwind residue, the F-VMM-1-4 cpu belt, the F-VMM-1-5 pause
+fold (+1 `unsafe` for the `pause_consumed` snapshot read);
+`cap/space.rs` +42/+3 — the four door bounds + the all-latch
+inject rewrite (+3 `unsafe` for the raw-ptr latch acquisition +
+held-guard deref, `cap/` 9→12); `syscall/mod.rs` +13/+0 — the
+cpu_index >= 64 typed refusal (`syscall/` `mod` 37→36 net);
+`arch/x86_64/svm.rs` +102/+1 — the walker belts + PS-leaf descent
+refusal + live-slot refusal + lapic base probe (+1 `unsafe` for
+`unsafe { read_msr }`, `arch/` 281→282) + SAFETY docs + the
+owned-bits MISC r-m-w; `arch/x86_64/vmx.rs` +63/+0 — the
+compile-verified twin); `asm!` unchanged.

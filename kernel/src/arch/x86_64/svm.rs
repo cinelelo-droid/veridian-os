@@ -28,6 +28,12 @@ const IA32_FS_BASE: u32 = 0xc000_0100;
 const IA32_GS_BASE: u32 = 0xc000_0101;
 const IA32_KERNEL_GS_BASE: u32 = 0xc000_0102;
 const IA32_APIC_BASE: u32 = 0x0000_001b;
+/// IA32_APIC_BASE bit 10 — x2APIC mode: no LAPIC MMIO window exists
+/// (the registers are MSR-addressed).
+const IA32_APIC_BASE_EXTD: u64 = 1 << 10;
+/// IA32_APIC_BASE bit 11 — the APIC's global enable; clear decodes no
+/// MMIO window at all.
+const IA32_APIC_BASE_EN: u64 = 1 << 11;
 const IA32_TSC: u32 = 0x0000_0010;
 const IA32_MISC_ENABLE: u32 = 0x0000_01a0;
 const IA32_TSC_AUX: u32 = 0xc000_0103;
@@ -114,6 +120,17 @@ const SVM_INTERCEPT_VMRUN: u64 = 1 << 32;
 // of the combined intercept word, NMI = bit 33.
 const SVM_INTERCEPT_INTR: u32 = 1 << 0;
 const SVM_INTERCEPT_NMI: u32 = 1 << 1;
+/// F-VMM-1-8: the MISC1 bits `set_intercepts_basic` owns — the word is
+/// read-modify-written per entry so bits outside this set a door may
+/// arm are never silently cleared.
+const BASIC_MISC1_INTERCEPTS: u64 = SVM_INTERCEPT_CPUID
+    | SVM_INTERCEPT_HLT
+    | SVM_INTERCEPT_IOIO
+    | SVM_INTERCEPT_MSR
+    | SVM_INTERCEPT_SHUTDOWN
+    | SVM_INTERCEPT_VMRUN;
+/// Same shape for MISC2 — `set_intr_intercepts` owns INTR|NMI only.
+const INTR_MISC2_INTERCEPTS: u32 = SVM_INTERCEPT_INTR | SVM_INTERCEPT_NMI;
 
 
 const SVM_EXIT_CPUID: u64 = 0x072;
@@ -479,6 +496,11 @@ impl Npt {
         if (gpa & (PAGE_SIZE - 1)) != 0 {
             return Err(NptError::BadAlignment);
         }
+        // F-VMM-1-1: only the low 48 bits reach the index derivation —
+        // a gpa at/above the limit would unmap an aliased low-space leaf.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(NptError::AddressOverflow);
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -536,6 +558,15 @@ impl Npt {
         let leaf_len = 1u64 << size_bits;
         if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
             return Err(NptError::BadAlignment);
+        }
+        // F-VMM-1-1: the leaf's whole gpa extent must stay below the
+        // architectural guest-phys bound — its indices only name the
+        // low 48 bits, so a higher leaf aliases the low space.
+        if gpa
+            .checked_add(leaf_len)
+            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+        {
+            return Err(NptError::AddressOverflow);
         }
         let bits = perms.pte_bits();
         if bits & NPT_PRESENT == 0 {
@@ -600,6 +631,11 @@ impl Npt {
         if (gpa & (PAGE_SIZE - 1)) != 0 {
             return Err(NptError::BadAlignment);
         }
+        // F-VMM-1-1: bound the gpa before index derivation — a gpa
+        // at/above the limit aliases the low guest-physical space.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(NptError::AddressOverflow);
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -652,6 +688,14 @@ impl Npt {
         {
             return Err(NptError::BadAlignment);
         }
+        // F-VMM-1-1: refuse the range whose (gpa + len) crosses the
+        // guest-phys bound — per-page indices only name the low 48 bits.
+        if gpa_start
+            .checked_add(len)
+            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+        {
+            return Err(NptError::AddressOverflow);
+        }
 
         let mut offset = 0;
         while offset < len {
@@ -689,6 +733,12 @@ impl Npt {
         if (gpa & (PAGE_SIZE - 1)) != 0 || !hpa.is_aligned() {
             return Err(NptError::BadAlignment);
         }
+        // F-VMM-1-1 belt at the walk: the indices below take only the
+        // low 48 bits — a gpa at/above the limit would alias a live
+        // low-space leaf.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(NptError::AddressOverflow);
+        }
         let bits = perms.pte_bits();
         if bits & NPT_PRESENT == 0 {
             return Err(NptError::BadMapping);
@@ -706,7 +756,15 @@ impl Npt {
         let pd = self.ensure_table(pdpt, pdpt_i, "npt-pd")?;
         let pt = self.ensure_table(pd, pd_i, "npt-pt")?;
         unsafe {
-            npt_table_mut(pt)[pt_i] = hpa.as_u64() | bits;
+            let pt_table = npt_table_mut(pt);
+            let pte = &mut pt_table[pt_i];
+            // F-VMM-1-1 (A-VMM-1-5): a live leaf at this slot refuses —
+            // the unconditional write it replaces could overwrite a
+            // present PTE (the aliased-write arm the gpa bound guards).
+            if *pte & NPT_PRESENT != 0 {
+                return Err(NptError::BadMapping);
+            }
+            *pte = hpa.as_u64() | bits;
         }
         if log_mapping {
             crate::serial_println!(
@@ -723,6 +781,11 @@ impl Npt {
     /// level: a 1 GiB PDPTE-PS or 2 MiB PD-PS leaf terminates the walk
     /// early (A-38-1).
     pub fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+        // F-VMM-1-1: a gpa outside the named space cannot be translated
+        // — the indices only name the low 48 bits.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return None;
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -773,6 +836,13 @@ impl Npt {
             let parent_table = npt_table_mut(parent);
             let entry = parent_table[index];
             if entry & NPT_PRESENT != 0 {
+                // F-VMM-1-1: a PS leaf is a leaf, never a table pointer
+                // — descending into it would treat its backing hpa as
+                // a page table (attacker-influenced phys driving a
+                // kernel PTE write).
+                if entry & NPT_PS != 0 {
+                    return Err(NptError::BadMapping);
+                }
                 return Ok(PhysAddr::new(entry & NPT_ADDR_MASK));
             }
             let child = npt_alloc_zeroed_page(kind)?;
@@ -836,6 +906,18 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
     Ok(phys)
 }
 
+/// Map a nested-page-table page through the kernel's direct physical
+/// map.
+///
+/// SAFETY: `phys` must name a page-aligned, PMM-owned NPT frame that
+/// stays live in the direct map for the whole `&'static mut` borrow —
+/// every caller reaches one via `self.pml4`, `ensure_table` (freshly
+/// PMM-allocated and `table_pages`-retained), or an entry's
+/// `NPT_ADDR_MASK` payload of a table THIS walk validated. Holding the
+/// borrow across any call that could free or repurpose the frame is
+/// unsound; the checked add refuses a `phys` that would wrap the
+/// offset. (F-VMM-1-1 arm 2's attacker-influenced phys lands here only
+/// past the walk's own checks.)
 unsafe fn npt_table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
     let virt = phys
         .as_u64()
@@ -934,19 +1016,22 @@ impl VmcbPage {
     }
 
     pub fn set_intercepts_basic(&mut self) -> Result<(), SvmError> {
+        // The CR/DR/exception words are whole-domain sets — every bit
+        // belongs to this setter, so writing 0 is the intent.
         self.write_u16(VMCB_CONTROL_INTERCEPT_CR_READ, 0)?;
         self.write_u16(VMCB_CONTROL_INTERCEPT_CR_WRITE, 0)?;
         self.write_u16(VMCB_CONTROL_INTERCEPT_DR_READ, 0)?;
         self.write_u16(VMCB_CONTROL_INTERCEPT_DR_WRITE, 0)?;
         self.write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, 0)?;
+        // F-VMM-1-8: read-modify-write the sparse MISC1 word — the
+        // basic set owns exactly `BASIC_MISC1_INTERCEPTS`; bits outside
+        // it a door may arm (today none — the IOPM/MSRPM doors program
+        // the bitmap pages) must survive the per-entry rewrite rather
+        // than being silently cleared.
+        let misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
         self.write_u64(
             VMCB_CONTROL_INTERCEPT_MISC1,
-            SVM_INTERCEPT_CPUID
-                | SVM_INTERCEPT_HLT
-                | SVM_INTERCEPT_IOIO
-                | SVM_INTERCEPT_MSR
-                | SVM_INTERCEPT_SHUTDOWN
-                | SVM_INTERCEPT_VMRUN,
+            (misc1 & !BASIC_MISC1_INTERCEPTS) | BASIC_MISC1_INTERCEPTS,
         )
     }
 
@@ -986,9 +1071,12 @@ impl VmcbPage {
     /// being silently merged into the next unrelated exit. Kept out of
     /// `set_intercepts_basic` so the basic set stays narrow.
     pub(crate) fn set_intr_intercepts(&mut self) -> Result<(), SvmError> {
+        // F-VMM-1-8: read-modify-write — only INTR/NMI are owned here;
+        // preserve the rest of the sparse MISC2 word.
+        let misc2 = self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;
         self.write_u32(
             VMCB_CONTROL_INTERCEPT_MISC2,
-            SVM_INTERCEPT_INTR | SVM_INTERCEPT_NMI,
+            (misc2 & !INTR_MISC2_INTERCEPTS) | INTR_MISC2_INTERCEPTS,
         )
     }
 
@@ -1526,8 +1614,22 @@ pub(crate) fn ensure_bsp_host_svm() -> Result<u64, SvmError> {
 /// the line already drained through the host IDT or no LAPIC line is
 /// raised; the VMM-side `ExternalInterrupt` then carries vector 0.
 pub(crate) fn lapic_exit_vector() -> u8 {
+    // F-VMM-1-7: consult the LAPIC base register before the MMIO read
+    // — an x2APIC-mode machine has no LAPIC MMIO window (registers are
+    // MSR-addressed) and a software-disabled LAPIC decodes none either;
+    // a read there fabricates a phantom vector. Report 0 (unknown) on
+    // either, and otherwise read the PROBED base rather than the
+    // architectural default.
+    let apic_base = unsafe { read_msr(IA32_APIC_BASE) };
+    if apic_base & (IA32_APIC_BASE_EN | IA32_APIC_BASE_EXTD) != IA32_APIC_BASE_EN {
+        return 0;
+    }
+    let base = apic_base & 0x000f_ffff_ffff_f000;
+    if base == 0 {
+        return 0;
+    }
     unsafe {
-        let lapic = (0xFEE0_0000u64 + DIRECT_MAP_OFFSET) as *const u32;
+        let lapic = (base + DIRECT_MAP_OFFSET) as *const u32;
         // ISR 0x100..=0x170 then IRR 0x200..=0x270: 8 registers of 32
         // bits each, 16-byte stride — bit i of window w is vector
         // w * 32 + i (highest window first = highest vector).
