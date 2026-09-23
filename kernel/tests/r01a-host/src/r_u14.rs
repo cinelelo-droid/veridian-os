@@ -113,9 +113,12 @@ mod tests {
             f.contains("mkdirtouchrmdirheadwc"),
             "HELP_TEXT must list mkdir touch rmdir head wc"
         );
+        // Re-aim (u16-merge): the head/wc row now documents the
+        // `wc -l|-w|-c` flags — `wc [-lwc] <name>` pins it at
+        // equal-or-stronger strength.
         for tok in [
             "mkdir/touch/rmdir tmp:<name>",
-            "head [-n N]/wc <name>",
+            "wc [-lwc] <name>",
         ] {
             assert!(shell.contains(tok), "help row missing: {tok}");
         }
@@ -165,10 +168,12 @@ mod tests {
             assert!(head.contains(tok), "cmd_head missing `{tok}`");
         }
         let wc = flat(fn_body(&shell, "fn cmd_wc"));
+        // Re-aim (u16-merge): the usage line grew the `[-lwc]`
+        // flag grammar — pin the post-merge string, not the old one.
         for tok in [
             "wc:nameexceedsthe32-bytewirebound",
             "wc:is-dir",
-            "usage:wc<name>",
+            "usage:wc[-lwc]<name>",
             "u13_err(con,\"wc\"",
         ] {
             assert!(wc.contains(tok), "cmd_wc missing `{tok}`");

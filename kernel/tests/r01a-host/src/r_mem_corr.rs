@@ -528,13 +528,12 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        // Re-aim (audit-virt-1-merge): successor waves may append after
+        // Re-aim (u16-merge): successor waves may append after
         // a-mem-corr — position + successor-family whitelist.
         let pos = rows
             .iter()
             .position(|l| l.starts_with("| a-mem-corr |"))
             .expect("the a-mem-corr ledger row is missing");
-        let last = rows[pos];
         for needle in [
             "corr/mem-1",
             "AUDIT-REPORT-MEM-1.md",

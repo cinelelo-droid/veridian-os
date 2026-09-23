@@ -8861,3 +8861,9 @@ pub mod r_arch_corr;
 // (report shape, all twelve finding anchors, conformant anchors,
 // ledger-row-END + sidecar fields, README tally).
 pub mod r_boot_audit1;
+
+// Track U.16 (u/16-fileops): A-U16-FILEOPS — the shell's wave-4
+// client-side file utilities (tail [-n N] last-N ring, wc -l|-w|-c
+// flags, echo >|>> redirect) over the existing D3 ops; zero wire
+// changes, bounded pulls, typed refusals, ledger row at END.
+pub mod r_u16;

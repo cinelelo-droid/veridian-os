@@ -1,0 +1,138 @@
+timestamp_start=2026-09-23T14:12:28+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u16.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u16.com1.in, guest TX drained from kernel/logs/solo-integration/u16.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (tail -n/echo redirect/wc -lwc listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every write below gates on '[ASSIST] serving door=97' (verified iter-1/2); fixtures (write w.txt keepme, cp multisector.bin m.bin), mkdir legs (made, exists, a/b not-found, blk read-only, bare read-path), rmdir legs (removed, not-found, not-empty), touch legs (made, ok, no-clobber), head legs (-n 3, default, -n 65 bound, not-found), tail legs (default, -n 3, -n 1, -n 65 bound, not-found, multisector stream, model.gguf -? earlier), wc legs (6 6 39, -l/-w/-c singles, -lwc, -z usage, not-found), echo legs (bare, > write -> cat, >> append -> cat, >> create — t.txt freed first, foreign footprint stays <=4, blk read-only, bare read-path, 33-B bound; the 512-byte payload bound is TCG-unreachable at LINE_CAP=128 — pinned structurally), non-regression (cat hello.txt, ls, sort), cleanup (rm foreign fixtures -> du tmp: reads the assistant's own ring), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 14:12:28 up  2:42,  0 users,  load average: 0.12, 0.76, 1.05
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u16.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u16-run/esp -drive file=/tmp/u16-run/disks/u16_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u16-run/ovmf/OVMF_VARS-u16.fd -display none
+note=TCG emulated-evidence for Track U.16 — 'tail -n's last-N ring, wc's -l|-w|-c flags, and echo's >|>> redirect run client-side on the D3 ops the shell already carries: real last-N lines, verbatim wire-byte counts, real written payload, every bound + refusal typed on the wire'; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@537 -> [CONSOLE] irq4 fired@824
+iter1_order_pair_ok=[CONSOLE] close ack@830 -> [SHELL] console hello ack ver=1@832
+iter1_order_pair_ok=[SHELL] prompt up@835 -> [SHELL] cmd=help@858
+iter1_order_pair_ok=[D3] blk provider registered@444 -> [VFS] blk provider endpoint ok@542
+iter1_order_pair_ok=[D3] vfs registered@776 -> [ASSIST] WGT_OPEN name=model.gguf@801
+iter1_order_pair_ok=[SPAWN] door thread armed@555 -> [SPAWN] registered as pm@579
+iter1_order_pair_ok=[TMPFS] serving door=97@549 -> [SHELL] cmd=help@858
+iter1_order_pair_ok=[TMPFS] tmpfs registered@548 -> [SHELL] cmd=write@3045
+iter1_order_pair_ok=mkdir: made@3145 -> mkdir: exists@3176
+iter1_order_pair_ok=rmdir: removed@3366 -> rmdir: err not-found@3398
+iter1_order_pair_ok=[SHELL] cmd=head@3645 -> cherry@3647
+iter1_order_pair_ok=cherry@3647 -> apple@3648
+iter1_order_pair_ok=apple@3648 -> banana@3649
+iter1_order_pair_ok=VERIDIAN-D1-FILE-CONTENT-2@4026 ->  lines=4 earlier=0@4030
+iter1_order_pair_ok=[SHELL] tail name=model.gguf@4063 -> -? earlier@4109
+iter1_order_pair_ok=wrote 2 bytes to tmp:e.txt@4428 ->  wrote=2@4429
+iter1_order_pair_ok=wrote 2 bytes to tmp:e.txt@4428 -> [SHELL] cat name=tmp:e.txt@4474
+iter1_order_pair_ok=appended 2 bytes to tmp:e.txt@4511 -> deleted tmp:t.txt@4588
+iter1_order_pair_ok=appended 2 bytes to tmp:e2.txt@4642 -> [SHELL] cat name=tmp:e2.txt@4679
+iter1_order_pair_ok=tail: n exceeds the 64-line bound@3946 -> [SHELL] cmd=wc@4127
+iter1_order_pair_ok=[SHELL] cmd=quit@5145 -> [SHELL] parked@5147
+iter1_order_pairs=all_honored
+iter1_fail_pattern=reason=fault:2968:[ASSIST] ERR op=000000000000005e reason=fault
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=mkdir touch rmdir head wc
+iter1_detail_found=mkdir: made
+iter1_detail_found=mkdir: exists
+iter1_detail_found=mkdir: err not-found
+iter1_detail_found=mkdir: err read-only
+iter1_detail_found=mkdir: bare names are read-path
+iter1_detail_found=rmdir: removed
+iter1_detail_found=rmdir: err not-found
+iter1_detail_found=rmdir: not-empty
+iter1_detail_found= verdict=not-empty
+iter1_detail_found=touch: made
+iter1_detail_found=touch: ok
+iter1_detail_found=keepme
+iter1_detail_found=mkdir name=d1
+iter1_detail_found=head [-n N]
+iter1_detail_found=wc [-lwc]
+iter1_detail_found=head: n exceeds the 64-line bound
+iter1_detail_found=head: err not-found
+iter1_detail_found=tail: n exceeds the 64-line bound
+iter1_detail_found=tail: err not-found
+iter1_detail_found= lines=4 earlier=0
+iter1_detail_found= lines=10 earlier=1
+iter1_detail_found=-? earlier
+iter1_detail_found= lines=6
+iter1_detail_found=cherry
+iter1_detail_found=apple
+iter1_detail_found=banana
+iter1_detail_found=wc: 6 6 39 lines.txt
+iter1_detail_found=wc: 6 lines.txt
+iter1_detail_found=wc: 39 lines.txt
+iter1_detail_found=usage: wc [-lwc] <name>
+iter1_detail_found=wc: err not-found
+iter1_detail_found=hello
+iter1_detail_found=wrote 2 bytes to tmp:e.txt
+iter1_detail_found=appended 2 bytes to tmp:e.txt
+iter1_detail_found=appended 2 bytes to tmp:e2.txt
+iter1_detail_found=echo: err read-only
+iter1_detail_found=echo: bare names are read-path
+iter1_detail_found=echo: name exceeds the 32-byte wire bound
+iter1_detail_found=[SHELL] echo name=
+iter1_detail_found=cat name=hello.txt
+iter1_detail_found=sort name=lines.txt
+iter1_detail_found=cp: copied multisector.bin -> tmp:m.bin bytes=768
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=+? more
+iter1_detail_found=deleted tmp:w.txt
+iter1_detail_found=deleted tmp:m.bin
+iter1_detail_found=deleted tmp:t.txt
+iter1_detail_found=deleted tmp:e.txt
+iter1_detail_found=deleted tmp:e2.txt
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_mkdir_count=5
+iter1_rmdir_count=3
+iter1_touch_count=3
+iter1_head_invoke_count=3
+iter1_tail_invoke_count=6
+iter1_tail_bound_count=2
+iter1_earlier_count=1
+iter1_wc_invoke_count=7
+iter1_wc_row_count=6
+iter1_echo_invoke_count=4
+iter1_echo_wrote_count=3
+iter1_more_marker_count=8
+iter1_not_found_count=5
+iter1_read_only_count=6
+iter1_refused_count=14
+iter1_epoch_released_count=36
+iter1_shell_cmd_count=56
+iter1_prompt_count=56
+iter1_rx_byte_count=846
+iter1_busy_err_count=54
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=22587942f05e7bfe6bffd6e3b65ce156825a65c7f6c35002abcd4cd195af274d
+timestamp_end=2026-09-23T14:37:29+00:00
+exit_status=0
