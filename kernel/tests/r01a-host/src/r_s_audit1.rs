@@ -130,49 +130,63 @@ mod tests {
         }
     }
 
-    /// A-S1-1's anchors: every hand-rolled pull leg keeps its fold
-    /// shape (sentinel tests against data words), the corrected
-    /// machinery exists un-reached in the linked crate, and the
-    /// provider's cursor-advance-at-arm + per-session pull machinery
-    /// (which turns a fold into a permanent hole) is at anchor.
+    /// A-S1-1's anchors — RE-AIMED post-fix (the a-s1-corr lane):
+    /// the hand-rolled fold shapes are all gone (each leg drains
+    /// through `pull_bounded`/`spawn_pull_word`/`d3_pull_word`), the
+    /// corrected machinery they now reach stays in the linked crate,
+    /// and the provider's cursor-advance-at-arm + per-session pull
+    /// machinery is still at anchor.
     #[test]
     fn a_s1_1_unconverted_pull_legs_anchors() {
         let shell = flat(&read_anchor(SHELL));
-        for needle in [
-            // fs_ls + cmd_tail fold on every pulled word (payload
-            // included) — `fs_is_err` covers DONE/ERR-class + the two
-            // call-lapse sentinels.
+        // The fold shapes the finding re-derived are all gone — the
+        // a-s1-corr conversion replaced every hand-rolled leg.
+        for gone in [
+            // fs_ls + cmd_tail folded on `fs_is_err` mid-word.
             "ifw==D3_OP_DONE||fs_is_err(w){",
-            // vfs_cat_body's fold: bare 0x37 only — a TYPED ERR
-            // (0x37|code<<32) lands as a data word.
+            // vfs_cat_body's fold: bare 0x37 only (typed ERR was data).
             "ifw==D3_OP_DONE||w==D3_OP_ERR||w==u64::MAX||w==u64::MAX-1{",
-            // The pm loops fold `u64::MAX` only — `u64::MAX-1`
-            // (CALL_TIMEOUT) slips through as a row word.
+            // The pm loops folded `u64::MAX` only.
             "ifw==u64::MAX{break;}",
             "let(wc,_)=sc::spawn_reply_split(w);",
             "ifwc==sc::SPAWN_OP_DONE||wc==sc::SPAWN_OP_ERR{break;}",
-            // cmd_status: a short pull prints nothing.
+            // cmd_status's all-or-nothing print gate.
             "ifgot==sc::SPAWN_ROW_WORDS{pm_row_print(con,&row_buf);",
-            // pm_budget: silent returns on non-ACK / short pull.
+            // pm_budget's silent returns.
             "ifclass!=sc::SPAWN_OP_ACK{return;}",
             "ifgot<sc::SPAWN_BUDGET_ROW_WORDS{return;}",
+            // The converted-away helpers.
+            "fnpm_pull_words(",
+            "pm_pull_words(ep,",
+        ] {
+            assert!(
+                !shell.contains(gone),
+                "shell/src/main.rs still carries the fold `{gone}` — A-S1-1 not converted"
+            );
+        }
+        let pm_loops = shell.matches("ifw==u64::MAX{break;}").count();
+        assert_eq!(
+            pm_loops, 0,
+            "pm-side MAX-only folds persist ({pm_loops}) — A-S1-1 not converted"
+        );
+        for needle in [
+            // The conversion's anchors — every leg rides the bounded
+            // machinery now.
+            "pull_bounded(",
+            "spawn_pull_word",
+            "d3_pull_word",
+            "next_word",
+            "refusedwire-ambiguity",
+            "+?more",
+            "pulllapsed",
+            // `fs_is_err` survives for the request-level arms.
+            "fnfs_is_err(w:u64)->bool{w&0xffff_ffff==D3_OP_ERR||w==u64::MAX||w==u64::MAX-1",
             // The line bound + read window consts.
             "constLINE_CAP:usize=128;",
             "constVFS_READ_WINDOW:u64=512;",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
-        // `fs_is_err` catches the two call sentinels; the pm loops use
-        // the bare `w == u64::MAX` (never `MAX-1`) — pin both halves.
-        assert!(
-            shell.contains("fnfs_is_err(w:u64)->bool{w&0xffff_ffff==D3_OP_ERR||w==u64::MAX||w==u64::MAX-1"),
-            "fs_is_err's sentinel cover changed — re-audit A-S1-1"
-        );
-        let pm_loops = shell.matches("ifw==u64::MAX{break;}").count();
-        assert!(
-            pm_loops >= 3,
-            "expected the pm-side MAX-only folds to persist (found {pm_loops})"
-        );
         // The corrected machinery exists in the linked crate.
         let urt = flat(&read_anchor(URT));
         for needle in [
@@ -238,68 +252,68 @@ mod tests {
         ] {
             assert!(sc.contains(needle), "spawn_contract lost `{needle}`");
         }
-        // The fold test fs_ls applies to every pulled word:
-        //   `w == D3_OP_DONE || fs_is_err(w)` — where
-        //   fs_is_err = (w & 0xffffffff == 0x37) || MAX || MAX-1.
-        let d3_done: u64 = 0x35;
-        let d3_err: u64 = 0x37;
-        let fs_is_err =
-            |w: u64| w & 0xffff_ffff == d3_err || w == u64::MAX || w == u64::MAX - 1;
-        let shell_fs_ls_fold = |w: u64| w == d3_done || fs_is_err(w);
-        // A file named "5": dirent word0 is the 8-byte name —
-        // 0x35 followed by NUL padding = 0x35 verbatim.
-        let name5: u64 = u64::from_le_bytes(*b"5\0\0\0\0\0\0\0");
-        assert_eq!(name5, d3_done);
-        assert!(shell_fs_ls_fold(name5), "file named `5` must fold ls");
-        // A 53-byte file: dirent word4 is byte_len = 0x35.
-        let len53: u64 = 53;
-        assert!(shell_fs_ls_fold(len53), "53-byte len word must fold ls");
-        // A 55-byte file: byte_len = 0x37 (bare ERR class).
-        assert!(shell_fs_ls_fold(55), "55-byte len word must fold ls");
-        // vfs_cat_body's fold: `w == 0x35 || w == 0x37 || MAX || MAX-1`
-        // — catches only the BARE err, not the typed one.
-        let cat_fold = |w: u64| {
-            w == d3_done || w == d3_err || w == u64::MAX || w == u64::MAX - 1
-        };
-        let typed_io_err: u64 = d3_err | (12u64 << 32);
-        assert!(
-            !cat_fold(typed_io_err),
-            "typed ERR must NOT fold cat — it lands as data"
-        );
-        // fs_is_err DOES catch the typed word — the ls/tail folds
-        // classify it; cat's does not. That's the asymmetry.
-        assert!(fs_is_err(typed_io_err));
-        // The pm fold: `w == u64::MAX` then low-32 class == 0x78/0x77.
-        let spawn_reply_split = |w: u64| (w & 0xffff_ffff, w >> 32);
-        let pm_fold = |w: u64| {
-            if w == u64::MAX {
-                return true;
+        // RE-AIMED post-fix: the same corpus the fold swallowed now
+        // classifies typed under the corrected pull-word predicates —
+        // `d3_pull_word` (d3 alphabet verbatim) and `spawn_pull_word`
+        // (pm alphabet verbatim), re-implemented here word-for-word.
+        #[derive(Debug, PartialEq)]
+        enum PW {
+            Data,
+            Sentinel,
+            Lapsed,
+        }
+        let d3_pull_word = |w: u64| {
+            if w == u64::MAX || w == u64::MAX - 1 {
+                PW::Lapsed
+            } else if w == 0x35 || w & 0xffff_ffff == 0x37 {
+                PW::Sentinel
+            } else {
+                PW::Data
             }
-            let (wc, _) = spawn_reply_split(w);
-            wc == 0x78 || wc == 0x77
         };
-        // A program named "x": name word0 = 0x78 = DONE class.
+        let spawn_pull_word = |w: u64| {
+            if w == u64::MAX || w == u64::MAX - 1 {
+                PW::Lapsed
+            } else {
+                let (class, _) = (w & 0xffff_ffff, w >> 32);
+                if class == 0x78 || class == 0x77 {
+                    PW::Sentinel
+                } else {
+                    PW::Data
+                }
+            }
+        };
+        // A file named "5": dirent word0 is the 8-byte name —
+        // 0x35 followed by NUL padding = 0x35 verbatim — Sentinel on
+        // the new wire: ls surfaces it mid-row (refused) or at a row
+        // boundary (+? more), never a silent fold.
+        let name5: u64 = u64::from_le_bytes(*b"5\0\0\0\0\0\0\0");
+        assert_eq!(name5, 0x35);
+        assert_eq!(d3_pull_word(name5), PW::Sentinel);
+        // 53/55-byte `byte_len` words classify Sentinel likewise.
+        assert_eq!(d3_pull_word(53), PW::Sentinel);
+        assert_eq!(d3_pull_word(55), PW::Sentinel);
+        // The typed ERR (0x37|code<<32) is Sentinel under the low-32
+        // class — the asymmetry the bare fold carried is gone.
+        let typed_io_err: u64 = 0x37 | (12u64 << 32);
+        assert_eq!(d3_pull_word(typed_io_err), PW::Sentinel);
+        // pm side: a proc named "x" or pids 119/120 are Sentinel, and
+        // the `u64::MAX-1` slip is Lapsed now — typed, never row data.
         let namex: u64 = u64::from_le_bytes(*b"x\0\0\0\0\0\0\0");
         assert_eq!(namex, 0x78);
-        assert!(pm_fold(namex), "proc named `x` must fold ps");
-        // pids 119/120 carry low32 = 0x77/0x78.
-        assert!(pm_fold(119), "pid 119 (0x77) must fold ps");
-        assert!(pm_fold(120), "pid 120 (0x78) must fold ps");
-        // CALL_TIMEOUT (u64::MAX-1) slips the MAX-only test AND the
-        // class test — it is stored as a row word.
-        let timeout = u64::MAX - 1;
-        let (wc, _) = spawn_reply_split(timeout);
-        assert!(wc != 0x78 && wc != 0x77 && timeout != u64::MAX);
-        assert!(!pm_fold(timeout), "MAX-1 slips the pm fold — row data");
-        // The D3-side fs_is_err catches both sentinels — the asymmetry
-        // is pm-side only.
-        assert!(fs_is_err(timeout));
+        assert_eq!(spawn_pull_word(namex), PW::Sentinel);
+        assert_eq!(spawn_pull_word(119), PW::Sentinel);
+        assert_eq!(spawn_pull_word(120), PW::Sentinel);
+        assert_eq!(spawn_pull_word(u64::MAX - 1), PW::Lapsed);
+        assert_eq!(d3_pull_word(u64::MAX - 1), PW::Lapsed);
+        assert_eq!(d3_pull_word(u64::MAX), PW::Lapsed);
     }
 
-    /// A-S1-2's anchors: `vfs_read_bulk`'s folded-short-`Ok` contract
-    /// (Ambiguous/Lapsed → `Ok(got*8)` — the caller-must-bound-`n`
-    /// rule), `fs_copy`'s `n < want` companion, and `cmd_grep`'s
-    /// un-bounded consumption (`n == 0` is its only terminator check).
+    /// A-S1-2's anchors — RE-AIMED post-fix: `vfs_read_bulk`'s
+    /// folded-short-`Ok` contract (Ambiguous/Lapsed → `Ok(got*8)` —
+    /// the caller-must-bound-`n` rule), `fs_copy`'s `n < want`
+    /// companion, and `cmd_grep`'s now-bounded consumption (STAT +
+    /// `want=min(D3_BULK_MAX, flen-scanned)` + `n < want` + `buf[..want]`).
     #[test]
     fn a_s1_2_grep_unbounded_consumption_anchors() {
         let urt = flat(&read_anchor(URT));
@@ -328,13 +342,28 @@ mod tests {
             .map(|e| grep_start + e)
             .expect("cmd_grep not terminated");
         let grep_body = &shell[grep_start..grep_end];
+        // RE-AIMED post-fix: grep now carries the fs_copy convention —
+        // STAT first, `want=min(D3_BULK_MAX, flen-scanned)`, the
+        // `n < want` anomaly bound, and the scan never sees the pad.
+        assert!(
+            grep_body.contains("fs_stat_typed(ep,path)"),
+            "cmd_grep does not STAT first — A-S1-2 not fixed"
+        );
+        assert!(
+            grep_body.contains("letwant=core::cmp::min(D3_BULK_MAXasu64,flen-scanned);"),
+            "cmd_grep's want arm moved — A-S1-2 not fixed"
+        );
         assert!(
             grep_body.contains("ifn==0{break;}"),
             "cmd_grep's EOF-only break is gone"
         );
         assert!(
-            !grep_body.contains("n<want"),
-            "cmd_grep gained an n<want bound — re-audit A-S1-2"
+            grep_body.contains("ifn<want{read_err=D3_VFS_ERR_IO;break;}"),
+            "cmd_grep still consumes the folded short-Ok — A-S1-2 not fixed"
+        );
+        assert!(
+            grep_body.contains("&buf[..wantasusize]"),
+            "cmd_grep still scans the stage pad — A-S1-2 not fixed"
         );
         // The sibling that does bound it: fs_copy's contract.
         assert!(
@@ -351,9 +380,11 @@ mod tests {
         );
     }
 
-    /// A-S1-3's anchors: `VFS_NAME_CAP` gates the six named verbs and
-    /// is absent on rm/append/stat/tail/run; `ServiceName::from_str`
-    /// truncates verbatim at 32 with no verdict back.
+    /// A-S1-3's anchors — RE-AIMED post-fix: `VFS_NAME_CAP` now gates
+    /// ALL the named provider-object operands (rm/append/stat/tail
+    /// joined the six gated verbs) and `run` is bounded at the
+    /// member-name bound; `ServiceName::from_str` still truncates
+    /// verbatim at 32 — the gate is what makes it safe.
     #[test]
     fn a_s1_3_name_cap_gap_anchors() {
         let shell_src = read_anchor(SHELL);
@@ -375,7 +406,8 @@ mod tests {
                 .unwrap_or(shell_src.len());
             flat(&shell_src[start..end])
         };
-        // Present on the gated verbs — the shared check shape.
+        // Present on every verb naming a provider object — the shared
+        // check shape, rm/append/stat/tail gated post-fix.
         for gated in [
             "fn cmd_ls(",
             "fn cmd_cat(",
@@ -383,26 +415,22 @@ mod tests {
             "fn cmd_mv(",
             "fn cmd_grep(",
             "fn cmd_write(",
+            "fn cmd_rm(",
+            "fn cmd_append(",
+            "fn cmd_stat(",
+            "fn cmd_tail(",
         ] {
             assert!(
                 region(gated).contains("VFS_NAME_CAP"),
                 "{gated} lost its VFS_NAME_CAP gate"
             );
         }
-        // Absent on the ungated verbs — slice each function and prove
-        // the check never appears inside it.
-        for ungated in [
-            "fn cmd_rm(",
-            "fn cmd_append(",
-            "fn cmd_stat(",
-            "fn cmd_tail(",
-            "fn cmd_run(",
-        ] {
-            assert!(
-                !region(ungated).contains("VFS_NAME_CAP"),
-                "{ungated} gained a name bound — re-audit A-S1-3"
-            );
-        }
+        // `run`'s operand is bounded at the member-name bound the door
+        // enforces (`SPAWN_MAX_NAME_BYTES`), not the 32-B wire cap.
+        assert!(
+            region("fn cmd_run(").contains("SPAWN_MAX_NAME_BYTES"),
+            "cmd_run lost its member-name bound — re-audit A-S1-3"
+        );
         // The truncation itself — verbatim ≤32-B copy, no verdict.
         let ipc = flat(&read_anchor(IPC));
         assert!(
@@ -412,55 +440,94 @@ mod tests {
         );
     }
 
-    /// A-S1-4's anchors: `cmd_status`'s all-or-nothing row gate and
-    /// `pm_budget`'s two bare returns — the silent empty-output arms.
+    /// A-S1-4's anchors — RE-AIMED post-fix: `cmd_status`'s
+    /// all-or-nothing row gate and `pm_budget`'s two bare returns are
+    /// gone — every empty arm is now a typed verdict (`pull lapsed`,
+    /// `refused wire-ambiguity`, `budget: <err-tag>`/`budget: empty`).
     #[test]
     fn a_s1_4_silent_arm_anchors() {
         let shell = flat(&read_anchor(SHELL));
+        for gone in [
+            "ifgot==sc::SPAWN_ROW_WORDS{pm_row_print(con,&row_buf);}pm_close(ep);",
+            "ifgot<sc::SPAWN_BUDGET_ROW_WORDS{return;}",
+            "ifclass!=sc::SPAWN_OP_ACK{return;}",
+        ] {
+            assert!(
+                !shell.contains(gone),
+                "silent empty arm `{gone}` persists — A-S1-4 not fixed"
+            );
+        }
+        // The typed arms that replaced them.
+        for needle in [
+            "con_line(con,\"ps:pulllapsed\")",
+            "con_line(con,\"budget:pulllapsed\")",
+            "con_line(con,\"budget:refusedwire-ambiguity\")",
+            "con_line(con,\"ps:refusedwire-ambiguity\")",
+            ":refusedwire-ambiguity\")",
+            "con_line(con,\"budget:empty\")",
+            "con_write(con,b\"budget:\")",
+            ":pulllapsed\")",
+        ] {
+            assert!(
+                shell.contains(needle),
+                "typed empty-output arm `{needle}` missing — A-S1-4 not fixed"
+            );
+        }
+        // The idiom these arms reuse is still at anchor.
         assert!(
-            shell.contains("ifgot==sc::SPAWN_ROW_WORDS{pm_row_print(con,&row_buf);}pm_close(ep);"),
-            "cmd_status's print gate changed — re-audit A-S1-4"
-        );
-        assert!(
-            shell.contains("ifgot<sc::SPAWN_BUDGET_ROW_WORDS{return;}"),
-            "pm_budget's silent short-pull return is gone"
-        );
-        // The contrast: the surface's own error arms DO print —
-        // `status: <err-tag>` on the request arm exists alongside.
-        assert!(
-            shell.contains("pm_err_tag(con,payload);"),
+            shell.contains("pm_err_tag(con,payload);")
+                && shell.contains("pm_err_tag(con,tcode);"),
             "the typed refusal idiom moved"
         );
     }
 
-    /// A-S1-5's anchors: `fs_stat`'s non-CHUNK squash (code dropped),
-    /// `fs_stat_typed` beside it (the typed twin the U13 lane wrote),
-    /// `cmd_stat` still binding the lossy one, and the docstring's
-    /// unfulfilled marker claim.
+    /// A-S1-5's anchors — RE-AIMED post-fix: `fs_stat`'s non-CHUNK
+    /// squash is gone with the dead lossy helper (deleted once
+    /// `cmd_stat` moved onto `fs_stat_typed`), and the request-level
+    /// ERR arm in `vfs_cat_body` now prints the marker the docstring
+    /// describes (`fs_err_show`/`fs_arm_err`) — the overclaim is now
+    /// true.
     #[test]
     fn a_s1_5_marker_fidelity_anchors() {
         let shell = flat(&read_anchor(SHELL));
         assert!(
-            shell.contains("ifcall_words(ep,&w)!=D3_OP_CHUNK{returnErr(D3_OP_ERR);}"),
-            "fs_stat's class-squash arm changed — re-audit A-S1-5"
+            !shell.contains("ifcall_words(ep,&w)!=D3_OP_CHUNK{returnErr(D3_OP_ERR);}"),
+            "fs_stat's class-squash arm survives — A-S1-5 not fixed"
+        );
+        assert!(
+            !shell.contains("fnfs_stat(ep:u64,name:&str)"),
+            "the lossy fs_stat is still linked — A-S1-5 not fixed"
         );
         assert!(
             shell.contains("fnfs_stat_typed(ep:u64,name:&str)->Result<u64,u64>{")
                 && shell.contains("iffs_is_err(r){returnErr(r);}"),
             "fs_stat_typed is gone"
         );
-        // cmd_stat calls the lossy twin.
+        // cmd_stat rides the typed arm now.
         let stat_start = shell.find("fncmd_stat(").expect("cmd_stat gone");
         let stat_body = &shell[stat_start..stat_start + 1200];
         assert!(
-            stat_body.contains("fs_stat(ep,path)")
-                && !stat_body.contains("fs_stat_typed"),
-            "cmd_stat's binding changed — re-audit A-S1-5"
+            stat_body.contains("fs_stat_typed(ep,path)"),
+            "cmd_stat still binds the lossy twin — A-S1-5 not fixed"
         );
-        // The docstring overclaim + the silent request-ERR arm.
+        // The request-level ERR arm prints now (the docstring's
+        // marker claim is finally true) — `fs_arm_err` names the
+        // lapsed io class and `fs_err_show` the typed refusal.
+        for needle in [
+            "fnfs_arm_err(con:u64,cmd:&str,r:u64)",
+            "fs_arm_err(con,\"cat\",r);",
+            "fs_err_show(con,\"cat\",tail);",
+        ] {
+            assert!(
+                shell.contains(needle),
+                "cat's request-ERR arm lost `{needle}` — A-S1-5 not fixed"
+            );
+        }
+        // The docstring names the actual markers now — never an
+        // unfulfilled COM1 claim.
         assert!(
-            shell.contains("thewirerefusalisneversilent—itlandsin"),
-            "vfs_cat_body docstring changed — re-audit A-S1-5"
+            shell.contains("thanstoppingsilently"),
+            "vfs_cat_body's docstring no longer describes the printed arm"
         );
     }
 

@@ -1,0 +1,93 @@
+# a-s1-corr — the audit-shell-1 corrective: the architect's
+# dispositions on docs/audits/AUDIT-REPORT-SHELL-TRACK-1.md landed
+# (the m-G3-1/A-G1-1 sentinel-fold class on the shell's unconverted
+# pull legs) — client-side only, zero wire changes
+# lane: corr/a-s1 off hoplite/parion-f1e092d0 (head 04f93e88 —
+#        parallel lanes in flight: U14 (shell/ new verbs — disjoint
+#        hunks, merge surface kept minimal), G14 (user/ask/ —
+#        disjoint), i1-corr2 (kernel/init — disjoint))
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-9ee87041e8f0461b9ca9446f7eadd5e3)
+BASE: hoplite/parion-f1e092d0 @ 04f93e88
+BRANCH: corr/a-s1
+COMMITS: corr a-s1: ×1
+SCOPE: shell/src/main.rs (imports +D3_VFS_ERR_IO/D3_VFS_SEEK_SET/
+       pull_bounded/PullDrain/d3_pull_word/spawn_pull_word/next_word;
+       fs_ls pull leg -> pull_bounded(usize::MAX, d3_pull_word) with
+       row-decode-in-store + can't-know verdicts; vfs_cat_body ->
+       SEEK_END/SEEK_SET armed windows + pull_bounded + printed
+       request-ERR arm + honest docstring; cmd_tail -> VFS_NAME_CAP
+       gate + fs_stat_typed-armed window + pull_bounded; pm_next
+       helper (SPAWN_OP_NEXT leg); pm_ps -> count*SPAWN_ROW_WORDS
+       armed pull_bounded; pm_pull_words deleted; cmd_status ->
+       SPAWN_ROW_WORDS armed pull_bounded + typed empty arms;
+       pm_budget -> non-ACK `budget: <err-tag>` + rows*6 armed
+       pull_bounded + typed empty arms; cmd_grep -> fs_stat_typed
+       first + want=min(D3_BULK_MAX, flen-scanned) + n<want io
+       refusal + buf[..want] scan (fs_copy convention); VFS_NAME_CAP
+       gate added to cmd_rm/cmd_append/cmd_stat/cmd_tail and
+       SPAWN_MAX_NAME_BYTES bound on cmd_run; cmd_stat -> fs_stat_typed,
+       lossy fs_stat deleted; fs_arm_err helper (lapsed request reply
+       -> io class)); kernel/tests/r01a-host/src/r_s1_corr.rs (new —
+       8 pins); kernel/tests/r01a-host/src/r_s_audit1.rs (re-aimed
+       post-fix); kernel/tests/r01a-host/src/r_i_rev1.rs (END pin
+       re-aimed to position + successor family); kernel/tests/
+       r01a-host/src/lib.rs (mod mount); TRACK-U-NATIVE-USERLAND.md
+       (U-ledger row at END); this sidecar.
+VERDICT: fixed — A-S1-1/2/3/4/5 dispositions landed.
+       A-S1-1 (all 6 legs converted): fs_ls — pull_bounded over the
+       bare-CHUNK can't-know arm; mid-row sentinel -> `ls: refused
+       wire-ambiguity`, boundary sentinel -> `  +? more`, lapsed ->
+       `ls: err io`. vfs_cat_body — SEEK_END learns flen, SEEK_SET
+       rewinds; want=req.div_ceil(8) armed windows through
+       pull_bounded; armed-window sentinel -> `cat: refused
+       wire-ambiguity`; ERR-class terminator -> fs_err_show (the
+       request-level arm the audit named now prints); SEEK-refused
+       -> usize::MAX can't-know arm -> `+? more` honest tail; lapsed
+       -> `cat: err io`; cursor hole eliminated (pos tracks req, the
+       un-pulled tail is refused/typed never silently dropped).
+       cmd_tail — VFS_NAME_CAP + fs_stat_typed arm; want=min(window,
+       flen-off).div_ceil(8); same verdict family `tail:`. pm legs —
+       pm_next (SPAWN_OP_NEXT) + spawn_pull_word; want from ACK
+       payload (count*6 / 6 / rows*6); sentinel mid-window ->
+       `ps|status <pid>: refused wire-ambiguity`, MAX-1/MAX ->
+       `<verb>: pull lapsed`, ERR terminator -> `ps|status <pid>:
+       <pm_err_tag>`; no more bogus pid 18446744073709551614, no more
+       file-"5"/len-53/55/proc-"w","x"/pid-119/120 silent folds.
+       pm_pull_words deleted (dead post-conversion).
+       A-S1-2: cmd_grep STATs first (fs_stat_typed), want=min(
+       D3_BULK_MAX, flen-scanned) per window, n<want -> grep: err io
+       (fs_copy's convention verbatim), buf[..want] scanned — the
+       <=7-B stage pad never content; no more wrong no-match on a
+       folded window.
+       A-S1-3: `path.len() > VFS_NAME_CAP || path.is_empty()` ->
+       `<verb>: name exceeds the 32-byte wire bound` on rm/append/
+       stat/tail (the shared gate shape, verbatim); run's operand
+       bounded at SPAWN_MAX_NAME_BYTES -> `run: name exceeds the
+       28-byte member bound` (the door's own bound, not the 32-B cap).
+       A-S1-4: every silent empty arm typed — `status <pid>: pull
+       lapsed`/`refused wire-ambiguity`/`<err-tag>`; `ps: pull
+       lapsed`/`refused wire-ambiguity`; `budget: <err-tag>` on
+       non-ACK, `budget: empty` on a degenerate arm, `budget: pull
+       lapsed`/`refused wire-ambiguity` on the pull classes.
+       A-S1-5: cmd_stat -> fs_stat_typed (`stat: err not-found` real,
+       never `err err`); lossy fs_stat deleted with its only caller;
+       vfs_cat_body docstring corrected — the request-level ERR arm
+       now prints via fs_arm_err/fs_err_show so the marker claim is
+       true rather than dropped.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    -> test result: ok. 3104 passed; 0 failed; 19 ignored
+      (3096 at-HEAD baseline + this lane's 8 r_s1_corr pins;
+       r_s_audit1 re-aimed post-fix, r_i_rev1 END pin re-aimed)
+  tools/check-abi-freeze.sh -> PASS: frozen surface identical to
+      committed manifest (exit 0) — client-side only, zero wire changes
+  cargo check -> clean: shell, userland_rt (zero warnings)
+
+HOLD DISCHARGE: lane delivered — all dispositions landed, host
+  suite evidence only (TCG optional, none run — never claim
+  hardware); can't-know arms carry the sanctioned `+? more` honest
+  tail, never a fabricated terminator.
