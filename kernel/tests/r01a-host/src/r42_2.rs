@@ -45,12 +45,12 @@ mod tests {
     // now 141,883 (post-a-mem-corr-merge).
     // Re-aim (a-virt-corr-merge): sch-r1-corr +296 → 142,179;
     // a-virt-corr +367 → 142,546 merged.
-    const EXPECT_LOC: usize = 143_071;
-    // Re-aim (mem-r1-corr): +497 — incarnation/generation plumbing,
-    // CAP_SPACE-held consult+walk doors, parked-free degrade,
-    // honored frees — 142,408.
-    const EXPECT_UNSAFE: usize = 557;
-    const EXPECT_ASM: usize = 132;
+    // Re-aim (a-arch-corr-merge): the F-ARCH-1-1..9 fixes carry +144
+    // LoC net, +1 unsafe +1 asm! (context::set_ts) → merged recount
+    // 143,215 / 558 / 133.
+    const EXPECT_LOC: usize = 143_215;
+    const EXPECT_UNSAFE: usize = 558;
+    const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
     fn section<'a>(hay: &'a str, start_mark: &str, end_mark: &str) -> &'a str {
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,071", "557", "132"] {
+        for s in ["248", "143,215", "558", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
@@ -274,7 +274,9 @@ mod tests {
     fn arch_subsplits_verbatim_and_rederived() {
         let doc = read_anchor(DOC);
         let sec = section(&doc, "### 3.1", "## 4.");
-        for s in ["**82**", "**17**", "**40**", "**6**", "1,656", "1,644"] {
+        // Re-aim (a-arch-corr-merge): lane-cut figures 1,608/1,607 —
+        // merged arch grew vmx +48 → 1,656, svm +42 → 1,649.
+        for s in ["**82**", "**17**", "**40**", "**6**", "1,656", "1,649"] {
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [

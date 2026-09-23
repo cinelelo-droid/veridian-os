@@ -50,7 +50,7 @@ impl From<UserRangeError> for UserCopyError {
 
 /// Copy bytes from a user pointer into a kernel buffer.
 pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError> {
-    validate_user_window(user_ptr, dst.len())?;
+    validate_user_window(user_ptr, dst.len(), false)?;
     if dst.is_empty() {
         return Ok(());
     }
@@ -111,7 +111,7 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
 
 /// Copy bytes from a kernel buffer into a user pointer.
 pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
-    validate_user_window(user_ptr, src.len())?;
+    validate_user_window(user_ptr, src.len(), true)?;
     if src.is_empty() {
         return Ok(());
     }
@@ -238,7 +238,19 @@ pub fn copy_to_user_in_vspace(
     Ok(())
 }
 
-pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+/// Validate every page in `[user_ptr, user_ptr + len)` in the ACTIVE
+/// address space. F-ARCH-1-8 (a-arch-corr): the old presence-only
+/// `translate` consult admitted supervisor leaves — U/S was never
+/// checked — so ring-0 would happily copy to/from pages the user
+/// itself cannot touch. A page is a valid user window only when U/S is
+/// set at EVERY walked level (x86 requires it for ring-3 access); for
+/// `for_write` the leaf must additionally carry WRITABLE, mirroring
+/// `copy_to_user_in_vspace`'s REQUIRED_LEAF_FLAGS.
+pub fn validate_user_window(
+    user_ptr: u64,
+    len: usize,
+    for_write: bool,
+) -> Result<(), UserCopyError> {
     validate_user_bounds(user_ptr, len).map_err(UserCopyError::from)?;
     if len == 0 {
         return Ok(());
@@ -254,14 +266,41 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
     let mut page = VirtAddr::new(user_ptr).align_down().as_u64();
     let last_page = VirtAddr::new(end).align_down().as_u64();
 
+    let mut required_leaf = PageFlags::USER.bits();
+    if for_write {
+        required_leaf |= PageFlags::WRITABLE.bits();
+    }
+
     loop {
-        if vmm.translate(VirtAddr::new(page)).is_none() {
+        let inspection = vmm.inspect_page(VirtAddr::new(page));
+        let leaf = inspection.leaf.ok_or_else(|| {
             crate::serial_println!(
                 "[DEBUG USERCOPY] Translation failed for page {:#x} in PML4 {}",
                 page,
                 active_pml4()
             );
-            return Err(UserCopyError::Unmapped);
+            UserCopyError::Unmapped
+        })?;
+        // U/S must hold at every walked level: a user-leaf PTE under a
+        // supervisor PD/PDPT is still supervisor-only to ring 3. Entries
+        // that were not walked are None and skipped; `pml4e` is always read.
+        let levels_user = [
+            Some(inspection.pml4e),
+            inspection.pdpte,
+            inspection.pde,
+            inspection.pte,
+        ]
+        .into_iter()
+        .flatten()
+        .all(|entry| entry & PageFlags::USER.bits() != 0);
+        if !levels_user || leaf & required_leaf != required_leaf {
+            crate::serial_println!(
+                "[DEBUG USERCOPY] Supervisor-only or read-only leaf for page {:#x} in PML4 {} (leaf={:#x})",
+                page,
+                active_pml4(),
+                leaf
+            );
+            return Err(UserCopyError::NotWritable);
         }
         if page == last_page {
             break;
@@ -280,5 +319,5 @@ pub fn validate_optional_user_output(user_ptr: u64, len: usize) -> Result<(), Us
     if user_ptr == 0 {
         return Ok(());
     }
-    validate_user_window(user_ptr, len)
+    validate_user_window(user_ptr, len, true)
 }

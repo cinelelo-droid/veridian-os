@@ -249,23 +249,31 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
 }
 
 /// Decide whether a kernel-mode #PF/#GP at `rip` on `cpu` redirects to the
-/// in-flight usercopy recovery label. Only faults whose RIP lies inside the
+/// in-flight usercopy recovery label. Only faults whose RIP lies inside an
 /// armed [start, end) copy window redirect; anything else — including a
 /// nested interrupt-handler fault while a copy is interrupted — takes the
 /// normal kernel fault path.
+///
+/// F-ARCH-1-6 (a-arch-corr): the armed window lives in per-CPU slots but
+/// the THREAD it was armed for can migrate mid-copy — a preempted copy
+/// resumed on another CPU would then fault unprotected. The armed values
+/// are universal kernel code addresses (the same copy loop, the same
+/// recovery label, every CPU), so a match in ANY CPU's slot is a valid
+/// armed window: scan all four slots rather than the faulting CPU's.
 fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
     if cpu >= 4 {
         return None;
     }
-    let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
-    if cl.usercopy_recover_rip != 0
-        && rip >= cl.usercopy_start_rip
-        && rip < cl.usercopy_end_rip
-    {
-        Some(cl.usercopy_recover_rip)
-    } else {
-        None
+    let locals = unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL) };
+    for cl in locals.iter() {
+        if cl.usercopy_recover_rip != 0
+            && rip >= cl.usercopy_start_rip
+            && rip < cl.usercopy_end_rip
+        {
+            return Some(cl.usercopy_recover_rip);
+        }
     }
+    None
 }
 
 /// B-011 deferred proof (#11C): the recovery redirect is scoped to the armed
@@ -530,20 +538,6 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
         None => return false,
     };
 
-    // ADR-0005: the legacy fixed-slot-31 pager lookup is removed — nothing
-    // ever placed a cap at slot 31 (init's pager endpoint lives at its own
-    // CPTR), so the path was dead and its fixed slot collided with the
-    // root-slot region (ROOT_POLICY_SLOT is 30). The per-TCB fault_handler
-    // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
-    // mechanism.
-    let fault_handler =
-        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
-            .flatten()
-        {
-            Some(cap) => cap,
-            None => return false, // Process will be halted by default handler
-        };
-
     let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
         tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
             vector: frame.vector,
@@ -555,6 +549,36 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             rflags: frame.rflags,
         });
     });
+
+    // ADR-0005: the legacy fixed-slot-31 pager lookup is removed — nothing
+    // ever placed a cap at slot 31 (init's pager endpoint lives at its own
+    // CPTR), so the path was dead and its fixed slot collided with the
+    // root-slot region (ROOT_POLICY_SLOT is 30). The per-TCB fault_handler
+    // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
+    // mechanism.
+    let fault_handler =
+        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
+            .flatten()
+        {
+            Some(cap) => cap,
+            None => {
+                // F-ARCH-1-4 (a-arch-corr): a handlerless user fault parks
+                // the faulting thread on Faulted — the teardown the old
+                // comment promised — while the CPU keeps scheduling.
+                // halt_loop stays reserved for faults in kernel context
+                // (cs&3==0 returns false above, before this point).
+                crate::serial_println!(
+                    "[USERFAULT] ring-3 fault, no fault_handler — parking thread {} as Faulted (vector={} rip={:#x})",
+                    current_idx,
+                    frame.vector,
+                    frame.rip
+                );
+                crate::sched::scheduler::block_current(
+                    crate::sched::tcb::ThreadState::Faulted,
+                );
+                return true;
+            }
+        };
 
     let msg = crate::ipc::message::MessageRegisters {
         info: crate::ipc::message::MessageInfo::new(frame.vector, 4),

@@ -428,3 +428,18 @@ pub fn clear_ts() {
         core::arch::asm!("clts", options(nomem, nostack));
     }
 }
+
+/// Set CR0.TS bit — re-arms the lazy-FPU trap after a scoped clear.
+/// The same `or cr0, 8` sequence `switch_to` and the user trampolines use.
+#[inline]
+pub fn set_ts() {
+    unsafe {
+        core::arch::asm!(
+            "mov rax, cr0",
+            "or rax, 8",
+            "mov cr0, rax",
+            out("rax") _,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+}

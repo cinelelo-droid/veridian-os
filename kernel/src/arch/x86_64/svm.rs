@@ -1409,6 +1409,11 @@ pub(crate) unsafe fn svm_vmrun_stub(
     // the post-exit `push rdi` rebase in sync with these offsets.
     unsafe {
         asm!(
+            // F-ARCH-1-9 (a-arch-corr): CLGI (0x0f 0x01 0xdd) — clear the
+            // Global Interrupt Flag FIRST so the whole host-VMSAVE /
+            // guest-VMLOAD / VMRUN transition is atomic against NMI/#MC,
+            // matching the STGI (0x0f 0x01 0xdc) after the host VMLOAD.
+            ".byte 0x0f, 0x01, 0xdd",
             "push rbx",
             "push rbp",
             "push r12",

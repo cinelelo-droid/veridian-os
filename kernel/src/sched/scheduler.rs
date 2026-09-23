@@ -1924,7 +1924,7 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                 // Thread is migrating. Save FPU state through the queue guard
                 // already held by this scheduler path; a failed TCB try-lock
                 // retains the source placement.
-                if !ensure_fpu_saved_in_queue(q, cur_idx) {
+                if !ensure_fpu_saved_in_queue(q, cpu, cur_idx) {
                     if let Some(ref mut entry) = *THREADS[cur_idx].lock() {
                         entry.tcb.assigned_cpu = cpu as u8;
                         entry.tcb.is_migrating = false;
@@ -3917,15 +3917,33 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
 
 /// Eagerly save FPU state through an already-held core queue.
 ///
-/// Returns `false` without modifying ownership if the TCB is contended. The
-/// caller must then retain the source placement rather than migrate it with
-/// stale FPU state.
-fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, thread_idx: usize) -> bool {
+/// `cpu_id` identifies the queue `q` belongs to. Returns `false` without
+/// modifying ownership if the TCB is contended, or when the owner record
+/// names the thread on a CPU that is not the caller's — the caller must
+/// then retain the source placement rather than migrate it with stale
+/// FPU state.
+fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, cpu_id: usize, thread_idx: usize) -> bool {
     if q.fpu_owner == Some(thread_idx) {
+        // F-ARCH-1-3 (a-arch-corr): xsave snapshots the live registers of
+        // the CPU it executes on. Only the CPU holding `cpu_id`'s FPU may
+        // write this TCB's saved area — a remote caller would store ITS
+        // OWN registers and clear the owner record, dropping the real
+        // state. Refuse instead: placement is retained and the owning CPU
+        // flushes the record on the thread's next #NM or switch-out.
+        if crate::mm::tlb::current_cpu_index() != cpu_id {
+            return false;
+        }
         if let Some(mut guard) = THREADS[thread_idx].try_lock() {
             if let Some(entry) = guard.as_mut() {
                 unsafe {
+                    // F-ARCH-1-2 (a-arch-corr): CR0.TS is the post-switch
+                    // norm, so an FPU-class instruction here would trap
+                    // #NM — whose handler re-locks this very queue —
+                    // self-deadlock. Scope-clear TS around the save and
+                    // re-arm so the lazy-FPU protocol survives.
+                    crate::arch::x86_64::context::clear_ts();
                     crate::arch::x86_64::context::fpu_save(&mut entry.tcb.fpu_state);
+                    crate::arch::x86_64::context::set_ts();
                 }
             }
             q.fpu_owner = None;
@@ -3940,7 +3958,7 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, thread_idx: usize) -> bool {
 /// This prevents FPU state corruption during cross-core migration.
 pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
     let mut q = CORE_QUEUES[cpu_id].lock();
-    ensure_fpu_saved_in_queue(&mut q, thread_idx)
+    ensure_fpu_saved_in_queue(&mut q, cpu_id, thread_idx)
 }
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
@@ -4323,6 +4341,19 @@ fn execute_switch(pending: PendingSwitch) {
         // APIC ID > 3. Skip GS_BASE update rather than OOB-accessing.
         return;
     }
+
+    // F-ARCH-1-2 + F-ARCH-1-3 (a-arch-corr): if the outgoing thread owns
+    // this CPU's FPU, capture its live registers HERE — the only CPU that
+    // can — before switch_to re-arms CR0.TS. The owner record then never
+    // survives a switch, so `ensure_fpu_saved` from a foreign CPU can
+    // never snapshot the wrong registers into a migrated TCB; a lingering
+    // record (contended try-lock) is deferred-correct — the owning CPU's
+    // next #NM flushes it.
+    {
+        let mut q = CORE_QUEUES[cpu].lock();
+        ensure_fpu_saved_in_queue(&mut q, cpu, old_idx);
+    }
+
     unsafe {
         let gs_base = &raw mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu] as usize as u64;
         core::arch::asm!(
