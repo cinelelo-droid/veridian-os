@@ -4,7 +4,7 @@
 //! root, virtual address space root, scheduling parameters, and fault handling.
 
 use crate::arch::x86_64::gdt::{KERNEL_CS, KERNEL_DS, USER_CS, USER_DS};
-use crate::cap::capability::Capability;
+use crate::cap::capability::{Capability, ObjectHandle};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::PhysAddr;
 
@@ -102,6 +102,16 @@ pub struct PendingIpc {
     /// visible. An empty receipt means the message transferred no caps.
     pub cap_slots: [u64; 3],
     pub cap_count: usize,
+}
+
+/// a-sch-corr (F-SCH-1-2): the exact wait-queue object a thread's
+/// `prev_blocked`/`next_blocked` links belong to. Written at push,
+/// cleared at unlink/pop/consume. Registry ids collide across tables,
+/// so the record carries the table tag alongside the object handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedOn {
+    Endpoint(ObjectHandle),
+    Notification(ObjectHandle),
 }
 
 /// Minimal fault snapshot captured at exception time for recovery policies.
@@ -252,6 +262,13 @@ pub struct Tcb {
     /// the sequence tag to tell them apart.
     pub ipc_wait_seq: u64,
 
+    /// a-sch-corr (A-SCH-1-1): armed when a blocked IPC wait is cancelled
+    /// by `suspend_thread`. The resumed syscall consumes it and returns
+    /// the typed SYS_ERR_IPC_CANCELLED instead of an ambiguous
+    /// success-shaped return. Consumed like the other wake flags —
+    /// whichever class fires first wins.
+    pub ipc_wait_cancelled: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -335,7 +352,12 @@ pub struct Tcb {
     /// staleness — queue locks are not taken inside donation critical
     /// sections), so removal must consult the recorded index, not the
     /// current effective priority.
-    #[cfg(feature = "pi-inheritance")]
+    /// a-sch-corr (F-SCH-1-1): recorded unconditionally now — removal
+    /// ALWAYS consults this recorded insert level, so a repriority that
+    /// mutates `priority` before removing the node can no longer detach
+    /// a stale level head (the old non-PI arm re-read the live priority
+    /// and fixed up the NEW level's head while the node still sat in
+    /// the OLD level).
     pub ready_pri: u8,
 
     /// Intrusive queue pointers.
@@ -343,6 +365,14 @@ pub struct Tcb {
     pub next_ready: Option<usize>,
     pub prev_blocked: Option<usize>,
     pub next_blocked: Option<usize>,
+
+    /// a-sch-corr (F-SCH-1-2): the endpoint/notification object whose
+    /// wait queue currently holds this thread's blocked links — written
+    /// at push, cleared at unlink/pop/consume. Binds the intrusive links
+    /// to an object identity: a purge matches on it (never presence or
+    /// position), a pop refuses a stale/relocated link, and a deferred
+    /// purge re-validated against it cannot cut a fresh wait.
+    pub blocked_on: Option<BlockedOn>,
 
     /// IPC payload registers & badge for blocked threads.
     pub ipc_message: MessageRegisters,
@@ -447,6 +477,7 @@ impl Tcb {
             ipc_timed_out: false,
             ipc_object_destroyed: false,
             ipc_wait_seq: 0,
+            ipc_wait_cancelled: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -470,12 +501,12 @@ impl Tcb {
             donated_by: None,
             #[cfg(feature = "pi-inheritance")]
             pi_donated_to: None,
-            #[cfg(feature = "pi-inheritance")]
             ready_pri: 0,
             prev_ready: None,
             next_ready: None,
             prev_blocked: None,
             next_blocked: None,
+            blocked_on: None,
             ipc_message: MessageRegisters::empty(),
             ipc_badge: 0,
             tlb_stale: core::sync::atomic::AtomicBool::new(false),

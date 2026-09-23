@@ -1271,11 +1271,22 @@ impl CapabilitySpace {
     }
 
     fn alloc_endpoint(&mut self, ep: IpcEndpoint) -> Result<ObjectHandle, &'static str> {
-        Self::alloc_object(&mut self.endpoints, ep)
+        let handle = Self::alloc_object(&mut self.endpoints, ep)?;
+        // a-sch-corr (F-SCH-1-2): stamp the object with its own registry
+        // handle so wait-queue links can be bound to — and revalidated
+        // against — this exact (id, generation).
+        if let Some(ep) = self.endpoint_mut(handle.id) {
+            ep.set_self_handle(handle);
+        }
+        Ok(handle)
     }
 
     fn alloc_notification(&mut self, notif: Notification) -> Result<ObjectHandle, &'static str> {
-        Self::alloc_object(&mut self.notifications, notif)
+        let handle = Self::alloc_object(&mut self.notifications, notif)?;
+        if let Some(notif) = self.notification_mut(handle.id) {
+            notif.set_self_handle(handle);
+        }
+        Ok(handle)
     }
 
     fn alloc_tcb(&mut self, tcb: TcbObject) -> Result<ObjectHandle, &'static str> {
@@ -7196,6 +7207,11 @@ impl CapabilitySpace {
                 .map_err(DepositCommitError::Deposit)?
         };
         let result = commit(tcb, slots, deposited);
+        // a-sch-corr (F-SCH-1-3): the waiter's wait ended at commit —
+        // disarm its armed deadline under this same hold. A queued
+        // TimerEvent that fires later now skips this thread instead of
+        // marking a timeout on a delivery that already committed.
+        tcb.ipc_deadline = 0;
         Ok((slots, deposited, result))
     }
 
@@ -7583,15 +7599,85 @@ impl CapabilitySpace {
         false
     }
 
+    /// a-sch-corr (F-SCH-1-2a): unlink `thread_idx` from the wait queue
+    /// it is bound to — the object `tcb.blocked_on` names — rather than
+    /// splicing by presence/position. When the binding is absent (the
+    /// link was never stamped — a torn legacy state), the full-table
+    /// membership walk remains as the defensive fallback.
     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
-        for slot in self.endpoints.iter_mut() {
-            if let Some(endpoint) = slot.object.as_mut() {
-                endpoint.remove_thread(thread_idx);
+        let (blocked_on, has_links) = crate::sched::scheduler::THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| {
+                (
+                    entry.tcb.blocked_on,
+                    entry.tcb.prev_blocked.is_some() || entry.tcb.next_blocked.is_some(),
+                )
+            })
+            .unwrap_or((None, false));
+        if blocked_on.is_none() && !has_links {
+            return;
+        }
+        match blocked_on {
+            Some(crate::sched::tcb::BlockedOn::Endpoint(handle)) => {
+                if let Some(endpoint) = self.endpoint_mut(handle.id) {
+                    endpoint.remove_thread(thread_idx);
+                }
+            }
+            Some(crate::sched::tcb::BlockedOn::Notification(handle)) => {
+                if let Some(notification) = self.notification_mut(handle.id) {
+                    notification.remove_thread(thread_idx);
+                }
+            }
+            // Links present but unbound — defensive full-table walk.
+            None => {
+                for slot in self.endpoints.iter_mut() {
+                    if let Some(endpoint) = slot.object.as_mut() {
+                        endpoint.remove_thread(thread_idx);
+                    }
+                }
+                for slot in self.notifications.iter_mut() {
+                    if let Some(notification) = slot.object.as_mut() {
+                        notification.remove_thread(thread_idx);
+                    }
+                }
             }
         }
-        for slot in self.notifications.iter_mut() {
-            if let Some(notification) = slot.object.as_mut() {
-                notification.remove_thread(thread_idx);
+    }
+
+    /// a-sch-corr (F-SCH-1-2a): deferred IPC-timeout purge. Applies only
+    /// if the thread is STILL bound to the exact object it timed out on
+    /// — `expected` was captured at mark time — so a purge that landed
+    /// late can never unlink a fresh wait on another object. The object's
+    /// own `remove_thread` re-checks the binding against its self-handle,
+    /// which also dies a purge aimed at a freed-and-reused slot.
+    fn purge_ipc_waiter(
+        &mut self,
+        thread_idx: usize,
+        expected: Option<crate::sched::tcb::BlockedOn>,
+    ) {
+        let live = crate::sched::scheduler::THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .map(|entry| entry.tcb.blocked_on);
+        // A mark always captures the armed wait's binding; a `None`
+        // expected means a torn state — refuse rather than scan.
+        let Some(expected) = expected else { return };
+        // The wait must still be bound to the object it timed out on —
+        // a re-bound or cleared wait refuses the stale purge.
+        if live != Some(Some(expected)) {
+            return;
+        }
+        match expected {
+            crate::sched::tcb::BlockedOn::Endpoint(handle) => {
+                if let Some(endpoint) = self.endpoint_mut(handle.id) {
+                    endpoint.remove_thread(thread_idx);
+                }
+            }
+            crate::sched::tcb::BlockedOn::Notification(handle) => {
+                if let Some(notification) = self.notification_mut(handle.id) {
+                    notification.remove_thread(thread_idx);
+                }
             }
         }
     }
@@ -7728,6 +7814,15 @@ where
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
+}
+
+/// a-sch-corr (F-SCH-1-2a): deferred IPC-timeout purge entry point —
+/// identity-gated: `expected` is the `blocked_on` captured at mark time.
+pub(crate) fn purge_ipc_waiter(
+    thread_idx: usize,
+    expected: Option<crate::sched::tcb::BlockedOn>,
+) {
+    CAP_SPACE.lock().purge_ipc_waiter(thread_idx, expected);
 }
 
 /// The TCB objects a thread is bound through — answered as registry
