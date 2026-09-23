@@ -309,13 +309,21 @@ mod tests {
             row.contains("done") && row.contains("phase42 42.3:"),
             "the 42.3 ledger row is incomplete: {row}"
         );
-        // END-appended: no lane row may follow 42.3's.
+        // END-appended at lane time → ordinal on the merged ledger: only
+        // the phase's later rows (42.4..42.6, 42-rev, 42-corr) may ever
+        // follow it, never another phase's (same whitelist as r42_4/r42_5).
         let tail = ledger.split("| 42.3 |").nth(1).unwrap_or("");
         for id in tail
             .lines()
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
-            panic!("unexpected ledger row after 42.3's: {id}");
+            assert!(
+                matches!(
+                    id.trim(),
+                    "42.4" | "42.5" | "42.6" | "42-rev" | "42-corr" | "ARCHITECT" | "Architect"
+                ) || id.starts_with("ARCHITECT"),
+                "unexpected ledger row after 42.3's: {id}"
+            );
         }
     }
 }

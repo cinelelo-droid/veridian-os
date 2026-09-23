@@ -105,6 +105,9 @@ full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verba
 Also: tools/linux-guest/defconfig BR2_REPRODIBLE=y (mtimes clamped, cpio --reproducible) — committed earlier this lane.
 First --verify attempt before these fixes: FAIL — 3 artefacts drifted (BOOTX64.EFI, bzImage, initramfs.cpio). After fixes: PASS 25/25 (evidence above).
 
+== ledger ordinality note ==
+My row was appended at END at lane time (per the row's verbatim "ONE row appended at END"); 42.4/42.5 landed upstream mid-lane and their r42_4/r42_5 pins prove the merged ledger is ordinal (a row may only be followed by later-numbered rows). Moved the 42.3 row between 42.2 and 42.4; r42_3's own pin updated to the same whitelist. Suite re-green 2937/0.
+
 == cross-lane regression note ==
 wfix-1's d7e4bb02 (ipc_send/print return the wire codes) broke two member crates' statement-position match arms. crates/virtio-blk-driver fixed in-lane (`;` on the two svc_revoke_leg matches — architect-sanctioned, release-set ownership); user/ask fixed by the architect at 672dcc5 (G11's set — never touched by this lane).
 
@@ -112,4 +115,4 @@ wfix-1's d7e4bb02 (ipc_send/print return the wire codes) broke two member crates
 tools/check-abi-freeze.sh -> exit 0
 cargo check -p veridian-kernel --target x86_64-unknown-none -> clean
 cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none -> clean
-host suite: 2906 passed / 0 failed post-rebase (2858 + r42_1 x11 + r42_2 x12 + r39_2_corr x11 + r42_3 x14; RUST_MIN_STACK=16777216; log kernel/logs/r42-3/host-suite.log)
+host suite: 2937 passed / 0 failed on the final merged tree (2906 + r42_4 x12 + r42_5 x11 + 42.1's r21_2 fix +42.5/42.4 lane adds — r42_3 14/14; RUST_MIN_STACK=16777216; log kernel/logs/r42-3/host-suite.log)
