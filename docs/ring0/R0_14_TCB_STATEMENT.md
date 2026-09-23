@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | --- |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **140,584** | **+200** |
+| `kernel/src` LoC | 140,384 | **140,636** | **+252** |
 | lexical unsafe sites | 556 | **556** | 0 |
 | `asm!` invocations | 132 | **132** | 0 |
 
-**Drift explained verbatim:** the +200 LoC lands in two hops, both
+**Drift explained verbatim:** the +252 LoC lands in three hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -57,9 +57,13 @@ recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 — the 39.2-corr merge `b6dfa430` ("F-39-2-A SLPT retention +
 F-39-2-B wrap checked-add") **landed mid-lane** between the cut and the
 push: `cap/space.rs` +99, `iommu/mod.rs` +28, `syscall/mod.rs` +35.
-Neither hop carries any `unsafe`/`asm!` delta — the counts reproduce
-exactly; the three touched clusters' unsafe/asm cells are byte-identical
-(syscall 47/0, iommu 41/0, cap 9/0).
+(iii) +52 — `a-i1-corr` (the audit-init-1 corrective): `cap/space.rs`
++27, `sched/scheduler.rs` +10, `syscall/mod.rs` +15 (the unbind-all
+sweep, the dying-target bind guard, and the plural-capture buffer; the
+rest of the lane is init-side) — the 42.2 statement's 140,584 carried
+to 140,636. No hop carries any `unsafe`/`asm!` delta
+— the counts reproduce exactly; the three touched clusters' unsafe/asm
+cells are byte-identical (syscall 47/0, iommu 41/0, cap 9/0).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -67,12 +71,12 @@ exactly; the three touched clusters' unsafe/asm cells are byte-identical
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,897 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 4,773 | 61 | 17 | `vmm` 20/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 7,656 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 7,671 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,487 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 6,497 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 747 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 11,781 | 9 | 0 | `space` 9 |
+| `cap/` | 8 | 11,808 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,049 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,155 | 0 | 0 | — |
@@ -80,7 +84,7 @@ exactly; the three touched clusters' unsafe/asm cells are byte-identical
 | `component/` | 58 | 17,862 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **140,584** | **556** | **132** | sums re-derived in-pin |
+| **total** | **248** | **140,636** | **556** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -259,9 +263,11 @@ read + bounded-config-write leg (BDF-scoped, 4B, gate-checked)". The
 leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
-The counts above are untouched (248 / 140,584 / 556 / 132 re-derived
-identical at `9495733d`); the amendment is bound-record, never
-code — amended openly, never silently widened.
+The 42.6 amendment itself touched no counts — bound-record, never code.
+The figures since carry a later lane's kernel/src delta (248 / 140,636 /
+556 / 132 re-derived post-a-i1-corr — `cap/space.rs` +27,
+`sched/scheduler.rs` +10, `syscall/mod.rs` +15, no unsafe/asm delta);
+the amendment was amended openly, never silently widened.
 
 ---
 

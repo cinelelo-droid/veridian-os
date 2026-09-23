@@ -78,9 +78,10 @@ mod tests {
     #[test]
     fn u8_err_alphabet_stays_contiguous() {
         // v1's closed 1..=10 space is unchanged; the v2 codes extend
-        // it 1..=15 in order (11..=13 at U8; FORBIDDEN/PROC_TABLE_FULL
-        // adjoined under the U-corr2 amendment — the alphabet is still
-        // closed and contiguous, never renumbered).
+        // it 1..=16 in order (11..=13 at U8; FORBIDDEN/PROC_TABLE_FULL
+        // adjoined under the U-corr2 amendment; STALE_BINDING adjoins
+        // under a-i1-corr — the alphabet is still closed and
+        // contiguous, never renumbered).
         assert_eq!(sc::SPAWN_ERR_CODES_V1.len(), 10);
         for (i, code) in sc::SPAWN_ERR_CODES_V1.iter().enumerate() {
             assert_eq!(*code, i as u64 + 1);
@@ -93,6 +94,7 @@ mod tests {
                 sc::SPAWN_ERR_KILL_FAILED,
                 sc::SPAWN_ERR_FORBIDDEN,
                 sc::SPAWN_ERR_PROC_TABLE_FULL,
+                sc::SPAWN_ERR_STALE_BINDING,
             ]
         );
         for (i, code) in sc::SPAWN_ERR_CODES_V2.iter().enumerate() {

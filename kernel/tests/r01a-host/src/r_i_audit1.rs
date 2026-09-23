@@ -21,9 +21,10 @@
 //!     tid-class gate, the ELF stage bounds, the DDENV/stack hygiene;
 //!   * the U-corr2 corrective mechanisms are still present at anchor
 //!     (the audit's verify-the-fixes-hold obligation);
-//!   * the A-I1-1 defect shape reproduces host-side (first-hit unbind ×
-//!     probe-retype ordering × lowest-first recycle → stale band TCB →
-//!     false-live reap + wrong-thread delete);
+//!   * the A-I1-1 defect shape reproduces host-side, re-aimed at the
+//!     a-i1-corr fix (multi-binding fixture: the plural sweep empties
+//!     every bound object; kill's stale-identity verdict refuses
+//!     typed, never the wrong victim);
 //!   * the `| audit-init-1 |` row is the last row of `## U-ledger` and
 //!     the sidecar exists at the convention path.
 
@@ -137,11 +138,12 @@ mod tests {
         }
     }
 
-    /// A-I1-1's load-bearing anchors re-derive at HEAD — the whole
-    /// mechanism chain: the first-hit-only unbind on the death path,
-    /// the second-binding creators (the corrective's probes), the
-    /// lowest-first index recycle, the probe/delete consumers, and the
-    /// REVOKE-always mint rule that lets init's caps cross roots.
+    /// A-I1-1's load-bearing anchors re-derive at post-fix HEAD —
+    /// the whole mechanism chain: the plural capture + sweep on the
+    /// death path (a-i1-corr), the second-binding creators (the
+    /// corrective's probes), the lowest-first index recycle, the
+    /// probe/delete consumers, and the REVOKE-always mint rule that
+    /// lets init's caps cross roots.
     #[test]
     fn a_i1_1_stale_binding_chain_rederives_at_head() {
         let space = flat(&read_anchor(CAP_SPACE));
@@ -151,22 +153,25 @@ mod tests {
             "bound_thread_idx:Option<usize>",
             "fnbind_thread(&mutself,idx:usize)",
             "fnunbind_thread(&mutself)",
-            "fntcb_object_bound_to_thread(thread_idx:usize)",
             "Some(Some(thread_idx))",
             "fnunbind_tcb_object_if_bound_to(object_ref:u64,expected_idx:usize)",
         ] {
             assert!(space.contains(needle), "cap/space.rs lost `{needle}`");
         }
-        // The first-hit find: returns exactly one object.
-        assert!(
-            space.contains(".find(") && space.contains("(i+1)asu64"),
-            "tcb_object_bound_to_thread lost the first-hit find"
-        );
+        // a-i1-corr: the first-hit find became a full-scan capture
+        // plus an identity-scoped sweep over every captured object.
+        for needle in [
+            "fntcb_objects_bound_to_thread(thread_idx:usize,out:&mut[u64;MAX_REGISTRY_TCBS],)",
+            "fnunbind_all_tcb_objects_bound_to(bound_objects:&[u64],thread_idx:usize)",
+            "(i+1)asu64",
+        ] {
+            assert!(space.contains(needle), "cap/space.rs lost `{needle}`");
+        }
         let sched = flat(&read_anchor(SCHEDULER));
         for needle in [
             "fndelete_thread(",
-            "tcb_object_bound_to_thread(thread_idx)",
-            "unbind_tcb_object_if_bound_to",
+            "tcb_objects_bound_to_thread(",
+            "unbind_all_tcb_objects_bound_to(",
             "fnreap_exited_thread(",
             "fnalloc_slot()",
             "foriin4..MAX_THREADS",
@@ -175,11 +180,12 @@ mod tests {
             assert!(sched.contains(needle), "scheduler.rs lost `{needle}`");
         }
         // The binding creators + the gate that makes REVOKE-bearing caps
-        // cross-root.
+        // cross-root + the a-i1-corr dying refusal on the bind arm.
         let sc = flat(&read_anchor(SYSCALL));
         for needle in [
             "SYS_TCB_BIND_THREAD=>",
             "thread_idx_by_tid(frame.rsi)",
+            "with_tcb_mut(target_idx,|tcb|tcb.dying)",
             "TCBobjectalreadybound;REVOKErightrequiredtorebind",
             "tcb_obj.bind_thread(target_idx)",
             "set_thread_priority(target_idx,priority)",
@@ -204,12 +210,16 @@ mod tests {
             cap.contains("family.0&CapRights::REVOKE.0"),
             "created_cap_rights dropped the always-REVOKE arm"
         );
-        // The consumers on the door side.
+        // The consumers on the door side — including the a-i1-corr
+        // victim-identity check before the live teardown.
         let door = flat(&read_anchor(SPAWN_DOOR));
         for needle in [
             "tcb_set_priority(band.tcb_slot,SPAWNED_DOMAIN_PRIORITY)",
             "tcb_delete(band.tcb_slot)",
             "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,bound_tid)",
+            "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT,pool.band_tid(band_index))",
+            "kill:stale-binding",
+            "SPAWN_ERR_STALE_BINDING",
             "fnreap_dead_bands(",
             "fnreap_dead_band(",
             "fnop_kill(",
@@ -233,16 +243,18 @@ mod tests {
         );
     }
 
-    /// A-I1-1's defect shape reproduced host-side: a tcbs registry where
-    /// a probe TCB (low object ref — retyped before any RUN) and a band
-    /// TCB (high object ref — retyped at RUN) both bind one thread index;
-    /// `delete_thread` clears the first-found only; the index then
-    /// recycles lowest-first; the stale band binding resolves the
-    /// recycled live thread → the reap reads live (wedge) and the kill
-    /// deletes the innocent thread (wrong victim, ACK'd as the stale pid).
+    /// A-I1-1 re-aimed at the a-i1-corr fix, host-side. Multi-binding
+    /// fixture: a probe TCB (low object ref — retyped before any RUN)
+    /// and a band TCB (high object ref — retyped at RUN) both bound to
+    /// one thread index. The post-fix sweep captures EVERY bound
+    /// object and clears each — the recycled index then resolves
+    /// nothing stale. The kill victim-identity check, exercised on
+    /// the same fixture's stale shape, answers `stale-binding` typed —
+    /// the layer-2 proof that a stale band cap can never select a
+    /// victim.
     #[test]
     fn a_i1_1_stale_binding_host_reproducer() {
-        // Model the kernel's actual semantics, struct for struct.
+        // Model the kernel's post-fix semantics, struct for struct.
         struct TcbObject {
             bound_thread_idx: Option<usize>,
         }
@@ -250,50 +262,94 @@ mod tests {
         let mut tcbs: Vec<TcbObject> = (0..8).map(|_| TcbObject {
             bound_thread_idx: None,
         }).collect();
-        let tcb_object_bound_to_thread = |tcbs: &Vec<TcbObject>, idx: usize| {
+        // The plural capture — space.rs `tcb_objects_bound_to_thread`.
+        let bound_objects = |tcbs: &Vec<TcbObject>, idx: usize| -> Vec<usize> {
             tcbs.iter()
                 .enumerate()
-                .find(|(_, t)| t.bound_thread_idx == Some(idx))
+                .filter(|(_, t)| t.bound_thread_idx == Some(idx))
                 .map(|(i, _)| i + 1)
+                .collect()
         };
-        // Boot order: probe TCB retyped before RUNs (obj 2); band TCB
-        // retyped at RUN (obj 6).
+        // tid↔index is fixed for a thread's lifetime: the kernel's
+        // THREADS table as idx → tid; `SYS_TCB_BIND_THREAD` resolves a
+        // tid through `thread_idx_by_tid` and fails iff it names no
+        // live entry.
+        let mut threads: std::collections::BTreeMap<usize, u64> =
+            std::collections::BTreeMap::new();
+        let resolve_tid = |threads: &std::collections::BTreeMap<usize, u64>, tid: u64| {
+            threads.iter().find(|(_, t)| **t == tid).map(|(&i, _)| i)
+        };
         const PROBE: usize = 2;
         const BAND: usize = 6;
         const CHILD_IDX: usize = 20;
-        tcbs[BAND - 1].bound_thread_idx = Some(CHILD_IDX); // SYS_TCB_CREATE's bind
-        tcbs[PROBE - 1].bound_thread_idx = Some(CHILD_IDX); // a probe's live-holder bind
-        // delete_thread's shape: capture first-found, free, unbind it.
-        let victim = tcb_object_bound_to_thread(&tcbs, CHILD_IDX)
-            .expect("a bound object must exist");
-        assert_eq!(victim, PROBE, "first-found is the probe, not the band");
-        tcbs[victim - 1].bound_thread_idx = None; // the scoped unbind
-        // The band TCB stays bound to the freed index — the defect.
-        assert_eq!(tcbs[BAND - 1].bound_thread_idx, Some(CHILD_IDX));
-        // alloc_slot recycles lowest-first: CHILD_IDX is free → the next
-        // spawn lands on it.
-        let mut threads: [Option<u64>; 64] = [None; 64];
-        let alloc_slot = |threads: &[Option<u64>; 64]| {
-            (4..64).find(|&i| threads[i].is_none())
-        };
-        threads[4] = Some(1); // occupied low slot
-        assert_eq!(alloc_slot(&threads), Some(5));
-        // Child dies → CHILD_IDX freed → recycled by the next spawn.
-        threads[CHILD_IDX] = Some(7); // the innocent recycled thread
-        // Sweep probe: bound_tcb_thread_idx resolves idx→live thread.
-        let stale = tcbs[BAND - 1].bound_thread_idx.unwrap();
-        let probe_ok = threads[stale].is_some();
-        assert!(probe_ok, "stale binding resolves the recycled live thread — wedge");
-        // op_kill's tcb_delete resolves the same stale idx → wrong victim.
-        let delete_target = stale;
+        const CHILD_TID: u64 = 66;
+        const INNOCENT_TID: u64 = 7;
+        // SYS_TCB_CREATE's own bind + the probe's live-holder bind —
+        // the multi-binding state the first-hit find left half-dead.
+        tcbs[BAND - 1].bound_thread_idx = Some(CHILD_IDX);
+        tcbs[PROBE - 1].bound_thread_idx = Some(CHILD_IDX);
+        threads.insert(CHILD_IDX, CHILD_TID);
+        // delete_thread, post-fix: capture EVERY bound id while the
+        // thread still occupies the index, erase, then clear each
+        // object by identity.
+        let captured = bound_objects(&tcbs, CHILD_IDX);
         assert_eq!(
-            threads[delete_target],
-            Some(7),
-            "tcb_delete lands on the recycled thread, not the dead child"
+            captured,
+            vec![PROBE, BAND],
+            "the sweep must capture every bound object — first-hit dropped BAND"
         );
-        // Control: with only ONE binding the U10 fix is complete.
-        tcbs[BAND - 1].bound_thread_idx = None;
-        assert!(tcb_object_bound_to_thread(&tcbs, CHILD_IDX).is_none());
+        threads.remove(&CHILD_IDX); // `*thread = None` — the erase
+        for object_ref in &captured {
+            // unbind_tcb_object_if_bound_to — identity-scoped per object.
+            if tcbs[*object_ref - 1].bound_thread_idx == Some(CHILD_IDX) {
+                tcbs[*object_ref - 1].bound_thread_idx = None;
+            }
+        }
+        // Proof one: the sweep empties EVERY bound object — nothing
+        // survives to resolve the index's next thread.
+        assert!(bound_objects(&tcbs, CHILD_IDX).is_empty());
+        assert_eq!(tcbs[PROBE - 1].bound_thread_idx, None);
+        assert_eq!(tcbs[BAND - 1].bound_thread_idx, None);
+        // alloc_slot recycles lowest-first: the freed index carries an
+        // innocent, and no stale binding resolves it — the wedge is
+        // dead and every band cap's `bound_tcb_thread_idx` now fails.
+        threads.insert(CHILD_IDX, INNOCENT_TID);
+        for (obj_i, obj) in tcbs.iter().enumerate() {
+            assert_ne!(
+                obj.bound_thread_idx,
+                Some(CHILD_IDX),
+                "object {} still resolves the recycled index",
+                obj_i + 1
+            );
+        }
+        // Proof two (layer 2 — the door never trusts a band cap's
+        // resolution): model the stale world directly — re-bind BAND
+        // to CHILD_IDX as if a binding survived — and run op_kill's
+        // identity check: the band's recorded spawn tid (the pool's
+        // `tids[band]` = CHILD_TID) resolves dead while the band cap
+        // resolves live → `stale-binding` typed refusal; `tcb_delete`
+        // never runs and the innocent survives.
+        tcbs[BAND - 1].bound_thread_idx = Some(CHILD_IDX);
+        let band_resolves = tcbs[BAND - 1]
+            .bound_thread_idx
+            .map(|idx| threads.get(&idx).copied());
+        let probe_on_recorded = match resolve_tid(&threads, CHILD_TID) {
+            Some(_) => 0u64,
+            None => u64::MAX,
+        };
+        assert_eq!(band_resolves, Some(Some(INNOCENT_TID)));
+        assert_eq!(probe_on_recorded, u64::MAX);
+        let stale_verdict =
+            band_resolves.flatten().is_some() && probe_on_recorded == u64::MAX;
+        assert!(
+            stale_verdict,
+            "dead recorded tid + live band cap = the stale-binding refusal"
+        );
+        assert_eq!(
+            threads.get(&CHILD_IDX),
+            Some(&INNOCENT_TID),
+            "the refusal never deletes: the innocent survives"
+        );
     }
 
     /// The U-corr2 corrective mechanisms verified at anchor — the
@@ -363,18 +419,20 @@ mod tests {
             loader.contains("(file_offsetasusize)+(copy_sizeasusize)<=elf_data.len()"),
             "the agent-path file-range clamp is gone"
         );
-        // The defect's load-bearing absence: no file-range bound on the
-        // phdr fields anywhere in the staging or demand paths.
-        for absent in [
-            "copy_file_end>elf_data.len()",
-            "p_offset+p_filesz>elf_data.len()",
-            "file_pos<elf_data.len()",
-            "file_pos>=elf_data.len()",
-            "p_filesz>p_memsz",
+        // a-i1-corr post-fix: the phdr validator landed in BOTH the
+        // demand pass and the staging loop — `p_filesz <= p_memsz`,
+        // `p_offset + p_filesz` inside the member, `p_vaddr + p_memsz`
+        // not wrapping — checked arithmetic → `malformed`-typed.
+        for (needle, count) in [
+            ("phdr.p_filesz>phdr.p_memsz", 2usize),
+            ("phdr.p_offset.checked_add(phdr.p_filesz)", 2usize),
+            ("phdr.p_vaddr.checked_add(phdr.p_memsz)", 2usize),
+            ("malformedprogramheader", 3usize),
+            ("file_pos<elf_data.len()asu64", 1usize),
         ] {
             assert!(
-                !loader.contains(absent),
-                "a file-range bound `{absent}` appeared — re-audit A-I1-2"
+                loader.matches(needle).count() >= count,
+                "the phdr validator lost `{needle}`"
             );
         }
         // The tar member itself is length-bounded against the archive —
@@ -386,25 +444,38 @@ mod tests {
         );
     }
 
-    /// A-I1-3's anchors: the stack stage maps frames with no
-    /// initialization; the DDENV stage writes only `Ddenv`, never the
-    /// page tail; retype is watermark-only — no zeroing anywhere.
+    /// A-I1-3's anchors, re-aimed post-fix: the stack stage now
+    /// zeroes each staged frame through the SCRATCH idiom before the
+    /// vspace map; the DDENV stage zeroes the whole page before the
+    /// struct write; retype stays watermark-only — zeroing lives in
+    /// the loader, never in the allocator.
     #[test]
     fn a_i1_3_uninitialized_stage_frames() {
         let loader = read_anchor(LOADER);
-        // The ELF path DOES zero — the contrast that pins the gap.
+        // The ELF path DOES zero — the contrast that pinned the gap.
         assert!(
             loader.contains("write_bytes(SCRATCH as *mut u8, 0, 4096)"),
             "the ELF-page zero pass is gone"
         );
-        // The DDENV write is the struct only.
+        // The DDENV write keeps the struct leg; the a-i1-corr fix adds
+        // the page zero immediately before it.
         assert!(
             loader.contains("write(SCRATCH as *mut Ddenv, env)"),
             "the DDENV struct write is gone"
         );
-        // The stack-stage loop runs retype→vspace_map_frame with no
-        // scratch pass: slice the region between the stack loop head
-        // and the DDENV comment and assert no write_bytes inside it.
+        let ddenv_leg = &loader[loader
+            .find("7. DDENV page")
+            .expect("DDENV stage gone")..];
+        let ddenv_leg = &ddenv_leg[..ddenv_leg
+            .find("vspace_map_frame(stage, vspace_phys, DDENV_MAP_VADDR")
+            .expect("DDENV child map gone")];
+        assert!(
+            ddenv_leg.contains("write_bytes(SCRATCH as *mut u8, 0, 4096)"),
+            "the DDENV page zero pass is gone"
+        );
+        // The stack-stage loop: slice the region between the stack
+        // loop head and the grant marker and assert the zero pass is
+        // present per page.
         let sd = loader
             .find("pub fn spawn_driver_domain(")
             .expect("spawn_driver_domain gone");
@@ -423,8 +494,10 @@ mod tests {
             "stack stage lost its map leg"
         );
         assert!(
-            !stack_leg.contains("write_bytes") && !stack_leg.contains("write_zero"),
-            "a stack zero pass appeared — re-audit A-I1-3"
+            stack_leg.contains("write_bytes(SCRATCH as *mut u8, 0, 4096)")
+                && stack_leg.contains("frame_map(stage, SCRATCH")
+                && stack_leg.contains("frame_unmap(stage)"),
+            "the stack zero pass is gone — re-audit A-I1-3"
         );
         // Retype is watermark arithmetic, never a zero pass.
         let ut = flat(&read_anchor(UNTYPED));
@@ -478,20 +551,26 @@ mod tests {
         );
     }
 
-    /// A-I1-5's anchors: the registry's LOOKUP reply mints ALL-rights
-    /// endpoint copies to every caller while REGISTER is badge-gated —
-    /// and the kernel's EP rights gates put READ on the recv side.
+    /// A-I1-5's anchors, re-aimed post-fix: the registry's LOOKUP
+    /// reply mint narrows to WRITE-only — every in-tree resolver need
+    /// is SEND — while REGISTER stays badge-gated and the kernel's EP
+    /// rights gates put READ on the recv side. A service needing more
+    /// declares granted rights as a registration field.
     #[test]
     fn a_i1_5_registry_lookup_mint_rights() {
         let reg = flat(&read_anchor(REGISTRY));
         for needle in [
             "ifout.badge!=0{status=5",
             "cap_type:CapType::Endpoint",
-            "rights:CapRights::ALL",
+            "rights:CapRights::WRITE",
             "badge:0",
         ] {
             assert!(reg.contains(needle), "registry lost `{needle}`");
         }
+        assert!(
+            !reg.contains("rights:CapRights::ALL"),
+            "an ALL-rights mint reappeared — re-audit A-I1-5"
+        );
         // The kernel's EP right gates: send/call need WRITE, recv needs READ.
         let sc = flat(&read_anchor(SYSCALL));
         for needle in [
@@ -655,8 +734,9 @@ mod tests {
         }
     }
 
-    /// This lane's own row is the last row of `## U-ledger`, and the
-    /// sidecar exists at the convention path with the required fields.
+    /// The audit lane's row stands and the corrective's row is the
+    /// last row of `## U-ledger`; the audit's sidecar still exists at
+    /// the convention path with the required fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
@@ -667,11 +747,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().expect("no U-ledger rows").to_string();
         assert!(
-            last.starts_with("| audit-init-1 |"),
-            "audit-init-1 is not the END row of ## U-ledger: {last}"
+            last.starts_with("| a-i1-corr |"),
+            "a-i1-corr is not the END row of ## U-ledger: {last}"
         );
-        for needle in ["9fd94ac0", "audit/init-1", "findings-filed"] {
-            assert!(last.contains(needle), "audit-init-1 row missing `{needle}`");
+        assert!(
+            rows.iter().any(|r| r.starts_with("| audit-init-1 |")),
+            "the audit-init-1 row is gone"
+        );
+        for needle in ["corr/a-i1"] {
+            assert!(last.contains(needle), "a-i1-corr row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

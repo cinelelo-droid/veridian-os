@@ -191,3 +191,14 @@ halves stay `#![forbid(unsafe_code)]` (the 7 virtio unsafe live in
 `virtio/transport.rs`, the ported-model's non-forbid half). No class
 flips; no component added or removed this phase; the phase-history
 row stays `pending-signoff` until 42-rev.
+
+## a-i1-corr recount tail (2026-09-23 — re-derived post-a-i1-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,636 LoC / 556 unsafe / 132 `asm!`** — +52 LoC vs the 42.6 recount,
+the a-i1-corr kernel/src delta (`cap/space.rs` +27,
+`sched/scheduler.rs` +10, `syscall/mod.rs` +15; the audit-init-1
+corrective's unbind-all sweep, dying-target bind guard, and
+plural-capture buffer). No `unsafe`/`asm!` delta; no component added
+or removed; the phase-history row stays `pending-signoff` until
+42-rev.

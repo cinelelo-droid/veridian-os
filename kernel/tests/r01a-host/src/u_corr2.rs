@@ -90,8 +90,9 @@ mod tests {
         assert!(pool.contains("record_tid"));
         assert!(pool.contains("tid_is_spawned"));
         // The alphabet stayed closed: v2's appended band is
-        // contiguous 11..=15 — FORBIDDEN/PROC_TABLE_FULL adjoin.
-        assert_eq!(sc::SPAWN_ERR_CODES_V2.len(), 5);
+        // contiguous 11..=16 — FORBIDDEN/PROC_TABLE_FULL adjoined at
+        // U-corr2; STALE_BINDING adjoins under a-i1-corr.
+        assert_eq!(sc::SPAWN_ERR_CODES_V2.len(), 6);
         for (i, code) in sc::SPAWN_ERR_CODES_V2.iter().enumerate() {
             assert_eq!(*code, i as u64 + 11, "v2 err code {i} not contiguous");
         }

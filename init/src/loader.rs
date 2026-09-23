@@ -1560,8 +1560,27 @@ fn elf_load_pages(ehdr: &Elf64_Ehdr, elf_data: &[u8]) -> Option<u64> {
         if phdr.p_type != 1 {
             continue;
         }
+        // a-i1-corr/A-I1-2: the PT_LOAD validator the staging loop
+        // never had — `p_offset + p_filesz` inside the member,
+        // `p_filesz <= p_memsz`, and `p_vaddr + p_memsz` not wrapping
+        // (checked arithmetic on the raw u64 fields). Same class as
+        // the phdr-table bounds just above: `None` is `malformed`.
+        if phdr.p_filesz > phdr.p_memsz {
+            return None;
+        }
+        match phdr.p_offset.checked_add(phdr.p_filesz) {
+            Some(copy_end) if copy_end <= elf_data.len() as u64 => {}
+            _ => return None,
+        }
+        let Some(mem_end) = phdr
+            .p_vaddr
+            .checked_add(phdr.p_memsz)
+            .and_then(|v| v.checked_add(0xFFF))
+        else {
+            return None;
+        };
         let start_page = phdr.p_vaddr & !0xFFF;
-        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+        let end_page = mem_end & !0xFFF;
         pages += (end_page - start_page) / 4096;
     }
     Some(pages)
@@ -2718,8 +2737,36 @@ pub fn spawn_driver_domain(
         if phdr.p_type != 1 {
             continue;
         }
+        // a-i1-corr/A-I1-2: validate the segment before staging it —
+        // `p_filesz <= p_memsz`, `p_offset + p_filesz` inside the
+        // member, `p_vaddr + p_memsz` not wrapping — checked
+        // arithmetic → `malformed`-typed refusal. The demand pass
+        // (`elf_load_pages`) runs the identical checks upstream, so a
+        // corrupt member is refused here before any page mints.
+        if phdr.p_filesz > phdr.p_memsz {
+            print("[loader] malformed program header\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        }
+        match phdr.p_offset.checked_add(phdr.p_filesz) {
+            Some(copy_end) if copy_end <= elf_data.len() as u64 => {}
+            _ => {
+                print("[loader] malformed program header\n");
+                spawn_unwind(spec, stage, 0, true);
+                return false;
+            }
+        }
+        let Some(mem_end) = phdr
+            .p_vaddr
+            .checked_add(phdr.p_memsz)
+            .and_then(|v| v.checked_add(0xFFF))
+        else {
+            print("[loader] malformed program header\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        };
         let start_page = phdr.p_vaddr & !0xFFF;
-        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+        let end_page = mem_end & !0xFFF;
         for page_vaddr in (start_page..end_page).step_by(4096) {
             // 36.2: belt — the preflight demand count made this
             // unreachable; the bound stays fail-closed at consumption.
@@ -2742,7 +2789,12 @@ pub fn spawn_driver_domain(
                 let copy_file_end = phdr.p_offset + phdr.p_filesz;
                 for byte in 0..4096usize {
                     let file_pos = file_off_base + byte as u64;
-                    if file_pos < copy_file_end {
+                    // a-i1-corr/A-I1-2 belt: the member-bounds clamp
+                    // (same shape as the :1115 agent loop) — the phdr
+                    // validator above makes the second conjunct
+                    // unreachable; a still-bound read never escapes
+                    // `elf_data` regardless.
+                    if file_pos < copy_file_end && file_pos < elf_data.len() as u64 {
                         core::ptr::copy_nonoverlapping(
                             elf_data.as_ptr().add(file_pos as usize),
                             (SCRATCH + byte as u64) as *mut u8,
@@ -2778,13 +2830,32 @@ pub fn spawn_driver_domain(
             spawn_unwind(spec, stage, 0, true);
             return false;
         }
+        // a-i1-corr/A-I1-3: zero the staged frame through the SCRATCH
+        // idiom before it becomes a domain stack page — a retyped
+        // frame's phys bytes are whatever the pool last held (~16KB
+        // of residual bytes per spawn otherwise).
         if retype_frame_4k_into(stage) == u64::MAX
-            || vspace_map_frame(
-                stage,
-                vspace_phys,
-                page_vaddr,
-                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
-            ) == u64::MAX
+            || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE)
+                == u64::MAX
+        {
+            print("[loader] failed stack scratch frame\n");
+            spawn_unwind(spec, stage + 1, 0, true);
+            return false;
+        }
+        unsafe {
+            core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+        }
+        if frame_unmap(stage) == u64::MAX {
+            print("[loader] failed unmap stack scratch\n");
+            spawn_unwind(spec, stage + 1, 0, true);
+            return false;
+        }
+        if vspace_map_frame(
+            stage,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
         {
             print("[loader] failed stack mapping\n");
             spawn_unwind(spec, stage + 1, 0, true);
@@ -2905,6 +2976,10 @@ pub fn spawn_driver_domain(
         return false;
     }
     unsafe {
+        // a-i1-corr/A-I1-3: zero the whole staged frame before the
+        // struct write — `Ddenv` covers only part of the page and the
+        // retyped frame's residual bytes are not init's to leak.
+        core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
         core::ptr::write(SCRATCH as *mut Ddenv, env);
     }
     if frame_unmap(stage) == u64::MAX

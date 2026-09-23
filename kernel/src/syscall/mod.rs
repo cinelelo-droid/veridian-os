@@ -1477,17 +1477,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
-                {
-                    Some(existing)
-                        if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
-                    {
-                        Err("TCB object already bound; REVOKE right required to rebind")
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                    // a-i1-corr (A-I1-1): refuse a bind whose target is
+                    // already on the death path. The check runs INSIDE
+                    // the CAP_SPACE hold (THREADS nests under it — the
+                    // inverse order is the banned one), which makes the
+                    // bind atomic against delete_thread's
+                    // mark→capture→clear chain: a bind whose section
+                    // runs before the capture is swept by
+                    // `unbind_all_tcb_objects_bound_to`, and one after
+                    // it sees `dying` and refuses — a probe reads the
+                    // honest dead signal instead of landing a binding
+                    // the erase already missed.
+                    match scheduler::with_tcb_mut(target_idx, |tcb| tcb.dying) {
+                        Some(false) => {}
+                        _ => return Err("target thread is dying or gone"),
                     }
-                    _ => {
-                        tcb_obj.bind_thread(target_idx);
-                        Ok(tcb_obj.priority())
+                    match tcb_obj.bound_thread_idx() {
+                        Some(existing)
+                            if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
+                        {
+                            Err("TCB object already bound; REVOKE right required to rebind")
+                        }
+                        _ => {
+                            tcb_obj.bind_thread(target_idx);
+                            Ok(tcb_obj.priority())
+                        }
                     }
                 });
 

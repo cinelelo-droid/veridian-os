@@ -25,9 +25,10 @@ mod tests {
 
     /// The published figures on this lane's tree — the 39.2-corr
     /// merge `b6dfa430` landed mid-lane: +162 LoC (syscall +35,
-    /// iommu +28, cap +99), zero unsafe/asm delta.
+    /// iommu +28, cap +99), zero unsafe/asm delta; a-i1-corr added
+    /// +52 (cap +27, sched +10, syscall +15), zero unsafe/asm delta.
     const EXPECT_FILES: usize = 248;
-    const EXPECT_LOC: usize = 140_584;
+    const EXPECT_LOC: usize = 140_636;
     const EXPECT_UNSAFE: usize = 556;
     const EXPECT_ASM: usize = 132;
 
@@ -202,7 +203,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "140,584", "556", "132"] {
+        for s in ["248", "140,636", "556", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

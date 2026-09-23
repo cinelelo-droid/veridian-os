@@ -393,6 +393,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim | record-class: contract snapshot inline; no surface change |
 | F-40-1-7 discharge | Phase 40.4 | `shared/src/syscall_abi.rs` `//!` register-map | record-class: doc-hygiene; no const change |
 | m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: `tools/freeze_manifest.py` watch-set extension (§7 wire `.rs` `pub const` surface now extracted; `FIELD_RE` non-`pub` fields watched; `//`-comment const swallow fixed) + `.github/workflows/abi-freeze.yml` `abi_gates` CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched |
+| a-i1-corr (A-I1-1) | corr/a-i1 | `shared/src/spawn_contract.rs` — `SPAWN_ERR_STALE_BINDING` `16` adjoined; `SPAWN_ERR_CODES_V2` `[u64; 5]` → `[u64; 6]` | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed |
 
 ---
 

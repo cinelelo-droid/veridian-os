@@ -106,9 +106,20 @@ const DOOR_STACK_TOP: u64 = DOOR_STACK_VADDR + SPAWN_DOOR_STACK_PAGES * 0x1000;
 const PULL_WORDS_CAP: usize = crate::proc_table::PROC_TABLE_MAX * sc::SPAWN_ROW_WORDS;
 
 /// The scheduling priority `spawn_driver_domain` assigns a domain
-/// TCB (loader.rs `tcb_set_priority(spec.tcb_slot, 128)`) — the
-/// sweep's liveness probe re-sets the same value, which the kernel
-/// early-returns as a true no-op for a live thread.
+/// TCB (loader.rs `tcb_set_priority(spec.tcb_slot, 128)`).
+///
+/// a-i1-corr/A-I1-4 contract line — **`128` is THE sanctioned
+/// probe-priority**: every liveness probe (the band sweep's
+/// `tcb_set_priority`, the epoch collision's and the kill
+/// victim-identity check's `SYS_TCB_BIND_THREAD` on the scratch TCB)
+/// writes the probing object's stored priority onto the probed
+/// thread, and the retype default is 128 (`space.rs` — a scratch TCB
+/// is minted carrying it). The sweep's write IS the bound: the
+/// kernel early-returns the same-priority set as a true no-op only
+/// while every ring-3 domain runs at 128, which the spawn path's own
+/// `tcb_set_priority(spec.tcb_slot, 128)` guarantees. A read-only
+/// liveness verb is the cleaner shape but over-scope for a note —
+/// this line is load-bearing and pinned.
 const SPAWNED_DOMAIN_PRIORITY: u64 = 128;
 
 /// The initramfs range the door resolves `name.elf` against —
@@ -470,7 +481,7 @@ fn op_run(words: &[u64; 8], pool: &mut SpawnPool) -> u64 {
 /// VSpace reclaim runs inside the kernel), the band's slots revoke,
 /// the row flips `killed` — the door-initiated death record — and
 /// the band rejoins the pool.
-fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
+fn op_kill(pid: u64, pool: &mut SpawnPool, probe_tcb_armed: bool) -> u64 {
     reap_dead_bands(pool);
     let Some(index) = proc_table::find_pid(pid) else {
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_NO_SUCH_PID);
@@ -496,6 +507,24 @@ fn op_kill(pid: u64, pool: &mut SpawnPool) -> u64 {
     if tcb_set_priority(band.tcb_slot, SPAWNED_DOMAIN_PRIORITY) == u64::MAX {
         reap_dead_band(pool, band_index, band);
         return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_ALREADY_EXITED);
+    }
+    // a-i1-corr/A-I1-1 victim-identity check: the band cap resolved
+    // live — but on a stale binding that live thread is an innocent
+    // on the recycled index. tid↔index is fixed for a thread's
+    // lifetime and nothing ever rebinds a band TCB, so the recorded
+    // spawn tid's own liveness is the identity test: bind the probe
+    // to it. A dead recorded tid under a live-resolving band cap is
+    // `kill: stale-binding` — refuse, never delete the wrong thread
+    // (the reap keeps its conservative shape: no guessed victim, no
+    // tolerated delete on an unproven binding). An unarmed probe
+    // cannot verify — the pre-fix path then stands (post-fix the
+    // stale state is unreachable anyway).
+    if probe_tcb_armed
+        && tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, pool.band_tid(band_index))
+            == u64::MAX
+    {
+        print("[SPAWN] kill: stale-binding\n");
+        return sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_STALE_BINDING);
     }
     // The live teardown — the real TCB_DELETE is checked, never
     // tolerated: a refusal means the domain still runs and nothing
@@ -667,7 +696,16 @@ extern "C" fn spawn_door_server_entry() -> ! {
                             // class cannot be.) Epoch-lifecycle and
                             // read/pull ops stay open: a bound
                             // spawned-program holder is a bounded
-                            // read lease.
+                            // read lease. (a-i1-corr/A-I1-6 record —
+                            // a LIVE spawned-program holder parks the
+                            // epoch for its lease and starves other
+                            // pm clients: the sanctioned residual,
+                            // context-register carry. Bounded by the
+                            // 4-program pool cap and gated by the
+                            // tid-class rules — the holder's own
+                            // init-authority ops stay refused and
+                            // its death is reclaimed — never a
+                            // permanent brick. No code.)
                             sc::SPAWN_OP_RUN | sc::SPAWN_OP_KILL | sc::SPAWN_OP_BUDGET
                                 if pool.tid_is_spawned(sender) =>
                             {
@@ -710,7 +748,7 @@ extern "C" fn spawn_door_server_entry() -> ! {
                                         sc::SPAWN_ERR_UNSUPPORTED_VERSION,
                                     )
                                 } else {
-                                    op_kill(out.words[1], &mut pool)
+                                    op_kill(out.words[1], &mut pool, probe_tcb_armed)
                                 }
                             }
                             sc::SPAWN_OP_BUDGET => {
