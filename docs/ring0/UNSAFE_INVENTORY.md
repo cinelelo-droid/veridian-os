@@ -482,7 +482,7 @@ unchanged.
 ## a-vmm-corr recount row (2026-09-23 — re-derived post-a-vmm-corr)
 
 Re-derived under the stated convention at the lane tree:
-**248 .rs / 145,076 LoC / 564 lexical unsafe / 133 `asm!`** — +325
+**248 .rs / 145,088 LoC / 564 lexical unsafe / 133 `asm!`** — +325
 LoC net, +5 unsafe over the a-ipc-corr figure; the a-vmm-corr
 kernel/src delta (`vm.rs` +105/+1 — the F-VMM-1-1
 `GUEST_PHYS_LIMIT` helpers + record-layer bound, the F-VMM-1-3

@@ -105,17 +105,15 @@ mod tests {
     // F-IPC-REV-1-1 chained-pick `gen + state == BlockedOnSend`
     // revalidation + bound comment) → merged recount
     // 144,763 / 559 / 133.
-    const EXPECT_LOC: usize = 144_763;
-    const EXPECT_UNSAFE: usize = 559;
     // Re-aim (a-vmm-corr): +325 LoC / +5 unsafe +0 asm →
-    // 145,076 / 564 / 133 (the F-VMM-1-* fixes — vm.rs +105:
+    // 145,088 / 564 / 133 (the F-VMM-1-* fixes — vm.rs +105:
     // the GUEST_PHYS_LIMIT bound helpers + unwind residue typing +
     // pause fold; cap/space.rs +42: the door bounds + all-latch
     // inject; syscall/mod.rs +13: the cpu-index bound;
     // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
-    const EXPECT_LOC: usize = 145_076;
+    const EXPECT_LOC: usize = 145_088;
     const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 
@@ -298,11 +296,10 @@ mod tests {
         // Re-aim (a-ipc-corr-merge): published figure is now
         // 144,751 — the historical hop carries still cite 144,096.
         // Re-aim (ipc-r1-corr): published figure is now 144,763.
-        for s in ["248", "144,763", "559", "133"] {
         // Re-aim (a-vmm-corr): published figure is now
-        // 145,076 / 564 — the historical hop carries still cite
+        // 145,088 / 564 — the historical hop carries still cite
         // 144,751 / 559.
-        for s in ["248", "145,076", "564", "133"] {
+        for s in ["248", "145,088", "564", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

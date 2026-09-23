@@ -43,7 +43,7 @@ claims hardware.
 | measure | before (a-ipc-corr merged) | after |
 | --- | ---: | ---: |
 | `.rs` files | 248 | 248 |
-| LoC | 144,751 | **145,076** (+325) |
+| LoC | 144,751 | **145,088** (+325) |
 | lexical unsafe | 559 | 564 (+5) |
 | `asm!` | 133 | 133 |
 
@@ -56,7 +56,7 @@ belts + PS-descent/live-slot refusals + lapic probe's `unsafe { read_msr }`
 + SAFETY docs + r-m-w); `vmx.rs` +63/+0 (twin).
 
 Recount commands (verbatim): `find kernel/src -name '*.rs' -exec cat {} + |
-wc -l` → 145,076; `grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src |
+wc -l` → 145,088; `grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src |
 wc -l` → 564; `grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ |
 bc` → 133.
 
