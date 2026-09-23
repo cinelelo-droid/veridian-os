@@ -8994,3 +8994,10 @@ pub mod r_comp_rev1;
 // the named preflight), the re-aimed rev1-pin strength check,
 // ledger-row-END + sidecar fields.
 pub mod r_comp_r1_corr;
+// audit-ipc-1 — the sixteenth external adversarial audit cycle
+// (the IPC endpoint/queue/deliver machinery: endpoint.rs state
+// machine, the four doors' arms, pending installs, park/cancel
+// legs, badge minting provenance, cap-carrier deposit, the arch
+// fastpath's parallel delivery implementation). Pins re-derive
+// every finding anchor + the deliver-leg census.
+pub mod r_ipc_audit1;
