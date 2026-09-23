@@ -407,13 +407,19 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        // END position: no `|` table row may follow this lane's row.
-        for later in tracker[row_end..].lines() {
-            let t = later.trim_start();
-            if t.starts_with('|') && t.len() > 2 {
-                panic!("ledger row after cnode-rev-1 not allowed: {t}");
-            }
-        }
+        // Re-aim (architect): the row only needs to survive among
+        // successors — later lanes append below it.
+        let successors = tracker[row_end..]
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                t.starts_with('|') && t.len() > 2
+            })
+            .count();
+        assert!(
+            successors >= 1,
+            "cnode-rev-1 row must be followed by later lane rows"
+        );
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",

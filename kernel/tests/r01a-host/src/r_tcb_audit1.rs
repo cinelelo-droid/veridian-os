@@ -707,7 +707,11 @@ mod tests {
     #[test]
     fn readme_tally_row_present() {
         let readme = read_anchor(README_MD);
-        assert!(readme.contains("findings-filed` 20"));
+        assert!(
+            readme.contains("findings-filed` 21"),
+            // re-aimed (architect merge): audit-iommu-1 row 21 landed
+            "audit tally drifted"
+        );
         assert!(readme.contains("AUDIT-REPORT-TCB-1.md"));
         // the row: | 19 | report | date | surface | verdict | counts | majors |
         let row_start = readme
