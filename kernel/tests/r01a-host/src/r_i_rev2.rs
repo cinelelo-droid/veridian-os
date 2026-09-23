@@ -1,0 +1,556 @@
+//! Lane `i-rev-2` (i/rev-2): the internal adversarial + fidelity review
+//! of merged `i1-corr2` (the i-rev-1 corrective — conditional-restore
+//! `was_dying || pending_exit_recorded` + erase-path
+//! `release_pending_exit` + BIND_THREAD in-hold tid re-verify) and
+//! `a-s1-corr` (the audit-shell-1 corrective — six pull legs converted
+//! to `pull_bounded` + grep `n < want` bound + name-cap gates).
+//! Review-lane discipline: the defect-evidence pins document each
+//! finding's CURRENT shape; the corrective owner row updates them when
+//! it lands. Nothing outside this file fixes reviewed code.
+//!
+//! What the pins prove without booting:
+//!
+//!   * axis 1 SOUND: `PENDING_EXIT_VSPACES` is a bare scoped take at
+//!     every site (record / release / recorded / reaper scans) — the
+//!     new nest inside the gates' CORE_QUEUES+THREADS hold has no
+//!     inverse; `pending_exit_recorded` is a read-only `.iter().any`;
+//!   * axis 2 FINDINGS-FILED (M-I2-1): the conditional restore reads a
+//!     SPECULATIVE record — `record_pending_exit` precedes
+//!     `destroy_cspace`, whose failure arm releases the record and
+//!     returns BEFORE the mark; a deleter refusing inside that window
+//!     installs `dying` on a live thread (`was_dying=false || record
+//!     standing=true`). The reader's own premise — "a record exists"
+//!     ⇔ "an exit committed" — is falsified by the rollback arm's own
+//!     comment ("the pending-exit record was speculative"). Every
+//!     in-window deleter refuses at the `q.current` gate (the exiting
+//!     thread IS current on its CPU for the whole window);
+//!   * axis 3 note: the table's empty marker `slot.0 == 0` collides
+//!     with thread_idx 0 (`pending_exit_recorded(0)` ≡ true whenever a
+//!     free slot exists) and the erase→release window leaves a
+//!     standing record on a freed idx — both in-tree unreachable;
+//!   * axis 4 note: the reproducer's `process_exit` fuses record+mark
+//!     in one step — no destroy-rollback arm exists in the model, so
+//!     it cannot express M-I2-1 (the missing-actor class, n-I1-4);
+//!   * axis 5 SOUND: three drain sites cover every exit shape —
+//!     rollback, erase-path, reaper inline consume + post-consume
+//!     `delete_thread`;
+//!   * Surface B: all six converted legs drain through `pull_bounded`
+//!     with the right alphabets and armed-vs-can't-know `want` shapes,
+//!     A-S1-3 gates cover every named arm plus `run`'s member bound,
+//!     `pm_pull_words`/`fs_stat` have zero stranded callers — BUT
+//!     `cmd_grep`'s `n == 0` arm precedes the `n < want → io` refusal
+//!     (m-I2-1: a got==0 fold — first-word sentinel or transport
+//!     lapse — still lands a clean `no-match`) and `fs_arm_err` has no
+//!     print arm for off-alphabet request replies (n-I2-1);
+//!   * the report exists with its verdict + finding ids + sections;
+//!   * the `i-rev-2` row is the LAST row of `## U-ledger` and the
+//!     sidecar carries the convention fields; tally consistent.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::read_anchor;
+
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/audits/REVIEW-INTERNAL-I2-S1-2026-09-23.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/i-rev-2.cmd.txt";
+    const SCHEDULER: &str = "kernel/src/sched/scheduler.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const ENDPOINT: &str = "kernel/src/ipc/endpoint.rs";
+    const NOTIF: &str = "kernel/src/ipc/notification.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const CORR_PINS: &str = "kernel/tests/r01a-host/src/r_i1_corr2.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn pos(src: &str, needle: &str) -> usize {
+        src.find(needle)
+            .unwrap_or_else(|| panic!("anchor {needle:?} not found"))
+    }
+
+    /// Flattened slice from `start` to the next `end` marker — spans a
+    /// function body plus the trailing comment/attribute run, so prose
+    /// docstrings between functions are included harmlessly.
+    fn between(src: &str, start: &str, end: &str) -> String {
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("{start} gone"));
+        let e = src[s + 1..]
+            .find(end)
+            .map(|i| s + 1 + i)
+            .unwrap_or_else(|| panic!("end marker {end} gone after {start}"));
+        flat(&src[s..e])
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("## U-ledger")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    // ── Surface A (i1-corr2) ───────────────────────────────────────
+
+    /// (axis 1 — SOUND evidence) `PENDING_EXIT_VSPACES` is a bare
+    /// scoped take at every site — verbatim bodies pinned so any added
+    /// nest (THREADS→PENDING or PENDING→THREADS) fails the needle.
+    /// `pending_exit_recorded` is a read-only `.iter().any` scan; its
+    /// only call sites are the three conditional restores inside the
+    /// gates' CORE_QUEUES+THREADS hold (scheduler→pending — one-way).
+    #[test]
+    fn axis1_pending_table_lock_order_honesty() {
+        let s = read_anchor(SCHEDULER);
+        let f = flat(&s);
+        assert!(
+            f.contains(
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr);8]>"
+            ),
+            "the pending-exit table shape moved"
+        );
+        // The three table fns' whole bodies, verbatim-flat — any added
+        // lock acquisition (the inverse nest) breaks the needle.
+        assert!(
+            f.contains(
+                "pubfnrecord_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr)->bool{\
+                 letmuttable=PENDING_EXIT_VSPACES.lock();\
+                 forslotintable.iter_mut(){ifslot.0==0{*slot=(thread_idx,vspace);returntrue;}}\
+                 false}"
+            ),
+            "record_pending_exit's bare-take body changed — check for a new nest"
+        );
+        assert!(
+            f.contains(
+                "pubfnrelease_pending_exit(thread_idx:usize){\
+                 letmuttable=PENDING_EXIT_VSPACES.lock();\
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(0,crate::mm::address::PhysAddr::ZERO);}}}"
+            ),
+            "release_pending_exit's bare-take body changed — check for a new nest"
+        );
+        assert!(
+            f.contains(
+                "fnpending_exit_recorded(thread_idx:usize)->bool{\
+                 lettable=PENDING_EXIT_VSPACES.lock();\
+                 table.iter().any(|(idx,_)|*idx==thread_idx)}"
+            ),
+            "pending_exit_recorded is no longer a read-only bare scan"
+        );
+        // The reader is called only from the three restore sites (the
+        // def line reads `thread_idx:` — the `)` needle keys calls).
+        assert_eq!(
+            s.matches("pending_exit_recorded(thread_idx)").count(),
+            3,
+            "pending_exit_recorded gained a call site — the nest surface grew"
+        );
+        // The reaper's scans take the table bare too (find + consume).
+        let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
+        assert!(
+            reaper.matches("PENDING_EXIT_VSPACES.lock()").count() >= 2,
+            "a reaper table scan moved"
+        );
+    }
+
+    /// (axis 2 — totality evidence) Every kernel `.dying =` write is
+    /// either the exit path's own mark, delete_thread's T2 mark, or
+    /// one of the three conditional restores — zero unconditional-
+    /// false survivors (the sibling's pin shape held).
+    #[test]
+    fn axis2_conditional_restore_totality() {
+        let s = read_anchor(SCHEDULER);
+        assert_eq!(
+            s.matches("entry.tcb.dying = false").count(),
+            0,
+            "an unconditional undo survived"
+        );
+        assert_eq!(
+            s.matches(
+                "entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx)"
+            )
+            .count(),
+            3,
+            "a fail-closed gate lacks the conditional restore"
+        );
+        assert!(
+            flat(&s).contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            "the mark's was_dying capture moved"
+        );
+        // The exit path's own mark is the only other .dying write.
+        assert!(
+            flat(&read_anchor(SYSCALL)).contains("tcb.dying=true"),
+            "the exit mark anchor moved"
+        );
+    }
+
+    /// (axis 2 — M-I2-1 defect anchor) The conditional restore's
+    /// premise is falsified at source: `record_pending_exit` runs
+    /// BEFORE `destroy_cspace`, whose failure arm releases the record
+    /// and returns with the mark NEVER landed — the window in which a
+    /// refused deleter's restore installs `dying` on a live thread.
+    /// The reader's docstring claims "a record exists" ⇔ "an exit
+    /// committed"; the rollback arm's own comment calls the record
+    /// "speculative". Both texts anchored verbatim — the contradiction
+    /// is the finding.
+    #[test]
+    fn axis2_speculative_record_overmark_window() {
+        let y = read_anchor(SYSCALL);
+        let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
+        let record_at = pos(exit_arm, "record_pending_exit(self_idx, own_vspace)");
+        let destroy_at = pos(exit_arm, "destroy_cspace(&own_cspace)");
+        let release_at = pos(exit_arm, "release_pending_exit(self_idx)");
+        let mark_at = pos(exit_arm, "tcb.dying = true");
+        let block_at = pos(exit_arm, "block_current(ThreadState::Inactive)");
+        assert!(
+            record_at < destroy_at
+                && destroy_at < release_at
+                && release_at < mark_at
+                && mark_at < block_at,
+            "the record→destroy→release→mark ordering moved — the speculative-record window"
+        );
+        assert!(
+            exit_arm.contains("the pending-exit record was speculative"),
+            "the rollback arm's speculative-record comment moved"
+        );
+        // The premise text the restore rests on — verbatim.
+        assert!(
+            read_anchor(SCHEDULER).contains("an exit committed"),
+            "the reader's `record exists ⇔ exit committed` premise text moved"
+        );
+        // The gate an in-window deleter hits first: the exiting thread
+        // is q.current on its CPU for the entire window.
+        let body = between(
+            &read_anchor(SCHEDULER),
+            "fn delete_thread",
+            "fn reap_exited_thread",
+        );
+        assert!(
+            body.contains("q.current==Some(thread_idx)"),
+            "the switch-slot gate moved — the in-window refuse arm"
+        );
+    }
+
+    /// (axis 2 — M-I2-1 consequence anchors) A live-marked thread is
+    /// refused by every `.dying` reader: `push_send` clears intrusive
+    /// links and treats it as absent, the notification door mirrors it,
+    /// and BIND_THREAD's in-hold re-verify refuses the bind — the
+    /// probe-death arm. Refused deletes perpetuate the mark through
+    /// `was_dying`; heal is only a real exit or a successful delete.
+    #[test]
+    fn axis2_overmark_consequence_readers() {
+        let e = flat(&read_anchor(ENDPOINT));
+        assert!(
+            e.contains(
+                "ifentry.tcb.dying{entry.tcb.prev_blocked=None;entry.tcb.next_blocked=None;return;}"
+            ),
+            "push_send's dying-thread refusal moved"
+        );
+        assert!(
+            flat(&read_anchor(NOTIF)).contains("entry.tcb.dying"),
+            "the notification dying refusal moved"
+        );
+        let y = flat(&read_anchor(SYSCALL));
+        assert!(
+            y.contains("with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))")
+                && y.contains("tid==frame.rsi"),
+            "BIND_THREAD's in-hold dying/identity re-verify moved"
+        );
+    }
+
+    /// (axis 3 — idx-domain fidelity note) The table's empty marker is
+    /// `slot.0 == 0` and the reader matches `*idx == thread_idx` — a
+    /// record for thread_idx 0 is both un-recordable (0 reads empty)
+    /// and ever-present (every free slot matches idx 0, so
+    /// `pending_exit_recorded(0)` ≡ true when any slot is free): a
+    /// refused delete on idx 0 would install `dying` unconditionally.
+    /// And the erase precedes the release inside delete_thread — a
+    /// standing record on a freed idx (a recycled occupant inherits a
+    /// spurious restore). Both arms are in-tree unreachable; the pin
+    /// anchors the collision shapes so the next lane sees them.
+    #[test]
+    fn axis3_idx_domain_and_erase_release_window() {
+        let s = read_anchor(SCHEDULER);
+        assert!(
+            flat(&s).contains("ifslot.0==0{*slot=(thread_idx,vspace);"),
+            "the empty-marker/record write shape moved"
+        );
+        let body = &s[pos(&s, "fn delete_thread")..];
+        let erase_at = pos(body, "*thread = None");
+        let release_at = pos(body, "release_pending_exit(thread_idx)");
+        assert!(
+            erase_at < release_at,
+            "the erase→release ordering moved — the stale-record window"
+        );
+    }
+
+    /// (axis 4 — reproducer fidelity note) The corrective's host model
+    /// fuses record+mark: `process_exit` pushes `pending` and sets
+    /// `dying = true` in one step — no destroy-failure arm exists to
+    /// interpose a deleter's refused restore into, so the model cannot
+    /// express M-I2-1 (the missing-actor class, same as n-I1-4).
+    #[test]
+    fn axis4_reproducer_fuses_record_and_mark() {
+        let c = read_anchor(CORR_PINS);
+        let body = between(&c, "fn process_exit", "fn block_current");
+        assert!(
+            body.contains("self.pending.push") && body.contains("dying=true"),
+            "the model's process_exit shape moved"
+        );
+        assert!(
+            !body.contains("retain") && !body.contains("destroy"),
+            "the model grew a destroy/rollback arm — re-review M-I2-1's coverage"
+        );
+    }
+
+    /// (axis 5 — SOUND evidence) Every exit shape drains the record:
+    /// the rollback arm in the syscall, the erase-path release in
+    /// delete_thread, and the reaper's inline consume + post-consume
+    /// `delete_thread` — pure exits can't exhaust the 8-slot table.
+    #[test]
+    fn axis5_release_totality() {
+        let y = read_anchor(SYSCALL);
+        assert_eq!(
+            y.matches("release_pending_exit(self_idx)").count(),
+            1,
+            "the exit-failure release site drifted"
+        );
+        let s = read_anchor(SCHEDULER);
+        assert!(
+            s.matches("release_pending_exit(thread_idx)").count() >= 1,
+            "the erase-path release is gone"
+        );
+        let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
+        assert!(
+            reaper.contains("delete_thread(thread_idx)"),
+            "the reaper's post-consume delete moved"
+        );
+        // The retry arm: a still-active VSpace keeps the record.
+        assert!(
+            reaper.contains("cannotdestroytheactiveVSpace"),
+            "the reaper's retry-on-active arm moved"
+        );
+    }
+
+    // ── Surface B (a-s1-corr) ──────────────────────────────────────
+
+    /// (axis 6/7 — conversion fidelity, SOUND-with-anchors) All six
+    /// legs drain through `pull_bounded` with the right alphabets
+    /// (`d3_pull_word` on fs legs, `spawn_pull_word` + `pm_next` on pm
+    /// legs) and the right `want` shape: armed where the length is
+    /// learned (ACK-payload counts, SEEK/STAT) vs `usize::MAX`
+    /// can't-know; every verdict class is typed.
+    #[test]
+    fn axis6_pull_bounded_conversions() {
+        let s = read_anchor(SHELL);
+        assert!(
+            s.matches("pull_bounded(").count() >= 6,
+            "a converted leg is not on pull_bounded"
+        );
+        let f = flat(&s);
+        // The pm legs' NEXT delegate + reply alphabet.
+        assert!(
+            f.contains("fnpm_next(ep:u64)->u64")
+                && s.matches("pm_next(ep)").count() >= 3,
+            "the pm pull alphabet leg moved"
+        );
+        for needle in [
+            "d3_pull_word",
+            "spawn_pull_word",
+            "usize::MAX",
+            "saturating_mul(sc::SPAWN_ROW_WORDS)",
+            "sc::SPAWN_BUDGET_ROW_WORDS",
+            "req.div_ceil(8)",
+            "flen.saturating_sub(off)",
+        ] {
+            assert!(f.contains(needle), "conversion anchor `{needle}` gone");
+        }
+        for needle in [
+            "refused wire-ambiguity",
+            "+? more",
+            "pull lapsed",
+            "budget: empty",
+        ] {
+            assert!(s.contains(needle), "verdict marker `{needle}` gone");
+        }
+    }
+
+    /// (axis 6/9 — m-I2-1 defect anchor) `cmd_grep`'s `n == 0 → break`
+    /// arm PRECEDES the `n < want → io` refusal: inside
+    /// `while scanned < flen` the want is ≥1, so `n == 0` is only ever
+    /// a got==0 fold (first-word sentinel-alias or transport lapse) or
+    /// a concurrent-truncation EOF — wire-identical classes split onto
+    /// opposite verdicts (clean `no-match` vs typed `io`). The
+    /// corrective's bound discharges `0<n<want`; the zero arm
+    /// pre-empts it.
+    #[test]
+    fn axis6_grep_zero_fold_arm_ordering() {
+        let s = read_anchor(SHELL);
+        let grep = &s[pos(&s, "fn cmd_grep")..];
+        let loop_at = pos(grep, "while scanned < flen");
+        let zero_at = pos(grep, "if n == 0");
+        let bound_at = pos(grep, "if n < want");
+        let io_at = pos(grep, "read_err = D3_VFS_ERR_IO");
+        assert!(
+            loop_at < zero_at && zero_at < bound_at && bound_at < io_at,
+            "the n==0/n<want ordering moved — re-check the m-I2-1 arm"
+        );
+        assert!(grep.contains("buf[..want"), "the buf[..want] scan bound moved");
+    }
+
+    /// (axis 8 — A-S1-3 coverage, SOUND) Every operand that names a
+    /// provider object is gated at `VFS_NAME_CAP`, and `run` is bounded
+    /// at `SPAWN_MAX_NAME_BYTES` — the pm door's own member bound
+    /// (28, shared with `spawn_door`'s enforcement). The deleted
+    /// helpers have zero stranded callers.
+    #[test]
+    fn axis8_name_cap_coverage_and_deletions() {
+        let s = read_anchor(SHELL);
+        assert!(
+            s.matches("path.len() > VFS_NAME_CAP || path.is_empty()")
+                .count()
+                >= 8,
+            "a name-cap gate is missing — A-S1-3 coverage shrank"
+        );
+        assert!(
+            s.contains("name.len() > sc::SPAWN_MAX_NAME_BYTES"),
+            "run's member-bound gate moved"
+        );
+        assert!(
+            !s.contains("fn pm_pull_words") && !s.contains("fn fs_stat("),
+            "a deleted helper survived"
+        );
+        assert!(
+            !s.contains("pm_pull_words(") && !s.contains("fs_stat(ep, "),
+            "a stranded caller survived the deletions"
+        );
+        assert!(s.contains("fn fs_stat_typed"), "the typed stat sibling moved");
+    }
+
+    /// (axis 9 — n-I2-1 defect anchor) `fs_arm_err` prints only for
+    /// lapse (`u64::MAX`/`MAX-1` → io) and typed ERR (`fs_err_show`) —
+    /// an off-alphabet request reply (non-CHUNK, non-ERR, non-lapse)
+    /// prints NOTHING where the replaced `fs_err_show` emitted
+    /// `cmd: err err`. A refusal-totality regression on the
+    /// adversary-class arm only; the callers are the ls/cat/tail
+    /// request arms.
+    #[test]
+    fn axis9_fs_arm_err_silent_else() {
+        let s = read_anchor(SHELL);
+        let body = between(&s, "fn fs_arm_err", "fn fs_ls");
+        assert!(
+            body.contains("u13_err(con,cmd,D3_VFS_ERR_IO)")
+                && body.contains("fs_err_show(con,cmd,r)"),
+            "fs_arm_err's two print arms moved"
+        );
+        assert!(
+            !body.contains("}else{"),
+            "fs_arm_err gained a catch-all arm — re-review n-I2-1"
+        );
+        let f = flat(&s);
+        for needle in [
+            "fs_arm_err(con,\"ls\",r)",
+            "fs_arm_err(con,\"cat\",r)",
+            "fs_arm_err(con,\"tail\",r)",
+        ] {
+            assert!(f.contains(needle), "fs_arm_err caller `{needle}` gone");
+        }
+    }
+
+    // ── the review-artifact conventions ────────────────────────────
+
+    /// The report exists at the docs/audits convention path, carries
+    /// its verdict, the spelled-out + compact tallies, every finding
+    /// id, and the convention sections.
+    #[test]
+    fn report_present_with_verdict_and_findings() {
+        let report = read_anchor(REPORT);
+        for needle in [
+            "Verdict: REVISE",
+            "0 critical / 1 major / 1 minor / 3 notes",
+            "M-I2-1",
+            "m-I2-1",
+            "n-I2-1",
+            "n-I2-2",
+            "n-I2-3",
+            "## Findings",
+            "## Dispositions",
+            "## Axis-by-axis verdicts",
+            "## Coverage matrix",
+            "## Exit recommendation",
+        ] {
+            assert!(report.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// The `i-rev-2` row is the LAST row of `## U-ledger` and carries
+    /// the convention needles; the i1-corr2 row precedes it.
+    #[test]
+    fn ledger_row_at_end() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let rev_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| i-rev-2 |"))
+            .expect("the i-rev-2 ledger row is gone");
+        let last = rows[rev_pos];
+        for needle in [
+            "i/rev-2",
+            "i-rev-2:",
+            "REVIEW-INTERNAL-I2-S1-2026-09-23.md",
+            "REVISE",
+            "0c/1M/1m/3n",
+            "M-I2-1",
+            "i-rev-2.cmd.txt",
+        ] {
+            assert!(last.contains(needle), "i-rev-2 row missing `{needle}`");
+        }
+        assert!(
+            rows[rev_pos - 1].starts_with("| i1-corr2 |")
+                || rows[rev_pos - 1].starts_with("| a-")
+                || rows[rev_pos - 1].starts_with("| audit-"),
+            "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
+            rows[rev_pos - 1]
+        );
+        assert_eq!(
+            rev_pos,
+            rows.len() - 1,
+            "a U-ledger row follows i-rev-2: {:?}",
+            rows.get(rev_pos + 1)
+        );
+    }
+
+    /// The sidecar exists at the convention path and carries the
+    /// review lane's fields; the compact tally matches the report.
+    #[test]
+    fn sidecar_present_and_tally_consistent() {
+        let sidecar = read_anchor(SIDECAR);
+        for needle in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: i/rev-2",
+            "SCOPE:",
+            "VERDICT: REVISE",
+            "GATES:",
+        ] {
+            assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
+        }
+        let report = read_anchor(REPORT);
+        let ledger = u_ledger();
+        let row = ledger
+            .lines()
+            .find(|l| l.starts_with("| i-rev-2 |"))
+            .expect("ledger missing the i-rev-2 row");
+        assert!(
+            report.contains("0c/1M/1m/3n") && row.contains("0c/1M/1m/3n"),
+            "the compact tally is not identical in report and ledger row"
+        );
+        assert!(
+            report.contains("0 critical / 1 major / 1 minor / 3 notes"),
+            "report missing the spelled-out tally"
+        );
+    }
+}

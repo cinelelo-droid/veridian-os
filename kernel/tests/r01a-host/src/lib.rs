@@ -8369,4 +8369,16 @@ pub mod r_s1_corr;
 // sidecar only.
 pub mod r_v_audit1;
 
+// Lane `i-rev-2` (i/rev-2): the internal adversarial + fidelity review
+// of i1-corr2 + a-s1-corr — the conditional-restore's speculative-
+// record window (M-I2-1: refused deleter inside record→destroy-fail→
+// release installs dying on a live thread), the PENDING_EXIT_VSPACES
+// lock-order posture, the idx-0/empty-sentinel collision + erase→
+// release window (axis 3 notes), the reproducer's fused record+mark
+// (axis 4 note), release totality (axis 5), the six pull_bounded
+// conversions + grep n==0-pre-empts-n<want (m-I2-1) + fs_arm_err's
+// silent else (n-I2-1) + A-S1-3 gate coverage + deletion survivors;
+// report fields, ledger-row-at-END, sidecar fields, tally consistency.
+pub mod r_i_rev2;
+
 
