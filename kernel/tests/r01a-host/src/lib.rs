@@ -8879,3 +8879,10 @@ pub mod r_u16;
 // successor-family whitelist + sidecar fields.
 pub mod r_virt_r1_corr;
 pub mod r_arch_rev1;
+
+// Lane `audit-ulib-1` (audit/ulib-1): the fourteenth external
+// adversarial audit — the userland library + agent-user boundary
+// pins (report shape + verdict, all eight finding anchors, the
+// arm-by-arm badge/no-copyout provenance, conformant anchors,
+// ledger-row-END + sidecar fields, README tally).
+pub mod r_ulib_audit1;
