@@ -6038,6 +6038,10 @@ impl CapabilitySpace {
         }
         let hpa = frame.phys_base();
 
+        // F-VMM-1-1: canonical bound at the door — a gpa at/above the
+        // architectural guest-phys limit aliases the low NPT/EPT space;
+        // refuse typed, never mask the high bits.
+        vm::gpa_within_limit(gpa)?;
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
@@ -6129,6 +6133,10 @@ impl CapabilitySpace {
             return Err(VmmError::InvalidMapping("iomem extent already guest-mapped"));
         }
 
+        // F-VMM-1-1: canonical bound at the door — the leaf's gpa base
+        // must sit below the architectural guest-phys limit (the
+        // record-layer belt bounds the leaf's whole extent).
+        vm::gpa_within_limit(gpa)?;
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
@@ -6234,6 +6242,10 @@ impl CapabilitySpace {
             run_pages = i + 1;
         }
 
+        // F-VMM-1-1: canonical bound at the door — the committed
+        // prefix run's whole gpa span must stay below the guest-phys
+        // limit; a base at/above it aliases the low NPT/EPT space.
+        vm::gpa_range_within_limit(gpa_base, run_pages * 4096)?;
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
@@ -6260,6 +6272,8 @@ impl CapabilitySpace {
         }
         Self::require_valid_cdt(&gmem_cap)?;
 
+        // F-VMM-1-1: unmap paths bound the caller's gpa identically.
+        vm::gpa_within_limit(gpa)?;
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
@@ -6288,17 +6302,45 @@ impl CapabilitySpace {
         Self::require_valid_cdt(&vm_cap)?;
 
         let vm_id = vm_cap.object_ref;
-        {
-            let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;
-            vm.inject_interrupt(vector)?;
-        }
 
+        // F-VMM-1-2: hold EVERY populated vCPU's latch across the whole
+        // mutation — `irq_injection.pending_vector` is Vm-level state a
+        // run arm consumes non-atomically (read → arm VMCB → clear)
+        // under ITS OWN latch, so writing it while holding only a subset
+        // — or sequentially — lets a sibling run's `None` clear erase a
+        // staged vector (lost injection reported Ok) or lets a VMCB
+        // field write land while `vmrun` is in flight on that CPU.
+        // Door calls serialize on CAP_SPACE and the run arm only ever
+        // holds its own latch, so slot-order acquisition cannot
+        // deadlock (no code waits on two vCPU latches at once). A
+        // `dying` vCPU is skipped: teardown owns it and no run arm can
+        // re-enter it.
+        let mut latched: heapless::Vec<
+            (*mut vm::VcpuObject, spin::MutexGuard<'_, vm::VcpuLatch>),
+            { vm::MAX_VCPUS_PER_VM },
+        > = heapless::Vec::new();
         for slot in 0..vm::MAX_VCPUS_PER_VM {
             if let Some(vcpu_id) = self.vm_object(vm_id).and_then(|vm| vm.vcpu_table[slot]) {
                 if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
-                    vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
+                    let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+                    let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+                    let latch = unsafe { &*latch_ptr }.lock();
+                    if !latch.dying {
+                        if latched.push((vcpu_ptr, latch)).is_err() {
+                            return Err(VmmError::OutOfMemory("vcpu latch set"));
+                        }
+                    }
                 }
             }
+        }
+
+        self.vm_object_mut(vm_id)
+            .ok_or(VmmError::VmNotFound)?
+            .inject_interrupt(vector)?;
+
+        for (vcpu_ptr, _latch) in latched.iter_mut() {
+            let vcpu = unsafe { &mut **vcpu_ptr };
+            vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
         }
         Ok(())
     }

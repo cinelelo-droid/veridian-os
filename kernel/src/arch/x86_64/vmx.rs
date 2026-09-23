@@ -529,6 +529,12 @@ impl Ept {
         if (gpa & 0xfff) != 0 || !hpa.is_aligned() {
             return Err(VmxError::BadEptMapping);
         }
+        // F-VMM-1-1 belt at the walk: the indices below take only the
+        // low 48 bits — a gpa at/above the limit would alias a live
+        // low-space leaf.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(VmxError::GuestMemoryOutOfRange);
+        }
 
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
@@ -550,7 +556,15 @@ impl Ept {
         let pd = self.ensure_table(pdpt, pdpt_i, "ept-pd")?;
         let pt = self.ensure_table(pd, pd_i, "ept-pt")?;
         unsafe {
-            table_mut(pt)[pt_i] = hpa.as_u64() | bits | memory_type;
+            let pt_table = table_mut(pt);
+            let pte = &mut pt_table[pt_i];
+            // F-VMM-1-1 (A-VMM-1-5): a live leaf at this slot refuses —
+            // the unconditional write it replaces could overwrite a
+            // present PTE.
+            if *pte & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            *pte = hpa.as_u64() | bits | memory_type;
         }
         Ok(())
     }
@@ -585,6 +599,15 @@ impl Ept {
         let leaf_len = 1u64 << size_bits;
         if (gpa & (leaf_len - 1)) != 0 || (hpa.as_u64() & (leaf_len - 1)) != 0 {
             return Err(VmxError::BadEptMapping);
+        }
+        // F-VMM-1-1: the leaf's whole gpa extent must stay below the
+        // architectural guest-phys bound — its indices only name the
+        // low 48 bits, so a higher leaf aliases the low space.
+        if gpa
+            .checked_add(leaf_len)
+            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+        {
+            return Err(VmxError::GuestMemoryOutOfRange);
         }
         let raw = perms.bits();
         let bits = raw & !EPT_PERM_MEM_UC;
@@ -642,6 +665,11 @@ impl Ept {
         if (gpa & 0xfff) != 0 {
             return Err(VmxError::BadEptMapping);
         }
+        // F-VMM-1-1: bound the gpa before index derivation — a gpa
+        // at/above the limit aliases the low guest-physical space.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(VmxError::GuestMemoryOutOfRange);
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -688,6 +716,11 @@ impl Ept {
         if (gpa & 0xfff) != 0 {
             return Err(VmxError::BadEptMapping);
         }
+        // F-VMM-1-1: only the low 48 bits reach the index derivation —
+        // a gpa at/above the limit would unmap an aliased low-space leaf.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(VmxError::GuestMemoryOutOfRange);
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -731,6 +764,14 @@ impl Ept {
         if (gpa & 0xfff) != 0 || !hpa.is_aligned() || (len & 0xfff) != 0 {
             return Err(VmxError::BadEptMapping);
         }
+        // F-VMM-1-1: refuse the range whose (gpa + len) crosses the
+        // guest-phys bound — per-page indices only name the low 48 bits.
+        if gpa
+            .checked_add(len)
+            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+        {
+            return Err(VmxError::GuestMemoryOutOfRange);
+        }
         let mut offset = 0;
         while offset < len {
             let gpa_off = gpa
@@ -752,6 +793,11 @@ impl Ept {
     /// Translate a guest-physical address to the mapped host-physical
     /// address. `pub(crate)` for R0.5 test/diagnostic paths.
     pub(crate) fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+        // F-VMM-1-1: a gpa outside the named space cannot be translated
+        // — the indices only name the low 48 bits.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return None;
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -799,6 +845,12 @@ impl Ept {
             let parent_table = table_mut(parent);
             let entry = parent_table[index];
             if entry & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 {
+                // F-VMM-1-1: a PS leaf is a leaf, never a table pointer
+                // — descending into it would treat its backing hpa as
+                // a page table.
+                if entry & EPT_PS != 0 {
+                    return Err(VmxError::BadEptMapping);
+                }
                 return Ok(PhysAddr::new(entry & EPT_ADDR_MASK));
             }
             let child = alloc_zeroed_page(kind)?;
@@ -1418,6 +1470,17 @@ fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
     Ok(phys)
 }
 
+/// Map an extended-page-table page through the kernel's direct
+/// physical map.
+///
+/// SAFETY: `phys` must name a page-aligned, PMM-owned EPT frame that
+/// stays live in the direct map for the whole `&'static mut` borrow —
+/// every caller reaches one via `self.pml4`, `ensure_table` (freshly
+/// PMM-allocated and `table_pages`-retained), or an entry's
+/// `EPT_ADDR_MASK` payload of a table THIS walk validated. Holding the
+/// borrow across any call that could free or repurpose the frame is
+/// unsound; the checked add refuses a `phys` that would wrap the
+/// offset.
 unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
     let virt = phys
         .as_u64()

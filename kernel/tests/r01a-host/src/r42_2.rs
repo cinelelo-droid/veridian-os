@@ -101,8 +101,16 @@ mod tests {
     // fault-forward unlink + badge doc) — lane cut pre-sys-merge
     // at 144,512/561; over the merged base the delta is +430 LoC,
     // +1 unsafe → merged recount 144,751 / 559 / 133.
-    const EXPECT_LOC: usize = 144_751;
-    const EXPECT_UNSAFE: usize = 559;
+    // Re-aim (a-vmm-corr): +325 LoC / +5 unsafe +0 asm →
+    // 145,076 / 564 / 133 (the F-VMM-1-* fixes — vm.rs +105:
+    // the GUEST_PHYS_LIMIT bound helpers + unwind residue typing +
+    // pause fold; cap/space.rs +42: the door bounds + all-latch
+    // inject; syscall/mod.rs +13: the cpu-index bound;
+    // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
+    // refusal + lapic probe + SAFETY docs + r-m-w;
+    // arch/x86_64/vmx.rs +63: the compile-verified twin).
+    const EXPECT_LOC: usize = 145_076;
+    const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -283,7 +291,10 @@ mod tests {
         // 144,099/144,149 / 560.
         // Re-aim (a-ipc-corr-merge): published figure is now
         // 144,751 — the historical hop carries still cite 144,096.
-        for s in ["248", "144,751", "559", "133"] {
+        // Re-aim (a-vmm-corr): published figure is now
+        // 145,076 / 564 — the historical hop carries still cite
+        // 144,751 / 559.
+        for s in ["248", "145,076", "564", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
@@ -336,12 +347,15 @@ mod tests {
         let sec = section(&doc, "### 3.1", "## 4.");
         // Re-aim (a-arch-corr-merge): lane-cut figures 1,608/1,607 —
         // merged arch grew vmx +48 → 1,656, svm +42 → 1,649.
-        for s in ["**82**", "**17**", "**40**", "**6**", "1,656", "1,649"] {
+        // Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
+        // svm +102 → 1,751 / +1 unsafe → 41 (the lapic probe's
+        // `unsafe { read_msr }`), vmx +63 → 1,719 (82/17 hold).
+        for s in ["**82**", "**17**", "**41**", "**6**", "1,719", "1,751"] {
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [
             ("kernel/src/arch/x86_64/vmx.rs", 82usize, 17usize),
-            ("kernel/src/arch/x86_64/svm.rs", 40usize, 6usize),
+            ("kernel/src/arch/x86_64/svm.rs", 41usize, 6usize),
         ] {
             let text = std::fs::read_to_string(anchor_path(file))
                 .expect("arch file unreadable");

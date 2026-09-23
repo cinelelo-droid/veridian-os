@@ -317,12 +317,14 @@ mod tests {
             );
         }
         // The two unmarked count-field updates assert the new recount.
+        // Re-aim (a-vmm-corr): the field now pins 145_076 (the VMM
+        // corrective's +325 LoC over the a-ipc-corr merged base).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("144_751"), "{name} recount field drifted (a-ipc-corr-merge renumber)");
+            assert!(f.contains("145_076"), "{name} recount field drifted (a-vmm-corr renumber)");
         }
     }
 

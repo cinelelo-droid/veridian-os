@@ -115,6 +115,12 @@ mod tests {
 
     // ── F-VMM-1-1: gpa width unbounded; PS-leaf walk; unconditional write
 
+    /// F-VMM-1-1 — Re-aim (a-vmm-corr): FIXED. `GUEST_PHYS_LIMIT =
+    /// 1u64<<48` is now the canonical bound: `ensure_table` refuses to
+    /// descend into a PS leaf, `map_4k_inner` refuses a gpa at/above
+    /// the limit AND refuses a live PTE slot instead of the
+    /// unconditional write, and the record layer's `map_range_typed`
+    /// bounds both the base and the end. No high-bit masking survives.
     #[test]
     fn f_vmm_1_1_npt_indices_mask_gpa_to_48_bits() {
         let svm = flat(&read_anchor(SVM_RS));
@@ -126,20 +132,27 @@ mod tests {
         ] {
             assert!(svm.contains(needle), "npt index mask {needle} gone");
         }
-        // ensure_table treats any present entry as a table pointer —
-        // no NPT_PS check.
+        // ensure_table refuses to descend into a PS leaf (the
+        // comment lands between the PRESENT test and the refusal).
         assert!(svm.contains(
-            "ifentry&NPT_PRESENT!=0{returnOk(PhysAddr::new(entry&NPT_ADDR_MASK));}"
+            "ifentry&NPT_PS!=0{returnErr(NptError::BadMapping);}returnOk(PhysAddr::new(entry&NPT_ADDR_MASK));}"
         ));
-        // map_4k_inner's unconditional leaf write.
-        assert!(svm.contains("npt_table_mut(pt)[pt_i]=hpa.as_u64()|bits;"));
-        // map_ps_leaf's live-slot refusals (the check map_4k_inner lacks).
+        // map_4k_inner's leaf write is now gated on a live slot AND the
+        // gpa bound.
+        assert!(svm.contains("if*pte&NPT_PRESENT!=0{returnErr(NptError::BadMapping);}"));
+        assert!(svm.contains("*pte=hpa.as_u64()|bits;"));
+        assert!(svm.contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(NptError::AddressOverflow);}"));
+        // map_ps_leaf's live-slot refusals + the leaf-extent bound.
         assert!(svm.contains(
             "ifpdpte&NPT_PRESENT!=0{returnErr(NptError::BadMapping);}"
         ));
         assert!(svm.contains("pdpt_table[pdpt_i]=hpa.as_u64()|bits|NPT_PS;"));
         assert!(svm.contains("pd_table[pd_i]=hpa.as_u64()|bits|NPT_PS;"));
-        // The record-layer's only checks: alignment + overflow — no <2^48.
+        assert!(svm.contains("map_or(true,|end|end>crate::vm::GUEST_PHYS_LIMIT)"));
+        // unmap/translate paths bound the gpa identically.
+        assert!(svm.contains("fnunmap_leaf(&mutself,gpa:u64)"));
+        // The record-layer: alignment + overflow + the 2^48 bound on
+        // BOTH the base and the end.
         let vm = flat(&read_anchor(VM_RS));
         assert!(vm.contains(
             "if(gpa_base&0xfff)!=0||(hpa_base.as_u64()&0xfff)!=0{returnErr(VmmError::InvalidGpa);}"
@@ -147,8 +160,20 @@ mod tests {
         assert!(vm.contains(
             "gpa_base.checked_add(len_bytes).is_none()||hpa_base.as_u64().checked_add(len_bytes).is_none()"
         ));
+        assert!(vm.contains("pubconstGUEST_PHYS_LIMIT:u64=1u64<<48;"));
+        assert!(vm.contains(
+            "ifgpa_base>=GUEST_PHYS_LIMIT||gpa_base+len_bytes>GUEST_PHYS_LIMIT{returnErr(VmmError::InvalidGpa);}"
+        ));
+        // Never a silent mask of the high bits.
+        assert!(!vm.contains("gpa&((1u64<<48)-1)"));
+        assert!(!vm.contains("gpa&(GUEST_PHYS_LIMIT-1)"));
     }
 
+    /// F-VMM-1-1 — Re-aim (a-vmm-corr): FIXED. The EPT twin carries
+    /// the same shape — `ensure_table` refuses a PS leaf, `map_4k`
+    /// refuses both a gpa at/above the limit and a live PTE slot, and
+    /// every walker's gpa extent is bounded by `GUEST_PHYS_LIMIT`.
+    /// Compile-verified twin — never claimed on TCG.
     #[test]
     fn f_vmm_1_1_ept_twin_mirrors_the_missing_checks() {
         let vmx = flat(&read_anchor(VMX_RS));
@@ -160,14 +185,27 @@ mod tests {
         ] {
             assert!(vmx.contains(needle), "ept index mask {needle} gone");
         }
-        // EPT ensure_table: presence via READ|WRITE|EXEC, no EPT_PS.
+        // EPT ensure_table: presence via READ|WRITE|EXEC, then the
+        // PS-leaf descent refusal.
         assert!(vmx.contains(
-            "ifentry&(EPT_READ|EPT_WRITE|EPT_EXEC)!=0{returnOk(PhysAddr::new(entry&EPT_ADDR_MASK));}"
+            "ifentry&EPT_PS!=0{returnErr(VmxError::BadEptMapping);}returnOk(PhysAddr::new(entry&EPT_ADDR_MASK));}"
         ));
+        // map_4k: live-slot refusal + bound.
+        assert!(vmx.contains(
+            "if*pte&(EPT_READ|EPT_WRITE|EPT_EXEC)!=0{returnErr(VmxError::BadEptMapping);}"
+        ));
+        assert!(vmx.contains("*pte=hpa.as_u64()|bits|memory_type;"));
+        assert!(vmx.contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(VmxError::GuestMemoryOutOfRange);}"));
+        assert!(vmx.contains("map_or(true,|end|end>crate::vm::GUEST_PHYS_LIMIT)"));
         assert!(vmx.contains("pdpt_table[pdpt_i]=hpa.as_u64()|bits|memory_type|EPT_PS;"));
         assert!(vmx.contains("pd_table[pd_i]=hpa.as_u64()|bits|memory_type|EPT_PS;"));
     }
 
+    /// F-VMM-1-1 — Re-aim (a-vmm-corr): FIXED. The door bodies still
+    /// carry the same object-layer calls, but each is now preceded by
+    /// the canonical bound — `gpa_within_limit` on the point doors,
+    /// `gpa_range_within_limit` on the range door — refusing typed
+    /// `InvalidGpa` at the earliest point a gpa enters the chain.
     #[test]
     fn f_vmm_1_1_doors_pass_gpa_raw() {
         let sp = flat(&read_anchor(SPACE_RS));
@@ -179,12 +217,24 @@ mod tests {
             assert!(sp.contains(needle), "door call {needle} changed");
         }
         assert!(sp.contains("gmem.map_range(gpa_base,"));
+        // The canonical bound fires at each gpa-taking door.
+        assert_eq!(
+            sp.matches("vm::gpa_within_limit(gpa)?;").count(),
+            3,
+            "a point door lost the gpa bound"
+        );
+        assert!(sp.contains("vm::gpa_range_within_limit(gpa_base,run_pages*4096)?;"));
         // unmap_frame_translations consults only the record layer.
         assert!(sp.contains("fnunmap_frame_translations"));
     }
 
     // ── F-VMM-1-2: inject door bypasses the vCPU latch ────────────────
 
+    /// F-VMM-1-2 — Re-aim (a-vmm-corr): FIXED. The field-write shapes
+    /// persist (they are the protocol), but the writers are now
+    /// latch-bound: `inject_interrupt`'s doc names the contract —
+    /// `pending_vector` is written only while the door holds EVERY
+    /// populated vCPU's latch — and the door acquires them all.
     #[test]
     fn f_vmm_1_2_inject_writes_fields_unlatched() {
         let vm = flat(&read_anchor(VM_RS));
@@ -195,45 +245,109 @@ mod tests {
         assert!(vm.contains("vmcb.set_int_vector(vectorasu32)"));
         assert!(vm.contains("letv_irq=1u32<<8;"));
         assert!(vm.contains("vmcb.set_int_control(v_irq)"));
-        // VMX/ModelOnly stage without the latch.
+        // VMX/ModelOnly stage for the run arm's consume.
         assert!(vm.contains("vcpu.staged_inject=Some(vector);"));
-        // The run arm's non-atomic read→arm→clear consume window.
+        // The run arm's consume still runs under its own latch.
         assert!(vm.contains("letpending=unsafe{(*vm).irq_injection.pending_vector};"));
         assert!(vm.contains("(*vm).irq_injection.pending_vector=None;"));
+        // The latch contract is named on the writers.
+        assert!(vm.contains("callonlywhilethecallerholdsTHISvCPU'slatch"));
+        // Writer census: exactly ONE `pending_vector = Some` site in
+        // the whole crate — the door's, now behind every latch.
+        assert_eq!(
+            vm.matches("irq_injection.pending_vector=Some(vector);").count(),
+            1,
+            "a second pending_vector writer appeared"
+        );
     }
 
+    /// F-VMM-1-2 — Re-aim (a-vmm-corr): FIXED. `vm_inject_interrupt`
+    /// now collects EVERY populated vCPU's latch into `latched` before
+    /// the Vm-level write, skips `dying` vcpus, and drives each
+    /// `inject_interrupt_vcpu` under its held guard — the same
+    /// `&*latch_ptr` + `.lock()` shape `vcpu_pause`/`vcpu_regs` use.
     #[test]
     fn f_vmm_1_2_door_iterates_vcpu_table_unlatched() {
         let sp = flat(&read_anchor(SPACE_RS));
-        // vm_inject_interrupt drives per-vcpu writes outside the latch.
-        assert!(sp.contains("vm::VmObject::inject_interrupt_vcpu(vcpu,vector)?;"));
         assert!(sp.contains("fnvm_inject_interrupt"));
-        // The siblings DO take the latch — the divergence is real.
+        // Latch acquisition: per-slot `&*latch_ptr` + `.lock()`.
+        assert!(sp.contains(
+            "letlatch_ptr=unsafe{core::ptr::addr_of!((*vcpu_ptr).latch)};"
+        ));
+        assert!(sp.contains("letlatch=unsafe{&*latch_ptr}.lock();"));
+        // The held set: a Vec of (ptr, guard) pairs, dying skipped.
+        assert!(sp.contains("spin::MutexGuard<'_,vm::VcpuLatch>"));
+        assert!(sp.contains("if!latch.dying{"
+        ));
+        assert!(sp.contains("latched.push((vcpu_ptr,latch))"));
+        // Per-vcpu writes run under the held guards.
+        assert!(sp.contains("for(vcpu_ptr,_latch)inlatched.iter_mut(){"));
+        assert!(sp.contains("vm::VmObject::inject_interrupt_vcpu(vcpu,vector)?;"));
+        // The siblings' latch shape is unchanged.
         assert!(sp.contains("fnvcpu_pause"));
         assert!(sp.contains("fnvcpu_regs"));
     }
 
     // ── F-VMM-1-3: unmap_range_reverse swallows backend errors ────────
 
+    /// F-VMM-1-3 — Re-aim (a-vmm-corr): FIXED. The unwind returns
+    /// `Result<(), VmmError>`: only the not-mapped class
+    /// (`BadMapping`/`BadEptMapping` — the expected answer on the
+    /// never-committed tail) is discarded; every other backend error
+    /// is residue, serial-logged per page with its class and surfaced
+    /// as a typed `InvalidMapping` naming the stranded leaves.
     #[test]
     fn f_vmm_1_3_unwind_discards_backend_errors() {
         let vm = flat(&read_anchor(VM_RS));
-        assert!(vm.contains("fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64)"));
-        assert!(vm.contains("let_=ept.unmap_4k(gpa);"));
-        assert!(vm.contains("let_=npt.unmap_4k(gpa);"));
+        assert!(vm.contains(
+            "fnunmap_range_reverse(&mutself,gpa_base:u64,pages:u64)->Result<(),VmmError>"
+        ));
+        // No `let _ =` swallow survives.
+        assert!(!vm.contains("let_=ept.unmap_4k(gpa);"));
+        assert!(!vm.contains("let_=npt.unmap_4k(gpa);"));
+        // The honest residue classes: not-mapped is expected,
+        // everything else is counted, logged, and typed.
+        assert!(vm.contains("Ok(())|Err(crate::arch::x86_64::vmx::VmxError::BadEptMapping)=>None,"));
+        assert!(vm.contains("Ok(())|Err(crate::arch::x86_64::svm::NptError::BadMapping)=>None,"));
+        assert!(vm.contains("Err(_)=>Some(\"eptunmap_4k\"),"));
+        assert!(vm.contains("Err(_)=>Some(\"nptunmap_4k\"),"));
+        assert!(vm.contains("\"map_rangeunwindstrandedbackendleaves\""));
+        assert!(vm.contains("gmemunwindresidue:"));
     }
 
     // ── F-VMM-1-4: cpu-index truncation / mis-shift ───────────────────
 
+    /// F-VMM-1-4 — Re-aim (a-vmm-corr): FIXED. The SYS_VCPU_RUN arm
+    /// bounds `cpu_index >= 64` with the typed `UnsupportedBackendFeature`
+    /// refusal before the u8 cast (the `cpu_bit` bound shape), and
+    /// `record_run_cpu` carries a `cpu < 64` belt so a mis-index can
+    /// never fabricate a wrong-cpu bit. `detach` compares usize, never
+    /// the truncated u8.
     #[test]
     fn f_vmm_1_4_cpu_index_narrows_to_u8_and_1u64_shift() {
         let md = flat(&read_anchor(SYSCALL_MOD_RS));
-        assert!(md.contains("letcpu=crate::mm::tlb::current_cpu_index()asu8;"));
+        // The bare `as u8` on the door's cpu decode is gone — bounded
+        // usize first, typed refusal ≥64, then the cast.
+        assert!(!md.contains("letcpu=crate::mm::tlb::current_cpu_index()asu8;"));
+        assert!(md.contains("letcpu_index=crate::mm::tlb::current_cpu_index();"));
+        assert!(md.contains("ifcpu_index>=64{"
+        ));
+        assert!(md.contains(
+            "\"vcpurun:cpuindexexceedsthe64-bitcpumask\""
+        ));
+        assert!(md.contains("letcpu=cpu_indexasu8;"));
         let vm = flat(&read_anchor(VM_RS));
         assert!(vm.contains("vm.run_cpu_mask.fetch_or(1u64<<cpu,Ordering::Release);"));
         assert!(vm.contains("gmem.flush_cpu_mask.fetch_or(1u64<<cpu,Ordering::Release);"));
+        // The record belt: refuse to fabricate a wrong-cpu bit.
+        assert!(vm.contains("debug_assert!(cpu<64);"));
+        assert!(vm.contains("ifcpu>=64{return;}"));
         assert!(vm.contains("pubresident_cpu:AtomicU8"));
         assert!(vm.contains("(*vcpu).resident_cpu.store(cpu,Ordering::Release)"));
+        // detach's quarantine compare is usize-wide, never truncated.
+        assert!(vm.contains("letcurrent_cpu=crate::mm::tlb::current_cpu_index();"));
+        assert!(vm.contains("iflast_cpuasusize!=current_cpu{"
+        ));
         // The index source is a raw APIC id without the topology feature.
         let tlb = flat(&read_anchor(TLB_RS));
         assert!(tlb.contains("fnpub(crate)fncurrent_cpu_index()->usize{current_apic_id()asusize}")
@@ -242,20 +356,29 @@ mod tests {
 
     // ── F-VMM-1-5: pause semantics diverge per backend ────────────────
 
+    /// F-VMM-1-5 — Re-aim (a-vmm-corr): FIXED (the report-Pause
+    /// option). HLT stays armed every entry — the unconditional arm is
+    /// the deliberate interception of halt-for-idle — but the SVM fold
+    /// now consumes `pause_pending` at entry and reports `VmExit::Pause`
+    /// when an HLT exit follows a consumed pause, matching the
+    /// ModelOnly arm's semantics.
     #[test]
     fn f_vmm_1_5_hlt_intercept_armed_unconditionally_on_svm() {
         let svm = flat(&read_anchor(SVM_RS));
         assert!(svm.contains("pubfnset_intercepts_basic(&mutself)->Result<(),SvmError>{"));
-        // MISC1 wholesale write carrying SVM_INTERCEPT_HLT.
+        // MISC1 write carrying SVM_INTERCEPT_HLT — now r-m-w.
         assert!(svm.contains("VMCB_CONTROL_INTERCEPT_MISC1,"));
         assert!(svm.contains("|SVM_INTERCEPT_HLT"));
         let vm = flat(&read_anchor(VM_RS));
         // run arm re-arms the basic set every entry.
         assert!(vm.contains("vmcb.set_intercepts_basic()"));
-        // Pause arms HLT — which basic already armed — and produces no
-        // VmExit::Pause on the SVM path; only ModelOnly emits Pause.
         assert!(vm.contains("vmcb.set_hlt_intercept(true)"));
         assert!(vm.contains("returnOk(VmExit::Pause);"));
+        // The SVM fold: pause consumed at entry + Pause on HLT.
+        assert!(vm.contains("letpause_consumed=unsafe{(*vcpu).pause_pending};"));
+        assert!(vm.contains(
+            "ifraw_exitcode==VM_SVM_EXIT_HLT&&pause_consumed{returnOk(VmExit::Pause);}"
+        ));
     }
 
     // ── F-VMM-1-6: ASID pool monotone, never recycled ─────────────────
@@ -272,15 +395,30 @@ mod tests {
 
     // ── F-VMM-1-7: lapic_exit_vector hardcodes the LAPIC base ─────────
 
+    /// F-VMM-1-7 — Re-aim (a-vmm-corr): FIXED. `lapic_exit_vector`
+    /// consults `IA32_APIC_BASE` first: x2APIC mode (EXTD set) or a
+    /// disabled LAPIC (EN clear) reports `0` — unknown — instead of
+    /// reading a nonexistent MMIO window; the read uses the probed
+    /// base, not the architectural default.
     #[test]
     fn f_vmm_1_7_lapic_base_hardcoded() {
         let svm = flat(&read_anchor(SVM_RS));
         assert!(svm.contains("pub(crate)fnlapic_exit_vector()->u8"));
-        assert!(svm.contains("(0xFEE0_0000u64+DIRECT_MAP_OFFSET)as*constu32"));
+        // The hardcoded default is gone — the probed base is read.
+        assert!(!svm.contains("(0xFEE0_0000u64+DIRECT_MAP_OFFSET)as*constu32"));
+        assert!(svm.contains("read_msr(IA32_APIC_BASE)"));
+        assert!(svm.contains("IA32_APIC_BASE_EXTD"));
+        assert!(svm.contains("IA32_APIC_BASE_EN"));
+        assert!(svm.contains("(base+DIRECT_MAP_OFFSET)as*constu32"));
     }
 
     // ── F-VMM-1-8: unchecked direct-map table derefs + wholesale writes
 
+    /// F-VMM-1-8 — Re-aim (a-vmm-corr): FIXED. The direct-map deref
+    /// shape stays — with SAFETY comments naming the page-aligned,
+    /// PMM-owned, direct-map-live invariants on both twins — and the
+    /// intercept setters now read-modify-write the sparse words
+    /// against an owned-bits constant rather than clearing wholesale.
     #[test]
     fn f_vmm_1_8_table_mut_direct_map_deref() {
         let svm = flat(&read_anchor(SVM_RS));
@@ -288,14 +426,21 @@ mod tests {
             "unsafefnnpt_table_mut(phys:PhysAddr)->&'staticmut[u64;512]"
         ));
         assert!(svm.contains(".checked_add(DIRECT_MAP_OFFSET)"));
+        // SAFETY comment sits directly above the deref.
+        assert!(svm.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedNPTframe"));
         let vmx = flat(&read_anchor(VMX_RS));
         assert!(vmx.contains(
             "unsafefntable_mut(phys:PhysAddr)->&'staticmut[u64;512]"
         ));
-        // Intercept words rewritten wholesale (not r-m-w).
+        assert!(vmx.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedEPTframe"));
+        // Intercept words: read-modify-write against owned-bits consts.
         let svm2 = flat(&read_anchor(SVM_RS));
         assert!(svm2.contains("self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1,"));
         assert!(svm2.contains("self.write_u32(VMCB_CONTROL_INTERCEPT_MISC2,"));
+        assert!(svm2.contains("letmisc1=self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;"));
+        assert!(svm2.contains("letmisc2=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;"));
+        assert!(svm2.contains("(misc1&!BASIC_MISC1_INTERCEPTS)|BASIC_MISC1_INTERCEPTS"));
+        assert!(svm2.contains("(misc2&!INTR_MISC2_INTERCEPTS)|INTR_MISC2_INTERCEPTS"));
     }
 
     // ── conformant anchors ────────────────────────────────────────────
