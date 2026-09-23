@@ -9061,3 +9061,15 @@ pub mod r_u18;
 // :2174 in both cells with `:2112` confined to the `as usize` row;
 // ledger-row-END + sidecar fields.
 pub mod r_sys_r1_corr;
+// r_ipc_rev1 — ipc-rev-1 (review/ipc-1) pins: the a-ipc-corr
+// adversarial + fidelity review — the merged F-IPC-1-* fix shapes
+// re-verified at the integration tip (suspend-window edges, 2↔9
+// consume symmetry, fastpath badge/is_call/cap-refuse parity,
+// reply_thread census, fault/cancel unlinks, gated head-advances,
+// non-call gate + dead-arm censuses, migration restores, SYS_WAIT
+// r15 + badge:0 provenance), this lane's two findings' anchors
+// (the fastpath chained pick's latent state-gap + the absent
+// named report), the REVISE 0c/0M/1m/2n report cells, the
+// `| ipc-rev-1 |` ledger row at END, the `| ipc` whitelist
+// propagation, and the sidecar fields.
+pub mod r_ipc_rev1;
