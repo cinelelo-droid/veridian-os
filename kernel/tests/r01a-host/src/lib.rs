@@ -8447,4 +8447,8 @@ pub mod r_i2_corr;
 // shapes for the architect.
 pub mod r_i_rev3;
 
-
+// Track U.15 (u/15-fileops): A-U15-FILEOPS — the shell's wave-3
+// client-side file utilities (sort/uniq/du/find/df) over the
+// existing D3 ops; zero wire changes, bounded pulls, typed
+// refusals, ledger row at END.
+pub mod r_u15;

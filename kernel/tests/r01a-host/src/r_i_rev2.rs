@@ -564,7 +564,8 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| U"),
                 "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
             );
         }

@@ -96,7 +96,7 @@ mod tests {
             assert!(f.contains(tok), "missing dispatch/fn token {tok}");
         }
         assert!(
-            f.contains("commands:helpecholscatstattailwriteappendrmcpmvgrepask"),
+            f.contains("commands:helpecholscatstattailwriteappendrmcpmvgrep"),
             "HELP_TEXT must list cp mv grep after rm"
         );
         for tok in ["cp/mv <src> tmp:<file>", "grep <pat> <name>"] {
@@ -341,11 +341,17 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Position re-aim (U15 landed after U13): the last `| U`
+        // row may be a later wave's — the successor family is `| U`.
         assert!(
-            last.starts_with("| U13"),
-            "the last U-ledger row must be U13's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger row must be a `| U` lane row (found: {last})"
         );
-        assert!(last.contains("track/u13-utils"));
+        let u13 = rows
+            .iter()
+            .find(|l| l.starts_with("| U13"))
+            .expect("the U13 ledger row is gone");
+        assert!(u13.contains("track/u13-utils"));
         let side = read_anchor(SIDECAR);
         for field in [
             "timestamp_start=",

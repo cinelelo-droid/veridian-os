@@ -613,11 +613,18 @@ mod tests {
         ] {
             assert!(last.contains(needle), "i-rev-3 row missing `{needle}`");
         }
-        assert_eq!(
-            rev_pos,
-            rows.len() - 1,
-            "the i-rev-3 row is not the last `## U-ledger` row"
-        );
+        // Position re-aim (U15 landed after i-rev-3): successors
+        // after the row must stay in-family — `| audit-`/`| a-`/
+        // `| i`, or a `| U` track row.
+        for succ_row in &rows[rev_pos + 1..] {
+            assert!(
+                succ_row.starts_with("| audit-")
+                    || succ_row.starts_with("| a-")
+                    || succ_row.starts_with("| i")
+                    || succ_row.starts_with("| U"),
+                "non-family successor after i-rev-3: {succ_row}"
+            );
+        }
         for prev_row in &rows[..rev_pos] {
             assert!(
                 prev_row.starts_with("| i2-corr |")

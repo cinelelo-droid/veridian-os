@@ -491,7 +491,8 @@ mod tests {
             last.starts_with("| i1-corr2 |")
                 || last.starts_with("| audit-")
                 || last.starts_with("| a-")
-                || last.starts_with("| i"),
+                || last.starts_with("| i")
+                || last.starts_with("| U"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
