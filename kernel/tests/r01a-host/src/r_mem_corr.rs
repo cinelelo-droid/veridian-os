@@ -521,11 +521,13 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("no ledger rows");
-        assert!(
-            last.starts_with("| a-mem-corr |"),
-            "the a-mem-corr row is not the U-ledger's last: {last:?}"
-        );
+        // Re-aim (sch-rev-1-merge): successor waves may append after
+        // a-mem-corr — position + successor-family whitelist.
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| a-mem-corr |"))
+            .expect("the a-mem-corr ledger row is missing");
+        let last = rows[pos];
         for needle in [
             "corr/mem-1",
             "AUDIT-REPORT-MEM-1.md",
@@ -533,6 +535,20 @@ mod tests {
             "F-MEM-1-1",
         ] {
             assert!(last.contains(needle), "a-mem-corr row missing `{needle}`");
+        }
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| corr"),
+                "an unexpected U-ledger row follows a-mem-corr: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

@@ -675,6 +675,7 @@ mod tests {
                     || next_row.starts_with("| i")
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| sch")
                     || next_row.starts_with("| corr"),
                 "an unexpected U-ledger row follows a-sch-corr: {next_row:?}"
             );
