@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 13 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 14 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -25,6 +25,7 @@ changes).
 | 11 | [AUDIT-REPORT-VIRT-1.md](AUDIT-REPORT-VIRT-1.md) | 2026-09-23 | the VirtIO surface — split+packed ring mechanics, transport/cap parse, SYS_VIRTIO_* doors, handoff/boot-selftest, DMA/SLPT interplay, blk request construction | `findings-filed` | 0c/3M/5m/8n — F-VIRT-1-1..8 | 3M: setup-queue commit-before-check, unbounded cap offsets, packed used-mark wrap — 8 findings |
 | 12 | [AUDIT-REPORT-ARCH-1.md](AUDIT-REPORT-ARCH-1.md) | 2026-09-23 | the arch/syscall-entry + CPU bring-up surface — syscall fastpath, interrupt/APIC core, context switch + lazy FPU, SMP/per-CPU bring-up, hypervisor glue, usercopy recovery window | `findings-filed` | 1c/4M/2m/2n — F-ARCH-1-1..9 | 1c + 4M: AP GS_BASE clobber, xsave-under-CQ deadlock, wrong-CPU FPU save, handlerless fault→CPU halt, torn IO-APIC protocol — 9 findings |
 | 13 | [AUDIT-REPORT-BOOT-1.md](AUDIT-REPORT-BOOT-1.md) | 2026-09-23 | the bootloader + handoff-contract surface — UEFI loader + memory-map exit, BootInfo ABI, early kernel entry, PMM/direct-map boot order, 0x8000 trampoline, framebuffer contract | `findings-filed` | 1c/2M/6m/3n — F-BOOT-1-1..12 | 1c + 2M: self-unmapping identity teardown, unbounded AnyPages handoff, >4 GiB managed-memory derefs — 12 findings |
+| 14 | [AUDIT-REPORT-ULIB-1.md](AUDIT-REPORT-ULIB-1.md) | 2026-09-23 | the userland library + agent-user boundary — libveridian marshal/unmarshal vs the kernel's actual SYS_REPLY_RECV delivery arms, cap-slot encoding, vision_agent pixel handoff, registry caller-side claim path | `findings-filed` | 0c/2M/2m/4n — F-ULIB-1-1..8 | 2M: reply_recv badge provenance dead off-fastpath (M-U-2a gate inert) + rax-only no-copyout arms echo inputs over a stale `out` — 8 findings |
 
 ## Companion records
 

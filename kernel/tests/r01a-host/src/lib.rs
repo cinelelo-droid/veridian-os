@@ -8867,3 +8867,10 @@ pub mod r_boot_audit1;
 // flags, echo >|>> redirect) over the existing D3 ops; zero wire
 // changes, bounded pulls, typed refusals, ledger row at END.
 pub mod r_u16;
+
+// Lane `audit-ulib-1` (audit/ulib-1): the fourteenth external
+// adversarial audit — the userland library + agent-user boundary
+// pins (report shape + verdict, all eight finding anchors, the
+// arm-by-arm badge/no-copyout provenance, conformant anchors,
+// ledger-row-END + sidecar fields, README tally).
+pub mod r_ulib_audit1;
