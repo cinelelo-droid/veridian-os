@@ -72,12 +72,14 @@ const REG: u64 = DOMAIN_SERVICE_REGISTRY_SLOT;
 const ASK_T1: &[u8] = b"a robot named Beep lived in Veridian";
 /// Turn 2 — answerable only from turn 1's context.
 const ASK_T2: &[u8] = b"the robot's name was";
-/// Turn 6 — the live-model leg: the prompt carries the tag shape so
-/// the staged model has a pattern to continue; whatever it actually
-/// emits is logged verbatim (`TOOL_LIVE tag=` records parsed/prose —
-/// a real emission that grounds is the milestone, a chat-only model
-/// is the honest bound, never faked).
-const ASK_T6: &[u8] = b"list files [[tool:ls tmp:]]";
+/// Turn 6 — the live-model leg: G13's best-shaped prompt, a one-
+/// example few-shot teaching the tag grammar inline (`files?` → the
+/// verbatim tag → `files?` re-asked). ≤ `ASSIST_CHUNK_BYTES` so the
+/// wire path is the ordinary inline PROMPT verbatim; whatever the
+/// model actually emits is logged (`TOOL_LIVE tag=` records
+/// parsed/prose — a real emission that grounds is the milestone, a
+/// chat-only model is the honest bound, never faked).
+const ASK_T6: &[u8] = b"files? [[tool:ls tmp:]] files?";
 /// The scripted emitter's canned tags — the test double the
 /// machinery legs run on (emit is scripted; parse→exec→splice→pull
 /// is the production path verbatim).
