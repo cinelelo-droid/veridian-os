@@ -646,6 +646,12 @@ impl Default for DeviceBindingTable {
 /// generation counter under ONE leaf mutex, so the claim path (24.3)
 /// installs both atomically. Leaf lock: acquires nothing else; callers
 /// hold `CAP_SPACE`.
+///
+/// Callers-above set (F-COMP-1-4, a-comp-corr): `owner_of` is
+/// consulted from `Broker::issue_dma_attachment` under
+/// `CAP_SPACE → PHASE2_BROKER → CLAIM_TABLES` — alongside the
+/// `CAP_SPACE → CLAIM_TABLES` leaf reads on this surface. Both
+/// edges terminate in this leaf, so the ordering stays acyclic.
 #[derive(Debug)]
 struct ClaimTables {
     ownership: OwnershipTable,

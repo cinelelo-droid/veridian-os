@@ -372,3 +372,16 @@ chained-block wake's pending consume (F-ULIB-1-3), and the reply
 leg's deliverable-count narrowing + r14 struct report
 (F-ULIB-1-4)). +1 unsafe — the reply-leg plan closure's
 `unsafe {}` frame read (`syscall/` 47→48); no `asm!` delta.
+
+## a-comp-corr recount row (2026-09-23 — re-derived post-a-comp-corr)
+
+Re-derived under the stated convention at the merge tree:
+**248 .rs / 144,096 LoC / 560 lexical unsafe / 133 `asm!`** — +126
+LoC net over the a-ulib-corr-merge figure (the lane cut pre-ulib-merge
+at 143,642 — merged truth recomputed mechanically); the a-comp-corr kernel/src delta (`component/` +109: `consumer`
++109 — the spawn-internal unwind helper + its five rewired failure
+arms + the caller-side generation re-derivation + the F-16 vacuity
+doc; `platform/` +17: `broker` +11 — the symmetric
+`attachment_issued`/`attachment_domain` clear-and-restore pair,
+`ownership` +6 — the named `CAP_SPACE → PHASE2_BROKER →
+CLAIM_TABLES` lock edge); unsafe and `asm!` unchanged.

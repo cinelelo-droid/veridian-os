@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **143,970** | **+3,586** |
+| `kernel/src` LoC | 140,384 | **144,096** | **+3,712** |
 | lexical unsafe sites | 556 | **560** | +4 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,586 LoC lands in eighteen hops, all
+**Drift explained verbatim:** the +3,712 LoC lands in nineteen hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -168,7 +168,13 @@ struct writes, the two former rax-only arms grown into full
 consume, and the reply leg's deliverable-count narrowing + r14
 struct report; +1 unsafe — the reply-leg plan closure's
 `unsafe {}` frame read) — 143,725 carried to 143,970 (the lane cut
-pre-boot-merge at 143,622 — merge-chronology renumbered). Hops (i)–(ix)
+pre-boot-merge at 143,622 — merge-chronology renumbered). (xix) +126
+— `a-comp-corr` (the audit-comp-1 corrective): `component/` +109
+(`consumer` +109 — the spawn-internal unwind + the caller-side
+generation re-derivation + the F-16 vacuity doc) and `platform/`
++17 (`broker` +11 — the symmetric attachment pair; `ownership` +6
+— the named lock edge) — 143,970 carried to 144,096 (the lane cut
+pre-ulib-merge at 143,642 — merge-chronology renumbered). Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
@@ -178,7 +184,9 @@ carries +1 unsafe +1 `asm!` (`context::set_ts`); hop (xvi) carries
 arch `x86_64/syscall` 10→12); hop (xvii)
 carries −1 unsafe +0 `asm!` (the two-block teardown fold,
 mm `mod` 3→2); hop (xviii) carries +1 unsafe +0 `asm!` (the
-reply-leg plan closure's frame read, syscall `mod` 36→37).
+reply-leg plan closure's frame read, syscall `mod` 36→37); hop (xix)
+carries no `unsafe`/`asm!` delta (the spawn unwind + the
+attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -195,11 +203,11 @@ reply-leg plan closure's frame read, syscall `mod` 36→37).
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
-| `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
-| `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
+| `platform/` | 55 | 41,915 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `component/` | 58 | 17,994 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,285 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **143,970** | **560** | **133** | sums re-derived in-pin |
+| **total** | **248** | **144,096** | **560** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

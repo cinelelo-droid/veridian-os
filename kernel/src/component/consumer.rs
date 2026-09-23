@@ -289,6 +289,17 @@ fn validate_and_build_spec_with_abi(
 
     // Step 7: F-16 hard gate — declared grant rights must be a subset of
     // the parent's rights (fail-closed at declaration).
+    // a-comp-corr (F-COMP-1-3): `RIGHTS_ALL` is definitionally total at
+    // this sole call site — at boot the kernel IS the parent and holds
+    // all rights, so `child & !parent` is structurally zero here (every
+    // `capability_request_to_rights` output ⊆ READ|WRITE ⊆ 0x1F) and the
+    // gate is vacuous BY DESIGN, not by accident. Its teeth live in the
+    // delegation half: the future DeriveFrom/delegation call site —
+    // where a real supplying parent passes its own rights through
+    // `consume_and_spawn`/`consume_collection_and_spawn`'s spawn path —
+    // must thread that parent's actual rights into this call instead of
+    // copying this constant, or the subset check stays vacuous there
+    // too. `Capability::mint` remains the delegation-time mask half.
     validate_declared_grants(&parsed, RIGHTS_ALL)?;
 
     // Step 8: Aggregate into BootSpec and validate the component count.
@@ -464,6 +475,41 @@ mod spawn {
     const STACK_PAGES: u64 = 4;
     const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
 
+    /// a-comp-corr (F-COMP-1-1): the spawn transaction's internal
+    /// unwind. `spawn_component` commits five resources in order —
+    /// vspace → cspace → vspace record → stack frames → mappings — and
+    /// every fallible leg after `create_new_vspace` funnels here, so the
+    /// function is internally transaction-complete: it returns a
+    /// fully-formed armed component, or `Err` with ZERO residue (no
+    /// orphaned vspace/cspace/frames/record). The caller's
+    /// `set.components` rollback stays "already-spawned only."
+    ///
+    /// Order is reverse-acquisition: `unmapped_stack_frames` were
+    /// allocated but never mapped, so the destroy walk cannot reach
+    /// them and they return to the PMM directly; `destroy_vspace`
+    /// tombstones FIRST (the armed vspace record is retired before the
+    /// frame walk — the destroy-path that cannot half-roll — a mid-walk
+    /// refusal still leaves no live record for the phys), then frees
+    /// every mapped leaf, every intermediate table, and the PML4;
+    /// `destroy_cspace_handle` retires the minimal root last. Every
+    /// primitive runs with `let _ =` — the unwind never fails the `Err`
+    /// already in flight. `vspace_generation` is the live record's own
+    /// (0 when none was armed — the phys-only untracked posture).
+    fn unwind_spawn(
+        vspace: crate::mm::address::PhysAddr,
+        vspace_generation: u64,
+        cspace_root: Option<crate::cap::capability::ObjectHandle>,
+        unmapped_stack_frames: &[crate::mm::address::PhysAddr],
+    ) {
+        for frame in unmapped_stack_frames {
+            let _ = crate::mm::pmm::PMM.lock().free(*frame, 0);
+        }
+        let _ = crate::mm::vmm::destroy_vspace(vspace, vspace_generation);
+        if let Some(root) = cspace_root {
+            let _ = crate::cap::space::destroy_cspace_handle(root);
+        }
+    }
+
     pub(crate) fn spawn_component(
         elf: &[u8],
         name: &str,
@@ -480,8 +526,15 @@ mod spawn {
         let vspace_handle =
             crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
         let vspace = vspace_handle.root;
-        let root_cap = crate::cap::space::create_minimal_root_cspace()
-            .map_err(|_| ManifestError::InternalInvariant)?;
+        let root_cap = match crate::cap::space::create_minimal_root_cspace() {
+            Ok(cap) => cap,
+            Err(_) => {
+                // Only the vspace is committed, still untracked (no
+                // record armed yet) — a phys-only destroy retires it.
+                unwind_spawn(vspace, 0, None, &[]);
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // F-MEM-1-1: register the component VSpace the same way
         // SYS_VSPACE_CREATE registers caller-created ones — every live
@@ -491,15 +544,21 @@ mod spawn {
         // rightly refuse). Owned by the component's own CSpace root.
         // F-MEM-REV-1-4: registers the handle's birth generation — a
         // tombstoned incarnation refuses rather than un-tombstoning.
-        if crate::mm::vmm::register_vspace_record(
+        // The returned generation IS the armed record's own; the unwind
+        // destroys by incarnation, never by re-issue.
+        let vspace_generation = match crate::mm::vmm::register_vspace_record(
             vspace,
             root_cap.object_handle(),
             vspace_handle.generation,
-        )
-        .is_none()
-        {
-            return Err(ManifestError::InternalInvariant);
-        }
+        ) {
+            Some(generation) => generation,
+            None => {
+                // No record was armed — the root stays untracked and the
+                // phys-only destroy posture applies.
+                unwind_spawn(vspace, 0, Some(root_cap.object_handle()), &[]);
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
@@ -509,14 +568,32 @@ mod spawn {
         // mapping loop self-deadlocks the spin mutex on this CPU.
         let stack_start = STACK_TOP - STACK_PAGES * 4096;
         let mut stack_frames = [crate::mm::address::PhysAddr::ZERO; STACK_PAGES as usize];
+        let mut frames_allocated = 0usize;
         {
             let mut pmm = crate::mm::pmm::PMM.lock();
-            for p in 0..STACK_PAGES as usize {
-                stack_frames[p] = pmm
-                    .allocate(0)
-                    .ok_or(ManifestError::InternalInvariant)?;
+            while frames_allocated < STACK_PAGES as usize {
+                match pmm.allocate(0) {
+                    Some(frame) => {
+                        stack_frames[frames_allocated] = frame;
+                        frames_allocated += 1;
+                    }
+                    None => break,
+                }
             }
         }
+        if frames_allocated < STACK_PAGES as usize {
+            // Allocated-but-never-mapped frames are unreachable by the
+            // destroy walk — return them to the PMM directly.
+            unwind_spawn(
+                vspace,
+                vspace_generation,
+                Some(root_cap.object_handle()),
+                &stack_frames[..frames_allocated],
+            );
+            return Err(ManifestError::InternalInvariant);
+        }
+        let mut frames_mapped = 0usize;
+        let mut map_failed = false;
         {
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(vspace);
             for p in 0..STACK_PAGES as usize {
@@ -525,16 +602,37 @@ mod spawn {
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
-                vmm.map_page(va, stack_frames[p], flags)
-                    .map_err(|_| ManifestError::InternalInvariant)?;
+                // Every map_page Err path leaves no PTE for this VA —
+                // the frame stays unmapped and is freed directly below.
+                if vmm.map_page(va, stack_frames[p], flags).is_err() {
+                    map_failed = true;
+                    break;
+                }
+                frames_mapped += 1;
             }
+        }
+        if map_failed {
+            // stack_frames[..frames_mapped] die with the page tables in
+            // the destroy walk; the unmapped tail is freed directly.
+            unwind_spawn(
+                vspace,
+                vspace_generation,
+                Some(root_cap.object_handle()),
+                &stack_frames[frames_mapped..],
+            );
+            return Err(ManifestError::InternalInvariant);
         }
 
         // 4e: load the ELF into the component VSpace. The slice was
         // hash-verified against the pin, so a load failure means the pin
         // table authorized a broken binary — an operator error.
-        let entry = crate::loader::elf::load_elf(elf, vspace, None)
-            .ok_or(ManifestError::InternalInvariant)?;
+        let entry = match crate::loader::elf::load_elf(elf, vspace, None) {
+            Some(entry) => entry,
+            None => {
+                unwind_spawn(vspace, vspace_generation, Some(root_cap.object_handle()), &[]);
+                return Err(ManifestError::InternalInvariant);
+            }
+        };
 
         // 4g: scheduler thread.
         let thread_idx = crate::sched::scheduler::create_user_thread(
@@ -625,8 +723,11 @@ pub fn consume_collection_and_spawn(
     // unpinned later frame must reject the whole boot with ZERO components
     // spawned. The gap was demonstrated live: a bad frame 1 rejected the
     // collection AFTER frame 0's component was already spawned and kept
-    // running under the scheduler. Spawn-time failures (e.g. PMM OOM
-    // mid-loop) remain the documented residual, closed by A1/A2 teardown.
+    // running under the scheduler. a-comp-corr (F-COMP-1-1): a spawn-time
+    // failure inside `spawn_component` now unwinds internally — the call
+    // either returns a fully-formed armed component or `Err` with zero
+    // residue; the `set.components` rollback below only ever sees
+    // components that spawned `Ok` and retires them with A1/A2 teardown.
     let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
         [[0; 64]; crate::component::validator::MAX_COMPONENTS];
     let mut seen_count = 0usize;
@@ -704,12 +805,20 @@ pub fn consume_collection_and_spawn(
                 for booted in set.components.iter() {
                     let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
                     let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
-                    // gen=0: the boot error path holds only the recorded
-                    // phys — destroy the record found there (tracked) or
-                    // the phys (untracked), never a re-issue.
+                    // a-comp-corr (F-COMP-1-1): a registered vspace
+                    // refuses a generation-0 destroy ("vspace
+                    // incarnation required") — the old phys-only call
+                    // silently leaked every spawned component's VSpace
+                    // and record. Re-derive the live record's own
+                    // generation; 0 still lands when the phys was
+                    // never registered (the untracked posture), and
+                    // the tombstone gate inside the destroy hold can
+                    // never be fooled by a re-issue.
+                    let vspace_phys =
+                        crate::mm::address::PhysAddr::new(booted.vspace_root);
                     let _ = crate::mm::vmm::destroy_vspace(
-                        crate::mm::address::PhysAddr::new(booted.vspace_root),
-                        0,
+                        vspace_phys,
+                        crate::mm::vmm::vspace_generation_of(vspace_phys),
                     );
                 }
                 return Err(err);

@@ -316,11 +316,15 @@ mod tests {
     /// merged truth 248 .rs / 143,970 LoC / 560 unsafe / 133 asm!
     /// (lane cut pre-arch-r1-corr at 143,424/557 — recomputed); the doc
     /// tails gained an a-boot-corr recount section each.
+    /// Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
+    /// (component/consumer +109, platform/broker +11,
+    /// platform/ownership +6), +0 unsafe +0 asm! —
+    /// 248 .rs / 144,096 (merged — lane cut 143,642) LoC / 560 unsafe / 133 asm!.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_970, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_096, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -328,7 +332,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "143,970", "560", "133"] {
+            for s in ["42.6", "9495733d", "248", "144,096", "560", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

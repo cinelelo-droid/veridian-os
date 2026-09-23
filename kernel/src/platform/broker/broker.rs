@@ -129,10 +129,19 @@ impl<'a> DeviceBroker<'a> {
         let generation = previous_generation
             .checked_add(1)
             .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        let previous_issued = self.attachment_issued[index];
+        let previous_domain = self.attachment_domain[index];
         self.generations[index] = generation;
         self.states[index] = DeviceLifecycle::Provisioned;
-        // A-18-1: a new provisioning cycle may issue a new attachment token.
+        // A-18-1/F-COMP-1-2 (a-comp-corr): a new provisioning cycle
+        // dissolves any prior attachment — a re-provision on a
+        // claim-attached device must not inherit the old binding — so
+        // the pair is cleared SYMMETRICALLY (the §6.6 rule keeps both
+        // fields consistent: issue sets both, every exit clears both).
+        // The device generation bump above already stamps the new
+        // cycle; a new attachment token may then issue in it.
         self.attachment_issued[index] = false;
+        self.attachment_domain[index] = None;
 
         // S6: DMA authority issuance goes through the single delivery path.
         let dma_authority = match self.deliver_dma_domain::<MAX_RANGES>(&id) {
@@ -140,6 +149,8 @@ impl<'a> DeviceBroker<'a> {
             Err(error) => {
                 self.states[index] = previous_state;
                 self.generations[index] = previous_generation;
+                self.attachment_issued[index] = previous_issued;
+                self.attachment_domain[index] = previous_domain;
                 return Err(error);
             }
         };

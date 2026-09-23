@@ -649,10 +649,13 @@ mod tests {
         // Re-aim (a-ulib-corr-merge): a-ulib-corr +245/+1-unsafe →
         // 143,970 / 560 (lane cut pre-boot-merge at 143,622/559 —
         // mechanically recomputed).
+        // Re-aim (a-comp-corr-merge): a-comp-corr +126/+0-unsafe →
+        // 144,096 / 560 (lane cut pre-ulib-merge at 143,642 —
+        // mechanically recomputed).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_970, 560, 133),
-            "the post-a-ulib-corr-merge recount cells drifted"
+            (248, 144_096, 560, 133),
+            "the post-a-comp-corr-merge recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

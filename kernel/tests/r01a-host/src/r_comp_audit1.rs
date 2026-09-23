@@ -138,13 +138,21 @@ mod tests {
     /// `set.components.iter()` loop — which covers components that
     /// already spawned `Ok`, never the one that failed inside
     /// `spawn_component`.
+    /// Re-aim (a-comp-corr): the finding is FIXED — the anchors now
+    /// pin the post-fix truth. `unwind_spawn` unwinds internally in
+    /// reverse-acquisition order on every post-commit failure leg
+    /// (cspace / record / frames / map / elf = five call sites), and
+    /// the caller rollback re-derives the live vspace generation
+    /// (`vspace_generation_of`) instead of refusing on a registered
+    /// root's generation-0 destroy. The stale "closed by A1/A2
+    /// teardown" residual claim is asserted GONE.
     #[test]
     fn f_comp_1_1_record_armed_before_check_and_rollback_only_covers_spawned() {
         let c = read_anchor(CONSUMER);
         let flat_c = flat(&c);
         // Acquisition order: vspace → cspace → record → frames → map
-        // → load → thread. The record arm (:494) precedes load_elf
-        // (:536) — arm-before-check.
+        // → load → thread. The record arm still precedes load_elf —
+        // the unwind now covers every leg after it.
         let rec_pos = flat_c
             .find("crate::mm::vmm::register_vspace_record(")
             .expect("register_vspace_record missing");
@@ -160,13 +168,26 @@ mod tests {
         assert!(flat_c.contains("pmm.allocate(0)"));
         assert!(flat_c.contains("vmm.map_page(va,stack_frames[p],flags)"));
         assert!(flat_c.contains("crate::sched::scheduler::create_user_thread("));
-        // The rollback covers only already-pushed BootedComponents.
+        // The caller rollback covers only already-pushed
+        // BootedComponents — now correctly, with the armed generation.
         assert!(flat_c.contains("forbootedinset.components.iter(){"));
         assert!(flat_c.contains("let_=crate::sched::scheduler::delete_thread(booted.thread_idx);"));
         assert!(flat_c.contains("let_=crate::cap::space::destroy_cspace_handle(booted.cspace_root);"));
         assert!(flat_c.contains("let_=crate::mm::vmm::destroy_vspace("));
-        // The documented-residual claim the finding cites.
-        assert!(flat_c.contains("closedbyA1/A2teardown"));
+        assert!(flat_c.contains("crate::mm::vmm::vspace_generation_of(vspace_phys)"));
+        // The internal unwind exists and every post-commit failure
+        // leg routes through it (five call sites + the definition).
+        assert!(flat_c.contains("fnunwind_spawn("));
+        assert!(
+            flat_c.matches("unwind_spawn(").count() >= 6,
+            "spawn_component failure legs must all route through unwind_spawn"
+        );
+        // The documented-residual claim the finding cited is gone —
+        // there is no residual.
+        assert!(
+            !flat_c.contains("closedbyA1/A2teardown"),
+            "the stale A1/A2-residual claim survived the fix"
+        );
     }
 
     /// F-COMP-1-1's consequence arm — the boot path logs the
@@ -184,32 +205,52 @@ mod tests {
     /// but not `attachment_domain`, and its rollback restores only
     /// `states`/`generations` — while `issue_dma_attachment` records
     /// the domain token and the §6.6 guard refuses on either field.
+    /// Re-aim (a-comp-corr): the finding is FIXED — the anchors now
+    /// pin the symmetric pair. `provision_device` clears BOTH fields
+    /// (re-provision dissolves the prior attachment — the device
+    /// generation bump already stamps the new cycle) and its
+    /// rollback restores issued + domain alongside
+    /// states/generations — the pair can never split. The old
+    /// "a new provisioning cycle may issue" comment (the one the
+    /// surviving-domain veto contradicted) is asserted GONE.
     #[test]
     fn f_comp_1_2_provision_clears_issued_not_domain_and_rollback_incomplete() {
         let b = read_anchor(BROKER);
         let flat_b = flat(&b);
-        // The clear site — attachment_issued only.
+        // The clear site — now the symmetric pair.
         assert!(flat_b.contains("self.attachment_issued[index]=false;"));
+        assert!(flat_b.contains("self.attachment_domain[index]=None;"));
         // The issue path sets attachment_domain = Some(presented).
         assert!(flat_b.contains("self.attachment_domain[index]=Some(presented);"));
         // The §6.6 guard refuses on either field.
         assert!(flat_b.contains(
             "ifself.attachment_issued[index]||self.attachment_domain[index].is_some(){"
         ));
-        // The rollback restores states + generations verbatim.
+        // The rollback restores states + generations AND the
+        // attachment pair — issued + domain.
         assert!(flat_b.contains("self.states[index]=previous_state;"));
         assert!(flat_b.contains("self.generations[index]=previous_generation;"));
-        // The comment's promise the surviving domain vetoes.
-        assert!(flat_b.contains("anewprovisioningcyclemayissueanewattachmenttoken"));
-        // revoke/release DO clear the domain — the asymmetry is
-        // specific to provision.
-        assert!(flat_b.contains("self.attachment_domain[index]=None;"));
+        assert!(flat_b.contains("letprevious_issued=self.attachment_issued[index];"));
+        assert!(flat_b.contains("letprevious_domain=self.attachment_domain[index];"));
+        assert!(flat_b.contains("self.attachment_issued[index]=previous_issued;"));
+        assert!(flat_b.contains("self.attachment_domain[index]=previous_domain;"));
+        // The comment's stale promise the surviving domain vetoed is
+        // gone — the cycle dissolves the attachment instead.
+        assert!(
+            !flat_b.contains("anewprovisioningcyclemayissueanewattachmenttoken"),
+            "the stale re-issue claim survived the symmetric-pair fix"
+        );
     }
 
     /// F-COMP-1-3 — the F-16 rights-subset gate is invoked at its
     /// only call site with `parent_rights = RIGHTS_ALL` (0x1F) while
     /// `capability_request_to_rights` emits only subsets of
     /// `READ|WRITE` — `child & !parent` can never be nonzero there.
+    /// Re-aim (a-comp-corr): the sanctioned fix kept the wider mask
+    /// and documented WHY in place — the gate is vacuous BY DESIGN at
+    /// this kernel-parent site, and the comment names the future
+    /// DeriveFrom/delegation call site it guards. Both the defect
+    /// anchors and the new documentation hold.
     #[test]
     fn f_comp_1_3_declared_grants_gate_is_vacuous_at_sole_call_site() {
         let c = read_anchor(CONSUMER);
@@ -223,13 +264,24 @@ mod tests {
         let v = read_anchor(VALIDATOR);
         let flat_v = flat(&v);
         assert!(flat_v.contains("child_rights&!parent_rights"));
+        // The vacuity is now documented in place, naming the future
+        // delegation call site that must thread real parent rights.
+        assert!(flat_c.contains("a-comp-corr(F-COMP-1-3)"));
+        assert!(flat_c.contains("definitionallytotal"));
+        assert!(flat_c.contains("DeriveFrom/delegation"));
     }
 
     /// F-COMP-1-4 — `issue_dma_attachment` consults the ownership
     /// table under the `PHASE2_BROKER` hold (cap/space.rs), and
     /// `owner_of` locks `CLAIM_TABLES` — an edge the ownership doc
-    /// contract does not name (which declares leaf + "callers hold
+    /// contract did not name (which declares leaf + "callers hold
     /// CAP_SPACE").
+    /// Re-aim (a-comp-corr): the sanctioned fix documents the edge
+    /// in place — the `CLAIM_TABLES` lock-ordering comment now names
+    /// the `CAP_SPACE → PHASE2_BROKER → CLAIM_TABLES` path from
+    /// `Broker::issue_dma_attachment`, so the callers-above set is
+    /// complete on the record. Both the defect anchors and the new
+    /// documentation hold.
     #[test]
     fn f_comp_1_4_phase2_broker_to_claim_tables_edge_is_real() {
         let cs = read_anchor(CAP_SPACE);
@@ -243,10 +295,14 @@ mod tests {
         let o = read_anchor(OWNERSHIP);
         let flat_o = flat(&o);
         assert!(flat_o.contains("CLAIM_TABLES.lock().ownership.owner_of(device)"));
-        // The doc contract the edge lives outside of (the comment
-        // wraps — `leaf` lands after a `//!` on the next line).
+        // The doc contract keeps its leaf claim, and now names the
+        // edge explicitly (the comment wraps — `leaf` lands after a
+        // `//!` on the next line).
         assert!(flat_o.contains("thetable'sownmutexisa"));
         assert!(flat_o.contains("leafthatneveracquiresanything"));
+        assert!(flat_o.contains("CAP_SPACE→PHASE2_BROKER→CLAIM_TABLES"));
+        assert!(flat_o.contains("Broker::issue_dma_attachment"));
+        assert!(flat_o.contains("a-comp-corr"));
     }
 
     /// The conformant anchors hold across the surface: the

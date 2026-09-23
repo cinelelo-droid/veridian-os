@@ -60,7 +60,14 @@ mod tests {
     // badge-provenance + copyout arms + the pending-consume wake +
     // the deliverable narrowing → merged recount 143,970 / 560 / 133
     // (lane cut pre-boot-merge at 143,622/559 — recomputed).
-    const EXPECT_LOC: usize = 143_970;
+    // Re-aim (a-comp-corr-merge): the four F-COMP-1-* fixes carry +126
+    // (component/consumer +109 — the spawn-internal unwind + the
+    // caller-side generation re-derivation + the F-16 doc; platform/
+    // broker +11 — the symmetric attachment pair; platform/ownership
+    // +6 — the named lock edge); unsafe/asm unchanged → merged
+    // recount 144,096 / 560 / 133 (lane cut pre-ulib-merge at
+    // 143,642 — recomputed).
+    const EXPECT_LOC: usize = 144_096;
     const EXPECT_UNSAFE: usize = 560;
     const EXPECT_ASM: usize = 133;
 
@@ -235,7 +242,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,970", "560", "133"] {
+        for s in ["248", "144,096", "560", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
