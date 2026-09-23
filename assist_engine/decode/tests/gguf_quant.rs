@@ -14,6 +14,7 @@
 
 use assistant_decode::{
     dequant_row, Engine, EngineConfig, ForwardModel, GgufArena, GgufModel, Greedy, Scratch,
+    Staged,
     ScratchPlan,
 };
 use assistant_model::{GgmlType, GgufFile};
@@ -94,8 +95,12 @@ fn assert_within_step(qfile: &[u8], name: &[u8], row: usize, k: usize) {
     assert_eq!(ft.gtype, GgmlType::F32);
     let mut qrow = [0.0f32; 1024];
     let mut frow = [0.0f32; 1024];
-    dequant_row(qfile, &qt, row, k, &mut qrow).unwrap();
-    dequant_row(F32_GGUF, &ft, row, k, &mut frow).unwrap();
+    let mut qsrc = Staged::new(qfile);
+    let mut fsrc = Staged::new(F32_GGUF);
+    let mut qenc = vec![0u8; 8 * 1024];
+    let mut fenc = vec![0u8; 8 * 1024];
+    dequant_row(&mut qsrc, &mut qenc, &qt, row, k, &mut qrow).unwrap();
+    dequant_row(&mut fsrc, &mut fenc, &ft, row, k, &mut frow).unwrap();
     let bound = row_scale_bound(qfile, name, row, k);
     for i in 0..k {
         let err = (qrow[i] - frow[i]).abs();
@@ -115,7 +120,9 @@ fn row_bits(qfile: &[u8], name: &[u8], row: usize, k: usize) -> [u32; 4] {
     let f = GgufFile::parse(qfile).unwrap();
     let t = f.tensor(name).unwrap().unwrap();
     let mut dst = [0.0f32; 1024];
-    dequant_row(qfile, &t, row, k, &mut dst).unwrap();
+    let mut src = Staged::new(qfile);
+    let mut enc = vec![0u8; 8 * 1024];
+    dequant_row(&mut src, &mut enc, &t, row, k, &mut dst).unwrap();
     [
         dst[0].to_bits(),
         dst[1].to_bits(),
@@ -174,7 +181,9 @@ fn dequant_row_rejects_out_of_bounds() {
     let f = GgufFile::parse(Q8_GGUF).unwrap();
     let t = f.tensor(b"blk.0.attn_q.weight").unwrap().unwrap();
     let mut dst = [0.0f32; 1024];
-    assert!(dequant_row(Q8_GGUF, &t, t.dims[1] as usize, 64, &mut dst).is_err());
+    let mut src = Staged::new(Q8_GGUF);
+    let mut enc = vec![0u8; 8 * 1024];
+    assert!(dequant_row(&mut src, &mut enc, &t, t.dims[1] as usize, 64, &mut dst).is_err());
 }
 
 struct Rig {
@@ -192,7 +201,8 @@ fn rig(blob: &'static [u8]) -> Rig {
         .expect("ctx") as usize;
     let row: &'static mut [f32] = vec![0.0f32; 1024].leak();
     let ff2: &'static mut [f32] = vec![0.0f32; 1024].leak();
-    let model = GgufModel::load(blob, ctx, GgufArena { row, ff2 }).expect("model loads");
+    let enc: &'static mut [u8] = vec![0u8; 8 * 1024].leak();
+    let model = GgufModel::load(blob, ctx, GgufArena { row, ff2, enc }).expect("model loads");
     let cfg = *model.config();
     let words = cfg.kv_per_token() * cfg.context;
     let plan = ScratchPlan::for_config(&cfg).unwrap();

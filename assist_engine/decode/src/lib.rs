@@ -20,10 +20,12 @@ pub mod model;
 pub mod sampler;
 pub mod scratch;
 pub mod stub;
+pub mod weights;
 
 pub use engine::{Engine, EngineConfig, GenerateOutcome, StopReason};
 pub use error::DecodeError;
-pub use gguf_model::{dequant_row, GgufArena, GgufModel, MAX_LAYERS};
+pub use gguf_model::{dequant_row, GgufArena, GgufModel, PULL_WINDOW_BYTES, MAX_LAYERS};
+pub use weights::{Pulled, Staged, WeightsSource};
 pub use model::{ForwardModel, ModelConfig};
 pub use sampler::{Greedy, Sampler};
 pub use scratch::{Scratch, ScratchPlan};

@@ -717,18 +717,28 @@ mod tests {
             gm.contains("_=>returnErr(DecodeError::BadModel(\"ggmltypewithoutrowdequant\"))"),
             "dequant_row's fail-closed default moved"
         );
-        // Every arm's stride is checked-mul'd and extent-bounded.
+        // G16: the seven arms decode from the fetched `enc` row — the
+        // stride is `row_byte_len` (one `byte_size(k)` call), the
+        // extent bound is per-tensor (`rel_off + row_bytes > t.byte_len()`)
+        // and the read goes through the `WeightsSource` exactly once.
         assert!(
-            gm.matches("checked_mul(blocks).and_then(|v|v.checked_mul(BS)).is_none()")
-                .count()
-                == 5,
-            "a dequant_row checked-stride bound moved — re-derive"
+            gm.contains("r.checked_mul(row_bytes).ok_or(DecodeError::BadModel(\"rowoverflow\"))?;"),
+            "dequant_row's checked stride moved — re-derive"
         );
         assert_eq!(
-            gm.matches(">data.len(){returnErr(DecodeError::BadModel(\"rowoutofbounds\"));}")
+            gm.matches(">t.byte_len()?{returnErr(DecodeError::BadModel(\"rowoutofbounds\"));}")
                 .count(),
-            7,
-            "a dequant_row extent bound moved — re-derive"
+            1,
+            "dequant_row's per-tensor extent bound moved — re-derive"
+        );
+        assert_eq!(
+            gm.matches("src.read_at(off,&mutenc[..row_bytes])?;").count(),
+            1,
+            "dequant_row's source read moved — re-derive"
+        );
+        assert!(
+            gm.contains("letdata=&enc[..row_bytes];"),
+            "dequant_row's enc decode surface moved"
         );
     }
 

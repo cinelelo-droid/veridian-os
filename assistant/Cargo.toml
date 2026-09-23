@@ -14,6 +14,11 @@ license.workspace = true
 # the ELF (the committed G5 fixture) rather than through the vfs
 # door. vfs-present profiles (G4/G5 runners) build without it.
 vfs-absent = []
+# G16: stream model weights through the vfs door — the staging leg
+# keeps `model.gguf` armed (header-only residency) and the dequant
+# path pulls each row's encoded bytes per-call. The staged impl stays
+# the default; this profile is the instruct-class residency path.
+weights-stream = []
 
 [dependencies]
 libveridian = { path = '../libveridian' }

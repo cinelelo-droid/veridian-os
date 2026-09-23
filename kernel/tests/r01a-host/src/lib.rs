@@ -9051,3 +9051,10 @@ pub mod r_sys_rev1;
 // path, the CMD_FAILED success record, and the ledger-row position +
 // sidecar fields.
 pub mod r_u18;
+// r_g16 — Track G.16 (ai/g16-weights): the file-backed WeightsSource
+// (Staged default + Pulled bounded-window impl), the header-scope
+// parse_scoped, the assistant weights-stream profile (armed fd +
+// SEEK/bulk-pull fetch leg + WGT_SOURCE), the staged-vs-streamed
+// byte-identical parity gate, ctx-bound anchors, ledger row at END,
+// and the sidecar fields.
+pub mod r_g16;
