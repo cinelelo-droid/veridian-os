@@ -462,11 +462,17 @@ mod tests {
         }
         // END: only successor rows (audit-*, a-*, or a new | G lane)
         // may follow — G16 appended at END after this row.
+        // END: only successor rows (audit-*, a-*) may follow —
+        // G15's ai-track row lands after this lane's ledger write
+        // (r_g15 pins it as the ledger's own last row).
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| G"),
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| G15 "),
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

@@ -1,0 +1,108 @@
+timestamp_start=2026-09-23T22:13:44+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/tmp/g15-run2/logs/track-g15-tcg.com1 (-serial chardev:com1); guest RX scripted via /tmp/g15-run2/logs/track-g15-tcg.com1.in, guest TX drained from /tmp/g15-run2/logs/track-g15-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (eighteen legs: t1..t6 the G.11 set, t7 write|assist_mem_notes -> ok, t8 ls tmp: names it, t9 cat reads bytes verbatim, t10 df both providers, t11 find mem, t12 mem census, t13 stat, t14 file, t15 wc, t16 head, t17 tail, t18 grep pie:; SAVE transcript), ls tmp: (the mem file named), tool cat tmp:assist_mem_notes (second-session recall), tool write|assist_mem_scratch (2nd mem file ok), tool df, tool find mem, tool mem, tool stat tmp:assist_mem_notes, tool file tmp:assist_mem_notes, tool wc tmp:assist_mem_notes, tool head tmp:assist_mem_notes, tool tail tmp:assist_mem_notes, tool grep pie:tmp:assist_mem_notes, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 22:13:44 up  1:54,  0 users,  load average: 0.96, 0.78, 1.04
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/tmp/g15-run2/logs/track-g15-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g15-run2/esp -drive file=/tmp/g15-run2/disks/g15_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/g15-run2/ovmf/OVMF_VARS-g15.fd -display none
+note=TCG emulated-evidence for Track G.15 — the assistant's read-only senses: the [[tool:..]] alphabet's second observation wave (df/find/grep/wc/head/tail/stat/file/mem) parsed and executed by the CALLING client through its own doors (the vfs LS/OPEN/SEEK/READ_BULK/STAT pulls — zero new wire ops), the t\n splice riding the ordinary v2 PROMPT path — machinery legs green regardless of live-model cooperation; TOOL_LIVE records the honest verdict — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainG15=present_in_order
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@562 -> 1x [CONSOLE] irq4 fired@845
+iter1_order_pair_ok=1x [CONSOLE] close ack@851 -> 1x [SHELL] console hello ack ver=1@853
+iter1_order_pair_ok=1x [SHELL] prompt up@857 -> 1x [SHELL] cmd=help@2993
+iter1_order_pair_ok=1x [D3] blk provider registered@469 -> 1x [VFS] blk provider endpoint ok@567
+iter1_order_pair_ok=1x [D3] vfs registered@802 -> 1x [ASSIST] WGT_OPEN name=model.gguf@826
+iter1_order_pair_ok=1x [SPAWN] door thread armed@583 -> 1x [SPAWN] registered as pm@605
+iter1_order_pair_ok=1x [TMPFS] serving door=97@574 -> 1x [SHELL] cmd=help@2993
+iter1_order_pair_ok=1x [SHELL] cmd=run@3041 -> 1x [ASK] alive@3048
+iter1_order_pair_ok=1x [ASK] exit@8501 -> 1x [SHELL] cmd=ls@8530
+iter1_order_pair_ok=1x [ASK] TOOL_REFUSED code=@3719 -> 2x [ASK] TOOL_SPLICED sid=@3950
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="df"@6056 -> 10x [ASK] TOOL_SPLICED sid=@6326
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="mem"@6608 -> 1x [SHELL] TOOL_CALL call="mem"@9634
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="grep pie:tmp:assist_mem_notes"@8228 -> 11x [SHELL] TOOL_SPLICED sid=@11602
+iter1_order_pair_ok=1x [SHELL] cmd=quit@11636 -> 1x [SHELL] parked@11638
+iter1_order_pairs=all_honored
+iter1_wave2_crosscheck=matched
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t2 emitted=
+iter1_detail_found=[ASK] t7 emitted=
+iter1_detail_found=[ASK] t9 emitted=
+iter1_detail_found=[ASK] t10 emitted=
+iter1_detail_found=[ASK] t12 emitted=
+iter1_detail_found=[ASK] t18 emitted=
+iter1_detail_found=[ASK] TOOL_CALL call=
+iter1_detail_found=[ASK] TOOL_EXEC bytes=
+iter1_detail_found=[ASK] TOOL_RESULT bytes=
+iter1_detail_found=[ASK] TOOL_SPLICED sid=
+iter1_detail_found=[ASK] TOOL_REFUSED code=
+iter1_detail_found=[ASK] TOOL_BUDGET exhausted
+iter1_detail_found=[ASK] t1 TOOL_LIVE tag=
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] TOOL_EMIT scripted tag=
+iter1_detail_found=[SHELL] TOOL_CALL call=
+iter1_detail_missing=[SHELL] TOOL_REFUSED code=
+iter1_detail_missing=[SHELL] TOOL_LIVE tag=
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=18
+iter1_ask_tool_exec_count=17
+iter1_ask_tool_refused_count=1
+iter1_ask_tool_spliced_count=18
+iter1_ask_tool_budget_count=1
+iter1_ask_tool_live_count=3
+iter1_shell_tool_call_count=11
+iter1_shell_tool_exec_count=11
+iter1_shell_tool_refused_count=0
+iter1_shell_tool_spliced_count=11
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=11
+iter1_mem_write_call_count=2
+iter1_mem_dirent_seen_count=153
+iter1_wave2_df_count=2
+iter1_wave2_find_count=2
+iter1_wave2_mem_count=2
+iter1_wave2_stat_count=2
+iter1_wave2_file_count=2
+iter1_wave2_wc_count=2
+iter1_wave2_head_count=2
+iter1_wave2_tail_count=2
+iter1_wave2_grep_count=2
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_xscr_save_count=19
+iter1_shell_ask_save_count=11
+iter1_shell_cmd_count=15
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=b2d68cf9c0a8ae19369571bc68f0cc0bfc001bdbf0aac528424571866c361867
+timestamp_end=2026-09-23T23:23:46+00:00
+exit_status=0

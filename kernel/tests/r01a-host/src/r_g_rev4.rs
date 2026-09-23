@@ -202,13 +202,14 @@ mod tests {
             t.contains("b\"refused wire-ambiguity\""),
             "the shared refusal text moved"
         );
-        // The five userland sites (a-g4-corr grew exec_write's
-        // census code-0 arm): exec_cat, exec_ls's Err(0) arm,
-        // exec_ps, exec_status, exec_write.
+        // The six userland sites (a-g4-corr grew exec_write's
+        // census code-0 arm; G.15 added the wave-2 verbs' shared
+        // `push_refuse` funnel): exec_cat, exec_ls's Err(0) arm,
+        // exec_ps, exec_status, exec_write, push_refuse.
         assert_eq!(
             t.matches("push_refuse_ambiguity").count(),
-            6,
-            "push_refuse_ambiguity site count drifted (def + 5 uses)"
+            7,
+            "push_refuse_ambiguity site count drifted (def + 6 uses)"
         );
         assert!(
             t.matches("RefusedCode(0,").count() >= 3,

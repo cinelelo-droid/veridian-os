@@ -9182,3 +9182,13 @@ pub mod r_tcb_corr;
 // preserves generations (resurrection closed), refused retypes
 // restore the watermark, and the ledger-row-END + sidecar fields.
 pub mod r_cnode_corr;
+
+// r_g15 — G15 (ai/g15-toolwave2): the tool alphabet's second
+// OBSERVATION wave — df/find/grep/wc/head/tail/stat/file/mem, nine
+// read arms on the caller's own doors inside userland_rt. Pins
+// assert the 15-verb alphabet, the wave-2 grammar + dispatch arms,
+// the shared read_window/ls_drain machinery, the named bounds +
+// marker vocabulary, the ask t10..t18 legs, the in-place
+// conformance extensions, the recorded uptime/sys + du drops, the
+// ledger row at END, and the sidecar fields.
+pub mod r_g15;
