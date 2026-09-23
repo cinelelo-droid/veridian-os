@@ -101,7 +101,11 @@ mod tests {
     // fault-forward unlink + badge doc) — lane cut pre-sys-merge
     // at 144,512/561; over the merged base the delta is +430 LoC,
     // +1 unsafe → merged recount 144,751 / 559 / 133.
-    const EXPECT_LOC: usize = 144_751;
+    // Re-aim (ipc-r1-corr): `arch/x86_64/syscall` +12 (the
+    // F-IPC-REV-1-1 chained-pick `gen + state == BlockedOnSend`
+    // revalidation + bound comment) → merged recount
+    // 144,763 / 559 / 133.
+    const EXPECT_LOC: usize = 144_763;
     const EXPECT_UNSAFE: usize = 559;
     const EXPECT_ASM: usize = 133;
 
@@ -283,7 +287,8 @@ mod tests {
         // 144,099/144,149 / 560.
         // Re-aim (a-ipc-corr-merge): published figure is now
         // 144,751 — the historical hop carries still cite 144,096.
-        for s in ["248", "144,751", "559", "133"] {
+        // Re-aim (ipc-r1-corr): published figure is now 144,763.
+        for s in ["248", "144,763", "559", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

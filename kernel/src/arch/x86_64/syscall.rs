@@ -885,10 +885,22 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
         };
 
-        if ep
-            .pop_send_already_locked(next_client_idx, next_client_entry)
-            .is_none()
-        {
+        let next_client = ep.pop_send_already_locked(next_client_idx, next_client_entry);
+        // ipc-r1-corr (F-IPC-REV-1-1): revalidate the popped peer -
+        // the same `gen + state == BlockedOnSend` gate the slowpath's
+        // chained pick carries at its `filter(|peer| ..)` leg
+        // (mod.rs). A queue-linked node that left BlockedOnSend is a
+        // stale candidate: the pop already shed it (the next queued
+        // candidate is head now), the refusal defers delivery to the
+        // slowpath, and a non-BlockedOnSend peer is never delivered
+        // to. The held THREADS guard discharges the generation arm
+        // structurally (a locked slot cannot be recycled), but both
+        // arms ride for parity with the slowpath shape.
+        let next_client = next_client.filter(|peer| {
+            peer.generation == next_client_entry.tcb.generation
+                && next_client_entry.tcb.state == ThreadState::BlockedOnSend
+        });
+        if next_client.is_none() {
             drop(next_client_lock);
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);

@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **144,751** | **+4,367** |
+| `kernel/src` LoC | 140,384 | **144,763** | **+4,379** |
 | lexical unsafe sites | 556 | **559** | +3 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -252,13 +252,18 @@ F-IPC-1-9 gated head advances + the Suspended/cancelled waiter
 refusals), `arch/x86_64/interrupts` +12 (the F-IPC-1-7 queued
 fault-forward unlink + the F-IPC-1-13 badge provenance doc) —
 144,330 carried to 144,751 (merge-chronology renumbered — the
-lane cut pre-sys-merge at 144,512/561).
+lane cut pre-sys-merge at 144,512/561). (xxv) +12 — `ipc-r1-corr`
+(the ipc-rev-1 corrective): `arch/x86_64/syscall` +12 (the
+F-IPC-REV-1-1 fastpath chained-pick `gen + state == BlockedOnSend`
+revalidation + its bound comment) — 144,751 carried to 144,763.
+Hop (xxv) carries +0 unsafe +0 `asm!` (the revalidation is a
+safe-code `.filter` arm beside the existing callsite).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,298 | **281** | **88** | splits in §3.1 |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,310 | **281** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 8,810 | 47 | 0 | `mod` 37, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
@@ -273,7 +278,7 @@ lane cut pre-sys-merge at 144,512/561).
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **144,751** | **559** | **133** | sums re-derived in-pin |
+| **total** | **248** | **144,763** | **559** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

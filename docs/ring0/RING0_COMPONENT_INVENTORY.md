@@ -508,3 +508,15 @@ F-IPC-1-8/-1-10 cancel-flag clears; `ipc/` +61: `endpoint` +45 +
 Suspended/cancelled waiter refusals); +1 unsafe (the reply-leg
 door's `unsafe {}` frame read inside the gen+state hold,
 `syscall/` 48→49); `asm!` unchanged. No component added or removed.
+
+
+## ipc-r1-corr recount row (2026-09-23 — re-derived post-ipc-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,763 LoC / 559 lexical unsafe / 133 `asm!`** — +12
+LoC net, +0 unsafe over the a-ipc-corr figure; the ipc-r1-corr
+kernel/src delta is `arch/x86_64/syscall` +12 (the F-IPC-REV-1-1
+fastpath chained-pick `gen + state == BlockedOnSend` revalidation
+— a safe-code `.filter` arm beside the existing callsite, mirroring
+the slowpath's mod.rs:4189 gate — plus its bound comment); `asm!`
+unchanged. No component added or removed.

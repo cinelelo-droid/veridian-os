@@ -72,7 +72,7 @@ METHOD: corr/ipc-1 branched at hoplite/parion-f1e092d0 HEAD 43582a78;
         +45, ipc/notification +16, interrupts +12; +1 unsafe syscall
         mod 37→38); host suite run from neutral cwd;
         tools/check-abi-freeze.sh.
-PINS: +14 r_ipc_corr — suspend-window closed at every edge (refuse +
+PINS: +16 r_ipc_corr — suspend-window closed at every edge (refuse +
       post-hold unlink + mark-preserving leg + resume gate +
       prepare/push refusals), arm/consume census 2↔9 + fabricated
       chain gone, badge-provenance parity (endpoint_cap.badge writes
@@ -99,7 +99,7 @@ $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian
 test result: ok. 3669 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.04s
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
-(3669 = 3638 baseline + 14 r_ipc_corr + collateral growth; 0 failed)
+(3669 = 3638 baseline + 16 r_ipc_corr + collateral growth; 0 failed)
 
 $ cargo check -p veridian-kernel --target x86_64-unknown-none
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.67s

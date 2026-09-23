@@ -541,7 +541,9 @@ mod tests {
         // 144,751 / 559 — the IPC corrective's +421 LoC / +1 unsafe
         // over the a-sys-corr base (lane cut pre-sys-merge at
         // 144,512/561 — merge-chronology renumbered).
-        assert_eq!(loc, 144_751, "kernel/src LoC drifted: {loc}");
+        // Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
+        // revalidation carries arch/x86_64/syscall +12 → 144,763.
+        assert_eq!(loc, 144_763, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 559, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }

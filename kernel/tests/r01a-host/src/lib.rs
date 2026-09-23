@@ -9085,3 +9085,11 @@ pub mod r_ipc_rev1;
 // anchors (gate ordering, checked decoders, exit totality, park gate),
 // and the ledger-row-END + sidecar + README-tally fields.
 pub mod r_vmm_audit1;
+// r_ipc_r1_corr — ipc-r1-corr (corr/ipc-r1) pins: the REV-IPC-1
+// corrective — F-IPC-REV-1-1's fastpath chained-pick `gen + state ==
+// BlockedOnSend` callsite revalidation (the same shape the slowpath
+// carries at mod.rs:4189; the endpoint helper keeps bound+dying
+// only), F-IPC-REV-1-2's both corrective reports present,
+// F-IPC-REV-1-3's +14→+16 count-cell restatement census, and the
+// `| ipc-r1-corr |` ledger row at END + sidecar fields.
+pub mod r_ipc_r1_corr;

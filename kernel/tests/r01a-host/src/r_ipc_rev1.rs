@@ -399,15 +399,18 @@ mod tests {
         );
     }
 
-    /// This lane's findings' anchors are real: F-IPC-REV-1-1's named
-    /// asymmetry exists in source — `pop_send_already_locked` carries
-    /// `is_bound_here` + `dying` but no `state` comparison on the
-    /// popped peer (the slowpath's chained filter carries
-    /// `generation + BlockedOnSend` at mod.rs's `filter(|peer| ..)`
-    /// leg and the fastpath's own CALL arm carries
-    /// `state != BlockedOnReceive`); and the bound is unreachable
-    /// today — `suspend_thread`'s sole callsite is the door's
-    /// pre-unlinked path. F-IPC-REV-1-2's named file is absent.
+    /// This lane's findings' anchors — Re-aim (ipc-r1-corr):
+    /// F-IPC-REV-1-1 resolved. The fastpath chained pick now revalidates
+    /// the popped peer's `gen + state == BlockedOnSend` at the callsite
+    /// (`arch/x86_64/syscall.rs`'s `.filter` arm beside the pop, same
+    /// shape as the slowpath's mod.rs:4189 leg) — a stale candidate is
+    /// skipped and the refusal defers delivery to the slowpath; a
+    /// non-BlockedOnSend peer is never delivered to. The endpoint
+    /// helper itself still gates bound+dying only — the gate lives at
+    /// the consume site, exactly where the slowpath carries it.
+    /// F-IPC-REV-1-2 resolved — the named report now exists.
+    /// F-IPC-REV-1-3 discharged — r_ipc_corr still carries 16 tests
+    /// and the restated cells agree with it.
     #[test]
     fn rev1_findings_anchors() {
         let ep_raw = read_anchor(ENDPOINT);
@@ -427,10 +430,14 @@ mod tests {
             body.contains("entry.tcb.dying"),
             "pop_send_already_locked lost its dying gate"
         );
+        // Re-aim (ipc-r1-corr): the state revalidation landed at the
+        // callsite, not inside the helper — the helper still gates
+        // bound+dying only, matching the slowpath's consume-site
+        // placement.
         assert!(
             !body.contains("state==ThreadState::BlockedOnSend"),
-            "F-IPC-REV-1-1 resolved — the chained pick gained the \
-             slowpath's state revalidation; drop this finding's anchor"
+            "pop_send_already_locked gained an in-helper state gate — \
+             the callsite filter is the parity leg, not a second gate"
         );
         let sys = flat(&read_anchor(SYS));
         assert!(
@@ -447,21 +454,32 @@ mod tests {
             fp.contains("state!=ThreadState::BlockedOnReceive"),
             "the fastpath CALL arm's receiver state gate moved"
         );
-        // F-IPC-REV-1-2: the named corrective report file is absent —
-        // the corrective's claims live in the sidecar, ledger row,
-        // and r_ipc_corr pins.
+        // Re-aim (ipc-r1-corr): the callsite filter revalidates the
+        // popped peer — gen + state == BlockedOnSend — and the
+        // is_none leg refuses delivery back to the slowpath.
         assert!(
-            !anchor_path(ABSENT_REPORT).exists(),
-            "A-IPC-1-CORRECTIVE.md now exists — drop F-IPC-REV-1-2"
+            fp.contains("next_client_entry.tcb.state==ThreadState::BlockedOnSend"),
+            "F-IPC-REV-1-1 regressed — the fastpath chained pick lost \
+             its popped-peer gen+state revalidation"
         );
-        // F-IPC-REV-1-3: the corrective's pin file carries 16 tests
-        // — the "+14" count (commit subject + sidecar PINS + ledger
-        // row) is a report-shape nit, same class as F-SYS-REV-1-1.
+        assert!(
+            fp.contains("ifnext_client.is_none(){"),
+            "the stale-candidate refusal leg moved"
+        );
+        // F-IPC-REV-1-2 resolved — the corrective report exists.
+        // Re-aim (ipc-r1-corr): flips to exists().
+        assert!(
+            anchor_path(ABSENT_REPORT).exists(),
+            "A-IPC-1-CORRECTIVE.md missing — F-IPC-REV-1-2 reopened"
+        );
+        // F-IPC-REV-1-3: the corrective's pin file carries 16 tests —
+        // the restated cells (sidecar PINS + ledger row) now agree;
+        // the commit subject stands as immutable history.
         let corr = read_anchor(CORR_PINS);
         assert_eq!(
             corr.matches("#[test]").count(),
             16,
-            "r_ipc_corr test census drifted — the +14 claim's counter-evidence"
+            "r_ipc_corr test census drifted — the restated +16 cells' evidence"
         );
     }
 

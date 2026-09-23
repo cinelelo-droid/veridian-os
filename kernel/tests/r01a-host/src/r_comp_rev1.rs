@@ -416,6 +416,9 @@ mod tests {
     /// framebuffer; hop (xxi) = comp-r1-corr +50; hop (xxii) =
     /// a-ipc-corr +363 / +1 unsafe = merged truth 144,512 / 561.)
     /// Re-aim (a-ipc-corr): the cells were 144,149 / 560.
+    /// Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
+    /// revalidation carries arch/x86_64/syscall +12 → merged truth
+    /// 144,763 / 559 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         fn recount_kernel_src() -> (usize, usize, usize, usize) {
@@ -452,7 +455,7 @@ mod tests {
         }
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_751, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_763, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 559, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }
