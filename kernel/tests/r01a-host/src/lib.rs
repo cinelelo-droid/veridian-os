@@ -8132,9 +8132,11 @@ pub mod r42_3;
 
 // Track G.12 (ai/g12-mem): the one bounded write arm
 // `[[tool:write|assist_mem_<slug>|<text>]]` — pipe grammar,
-// slug/bounds/namespace caps, the same-hold census-before-create
-// ordering, verbatim refusals, claims-free domain, conformance
-// legs, runner/ledger/sidecar conventions.
+// slug/bounds/namespace caps, the same-session census-before-create
+// ordering (m-G4-1: the hold orders the caller's own legs only;
+// `too-many-files` is the last bound), verbatim refusals,
+// claims-free domain, conformance legs, runner/ledger/sidecar
+// conventions.
 pub mod r_g12;
 
 // Lane `audit/init-1` (audit-init-1): the third external adversarial
@@ -8154,6 +8156,14 @@ pub mod r_i_audit1;
 // bounded-pull totality), the corpus cases, and the ledger/sidecar
 // conventions.
 pub mod r_g_rev4;
+
+// Lane `a-g4-corr` (corr/a-g4): the G-rev-4 corrective — M-G4-1's
+// mem_census pull_bounded conversion (the hole dies by construction:
+// every truncation shape is a refusal, never a silent undercount),
+// m-G4-1's corrected hold-prose at every claim site, the two
+// census-sentinel corpus cases + pipe-in-text conformance check,
+// the ledger row at END, and the sidecar fields.
+pub mod r_g4_corr;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

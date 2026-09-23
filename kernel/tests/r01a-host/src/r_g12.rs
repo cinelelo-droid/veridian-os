@@ -9,7 +9,7 @@
 //! `TOOL_WRITE_TEXT_MAX=768` inside `TOOL_RESULT_MAX=896`, the
 //! tag still inside `TOOL_TAG_INNER_MAX=94`, `TOOL_BUDGET=4`
 //! unchanged, the dedicated namespace bound `MEM_FILES_MAX=2` vs
-//! `TMPFS_MAX_FILES=8`), the same-hold ordering (`mem_census` inside
+//! `TMPFS_MAX_FILES=8`), the same-session ordering (`mem_census` inside
 //! the tmpfs epoch BEFORE `D3_VFS_CREATE`), each refusal class
 //! typed-and-spliced verbatim (`bad-name` / `too-large` /
 //! `mem-bound`), the claims-free assistant domain unchanged (R-AI-4
@@ -137,9 +137,11 @@ mod tests {
         }
     }
 
-    /// (iv) The same-hold ordering: `mem_census` runs inside the
-    /// client's tmpfs epoch BEFORE `D3_VFS_CREATE` — the bound is
-    /// counted in the same hold that would create, and an existing
+    /// (iv) The same-session ordering: `mem_census` runs inside the
+    /// client's tmpfs epoch BEFORE `D3_VFS_CREATE` — the hold orders
+    /// this caller's own LS→CREATE legs (m-G4-1 corrected: the epoch
+    /// binds the session, not the table; the provider's typed
+    /// `too-many-files` ERR is the last bound), and an existing
     /// name overwrites its own slot (`!exists` guards the bound).
     #[test]
     fn same_hold_before_create() {
