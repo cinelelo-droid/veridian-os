@@ -1,5 +1,5 @@
 timestamp_start=2026-09-22T21:50:00+00:00
-lane=42.3 — release engineering (H); base hoplite/parion-f1e092d0@e0173081 post-rebase (tip carried 42.1 + 42.2 + 39.2-corr merges — 39.2-corr touched kernel/src +162 LoC, so run/verify evidence below is the post-rebase re-run at lane head 60965148, not the earlier 672dcc5d run); lane branch p42/3-release
+lane=42.3 — release engineering (H); base hoplite/parion-f1e092d0@3e502970 final rebase (the lane absorbed three upstream landings: 42.1+42.2+39.2-corr — kernel/src +162 LoC; then 42.4+42.5+r21_2-fix+41-ev — 41-ev touched init/src/loader.rs + vmm_smoke/src/pt_leg.rs, real release inputs; the evidence below is the THIRD real run+verify at final head 9a5b7ee8 so the manifest's source_commit names an on-branch state; the two earlier runs at 672dcc5d and 60965148 are recorded history); lane branch p42/3-release
 row=PLAN-PHASE42.md row 42.3 verbatim — tools/release.sh authored (P42-R5 release set + MANIFEST.sha256 + input-pins header + --verify rebuild-diff leg, DQ-42-3(a)); docs/ring0/RELEASE-1.0.md record (artefact list + input pins + P42-R2 verbatim); evidence = the real run on this lane (P42-R7).
 
 == release set (P42-R5 verbatim) ==
@@ -16,7 +16,7 @@ row=PLAN-PHASE42.md row 42.3 verbatim — tools/release.sh authored (P42-R5 rele
 
 == input pins (header, verbatim — host inputs pinned by hash, never shipped; P42-R2/R5) ==
   # VeridianOS MANIFEST.sha256 — tools/release.sh (Phase 42.3; P42-R2 honesty floor, P42-R5 release set)
-  # source_commit=60965148beee7e6991aeaee7a485a7d493739288
+  # source_commit=9a5b7ee8e76ea8d46abf42cd8aac5acc48100908
   # source_tree_dirty=yes
   # toolchain_channel=nightly-2026-09-02 (rust-toolchain.toml pin verbatim)
   # rust_toolchain_toml_sha256=bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
@@ -46,7 +46,7 @@ full log: kernel/logs/r42-3/release-run1.log (RUN_RC=0). Verdict tail verbatim:
   RUN_RC=0
 
 == run 2 — the --verify leg (DQ-42-3(a); verify IS the reproducibility proof) ==
-cmd=tools/release.sh --verify  (wipes buildroot output/ again, full rebuild from pinned inputs at 60965148, byte-diff of artefact manifest lines + non-source pins)
+cmd=tools/release.sh --verify  (wipes buildroot output/ again, full rebuild from pinned inputs at final head 9a5b7ee8, byte-diff of artefact manifest lines + non-source pins)
 full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verbatim:
   [VERIFY] reference=/home/ubuntu/repos/veridian-os/target/release-1.0/MANIFEST.sha256
   [VERIFY] rebuilt  =/home/ubuntu/repos/veridian-os/target/release-1.0.verify/MANIFEST.sha256
@@ -57,7 +57,7 @@ full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verba
 
 == manifest verbatim ==
   # VeridianOS MANIFEST.sha256 — tools/release.sh (Phase 42.3; P42-R2 honesty floor, P42-R5 release set)
-  # source_commit=60965148beee7e6991aeaee7a485a7d493739288
+  # source_commit=9a5b7ee8e76ea8d46abf42cd8aac5acc48100908
   # source_tree_dirty=yes
   # toolchain_channel=nightly-2026-09-02 (rust-toolchain.toml pin verbatim)
   # rust_toolchain_toml_sha256=bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
@@ -75,7 +75,7 @@ full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verba
   # inputs=host-supplied (OVMF firmware, QEMU binary, rust toolchain) pinned by hash/version — never shipped
   556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab  disks/d1.img
   664c930f4b401b1e2218bb2e89bc76d29375831d632e8cd5985e60b6361f4823  esp/EFI/BOOT/BOOTX64.EFI
-  914c290abd3a4dab77ff62e5685e644f1d209dbcfe706fbe0451ce0aa94db0cc  esp/EFI/veridian/init.elf
+  b8cdde0e62d7fdc23f9339882f8771587e2c17fafab65d528f22e2eeb75e4e72  esp/EFI/veridian/init.elf
   a90a18af8913d6c1ffaf92089a0d49effc1f64b90cbb56125d5218dd2d819b9c  esp/EFI/veridian/initramfs.tar
   1935e6a9a35ec3caf628c187a62b5c1ca8109033a830e88d4b21d30f37366313  esp/EFI/veridian/kernel.bin
   cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515  linux-guest/bzImage
@@ -97,7 +97,7 @@ full log: kernel/logs/r42-3/release-verify.log (VERIFY_RC=0). Verdict tail verba
   1edd52c33476ada1518bc603843181875a157e85930973db83ce8a03bf6f4649  userland/user-pmprobe.elf
   91ffc9e06336afcb01ee9542e53ba303a9f0ec1e70eee78ff9b1965eeb469618  userland/vfs_server.elf
   5dafe642305856eb8b7d15b0191b7556234340b69355003a7af9e87459f24ba3  userland/virtio_blk_driver.elf
-  29a6b3f172c988d4d8328c47d7d2d89b7bed56c40bcc8cdd2036204d3b333137  vmm_smoke.elf
+  6f325f921436b0af1d28a19e67d6fae25c99bf0fedad21ef1c20a0dbe7230aac  vmm_smoke.elf
 
 == reproducibility interventions (honest disclosure — RELEASE-1.0.md §4 carries both; r42_3 pins assert them) ==
 1. BOOTX64.EFI — rust-lld stamps COFF TimeDateStamp (real epoch), the debug-directory entry stamp, and the 16-byte RSDS PDB GUID. First --verify run drifted on all three. release.sh now zeroes them on the shipped copy post-build (PE normalizer inside the script; the cargo-target artefact stays verbatim). Both copies converge to sha256 664c930f4b401b1e2218bb2e89bc76d29375831d632e8cd5985e60b6361f4823.
