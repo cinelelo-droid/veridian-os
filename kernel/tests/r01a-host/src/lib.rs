@@ -8149,6 +8149,9 @@ pub mod r_contrib;
 // ─── Lane contrib-2: the GitHub-surface files' structural pins ──────────
 pub mod r_contrib2;
 
+// ─── Lane contrib-3: the 1.0 release-notes + security-policy pins ─────────
+pub mod r_contrib3;
+
 // ─── Lane audit/g-assist-1: the second external audit cycle ─────────────
 // ASSIST wire + G.11 tool-call surface audit (findings-filed 0c/0M/1m/3n):
 // report presence + field shape, per-finding anchors re-derived, the
