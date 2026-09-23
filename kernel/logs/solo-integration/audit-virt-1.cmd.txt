@@ -1,0 +1,129 @@
+# audit-virt-1 — eleventh external audit: the VirtIO surface —
+# kernel/src/virtio/ split + packed virtqueue ring mechanics,
+# transport/capability parsing, core status + feature machines,
+# handoff/boot-selftest LDD boundary, device/queue_set, the
+# SYS_VIRTIO_* driver-facing doors + roundtrip/setup epilogue +
+# DMA map/unmap record arms in syscall/mod.rs, and adjacent glue
+# (cap/broker authority authorize, iommu drain/alloc bands,
+# crates/virtio-blk-driver request construction). Read-only lane:
+# report + pins + ledger row + sidecar fields.
+# lane: audit/virt-1 off hoplite/parion-f1e092d0 (head 84352a37)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d6819aacdd3a438b9b4e3e5cf3a94f9d)
+BASE: hoplite/parion-f1e092d0 @ 84352a37
+BRANCH: audit/virt-1
+COMMITS: audit virt-1: ×1
+SCOPE: kernel/src/virtio/queue/ (split + packed chain parsers:
+       next chains, cycle detection via visited-words,
+       VRING_DESC_F_INDIRECT table validation, chain bounds vs
+       queue_size, buffer len totals, used-ring idx wrap,
+       avail/used monotonicity, descriptor-table OOB on crafted
+       len/next; packed complete()/publish_head_used wrap-mark
+       arithmetic; detect_packed_overlaps event sort); device/
+       queue_set.rs; core/status.rs + core/features.rs (state
+       machine, acked⊆offered binding); transport.rs (7 unsafe —
+       parse_capabilities bounded walk, checked_mmio_addr,
+       compute_notify_offset, mmio::setup_queue/notify_queue/
+       read_isr_status/get_device_status/set_device_status/
+       reset_device); handoff.rs (registry, armed record,
+       revoke_device ordering, set_iommu_domain_for_bdf);
+       boot_selftest.rs (TRANSLATION_LOGGED latch, vendor/device
+       scan predicate, fixed 64KiB MMIO grant, bar_base_from_dump
+       want_bar+1, register_claim_facing_virtio); kernel/src/
+       syscall/mod.rs doors (SYS_VIRTIO_SETUP_QUEUE + epilogue,
+       NOTIFY/READ_ISR/GET_STATUS/SET_STATUS, DMA_MAP/DMA_UNMAP,
+       virtio_roundtrip_result, dma_map_and_record, validate_
+       dma_window); kernel/src/cap/broker/authority.rs authorize;
+       kernel/src/iommu/mod.rs drain_held_binding + intel_ir.rs
+       IRTE band; crates/virtio-blk-driver/src/main.rs request
+       construction (check_range, reconcile_used, status decode).
+METHOD: source-level re-derivation of every anchor at 84352a37 —
+       read-only audit (kernel/src, user/, init/ never modified);
+       grep census for every claimed call-site set (TRANSLATION_
+       LOGGED producers/consumers, queue_armed lifecycle, bar_len
+       readers, drain_held_binding callers, check_metadata sites);
+       defect-evidence verbatim needles host-pinned under
+       whitespace-insensitive flattening (flat()); ordering pins
+       where sequence is the defect (commit-before-check,
+       latch-before-verdict, mark-before-drain); region-scoped
+       absence pins where the defect is a missing consult
+       (check_metadata, pos.wrap(), get_device_status echo,
+       bar_len consult, capacity read); reach traced end-to-end
+       across the door → entry → BAR-offset → phys R/W chain.
+PINS: r_virt_audit1.rs — report exists/sections/shape; field
+       blocks ×8 findings; per-finding ordering+absence anchors
+       ×8 (commit-before-check + armed-before-check + once-latch;
+       notify/ISR/status offset chains + dropped BAR selector +
+       overflow-only bound; head-wrap mark applied to all
+       secondaries + no pos.wrap() consult; split walk_indirect
+       lacks check_metadata where packed has it; insertion-sort
+       event ordering vs heapsort; collapsed FEATURES_OK write +
+       verbatim other-bytes leg + no echo re-read; latch-before-
+       verdict + driver-owned "independent" verify; verbatim cap
+       fields + unwrap_or(0) multiplier); conformant anchors ×4
+       (status/features machines; authority containment + retain-
+       first-unwind DMA map; iommu drain provability gate + ring
+       suppression fail-open; blk driver fail-closed bounds +
+       no-capacity-read note shape); ledger END row + sidecar
+       fields; README tally counts eleven. Two prior-lane pins
+       re-aimed (never weakened): r_mem_corr's last-row pin now
+       accepts the successor-family rows, and r_mem_audit1's tally
+       pin asserts ≥10 — both follow the lane convention since
+       this cycle's row+tally legitimately move reality.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → verbatim tail:
+      test result: ok. 3389 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+      (3389 = prior 3373 + 16 r_virt_audit1 pins)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+      (read-only lane: zero wire change by construction)
+
+VERDICT:
+  findings-filed — 0c/3M/5m/8n. F-VIRT-1-1 (major): SYS_VIRTIO_
+    SETUP_QUEUE writes driver-chosen ring IOVAs + queue_enable=1
+    into the BAR BEFORE the epilogue's iommu_domain consult;
+    mark_queue_armed_indexed stamps the armed record first too;
+    TRANSLATION_LOGGED is a process-wide once-ever latch — later
+    setups skip verify entirely; a failed first call leaves the
+    queue armed+enabled against untranslated IOVAs.
+    F-VIRT-1-2 (major): cap-declared offsets (common.offset/
+    isr.offset/notify_off×multiplier) are phys offsets into the
+    granted BAR through checked_mmio_addr's overflow-only bound
+    — entry.bar_len recorded, never consulted; the notify cap's
+    BAR index is computed then discarded (Ok((_bar, off)) =>
+    off); NOTIFY write/READ_ISR read-to-userspace/status byte
+    R/W/revoke+drain probes all escape the grant → page-fault
+    DoS or stray phys access. F-VIRT-1-3 (major): packed
+    complete() stamps the head's wrap-derived avail_used_bits on
+    every secondary — lap-crossing chains publish wrong marks.
+    F-VIRT-1-4..8 (minor): split indirect table range skips
+    check_metadata; packed overlap sweep is O(n²) insertion
+    sort; SET_STATUS collapses the FEATURES_OK echo round-trip;
+    roundtrip latch consumed before verdict + driver-owned
+    "independent" verify; cap fields stored verbatim (cap_len
+    ignored, multiplier unwrap_or(0)). 8 notes (packed scratch-
+    full silent skip; dead fields; indirect id not MBZ;
+    teardown ordering residue; DMA_UNMAP silent-0 on
+    !iommu-program; u16 descriptor_count wrap unreachable;
+    bar_base_from_dump want_bar+1; blk capacity never read).
+    status/features machines, bind_virtio_to_cnode_slot,
+    dma_map_and_record retain-first+unwind, clear_window_on_unmap,
+    drain_held_binding provability gate, IRTE band, authority
+    authorize, blk request path all verified CONFORMANT at
+    anchor.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/3M/5m/8n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; prior fixes (F-39-2-A,
+  F-39-2-B, F-MEM-1-*, F-39-6-*, 39.x removal shape,
+  VIRTIO_DMA_UNMAP window clear) verified intact, not re-filed.
+  TCG-only evidence, never hardware — every filed arm is a
+  byte shape or host-checkable arithmetic; the majors' on-
+  metal fires (stray phys MMIO write, wrong used-mark on lap
+  crossing) are named gaps. Divergence recorded: the prompt's
+  roadmap convention resolves to ## U-ledger in
+  TRACK-U-NATIVE-USERLAND.md per the audit lanes' shared row
+  shape.

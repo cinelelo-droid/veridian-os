@@ -883,14 +883,30 @@ mod tests {
 
     /// The audits README tally counts this report: `findings-filed` 10
     /// and a `| 10 |` row naming the report (merge-renumbered —
-    /// audit-sched-1 took row 9 in the same merge window).
+    /// audit-sched-1 took row 9 in the same merge window). The tally is
+    /// monotone — later audit cycles keep incrementing it, so assert
+    /// at least ten.
     #[test]
     fn readme_tally_counts_ten() {
         let readme = read_anchor(README);
-        assert!(
-            readme.contains("findings-filed` 10") || readme.contains("findings-filed 10"),
-            "README tally did not reach 10"
-        );
+        let tally = readme
+            .lines()
+            .find(|l| l.contains("findings-filed"))
+            .expect("README tally line missing");
+        let n: u32 = tally
+            .split("findings-filed")
+            .nth(1)
+            .and_then(|s| {
+                s.trim_start_matches('`')
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse()
+                    .ok()
+            })
+            .expect("tally count unparsable");
+        assert!(n >= 10, "README tally below 10: {n}");
         assert!(
             readme.contains("| 10 |") && readme.contains("AUDIT-REPORT-MEM-1.md"),
             "README missing the audit-mem-1 row"

@@ -521,10 +521,25 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("no ledger rows");
+        // re-aimed for later cycles: `| a-mem-corr |` need not be last —
+        // successor-family rows (new audits/corr lanes) may follow it.
+        let pos = rows
+            .iter()
+            .position(|r| r.starts_with("| a-mem-corr |"))
+            .expect("a-mem-corr row missing");
+        for follower in rows.iter().skip(pos + 1) {
+            const SUCCESSORS: &[&str] = &[
+                "| audit-", "| a-", "| cap-", "| i", "| u", "| U", "| contrib", "| corr",
+            ];
+            assert!(
+                SUCCESSORS.iter().any(|p| follower.starts_with(p)),
+                "row after a-mem-corr is not a successor-family row: {follower:?}"
+            );
+        }
+        let last = rows[pos];
         assert!(
             last.starts_with("| a-mem-corr |"),
-            "the a-mem-corr row is not the U-ledger's last: {last:?}"
+            "the a-mem-corr row is missing: {last:?}"
         );
         for needle in [
             "corr/mem-1",

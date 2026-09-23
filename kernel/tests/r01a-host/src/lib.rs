@@ -8636,3 +8636,12 @@ pub mod r_u15;
 // F-CAP-REV-1-2 overlap, the minors anchors, the note dispositions,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_corr;
+
+// audit/virt-1: the eleventh external adversarial audit cycle — the
+// VirtIO surface (split+packed ring mechanics, transport capability
+// parse, the SYS_VIRTIO_* LDD doors, handoff/boot-selftest contract,
+// DMA/SLPT interplay, interrupt adjacency, and the userland blk
+// request construction): eight findings (3M/5m) + eight notes, the
+// conformant anchors, the ledger-row-END + sidecar fields, and the
+// README tally.
+pub mod r_virt_audit1;
