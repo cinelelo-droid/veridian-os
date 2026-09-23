@@ -1,0 +1,141 @@
+# audit-shell-1 — fourth external audit: shell/userland client-
+# executed surface (every shell verb + the shared userland_rt pull
+# machinery + the toolcall exec surface + the provider-side
+# session/pull machinery they ride)
+# lane: audit/shell-1 off hoplite/parion-f1e092d0 (head 2893ab0a —
+#        parallel lanes in flight: a-i1-corr (init/, kernel/,
+#        registry/ — disjoint), G13 (user/ask/ — disjoint),
+#        U14 (shell/src/main.rs — in flight, will add
+#        mkdir/touch/head/wc/rmdir — audited what exists at HEAD,
+#        named in-flight)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-83e868a0d45149bfa674616c9eedfef2)
+BASE: hoplite/parion-f1e092d0 @ 2893ab0a
+BRANCH: audit/shell-1
+COMMITS: audit shell-1: ×1
+SCOPE: shell/src/main.rs (all verbs + dispatch: ls/cat/write/append/
+       rm/cp/mv/grep/stat/tail/ask/tool/toolrep/run/kill/status/ps/
+       mounts/help/echo/hello/quit — bounds consts COPY_MAX_BYTES/
+       GREP_PAT_MAX/GREP_ROW_MAX/GREP_LINE_MAX/LINE_CAP/
+       VFS_READ_WINDOW, u13_err/fs_err_show/fs_err_tag/pm_err_tag,
+       helpers resolve_ns/fs_open/vfs_hello/vfs_bye/fs_open_name/
+       fs_create/fs_write_all/fs_seek/fs_stat/fs_delete/fs_ls/
+       vfs_cat_body/fs_stat_typed/fs_close_fd/fs_copy/con_write_utf8/
+       grep_row + the pm legs pm_open/pm_close/pm_pull_words/pm_ps/
+       pm_budget/parse_pid/cmd_run/cmd_kill/cmd_status + rust_entry);
+       userland_rt/src/lib.rs (call_words/deadlines, next_word,
+       PullWord/d3_pull_word/spawn_pull_word, pull_bounded/PullDrain,
+       d3_pull_bounded, vfs_read_bulk, lookup/register);
+       userland_rt/src/toolcall.rs (ls_rows/exec_cat/mem_census/
+       exec_write/exec_ps/exec_status/tool_loop — the corrected
+       bounded-pull surface sharing the helpers);
+       shared/src/d3_contract.rs (op alphabet + sentinels +
+       A-31-BLK/A-U6-VFS/A-U12-BULK amendments); shared/src/
+       d3_session.rs (per-session pull_len/pull_off, arm/lapse/
+       pull_next, owns_fd); shared/src/spawn_contract.rs (pm v2
+       alphabet + row geometry); tmpfs/src/main.rs (provider side —
+       per-session SESS_STAGE, per-fd cursor advance-at-arm, fd
+       generation, proven-dead sweep, census-vs-create hold);
+       vfs_server/src/main.rs (the read-only refusal arm);
+       libveridian/src/ipc.rs (ServiceName::from_str 32-B verbatim);
+       TRACK-U-NATIVE-USERLAND.md U-ledger rows U6..U13 (claims);
+       kernel/logs/solo-integration/u13-utils.cmd.txt (TCG evidence;
+       u14-*.cmd.txt absent — in flight). Read-only lane — report +
+       pins + ledger row + this sidecar only; zero functional edits.
+VERDICT: findings-filed — 0c/0M/3m/2n.
+       A-S1-1 (minor, fail-open/data-integrity — the m-G3-1/A-G1-1
+       class on the unconverted consumers): the shell's hand-rolled
+       pull legs never adopted pull_bounded/spawn_pull_word — sentinel
+       -aliased payload words + lapsed NEXT replies fold silently
+       mid-window across fs_ls (:691-693), vfs_cat_body (:863-866 —
+       also folds typed-ERR-as-data, bare-0x37 only), cmd_tail
+       (:1797-1798), pm_ps (:499-504), pm_pull_words (:465-471),
+       cmd_status (:410-414). Deterministic arms: file named "5"/"7"
+       or byte_len 53/55 folds ls; proc named "w"/"x" or pid 119/120
+       folds ps/status; u64::MAX-1 slips the pm fold as row data
+       (bogus pid printed); cursor advances at arm (tmpfs :438/:473)
+       so an un-pulled tail is a real silent hole. Consequence:
+       authoritative output presented complete while truncated.
+       A-S1-2 (minor): cmd_grep consumes vfs_read_bulk's folded
+       short-Ok (Ambiguous/Lapsed => Ok(got*8), lib.rs:585-588) with
+       no n<want bound — the fs_copy companion (:1341) grep lacks;
+       got=0 → clean-EOF → wrong no-match; partial window → silent
+       hole; n=got*8 counts ≤7-B stage pad as content scanned.
+       A-S1-3 (minor): VFS_NAME_CAP gate absent on rm/append/stat/
+       tail/run — ServiceName::from_str truncates verbatim at 32
+       (ipc.rs:13) → rm deletes / append writes / stat+tail read /
+       run spawns a truncated-prefix collision object, silently
+       (console prints the operand verbatim, not the resolved name).
+       In-namespace bounded (R-U-4 intact).
+       A-S1-4 (note): empty-output arms — cmd_status got<6 prints
+       nothing (:420-422); pm_budget non-ACK/short pull returns
+       silently (:523-534).
+       A-S1-5 (note): marker fidelity — cmd_stat rides lossy fs_stat
+       (non-CHUNK → Err(D3_OP_ERR) squash, :794-795 → `stat: err err`
+       even on not-found; fs_stat_typed exists); vfs_cat_body
+       docstring claims a COM1 marker the request-level ERR arm
+       never prints (:852-860 vs :830-831).
+
+AXIS EVIDENCE (all anchors re-derived at 2893ab0a):
+1. Verb bounds — every byte/row/line cap holds as designed:
+   COPY_MAX_BYTES=8192 pre-dst via fs_stat_typed + want=min(4096,
+   flen-copied) + n<want + buf[..want] (never the pad); grep refuses
+   pat>64 before door open; ≤16 rows + +N more; 160-B line + +trunc;
+   LINE_CAP=128; parse_pid ≤20 checked; pm_budget buf[42]≥30 words;
+   tool layer TOOL_ROW_MAX/RESULT_MAX/WRITE_TEXT_MAX/MEM_FILES_MAX.
+   No leg exceeds a bound via chunked pulls — folds truncate only.
+2. Typed-refusal totality — every request-level arm emits (usage/
+   not-registered/u13_err+fs_err_show code-lockstep/pm_err_tag/
+   bare-name gates/blk: read-only/U13 lattice verbatim); the silent
+   arms are the pull folds + two empty-output arms — filed.
+3. R-U-4 write scope — CONFORMANT: resolve_ns closed alphabet
+   (tmp:/blk:/bare→vfs); bare-name gates on write/append/rm/cp/mv;
+   blk: earns wire read-only=8 (vfs_server:818-820); flat 32-B names
+   = no traversal semantics (no .. / absolute-path authority);
+   exec_write binds "tmpfs" verbatim; no assist/registry door in
+   shell vocabulary.
+4. D3 window independence — CONFORMANT: per-session pull_len/pull_off
+   + SESS_STAGE[idx]; owns_fd per session; TFd.generation m-U2-2;
+   lapse_pull on non-NEXT; proven-dead sweep on sessions-full;
+   fs_close_fd/vfs_bye+cnode_revoke on every arm — no fd/door leaks.
+5. Ledger claim fidelity — CONFORMANT: U6 ops 0x44-0x49 + READ_BULK
+   0x4A top (no 0x4B); U8 KILL 0x79/BUDGET 0x7A/VERSION 2/ROWS 6/
+   KILLED 3; U11 pool 3760/4/3888 + buf[42]; U12 BULK_MAX 4096 +
+   SESS_STAGE resize + vfs_read_bulk; U13 bounds/refusals/TCG legs +
+   helpers all at anchor; U-corr2 sweeps + generation fds; abi-freeze
+   byte-identical; u13 sidecar's +1808 more/matched=1824 honestly
+   detail_missing (TCG-unreachable, pin-verified; refused + grep:
+   err code=4294967295 observed — the honest verdict class).
+6. grep/copy arithmetic — exact: shown<16 delivers 16; matched-shown
+   exact +N more; ltrunc→+trunc parity; last-line-no-newline counted
+   once; want=min(D3_BULK_MAX,flen-copied) byte-exact; the fold's
+   byte count is the lie (A-S1-2), not the caps.
+
+PINS: kernel/tests/r01a-host/src/r_s_audit1.rs ×11 — report presence
+  + sections + verdict token; findings' field blocks ×5; A-S1-1's
+  fold anchors (fs_ls/vfs_cat_body/pm loops + un-reached machinery +
+  cursor-at-arm + per-session pull/fd) + host-side fold arithmetic
+  reproducer (name "5"/len 53-55/name "x"/pid 119-120/typed-ERR-as-
+  data/MAX-1 slip); A-S1-2's contract vs grep's absent bound +
+  fs_copy's n<want; A-S1-3's gate presence/absence per verb +
+  from_str truncation; A-S1-4's silent-arm anchors; A-S1-5's squash
+  + docstring-overclaim anchors; conformant anchors (resolve_ns +
+  bare gates + RO arm + exec_write tmpfs + bounds consts + lattice
+  strings + ledger claims incl. pool/spawn-v2/ops/pm_budget buf +
+  no-0x4B); coverage-matrix legs + bound classes; ledger-row-END +
+  sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3068 passed; 0 failed; 19 ignored
+      (3057 at-HEAD baseline + this lane's 11 r_s_audit1
+      pins; 19 doctests pass in the doctest target)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0)
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed (0c/0M/3m/2n).
+  No fabricated severities; CONFORMANT only where evidence stands at
+  anchor; parallel-lane files read-only, deltas excluded; U14's
+  in-flight verbs named, not audited (absent at HEAD).
