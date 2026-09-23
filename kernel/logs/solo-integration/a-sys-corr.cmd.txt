@@ -85,7 +85,7 @@ METHOD: corr/sys-1 branched at hoplite/parion-f1e092d0 HEAD
         558/133 → 248/144,330/558/133 (`syscall/mod.rs` +108,
         `sched/` +5, `cap/space.rs` +2); host suite run from
         neutral cwd; tools/check-abi-freeze.sh.
-PINS: +7 r_sys_corr1 — the six-leg Err-propagation census
+PINS: +8 r_sys_corr1 — the six-leg Err-propagation census
       (6 rx_out_ptr legs, 6 typed returns in the REPLY_RECV
       region, 8 file-wide); zero `rx_frame.r14 =`/`tx_frame.r14 =`
       frame-echo writes + r14=0 beside r13=0 in all three legs;
@@ -109,7 +109,7 @@ GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
        Cargo.toml — verbatim:
          test result: ok. 3679 passed; 0 failed; 19 ignored;
          0 measured; 0 filtered out; finished in 2.09s
-       (up from 3674 on the audit lane via this lane's +7
+       (up from 3671 on the base tree via this lane's +8
        r_sys_corr1 pins net of re-aims; the `| a-sys-corr |` row
        at END stays every predecessor ledger_row_at_end pin
        GREEN — the successor-family whitelist already admits

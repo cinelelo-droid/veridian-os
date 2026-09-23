@@ -8,8 +8,8 @@ was re-derived by shape, not by line.
 
 Convention: one commit `corr sys-1: ×1`; semantic fixes only —
 `shared/src/syscall_abi.rs` byte-identical (`tools/check-abi-freeze.sh` PASS);
-host pins re-aimed at equal-or-greater strength in `r_sys_audit1.rs` plus new
-post-fix pins in `r_sys_corr1.rs` (wired at the END of lib.rs). TCG-only
+host pins re-aimed at equal-or-greater strength in `r_sys_audit1.rs` plus +8
+new post-fix pins in `r_sys_corr1.rs` (wired at the END of lib.rs). TCG-only
 evidence; nothing here claims hardware.
 
 ## Dispositions
@@ -33,7 +33,7 @@ evidence; nothing here claims hardware.
 | --- | --- | --- |
 | `mod.rs` :195 `ipc_test::arm(frame.rsi as u8)` | test-cfg only (`#[cfg]`-gated debug arm) | **covered** — untouched per architect's disposition |
 | `mod.rs` ~:777 `frame.r10 as u8` (RETYPE `object_size_bits`) | truncates before `validate_retype_request` range-checks | **fixed** — `u8::try_from(frame.r10)` → `u64::MAX` |
-| `mod.rs` ~:2112 `CapRights::from_bits(frame.r10 as u32)` | `from_bits` = `bits & ALL` mask decoder, not narrowing semantics | **covered** |
+| `mod.rs` :2174 `CapRights::from_bits(frame.r10 as u32)` | `from_bits` = `bits & ALL` mask decoder, not narrowing semantics | **covered** |
 | `mod.rs` `frame.* as usize` (:220, :247, :760, :2112, :3244, :3270, :3723, :3734, :4883) | u64→usize is width-preserving on x86_64 | **covered** — not narrowing |
 | GMEM_MAP_RANGE `frame.r10 as u8` | skipped reserved-bit rejection | **fixed** — `gmap_perms_from_bits(frame.r10)` → typed error |
 | VIRTIO_SET_STATUS `frame.rsi as u8` | 0x200 truncated into a device-reset write | **fixed** — `u8::try_from` → `u64::MAX` |
@@ -70,7 +70,7 @@ bc` → 133.
 
 ## Gates (recorded verbatim in `kernel/logs/solo-integration/a-sys-corr.cmd.txt`)
 
-- `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` — see sidecar for the verbatim tail.
+- `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` — `3679 passed; 0 failed; 19 ignored` (3671 base + 8 `r_sys_corr1` pins); see sidecar for the verbatim tail.
 - `tools/check-abi-freeze.sh` — PASS (semantic fixes only; `shared/src/syscall_abi.rs` byte-identical).
 
 ## Pre-existing observations (not lane findings)

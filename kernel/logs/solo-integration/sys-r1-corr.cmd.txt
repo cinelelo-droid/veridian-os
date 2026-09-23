@@ -1,0 +1,86 @@
+# sys-r1-corr — the REV-SYS-1 corrective: both findings of
+# docs/reviews/REV-SYS-1.md (REVISE 0c/0M/0m/2n) discharged on
+# corr/sys-r1-1. Report-shape only — zero kernel/src edits:
+# F-SYS-REV-1-1's miscount cells restated (+8 r_sys_corr1 pins /
+# 3671 base — the file carries 8 #[test] fns; 3679 = 3671 + 8
+# reconciles; the committed subject 652b3163's "+7" stands as
+# history while the restated fields carry truth) and
+# F-SYS-REV-1-2's CapRights survivor anchor re-derived (:2174 in
+# both cells; :2112 stays confined to the report's `as usize`
+# row, :2160 gone from the ledger row). Lane surface: the
+# a-sys-corr sidecar's PINS + GATES cells, the `| a-sys-corr |`
+# ledger row's count + anchor fields,
+# docs/corr/A-SYS-1-CORRECTIVE.md's census anchor + pins/suite
+# cells, my report docs/corr/REV-SYS-1-CORRECTIVE.md, new pins
+# r_sys_r1_corr.rs at lib.rs END, this sidecar, and one
+# `| sys-r1-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-825df0d5e9b344e9b4fa61613618b1db)
+BASE: hoplite/parion-f1e092d0 @ 0d03d14f
+BRANCH: corr/sys-r1-1
+COMMITS: corr a-sys-r1: ×1
+SCOPE: F-SYS-REV-1-1 (note → FIXED) — every restatable count cell
+       now carries the truth: `PINS: +8 r_sys_corr1` and
+       `up from 3671 ... via this lane's +8 r_sys_corr1 pins` in
+       kernel/logs/solo-integration/a-sys-corr.cmd.txt (was "+7" /
+       "3674" — r_sys_corr1.rs holds 8 #[test] fns and the merge's
+       live 3679 = 3671 + 8, static #[test] 3427→3435); the
+       `| a-sys-corr |` ledger row's count field `(+8 at lib.rs
+       END)`; the report's pins cell "+8 new post-fix pins" and
+       gates cell "3679 = 3671 base + 8". The third "+7" claim —
+       commit 652b3163's subject — is immutable history: the
+       subject stands as history while the restated fields carry
+       truth (disposition line in
+       docs/corr/REV-SYS-1-CORRECTIVE.md). F-SYS-REV-1-2 (note →
+       FIXED) — the CapRights survivor's census anchor re-derived
+       line-exact: kernel/src/syscall/mod.rs :2174 carries
+       `let new_rights = CapRights::from_bits(frame.r10 as u32);`
+       (SYS_CNODE_MINT arm); :2112 is `let len = frame.rsi as
+       usize` (the `as usize` row's own entry — the self-collision
+       is discharged, :2112 now appears in exactly one census
+       row) and :2160 is a stray `}` line. Report :36 `~:2112` →
+       `:2174`; `| a-sys-corr |` row `:2160` → `:2174`.
+METHOD: corr/sys-r1-1 branched at hoplite/parion-f1e092d0 HEAD
+        0d03d14f; stale cells re-derived mechanically before
+        editing (grep -c '#[test]' r_sys_corr1.rs → 8; static
+        #[test] census 3427 @ 7cdee2f0 → 3435 @ 879c5639 → base
+        suite 3671; sed -n mod.rs :2174/:2112/:2160 → CapRights
+        site / as usize site / stray `}`); cells restated in
+        place, never inflated; no re-aim needed — no predecessor
+        pin asserts the stale cells (r_sys_rev1's findings-anchor
+        pin already pins the 8-test census + the CapRights site
+        shape; r_sys_corr1/r_sys_rev1 pin sidecar field names +
+        ledger positions only, never the stale values); new pins
+        r_sys_r1_corr.rs at lib.rs END freeze the post-fix truth;
+        kernel/src untouched so the mechanical recount reproduces
+        the carried totals (248/144,751/559/133 — the 0d03d14f
+        re-aim already moved doc tails + recount pin constants
+        post-a-ipc-corr; no waterfall); host suite run from
+        neutral cwd; tools/check-abi-freeze.sh.
+PINS: +4 r_sys_r1_corr — F-SYS-REV-1-1 restatement census (the
+      8-test counter-evidence + `+8`/`3671` present in the
+      a-sys-corr sidecar, ledger row, and report + `+7`/`3674`
+      absent from the restated surfaces); F-SYS-REV-1-2
+      line-exact anchor (mod.rs:2174 holds the CapRights decode;
+      report row carries `:2174`, `:2112` confined to the
+      `as usize` row, `:2160` absent from the ledger row);
+      REV-SYS-1-CORRECTIVE.md present with both dispositions +
+      the subject-stands-as-history line; `| sys-r1-corr |` row
+      at END + this sidecar's fields. Re-aims: none — named.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+       Cargo.toml --lib — verbatim:
+         test result: ok. 3707 passed; 0 failed; 19 ignored;
+         0 measured; 0 filtered out; finished in 2.58s
+       (up from 3703 on the base tree via this lane's +4
+       r_sys_r1_corr pins; the `| sys-r1-corr |` row at END stays
+       every predecessor ledger_row_at_end pin GREEN — `| sys`
+       was propagated into every successor whitelist at
+       0d03d14f; zero ancestry-pin fallout on this lane);
+       tools/check-abi-freeze.sh — verbatim:
+         PASS: frozen surface identical to committed manifest
+       (docs + host pins only — shared/src/syscall_abi.rs
+       byte-identical; no repr(C) surface moved).
+VERDICT: FIXED — 2 notes discharged; no wire change, no
+       kernel/src edit.

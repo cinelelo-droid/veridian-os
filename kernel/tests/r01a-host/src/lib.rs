@@ -9051,3 +9051,13 @@ pub mod r_sys_rev1;
 // path, the CMD_FAILED success record, and the ledger-row position +
 // sidecar fields.
 pub mod r_u18;
+// r_sys_r1_corr — sys-r1-corr (corr/sys-r1-1): the REV-SYS-1
+// corrective. Both findings are report-shape (the review's
+// 0c/0M/0m/2n carried zero code defects; kernel/src untouched).
+// Pins assert the post-fix truth: the "+7"/"3674" count cells
+// restated +8/3671 across the a-sys-corr sidecar, ledger row, and
+// corrective report (the committed subject 652b3163 stands as
+// history); the CapRights survivor's census anchor re-derived to
+// :2174 in both cells with `:2112` confined to the `as usize` row;
+// ledger-row-END + sidecar fields.
+pub mod r_sys_r1_corr;
