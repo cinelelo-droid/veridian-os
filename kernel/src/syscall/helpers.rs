@@ -175,24 +175,10 @@ pub(super) fn register_created_vspace(
     root: PhysAddr,
     owner_cspace_root: crate::cap::capability::ObjectHandle,
 ) {
-    let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
-    if registry.iter().flatten().any(|entry| entry.root == root) {
-        return;
-    }
-    for slot in registry.iter_mut() {
-        if slot.is_none() {
-            *slot = Some(crate::mm::vmm::VSpaceRecord {
-                root,
-                owner_cspace_root,
-                affinity: crate::mm::tlb::CpuMask::new(0),
-            });
-            // C2-N1: a recycled root must not keep its destruction
-            // tombstone — the fresh live record is authoritative.
-            crate::mm::vmm::clear_vspace_tombstone(root);
-            return;
-        }
-    }
-    crate::serial_println!("[SYSCALL] CREATED_VSPACES registry full, cannot register new VSpace!");
+    // F-MEM-1-1: the registry write lives in `vmm::register_vspace_record`
+    // so kernel-spawned VSpaces (component spawn) register identically to
+    // caller-created ones.
+    crate::mm::vmm::register_vspace_record(root, owner_cspace_root);
 }
 
 pub(super) fn caller_can_use_vspace(
@@ -263,7 +249,29 @@ pub(super) fn release_provisioned_user_stack(
     stack_phys: PhysAddr,
     stack_va: u64,
 ) {
+    // F-MEM-1-1: this is a stored-root door — the same tri-state consult
+    // the scheduler's stack-release leg performs. A dead root's tables
+    // are already reclaimed (leaf died with them → nothing to unmap, and
+    // freeing `stack_phys` would double-free); a lifecycle-unproven root
+    // defers rather than walking tables it cannot trust.
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+        match crate::mm::vmm::vspace_registration_state(vspace_root) {
+            crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: vspace {:x} destroyed — leaf reclaimed with the tables; skipping unmap+free",
+                    vspace_root.as_u64()
+                );
+                return;
+            }
+            crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: vspace {:x} never registered — reclaim DEFERRED (fail-closed)",
+                    vspace_root.as_u64()
+                );
+                return;
+            }
+            crate::mm::vmm::VSpaceRegistration::Registered => {}
+        }
         let mut vmm = PageTableManager::new_for_process(vspace_root);
         match vmm.unmap_page(VirtAddr::new(stack_va)) {
             Ok(_) => {}

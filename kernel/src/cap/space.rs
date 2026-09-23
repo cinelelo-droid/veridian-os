@@ -7760,7 +7760,18 @@ impl CapabilitySpace {
                                     tcb.vspace_root == target_vspace
                                 })
                                 .unwrap_or(false);
-                            if has_matching_vspace {
+                            // F-MEM-1-1: a bound TCB whose stored vspace
+                            // root no longer names a live VSpace must not
+                            // authorize the decode — a recycled phys would
+                            // otherwise inherit the stale binding's grant.
+                            // The kernel's own root is exempt: spawn-door
+                            // threads bind against `active_pml4()` —
+                            // structurally alive, never registry-tracked,
+                            // and no mapping record can name it.
+                            if has_matching_vspace
+                                && (crate::mm::vmm::vspace_is_registered(target_vspace)
+                                    || target_vspace == crate::mm::vmm::active_pml4())
+                            {
                                 return true;
                             }
                         }

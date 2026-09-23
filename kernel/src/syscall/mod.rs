@@ -978,12 +978,52 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 let mut first_unmapped_vaddr = None;
                 for mapping in selected.iter().copied().take(sel_count).flatten() {
+                    // F-MEM-1-1: the mapping record's stored root is
+                    // verified live BEFORE any walk — the same tri-state
+                    // consult `unmap_frame_translations` performs.
+                    // Destroyed → the translation died with the tables,
+                    // drop the stale record and continue.
+                    // NeverRegistered → lifecycle unproven: retain the
+                    // record, refuse the whole syscall (fail-closed) —
+                    // UNLESS it is the caller's own running root: the
+                    // roottask/kernel PML4s predate the registry, and a
+                    // stale record can never name a root still in CR3.
+                    match crate::mm::vmm::vspace_registration_state(mapping.vspace_root) {
+                        crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                            let _ = frame_obj.remove_mapping_exact(mapping);
+                            continue;
+                        }
+                        crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                            if mapping.vspace_root != crate::mm::vmm::active_pml4() {
+                                return Err(
+                                    "mapping record vspace lifecycle unproven — retained, syscall refused",
+                                );
+                            }
+                        }
+                        crate::mm::vmm::VSpaceRegistration::Registered => {}
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
-                        Ok(phys) => phys,
+                    // F-MEM-1-1: phys-match BEFORE PTE mutation — the
+                    // conditional unmap verifies the live leaf maps this
+                    // frame's phys under the same edit hold that clears
+                    // it (no check-then-clear TOCTOU; a stale or
+                    // re-targeted record can never clear a victim PTE).
+                    match vmm.unmap_page_expect(mapped_virt, frame_obj.phys_base()) {
+                        Ok(crate::mm::vmm::ExpectUnmap::Unmapped(_)) => {}
+                        Ok(crate::mm::vmm::ExpectUnmap::Absent)
+                        | Ok(crate::mm::vmm::ExpectUnmap::PhysMismatch(_)) => {
+                            // Stale bookkeeping on a live root: the leaf
+                            // is absent or belongs to another frame —
+                            // drop the record, do not touch the PTE.
+                            let _ = frame_obj.remove_mapping_exact(mapping);
+                            continue;
+                        }
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                            return Err("frame mapping missing in page tables");
+                            // inspect-free walk proved absent — same as
+                            // Absent; drop the stale record.
+                            let _ = frame_obj.remove_mapping_exact(mapping);
+                            continue;
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
                             // F-20-4: PTE cleared, shootdown unproven —
@@ -998,9 +1038,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("TLB shootdown failed; frame not reclaimed");
                         }
                     };
-                    if unmapped_phys != frame_obj.phys_base() {
-                        return Err("unmapped physical frame does not match capability");
-                    }
                     if !frame_obj.remove_mapping_exact(mapping) {
                         return Err("frame mapping metadata missing");
                     }
@@ -1076,10 +1113,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 for mapping in selected.iter().copied().take(sel_count).flatten() {
+                    // F-MEM-1-1: the stored root is verified live BEFORE
+                    // the walk — a record naming a dead or lifecycle-
+                    // unproven root is refused outright, never unmapped
+                    // and re-mapped into a re-issued table (the forged-
+                    // PTE vector the audit describes).
+                    match crate::mm::vmm::vspace_registration_state(mapping.vspace_root) {
+                        crate::mm::vmm::VSpaceRegistration::Registered => {}
+                        crate::mm::vmm::VSpaceRegistration::NeverRegistered
+                            if mapping.vspace_root == crate::mm::vmm::active_pml4() =>
+                        {
+                            // Caller's own running root — structurally
+                            // live (roottask/kernel PML4s predate the
+                            // registry); the expect-unmap phys-match
+                            // still guards the PTE below.
+                        }
+                        crate::mm::vmm::VSpaceRegistration::Destroyed
+                        | crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                            return Err(
+                                "mapping record vspace is not live — re-protect refused",
+                            );
+                        }
+                    }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
-                        Ok(phys) => phys,
+                    // F-MEM-1-1: phys-match BEFORE PTE mutation — the
+                    // conditional unmap clears the leaf only when it
+                    // provably maps this frame's phys, all under one
+                    // edit hold.
+                    match vmm.unmap_page_expect(mapped_virt, frame_obj.phys_base()) {
+                        Ok(crate::mm::vmm::ExpectUnmap::Unmapped(_)) => {}
+                        Ok(crate::mm::vmm::ExpectUnmap::Absent)
+                        | Ok(crate::mm::vmm::ExpectUnmap::PhysMismatch(_)) => {
+                            // Stale bookkeeping on a live root — drop
+                            // the record (nothing to re-protect), never
+                            // touch the PTE; remaining live records
+                            // still re-protect.
+                            let _ = frame_obj.remove_mapping_exact(mapping);
+                            continue;
+                        }
                         Err(crate::mm::vmm::UnmapError::NotMapped) => {
                             return Err("frame mapping missing in page tables");
                         }
@@ -1095,9 +1167,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("TLB shootdown failed; page not re-mapped");
                         }
                     };
-                    if unmapped_phys != frame_obj.phys_base() {
-                        return Err("unmapped physical frame does not match capability");
-                    }
 
                     vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
                         .map_err(|_| "page table allocation failed")?;
@@ -1777,6 +1846,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             };
+
+            // F-MEM-1-1: the resolved root is a stored-root door input —
+            // it must still name a live VSpace before `new_for_process`
+            // and the auto-provision map below touch its tables. Covers
+            // both legs: the stored `tcb.vspace_root` (r10==0) and the
+            // decoded root (r10!=0). A tombstoned or lifecycle-unproven
+            // root refuses typed. The caller's running root is exempt:
+            // spawn door threads legitimately configure against
+            // `active_pml4()` — a root still in CR3 is structurally alive
+            // (the kernel PML4 is never registry-tracked, and a stale
+            // record can never name a live CR3 root).
+            if vspace_root != crate::mm::vmm::active_pml4()
+                && !crate::mm::vmm::vspace_is_registered(vspace_root)
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_CONFIGURE: vspace root {:#x} is not a live VSpace",
+                    vspace_root.as_u64()
+                );
+                return u64::MAX;
+            }
 
             let cspace_root_override = if frame.r8 == 0 {
                 None
@@ -2568,7 +2657,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             } else {
                 match decode_vspace_root_for_caller(frame.rsi, caller_root) {
-                    Ok(v) => v,
+                    Ok(v) => {
+                        // F-MEM-1-1: the decoded root is a stored-root
+                        // door input — install the PTE only when the
+                        // root still names a live VSpace (a dead root's
+                        // phys may have been re-issued as someone else's
+                        // page table). The rsi==0 arm is exempt: it is
+                        // the caller's own live root. A decoded root that
+                        // IS the caller's running root is likewise
+                        // structurally live (it is in CR3 right now).
+                        if v != crate::mm::vmm::active_pml4()
+                            && !crate::mm::vmm::vspace_is_registered(v)
+                        {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_FRAME: decoded vspace {:#x} is not live",
+                                v.as_u64()
+                            );
+                            return u64::MAX;
+                        }
+                        v
+                    }
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                         return u64::MAX;

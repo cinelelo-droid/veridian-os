@@ -743,6 +743,17 @@ pub mod mm {
             }
         }
 
+        /// Mirror of `crate::mm::vmm::active_pml4` — the root currently
+        /// in CR3. Host tests run single-context; the model returns a
+        /// dedicated "caller root" the running-root exemption consults.
+        /// Tests that need a distinct caller root set `ACTIVE_PML4`.
+        pub static ACTIVE_PML4: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0xD009000);
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::new(ACTIVE_PML4.load(core::sync::atomic::Ordering::Relaxed))
+        }
+
         /// NEW-2 mirror: is `root` still a live (registered) VSpace?
         /// Same semantics as `crate::mm::vmm::vspace_is_registered`.
         pub fn vspace_is_registered(root: PhysAddr) -> bool {
@@ -8614,3 +8625,14 @@ pub mod r_sch_corr;
 // existing D3 ops; zero wire changes, bounded pulls, typed
 // refusals, ledger row at END.
 pub mod r_u15;
+
+// Lane `a-mem-corr` (the audit-mem-1 corrective): the F-MEM-1-1
+// door-gates on all six stored-root doors + the decode source, the
+// UNMAP phys+vspace conditional clear under one hold, the
+// copy_to_user leaf-flag check inside the edit hold, the PMM
+// detector fail-closed refusal (runtime-exercised on the real
+// allocator), the tombstone-first idempotent destroy, component
+// spawn registration, the recorded-not-touched F-MEM-1-5 /
+// F-CAP-REV-1-2 overlap, the minors anchors, the note dispositions,
+// and the ledger-row-END + sidecar fields.
+pub mod r_mem_corr;

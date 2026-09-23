@@ -291,21 +291,23 @@ mod tests {
 
     /// 5. The inventory refresh counts re-derive in-pin — the same
     /// lexical commands the doc tails record, run on kernel/src at
-    /// merged HEAD (re-aimed a-sch-corr-merge): 248 .rs / 141,510 LoC / 556 unsafe / 132 asm!.
+    /// merged HEAD (re-aimed a-mem-corr-merge): 248 .rs / 141,883 LoC / 557 unsafe / 132 asm!.
+    /// merged HEAD: 248 .rs / 140,860 LoC / 556 unsafe / 132 asm!.
+    /// merged HEAD: 248 .rs / 141,233 LoC / 557 unsafe / 132 asm!.
     /// The three refreshed docs carry the identical numbers.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 141_510, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 556, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 141_883, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 557, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 132, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "141,510", "556", "132"] {
+            for s in ["42.6", "9495733d", "248", "141,883", "557", "132"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

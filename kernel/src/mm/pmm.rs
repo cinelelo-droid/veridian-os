@@ -27,18 +27,21 @@ use spin::Mutex;
 /// Number of orders: 0 (4 KiB) through 10 (4 MiB).
 const MAX_ORDER: usize = 11;
 
-/// R-19-2 §2.7(a) + F-20-10: typed refusal reasons for `PMM::free`.
-/// `NotOwned`/`DoubleFree` are returned once `finalize_detector` has
-/// brought the allocated-frame bitmap online (Direct-Map-ready on
-/// target; explicit call on host). Before that point — or when the
-/// detector is disabled — only `NotInitialised`/`OrderOutOfRange` are
-/// verifiable.
+/// R-19-2 §2.7(a) + F-20-10/F-MEM-1-3: typed refusal reasons for
+/// `PMM::free`. `NotOwned`/`DoubleFree` are returned once
+/// `finalize_detector` has brought the allocated-frame bitmap online
+/// (Direct-Map-ready on target; explicit call on host).
+/// `DetectorOffline` covers every other state — pre-finalize,
+/// never-finalized, or `detector_disabled` (managed-list overflow,
+/// oversized span, carve failure): a free that the detector cannot
+/// check is refused, never silently unchecked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PmmError {
     NotInitialised,
     OrderOutOfRange,
     NotOwned,
     DoubleFree,
+    DetectorOffline,
 }
 
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
@@ -786,9 +789,14 @@ impl BuddyAllocator {
     /// free, both are merged into a block of order+1, and coalescing
     /// continues recursively.
     ///
-    /// R-19-2 §2.7(a) + F-20-10: `NotInitialised`/`OrderOutOfRange` when
-    /// structurally invalid; once `finalize_detector` has run, `NotOwned`
-    /// when the block is misaligned or outside every managed segment,
+    /// R-19-2 §2.7(a) + F-20-10/F-MEM-1-3: `NotInitialised`/
+    /// `OrderOutOfRange` when structurally invalid; `DetectorOffline`
+    /// whenever the double-free detector is not live — the bitmap cannot
+    /// be carved before the Direct Physical Map exists, and a managed-
+    /// list overflow or carve failure leaves it permanently off, so a
+    /// free that cannot be checked is refused rather than silently
+    /// unchecked. Once `finalize_detector` has run, `NotOwned` when the
+    /// block is misaligned or outside every managed segment,
     /// `DoubleFree` when its frames already read free. Both run before
     /// any mutation. Residual: a free with the right base but the WRONG
     /// order is not order-verified (the bitmap tracks allocation, not
@@ -799,6 +807,17 @@ impl BuddyAllocator {
         }
         if order >= MAX_ORDER {
             return Err(PmmError::OrderOutOfRange);
+        }
+
+        // F-MEM-1-3: fail-closed — a free the detector cannot check is a
+        // typed refusal, never an unchecked mutation. The detector comes
+        // online exactly once (`finalize_detector` at
+        // `set_direct_map_ready`); before that point no in-tree free
+        // exists, and after it a detector-off state means corruption
+        // checking is impossible — leaking the block is the fail-closed
+        // answer.
+        if self.alloc_map == 0 || self.detector_disabled {
+            return Err(PmmError::DetectorOffline);
         }
 
         if self.alloc_map != 0 {

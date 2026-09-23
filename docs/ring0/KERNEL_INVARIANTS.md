@@ -451,7 +451,7 @@ per-type `narrow_reply_caps` mask, and the notes sweep). No
 
 Counts re-derived machine-side under the stated convention: **248 .rs /
 141,373 LoC / 556 lexical unsafe / 132 `asm!`** — +513 LoC vs the
-a-cap-corr figure, the a-sch-corr kernel/src delta (`ipc/endpoint.rs`
+a-sch-corr-merge figure, the a-sch-corr kernel/src delta (`ipc/endpoint.rs`
 +189, `sched/scheduler.rs` +116, `cap/space.rs` +95,
 `ipc/notification.rs` +63, `sched/tcb.rs` +31, `syscall/mod.rs` +12,
 `syscall/abi.rs` +7; the audit-sched-1 corrective's recorded-insert-level
@@ -468,3 +468,18 @@ cap-r1-corr merge (`9bd07e0d`: `cap/space.rs` +186, `syscall/helpers.rs`
 `free_frame_object` mirrored): **248 .rs / 141,510 LoC / 556 lexical
 unsafe / 132 `asm!`** re-derived under the stated convention. No
 `unsafe`/`asm!` delta.
+
+## a-mem-corr recount row (2026-09-23 — re-derived post-a-mem-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+141,883 LoC / 557 lexical unsafe / 132 `asm!`** — +373 LoC vs the
+a-sch-corr-merge figure, the a-mem-corr kernel/src delta (`mm/` +231:
+`vmm.rs` +158, `usercopy.rs` +38, `pmm.rs` +19, `mod.rs` +10,
+`address.rs` +6; `syscall/` +116: `mod.rs` +108, `helpers.rs` +8;
+`cap/space.rs` +11; `component/consumer.rs` +8; `loader/mod.rs` +7;
+the audit-mem-1 corrective's door gates + `unmap_page_expect`, the
+leaf-flagged direct-map copy, `DetectorOffline`, the tombstone-first
+destroy, the spawn-time + roottask VSpace registrations, and the
+running-root exemptions). +1 unsafe (`unmap_page_expect`'s
+`unsafe {}` walk block — the first recount-row unsafe delta); no
+`asm!` delta; no invariant gained or lost evidence this lane.

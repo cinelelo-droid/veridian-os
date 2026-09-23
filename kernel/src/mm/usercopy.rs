@@ -5,7 +5,7 @@
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::user_range::{UserRangeError, validate_user_bounds};
-use crate::mm::vmm::{PageTableManager, active_pml4};
+use crate::mm::vmm::{PageFlags, PageTableManager, active_pml4};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserCopyError {
@@ -17,6 +17,13 @@ pub enum UserCopyError {
     Unmapped,
     /// Physical address plus `DIRECT_MAP_OFFSET` overflows the canonical range.
     DirectMapOverflow,
+    /// F-MEM-1-2: the target leaf lacks WRITABLE or USER — a direct-map
+    /// store through it would bypass the protection bit it carries.
+    NotWritable,
+    /// F-MEM-1-1: the stored VSpace root is not a live registered VSpace
+    /// (tombstoned, recycled, or never lifecycle-proven) — its tables
+    /// must not be walked or written.
+    VSpaceNotLive,
 }
 
 impl core::fmt::Display for UserCopyError {
@@ -26,6 +33,8 @@ impl core::fmt::Display for UserCopyError {
             Self::NotUserRange => write!(f, "pointer is outside canonical user range"),
             Self::Unmapped => write!(f, "user pointer range is not fully mapped"),
             Self::DirectMapOverflow => write!(f, "physical address outside direct map"),
+            Self::NotWritable => write!(f, "target leaf is not writable+user"),
+            Self::VSpaceNotLive => write!(f, "target VSpace is not live"),
         }
     }
 }
@@ -173,13 +182,42 @@ pub fn copy_to_user_in_vspace(
     let vmm = PageTableManager::new_for_process(vspace_root);
     let mut copied = 0usize;
 
+    // F-MEM-1-2: the edit lock is held across the registration consult,
+    // each leaf-flag check, and each direct-map store, so the leaf that
+    // proves WRITABLE+USER is provably the leaf the store lands on — no
+    // check-then-store TOCTOU against a concurrent map/unmap/destroy
+    // (every PTE mutation path serializes on PAGE_TABLE_EDIT_LOCK, and
+    // the F-MEM-1-4 tombstone-first destroy can no longer free the
+    // tables out from under a consult-then-copy window).
+    let _edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
+
+    // F-MEM-1-1: the stored root must still be a live VSpace before its
+    // tables are walked — a tombstoned or lifecycle-unproven root
+    // refuses typed (the door callers surface it as a failed reply
+    // write, never a write through a dead table). The caller's running
+    // root is structurally live (in CR3): structural roots predate the
+    // registry, and a stale record can never name one.
+    if vspace_root != crate::mm::vmm::active_pml4()
+        && crate::mm::vmm::vspace_registration_state(vspace_root)
+            != crate::mm::vmm::VSpaceRegistration::Registered
+    {
+        return Err(UserCopyError::VSpaceNotLive);
+    }
+
     while copied < src.len() {
         let vaddr = user_ptr
             .checked_add(copied as u64)
             .ok_or(UserCopyError::RangeOverflow)?;
-        let phys = vmm
-            .translate(VirtAddr::new(vaddr))
-            .ok_or(UserCopyError::Unmapped)?;
+        // inspect_page reports the raw leaf PTE: the flag check and the
+        // store both consume the same snapshot taken under the edit
+        // hold.
+        let inspection = vmm.inspect_page(VirtAddr::new(vaddr));
+        let leaf = inspection.leaf.ok_or(UserCopyError::Unmapped)?;
+        const REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits();
+        if leaf & REQUIRED_LEAF_FLAGS != REQUIRED_LEAF_FLAGS {
+            return Err(UserCopyError::NotWritable);
+        }
+        let phys = inspection.physical.ok_or(UserCopyError::Unmapped)?;
         let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
         let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
         let dst = phys

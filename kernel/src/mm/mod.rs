@@ -86,7 +86,17 @@ pub fn init(boot_info: &'static BootInfo) {
             unsafe {
                 core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack));
             }
-            let rsp_phys = if rsp >= address::DIRECT_MAP_OFFSET {
+            // F-MEM-1-6: three windows, not two — a kernel-VMA stack
+            // pointer (≥ 0xFFFF_FFFF_8000_0000) translates by
+            // `- KERNEL_VMA`; only the Direct Physical Map band between
+            // the two constants uses `- DIRECT_MAP_OFFSET`. Checking
+            // `>= DIRECT_MAP_OFFSET` alone stole the kernel-VMA window
+            // into the direct-map subtraction and produced a garbage
+            // physical address — the ~128 TiB band then reserved nothing
+            // resembling the live stack.
+            let rsp_phys = if rsp >= address::KERNEL_VMA {
+                rsp - address::KERNEL_VMA
+            } else if rsp >= address::DIRECT_MAP_OFFSET {
                 rsp - address::DIRECT_MAP_OFFSET
             } else {
                 rsp

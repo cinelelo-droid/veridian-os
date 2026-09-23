@@ -180,3 +180,21 @@ cap-r1-corr merge (`9bd07e0d`: `cap/space.rs` +186, `syscall/helpers.rs`
 `free_frame_object` mirrored): **248 .rs / 141,510 LoC / 556 lexical
 unsafe / 132 `asm!`** re-derived under the stated convention. No
 `unsafe`/`asm!` delta.
+
+
+### a-mem-corr-merge recount row (2026-09-23 — re-derived post-merge)
+
+The a-mem-corr lane's own figure (141,233) carried +650 by the
+U15-merge + a-sch-corr-merge tails (the cap-r1-corr +137 and
+a-sch-corr +513 hops): **248 .rs / 141,883 LoC / 557 lexical
+unsafe / 132 `asm!`** re-derived under the stated convention. The
+lane's delta (`mm/` +231: `vmm.rs` +158, `usercopy.rs` +38,
+`pmm.rs` +19, `mod.rs` +10, `address.rs` +6; `syscall/` +116:
+`mod.rs` +108, `helpers.rs` +8; `cap/space.rs` +11;
+`component/consumer.rs` +8; `loader/mod.rs` +7 — the audit-mem-1
+corrective's stored-root door gates + `unmap_page_expect`, the
+leaf-flagged direct-map copy, `DetectorOffline`, the
+tombstone-first destroy, the spawn-time + roottask VSpace
+registrations, the running-root exemptions) carries the first
+recount-row unsafe delta: +1 (`unmap_page_expect`'s `unsafe {}`
+walk block; mm 61→62). No `asm!` delta.

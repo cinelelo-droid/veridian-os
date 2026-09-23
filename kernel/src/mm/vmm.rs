@@ -214,7 +214,9 @@ pub fn map_mmio_region(phys: u64, len: u64) {
 /// Serializes edits to page-table memory shared by independently constructed
 /// `PageTableManager`s.  The lock spans PTE mutation and acknowledged
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.
-static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
+/// F-MEM-1-2: `pub(crate)` so the explicit-VSpace copy path can hold the
+/// same lock across a leaf-flag check + direct-map store pair.
+pub(crate) static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
@@ -233,6 +235,23 @@ pub struct PageTableManager {
 pub enum UnmapError {
     NotMapped,
     ShootdownFailed(crate::mm::tlb::TlbShootdownError),
+}
+
+/// F-MEM-1-1: outcome of `unmap_page_expect` — the conditional unmap the
+/// stored-root doors use so a mapping record's phys is verified against
+/// the live leaf before any PTE mutation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExpectUnmap {
+    /// The leaf was present, mapped `expected`, and was cleared (the
+    /// acknowledged shootdown ran inside the same edit hold).
+    Unmapped(PhysAddr),
+    /// No present leaf exists — the record is stale bookkeeping on a
+    /// live root; nothing was cleared.
+    Absent,
+    /// The leaf maps a different physical page — the record is stale
+    /// and the translation belongs to someone else; nothing was
+    /// cleared.
+    PhysMismatch(PhysAddr),
 }
 
 impl PageTableManager {
@@ -684,6 +703,85 @@ impl PageTableManager {
         )
         .map_err(UnmapError::ShootdownFailed)?;
         Ok(phys)
+    }
+
+    /// F-MEM-1-1: conditional unmap — clear the leaf at `virt` iff it
+    /// currently maps `expected`. The phys check and the PTE clear run
+    /// inside ONE `PAGE_TABLE_EDIT_LOCK` hold, so a concurrent map or
+    /// unmap cannot land a different translation between verify and
+    /// clear (no check-then-clear TOCTOU). On `Unmapped` the
+    /// acknowledged shootdown runs inside the same hold, exactly like
+    /// `unmap_page`.
+    pub fn unmap_page_expect(
+        &mut self,
+        virt: VirtAddr,
+        expected: PhysAddr,
+    ) -> Result<ExpectUnmap, UnmapError> {
+        crate::mm::tlb::r01d_vmm_edit_attempt(virt);
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        crate::mm::tlb::r01d_vmm_edit_locked(virt);
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        let outcome = unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return Ok(ExpectUnmap::Absent);
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt_entry = pdpt.entries[pdpt_idx];
+            if !PageTable::pte_present(pdpt_entry) {
+                return Ok(ExpectUnmap::Absent);
+            }
+            if PageTable::pte_huge(pdpt_entry) {
+                // A 1 GiB leaf has no PD — the record's base must match
+                // the leaf base or nothing is cleared.
+                let phys = PageTable::pte_addr(pdpt_entry);
+                if phys != expected {
+                    return Ok(ExpectUnmap::PhysMismatch(phys));
+                }
+                pdpt.entries[pdpt_idx] = 0;
+                ExpectUnmap::Unmapped(phys)
+            } else {
+                let pd = Self::table_at(PageTable::pte_addr(pdpt_entry));
+                let pd_entry = pd.entries[pd_idx];
+                if !PageTable::pte_present(pd_entry) {
+                    return Ok(ExpectUnmap::Absent);
+                }
+                if PageTable::pte_huge(pd_entry) {
+                    let phys = PageTable::pte_addr(pd_entry);
+                    if phys != expected {
+                        return Ok(ExpectUnmap::PhysMismatch(phys));
+                    }
+                    pd.entries[pd_idx] = 0;
+                    ExpectUnmap::Unmapped(phys)
+                } else {
+                    let pt = Self::table_at(PageTable::pte_addr(pd_entry));
+                    let pte = pt.entries[pt_idx];
+                    if !PageTable::pte_present(pte) {
+                        return Ok(ExpectUnmap::Absent);
+                    }
+                    let phys = PageTable::pte_addr(pte);
+                    if phys != expected {
+                        return Ok(ExpectUnmap::PhysMismatch(phys));
+                    }
+                    pt.entries[pt_idx] = 0;
+                    ExpectUnmap::Unmapped(phys)
+                }
+            }
+        };
+
+        if let ExpectUnmap::Unmapped(_) = outcome {
+            super::tlb::flush_vspace_invalidations_batched(
+                self.pml4_phys,
+                &[virt],
+                super::tlb_protocol::ShootdownOperation::Unmap,
+            )
+            .map_err(UnmapError::ShootdownFailed)?;
+        }
+        Ok(outcome)
     }
 
     /// Translate a virtual address to a physical address.
@@ -1247,6 +1345,37 @@ pub fn vspace_is_registered(root: PhysAddr) -> bool {
     )
 }
 
+/// F-MEM-1-1: register a kernel-spawned VSpace the same way
+/// `SYS_VSPACE_CREATE` registers caller-created ones — every live VSpace
+/// carries a record, so `NeverRegistered` only ever classifies genuinely
+/// dead or lifecycle-unproven roots (registry-overflow, evicted
+/// tombstone). Idempotent; logs and leaves the root unregistered when
+/// the 128-slot registry is full (the C2-N1 bounded-leak posture).
+/// `SYS_VSPACE_CREATE` reaches this through the syscall helper.
+pub fn register_vspace_record(
+    root: PhysAddr,
+    owner_cspace_root: crate::cap::capability::ObjectHandle,
+) {
+    let mut registry = CREATED_VSPACES.lock();
+    if registry.iter().flatten().any(|entry| entry.root == root) {
+        return;
+    }
+    for slot in registry.iter_mut() {
+        if slot.is_none() {
+            *slot = Some(VSpaceRecord {
+                root,
+                owner_cspace_root,
+                affinity: CpuMask::new(0),
+            });
+            // C2-N1: a recycled root must not keep its destruction
+            // tombstone — the fresh live record is authoritative.
+            clear_vspace_tombstone(root);
+            return;
+        }
+    }
+    crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register new VSpace!");
+}
+
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
     if let Some(mut registry) = CREATED_VSPACES.try_lock() {
         for entry in registry.iter_mut().flatten() {
@@ -1271,6 +1400,11 @@ pub struct DestroyVSpaceReport {
     /// Page-table frames returned to the PMM: intermediate tables plus
     /// the PML4 itself.
     pub table_frames: usize,
+    /// F-MEM-1-4: frees the PMM refused (`Err` from `free()` — e.g.
+    /// `DoubleFree`/`NotOwned`/`DetectorOffline`). Counted honestly so a
+    /// conservation check sees the shortfall instead of an attempted
+    /// free masquerading as a completed one.
+    pub free_failures: usize,
 }
 
 /// The shared kernel telemetry mapping installed by `create_new_vspace`.
@@ -1327,9 +1461,33 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
         }
     }
 
+    // F-MEM-1-4: tombstone FIRST — release the registry record and write
+    // the destruction tombstone BEFORE the walk. From here on the root
+    // reclassifies `Destroyed`: every stored-root door and any retried
+    // `destroy_vspace` refuses instead of re-walking frames this pass
+    // already freed (a mid-walk `Err` below still returns `Err`, but a
+    // retry hits the tombstone and never re-walks freed frames).
+    // Releasing the record is best-effort — unregistered roots (e.g.
+    // VSpaces created before the registry gained a writer for their
+    // spawn path) simply have no record; the root is tombstoned either
+    // way, so later teardown walkers classify it Destroyed, not
+    // NeverRegistered.
+    {
+        let mut registry = CREATED_VSPACES.lock();
+        for slot in registry.iter_mut() {
+            if let Some(entry) = slot {
+                if entry.root == root {
+                    *slot = None;
+                }
+            }
+        }
+        note_vspace_destroyed(root);
+    }
+
     let mut report = DestroyVSpaceReport {
         leaf_frames: 0,
         table_frames: 0,
+        free_failures: 0,
     };
 
     unsafe {
@@ -1410,39 +1568,39 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                         if cap_space.cap_owns_phys(leaf_phys) {
                             continue;
                         }
-                        let _ = pmm.lock().free(leaf_phys, 0);
-                        report.leaf_frames += 1;
+                        // F-MEM-1-4: frees are honored into the report —
+                        // a refusal counts as a failure, never as a
+                        // completed reclaim.
+                        if pmm.lock().free(leaf_phys, 0).is_ok() {
+                            report.leaf_frames += 1;
+                        } else {
+                            report.free_failures += 1;
+                        }
                     }
-                    let _ = pmm.lock().free(pt_phys, 0);
-                    report.table_frames += 1;
+                    if pmm.lock().free(pt_phys, 0).is_ok() {
+                        report.table_frames += 1;
+                    } else {
+                        report.free_failures += 1;
+                    }
                 }
-                let _ = pmm.lock().free(pd_phys, 0);
-                report.table_frames += 1;
+                if pmm.lock().free(pd_phys, 0).is_ok() {
+                    report.table_frames += 1;
+                } else {
+                    report.free_failures += 1;
+                }
             }
-            let _ = pmm.lock().free(pdpt_phys, 0);
-            report.table_frames += 1;
+            if pmm.lock().free(pdpt_phys, 0).is_ok() {
+                report.table_frames += 1;
+            } else {
+                report.free_failures += 1;
+            }
         }
         // The PML4 itself.
-        let _ = pmm.lock().free(root, 0);
-        report.table_frames += 1;
-    }
-
-    // Release the registry record (best-effort: unregistered roots — e.g.
-    // component VSpaces spawned before this registry gained a component
-    // writer — simply have no record). C2-N1: the root is tombstoned
-    // whether or not a record existed — after this walk the tables are
-    // reclaimed either way, so later teardown walkers must classify it
-    // Destroyed, not NeverRegistered.
-    {
-        let mut registry = CREATED_VSPACES.lock();
-        for slot in registry.iter_mut() {
-            if let Some(entry) = slot {
-                if entry.root == root {
-                    *slot = None;
-                }
-            }
+        if pmm.lock().free(root, 0).is_ok() {
+            report.table_frames += 1;
+        } else {
+            report.free_failures += 1;
         }
-        note_vspace_destroyed(root);
     }
 
     // R0.1D reasoning (review refinement): the active-affinity guard above

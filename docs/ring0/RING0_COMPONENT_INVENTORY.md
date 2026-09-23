@@ -241,7 +241,7 @@ phase-history row stays `pending-signoff` until 42-rev.
 ## a-sch-corr recount row (2026-09-23 — re-derived post-a-sch-corr)
 
 Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
-141,373 LoC / 556 unsafe / 132 `asm!`** — +513 LoC vs the a-cap-corr
+141,373 LoC / 556 unsafe / 132 `asm!`** — +513 LoC vs the a-sch-corr-merge
 recount, the a-sch-corr kernel/src delta (`ipc/endpoint.rs` +189,
 `sched/scheduler.rs` +116, `cap/space.rs` +95, `ipc/notification.rs`
 +63, `sched/tcb.rs` +31, `syscall/mod.rs` +12, `syscall/abi.rs` +7; the
@@ -259,3 +259,19 @@ cap-r1-corr merge (`9bd07e0d`: `cap/space.rs` +186, `syscall/helpers.rs`
 `free_frame_object` mirrored): **248 .rs / 141,510 LoC / 556 lexical
 unsafe / 132 `asm!`** re-derived under the stated convention. No
 `unsafe`/`asm!` delta.
+
+## a-mem-corr recount tail (2026-09-23 — re-derived post-a-mem-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+141,883 LoC / 557 unsafe / 132 `asm!`** — +373 LoC vs the a-sch-corr-merge
+recount, the a-mem-corr kernel/src delta (`mm/` +231: `vmm.rs` +158,
+`usercopy.rs` +38, `pmm.rs` +19, `mod.rs` +10, `address.rs` +6;
+`syscall/` +116: `mod.rs` +108, `helpers.rs` +8; `cap/space.rs` +11;
+`component/consumer.rs` +8; `loader/mod.rs` +7; the audit-mem-1
+corrective's stored-root door gates + `unmap_page_expect`, the
+leaf-flagged direct-map copy, `DetectorOffline`, the tombstone-first
+destroy, the spawn-time + roottask VSpace registrations, and the
+running-root exemptions). +1 unsafe — the first recount-tail unsafe
+delta (`unmap_page_expect`'s `unsafe {}` walk block; mm 61→62); no
+`asm!` delta; no component added or removed; the phase-history row
+stays `pending-signoff` until 42-rev.

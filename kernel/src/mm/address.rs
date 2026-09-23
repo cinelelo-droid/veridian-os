@@ -20,6 +20,12 @@ pub const HUGE_PAGE_SIZE: u64 = 2 * 1024 * 1024;
 /// Linux uses the same convention.
 pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
 
+/// Virtual base of the kernel image window (linker `KERNEL_VMA`,
+/// `kernel/linker.ld`). Higher-half addresses at or above this base
+/// translate by `- KERNEL_VMA`; the band between `DIRECT_MAP_OFFSET`
+/// and `KERNEL_VMA` is the Direct Physical Map.
+pub const KERNEL_VMA: u64 = 0xFFFF_FFFF_8000_0000;
+
 // ─── PhysAddr ───────────────────────────────────────────────────────────
 
 /// A physical memory address (up to 52 bits on x86_64).
