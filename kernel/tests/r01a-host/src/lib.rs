@@ -8084,6 +8084,9 @@ pub mod r39_2_corr;
 // sidecar conventions.
 pub mod r_g_corr3;
 
+// ─── Lane contrib-1: the contribution docs' structural pins ─────────────
+pub mod r_contrib;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
