@@ -321,3 +321,24 @@ Re-derived under the stated convention after merging `corr/virt-r1` onto
 the a-arch-corr tree: **248 .rs / 143,377 LoC / 558 lexical unsafe /
 133 `asm!`** — +162 LoC net vs the a-arch-corr-merge figure; unsafe and
 `asm!` unchanged.
+
+### a-ulib-corr recount row (2026-09-23 — re-derived post-a-ulib-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 143,622
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 559 (48 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 133
+```
+
++245 LoC vs the virt-r1-corr-merge row — the a-ulib-corr kernel/src
+delta (`syscall/` +245: `mod.rs` +245 — the F-ULIB-1-1
+badge-provenance arms: `ipc_badge`-stamped pending installs and the
+delivered-`badge` rdi writes on every arm, the two former rax-only
+arms grown into full `write_recv_output` copyouts (F-ULIB-1-2), the
+chained-block wake's pending consume (F-ULIB-1-3), and the reply
+leg's deliverable-count narrowing + r14 struct report
+(F-ULIB-1-4)). +1 unsafe — the reply-leg plan closure's
+`unsafe {}` frame read (`syscall/` 47→48); no `asm!` delta.

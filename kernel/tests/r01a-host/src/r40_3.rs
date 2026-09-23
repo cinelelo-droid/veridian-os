@@ -544,11 +544,22 @@ mod tests {
         assert_eq!(packed, 0x1234_ABCD);
         let packed = lv_syscalls::device_claim_target(DEVICE_NS_AUTHORITY, 0xFF);
         assert_eq!(packed, 0x0200_0000_0000_00FF);
-        // id wider than 48 bits masks off — ns byte and reserved band intact.
-        let packed = lv_syscalls::device_claim_target(DEVICE_NS_PLATFORM, 0xFF_FF00_FFFF_FFFF);
+        // Re-aim (a-ulib-corr): an id ≥ 2^48 can no longer alias into
+        // the reserved band — the pack refuses at construction
+        // instead of masking off (F-ULIB-1-6).
+        let aliased = std::panic::catch_unwind(|| {
+            lv_syscalls::device_claim_target(DEVICE_NS_PLATFORM, 0xFF_FF00_FFFF_FFFF)
+        });
+        assert!(
+            aliased.is_err(),
+            "a >48-bit record id must refuse at pack time"
+        );
+        // The largest in-field id still packs honestly — ns byte and
+        // reserved band intact.
+        let packed = lv_syscalls::device_claim_target(DEVICE_NS_PLATFORM, 0xFF_FFFF_FFFF);
         assert_eq!(packed >> 56, DEVICE_NS_PLATFORM);
         assert_eq!((packed >> 48) & 0xFF, 0, "reserved band 55:48 must stay zero");
-        assert_eq!(packed & 0xFFFF_FFFF_FFFF, 0xFF00_FFFF_FFFF);
+        assert_eq!(packed & 0xFFFF_FFFF_FFFF, 0xFF_FFFF_FFFF);
     }
 
     /// EXECUTED — `CapType`'s discriminants equal the frozen
@@ -604,7 +615,10 @@ mod tests {
     /// words/extra_caps_count/cap_slots).
     #[test]
     fn exec_ipc_payload_shapes() {
-        let msg = MessageRegisters::one_word(0xCAFE, 0x10);
+        // Re-aim (a-ulib-corr): userland `one_word` now matches the
+        // kernel's (label, word) order — the call below passes the
+        // label first.
+        let msg = MessageRegisters::one_word(0x10, 0xCAFE);
         assert_eq!(msg.words[0], 0xCAFE);
         assert_eq!(msg.info.label, 0x10);
         assert_eq!(msg.info.length, 1);

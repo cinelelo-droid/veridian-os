@@ -443,12 +443,16 @@ mod tests {
             region("fn cmd_run(").contains("SPAWN_MAX_NAME_BYTES"),
             "cmd_run lost its member-name bound — re-audit A-S1-3"
         );
-        // The truncation itself — verbatim ≤32-B copy, no verdict.
+        // Re-aim (a-ulib-corr): the silent truncation is gone —
+        // from_str asserts the 32-B wire bound at construction and
+        // copies the full (in-bound) name; A-S1-3's defect anchor is
+        // retired.
         let ipc = flat(&read_anchor(IPC));
         assert!(
-            ipc.contains("letlen=core::cmp::min(bytes.len(),32);")
-                && ipc.contains("name[..len].copy_from_slice(&bytes[..len]);"),
-            "ServiceName::from_str no longer truncates — re-audit A-S1-3"
+            !ipc.contains("core::cmp::min(bytes.len(),32)")
+                && ipc.contains("assert!(bytes.len()<=32,")
+                && ipc.contains("name[..bytes.len()].copy_from_slice(bytes);"),
+            "ServiceName::from_str lost its construction-time bound"
         );
     }
 

@@ -300,6 +300,7 @@ mod tests {
     /// 557 unsafe / 132 asm! — the refreshed docs carry the same.
     /// lane-cut (virt-r1-corr own-tree): 248 .rs / 143,233 LoC / 557 unsafe / 132 asm.
     /// merged HEAD (virt-r1-corr-merge): 248 .rs / 143,377 LoC / 558 unsafe / 133 asm!.
+    /// lane-cut (a-ulib-corr own-tree): 248 .rs / 143,622 LoC / 559 unsafe / 133 asm!.
     /// The merged-HEAD recounts collapse to the one honest row.
     /// Re-aim (a-arch-corr): the nine F-ARCH-1-1..9 fixes carry
     /// +144 LoC net, +1 unsafe +1 asm! (`context::set_ts`) —
@@ -309,8 +310,8 @@ mod tests {
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_377, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 143_622, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 559, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),

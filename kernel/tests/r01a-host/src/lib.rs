@@ -8886,3 +8886,10 @@ pub mod r_arch_rev1;
 // arm-by-arm badge/no-copyout provenance, conformant anchors,
 // ledger-row-END + sidecar fields, README tally).
 pub mod r_ulib_audit1;
+
+// a-ulib-corr — the audit-ulib-1 corrective: post-fix pins (the
+// arm-by-arm badge provenance, the reply copyouts, the wake
+// pending-consume, cap_count truthfulness, the four note
+// dispositions), the re-aimed audit pins, ledger-row-END + sidecar
+// fields.
+pub mod r_ulib_corr;

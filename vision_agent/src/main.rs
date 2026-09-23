@@ -85,7 +85,11 @@ pub extern "C" fn _start() -> ! {
     msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Frame,
         object_ref: CHILD_CSPACE_SCRATCH_FRAME_SLOT,
-        rights: CapRights::ALL, // Includes REVOKE for cross-root transfer
+        // a-ulib-corr (F-ULIB-1-8): construction-side metadata only —
+        // only `object_ref` marshals over the wire; the kernel resolves
+        // the slot's resident cap and the delivered copy carries its
+        // rights as the kernel narrows them.
+        rights: CapRights::ALL,
         badge: 0,
     });
     msg.info.extra_caps = 1;

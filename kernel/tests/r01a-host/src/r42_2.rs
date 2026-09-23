@@ -48,8 +48,13 @@ mod tests {
     // Re-aim (virt-r1-corr-merge): a-arch-corr +144 → 143,215;
     // virt-r1-corr +162 (CAP_SPACE umbrella, extent probe, armed-record
     // retire, typed refusals) → merged recount 143,377 / 558 / 133.
-    const EXPECT_LOC: usize = 143_377;
-    const EXPECT_UNSAFE: usize = 558;
+    // Re-aim (a-ulib-corr): `syscall/mod.rs` +245, +1 unsafe (the
+    // reply-leg plan closure's frame read `unsafe {}`) — the
+    // badge-provenance + copyout arms + the pending-consume wake +
+    // the deliverable narrowing (audit-ulib-1 corrective) →
+    // 143,622 / 559 / 133.
+    const EXPECT_LOC: usize = 143_622;
+    const EXPECT_UNSAFE: usize = 559;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -223,7 +228,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,377", "558", "133"] {
+        for s in ["248", "143,622", "559", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

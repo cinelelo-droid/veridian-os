@@ -13,8 +13,15 @@ impl ServiceName {
     pub fn from_str(s: &str) -> Self {
         let mut name = [0u8; 32];
         let bytes = s.as_bytes();
-        let len = core::cmp::min(bytes.len(), 32);
-        name[..len].copy_from_slice(&bytes[..len]);
+        // a-ulib-corr (F-ULIB-1-7): a name longer than the 32-byte
+        // wire field must never truncate silently onto another
+        // service's row — refuse it at construction instead of
+        // encoding a name the registry can never mean.
+        assert!(
+            bytes.len() <= 32,
+            "ServiceName exceeds the 32-byte wire field"
+        );
+        name[..bytes.len()].copy_from_slice(bytes);
         Self(name)
     }
 

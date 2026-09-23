@@ -11,6 +11,12 @@
 //! `RecvOutput`, the caller-side deposit narrowing). Audit lanes
 //! fix nothing outside their own pins file.
 //!
+//! Re-aimed post-a-ulib-corr: every finding pin below now asserts the
+//! post-fix shape (the `Re-aim (a-ulib-corr):` markers inline) — the
+//! audit's defect anchors flipped to the corrective anchors, at
+//! equal-or-greater strength, for AUDIT-REPORT-ULIB-1.md findings
+//! F-ULIB-1-1..8 fixed on branch `corr/ulib-1`.
+//!
 //! What the pins prove without booting:
 //!
 //!   * the report exists at `docs/audits/AUDIT-REPORT-ULIB-1.md`,
@@ -133,33 +139,49 @@ mod tests {
         }
     }
 
-    /// F-ULIB-1-1 — the kernel-side badge provenance, arm by arm:
-    /// the chained arm reads `tcb.ipc_message.badge` (a kernel-built
-    /// message, always 0) into `next_msg` and delivers it on rdi,
-    /// while the pending and Site-B arms deliver the receiver's own
-    /// `endpoint_cap.badge`. Only the CALL fastpath writes the
-    /// caller's cap badge.
+    /// F-ULIB-1-1 — the kernel-side badge provenance, arm by arm.
+    /// Re-aim (a-ulib-corr): resolved — one provenance rule now
+    /// holds on every delivery arm: rdi carries the SENDER's
+    /// committed badge (`ipc_badge` for queued senders — the value
+    /// the send door registered — `message.badge`/`pending.message
+    /// .badge`/`next_msg.badge` after the stamps), never the
+    /// receiver's own `endpoint_cap.badge` and never the cptr echo.
     #[test]
     fn f_ulib_1_1_kernel_badge_provenance_wrong_on_four_of_five_arms() {
         let m = read_anchor(SYS_MOD);
         let flat_m = flat(&m);
-        // Chained arm: next_msg.badge is the queued kernel message's
-        // badge field — always 0; rdi takes it.
-        assert!(flat_m.contains("badge:tcb.ipc_message.badge,"));
-        assert!(flat_m.contains("frame.rdi=next_msg.badge;"));
-        // Pending + Site-B arms: rdi = the receiver's own endpoint
-        // cap badge — two occurrences (at least) of the wrong-source
-        // write.
-        let count = flat_m.matches("frame.rdi=endpoint_cap.badge").count();
+        // Chained arm: next_msg.badge now reads the sender's
+        // committed badge field (the queued `ipc_message.badge` is
+        // always 0 — no arm may read it).
+        assert!(flat_m.contains("badge:tcb.ipc_badge,"));
         assert!(
-            count >= 2,
-            "expected >=2 wrong-source rdi writes, found {count}"
+            !flat_m.contains("ipc_message.badge"),
+            "an arm still reads the always-0 queued badge field"
         );
-        // The CALL fastpath is the one correct arm — rx_frame.rdi
-        // takes the sender-side endpoint_cap.badge.
+        assert!(flat_m.contains("frame.rdi=next_msg.badge;"));
+        // The only surviving `endpoint_cap.badge` rdi write is the
+        // CALL fastpath's rx_-prefixed one — the sender's own cap
+        // badge, the correct arm. A bare `frame.rdi=` write of it
+        // would push the receiver's own badge.
+        let count = flat_m.matches("frame.rdi=endpoint_cap.badge").count();
+        assert_eq!(
+            count, 1,
+            "a bare frame.rdi=endpoint_cap.badge write is back: {count}"
+        );
         assert!(flat_m.contains("rx_frame.rdi=endpoint_cap.badge;"));
-        // The sender's real badge lands in tcb.ipc_badge — the
-        // field the chained arm never consults.
+        // Every other arm delivers the delivered message's badge
+        // field — two Received arms + three pending-consume arms.
+        assert_eq!(flat_m.matches("frame.rdi=message.badge;").count(), 2);
+        assert_eq!(
+            flat_m.matches("frame.rdi=pending.message.badge;").count(),
+            3
+        );
+        // A call-sourced pending install is stamped with the sender's
+        // cap badge at deposit (the same provenance the SEND door
+        // stamps on `delivered_msg`).
+        assert!(flat_m.contains("delivered.badge=endpoint_cap.badge;"));
+        // The sender's real badge still lands in tcb.ipc_badge — the
+        // single provenance source every arm now consults.
         let ep = read_anchor(ENDPOINT);
         let flat_ep = flat(&ep);
         assert!(flat_ep.contains("entry.tcb.ipc_badge=badge;"));
@@ -167,10 +189,12 @@ mod tests {
     }
 
     /// F-ULIB-1-1 wrapper half — `ipc_reply_recv` maps rdi to
-    /// `out.badge` unconditionally, trampling the (sometimes
-    /// correct) struct field `write_recv_output` wrote, and the
-    /// registry's `out.badge != 0 → REGISTER_DENIED` gate reads the
-    /// trampled value.
+    /// `out.badge` unconditionally. Re-aim (a-ulib-corr): resolved —
+    /// rdi now carries the sender's committed badge on every arm, so
+    /// the unconditional map is the honest decode channel, and the
+    /// registry's `out.badge != 0 → REGISTER_DENIED` gate is live
+    /// again on the CALL fastpath: a badged domain's CALL delivers
+    /// its minted badge into the lookup.
     #[test]
     fn f_ulib_1_1_wrapper_tramples_and_gate_is_dead() {
         let sys = read_anchor(SYSCALLS);
@@ -183,37 +207,57 @@ mod tests {
         assert!(flat_reg.contains("status=5;//REGISTER_DENIED"));
     }
 
-    /// F-ULIB-1-2 — both "NO usercopy" rax-only exits exist:
-    /// Site-A's Received arm discards the committed deposit via
-    /// `Ok((_, _, is_syscall))` and returns `message.words[0]`;
-    /// Site-B's blocked→pending arm returns `pending.message.words[0]`
-    /// after consuming+pairing the pending.
+    /// F-ULIB-1-2 — the rax-only exits are gone. Re-aim
+    /// (a-ulib-corr): resolved — every SYS_REPLY_RECV delivery arm
+    /// decodes the committed reply/pending message and copies it to
+    /// the caller's `RecvOutput` (words + cap slots + length) before
+    /// delivering word0 on rax: six `write_recv_output(rx_out_ptr,
+    /// ...)` call sites (chained, chained-block wake, Site-A
+    /// Received + pending, Site-B Received + pending), the deposit
+    /// is never discarded, and no `NO usercopy` rax-only marker
+    /// remains.
     #[test]
     fn f_ulib_1_2_two_rax_only_no_usercopy_arms() {
         let m = read_anchor(SYS_MOD);
         let flat_m = flat(&m);
-        let count = flat_m
-            .matches("NOusercopyforregisters-onlySYS_REPLY_RECVreturn!")
-            .count();
         assert!(
-            count >= 2,
-            "expected >=2 NO-usercopy arms, found {count}"
+            !flat_m.contains("NOusercopyforregisters-onlySYS_REPLY_RECVreturn!"),
+            "a rax-only no-copyout arm is back"
         );
-        // Site-A discards the deposited cap slots + count.
-        assert!(flat_m.contains("Ok((_,_,is_syscall))=>is_syscall,"));
-        // Both returns are bare word0.
+        // Site-A's Received arm keeps the deposited cap slots + count
+        // and captures sender_tid in the commit — same shape as
+        // Site-B's long-standing arm.
+        assert!(
+            !flat_m.contains("Ok((_,_,is_syscall))=>is_syscall,"),
+            "the deposit-discard arm is back"
+        );
+        assert!(
+            flat_m
+                .matches("let(cap_slots,cap_count,is_syscall)=")
+                .count()
+                >= 2,
+            "a Received arm no longer destructures the deposit"
+        );
+        // Six delivery arms, six copyouts — rax-only exits are gone.
+        let copyouts = flat_m.matches("write_recv_output(rx_out_ptr,").count();
+        assert!(
+            copyouts >= 6,
+            "expected >=6 reply_recv copyout arms, found {copyouts}"
+        );
+        // Both word0 deliveries now follow their copyout + register
+        // writes.
         assert!(flat_m.contains("message.words[0]"));
         assert!(flat_m.contains("pending.message.words[0]"));
-        // The owed binding is consumed before the bare arm runs.
+        // The owed binding is still consumed before the arm runs.
         assert!(flat_m.contains("tcb.reply_owed.take()"));
     }
 
-    /// F-ULIB-1-2 decode half — the wrapper's reply_recv asm reads
-    /// rsi/rdx/r9/r12 (the server's own reply inputs) as
-    /// sender_tid/label/extra_caps/cap_slots, and the registry's
-    /// loop-hoisted `RecvOutput::new()` replays `out.length` +
-    /// `words[1..]` from the previous iteration on every arm that
-    /// never wrote them.
+    /// F-ULIB-1-2 decode half — the wrapper's reply_recv asm map is
+    /// unchanged (the ABI contract), and the registry's loop-hoisted
+    /// `RecvOutput::new()` reuse is now safe: every arm writes the
+    /// struct fields it decodes, so `out.length`/`words[1..]` can no
+    /// longer replay a previous iteration. Re-aim (a-ulib-corr):
+    /// resolved — the decode contract stands on now-honest channels.
     #[test]
     fn f_ulib_1_2_input_echo_and_stale_out_replay() {
         let sys = read_anchor(SYSCALLS);
@@ -229,33 +273,81 @@ mod tests {
         assert!(flat_reg.contains("msg.words[1]=out.words[1];"));
     }
 
-    /// F-ULIB-1-3 — the chained-block resume is `read_volatile
-    /// (&frame.rax)` with no `take_pending_ipc` on the path: a
-    /// SEND producer's pending install never touches the server
-    /// frame, so rax still carries `SYS_REPLY_RECV` (=34) as the
-    /// delivered word0.
+    /// F-ULIB-1-3 — the chained-block resume consumed nothing and
+    /// returned the raw frame register. Re-aim (a-ulib-corr):
+    /// resolved — the wake arm now runs the same pending-consume
+    /// shape as the sibling blocked arms: `take_pending_ipc` →
+    /// `pair_pending_call` → `write_recv_output` → register writes
+    /// (`rdi = pending.message.badge`) → `pending.message.words[0]`.
+    /// `read_volatile(&frame.rax)` survives only as the
+    /// frame-completed-delivery fallback (a fastpath write already
+    /// placed the result there).
     #[test]
     fn f_ulib_1_3_chained_block_volatile_returns_syscall_number() {
         let m = read_anchor(SYS_MOD);
         let flat_m = flat(&m);
         assert!(flat_m.contains("ep.push_recv(server_idx);"));
-        assert!(flat_m.contains("read_volatile(&frame.rax)"));
         assert!(flat_m.contains("tcb.set_pending_ipc(PendingIpc{"));
-        // The delivered word0 for a pending-wake is the syscall
-        // number itself.
+        // On the chained-block wake the pending install is consumed
+        // BEFORE any volatile frame read — the message's real word0
+        // is delivered, never SYS_REPLY_RECV itself.
+        let push = flat_m
+            .find("ep.push_recv(server_idx);")
+            .expect("push_recv anchor missing");
+        let wake = &flat_m[push..];
+        let take = wake
+            .find("take_pending_ipc()")
+            .expect("the wake arm lost its pending consume");
+        let pair = wake
+            .find("pair_pending_call(&pending,resumed_idx)")
+            .expect("the wake arm lost its reply-binding pairing");
+        let copy = wake
+            .find("write_recv_output(rx_out_ptr,sender_tid,&pending.message")
+            .expect("the wake arm lost its copyout");
+        let word = wake
+            .find("pending.message.words[0]")
+            .expect("the wake arm lost the message word0 delivery");
+        let volatile = wake
+            .find("read_volatile(&frame.rax)")
+            .expect("the frame-completed fallback is gone");
+        assert!(
+            take < pair && pair < copy && copy < word && word < volatile,
+            "chained-block wake: pending consume must precede the frame fallback"
+        );
         let sabi = read_anchor(SABI);
         assert!(sabi.contains("pub const SYS_REPLY_RECV: u64 = 34;"));
     }
 
-    /// F-ULIB-1-4 — the CALL reply leg reports cap_count via r9 but
-    /// deposits only `cap_slots[0]` via r12; the wrapper claims only
-    /// slot 0 while the r14 struct is never written for CALL targets
-    /// (the write exists only in the `rax != SYS_CALL` arm).
+    /// F-ULIB-1-4 — the CALL reply leg reported `cap_count` while
+    /// only `cap_slots[0]` was nameable. Re-aim (a-ulib-corr):
+    /// resolved — the reply leg now writes the full `RecvOutput`
+    /// through the client's r14 pointer (the channel `ipc_call`
+    /// already exposes) so every deposited slot is reported, and
+    /// when no struct pointer is present the deposit narrows to the
+    /// one slot the register report can name (`extra_caps.min(1)`)
+    /// — `r9` reports the DEPOSITED count on both arms, never more.
     #[test]
     fn f_ulib_1_4_call_reply_starves_cap_slots_one_and_two() {
         let m = read_anchor(SYS_MOD);
         let flat_m = flat(&m);
-        assert!(flat_m.contains("tx_frame.r9=cap_countasu64;"));
+        // The CALL-arm struct write — same shape as the sibling arm.
+        let struct_writes = flat_m
+            .matches(
+                "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)"
+            )
+            .count();
+        assert!(
+            struct_writes >= 2,
+            "expected the RecvOutput write on both reply-leg arms, found {struct_writes}"
+        );
+        // The deposit narrows to what the register arm can name.
+        assert!(flat_m.contains("letdeliverable="));
+        assert!(flat_m.contains("f.rax==SYS_CALL"));
+        assert!(flat_m.contains("f.r14==0"));
+        assert!(flat_m.contains("msg.info.extra_caps.min(1)"));
+        // Both arms report the deposited count — never the declared
+        // input.
+        assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 2);
         assert!(flat_m.contains("tx_frame.r12=cap_slots[0];"));
         let sys = read_anchor(SYSCALLS);
         let flat_sys = flat(&sys);
@@ -263,37 +355,84 @@ mod tests {
         assert!(flat_sys.contains("out.badge=0;"));
     }
 
-    /// F-ULIB-1-5 — `virtio_setup_queue` narrows the kernel's u64
-    /// doorbell offset to u16.
+    /// F-ULIB-1-5 — `virtio_setup_queue` narrowed the kernel's u64
+    /// doorbell offset to u16. Re-aim (a-ulib-corr): resolved — the
+    /// wrapper returns the full word (`Result<u64, ()>`, `Ok(ret)`),
+    /// matching the door's alphabet.
     #[test]
     fn f_ulib_1_5_virtio_setup_queue_u16_truncation() {
         let sys = read_anchor(SYSCALLS);
-        assert!(sys.contains("Ok(ret as u16)"));
+        assert!(
+            !sys.contains("Ok(ret as u16)"),
+            "virtio_setup_queue still truncates the door's word"
+        );
+        let start = sys
+            .find("pub fn virtio_setup_queue")
+            .expect("virtio_setup_queue moved");
+        let end = sys[start..]
+            .find("pub fn virtio_notify")
+            .map(|e| start + e)
+            .expect("virtio_notify must follow virtio_setup_queue");
+        let body = &sys[start..end];
+        assert!(body.contains("-> Result<u64, ()>"));
+        assert!(body.contains("Ok(ret)"));
     }
 
-    /// F-ULIB-1-6 — `device_claim` narrows the u64 generation to
-    /// u32 and `device_claim_target` packs `namespace << 56` with
-    /// no upper-bound check on either operand.
+    /// F-ULIB-1-6 — `device_claim` narrowed the u64 generation to
+    /// u32 and `device_claim_target` packed `namespace << 56` with
+    /// no upper-bound check. Re-aim (a-ulib-corr): resolved — the
+    /// wrapper reports the door's full word (`Result<u64, u64>` —
+    /// the DDENV `claim_generation: u32` wire field bounds itself
+    /// via a checked `try_from` at the corroborate call) and the
+    /// pack asserts `namespace < 256` / `id < 2^48` so an
+    /// out-of-field operand can never alias into the reserved band.
     #[test]
     fn f_ulib_1_6_device_claim_truncation_and_pack_aliasing() {
         let sys = read_anchor(SYSCALLS);
-        assert!(sys.contains("Ok(generation as u32)"));
+        assert!(
+            !sys.contains("Ok(generation as u32)"),
+            "device_claim still truncates the door's generation"
+        );
+        assert!(sys.contains("assert!(namespace < 256,"));
+        assert!(sys.contains("assert!(id < (1 << 48),"));
         assert!(sys.contains("namespace << 56"));
+        let start = sys
+            .find("pub fn device_claim(")
+            .expect("device_claim moved");
+        let end = sys[start..]
+            .find("pub fn device_cfg")
+            .map(|e| start + e)
+            .expect("device_cfg must follow device_claim");
+        assert!(sys[start..end].contains("-> Result<u64, u64>"));
+        // The u32 bound is now explicit at the one narrowing site.
+        let loader = read_anchor("init/src/loader.rs");
+        assert!(loader.contains("u32::try_from(generation)"));
     }
 
-    /// F-ULIB-1-7 — `ServiceName::from_str` silently truncates
-    /// names past 32 bytes.
+    /// F-ULIB-1-7 — `ServiceName::from_str` silently truncated
+    /// names past 32 bytes. Re-aim (a-ulib-corr): resolved — the
+    /// constructor asserts the wire field bound, so an oversized
+    /// name can never truncate onto another service's row.
     #[test]
     fn f_ulib_1_7_service_name_from_str_silent_truncation() {
         let ipc = read_anchor(IPC_RS);
-        assert!(ipc.contains("core::cmp::min(bytes.len(), 32)"));
+        assert!(
+            !ipc.contains("core::cmp::min(bytes.len(), 32)"),
+            "from_str still truncates silently"
+        );
+        assert!(ipc.contains("bytes.len() <= 32"));
+        assert!(ipc.contains("ServiceName exceeds the 32-byte wire field"));
     }
 
     /// F-ULIB-1-8 — only `cap.object_ref` marshals on all three IPC
     /// cap paths (rights/badge/cap_type are dead metadata — vision's
     /// `CapRights::ALL` mint never reaches the wire), and the
-    /// userland `one_word(word0, label)` inverts the kernel's
-    /// `one_word(label, word)` arg order.
+    /// userland `one_word` inverted the kernel's arg order. Re-aim
+    /// (a-ulib-corr): resolved — the marshal contract stays
+    /// object_ref-only (documented on `cap_transfer` and at vision's
+    /// mint, which no longer asserts authority the wire never
+    /// carried), and `one_word(label, word)` now matches the
+    /// kernel's signature.
     #[test]
     fn f_ulib_1_8_dead_cap_fields_and_one_word_inversion() {
         let sys = read_anchor(SYSCALLS);
@@ -303,11 +442,23 @@ mod tests {
             "expected >=3 object_ref-only marshal sites, found {count}"
         );
         let ty = read_anchor(TYPES);
-        assert!(ty.contains("pub fn one_word(word0: u64, label: u64)"));
+        assert!(
+            !ty.contains("pub fn one_word(word0: u64, label: u64)"),
+            "one_word still inverts the kernel's arg order"
+        );
+        assert!(ty.contains("pub fn one_word(label: u64, word: u64)"));
+        // The dead-metadata contract is documented on the field.
+        assert!(ty.contains("construction-side metadata"));
         let km = read_anchor(KMSG);
         assert!(km.contains("pub fn one_word(label: u64, word: u64)"));
         let vis = read_anchor(VISION);
         assert!(vis.contains("rights: CapRights::ALL"));
+        // Vision's mint no longer claims REVOKE travels the wire.
+        assert!(vis.contains("construction-side metadata only"));
+        assert!(
+            !vis.contains("Includes REVOKE for cross-root transfer"),
+            "the misleading REVOKE assertion is back"
+        );
     }
 
     /// The conformant anchors hold: `RecvOutput` is byte-faithful
