@@ -413,7 +413,7 @@ mod tests {
                     CapType::IoMem,
                     bits,
                     1,
-                )
+                space.test_untyped_cap_edge(handle.id))
                 .unwrap_or_else(|e| panic!("size_bits {bits} must mint: {e}"));
             assert_eq!(cap.cap_type, CapType::IoMem);
         }
@@ -437,7 +437,7 @@ mod tests {
                     CapType::IoMem,
                     *bits,
                     1,
-                )
+                space.test_untyped_cap_edge(handle.id))
                 .expect_err("off-set size_bits must refuse");
             assert!(
                 err.contains("size_bits"),

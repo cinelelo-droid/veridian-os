@@ -549,6 +549,9 @@ mod tests {
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
         // unsafe over the a-vmm-corr figure -> 145,580.
         assert_eq!(loc, 145_580, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
+        // cnode +12, untyped +9, capability +4) → 145,336 / 564.
+        assert_eq!(loc, 145_336, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 564, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }

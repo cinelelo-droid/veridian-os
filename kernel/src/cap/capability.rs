@@ -482,7 +482,11 @@ impl Capability {
                         object_ref = (badge & !INTERRUPT_AUTHORED_MASK)
                             | (self.object_ref & INTERRUPT_AUTHORED_MASK);
                     } else {
-                        object_ref = badge;
+                        // F-CNODE-1-8: an IoPort's `object_ref` encodes a
+                        // single dword (start|end) — mask the badge to the
+                        // encoded dword so upper badge bits can't smuggle a
+                        // fake record the way the Interrupt arm guards.
+                        object_ref = badge & 0xFFFF_FFFF;
                     }
                     final_badge = 0;
                 } else {

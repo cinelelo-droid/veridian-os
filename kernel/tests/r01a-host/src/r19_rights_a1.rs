@@ -246,7 +246,7 @@ mod tests {
                 CapType::Endpoint,
                 6,
                 1,
-            )
+                space.test_untyped_cap_edge(handle.id))
             .expect("retype endpoint");
 
         // R|G intersected away; W survives; V always; X passes through the
@@ -309,7 +309,7 @@ mod tests {
                 CapType::Endpoint,
                 6,
                 1,
-            )
+                space.test_untyped_cap_edge(handle.id))
             .expect("retype endpoint");
         assert!(ep_cap.has_right(CapRights::REVOKE));
     }
@@ -424,7 +424,7 @@ mod tests {
                     *ty,
                     *bits,
                     1,
-                )
+                space.test_untyped_cap_edge(ut_handle.id))
                 .unwrap_or_else(|e| panic!("retype {ty}: {e}"));
             let installed = space
                 .test_slot_cap(root, 10 + i)
@@ -444,7 +444,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(io_handle.id))
             .expect("retype iomem");
         let iomem = space.test_slot_cap(root, 20).expect("iomem cap");
         assert_eq!(iomem.rights.bits(), CapType::IoMem.family_mask().bits());

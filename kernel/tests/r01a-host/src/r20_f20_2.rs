@@ -160,7 +160,8 @@ mod tests {
         // the untyped watermark is untouched (zero mutation).
         let before = space.untyped_object(ut.id).expect("untyped").watermark;
         assert!(space
-            .retype_into_slot(stale, ut_h, CapRights::ALL, 2, CapType::Frame, 12, 1)
+            .retype_into_slot(stale, ut_h, CapRights::ALL, 2, CapType::Frame, 12, 1,
+                space.test_untyped_cap_edge(ut_h.id))
             .is_err());
         let after = space.untyped_object(ut.id).expect("untyped").watermark;
         assert_eq!(before, after, "refused retype must not bump the watermark");
@@ -188,7 +189,8 @@ mod tests {
 
         let root_h = crate::cnode_h(&space, root);
         assert!(space
-            .retype_into_slot(root_h, stale_ut, CapRights::ALL, 2, CapType::Frame, 12, 1)
+            .retype_into_slot(root_h, stale_ut, CapRights::ALL, 2, CapType::Frame, 12, 1,
+                space.test_untyped_cap_edge(stale_ut.id))
             .is_err());
         assert!(
             space.test_slot_cap(root, 2).is_none(),
@@ -222,7 +224,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut.id))
             .expect("live root + live source retype succeeds");
         assert!(
             space.test_slot_cap(root, 2).is_some(),

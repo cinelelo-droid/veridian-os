@@ -120,7 +120,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype frame")
     }
 

@@ -251,7 +251,7 @@ mod tests {
             CapType::IoMem,
             obj_bits,
             1,
-        )
+                space.test_untyped_cap_edge(handle.id))
     }
 
     // ── GuestMemory fixture (r32_1 idiom) ──────────────────────────
@@ -530,7 +530,8 @@ mod tests {
                 continue;
             }
             let err = space
-                .retype_into_slot(root_handle, ut_h, CapRights::ALL, 60, CapType::IoMem, bits, 1)
+                .retype_into_slot(root_handle, ut_h, CapRights::ALL, 60, CapType::IoMem, bits, 1,
+                space.test_untyped_cap_edge(ut_h.id))
                 .expect_err("non-admitted size_bits must refuse");
             assert_eq!(
                 err, "IoMem retype expects size_bits in {12,21,30}",
@@ -543,7 +544,8 @@ mod tests {
         }
         // count ≠ 1 refuses verbatim on an admitted size.
         let err = space
-            .retype_into_slot(root_handle, ut_h, CapRights::ALL, 60, CapType::IoMem, 12, 2)
+            .retype_into_slot(root_handle, ut_h, CapRights::ALL, 60, CapType::IoMem, 12, 2,
+                space.test_untyped_cap_edge(ut_h.id))
             .expect_err("count=2 must refuse");
         assert_eq!(err, "IoMem retype supports count=1 only");
         // The admitted cells mint, each carrying its own granule.

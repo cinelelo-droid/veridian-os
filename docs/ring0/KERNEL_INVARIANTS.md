@@ -777,3 +777,21 @@ arm; `syscall/mod` +117 — the door-level generation plumbing
 and in-hold re-verifies; `syscall/helpers` +25 — the
 bound-idx + `thread_cspace_root_handle` generation guards);
 `asm!` unchanged.
+
+## a-cnode-corr recount row (2026-09-23 — re-derived post-a-cnode-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 145,336 LoC / 564 lexical unsafe / 133 `asm!`** — +248
+LoC net, +0 unsafe over the a-vmm-corr figure; the a-cnode-corr
+kernel/src delta is entirely `cap/` (+248: `cdt` +39 — the
+F-CNODE-1-2 generation-preserving `init` + F-CNODE-1-6 truncation
+logs + F-CNODE-1-11 link clears + INVARIANT/doc arms; `space` +184
+— the F-CNODE-1-1 derive-under-untyped `source_edge` plumbing +
+`retype_alloc` extraction + the F-CNODE-1-3 `pre_watermark`/
+`abort_retype`/`clear_registry_object` unwind + the F-CNODE-1-9
+move liveness gates + the F-CNODE-1-4 fb floor-log2 + the
+F-CNODE-1-12 terminal refusal + the F-CNODE-1-13 orphan flags +
+the `test_untyped_cap_edge` seam; `cnode` +12 — the F-CNODE-1-10
+merge bound + F-CNODE-1-7 typed `Result` insert; `untyped` +9 —
+the page-floor `AlignmentError`; `capability` +4 — the F-CNODE-1-8
+badge mask); `asm!` unchanged.

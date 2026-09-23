@@ -221,7 +221,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(handle.id))
             .expect("foreign retype");
         (root_b, frame_cap)
     }
@@ -325,7 +325,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(handle.id))
             .expect("caller retype");
         let mut own_rw = own_frame.clone();
         own_rw.rights = CapRights::RW;

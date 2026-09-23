@@ -270,7 +270,8 @@ mod tests {
             .test_create_dma_domain(root, 2)
             .expect("create domain");
         let frame_cap = space
-            .retype_into_slot(crate::cnode_h(&*space, root), ut_handle, CapRights::ALL, 3, CapType::Frame, 12, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), ut_handle, CapRights::ALL, 3, CapType::Frame, 12, 1,
+                space.test_untyped_cap_edge(ut_handle.id))
             .expect("retype frame");
         let frame_id = frame_cap.object_ref;
         space
@@ -512,7 +513,8 @@ mod tests {
 
         let ut_id = install_untyped(&mut space, root);
         let _ep_cap = space
-            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1,
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype endpoint");
         let wide = space.test_create_cnode(9).expect("wide CNode");
         space

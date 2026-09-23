@@ -684,9 +684,13 @@ mod tests {
         // inject in cap/space.rs +42/+3; cpu bound in syscall/mod.rs
         // +13/+0; walker belts + lapic probe + SAFETY + r-m-w in
         // svm.rs +102/+1; the compile-verified twin in vmx.rs +63/+0).
+        // Re-aim (a-cnode-corr): +248 LoC over the a-vmm-corr merge —
+        // cdt +39, space +184, cnode +12, untyped +9, capability +4;
+        // unsafe/asm unchanged.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
             (248, 145_580, 564, 133),
+            (248, 145_336, 564, 133),
             "the post-a-vmm-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

@@ -46,6 +46,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
 | `kernel/src` LoC | 140,384 | **145,580** | **+5,196** |
+| `kernel/src` LoC | 140,384 | **145,336** | **+4,952** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -299,6 +300,20 @@ tuple + `thread_cspace_root_handle`'s
 145,580. Hop (xxvi) carries +0 `unsafe` +0 `asm!` (the
 gates and gen plumbing are all
 `forbid(unsafe_code)`-rooted safe code).
+(xxvi) +248 — `a-cnode-corr` (the audit-cnode-1 corrective):
+`cap/cdt` +39 (the F-CNODE-1-2 generation-preserving `init` + the
+F-CNODE-1-6 truncation serial logs + the F-CNODE-1-11 link clears
++ the INVARIANT/doc arms), `cap/space` +184 (the F-CNODE-1-1
+derive-under-untyped `source_edge` plumbing + `retype_alloc`
+extraction + the F-CNODE-1-3 `pre_watermark`/`abort_retype`/
+`clear_registry_object` unwind + the F-CNODE-1-9 move liveness
+gates + the F-CNODE-1-4 fb floor-log2 + the F-CNODE-1-12 terminal
+refusal + the F-CNODE-1-13 orphan flags + the `test_untyped_cap_edge`
+seam), `cap/cnode` +12 (the F-CNODE-1-10 merge bound + the F-CNODE-1-7
+typed `Result` insert), `cap/untyped` +9 (the F-CNODE-1-4 page-floor
+`AlignmentError` + doc), `cap/capability` +4 (the F-CNODE-1-8 badge
+mask + doc) — 145,088 carried to 145,336. Hop (xxvi) carries +0
+unsafe +0 `asm!`.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -312,6 +327,7 @@ gates and gen plumbing are all
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,282 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,486 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -320,6 +336,7 @@ gates and gen plumbing are all
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
 | **total** | **248** | **145,580** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,336** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

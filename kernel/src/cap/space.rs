@@ -1581,7 +1581,7 @@ impl CapabilitySpace {
         }
 
         Self::ensure_root_cdt_node(&mut cap)?;
-        let replaced = cnode.insert(slot, cap);
+        let replaced = cnode.insert(slot, cap)?;
         debug_assert!(replaced.is_none());
         Ok(())
     }
@@ -1710,8 +1710,14 @@ impl CapabilitySpace {
             if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
                 return None;
             }
-            if cap.cap_type != CapType::CNode || !Self::cptr_has_remaining_bits(cptr, bit_offset) {
+            if !Self::cptr_has_remaining_bits(cptr, bit_offset) {
                 return Some(cap);
+            }
+            // F-CNODE-1-12: leftover cptr bits only ever descend through a
+            // CNode — against any other terminal they were silently
+            // truncated and the inner cap resolved anyway.
+            if cap.cap_type != CapType::CNode {
+                return None;
             }
 
             cnode_id = cap.object_ref;
@@ -1966,19 +1972,23 @@ impl CapabilitySpace {
             if let Some(fb_info) = info.framebuffer {
                 let base = fb_info.address;
                 let size = fb_info.size;
-                let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
-                if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
-                    crate::mm::address::PhysAddr::new(base),
-                    size_bits,
-                )) {
-                    let ut_cap =
-                        Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
-                    if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
-                        crate::serial_println!(
-                            "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
-                            base,
-                            size_bits
-                        );
+                // F-CNODE-1-4: floor-log2 — the claim must never cover more
+                // than the real framebuffer (ceil-log2 claimed up to 2x past
+                // the device). `checked_ilog2` also drops a zero-sized fb.
+                if let Some(size_bits) = size.checked_ilog2().map(|bits| bits as u8) {
+                    if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
+                        crate::mm::address::PhysAddr::new(base),
+                        size_bits,
+                    )) {
+                        let ut_cap =
+                            Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
+                        if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
+                            crate::serial_println!(
+                                "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
+                                base,
+                                size_bits
+                            );
+                        }
                     }
                 }
             }
@@ -1992,6 +2002,11 @@ impl CapabilitySpace {
     /// top of the `CAP_SPACE` hold — a root CNode or source Untyped revoked
     /// and recycled between the caller's resolution and this call cannot be
     /// walked or consumed.
+    /// `source_edge` is the carving untyped *capability's* CDT edge
+    /// `(cdt_node, cdt_gen)` — F-CNODE-1-1: products of a retype are
+    /// DERIVED under that edge, so revoking the untyped cap cascades to
+    /// every object carved from it. `(CDT_NODE_NONE, GEN_NONE)` marks an
+    /// edge-less source cap (bootstrap/test): products keep the root mint.
     pub(crate) fn retype_into_slot(
         &mut self,
         root_cnode: ObjectHandle,
@@ -2001,6 +2016,7 @@ impl CapabilitySpace {
         object_type: CapType,
         object_size_bits: u8,
         count: usize,
+        source_edge: (u32, u32),
     ) -> Result<Capability, &'static str> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err("CSpace root is dead or recycled");
@@ -2096,11 +2112,16 @@ impl CapabilitySpace {
             }
         }
 
+        let pre_watermark;
         let retyped = {
             let Some(untyped) = self.untyped_mut(source_untyped_id) else {
                 crate::serial_println!("[CAP] retype_into_slot: invalid Untyped object");
                 return Err("invalid Untyped object");
             };
+            // F-CNODE-1-3: capture the pre-carve watermark — every fallible
+            // arm below routes through `abort_retype`, which restores it so
+            // a refused retype burns no pool.
+            pre_watermark = untyped.watermark;
             match untyped.retype(object_type, object_size_bits, count) {
                 Ok(result) => result,
                 Err(err) => {
@@ -2135,7 +2156,166 @@ impl CapabilitySpace {
         // REVOKE is always granted, EXECUTE comes from the family mask.
         let created_rights = created_cap_rights(object_type, source_rights);
 
-        let mut new_cap = match object_type {
+        let mut new_cap = match self.retype_alloc(
+            object_type,
+            object_size_bits,
+            created_rights,
+            parent_ref,
+            retyped.phys_base,
+            root_cnode,
+        ) {
+            Ok(cap) => cap,
+            Err(err) => {
+                return self.abort_retype(source_untyped_id, pre_watermark, None, err);
+            }
+        };
+
+        // F-CNODE-1-1: the product attaches under the carving untyped
+        // cap's own CDT edge — CNODE_REVOKE on that cap is then total over
+        // every object carved from it. An edge-less source keeps the root
+        // mint (`insert_cap_slot`'s `ensure_root_cdt_node` stamps it).
+        if source_edge.0 != CDT_NODE_NONE {
+            let (node, edge_gen) = match Self::derive_cdt_node(source_edge.0, source_edge.1)
+            {
+                Ok(edge) => edge,
+                Err(err) => {
+                    return self.abort_retype(
+                        source_untyped_id,
+                        pre_watermark,
+                        Some((object_type, new_cap.object_handle())),
+                        err,
+                    );
+                }
+            };
+            new_cap.cdt_node = node;
+            new_cap.cdt_gen = edge_gen;
+        }
+
+        // F-24.8a-1 (§1.3/INV-DD-3/INV-DD-4): a retype cap over covered
+        // declared windows is a delivered device-resource cap — it enters
+        // the same `DeviceBindingTable` the claim path uses, one record
+        // per covered `(DeviceId, claim_generation)`, so delegation gates
+        // confine it to the OwningRoot and revoke cascades kill it.
+        // Binding capacity was preflighted before the untyped consumed.
+        if !covered.is_empty() {
+            // Edge-less sources still mint a root here; a derived edge is
+            // already stamped for edge-full sources (no-op).
+            if let Err(err) = Self::ensure_root_cdt_node(&mut new_cap) {
+                return self.abort_retype(
+                    source_untyped_id,
+                    pre_watermark,
+                    Some((object_type, new_cap.object_handle())),
+                    err,
+                );
+            }
+            let (node, edge_gen) = (new_cap.cdt_node, new_cap.cdt_gen);
+            if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())
+            {
+                CDT.lock().revoke(node);
+                return self.abort_retype(
+                    source_untyped_id,
+                    pre_watermark,
+                    Some((object_type, new_cap.object_handle())),
+                    err,
+                );
+            }
+            for &(device, claim_gen) in covered.iter() {
+                if ownership::bind_cap(node, edge_gen, device, claim_gen).is_err() {
+                    // Unreachable after the preflight — unwind fully so a
+                    // partially-bound cap never stands: slot, bindings,
+                    // edge, minted frame object, consumed watermark.
+                    let _ = self
+                        .cnode_mut(root_cnode_id)
+                        .and_then(|cnode| cnode.remove(dest_slot));
+                    let _ = ownership::unbind_cap(node, edge_gen);
+                    CDT.lock().revoke(node);
+                    return self.abort_retype(
+                        source_untyped_id,
+                        pre_watermark,
+                        Some((object_type, new_cap.object_handle())),
+                        "device binding failed",
+                    );
+                }
+            }
+            return Ok(new_cap);
+        }
+
+        if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())
+        {
+            // The product edge was derived outside the funnel — it is the
+            // caller's to release on failure, same as the covered arm.
+            if new_cap.cdt_node != CDT_NODE_NONE {
+                CDT.lock().revoke(new_cap.cdt_node);
+            }
+            return self.abort_retype(
+                source_untyped_id,
+                pre_watermark,
+                Some((object_type, new_cap.object_handle())),
+                err,
+            );
+        }
+        Ok(new_cap)
+    }
+
+    /// F-CNODE-1-3: abort a retype whose untyped watermark already moved —
+    /// restore the pre-carve watermark so a refused retype burns no pool,
+    /// and clear a registry object that was minted but never installed (it
+    /// would otherwise sit orphaned until teardown).
+    fn abort_retype(
+        &mut self,
+        source_untyped_id: u64,
+        pre_watermark: u64,
+        allocated: Option<(CapType, ObjectHandle)>,
+        err: &'static str,
+    ) -> Result<Capability, &'static str> {
+        if let Some((cap_type, handle)) = allocated {
+            self.clear_registry_object(cap_type, handle);
+        }
+        if let Some(untyped) = self.untyped_mut(source_untyped_id) {
+            untyped.watermark = pre_watermark;
+        }
+        Err(err)
+    }
+
+    /// Drop a registry object that was allocated but never reached a cap
+    /// slot — `object = None` + `parent = None` mirrors the alloc reset in
+    /// `alloc_object`. `has_parent` requires a live object, so clearing
+    /// the object also releases the `ParentRef::Untyped` pin atomically.
+    fn clear_registry_object(&mut self, cap_type: CapType, handle: ObjectHandle) {
+        macro_rules! clear {
+            ($table:expr) => {
+                if let Some(slot) = $table.get_mut((handle.id - 1) as usize) {
+                    if slot.generation == handle.generation {
+                        slot.object = None;
+                        slot.parent = ParentRef::None;
+                    }
+                }
+            };
+        }
+        match cap_type {
+            CapType::Endpoint => clear!(self.endpoints),
+            CapType::Notification => clear!(self.notifications),
+            CapType::CNode => clear!(self.cnodes),
+            CapType::Tcb => clear!(self.tcbs),
+            CapType::Frame | CapType::IoMem => clear!(self.frames),
+            _ => {}
+        }
+    }
+
+    /// The object-allocating arm of `retype_into_slot`, extracted so its
+    /// failures can route through `abort_retype` uniformly. The product
+    /// cap leaves unstamped — the caller attaches the carving untyped's
+    /// derivation edge before install (F-CNODE-1-1).
+    fn retype_alloc(
+        &mut self,
+        object_type: CapType,
+        object_size_bits: u8,
+        created_rights: CapRights,
+        parent_ref: ParentRef,
+        phys_base: PhysAddr,
+        root_cnode: ObjectHandle,
+    ) -> Result<Capability, &'static str> {
+        Ok(match object_type {
             CapType::Endpoint => {
                 let handle = self.alloc_endpoint(IpcEndpoint::new())?;
                 self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
@@ -2155,7 +2335,7 @@ impl CapabilitySpace {
             }
             CapType::Tcb => {
                 let handle = self.alloc_tcb(TcbObject {
-                    _phys_base: retyped.phys_base,
+                    _phys_base: phys_base,
                     _size_bits: object_size_bits,
                     priority: 128,
                     bound_thread: None,
@@ -2165,7 +2345,7 @@ impl CapabilitySpace {
             }
             CapType::Frame => {
                 let handle = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
+                    phys_base,
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
@@ -2177,7 +2357,7 @@ impl CapabilitySpace {
             }
             CapType::IoMem => {
                 let handle = self.alloc_frame(FrameObject {
-                    phys_base: retyped.phys_base,
+                    phys_base,
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
@@ -2188,46 +2368,7 @@ impl CapabilitySpace {
                 Capability::for_object(CapType::IoMem, created_rights, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
-        };
-
-        // F-24.8a-1 (§1.3/INV-DD-3/INV-DD-4): a retype cap over covered
-        // declared windows is a delivered device-resource cap — it enters
-        // the same `DeviceBindingTable` the claim path uses, one record
-        // per covered `(DeviceId, claim_generation)`, so delegation gates
-        // confine it to the OwningRoot and revoke cascades kill it.
-        // Binding capacity was preflighted before the untyped consumed.
-        if !covered.is_empty() {
-            Self::ensure_root_cdt_node(&mut new_cap)?;
-            let (node, edge_gen) = (new_cap.cdt_node, new_cap.cdt_gen);
-            if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())
-            {
-                CDT.lock().revoke(node);
-                return Err(err);
-            }
-            for &(device, claim_gen) in covered.iter() {
-                if ownership::bind_cap(node, edge_gen, device, claim_gen).is_err() {
-                    // Unreachable after the preflight — unwind fully so a
-                    // partially-bound cap never stands: slot, bindings,
-                    // edge, minted frame object.
-                    let _ = self
-                        .cnode_mut(root_cnode_id)
-                        .and_then(|cnode| cnode.remove(dest_slot));
-                    let _ = ownership::unbind_cap(node, edge_gen);
-                    CDT.lock().revoke(node);
-                    if let Some(slot) = self
-                        .frames
-                        .get_mut(new_cap.object_ref.saturating_sub(1) as usize)
-                    {
-                        slot.object = None;
-                    }
-                    return Err("device binding failed");
-                }
-            }
-            return Ok(new_cap);
-        }
-
-        self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?;
-        Ok(new_cap)
+        })
     }
 
     fn resolve_dest_cnode(
@@ -6585,6 +6726,12 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::Authority {
                 return Err("Authority capabilities are not delegable");
             }
+            // F-CNODE-1-9: MOVE must not transport a corpse — the source
+            // cap has to name a live object on a live derivation edge, the
+            // same liveness gates the slot walk applies (:1701).
+            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+                return Err("source capability is stale or revoked");
+            }
             cap
         };
 
@@ -6619,7 +6766,8 @@ impl CapabilitySpace {
         // `insert_cap_slot` on its original install and keeps its CDT
         // edge + generation verbatim — EXECUTE ban, Authority mask, gen
         // stamp, and rooted edge all still hold.
-        dest_cnode.insert(dest_slot, cap);
+        let replaced = dest_cnode.insert(dest_slot, cap)?;
+        debug_assert!(replaced.is_none());
         Ok(())
     }
 
@@ -6816,7 +6964,12 @@ impl CapabilitySpace {
         if claims.is_empty() {
             return;
         }
-        let _ = ownership::unbind_cap(slot_cap.cdt_node, slot_cap.cdt_gen);
+        // F-CNODE-1-13: a failed unbind leaves the swept cap's bindings
+        // dangling — flag it instead of swallowing, same as the released
+        // arm below.
+        if !ownership::unbind_cap(slot_cap.cdt_node, slot_cap.cdt_gen) {
+            mark_orphan_work();
+        }
         let is_broker_anchor = slot_cap.cap_type == CapType::Authority
             && u8::try_from(slot_cap.object_ref)
                 .ok()
@@ -6833,7 +6986,9 @@ impl CapabilitySpace {
                 }
             }
             if is_broker_anchor && !anchor_dead.contains(&claim) {
-                let _ = anchor_dead.push(claim);
+                if anchor_dead.push(claim).is_err() {
+                    mark_orphan_work();
+                }
             }
         }
     }
@@ -7300,7 +7455,7 @@ impl CapabilitySpace {
             // source under commit-time gen-exact revalidation and
             // stamps a freshly derived CDT child — the install keeps
             // every funnel invariant the source carried.
-            let replaced = receiver.insert(slots[index] as usize, derived);
+            let replaced = receiver.insert(slots[index] as usize, derived)?;
             debug_assert!(replaced.is_none());
         }
         Ok((slots, count))
@@ -7546,6 +7701,32 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_slot_cap(&self, cnode_id: u64, slot: usize) -> Option<Capability> {
         self.cnode(cnode_id)?.get(slot)
+    }
+
+    /// F-CNODE-1-1 test seam: the CDT edge `(cdt_node, cdt_gen)` of the
+    /// first live cap naming untyped `untyped_id` installed anywhere in
+    /// this space's cnodes. The SYS_RETYPE door carries the resolved
+    /// source cap's edge verbatim; fixtures install a single untyped cap,
+    /// so the first hit is that cap. `(CDT_NODE_NONE, GEN_NONE)` when no
+    /// live cap names the untyped — the edge-less (root-mint) path.
+    #[cfg(test)]
+    pub(crate) fn test_untyped_cap_edge(&self, untyped_id: u64) -> (u32, u32) {
+        for slot in self.cnodes.iter() {
+            let Some(cnode) = slot.object.as_ref() else {
+                continue;
+            };
+            for s in 0..cnode.num_slots() {
+                if let Some(cap) = cnode.get(s) {
+                    if cap.cap_type == CapType::Untyped
+                        && cap.object_ref == untyped_id
+                        && self.cap_names_live_object(&cap)
+                    {
+                        return (cap.cdt_node, cap.cdt_gen);
+                    }
+                }
+            }
+        }
+        (CDT_NODE_NONE, GEN_NONE)
     }
 
     /// R-19-3 test helper: is this endpoint registry slot occupied?
@@ -8197,6 +8378,9 @@ pub fn retype_into_slot(
         object_type,
         object_size_bits,
         count,
+        // F-CNODE-1-1: products derive under the exact cap that
+        // authorized the carve — `cap_usable` just proved this edge live.
+        (source_untyped.cdt_node, source_untyped.cdt_gen),
     )
 }
 
@@ -8839,7 +9023,7 @@ impl CapabilitySpace {
                             // cap just proved its edge live — the
                             // invariants it was funneled under still
                             // hold.
-                            cnode.insert(i, cap);
+                            let _ = cnode.insert(i, cap);
                         }
                     }
                 }

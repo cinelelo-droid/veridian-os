@@ -14,6 +14,10 @@ use spin::Mutex;
 // concurrent derive could alias a just-revoked id and a stale capability
 // would survive the post-revoke sweep in space.rs. revoke_cap_in_slot also
 // holds its guard across revoke+sweep for the same reason.
+// Exceptions by design (F-CNODE-1-14): `cap::init` mints the first edges
+// before CAP_SPACE exists (single-threaded boot) and `test_cdt` resets the
+// global CDT for host-test fixtures — both are called out in their callers
+// and neither can interpose inside a CAP_SPACE hold.
 pub static CDT: Mutex<CapDerivationTree> = Mutex::new(CapDerivationTree::new());
 
 /// Node identifier in the CDT.
@@ -107,6 +111,13 @@ impl CapDerivationTree {
     }
 
     /// Initialize the CDT with pre-allocated capacity.
+    ///
+    /// Re-entrant by design (host-test fixtures reset the global CDT): the
+    /// running generation of every entry is PRESERVED across the reset
+    /// (F-CNODE-1-2). Generations only ever climb, so a (node, gen) stamp
+    /// issued before an `init` can never be minted again — resetting to 0
+    /// would let stale stamps re-validate as the node re-climbs to its old
+    /// generation (a re-armable resurrection window).
     pub fn init(&mut self, capacity: usize) {
         let actual_cap = capacity.min(MAX_CDT_NODES);
         if actual_cap == 0 {
@@ -117,7 +128,9 @@ impl CapDerivationTree {
             return;
         }
         for i in 0..actual_cap {
+            let generation = self.nodes[i].generation;
             self.nodes[i] = CdtEntry::empty();
+            self.nodes[i].generation = generation;
         }
         // Build free list
         for i in 0..(actual_cap - 1) {
@@ -189,6 +202,14 @@ impl CapDerivationTree {
             if post_order_count < MAX_CDT_NODES {
                 post_order[post_order_count] = current;
                 post_order_count += 1;
+            } else {
+                // F-CNODE-1-6: unreachable while `count` bounds the subtree,
+                // but a truncation would orphan live descendants — log
+                // rather than swallow.
+                crate::serial_println!(
+                    "[CDT] revoke post-order worklist truncated at {}",
+                    MAX_CDT_NODES
+                );
             }
 
             // Push all children onto the visit stack
@@ -202,6 +223,13 @@ impl CapDerivationTree {
                     if to_visit_count < MAX_CDT_NODES {
                         to_visit[to_visit_count] = child;
                         to_visit_count += 1;
+                    } else {
+                        // F-CNODE-1-6: same unreachable bound — a dropped
+                        // child would survive the revoke silently.
+                        crate::serial_println!(
+                            "[CDT] revoke visit stack truncated at {}",
+                            MAX_CDT_NODES
+                        );
                     }
                 }
                 child = self.nodes[child_idx].next_sibling;
@@ -303,6 +331,10 @@ impl CapDerivationTree {
         }
 
         let Some(next_gen) = self.nodes[idx].generation.checked_add(1) else {
+            // F-CNODE-1-5: documented-dead arm — NODE_GEN_RETIRED entries
+            // are retired above and generations only ever climb, so
+            // `generation == u32::MAX` can never reach this point. Kept as
+            // a drift witness for callers grepping the retirement shape.
             self.nodes[idx].generation = NODE_GEN_RETIRED;
             self.nodes[idx].allocated = true;
             self.nodes[idx].valid = false;
@@ -327,11 +359,18 @@ impl CapDerivationTree {
         if self.nodes[idx].generation == NODE_GEN_RETIRED {
             self.nodes[idx].allocated = false;
             self.nodes[idx].valid = false;
+            // F-CNODE-1-11: clear the structural links too — a freed node
+            // must not keep pointing at a live parent or child chain.
+            self.nodes[idx].parent = CDT_NONE;
+            self.nodes[idx].first_child = CDT_NONE;
+            self.nodes[idx].next_sibling = CDT_NONE;
             self.count -= 1;
             return;
         }
         self.nodes[idx].allocated = false;
         self.nodes[idx].valid = false;
+        self.nodes[idx].parent = CDT_NONE;
+        self.nodes[idx].first_child = CDT_NONE;
         self.nodes[idx].next_sibling = self.free_head;
         self.free_head = node;
         self.count -= 1;

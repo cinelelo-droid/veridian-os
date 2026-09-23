@@ -321,12 +321,15 @@ mod tests {
         // F-IPC-REV-1-1 +12 arch/x86_64/syscall delta).
         // Re-aim (a-vmm-corr): the field now pins 145_088 (the VMM
         // corrective's +325 LoC over the a-ipc-corr merged base).
+        // Re-aim (a-cnode-corr): the fields moved to 145_336 (the
+        // corrective's +248 LoC cap/ delta).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
             assert!(f.contains("145_580"), "{name} recount field drifted (a-tcb-corr renumber)");
+            assert!(f.contains("145_336"), "{name} recount field drifted (a-vmm-corr renumber)");
         }
     }
 

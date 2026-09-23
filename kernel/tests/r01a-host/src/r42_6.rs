@@ -359,6 +359,8 @@ mod tests {
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         assert_eq!(loc, 145_580, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336.
+        assert_eq!(loc, 145_336, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -367,6 +369,9 @@ mod tests {
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
             for s in ["42.6", "9495733d", "248", "145,580", "564", "133"] {
+            // Re-aim (a-cnode-corr): published figure is now 145,336 —
+            // the a-vmm-corr 145,088 rows stay as historical text.
+            for s in ["42.6", "9495733d", "248", "145,336", "564", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

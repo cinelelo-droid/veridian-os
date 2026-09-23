@@ -9144,9 +9144,9 @@ pub mod r_tcb_audit1;
 // swallowed claim results; hold-free cap::init/test_cdt), the
 // conformant anchors (gen-exact is_valid_at, single-guard
 // revoke+sweep over all cnodes, funnel refusals, derive parent gate,
-// mint mask direction), the census cells (file LoC/fn counts, 9
-// unsafe in space.rs / 0 in tree files, 26 CDT.lock() sites), the
-// ledger-row-END + sidecar + README-tally fields, and the 248/144,763
+// mint mask direction), the census cells (file LoC/fn counts, 12
+// unsafe in space.rs / 0 in tree files, 27 CDT.lock() sites), the
+// ledger-row-END + sidecar + README-tally fields, and the 248/145,336
 // recount cell.
 pub mod r_cnode_audit1;
 // r_vmm_rev1 — vmm-rev-1 (review/vmm-1): adversarial + fidelity review
@@ -9174,3 +9174,11 @@ pub mod r_vmm_rev1;
 // four-way mask consult, and the report/ledger-row-END/sidecar
 // fields.
 pub mod r_tcb_corr;
+// r_cnode_corr — a-cnode-corr: the audit-cnode-1 corrective. Pins
+// prove the post-fix contract: retype products are CDT children of
+// the carving untyped's edge (source census + behavioral subtree
+// membership), revoke on the untyped cascades to carved products,
+// the ParentRef::Untyped pin still holds and releases, cdt.init
+// preserves generations (resurrection closed), refused retypes
+// restore the watermark, and the ledger-row-END + sidecar fields.
+pub mod r_cnode_corr;
