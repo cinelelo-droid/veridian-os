@@ -14,3 +14,4 @@ pci-program = []
 
 [dependencies]
 heapless = { version = "0.8", default-features = false }
+microtensor-kv-cache = { path = "../../../crates/microtensor-kv-cache" }

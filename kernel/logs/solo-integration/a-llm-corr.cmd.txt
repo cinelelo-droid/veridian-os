@@ -1,0 +1,52 @@
+# a-llm-corr — the audit-llm-1 corrective: the architect's
+# dispositions on docs/audits/AUDIT-REPORT-LLM-1.md made real.
+# lane: corr/llm-1 off hoplite/parion-f1e092d0 (head 6f082159)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-e94ec67b273948b0a8ef3e2feefad1c3)
+BASE: hoplite/parion-f1e092d0 @ 6f082159
+BRANCH: corr/llm-1
+COMMITS: corr a-llm: ×2 (pending — see HEAD)
+SCOPE: llm_agent/src/microtensor.rs (from_safetensors_window checked
+       arithmetic + WeightsError typed refusals; signed_nibble
+       unified even→LOW; i32-widened dequant at scalar + AVX2);
+       llm_agent/src/main.rs (staged_weights_len descriptor probe +
+       gated weights legs; JOB_DONE_GEN per-worker done-generation;
+       bool waits + loud refusal; pointer retire + null-check);
+       libveridian/src/types.rs (LLM_WEIGHTS_INFO_VADDR/MAGIC —
+       outside the ABI freeze sources); init/src/loader.rs
+       (unconditional {magic, staged_len} info page for
+       AgentKind::Llm); crates/microtensor-kv-cache/src/ring.rs
+       (pos_head monotonic counter + getter + clear reset);
+       assist_engine/decode/src/gguf_model.rs + stub.rs (pos =
+       kv.pos_head()); crates/microtensor-kv-cache/src/paged.rs
+       (physical-slot return); planner.rs (saturating ceilings);
+       assist_engine/model/src/reader.rs + error.rs (prev_end
+       disjointness → TensorDataOverlap); assist_engine/decode/
+       src/sampler.rs (honest doc); assistant/src/main.rs (×2
+       ScratchPlan unwraps → err_reply); shared/src/
+       assist_toolcall.rs (+? more clamp stamp).
+METHOD: audit anchors re-derived at 6f082159; every fix per the
+architect's rulings — checked arithmetic end-to-end, smallest
+contract addition on the ring (pos_head), generation-stamped done
+bits, i32 widening per GGML semantics; notes fixed where safe,
+recorded verbatim otherwise; audit's negative-state pins re-aimed
+to post-fix anchors (never weakened — 9+ Re-aim markers in
+r_llm_audit1.rs); r_llm_corr.rs pins ×9 including a FUNCTIONAL
+pos_head-under-eviction reproducer on the real RingKvCache
+(microtensor-kv-cache added as a path dep of the host harness).
+GATES: r01a-host suite `cd /tmp && RUST_MIN_STACK=16777216 cargo
+       test --manifest-path ~/repos/veridian-os/kernel/tests/
+       r01a-host/Cargo.toml` — failures: 0 (audit re-aims + corr
+       pins green); tools/check-abi-freeze.sh PASS; cargo check
+       clean on llm_agent/init/libveridian/veridian-shared/
+       microtensor-kv-cache/assistant-decode/assistant-model/
+       assistant (x86_64-unknown-none).
+VERDICT: findings-resolved — 0c/2M/2m/4n dispositioned per the
+       architect's rulings; no amendment-class item needed.
+TCG: bound recorded — a hostile wrapped-len safetensors IS
+     stageable via the r21-2-style initramfs carrier's
+     dummy.safetensors slot (refusal marker expected on serial
+     pre-registration); the pos fix rides the g14 `ask` GGUF
+     carrier's engine path. TCG legs not run this lane (host +
+     functional ring evidence); never claimed hardware.

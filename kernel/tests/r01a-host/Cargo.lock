@@ -28,10 +28,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "microtensor-kv-cache"
+version = "0.1.0"
+
+[[package]]
 name = "r01a-host-invariants"
 version = "0.1.0"
 dependencies = [
  "heapless",
+ "microtensor-kv-cache",
 ]
 
 [[package]]
