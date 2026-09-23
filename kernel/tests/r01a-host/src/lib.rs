@@ -8982,3 +8982,15 @@ pub mod r_u17;
 // mechanical recount re-derived in-pin, the re-aimed-pin strength
 // check, report shape, ledger-row-END + sidecar fields.
 pub mod r_comp_rev1;
+// r_comp_r1_corr — comp-r1-corr (corr/comp-r1) post-fix pins: the
+// REV-COMP-1 findings landed — F-COMP-REV-1-1 proven functionally
+// (issue → provision-dissolve → same-domain re-issue mints a
+// strictly-greater, never-byte-identical token; the pre-commit
+// checked_add ordering + previous_epoch save/restore anchors; the
+// four-door + rollback-restore epoch-write census; the token-mints-
+// attachment_epoch mechanism census), F-COMP-REV-1-2 restated-ledger
+// needles + attribution, F-COMP-REV-1-3 shared-teardown disposition
+// (teardown_booted_component/rollback_spawned single-site census +
+// the named preflight), the re-aimed rev1-pin strength check,
+// ledger-row-END + sidecar fields.
+pub mod r_comp_r1_corr;

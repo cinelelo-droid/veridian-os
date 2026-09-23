@@ -323,11 +323,16 @@ mod tests {
     /// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
     /// carries `framebuffer` +3 — 248 .rs / 144,099 LoC / 560 unsafe /
     /// 133 asm!; the doc tails gained a boot-r1-corr recount row each.
+    /// Re-aim (comp-r1-corr): the three REV-COMP-1 fixes carry +50
+    /// (component/consumer +31, platform/broker +17,
+    /// platform/authority +2), +0 unsafe +0 asm! — 248 .rs / 144,149
+    /// LoC / 560 unsafe / 133 asm!; the doc tails gained a comp-r1-corr
+    /// recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -335,7 +340,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "144,099", "560", "133"] {
+            for s in ["42.6", "9495733d", "248", "144,149", "560", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

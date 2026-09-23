@@ -36,7 +36,15 @@
 //!     already-spawned rollback loop; dead code today only because
 //!     `resolved.len() <= MAX_COMPONENTS` is preflighted) —
 //!     Re-aim targets for the next corrective: these pins assert the
-//!     *recorded* finding text so a fix must re-aim them;
+//!     *recorded* finding text so a fix must re-aim them. Re-aim
+//!     (comp-r1-corr): all three finding pins were re-aimed at the
+//!     post-fix truth — `provision_device` retires `attachment_epoch`
+//!     beside the pair dissolve with pre-commit `checked_add`
+//!     arithmetic and a `previous_epoch` rollback restore (the fourth
+//!     clearing door), the `| a-comp-corr |` row carries the honest
+//!     attribution restatement, the push arms route through the shared
+//!     `teardown_booted_component`/`rollback_spawned` unwind, and the
+//!     recount pin re-derives 248 / 144,149 / 560 / 133;
 //!   * the report's shape and the `| comp-rev-1 |` ledger position —
 //!     the successor-family whitelist admits `| comp-` for the next
 //!     comp-* lane (prior lanes' pins untouched per the review-lane
@@ -183,9 +191,13 @@ mod tests {
     /// Verified-good — F-COMP-1-2: the attachment pair's write census is
     /// symmetric — every mutation site sets or clears both fields
     /// together (4 clear-doors + 1 issue + 1 provision-rollback = 6
-    /// writes per field), and `attachment_epoch` is bumped by exactly the
-    /// three stated doors (clear_dma_attachment / revoke_device /
-    /// release_provisioned).
+    /// writes per field), and `attachment_epoch` is written by exactly
+    /// five sites — the four clearing doors (provision_device's
+    /// re-provision dissolve / clear_dma_attachment / revoke_device /
+    /// release_provisioned) plus the provision rollback restore.
+    /// Re-aim (comp-r1-corr): the epoch census was ==3 naming
+    /// provision the door that did not bump; provision now carries the
+    /// dissolve bump + the rollback restore.
     #[test]
     fn rev1_attachment_pair_write_census() {
         let b = read_anchor(BROKER);
@@ -205,10 +217,13 @@ mod tests {
         assert!(b.contains("attachment_domain[index] = Some(presented);"));
         assert!(b.contains("attachment_issued[index] = previous_issued;"));
         assert!(b.contains("attachment_domain[index] = previous_domain;"));
+        // Re-aim (comp-r1-corr): ==5 — the four retirement doors
+        // (provision dissolve, clear, revoke, release) plus the
+        // provision rollback's `previous_epoch` restore.
         assert_eq!(
             b.matches("attachment_epoch[index] = ").count(),
-            3,
-            "epoch bump census drifted — provision_device is the door that does not bump"
+            5,
+            "epoch write census drifted — four doors bump + one rollback restore"
         );
     }
 
@@ -231,18 +246,20 @@ mod tests {
         );
     }
 
-    /// Finding — F-COMP-REV-1-1 (minor): `provision_device` dissolves
-    /// the attachment (clears both pair fields + restores only the pair
-    /// on rollback) but NEVER retires `attachment_epoch` — the one
-    /// counter that makes a retired token never Eq-equal to a re-issued
-    /// one (authority.rs F-9 contract). On the ratified
-    /// Unprovisioned|Revoked→Provisioned of a claim-attached device, a
-    /// same-domain re-attach mints a byte-identical
-    /// `DeviceAttachmentToken`. The sidecar's stated mechanism — "the
-    /// re-provision stamp is the generations[index] bump" — never
-    /// reaches any token field: `generations[]` is the provisioning
-    /// counter, the token's epoch fields all derive from
-    /// `attachment_epoch`.
+    /// Finding — F-COMP-REV-1-1 (minor → FIXED by comp-r1-corr):
+    /// `provision_device` retires `attachment_epoch` beside the pair
+    /// dissolve — `next_epoch` is computed via `checked_add(1)` BEFORE
+    /// any field commits (a refusal leaves every field untouched),
+    /// committed beside `attachment_issued=false`/
+    /// `attachment_domain=None`, and `previous_epoch` is saved
+    /// pre-commit + restored inside the rollback — the fourth clearing
+    /// door. A same-domain re-attach can never mint a byte-identical
+    /// `DeviceAttachmentToken` (F-9).
+    /// Re-aim (comp-r1-corr): was the defect pin asserting
+    /// `!prov.contains("attachment_epoch")`; now asserts the fix at
+    /// equal-or-greater strength — the save, the pre-commit arithmetic
+    /// ordering, the commit beside the pair clear, the rollback
+    /// restore, and the four-door doc text.
     #[test]
     fn rev1_f_comp_rev_1_1_epoch_not_retired_on_reprovision() {
         let b = read_anchor(BROKER);
@@ -256,26 +273,58 @@ mod tests {
         assert!(prov.contains("attachment_domain[index] = None;"));
         assert!(prov.contains("attachment_issued[index] = previous_issued;"));
         assert!(prov.contains("attachment_domain[index] = previous_domain;"));
+        let flat_prov = flat(prov);
+        // Re-aim (comp-r1-corr): the epoch math runs before the first
+        // field commit (`generations[index] = generation`), so a
+        // `checked_add` refusal leaves every field untouched.
+        let save = flat_prov
+            .find("letprevious_epoch=self.attachment_epoch[index];")
+            .expect("the pre-commit epoch save is missing");
+        let add = flat_prov
+            .find("letnext_epoch=previous_epoch.checked_add(1)")
+            .expect("the checked epoch arithmetic is missing");
+        let first_commit = flat_prov
+            .find("self.generations[index]=generation;")
+            .expect("the generation commit moved");
         assert!(
-            !prov.contains("attachment_epoch"),
-            "F-COMP-REV-1-1 fixed — re-aim this pin"
+            save < add && add < first_commit,
+            "the epoch arithmetic must precede every field commit"
         );
-        // The F-9 contract the fix must satisfy stays on the record.
+        // …committed beside the pair clear — the fourth retirement door…
+        let pair_clear = flat_prov
+            .find("self.attachment_domain[index]=None;")
+            .expect("the pair clear moved");
+        let epoch_commit = flat_prov
+            .find("self.attachment_epoch[index]=next_epoch;")
+            .expect("the epoch commit beside the pair clear is missing");
+        assert!(pair_clear < epoch_commit, "the epoch retires beside the dissolve");
+        // …and the rollback restores it alongside the other fields.
+        let dom_restore = flat_prov
+            .find("self.attachment_domain[index]=previous_domain;")
+            .expect("the domain restore moved");
+        let epoch_restore = flat_prov
+            .find("self.attachment_epoch[index]=previous_epoch;")
+            .expect("the epoch restore is missing from the rollback");
+        assert!(dom_restore < epoch_restore, "the rollback restores epoch last");
+        // The F-9 contract and the broker field docs now name all four
+        // clearing doors.
         let a = read_anchor(AUTHORITY);
-        assert!(a.contains("retired token can never compare equal to a"));
-        assert!(a.contains("re-issued one"));
-        // And the broker field doc still names only the bumping doors.
-        assert!(b.contains("cleared by `clear_dma_attachment` and by"));
+        let flat_a = flat(&a);
+        assert!(flat_a.contains("nevercompareequaltoare-issuedone"));
+        assert!(flat_a.contains("`provision_device`'sre-provisiondissolve"));
+        let flat_b = flat(&b);
+        assert!(flat_b.contains("allfourdoorsalsobump"));
+        assert!(flat_b.contains("everyclearingdooradvancesit"));
     }
 
-    /// Finding — F-COMP-REV-1-2 (note): the `| a-comp-corr |` U-ledger
-    /// row asserts an epoch mechanism that does not exist —
-    /// "advances `attachment_epoch` like the other attachment-clearing
-    /// doors", "the rollback restores issued + domain + epoch",
-    /// "(epoch arithmetic computed before any field commits …)". The
-    /// code carries none of it, and the lane's own sidecar records the
-    /// deliberate opposite. Same published-prose class as
-    /// F-BOOT-REV-1-2.
+    /// Finding — F-COMP-REV-1-2 (note → FIXED by comp-r1-corr): the
+    /// `| a-comp-corr |` U-ledger row is restated in place — it keeps
+    /// the mechanism claims (real code as of this corrective) and now
+    /// attributes them honestly: as merged that lane landed only the
+    /// pair dissolve + pair restore; the epoch advance + epoch restore
+    /// + pre-commit arithmetic are `comp-r1-corr`'s. Re-aim
+    /// (comp-r1-corr): the pin keeps asserting the claims verbatim
+    /// (they must remain — now true) and adds the restatement needles.
     #[test]
     fn rev1_f_comp_rev_1_2_ledger_epoch_overclaim() {
         let ledger = u_ledger();
@@ -293,37 +342,80 @@ mod tests {
                 "F-COMP-REV-1-2 re-aimed — the row lost its recorded claim: {claim}"
             );
         }
+        // Re-aim (comp-r1-corr): the restatement attributes the
+        // mechanism honestly — the claims stay, the attribution names
+        // which lane landed what.
+        for restated in [
+            "Restated by `comp-r1-corr`",
+            "as merged this lane landed only the pair dissolve + pair restore",
+        ] {
+            assert!(
+                row.contains(restated),
+                "the a-comp-corr row lost its restatement attribution: {restated}"
+            );
+        }
     }
 
-    /// Finding — F-COMP-REV-1-3 (note): `set.components.push(booted)`
-    /// failure arms are early-return/`?` legs with ZERO teardown — the
-    /// just-spawned component (live enqueued thread + vspace + cspace +
-    /// armed record + frames) leaks, and the collection arm additionally
-    /// bypasses the already-spawned rollback loop (it exists exactly
-    /// once, inside the spawn `Err` match arm). Latent — unreachable
-    /// while `resolved.len() <= MAX_COMPONENTS` is preflighted — but it
-    /// is the commissioned early-return-bypassing-unwind class.
+    /// Finding — F-COMP-REV-1-3 (note → FIXED by comp-r1-corr):
+    /// `set.components.push(booted)` failure arms route through the
+    /// shared unwind — `teardown_booted_component` (delete thread →
+    /// cspace → vspace at the re-derived live generation) +
+    /// `rollback_spawned` are each defined once; both push arms unwind
+    /// the rejected `booted`, the collection arm also rolls back the
+    /// already-spawned set through the same helper the spawn `Err` arm
+    /// uses, and the rollback loop still lives in exactly one place.
+    /// Re-aim (comp-r1-corr): was the defect pin asserting the
+    /// early-return shapes; now asserts the fix at equal-or-greater
+    /// strength — the shared-teardown single-site census plus the
+    /// dead-code preflight documented in place.
     #[test]
     fn rev1_f_comp_rev_1_3_push_arm_bypasses_teardown() {
         let c = read_anchor(CONSUMER);
         let flat_c = flat(&c);
-        assert!(flat_c.contains(
-            "set.components.push(booted).map_err(|_|ManifestError::ArrayOverflow)?;"
-        ));
-        assert!(flat_c.contains(
-            "set.components.push(booted).map_err(|_|ManifestError::ArrayOverflow).is_err(){returnErr(ManifestError::ArrayOverflow);}"
-        ));
+        // Re-aim (comp-r1-corr): both push arms unwind the rejected
+        // `booted` through the shared teardown and keep the same typed
+        // refusal — the zero-teardown early returns are gone.
+        assert_eq!(
+            flat_c
+                .matches("ifletErr(booted)=set.components.push(booted){")
+                .count(),
+            2,
+            "both push arms must destructure the Err(booted) for teardown"
+        );
+        assert_eq!(
+            flat_c.matches("teardown_booted_component(&booted);").count(),
+            2,
+            "each push arm must tear down the rejected component"
+        );
+        // The collection arm + the spawn Err arm roll the already-
+        // spawned set back through the one shared helper.
+        assert_eq!(
+            flat_c.matches("rollback_spawned(&set);").count(),
+            2,
+            "rollback_spawned must serve the push arm and the spawn Err arm"
+        );
+        assert_eq!(flat_c.matches("fnteardown_booted_component(").count(), 1);
+        assert_eq!(flat_c.matches("fnrollback_spawned(").count(), 1);
         assert_eq!(
             c.matches("for booted in set.components.iter()").count(),
             1,
-            "the already-spawned rollback loop must live in one place — the spawn Err arm"
+            "the already-spawned rollback loop must live in one place — rollback_spawned"
         );
+        // The pre-fix zero-teardown shapes stay gone.
+        assert!(!flat_c.contains(
+            "set.components.push(booted).map_err(|_|ManifestError::ArrayOverflow)?;"
+        ));
+        assert!(!flat_c.contains(
+            "set.components.push(booted).map_err(|_|ManifestError::ArrayOverflow).is_err(){returnErr(ManifestError::ArrayOverflow);}"
+        ));
     }
 
     /// Recount cells — mechanical re-derivation of the merged truth:
-    /// 248 .rs files / 144,099 LoC / 560 unsafe / 133 asm! on this tree
+    /// 248 .rs files / 144,149 LoC / 560 unsafe / 133 asm! on this tree
     /// (hop (xix) = a-comp-corr +126; hop (xx) = boot-r1-corr +3
-    /// framebuffer = merged truth 144,099.)
+    /// framebuffer; hop (xxi) = comp-r1-corr +50 = merged truth
+    /// 144,149.)
+    /// Re-aim (comp-r1-corr): the LoC cell was 144,099.
     #[test]
     fn rev1_recount_mechanical() {
         fn recount_kernel_src() -> (usize, usize, usize, usize) {
@@ -360,7 +452,7 @@ mod tests {
         }
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }

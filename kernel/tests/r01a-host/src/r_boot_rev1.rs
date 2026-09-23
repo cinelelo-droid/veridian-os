@@ -31,6 +31,8 @@
 //!     chain both sides with a u32-geometry refusal gate, and the
 //!     prose cells carry the corrected per-file cells; the recount
 //!     pin re-derives 248 / 144,099 / 560 / 133.
+//!     Re-aim (comp-r1-corr): the recount pin re-derives
+//!     248 / 144,149 / 560 / 133.
 //!   * the report's shape and the `| boot-rev-1 |` ledger position —
 //!     the successor-family whitelist admits `| boot-` for the next
 //!     boot-* lane (prior lanes' pins untouched per the review-lane
@@ -496,6 +498,8 @@ mod tests {
     /// (the review cut pre-comp-merge at 143,725/559).
     /// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
     /// carries `framebuffer` +3 — lane truth 248 / 144,099 / 560 / 133.
+    /// Re-aim (comp-r1-corr): the REV-COMP-1 fixes carry +50 —
+    /// lane truth 248 / 144,149 / 560 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -526,7 +530,7 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }

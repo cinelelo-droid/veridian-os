@@ -661,6 +661,42 @@ mod spawn {
     }
 }
 
+/// comp-r1-corr (F-COMP-REV-1-3): the single teardown path for a
+/// fully-armed `BootedComponent` — live thread, cspace root, and the
+/// registered vspace — run in the SYS_PROCESS_EXIT ordering
+/// (delete thread → destroy CSpace → destroy VSpace at the live
+/// record's re-derived generation). Shared by the spawn `Err`
+/// rollback and the `set.components.push` failure arms so a push leg
+/// can never drift from the unwind. Every door is `let _ =` — the
+/// teardown never masks the `Err` already in flight.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+fn teardown_booted_component(booted: &BootedComponent) {
+    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
+    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
+    // a-comp-corr (F-COMP-1-1): a registered vspace refuses a
+    // generation-0 destroy ("vspace incarnation required") — a
+    // phys-only call would silently leak the VSpace and its record.
+    // Re-derive the live record's own generation; 0 still lands when
+    // the phys was never registered (the untracked posture), and the
+    // tombstone gate inside the destroy hold can never be fooled by a
+    // re-issue.
+    let vspace_phys = crate::mm::address::PhysAddr::new(booted.vspace_root);
+    let _ = crate::mm::vmm::destroy_vspace(
+        vspace_phys,
+        crate::mm::vmm::vspace_generation_of(vspace_phys),
+    );
+}
+
+/// Every already-spawned component in the `BootSet` unwinds through
+/// the same per-component teardown — the rollback loop lives in
+/// exactly this one place.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+fn rollback_spawned(set: &BootSet) {
+    for booted in set.components.iter() {
+        teardown_booted_component(booted);
+    }
+}
+
 /// Consume the embedded manifest and spawn the declared component set
 /// (kernel boot path, S3a: the parser is single-component today; the
 /// multi-component rewire is the next increment). Fail-closed: any
@@ -700,9 +736,15 @@ pub fn consume_and_spawn(
         .map_err(|_| ManifestError::InvalidComponentName)?;
     let booted = spawn::spawn_component(elf, name, abi)?;
     let mut set = BootSet::new();
-    set.components
-        .push(booted)
-        .map_err(|_| ManifestError::ArrayOverflow)?;
+    // comp-r1-corr (F-COMP-REV-1-3): the push failure arm unwinds the
+    // just-spawned component through the shared teardown rather than
+    // leaking it live+armed. (The whole single-component path is dead
+    // code today — no callers — but the leg now shares the unwind path
+    // instead of bypassing it.)
+    if let Err(booted) = set.components.push(booted) {
+        teardown_booted_component(&booted);
+        return Err(ManifestError::ArrayOverflow);
+    }
     Ok(set)
 }
 
@@ -793,34 +835,23 @@ pub fn consume_collection_and_spawn(
             .map_err(|_| ManifestError::InvalidComponentName)?;
         match spawn::spawn_component(elf, name, abi) {
             Ok(booted) => {
-                if set.components
-                    .push(booted)
-                    .map_err(|_| ManifestError::ArrayOverflow)
-                    .is_err()
-                {
+                // comp-r1-corr (F-COMP-REV-1-3): a push failure is no
+                // longer a bare early-return — the just-spawned
+                // component unwinds through the same teardown as the
+                // spawn `Err` arm, then every already-spawned sibling
+                // rolls back identically. Still unreachable today
+                // (`resolved.len() <= MAX_COMPONENTS` is preflighted
+                // by `validate_component_count` above and `set` starts
+                // empty at the same capacity), but the leg can no
+                // longer drift from the unwind.
+                if let Err(booted) = set.components.push(booted) {
+                    teardown_booted_component(&booted);
+                    rollback_spawned(&set);
                     return Err(ManifestError::ArrayOverflow);
                 }
             }
             Err(err) => {
-                for booted in set.components.iter() {
-                    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
-                    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
-                    // a-comp-corr (F-COMP-1-1): a registered vspace
-                    // refuses a generation-0 destroy ("vspace
-                    // incarnation required") — the old phys-only call
-                    // silently leaked every spawned component's VSpace
-                    // and record. Re-derive the live record's own
-                    // generation; 0 still lands when the phys was
-                    // never registered (the untracked posture), and
-                    // the tombstone gate inside the destroy hold can
-                    // never be fooled by a re-issue.
-                    let vspace_phys =
-                        crate::mm::address::PhysAddr::new(booted.vspace_root);
-                    let _ = crate::mm::vmm::destroy_vspace(
-                        vspace_phys,
-                        crate::mm::vmm::vspace_generation_of(vspace_phys),
-                    );
-                }
+                rollback_spawned(&set);
                 return Err(err);
             }
         }

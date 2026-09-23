@@ -23,13 +23,18 @@ pub struct DeviceBroker<'a> {
     issued_dma: [bool; 512],
     issued_irq: [bool; 512],
     /// A-18-1: per-device DMA attachment token issuance.  Single-issuance
-    /// per attachment cycle; cleared by `clear_dma_attachment` and by
-    /// `revoke_device` — both of which also bump `attachment_epoch`, so a
-    /// re-issued token is never byte-identical to a retired one (F-9).
+    /// per attachment cycle; cleared by `clear_dma_attachment`,
+    /// `revoke_device`, `release_provisioned`, and by `provision_device`'s
+    /// re-provision dissolve — all four doors also bump
+    /// `attachment_epoch`, so a re-issued token is never byte-identical
+    /// to a retired one (F-9).
     pub(super) attachment_issued: [bool; 512],
-    /// F-9: per-device attachment-cycle epoch. Monotone — never reset,
-    /// not even at a new provisioning cycle — so a detached/revoked
-    /// device's old tokens stay distinguishable forever.
+    /// F-9: per-device attachment-cycle epoch. Monotone — never reset;
+    /// every clearing door advances it (`clear_dma_attachment` /
+    /// `revoke_device` / `release_provisioned` / `provision_device`'s
+    /// re-provision dissolve) — so a detached, revoked, un-provisioned,
+    /// or re-provisioned device's old tokens stay distinguishable
+    /// forever.
     attachment_epoch: [u64; 512],
     /// F-10: the domain token the live attachment was issued against —
     /// the (device, domain, generation) scope `clear_dma_attachment`
@@ -131,6 +136,16 @@ impl<'a> DeviceBroker<'a> {
             .ok_or(BrokerError::DeviceCapacityExceeded)?;
         let previous_issued = self.attachment_issued[index];
         let previous_domain = self.attachment_domain[index];
+        let previous_epoch = self.attachment_epoch[index];
+        // F-COMP-REV-1-1 (comp-r1-corr): the dissolve below retires the
+        // attachment epoch — the `DeviceAttachmentToken`'s
+        // `attachment_epoch` field reads this counter, so advancing it
+        // is what makes a re-issued token never byte-identical to the
+        // dissolved one (F-9). Computed here, before any field commits,
+        // so a `checked_add` refusal leaves every field untouched.
+        let next_epoch = previous_epoch
+            .checked_add(1)
+            .ok_or(BrokerError::DeviceCapacityExceeded)?;
         self.generations[index] = generation;
         self.states[index] = DeviceLifecycle::Provisioned;
         // A-18-1/F-COMP-1-2 (a-comp-corr): a new provisioning cycle
@@ -138,10 +153,11 @@ impl<'a> DeviceBroker<'a> {
         // claim-attached device must not inherit the old binding — so
         // the pair is cleared SYMMETRICALLY (the §6.6 rule keeps both
         // fields consistent: issue sets both, every exit clears both).
-        // The device generation bump above already stamps the new
-        // cycle; a new attachment token may then issue in it.
+        // comp-r1-corr: the epoch commit rides beside the pair clear —
+        // the fourth retirement door.
         self.attachment_issued[index] = false;
         self.attachment_domain[index] = None;
+        self.attachment_epoch[index] = next_epoch;
 
         // S6: DMA authority issuance goes through the single delivery path.
         let dma_authority = match self.deliver_dma_domain::<MAX_RANGES>(&id) {
@@ -151,6 +167,7 @@ impl<'a> DeviceBroker<'a> {
                 self.generations[index] = previous_generation;
                 self.attachment_issued[index] = previous_issued;
                 self.attachment_domain[index] = previous_domain;
+                self.attachment_epoch[index] = previous_epoch;
                 return Err(error);
             }
         };

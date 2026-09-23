@@ -1,0 +1,114 @@
+# comp-r1-corr — the comp-rev-1 corrective: all three findings of
+# docs/reviews/REV-COMP-1.md (0c/0M/1m/2n) fixed on corr/comp-r1.
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/platform/broker/broker.rs + authority.rs (F-COMP-REV-1-1),
+# TRACK-U `| a-comp-corr |` row cell (F-COMP-REV-1-2),
+# kernel/src/component/consumer.rs (F-COMP-REV-1-3), the recount
+# waterfall (TCB hop (xxi) + §2/§3 + three inventory doc tails +
+# r42_2/r42_6/r_mem_rev1/r_boot_rev1 constants), new pins
+# r_comp_r1_corr.rs at lib.rs END, re-aimed defect pins in
+# r_comp_rev1.rs (`// Re-aim (comp-r1-corr):` markers), this sidecar,
+# and one `| comp-r1-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-437dea80e21940bd83b08e93c522ed4d)
+BASE: hoplite/parion-f1e092d0 @ a39ba618
+BRANCH: corr/comp-r1
+COMMITS: corr comp-r1: ×1
+SCOPE: F-COMP-REV-1-1 (minor → FIXED) — `provision_device` retires
+       `attachment_epoch` beside the pair dissolve. broker.rs: the new
+       epoch is computed via `previous_epoch.checked_add(1)` BEFORE any
+       field commits (a `DeviceCapacityExceeded` refusal leaves every
+       field untouched — the save sits after `previous_domain`, the
+       arithmetic before `generations[index] = generation`), committed
+       beside `attachment_issued=false`/`attachment_domain=None` as the
+       fourth retirement door, and `previous_epoch` is restored inside
+       the `deliver_dma_domain` rollback alongside states/generations/
+       issued/domain. On the ratified `Unprovisioned|Revoked →
+       Provisioned` of a claim-attached device a same-domain re-attach
+       can never mint a byte-identical `DeviceAttachmentToken` — the
+       token's `attachment_epoch` field reads exactly this counter at
+       both mint sites (`deliver_dma_domain`'s session token +
+       `issue_dma_attachment`); `generations[]` stamps `DriverSession`
+       provisioning only and never reaches a token field. Field docs
+       (`attachment_issued`, `attachment_epoch`) and the
+       `DeviceAttachmentToken` F-9 contract doc now name all four
+       clearing doors. Proven functionally by the claim-bridge
+       interleave: issue → provision → re-issue yields epoch+1 and
+       non-equal tokens. F-COMP-REV-1-2 (note → FIXED) — the
+       `| a-comp-corr |` row is restated in place: it keeps the
+       mechanism claims (real code as of this lane) and now attributes
+       them honestly — as merged that lane landed only the pair
+       dissolve + pair restore; the epoch advance + epoch restore +
+       pre-commit arithmetic are comp-r1-corr's. F-COMP-REV-1-3
+       (note → FIXED) — the `set.components.push(booted)` failure arms
+       route through the shared unwind instead of early-returning with
+       zero teardown: `teardown_booted_component` (delete thread →
+       `destroy_cspace_handle` → `destroy_vspace` at the re-derived
+       live generation — the SYS_PROCESS_EXIT ordering, tombstone-safe)
+       and `rollback_spawned` are extracted once and shared by the
+       collection push arm (unwinds the rejected `booted`, then the
+       already-spawned set — identical to the spawn `Err` arm) and the
+       dead `consume_and_spawn` twin (unwinds `booted` the same way).
+       Still unreachable while `resolved.len() <= MAX_COMPONENTS` is
+       preflighted by `validate_component_count` — the invariant is
+       documented in place — but the commissioned early-return-bypass
+       class is closed structurally; `for booted in
+       set.components.iter()` has exactly one site. Recount waterfall:
+       lane recount re-derived 248 / 144,149 / 560 / 133
+       (`component/consumer` +31 shared-teardown extraction,
+       `platform/broker` +17 fourth clearing door + docs,
+       `platform/broker/authority` +2 contract doc) → TCB statement
+       hop (xxi) + §2 totals (144,149 / +3,765 / twenty-one hops) +
+       §3 table cells (component 18,025 / platform 41,934 / total
+       144,149) + three inventory doc tails + r42_2/r42_6/r_mem_rev1/
+       r_boot_rev1 constants.
+METHOD: corr/comp-r1 branched at hoplite/parion-f1e092d0 HEAD
+        a39ba618; findings re-derived at the current anchors before
+        editing; epoch retire shaped per the review's fix direction
+        (pre-commit checked_add, save/restore in the rollback, bump
+        the field the token actually mints — `attachment_epoch`, not
+        `generations[]`); the push-arm disposition chose the stronger
+        sanctioned shape (route through the shared unwind — heapless
+        `Vec::push` returns `Err(T)` handing the rejected component
+        back) over dead-code comments; ledger row restated in place,
+        never inflated; defect pins re-aimed at equal-or-greater
+        strength with `// Re-aim (comp-r1-corr):` markers; new pins
+        r_comp_r1_corr.rs at lib.rs END assert the post-fix truth;
+        mechanical recount (per r42_6 convention: .rs files, newline
+        bytes, unsafe-fn/block/impl lines, asm! lines) re-derived
+        pre/post edit — 248/144,099/560/133 → 248/144,149/560/133;
+        host suite run from neutral cwd; tools/check-abi-freeze.sh.
+PINS: +8 r_comp_r1_corr — epoch retire proven functionally
+      (claim-bridge issue → provision → same-domain re-issue: epoch+1,
+      non-equal), pre-commit arithmetic ordering + save/restore
+      anchors, every-dissolve-door epoch census (4 doors + rollback
+      restore = 5 writes), token-mints-the-field mechanism census,
+      restated-ledger needles + attribution, push-arm shared-unwind
+      shapes + single-site teardown census + named preflight,
+      re-aim bookkeeping (>=5 `Re-aim (comp-r1-corr)` markers in
+      r_comp_rev1; dead defect-shape asserts absent), ledger-row-END
+      + sidecar fields. Re-aimed: r_comp_rev1
+      rev1_attachment_pair_write_census (epoch writes 3→5),
+      rev1_f_comp_rev_1_1 (defect → post-fix anchors + ordering),
+      rev1_f_comp_rev_1_2 (claims kept + restatement needles),
+      rev1_f_comp_rev_1_3 (early-return shapes → shared-unwind census),
+      rev1_recount_mechanical (144,149) + module doc.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+       Cargo.toml — verbatim:
+         test result: ok. 3638 passed; 0 failed; 19 ignored;
+         0 measured; 0 filtered out; finished in 2.11s
+       (up from the base-branch count via this lane's +8
+       r_comp_r1_corr pins plus intervening lane pins; the
+       | comp-r1-corr | row at END stays every predecessor
+       ledger_row_at_end pin GREEN — a39ba618 already propagated
+       `| comp-` into every U-ledger successor whitelist);
+       tools/check-abi-freeze.sh — verbatim:
+         PASS: frozen surface identical to committed manifest
+       (no repr(C) change: the epoch retire + the shared teardown
+       are internal to broker/consumer; no wire shape moved).
+       Re-aimed collateral: r06_iommu_b1's first-attachment-cycle
+       cell 1→2 (provision itself retires the pre-provision cycle,
+       matching revoke/release which also bump unconditionally).
+VERDICT: FIXED — 1m/2n landed; no wire change.

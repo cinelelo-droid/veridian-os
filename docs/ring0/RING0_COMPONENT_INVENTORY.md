@@ -440,3 +440,18 @@ mirror bound; the loader-side checked chain + the u32-geometry gate
 live in `bootloader/src`, outside this `kernel/src` tally); unsafe
 and `asm!` unchanged. No component added or
 removed.
+
+
+## comp-r1-corr recount row (2026-09-23 — re-derived post-comp-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,149 LoC / 560 lexical unsafe / 133 `asm!`** — +50
+LoC net over the boot-r1-corr figure; the comp-r1-corr kernel/src
+delta (`component/` +31: `consumer` +31 — the shared
+`teardown_booted_component`/`rollback_spawned` extraction + the two
+`set.components.push` failure arms routed through it;
+`platform/` +19: `broker` +17 — the `attachment_epoch` retire
+beside the provision dissolve + the `previous_epoch` save/restore +
+the four-door field docs, `broker/authority` +2 — the four-door
+`DeviceAttachmentToken` contract doc); unsafe and `asm!` unchanged.
+No component added or removed.
