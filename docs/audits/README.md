@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 8 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 9 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -20,6 +20,7 @@ changes).
 | 6 | [AUDIT-REPORT-D3-SESSION-1.md](AUDIT-REPORT-D3-SESSION-1.md) | 2026-09-23 | the D3 session/framing backbone — wire alphabet, codecs, pull core, provider sessions | `findings-filed` | 0c/1M/3m/3n — F-D3-A-1..7 | 1M: blk-door ride-along — 7 findings |
 | 7 | [AUDIT-REPORT-CAP-1.md](AUDIT-REPORT-CAP-1.md) | 2026-09-23 | the kernel capability heart — cap-space, CARL rights lattice, CDT/revoke | `findings-filed` | 0c/1M/1m/9n + 1 amendment-class marker — F-CAP-1-1..12 | 1M: F-CAP-1-1 gmem authority gate |
 | 8 | [AUDIT-REPORT-LLM-1.md](AUDIT-REPORT-LLM-1.md) | 2026-09-23 | the `llm_agent` inference core — GGUF/weights parse, dequant, SMP job protocol | `findings-filed` | 0c/2M/2m/4n — F-LLM-1-1..8 | 2M: header-wrap + KV pos-freeze — 8 findings |
+| 9 | [AUDIT-REPORT-SCHED-1.md](AUDIT-REPORT-SCHED-1.md) | 2026-09-23 | the scheduler + rendezvous-IPC heart — run queues, dying/pending-exit, endpoint/notification machinery, syscall gates, SMP/timer edges | `findings-filed` | 0c/2M/2m/3n — F-SCH-1-1..4 + A-SCH-1-1..3 | 2M: reprio stale-head level wedge + lost-purge stale-link corruption — 7 findings |
 
 ## Companion records
 

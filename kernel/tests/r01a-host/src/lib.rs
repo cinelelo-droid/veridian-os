@@ -8522,3 +8522,13 @@ pub mod r_contrib4;
 // realigned fuzz harness + regenerated corpus, ledger-END +
 // sidecar fields.
 pub mod r_d3_corr;
+
+// Lane `audit/sched-1` (audit-sched-1): the ninth external audit —
+// scheduler + rendezvous-IPC core (sched lifecycle/run queues,
+// endpoint/notification machinery, syscall gate classes, SMP/timer
+// edges): report shape + verdict + finding field blocks, per-finding
+// defect-evidence anchors + host-model reproducers (reprio stale-head
+// orphan; lost-purge stale-link truncate/orphan/misdeliver),
+// conformant anchors (dying census, commit gates, destroy drain,
+// narrowing, gate census), coverage matrix, ledger-row-END + sidecar.
+pub mod r_sched_audit1;

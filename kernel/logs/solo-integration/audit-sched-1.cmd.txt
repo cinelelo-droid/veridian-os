@@ -1,0 +1,119 @@
+# audit-sched-1 — ninth external audit: the scheduling + rendezvous-IPC
+# heart — kernel/src/sched/ (thread lifecycle: dying totality,
+# PENDING_EXIT_VSPACES triples, reaper sweep, run-queue discipline,
+# mark_dying_commit_pending_exit atomicity, idle/wake races),
+# kernel/src/ipc/ (SEND/RECV/CALL/REPLY pairing, orphaned queues on
+# peer death, notification caps post-m-REV-3-1, badge provenance,
+# cap-transfer semantics, blocking-queue ordering/fairness), the
+# endpoint/notification object lifecycle vs blocked threads, the TCB
+# fields driving both, and the interaction edges (SMP wake, timer/
+# preempt vs sched-lock nesting, init's parked-thread model, the
+# SYS_TCB_DELETE kill path — no SYS_TCB_KILL exists).
+# lane: audit/sched-1 off hoplite/parion-f1e092d0 (head 6f090b65)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-dce1d9e06ee34cca8bfd23b4f5a99dfb)
+BASE: hoplite/parion-f1e092d0 @ 6f090b65
+BRANCH: audit/sched-1
+COMMITS: audit sched-1: ×1
+SCOPE: kernel/src/sched/scheduler.rs (4306 — alloc_slot 4.. guard,
+       push_ready_back_inner dedup, remove_from_ready_queues_inner
+       non-PI live-priority consult vs PI ready_pri, pick_next_inner
+       lazy prune, do_switch_inner switch_out_pending, timer_tick
+       ipc_timeouts[8]+purge_backlog[24]+defer/drop arms,
+       drain_expired_timer_events deadline+wait_seq mark,
+       take_ipc_timeout clears-minus-links, commit_pending_ipc /
+       commit_reply_link identity-free gate, set_thread_priority
+       mutate-before-remove, suspend/resume, delete_thread three
+       committed-flag restores, PENDING_EXIT_VSPACES triples +
+       record/release/commit/consume, reap_exited_thread
+       consume-before-delete, clear_last_switched_out reaper sweep,
+       handle_pull_task_ipi steal validity); kernel/src/sched/
+       tcb.rs + sc.rs + mod.rs self-tests + timer_rearm.rs +
+       placement.rs edges; kernel/src/ipc/endpoint.rs (push/pop
+       send/recv dying-skip, already_locked arms,
+       unlink_ordered_already_locked, remove_from_queue contains-
+       walk, send/receive); kernel/src/ipc/notification.rs
+       (push_wait/pop_wait, signal_and_consume, wait);
+       kernel/src/syscall/mod.rs arms (SYS_SEND/RECV/CALL/
+       REPLY_RECV/WAIT/SIGNAL + TCB_CONFIGURE/SET_PRIORITY/
+       SUSPEND/RESUME/DELETE/BIND + PROCESS_EXIT + arm_ipc_timeout_
+       from_frame + pair_pending_call); kernel/src/syscall/helpers.rs
+       (lookup_typed_cptr, resolve_send_caps, narrow_reply_caps,
+       bound_tcb_thread_idx, ensure_tcb_target_isolation,
+       thread_cspace_root_handle); kernel/src/cap/space.rs
+       (remove_thread_from_ipc_queues, endpoint/notification destroy
+       drains, deposit_ipc_caps_transactional, ipc_deposit_and_commit);
+       kernel/src/arch/x86_64/syscall.rs (fastpath gates,
+       clear_last_switched_out on every entry, pop_recv_already_locked).
+METHOD: source-level re-derivation of every anchor at 6f090b65;
+       host-model reproduction of the filed structural arms (the
+       reprio stale-head orphan sequence and the lost-purge
+       overwrite→truncate→pop sequence replayed on mirror intrusive
+       queues). No TCG leg — the majors are consult-order + link-shape;
+       on-metal fires named as gaps (prior-cycle convention).
+PINS: kernel/tests/r01a-host/src/r_sched_audit1.rs — report presence +
+       sections + verdict + count; findings' field blocks ×7;
+       F-SCH-1-1 anchors (live-priority consult, PI ready_pri arm,
+       fixup arms, mutate-before-remove order, default=[]) + host
+       orphan model; F-SCH-1-2 anchors (ipc_timeouts[8], collect cap,
+       MAX_DEFERRED_IPC_PURGE, CAP_SPACE/CORE_QUEUES try_lock arms,
+       take_ipc_timeout clears-without-links, identity-free commit
+       gates ×2, dying-only pop triple ×2, T4c generation census,
+       purge contains-walk) + host truncate/orphan/misdeliver model;
+       F-SCH-1-3 anchors (drain armed-mark shape, pending_ipc clear,
+       consume order, deposit contract); F-SCH-1-4 anchors (consume-
+       before-delete order, ignored result, record-driven sweep,
+       restores ×3, switch_out_pending set); A-SCH-1-1 anchors
+       (unlink-before-suspend order, no ipc_deadline clear,
+       read_volatile fallback ×4, pending-or-fallback comment);
+       A-SCH-1-2 anchors (slot.0==0 sentinel, sweep filter, 4..MAX_
+       THREADS); A-SCH-1-3 anchors (tail requeue, can't-migrate gate);
+       conformant anchors (dying write-census ==2, committed restores
+       ==3, wake_with_object_destroyed, signal_and_consume,
+       narrow_reply_caps ∩WRITE, CDT rollback, arm-refusal fail-
+       closed, steal validity, syscall-entry reaper, assigned_cpu=0);
+       gate-class census (Endpoint+WRITE ×2, Endpoint+READ ×2,
+       Notification+READ, Notification+WRITE, bound_tcb_thread_idx,
+       same-root-or-REVOKE isolation); coverage-matrix rows+columns;
+       ledger-row-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 3291 passed / 0 failed / 19 ignored + 19 doctests
+  tools/check-abi-freeze.sh → PASS (read-only lane: zero wire
+    change by construction)
+
+VERDICT:
+  findings-filed — 0c/2M/2m/3n. F-SCH-1-1 (major): reprio consults
+    live `tcb.priority` for the head/tail fixup → stale head/tail at
+    the vacated level → pushed members orphan permanently —
+    runnable-but-never-scheduled, deterministic single-CPU.
+    F-SCH-1-2 (major): lost IPC-timeout purges (8-collect cap /
+    16-defer overflow / busy drops) leave stale intrusive links →
+    re-block truncates the old queue + stale node passes identity-
+    free revalidation → cross-endpoint delivery + orphaned waiters.
+    F-SCH-1-3 (minor): commit lands pending_ipc+caps before the
+    drain marks → timeout consume clears the committed pending —
+    sender success vs receiver SYS_ERR_IPC_TIMEOUT, caps unreceipted.
+    F-SCH-1-4 (minor): reap consumes the record before delete_thread
+    and ignores refusal → dying+Inactive zombie the record-driven
+    sweep never retries. Notes: suspend-resume returns the syscall
+    number untyped; pending-exit slot.0==0 sentinel collides with
+    valid index 0; migrating receiver loses FIFO place.
+    CONFORMANT where hardened: dying totality, destroy drains, badge
+    stamping, deposit atomicity, m-REV-3-1 narrowing, commit-window
+    revalidation, migration publish, arm-refusal, lock-order totality.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/2M/2m/3n). No fabricated severities; CONFORMANT only where
+  evidence stands at anchor; parallel lanes (U15 shell, a-llm-corr,
+  cap-rev-1) disjoint — read-only; in-flight work never cited as
+  landed. Commission named `ARCH-DECISION-ROADMAP.md`/`## Ledger` —
+  that file does not exist; the row lands at END of `## U-ledger` in
+  TRACK-U-NATIVE-USERLAND.md per the eight prior cycles' convention
+  (delta recorded in the report). TCG-only evidence, never hardware —
+  every filed arm is consult-order or link-shape; the majors' on-metal
+  fires (reprio+yield leg, 9-coincident-expiry leg, commit→drain IRQ
+  window, remote-sweep window) are named gaps.
