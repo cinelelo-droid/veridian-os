@@ -308,3 +308,18 @@ Re-derived under the stated convention after merging `corr/virt-1`:
 **248 .rs / 142,546 LoC / 557 lexical unsafe / 132 `asm!`** — +663 LoC
 vs the a-mem-corr-merge figure (the sch-r1-corr +296 and a-virt-corr
 +367 deltas); unsafe and `asm!` unchanged.
+
+## a-arch-corr recount tail (2026-09-23 — re-derived post-a-arch-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+142,690 LoC / 558 unsafe / 133 `asm!`** — +144 LoC net vs the
+a-virt-corr-merge recount, the a-arch-corr kernel/src delta
+(`arch/x86_64/`: `smp.rs` +10 (AP init reordered TSS→GDT→syscall on
+both paths), `context.rs` +15 (`set_ts` re-arm), `interrupts.rs` +24
+(all-slot usercopy scan + Faulted park arm), `ioapic.rs` +21
+(`IOAPIC_LOCK` + `without_interrupts` wraps), `svm.rs` +5 (CLGI),
+`timer.rs` −1 (phantom IRQ1 deleted); `sched/scheduler.rs` +37
+(same-CPU FPU guard + execute_switch flush); `mm/usercopy.rs` +39
+(per-level U/S + leaf WRITABLE window consult)). +1 unsafe +
+1 `asm!` — `context::set_ts`'s block (the audit-arch-1 corrective's
+F-ARCH-1-1..9 fixes). No component added or removed.

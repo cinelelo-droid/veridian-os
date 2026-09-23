@@ -11,6 +11,9 @@
 //! and `mm/usercopy.rs`/`mm/user_range.rs` (recovery window). Audit
 //! lanes fix nothing outside their own pins file.
 //!
+//! Re-aimed post-a-arch-corr: every finding pin below now asserts the
+//! post-fix shape (the `Re-aim (a-arch-corr):` markers inline).
+//!
 //! What the pins prove without booting:
 //!
 //!   * the report exists at `docs/audits/AUDIT-REPORT-ARCH-1.md`,
@@ -20,17 +23,21 @@
 //!     reach, bound analysis, severity + trigger sketch, owner
 //!     suggestion) plus `Audit lane does not fix`;
 //!   * every load-bearing anchor re-derives at HEAD by content
-//!     search — F-ARCH-1-1's AP ordering (`syscall::init_core` before
-//!     `gdt::init_core` on both AP paths, `mov gs` present, GS_BASE
-//!     wrmsr + `gs:[0]`/`gs:[8]` entry use), F-ARCH-1-2's
-//!     xsave-under-CQ with the per-switch TS set and the #NM CQ
-//!     re-lock, F-ARCH-1-3's `ensure_fpu_saved(thread, source_cpu)`
-//!     remote-save shape, F-ARCH-1-4's `fault_handler: None` default +
-//!     `halt_loop` tail, F-ARCH-1-5's unguarded IOREGSEL/IOWIN
-//!     read-modify-write, F-ARCH-1-6's per-CPU `gs:[16/96/104]`
-//!     window fields, F-ARCH-1-7's `tick % 50` IRQ1 injection,
-//!     F-ARCH-1-8's PRESENT-only `translate`, F-ARCH-1-9's
-//!     STGI-without-CLGI stub;
+//!     search — F-ARCH-1-1's AP ordering anchors (`mov gs` present,
+//!     GS_BASE wrmsr + `gs:[0]`/`gs:[8]` entry use; the call order
+//!     pins below are re-aimed post-a-arch-corr to the fixed TSS →
+//!     GDT → syscall sequence), F-ARCH-1-2's TS-arm sites + the #NM
+//!     CQ re-lock (the under-CQ xsave itself is re-aimed to its
+//!     TS-scoped shape), F-ARCH-1-3's `ensure_fpu_saved(thread,
+//!     source_cpu)` caller shape + the helper's new same-CPU guard,
+//!     F-ARCH-1-4's `fault_handler: None` default + loader never
+//!     setting a handler (the no-handler arm is re-aimed to its
+//!     park-Faulted shape), F-ARCH-1-5's IOREGSEL/IOWIN RMW shape
+//!     (re-aimed: now serialized), F-ARCH-1-6's per-CPU
+//!     `gs:[16/96/104]` window fields (re-aimed: the redirect scans
+//!     all slots), F-ARCH-1-7's IRQ1 injection (re-aimed: removed),
+//!     F-ARCH-1-8's window consult (re-aimed: inspect_page + U/S),
+//!     F-ARCH-1-9's stub (re-aimed: CLGI now leads it);
 //!   * the conformant surfaces' anchors hold (FMASK 0x47700 + `cld`
 //!     + `swapgs` entry, SyscallFrame push order, fastpath guards,
 //!     `publish_pending_vspace`, IDT IST wiring for 2/8/18, INTx
@@ -142,16 +149,18 @@ mod tests {
 
     /// F-ARCH-1-1 — the AP ordering defect: on BOTH AP Rust-entry
     /// paths `syscall::init_core(cpu_id)` (which wrmsr's
-    /// `IA32_GS_BASE`) runs BEFORE `gdt::init_core(cpu_id)` whose
+    /// `IA32_GS_BASE`) ran BEFORE `gdt::init_core(cpu_id)` whose
     /// `mov gs` reload writes the descriptor base (0) into the active
     /// GS.base — `syscall_entry`'s `gs:[0]`/`gs:[8]` then hit linear
-    /// address 0 on cpu1-3.
+    /// address 0 on cpu1-3. Re-aim (a-arch-corr): resolved — the
+    /// per-core order is now TSS → GDT → syscall MSRs on both AP
+    /// paths, so the GS bases survive the last segment reload.
     #[test]
     fn f_arch_1_1_ap_mov_gs_after_msr_init() {
         let smp = read_anchor(SMP);
         let flat_smp = flat(&smp);
-        // Both AP paths carry the same wrong order: syscall MSR init
-        // precedes the GDT reload that clobbers GS.base.
+        // Re-aim (a-arch-corr): both AP paths carry the FIXED order —
+        // every syscall MSR init now follows the GDT reload.
         let occurrences: Vec<_> = flat_smp
             .match_indices("crate::arch::x86_64::syscall::init_core(cpu_id);")
             .map(|(i, _)| i)
@@ -162,12 +171,10 @@ mod tests {
             occurrences.len()
         );
         for pos in occurrences {
-            let window = &flat_smp[pos..pos + 400.min(flat_smp.len() - pos)];
-            let gdt_pos = window
-                .find("crate::arch::x86_64::gdt::init_core(cpu_id);")
-                .expect("gdt::init_core missing after syscall::init_core");
-            // The defect: gdt init still follows the MSR write.
-            let _ = gdt_pos;
+            let gdt_pos = flat_smp[..pos]
+                .rfind("crate::arch::x86_64::gdt::init_core(cpu_id);")
+                .expect("gdt::init_core missing before syscall::init_core");
+            assert!(gdt_pos < pos, "GS MSR init still precedes the GDT reload");
         }
         // gdt::init_core performs the segment reload that overwrites
         // GS.base with the descriptor's 32-bit base (0).
@@ -182,10 +189,13 @@ mod tests {
         assert!(syscall.contains("\"mov rsp, gs:[8]\""));
     }
 
-    /// F-ARCH-1-2 — the lazy-FPU migration helper executes `fpu_save`
-    /// (xsave64) while the caller holds `CORE_QUEUES[cpu]`; TS is set
+    /// F-ARCH-1-2 — the lazy-FPU migration helper executed `fpu_save`
+    /// (xsave64) while the caller held `CORE_QUEUES[cpu]`; TS is set
     /// on every `switch_to` and cleared only by the #NM handler, so a
-    /// TS=1 save traps into a handler that re-locks the same queue.
+    /// TS=1 save trapped into a handler that re-locks the same queue.
+    /// Re-aim (a-arch-corr): resolved — the in-hold save is bracketed
+    /// by clear_ts/set_ts (the #NM re-lock shape is kept as the
+    /// conformance anchor).
     #[test]
     fn f_arch_1_2_fpu_save_under_queue_lock_with_ts_set() {
         let sched = read_anchor(SCHEDULER);
@@ -193,7 +203,7 @@ mod tests {
         let helper = sched
             .find("fn ensure_fpu_saved_in_queue")
             .expect("ensure_fpu_saved_in_queue missing");
-        let body = &sched[helper..helper + 1500.min(sched.len() - helper)];
+        let body = &sched[helper..helper + 2500.min(sched.len() - helper)];
         assert!(body.contains("context::fpu_save(&mut entry.tcb.fpu_state)"));
         assert!(body.contains("q.fpu_owner = None"));
         // The public wrapper takes the queue lock itself.
@@ -202,6 +212,20 @@ mod tests {
             .expect("ensure_fpu_saved missing");
         let outer_body = &sched[outer..outer + 400.min(sched.len() - outer)];
         assert!(outer_body.contains("CORE_QUEUES[cpu_id].lock()"));
+        // Re-aim (a-arch-corr): the save is TS-scoped — clear_ts
+        // brackets the xsave inside the held queue, and the helper
+        // refuses to snapshot from a foreign CPU (F-ARCH-1-3's half).
+        assert!(body.contains("context::clear_ts()"));
+        assert!(body.contains("context::set_ts()"));
+        let clts_pos = body.find("context::clear_ts()").unwrap();
+        let save_pos = body
+            .find("context::fpu_save(&mut entry.tcb.fpu_state)")
+            .unwrap();
+        let sets_pos = body.find("context::set_ts()").unwrap();
+        assert!(
+            clts_pos < save_pos && save_pos < sets_pos,
+            "fpu_save no longer bracketed by clear_ts/set_ts"
+        );
         // TS is armed on every switch (and on the user trampoline).
         let context = read_anchor(CONTEXT);
         let ts_arms = context.matches("\"or rax, 8\"").count();
@@ -220,8 +244,12 @@ mod tests {
 
     /// F-ARCH-1-3 — remote-cpu migration: `migrate_thread_core` and
     /// the affinity arm call `ensure_fpu_saved(thread_idx, source_cpu)`
-    /// — the xsave executes on the CALLER's cpu while the live state
-    /// sits on `source_cpu`, and `q.fpu_owner = None` then abandons it.
+    /// — the xsave executed on the CALLER's cpu while the live state
+    /// sat on `source_cpu`. Re-aim (a-arch-corr): resolved — the
+    /// helper refuses to write the TCB from a foreign CPU's registers
+    /// (same-CPU guard), and `execute_switch` flushes the owner record
+    /// on the owning CPU before every switch so a live record can
+    /// never survive into migration reach.
     #[test]
     fn f_arch_1_3_remote_cpu_save_writes_caller_state() {
         let sched = read_anchor(SCHEDULER);
@@ -234,20 +262,43 @@ mod tests {
         let helper = sched
             .find("fn ensure_fpu_saved_in_queue")
             .expect("ensure_fpu_saved_in_queue missing");
-        let body = &sched[helper..helper + 1500.min(sched.len() - helper)];
+        let body = &sched[helper..helper + 2500.min(sched.len() - helper)];
         assert!(body.contains("q.fpu_owner == Some(thread_idx)"));
-        assert!(body.contains("q.fpu_owner = None;"));
+        // Re-aim (a-arch-corr): the helper no longer snapshots on a
+        // foreign CPU — the owner record clears only after a same-CPU
+        // save, and a remote consult refuses typed (placement stays).
+        assert!(body.contains("current_cpu_index() != cpu_id"));
+        let guard = body.find("current_cpu_index() != cpu_id").unwrap();
+        let save = body
+            .find("context::fpu_save(&mut entry.tcb.fpu_state)")
+            .unwrap();
+        let clear = body.find("q.fpu_owner = None;").unwrap();
+        assert!(guard < save && save < clear, "same-CPU guard/save/clear ordering moved");
+        // The switch-out path flushes the record on the OWNING cpu —
+        // a live owner never survives a switch into migration reach.
+        assert!(sched.contains("ensure_fpu_saved_in_queue(&mut q, cpu, old_idx)"));
     }
 
     /// F-ARCH-1-4 — `fault_handler: None` is the TCB default, spawned
-    /// domains never set one, and the no-handler path falls through to
-    /// `halt_loop()` (CPU halt), not a per-process teardown.
+    /// domains never set one, and the no-handler path fell through to
+    /// `halt_loop()` (CPU halt). Re-aim (a-arch-corr): resolved — the
+    /// handlerless arm parks the faulting thread on Faulted and keeps
+    /// the CPU; `halt_loop` remains only for kernel-context faults
+    /// (unreachable from ring-3 via handle_user_fault's true arm).
     #[test]
     fn f_arch_1_4_handlerless_user_fault_halts_cpu() {
         let tcb = read_anchor(TCB);
         assert!(tcb.contains("fault_handler: None,"));
         let intr = read_anchor(INTERRUPTS);
-        assert!(intr.contains("None => return false, // Process will be halted by default handler"));
+        // Re-aim (a-arch-corr): the `None => return false` bail is
+        // gone — the arm blocks the thread on Faulted and reports
+        // handled (the CPU's page-fault tail never halts on a
+        // ring-3-caused fault).
+        assert!(
+            !intr.contains("None => return false, // Process will be halted by default handler"),
+            "the handlerless user fault still bails to halt_loop"
+        );
+        assert!(intr.contains("ThreadState::Faulted"));
         let pf = intr
             .find("pub extern \"C\" fn page_fault_handler")
             .expect("page_fault_handler missing");
@@ -270,9 +321,12 @@ mod tests {
         );
     }
 
-    /// F-ARCH-1-5 — the IOREGSEL/IOWIN two-step is a bare two-write
+    /// F-ARCH-1-5 — the IOREGSEL/IOWIN two-step was a bare two-write
     /// sequence with a documented-but-unenforced mutual-exclusion
     /// contract; `mask`/`unmask` do a read-modify-write through it.
+    /// Re-aim (a-arch-corr): resolved — every operation's whole
+    /// select→window sequence is serialized under `IOAPIC_LOCK`
+    /// inside `without_interrupts` (cross-CPU and same-CPU-ISR).
     #[test]
     fn f_arch_1_5_ioapic_register_protocol_unsynchronized() {
         let ioapic = read_anchor(IOAPIC);
@@ -287,10 +341,12 @@ mod tests {
         // that can interleave with any other caller.
         assert!(flat_i.contains("letcurrent=read_register(ioapic,low_reg);"));
         assert!(flat_i.contains("write_register(ioapic,low_reg,current|(1<<16));"));
-        // No lock/Mutex/IRQ-save anywhere in the file.
+        // Re-aim (a-arch-corr): the select→window pair is serialized —
+        // a global Mutex inside `without_interrupts` wraps every
+        // operation, covering cross-CPU callers and same-CPU ISRs.
         assert!(
-            !flat_i.contains("Mutex") && !flat_i.contains("without_interrupts"),
-            "ioapic gained synchronization — re-aim the finding"
+            flat_i.contains("IOAPIC_LOCK") && flat_i.contains("without_interrupts"),
+            "ioapic lost its select→window serialization"
         );
         // The ISR side calls mask() on every INTx delivery.
         let idt = read_anchor(IDT);
@@ -298,8 +354,11 @@ mod tests {
     }
 
     /// F-ARCH-1-6 — the recovery window fields live in per-CPU
-    /// `CPU_LOCAL` slots (gs:[16]/[96]/[104]); nothing carries them
-    /// with a migrated thread.
+    /// `CPU_LOCAL` slots (gs:[16]/[96]/[104]); nothing carried them
+    /// with a migrated thread. Re-aim (a-arch-corr): resolved — the
+    /// armed values are universal kernel code addresses, so the
+    /// redirect scans ALL four slots; a copy that migrates mid-copy
+    /// stays protected.
     #[test]
     fn f_arch_1_6_usercopy_window_is_per_cpu() {
         let usercopy = read_anchor(USERCOPY);
@@ -314,45 +373,71 @@ mod tests {
         ] {
             assert!(syscall.contains(field), "CpuLocal lost `{field}`");
         }
-        // The redirect consults only the CURRENT cpu's slots.
+        // The redirect is consulted with the faulting cpu but —
+        // Re-aim (a-arch-corr) — now scans every CPU's armed window,
+        // so a copy that migrates mid-fault stays redirectable.
         let intr = read_anchor(INTERRUPTS);
         assert!(intr.contains("usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)"));
+        let flat_i = flat(&intr);
+        assert!(flat_i.contains("forclinlocals.iter()"));
     }
 
-    /// F-ARCH-1-7 — the timer tick's test hook injects IRQ1 every
-    /// 50 ticks on cpu 0.
+    /// F-ARCH-1-7 — the timer tick's test hook injected IRQ1 every
+    /// 50 ticks on cpu 0. Re-aim (a-arch-corr): resolved — the
+    /// synthetic injection is gone; `trigger_hardware_interrupt`
+    /// remains only on the real INTx dispatch path in idt.rs.
     #[test]
     fn f_arch_1_7_timer_injects_phantom_irq1() {
         let timer = read_anchor(TIMER);
         let flat_t = flat(&timer);
-        assert!(flat_t.contains("ifcpu==0&&tick%50==0{"));
-        assert!(flat_t.contains("crate::syscall::trigger_hardware_interrupt(1);"));
-        assert!(timer.contains("for testing purposes"));
+        assert!(
+            !flat_t.contains("tick%50==0")
+                && !flat_t.contains("trigger_hardware_interrupt(1);"),
+            "the phantom IRQ1 injection is back in timer_tick"
+        );
+        assert!(!timer.contains("for testing purposes"));
+        // The real INTx dispatch path keeps its hardware trigger.
+        assert!(read_anchor(IDT).contains("trigger_hardware_interrupt(irq)"));
     }
 
-    /// F-ARCH-1-8 — `validate_user_window` gates on `translate` which
+    /// F-ARCH-1-8 — `validate_user_window` gated on `translate` which
     /// checks only PRESENT — no U/S bit at leaf or intermediate level.
+    /// Re-aim (a-arch-corr): resolved — the window consults
+    /// `inspect_page` and requires U/S at EVERY walked level plus leaf
+    /// WRITABLE for writes (the vspace twin's REQUIRED_LEAF_FLAGS
+    /// shape). `translate` itself stays PRESENT-only — it is a pure
+    /// mapping query, no longer a privilege gate.
     #[test]
     fn f_arch_1_8_translate_checks_present_only() {
         let usercopy = read_anchor(USERCOPY);
-        assert!(usercopy.contains("if vmm.translate(VirtAddr::new(page)).is_none()"));
+        let vwin = usercopy
+            .find("pub fn validate_user_window(")
+            .expect("validate_user_window missing");
+        let body = &usercopy[vwin..vwin + 3000.min(usercopy.len() - vwin)];
+        // Re-aim (a-arch-corr): inspect_page + per-level U/S, never
+        // the presence-only translate.
+        assert!(body.contains("inspect_page"));
+        assert!(body.contains("PageFlags::USER.bits()"));
+        assert!(body.contains("PageFlags::WRITABLE.bits()"));
+        assert!(
+            !body.contains("vmm.translate("),
+            "validate_user_window still gates on PRESENT-only translate"
+        );
         let vmm = read_anchor(VMM);
         let t = vmm
             .find("pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr>")
             .expect("translate missing");
-        let body = &vmm[t..t + 2200.min(vmm.len() - t)];
-        assert!(body.contains("pte_present"));
-        assert!(
-            !body.contains("USER") && !body.contains("user"),
-            "translate gained a U/S consult — re-aim the finding"
-        );
-        // The vspace twin DOES check the leaf flags — the asymmetry.
+        let t_body = &vmm[t..t + 2200.min(vmm.len() - t)];
+        assert!(t_body.contains("pte_present"));
+        // The vspace twin's leaf-flag consult keeps its shape.
         assert!(usercopy.contains("REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits()"));
     }
 
-    /// F-ARCH-1-9 — the VMRUN stub emits STGI (0xdc) but never CLGI
-    /// (0xdd): the VMSAVE→VMRUN and #VMEXIT→VMLOAD windows are not
-    /// GIF-atomic.
+    /// F-ARCH-1-9 — the VMRUN stub emitted STGI (0xdc) but never
+    /// CLGI (0xdd): the VMSAVE→VMRUN window was not GIF-atomic vs
+    /// NMI/#MC. Re-aim (a-arch-corr): resolved — CLGI leads the stub,
+    /// so host-VMSAVE → guest-VMLOAD → VMRUN → exit → host-VMLOAD →
+    /// STGI is one interrupt-closed transaction.
     #[test]
     fn f_arch_1_9_vmrun_stub_lacks_clgi() {
         let svm = read_anchor(SVM);
@@ -364,9 +449,30 @@ mod tests {
             svm.contains("\".byte 0x0f, 0x01, 0xd8\""),
             "svm stub lost VMRUN"
         );
+        // Re-aim (a-arch-corr): CLGI is the stub's first instruction.
         assert!(
-            !svm.contains("\".byte 0x0f, 0x01, 0xdd\""),
-            "a CLGI appeared in svm.rs — re-aim the finding"
+            svm.contains("\".byte 0x0f, 0x01, 0xdd\""),
+            "svm stub lost its CLGI"
+        );
+        let stub = svm
+            .find("pub(crate) unsafe fn svm_vmrun_stub")
+            .expect("svm_vmrun_stub missing");
+        let body = &svm[stub..stub + 3500.min(svm.len() - stub)];
+        let clgi = body
+            .find("\".byte 0x0f, 0x01, 0xdd\"")
+            .expect("CLGI missing in the stub");
+        let vmsave = body
+            .find("\".byte 0x0f, 0x01, 0xdb\"")
+            .expect("host VMSAVE missing");
+        let vmrun = body
+            .find("\".byte 0x0f, 0x01, 0xd8\"")
+            .expect("VMRUN missing");
+        let stgi = body
+            .find("\".byte 0x0f, 0x01, 0xdc\"")
+            .expect("STGI missing");
+        assert!(
+            clgi < vmsave && vmsave < vmrun && vmrun < stgi,
+            "CLGI→VMSAVE→VMRUN→STGI ordering moved"
         );
     }
 

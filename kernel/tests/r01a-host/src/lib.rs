@@ -8695,3 +8695,17 @@ pub mod r_virt_corr;
 // STGI-without-CLGI), conformant entry/IDT anchors, the
 // ledger-row-END + sidecar fields, and the README tally.
 pub mod r_arch_audit1;
+
+// Lane `a-arch-corr` (corr/arch-1): the audit-arch-1 corrective —
+// pins for every AUDIT-REPORT-ARCH-1.md finding's post-fix shape:
+// AP init order TSS→GDT→syscall MSRs (F-ARCH-1-1), the TS-scoped
+// in-hold FPU save (F-ARCH-1-2), the same-CPU guard + switch-out
+// flush that make a foreign-CPU snapshot unreachable (F-ARCH-1-3),
+// handlerless user faults parking on Faulted instead of halt_loop
+// (F-ARCH-1-4), the IO-APIC select→window serialization
+// (F-ARCH-1-5), the all-slots usercopy-window scan + the removed
+// phantom IRQ1 (F-ARCH-1-6/1-7), the per-level U/S + leaf WRITABLE
+// window consult (F-ARCH-1-8), and CLGI-first in the VMRUN stub
+// (F-ARCH-1-9), plus the re-aim bookkeeping, the ledger-row-END +
+// successor-family whitelist, and the sidecar fields.
+pub mod r_arch_corr;

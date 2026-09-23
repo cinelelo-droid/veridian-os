@@ -296,19 +296,23 @@ mod tests {
     /// merged HEAD (a-mem-corr-merge): 248 .rs / 141,883 LoC / 557 unsafe / 132 asm!.
     /// merged HEAD (a-virt-corr-merge): 248 .rs / 142,546 LoC /
     /// 557 unsafe / 132 asm! — the refreshed docs carry the same.
+    /// Re-aim (a-arch-corr): the nine F-ARCH-1-1..9 fixes carry
+    /// +144 LoC net, +1 unsafe +1 asm! (`context::set_ts`) —
+    /// 248 .rs / 142,690 LoC / 558 unsafe / 133 asm!; the doc tails
+    /// gained an a-arch-corr recount section each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 142_546, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 557, "lexical unsafe count drifted: {uns}");
-        assert_eq!(asm, 132, "asm! count drifted: {asm}");
+        assert_eq!(loc, 142_690, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
+        assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "142,546", "557", "132"] {
+            for s in ["42.6", "9495733d", "248", "142,690", "558", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

@@ -87,10 +87,9 @@ pub fn timer_tick() {
         lapic.add(0xB0 / 4).write_volatile(0);
     }
 
-    // Programmatically trigger IRQ 1 for testing purposes on CPU 0
-    if cpu == 0 && tick % 50 == 0 {
-        crate::syscall::trigger_hardware_interrupt(1);
-    }
+    // F-ARCH-1-7 (a-arch-corr): the per-50-tick synthetic IRQ1 injection
+    // was deleted here — a test hook that delivered a phantom keyboard
+    // interrupt on CPU0 in production runs.
 
     // Signal the scheduler to check for preemption
     crate::sched::scheduler::timer_tick(tick);

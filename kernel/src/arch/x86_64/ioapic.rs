@@ -5,6 +5,8 @@
 
 use core::ptr::{read_volatile, write_volatile};
 
+use spin::Mutex;
+
 use crate::mm::address::DIRECT_MAP_OFFSET;
 
 /// I/O APIC Register Addresses (Memory Mapped I/O).
@@ -12,6 +14,16 @@ use crate::mm::address::DIRECT_MAP_OFFSET;
 /// `IOWIN` is the data window for the selected register.
 const IOREGSEL: usize = 0x00;
 const IOWIN: usize = 0x10;
+
+/// F-ARCH-1-5 (a-arch-corr): IOREGSEL is ONE shared register — every
+/// select→window sequence must run uninterrupted, or an interleaved
+/// select from another CPU (or a same-CPU ISR that calls `mask`) lands
+/// a window access on the wrong register and tears the RTE. Every
+/// public operation below takes this lock inside `without_interrupts`:
+/// the lock gives cross-CPU mutual exclusion and the IRQ-off gives the
+/// same-CPU-ISR guarantee, so a task-side hold can never be preempted
+/// mid-sequence by an ISR that wants the same pair.
+static IOAPIC_LOCK: Mutex<()> = Mutex::new(());
 
 /// I/O APIC Register IDs.
 const IOAPICID: u8 = 0x00;
@@ -143,8 +155,11 @@ pub fn configure_irq_shaped(
     let high_value = (shape.dest as u32) << 24;
 
     unsafe {
-        write_register(ioapic, high_reg, high_value);
-        write_register(ioapic, low_reg, low_value);
+        crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let _guard = IOAPIC_LOCK.lock();
+            write_register(ioapic, high_reg, high_value);
+            write_register(ioapic, low_reg, low_value);
+        });
     }
     Ok(())
 }
@@ -158,8 +173,11 @@ pub fn mask(irq: u16) -> Result<(), &'static str> {
     let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
-        let current = read_register(ioapic, low_reg);
-        write_register(ioapic, low_reg, current | (1 << 16));
+        crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let _guard = IOAPIC_LOCK.lock();
+            let current = read_register(ioapic, low_reg);
+            write_register(ioapic, low_reg, current | (1 << 16));
+        });
     }
     Ok(())
 }
@@ -173,8 +191,11 @@ pub fn unmask(irq: u16) -> Result<(), &'static str> {
     let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
-        let current = read_register(ioapic, low_reg);
-        write_register(ioapic, low_reg, current & !(1 << 16));
+        crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let _guard = IOAPIC_LOCK.lock();
+            let current = read_register(ioapic, low_reg);
+            write_register(ioapic, low_reg, current & !(1 << 16));
+        });
     }
     Ok(())
 }

@@ -1904,14 +1904,21 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         crate::arch::x86_64::context::init_fpu();
     }
 
-    // Initialize system call MSRs (EFER, STAR, LSTAR, FMASK) and GS bases for this core
-    crate::arch::x86_64::syscall::init_core(cpu_id);
+    // F-ARCH-1-1 (a-arch-corr): canonical per-core bring-up order is
+    // TSS -> GDT -> syscall MSRs, the BSP's order in arch::x86_64::init.
+    // gdt::init_core's `mov gs` reload writes the descriptor base (0)
+    // into the ACTIVE GS.base, so the IA32_GS_BASE/IA32_KERNEL_GS_BASE
+    // writes in syscall::init_core must come AFTER the last segment
+    // reload or syscall_entry's GS-base derefs hit linear address 0.
 
     // Initialize TSS for this core
     crate::arch::x86_64::tss::init_core(cpu_id);
 
     // Initialize GDT for this core
     crate::arch::x86_64::gdt::init_core(cpu_id);
+
+    // Initialize system call MSRs (EFER, STAR, LSTAR, FMASK) and GS bases for this core
+    crate::arch::x86_64::syscall::init_core(cpu_id);
 
     // Load IDT for this core (reloads already populated IDT)
     crate::arch::x86_64::idt::load();
@@ -2131,9 +2138,12 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     unsafe {
         crate::arch::x86_64::context::init_fpu();
     }
-    crate::arch::x86_64::syscall::init_core(cpu_id);
+    // F-ARCH-1-1 (a-arch-corr): same canonical order as the legacy AP
+    // path above — TSS -> GDT -> syscall MSRs — so the GS bases written
+    // by syscall::init_core survive gdt::init_core's `mov gs` reload.
     crate::arch::x86_64::tss::init_core(cpu_id);
     crate::arch::x86_64::gdt::init_core(cpu_id);
+    crate::arch::x86_64::syscall::init_core(cpu_id);
     crate::arch::x86_64::idt::load();
 
     if AP_BOOTSTRAP_CONTROL_R2

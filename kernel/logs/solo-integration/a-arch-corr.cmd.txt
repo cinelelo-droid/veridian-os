@@ -1,0 +1,95 @@
+LANE: a-arch-corr — audit-arch-1 corrective (docs/audits/AUDIT-REPORT-ARCH-1.md)
+TIMESTAMP: 2026-09-23 (UTC)
+RUNNER: Devin session (lane a-arch-corr)
+BASE: b58febc8 (hoplite/parion-f1e092d0 @ pull)
+BRANCH: corr/arch-1
+COMMITS: single commit `corr a-arch:` (second pins commit allowed only for merge fallout — none anticipated; no mid-lane merges observed)
+
+SCOPE: exactly the report's nine findings — F-ARCH-1-1..F-ARCH-1-9 — plus the
+carried notes sweep (A-ARCH-1-1..5). No wire change. No scope beyond the report.
+
+METHOD:
+1. Read AUDIT-REPORT-ARCH-1.md first; re-derived every line-number anchor
+   against HEAD b58febc8.
+2. Fixed each finding in place:
+   F-ARCH-1-1  smp.rs — both ap_start_64_rust paths: TSS → GDT → syscall MSRs
+               (syscall::init_core moved AFTER gdt::init_core; comment cites
+               the finding; BSP already had the same order by luck).
+   F-ARCH-1-2  context.rs — new `set_ts()`; scheduler.rs —
+               ensure_fpu_saved_in_queue brackets fpu_save with
+               clear_ts()/set_ts() inside the CORE_QUEUES hold.
+   F-ARCH-1-3  scheduler.rs — ensure_fpu_saved_in_queue gained `cpu_id`;
+               same-CPU guard (`current_cpu_index() != cpu_id → return false`)
+               before the try_lock + save; execute_switch flushes the queue's
+               fpu_owner under a scoped CQ lock before the unsafe switch leg,
+               so a live owner record never survives a migration.
+   F-ARCH-1-4  interrupts.rs — handle_user_fault None arm: fault_snapshot
+               hoisted above the match; the arm prints, parks the faulting
+               thread ThreadState::Faulted via block_current, returns true.
+               halt_loop unreachable from ring-3 faults.
+   F-ARCH-1-5  ioapic.rs — static IOAPIC_LOCK (spin::Mutex); each public op
+               (configure_irq_shaped, mask, unmask) wraps the whole
+               IOREGSEL→IOWIN sequence in without_interrupts + the lock.
+   F-ARCH-1-6  interrupts.rs — usercopy_redirect_target iterates all four
+               CPU_LOCAL slots (raw-const read); armed windows survive
+               migration (window contents are universal code addresses).
+   F-ARCH-1-7  timer.rs — `tick % 50` trigger_hardware_interrupt(1) deleted.
+   F-ARCH-1-8  usercopy.rs — validate_user_window(user_ptr, len, for_write)
+               uses vmm.inspect_page; requires USER at every walked level and
+               leaf WRITABLE when for_write; callers plumbed
+               (copy_from_user=false, copy_to_user / optional-output=true).
+   F-ARCH-1-9  svm.rs — CLGI (`.byte 0x0f, 0x01, 0xdd`) inserted as the first
+               instruction of svm_vmrun_stub's asm! block.
+   Notes sweep: A-ARCH-1-1 covered by the same ordering fix; A-2 documented
+   in place (try_lock is the existing ABBA break); A-3/A-4/A-5 recorded as
+   carried notes in place — no wire change needed.
+3. Re-aimed all 9 defect pins in r_arch_audit1.rs to post-fix truth with
+   `// Re-aim (a-arch-corr):` markers (equal-or-greater strength).
+4. New host pin file r_arch_corr.rs registered `pub mod r_arch_corr;` at
+   lib.rs END — per-fix shape pins + re-aim bookkeeping + ledger-row pin
+   (position + 11-family whitelist) + sidecar-fields pin.
+5. Recount kernel/src mechanically:
+   find kernel/src -name '*.rs' -exec cat {} + | wc -l  → 142,690
+   unsafe lexical (unsafe fn|unsafe {|unsafe impl per line) → 558
+   asm! lexical (per line) → 133
+   files → 248
+   Baseline (stash-verified HEAD): 142,546 / 557 / 132 → deltas +144 net,
+   +1 unsafe +1 asm! (context::set_ts). Per-file kernel/src net deltas:
+   context +15, interrupts +24, ioapic +21, smp +10, svm +5, timer −1,
+   usercopy +39, scheduler +31.
+   Doc tails updated: TCB statement hop (xiii) + headline tables; the three
+   inventory docs gained "a-arch-corr recount tail" sections; r42_2.rs
+   EXPECT_* constants → 142,690/558/133; r42_6.rs pin re-aimed; r_mem_rev1.rs
+   recount tuple + r42_2 cross-assert updated.
+6. One `| a-arch-corr |` row appended at END of ## U-ledger.
+
+PINS: kernel/tests/r01a-host/src/r_arch_corr.rs — 10 tests
+(init-order, TS-scoped save, no-remote-snapshot, fault-park, regsel
+serialization, all-slot scan, IRQ1 removal, U/S consult, CLGI ordering,
+re-aim bookkeeping + ledger/sidecar); plus 9 re-aimed tests in
+r_arch_audit1.rs.
+
+GATES: (verbatim output appended at end of this file)
+
+VERDICT: all nine F-ARCH-1-1..9 findings FIXED (see GATES); notes
+A-ARCH-1-1..5 dispositioned (A-1 closed by the ordering fix; A-2..A-5
+carried as in-place notes). Carries: none requiring wire change.
+
+HOLD DISCHARGE: TCG-only evidence throughout — no hardware claims;
+concurrency findings (F-1-2, F-1-3, F-1-5) are mechanism-pinned because
+TCG cannot express the interleavings; the pins assert the guard/ordering
+shapes in source.
+
+──── verbatim gate output ────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+test result: ok. 3466 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.90s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+all doctests ran in 0.17s; merged doctests compilation took 0.11s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.71s
+    (524 warnings emitted — pre-existing baseline, unchanged by this lane)
