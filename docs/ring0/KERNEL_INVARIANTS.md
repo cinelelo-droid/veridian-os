@@ -436,3 +436,13 @@ discipline — `mark_dying_commit_pending_exit`, the
 `pending_exit_committed` reader, the `(idx, vspace, committed)`
 triple rows). No `unsafe`/`asm!` delta; no invariant gained or lost
 evidence this lane.
+
+## a-cap-corr recount row (2026-09-23 — re-derived post-a-cap-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+140,860 LoC / 556 lexical unsafe / 132 `asm!`** — +94 LoC vs the
+i2-corr figure, the a-cap-corr kernel/src delta (`cap/space.rs` +60,
+`syscall/helpers.rs` +31, `cap/untyped.rs` +3; the audit-cap-1
+corrective's owner-or-REVOKE share gate on both gmem doors, the
+per-type `narrow_reply_caps` mask, and the notes sweep). No
+`unsafe`/`asm!` delta; no invariant gained or lost evidence this lane.

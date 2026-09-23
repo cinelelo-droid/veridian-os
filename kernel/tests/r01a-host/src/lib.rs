@@ -8476,3 +8476,13 @@ pub mod r_cap_audit1;
 // arm_pull, codecs, harness drift), conformant anchors incl. the
 // pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
 pub mod r_d3_audit1;
+
+
+// Lane `a-cap-corr` (corr/cap-1): the audit-cap-1 corrective —
+// owner-or-REVOKE share gate on both gmem doors (F-CAP-1-1), the
+// cfg(test) gate on test_create_notification (F-CAP-1-2), the per-type
+// reply narrowing Endpoint|Notification -> ∩{WRITE} + drop-on-refusal
+// (m-REV-3-1 + F-CAP-1-3), and the notes sweep (dead disjunct, typed
+// stale-gen refusal, free-before-clear, curated claim masks, recorded
+// bounds, funnel parity comments); audit/review pins re-aimed.
+pub mod r_cap_corr;
