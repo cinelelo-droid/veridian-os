@@ -1,0 +1,203 @@
+# audit-cnode-1 — twentieth external audit: the capability-tree
+# internals — kernel/src/cap/cnode.rs (the static slot pool
+# [Option<Capability>;65536] + packed [SlotBlock;512] record table,
+# first-fit alloc + coalescing free, CNode::new(radix,guard,guard_bits)
+# checked_shl, insert/remove/get index arithmetic), kernel/src/cap/
+# cdt.rs (the 2048-entry derivation arena, LIFO free-list through
+# next_sibling, NODE_GEN_RETIRED tombstoning, iterative post-order
+# revoke, gen-exact is_valid_at, remove_from_parent sibling-chain
+# walk), kernel/src/cap/capability.rs (the Capability value type —
+# private-u32 rights domain, mint mask narrowing, badge fields,
+# created_cap_rights, INTERRUPT_AUTHORED_MASK vs the verbatim IoPort
+# badge), kernel/src/cap/untyped.rs (watermark retype with
+# checked_mul/checked_add bounds, new_owned/new_foreign/new
+# provenance constructors), kernel/src/cap/mod.rs + transfer_policy.rs
+# (module surface: cap::init boot latch, test_cdt/self_test feature
+# gates, destination_cnode_allows_insert policy twin), and
+# kernel/src/cap/space.rs tree-touching paths only — cptr walk
+# (:1593-1712), funnel + gates (:1246-1580), bootstrap
+# (:1814-1978), retype/copy/mint/claim (:1986-2765), move
+# (:6511-6582), revoke+sweep+claims (:6609-6850), deposit
+# (:6998-7256), destroy/reclaim/orphan (:8446-9660), teardown
+# (:9790-10451); kernel/src/main.rs :115/:1383 (the two cap::init
+# call-site context); kernel/src/syscall/mod.rs :2161-2235 (MINT/
+# MOVE door arms), :2926-2996 + :2974 + :6637-6707 (IoPort consumers),
+# :3050/:4959 + :3182/:3207 (Interrupt consumers). Read-only lane:
+# report + pins + ledger row + sidecar fields.
+# lane: audit/cnode-1 off hoplite/parion-f1e092d0 (head d30f3dde)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-0789c73720d74fc6ac72c35984f0685a)
+BASE: hoplite/parion-f1e092d0 @ d30f3dde
+BRANCH: audit/cnode-1
+COMMITS: audit cnode-1: ×1
+SCOPE: kernel/src/cap/cnode.rs (all, 230 LoC); kernel/src/cap/cdt.rs
+       (all, 384 LoC); kernel/src/cap/capability.rs (all, 657 LoC);
+       kernel/src/cap/untyped.rs (all, 254 LoC); kernel/src/cap/mod.rs
+       (all, 178 LoC); kernel/src/cap/transfer_policy.rs (all, 9 LoC);
+       kernel/src/cap/ipc_test.rs (all, 33 LoC — fault-point harness);
+       kernel/src/cap/space.rs tree-touching paths (:96-238 registry
+       types, :1246-1580 slot/funnel/gates, :1593-1978 walk+bootstrap,
+       :1986-2765 retype/copy/mint/claim, :6511-6582 move,
+       :6584-6850 ioport-scan + revoke+sweep+note_swept_cap,
+       :6860-6876 kill_claim_edges, :6952-7256 reply-leg + deposit,
+       :7711/:7741 test seams, :8103 retype wrapper, :8446-9660
+       destroy/reclaim/orphan, :9671-10451 sibling-gate/pins/teardown/
+       referenced census/preflights/self-test); kernel/src/main.rs
+       (:115, :1383); kernel/src/syscall/mod.rs (:803-831, :2161-2260,
+       :2926-2996, :3050, :3182-3207, :4959, :6637-6707). ~15,000 LoC
+       audited surface (10,451-line space.rs read to tree-touch depth,
+       not full-census per the lane card).
+METHOD: mechanical read of the surface at HEAD (d30f3dde) — every
+        anchor re-derived by line + needle; the seven commissioned
+        axes each dispositioned: (1) tree-invariant census — packed
+        block table sorted-by-start so adjacency == contiguity,
+        checked_shl radix bound, index < num_slots < pool range by
+        construction; CDT parent/child symmetry — post-order revoke
+        frees children first, remove_from_parent unlinks siblings,
+        alloc_node rewrites the whole entry; (2) generation/recycle
+        — is_valid_at is allocated+valid+gen!=0+gen-exact on every
+        consumer, NODE_GEN_RETIRED retires without re-listing,
+        registry slots bump gen on alloc only; (3) revoke totality —
+        single CDT guard covers is_valid_at revalidation + revoke +
+        the global !is_valid_at sweep over every cnode slot +
+        note_swept_cap claim drops + bounded candidates + orphan flag;
+        (4) guard/index arithmetic — cptr_extract total bounds,
+        checked_add offsets, usize::try_from slots, per-level liveness
+        + edge gates, MAX_CSPACE_WALK_DEPTH=8; (5) pool exhaustion —
+        every alloc arm typed None/Err, CDT arena ceiling logged with
+        live count; (6) rights arithmetic — mint = rights.mask
+        (intersection), Authority rejected unconditionally, GRANT
+        gated on the source door, reply leg narrows to &WRITE,
+        created_cap_rights re-derived per type; (7) unsafe census —
+        ZERO in the tree files, 9 `unsafe {}` in space.rs (BOOT_INFO
+        reads + vCPU pointer ops, none on tree mutations) + hold
+        discipline CAP_SPACE -> CDT -> {CNODE_POOL, vCPU latch,
+        DESTROY_CANDIDATES, PENDING_RECLAIM} verified on every
+        production path with the two named exceptions (cap::init
+        boot-only, test_cdt feature-gated). Generation-needle census:
+        CDT.lock() ×26 in space.rs; insert_cap_slot callers ×31;
+        derive_cdt_node sites ×10; cap_edge_valid sites ×16.
+PINS: kernel/tests/r01a-host/src/r_cnode_audit1.rs at lib.rs END (+21
+      tests): report shape + verdict cells + seven surface rows +
+      section needles; all 14 finding field blocks + 5 notes;
+      per-finding anchors — F-CNODE-1-1 ensure_root-vs-derive contrast
+      (retype arms stamp create_root; insert_derived_cap derives under
+      the anchor; ParentRef::Untyped + has_live_child_with_parent),
+      F-CNODE-1-2 unguarded init + sole-caller chain, F-CNODE-1-3
+      watermark advance before fallible arms + no-rewind shape +
+      covered-arm revoke, F-CNODE-1-4 next_power_of_two + region.start
+      + 0xFEC00000 + dead AlignmentError + base+aligned_watermark,
+      F-CNODE-1-5 tombstone-arm-before-checked_add ordering,
+      F-CNODE-1-6 silent traversal bounds (no mark_orphan_work/log),
+      F-CNODE-1-7 insert OOB-None + replace(cap), F-CNODE-1-8
+      INTERRUPT_AUTHORED_MASK vs object_ref=badge, F-CNODE-1-9 flat
+      source read + Authority ban + no edge gate + dest gates intact,
+      F-CNODE-1-10 blocks_count-1 needle, F-CNODE-1-11 free_node stale
+      links vs alloc_node full rewrite, F-CNODE-1-12 all-`0,0`
+      CNode::new census (5 sites) + terminal-acceptance needles,
+      F-CNODE-1-13 unbind_cap/anchor_dead swallows + released-arm
+      mark_orphan_work asymmetry, F-CNODE-1-14 hold-free init/test_cdt;
+      conformant anchors — gen-exact is_valid_at, single-guard
+      revoke+sweep over all cnodes (is_valid_at revalidate + revoke +
+      iter_mut sweep), funnel ensure_root, derive parent gate
+      (CDT.lock + is_valid_at), mint mask(new_rights), walk bound;
+      census cells — file LoC 230/384/657/254/178/9/10451, unsafe 0
+      tree files / 9 space.rs `unsafe {}`, CDT.lock() ×26; ledger-END
+      + sidecar fields; README tally >=19; kernel/src recount cell
+      248/144,763.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+VERDICT: findings-filed — 0c/1M/3m/10n. F-CNODE-1-1 (M): retype
+    products mint as CDT ROOTS via ensure_root_cdt_node
+    (:2220/:2190 -> :1409 create_root), never children of the carving
+    untyped cap — the seL4 derivation edge exists only as
+    ParentRef::Untyped registry bookkeeping (:2119-2122), so
+    CNODE_REVOKE on an untyped cap is not total over carved authority
+    (products stay live + delegable; memory-safety compensated by the
+    untyped pin, revocation-totality diverges from the cascade model —
+    contrast insert_derived_cap :2653, the one true-derive install).
+    F-CNODE-1-2 (m): cdt.init (:110) rewrites all entries gen=0 +
+    rebuilds the free list unguarded — a re-run reissues node ids at
+    gen=1 and resurrects stale (node,k) stamps once the recycled node
+    re-climbs (F-MEM-REV-1-1 class at the CDT level; sole caller
+    cap::init main.rs:1383 boot Phase 8 — latent, no once-guard).
+    F-CNODE-1-3 (m): retype_into_slot consumes the watermark before
+    the fallible arms (:2095) — alloc/insert failure burns the carved
+    range until untyped teardown (no rewind arm) and the insert arms
+    (:2190/:2220) orphan the registry object unflagged; trigger is
+    production-adjacent — MAX_CDT_NODES=2048 is the live edge budget
+    (U5 row: spawns die inside SYS_RETYPE root-node allocation).
+    F-CNODE-1-4 (m): framebuffer untyped claims
+    next_power_of_two(fb_size) (:1960 — up to ~2x real range) +
+    new_foreign never validates base alignment (:191 phys_base =
+    base + aligned_watermark inherits region.start/fb misalignment;
+    AlignmentError dead_code-reserved). F-CNODE-1-5..14 (n): dead
+    checked_add else-arm in alloc_node (:305-311 — free-list gens
+    always <u32::MAX) + registry twins; silent revoke-traversal
+    truncation guards (:189/:202); CNode::insert silent overwrite +
+    OOB-as-None drop (:177); IoPort mint object_ref = badge verbatim
+    (upper dword unmasked vs INTERRUPT_AUTHORED_MASK — inert, all
+    consumers mask <=32 bits); move_cap_between_slots no source
+    liveness/edge gate (:6519-6537 — inert, next global sweep
+    collects); free_slots blocks_count - 1 underflow shape (:106 —
+    unreachable); free_node stale parent/first_child (:333-337);
+    guard/guard_bits dead-config (all 5 CNode::new sites stamp 0,0 —
+    guard gate vacuous) + trailing-bits cptr alias (:1704);
+    note_swept_cap swallows unbind_cap/anchor_dead.push (:6768/:6785);
+    cap::init/test_cdt mutate the CDT without CAP_SPACE (mod.rs:27/
+    :112 — boot/feature-gated exceptions to the cdt.rs:11-16
+    invariant). 5 notes (A-CNODE-1-*): NODE_GEN_RETIRED doubles as a
+    reachable live generation (disambiguated by allocated); MOVE/
+    REVOKE take flat root-slot indices not walked cptrs (declared
+    asymmetry); the revoke sweep is a GLOBAL !is_valid_at scan — the
+    system's stale-cap GC, load-bearing for totality; retired
+    tombstones permanently shrink the 2048 arena; untyped.reset() /
+    cdt.depth() self-test-only + :1903 BOOT_INFO the only unsafe on a
+    tree path. Verified CONFORMANT: pool/CDT exhaustion typed on every
+    arm (arena ceiling logged used={}/2048), every (node,gen)
+    revalidated gen-exact at use, insert_cap_slot funnel occupied +
+    stale-gen + EXECUTE-ban + Authority-mask + live-gen tripwire (31
+    sites), copy/mint/claim unwind cascades complete, deposit
+    all-or-nothing with commit-time gen revalidation + reply-leg
+    &WRITE narrowing, single-guard revoke+sweep atomicity documented
+    :6631-6640, reclaim pin-then-free ordering + ranked teardown,
+    lock order CAP_SPACE -> CDT -> {CNODE_POOL, vCPU latch, ...} on
+    all production paths, zero unsafe in the tree files. GAPS:
+    space.rs read to tree-touch depth per the lane card (not a full
+    census); no hostile cptr-walk fuzzing (guard=0 everywhere makes
+    the gate untestable — F-CNODE-1-12); destruct-mode claim unwinds
+    read not fault-injected (ipc_test is the intended coverage);
+    physical-hardware carve semantics outside TCG evidence by rule.
+HOLD DISCHARGE: read-only on kernel/src, user/, init/, bootloader/,
+    shared/ — file findings, never fix; conventions replicated
+    verbatim from the 39.2→VMM cycles; anchors re-derived at
+    d30f3dde; TCG-only evidence, never hardware. The 19th cycle
+    (audit-tcb-1) is in flight in a sibling lane — the README tally
+    counts reports on disk: 19 in this tree with this lane's `| 20 |`
+    cycle row; the sibling merge takes the tally to 20.
+
+── GATE OUTPUT (verbatim) ──────────────────────────────────────────
+
+$ ./tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   Compiling r01a-host-invariants v0.1.0 (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host)
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> src/cap/../../../../src/cap/space.rs:24:7
+   |
+24 | #[cfg(feature = "iommu-program")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected values for `feature` are: `pci-program` and `r01b-runtime-ipc`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+… (full test-name list elided — 3777 tests enumerated) …
+
+test result: ok. 3777 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.04s

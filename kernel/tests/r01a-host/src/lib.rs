@@ -9122,3 +9122,20 @@ pub mod r_vmm_corr;
 // enumeration + unsafe census, and the ledger-row-END + sidecar +
 // README-tally pins.
 pub mod r_tcb_audit1;
+// r_cnode_audit1 — audit-cnode-1: the capability-tree internals
+// audit (twentieth cycle). Pins freeze the report shape + verdict
+// 0c/1M/3m/10n, the per-finding anchors (retype-products-as-CDT-roots
+// vs insert_derived_cap's anchor derive; unguarded cdt.init re-entry;
+// watermark-before-fallible-arm leak; next_power_of_two framebuffer
+// inflation + dead AlignmentError; dead checked_add else-arm; silent
+// revoke traversal bounds; insert overwrite/OOB API; unmasked IoPort
+// badge; ungated move source; blocks_count-1 underflow shape; stale
+// free_node links; all-`0,0` CNode::new census + trailing-bits alias;
+// swallowed claim results; hold-free cap::init/test_cdt), the
+// conformant anchors (gen-exact is_valid_at, single-guard
+// revoke+sweep over all cnodes, funnel refusals, derive parent gate,
+// mint mask direction), the census cells (file LoC/fn counts, 9
+// unsafe in space.rs / 0 in tree files, 26 CDT.lock() sites), the
+// ledger-row-END + sidecar + README-tally fields, and the 248/144,763
+// recount cell.
+pub mod r_cnode_audit1;
