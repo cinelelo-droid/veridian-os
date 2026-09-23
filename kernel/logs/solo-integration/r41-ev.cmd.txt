@@ -174,8 +174,10 @@ pins =
     audit sites listed under staging_obstruction.
 
 suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
-  (from /tmp; RUST_MIN_STACK=16777216) — 2888/0/19 + 19
-  doctests (0 failures; r41_ev ×8 pins + r41_corr re-aim).
+  (from /tmp; RUST_MIN_STACK=16777216) — 2912/0/19 + 19
+  doctests post-rebase (2888 at commit; 42.2's r42_2 + 42.4's r42_4 merged
+  upstream mid-lane at e0173081/bb45b734 — disjoint file sets,
+  rebase clean); 0 failures; r41_ev ×8 pins + the r41_corr re-aim.
   tools/check-abi-freeze.sh → PASS exit 0.
   cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
   workspace feature check → clean.
@@ -224,3 +226,7 @@ flags_for_next =
     kernel/logs/r41-ev/ptvblk-ir1 attempt were discarded and
     re-run post-relocation — the committed cell's 3 iterations all
     postdate the fix.
+  upstream moved mid-lane: 42.2-tcb merged at e0173081 +
+    42.4-boundary merged at bb45b734 (docs/ring0/R0_14_* +
+    PLAN-PHASE42.md + r42_{2,4}.rs — disjoint sets; rebase clean,
+    no file overlap).
