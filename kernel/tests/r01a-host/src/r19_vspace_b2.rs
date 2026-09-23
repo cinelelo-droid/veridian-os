@@ -286,7 +286,10 @@ mod tests {
         let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
         // Window covers the whole body incl. the C2-N1 tri-state dispatch.
-        let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];
+        // Re-aimed post-i1-corr2: the was_dying capture/restore +
+        // release-on-erase arms grew the body; widen the window so it
+        // still covers the stack free.
+        let window = &sched_src[dt..(dt + 13500).min(sched_src.len())];
         // C2-N1: the dead-vspace check is now the tri-state classifier —
         // `vspace_registration_state` (Destroyed vs NeverRegistered).
         let dead_check = window

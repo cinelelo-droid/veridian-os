@@ -1489,8 +1489,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // it sees `dying` and refuses — a probe reads the
                     // honest dead signal instead of landing a binding
                     // the erase already missed.
-                    match scheduler::with_tcb_mut(target_idx, |tcb| tcb.dying) {
-                        Some(false) => {}
+                    // i1-corr2 (m-I1-1): `target_idx` was resolved from
+                    // `frame.rsi` OUTSIDE this hold — the entry may have
+                    // erased and recycled into a different thread before
+                    // the hold was taken. Re-verify the occupant's tid
+                    // inside the hold so the flag checked and the object
+                    // bound describe the same thread; a recycled idx
+                    // carries a different tid (tids are never reused) and
+                    // refuses here instead of binding an innocent.
+                    match scheduler::with_tcb_mut(target_idx, |tcb| (tcb.tid, tcb.dying)) {
+                        Some((tid, false)) if tid == frame.rsi => {}
                         _ => return Err("target thread is dying or gone"),
                     }
                     match tcb_obj.bound_thread_idx() {

@@ -202,3 +202,15 @@ corrective's unbind-all sweep, dying-target bind guard, and
 plural-capture buffer). No `unsafe`/`asm!` delta; no component added
 or removed; the phase-history row stays `pending-signoff` until
 42-rev.
+
+## i1-corr2 recount tail (2026-09-23 — re-derived post-i1-corr2)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,679 LoC / 556 unsafe / 132 `asm!`** — +43 LoC vs the a-i1-corr
+recount, the i1-corr2 kernel/src delta (`sched/scheduler.rs` +35,
+`syscall/mod.rs` +8; the i-rev-1 corrective's
+`was_dying || pending_exit_recorded` conditional restore,
+pending-exit release on erase, the pending-record reader, and
+in-hold tid re-verify). No `unsafe`/`asm!` delta; no component
+added or removed; the phase-history row stays `pending-signoff`
+until 42-rev.

@@ -3426,9 +3426,17 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // T2: mark the TCB as dying before any queue access. Once this bit is
     // visible, no endpoint queue can re-enqueue this thread, and the slot
     // cannot be reused until delete_thread finishes and the slot is erased.
+    // i1-corr2/M-I1-1: the mark is not exclusively ours — SYS_PROCESS_EXIT
+    // authors the same field (syscall/mod.rs `tcb.dying = true`) before
+    // blocking its thread Inactive. Capture the pre-mark value so the
+    // fail-closed undos below restore only what THIS mark changed: a
+    // refused delete revokes its own mark and leaves the exit path's
+    // standing, so the reaper's `dying && Inactive` still fires.
+    let was_dying;
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        was_dying = entry.tcb.dying;
         entry.tcb.dying = true;
     }
 
@@ -3481,9 +3489,14 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // published but the switch has not happened) or its register save is
         // deferred (`switch_out_pending`) — deletion must fail closed. A
         // refused delete must leave a live thread fully functional, so the
-        // T2 dying mark is undone before returning.
+        // T2 dying mark is undone before returning. i1-corr2 ruling: undo
+        // to the SAVED flag OR-ed with a standing pending-exit record —
+        // once the exit path recorded (:1252, always before its mark) the
+        // mark is irrevocable by any deleter's undo (the straddler arm:
+        // a deleter marking pre-mark but restoring inside the
+        // mark→block_current gap keeps the exit's mark standing).
         if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
-            entry.tcb.dying = false;
+            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread owns a core switch slot (current or mid switch-out)");
@@ -3493,7 +3506,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         // process of entering) a vCPU run.  Undo the T2 dying mark and refuse
         // so the runner can return and clear `active_vcpu` itself.
         if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
-            entry.tcb.dying = false;
+            entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
             drop(thread);
             drop(q);
             return Err("thread is inside a vCPU run (authoritative gate)");
@@ -3503,7 +3516,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             ThreadState::Running => {
                 // Unreachable while the gate above stands (a Running thread
                 // is always current on its core); kept as belt-and-braces.
-                entry.tcb.dying = false;
+                entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
                 return Err("cannot delete running thread");
             }
             ThreadState::Ready => {
@@ -3552,6 +3565,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+
+        // i1-corr2/M-I1-1 (ii): a successful erase releases the erased
+        // index's pending-exit record. A kill landing inside the unreaped
+        // Inactive window (exit marked dying, blocked, reaper not yet
+        // fired) erases the thread its record names — without this arm the
+        // record + its recorded VSpace strand forever, and ×8 exhausts the
+        // table. Released with no scheduler locks held — the record table
+        // is its own lock; a no-op when no record exists (the reaper
+        // consumed it first, or this thread never recorded one).
+        release_pending_exit(thread_idx);
 
         // The index is free: clear EVERY captured cap-space binding so
         // a `bound_tcb_thread_idx` on any of the dead thread's TCB caps
@@ -3792,6 +3815,18 @@ pub fn release_pending_exit(thread_idx: usize) {
             *slot = (0, crate::mm::address::PhysAddr::ZERO);
         }
     }
+}
+
+/// i1-corr2/M-I1-1 (architect ruling): does the pending-exit table carry
+/// a record for this index? Read-only scan — safe to call inside the
+/// delete gates' CORE_QUEUES + THREADS hold: the table is its own lock,
+/// taken bare at every site, so the nest has no inverse. The record is
+/// written before the exit path's `dying` mark, so "a record exists" ⇔
+/// "an exit committed" — the signal the conditional undo reads: once a
+/// record stands, `dying` is irrevocable by any deleter's undo.
+fn pending_exit_recorded(thread_idx: usize) -> bool {
+    let table = PENDING_EXIT_VSPACES.lock();
+    table.iter().any(|(idx, _)| *idx == thread_idx)
 }
 
 /// A3 conservation baseline (bringup evidence only): captured before the

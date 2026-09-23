@@ -100,13 +100,16 @@ mod tests {
     /// `dying` INSIDE the CAP_SPACE hold (THREADS nests under it — the
     /// inverse is the banned order), which makes the bind atomic
     /// against delete_thread's mark→capture→clear chain.
+    /// Re-aimed post-i1-corr2 (m-I1-1): the in-hold check also
+    /// re-verifies the occupant's `tcb.tid` against `frame.rsi` — the
+    /// flag checked and the object bound describe the same thread.
     #[test]
     fn a_i1_1_bind_refuses_dying_target() {
         let sc = flat(&read_anchor(SYSCALL));
         for needle in [
             "SYS_TCB_BIND_THREAD=>",
-            "with_tcb_mut(target_idx,|tcb|tcb.dying)",
-            "Some(false)=>{}",
+            "with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))",
+            "Some((tid,false))iftid==frame.rsi=>{}",
             "_=>returnErr(\"targetthreadisdyingorgone\")",
             "tcb_obj.bind_thread(target_idx)",
             "set_thread_priority(target_idx,priority)",
@@ -364,7 +367,8 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i-"),
+                    || next_row.starts_with("| i-")
+                    || next_row.starts_with("| i1-"),
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }
