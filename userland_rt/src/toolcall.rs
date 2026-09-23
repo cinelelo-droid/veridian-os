@@ -320,7 +320,16 @@ pub fn assist_turn(
     out
 }
 
-// ── the read-only tool executors ────────────────────────────────────
+// ── the tool executors (read arms + the one bounded write arm) ─────
+
+/// The refusal class a marker line names — the provider's wire code,
+/// the absent-provider sentinel, or the write arm's own named bound
+/// (`bad-name` / `too-large` / `mem-bound`).
+pub enum Refused {
+    Code(u64),
+    Absent,
+    Reason(&'static str),
+}
 
 /// The exec outcome — the result-or-refusal text is already in the
 /// caller's `out` either way (never fabricated success).
@@ -328,21 +337,26 @@ pub enum ExecOut {
     Ok(usize),
     RefusedCode(u64, usize),
     RefusedAbsent(usize),
+    RefusedReason(&'static str, usize),
 }
 
 impl ExecOut {
     /// Refusal verdict for the caller's marker line.
-    pub fn refused(&self) -> Option<u64> {
+    pub fn refused(&self) -> Option<Refused> {
         match self {
             ExecOut::Ok(_) => None,
-            ExecOut::RefusedCode(c, _) => Some(*c),
-            ExecOut::RefusedAbsent(_) => Some(u64::MAX),
+            ExecOut::RefusedCode(c, _) => Some(Refused::Code(*c)),
+            ExecOut::RefusedAbsent(_) => Some(Refused::Absent),
+            ExecOut::RefusedReason(r, _) => Some(Refused::Reason(*r)),
         }
     }
     /// Bytes staged into the result buffer.
     pub fn len(&self) -> usize {
         match self {
-            ExecOut::Ok(n) | ExecOut::RefusedCode(_, n) | ExecOut::RefusedAbsent(n) => *n,
+            ExecOut::Ok(n)
+            | ExecOut::RefusedCode(_, n)
+            | ExecOut::RefusedAbsent(n)
+            | ExecOut::RefusedReason(_, n) => *n,
         }
     }
 }
@@ -690,8 +704,139 @@ fn exec_status(pid: u64, out: &mut [u8]) -> ExecOut {
     ExecOut::Ok(n)
 }
 
-/// Dispatch one parsed call through the caller's own doors —
-/// read-only forever (the closed alphabet is the fence).
+/// `assist_mem_*` census on one bound tmpfs epoch: LS dirents are
+/// pulled to DONE, counting names under `TOOL_WRITE_PREFIX` and
+/// answering whether `name` already owns a slot. Runs BEFORE the
+/// create leg inside the same epoch — the same-hold ordering the
+/// MEM_FILES_MAX bound needs (count and create share one hold, so a
+/// racing writer can't slip the bound between them).
+fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
+    let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != d3::D3_OP_CHUNK {
+        return Err(d3::d3_vfs_err_code(r));
+    }
+    let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
+    let mut i = 0usize;
+    let mut mem = 0u64;
+    let mut exists = false;
+    loop {
+        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+        if w == d3::D3_OP_DONE || fs_is_err(w) {
+            break;
+        }
+        if let Some(slot) = row.get_mut(i) {
+            *slot = w;
+        }
+        i += 1;
+        if i == d3::D3_VFS_DIRENT_WORDS {
+            i = 0;
+            let mut nameb = [0u8; 32];
+            for j in 0..4 {
+                if let Some(w) = row.get(j) {
+                    nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+                }
+            }
+            let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+            let nstr = core::str::from_utf8(&nameb[..nlen]).unwrap_or("");
+            if nstr == name {
+                exists = true;
+            }
+            if nstr.starts_with(tc::TOOL_WRITE_PREFIX) {
+                mem += 1;
+            }
+        }
+    }
+    Ok((mem, exists))
+}
+
+/// `write|<name>|<text>` — the alphabet's one write arm (G.12). The
+/// caller's own tmpfs door carries D3_VFS_CREATE + D3_VFS_WRITE —
+/// the same surface the shell `write` command uses; nothing reaches
+/// the assistant domain (R-AI-4) and no new kernel surface exists.
+/// Every bound refuses typed INTO the result: `refused bad-name`
+/// (the name grammar is the arm's whole fence), `refused too-large`,
+/// `refused mem-bound`, `refused absent`, `refused code=<n>`.
+fn exec_write(name: &str, text: &str, out: &mut [u8]) -> ExecOut {
+    let mut n = 0usize;
+    if !tc::mem_name_ok(name) {
+        n += push_str(out, n, tc::TOOL_REFUSED_BAD_NAME);
+        return ExecOut::RefusedReason("bad-name", n);
+    }
+    if text.len() > tc::TOOL_WRITE_TEXT_MAX {
+        n += push_str(out, n, tc::TOOL_REFUSED_TOO_LARGE);
+        return ExecOut::RefusedReason("too-large", n);
+    }
+    let Some(ep) = vfs_bind("tmpfs") else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    // Census before create, same epoch: re-writing an existing
+    // `assist_mem_<slug>` overwrites its own slot (never a new file);
+    // a NEW name past MEM_FILES_MAX is the namespace's typed bound.
+    let (mem, exists) = match mem_census(ep, name) {
+        Ok(v) => v,
+        Err(code) => {
+            vfs_release(ep, None);
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+    };
+    if !exists && mem >= tc::MEM_FILES_MAX {
+        vfs_release(ep, None);
+        n += push_str(out, n, tc::TOOL_REFUSED_MEM_BOUND);
+        return ExecOut::RefusedReason("mem-bound", n);
+    }
+    // CREATE truncates the named file in place or takes a free slot —
+    // the provider's own `too-many-files` ERR stays the typed refusal
+    // if the shared tmpfs bound ever binds ahead of ours.
+    let mut w = [0u64; 8];
+    w[0] = d3::D3_VFS_CREATE;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let fd = call_words(ep, &w);
+    if fs_is_err(fd) {
+        let code = d3::d3_vfs_err_code(fd);
+        vfs_release(ep, None);
+        n += tc::push_refusal_code(&mut out[n..], code);
+        return ExecOut::RefusedCode(code, n);
+    }
+    // WRITE in ≤D3_VFS_WRITE_BYTES ops at the handle's cursor — the
+    // data words are packed bytewise (the crate denies unsafe).
+    let text = text.as_bytes();
+    let mut off = 0usize;
+    while off < text.len() {
+        let take = (text.len() - off).min(d3::D3_VFS_WRITE_BYTES);
+        let mut w = [0u64; 8];
+        w[0] = d3::D3_VFS_WRITE;
+        w[1] = fd;
+        w[2] = take as u64;
+        for j in 0..d3::D3_VFS_WRITE_DATA_WORDS {
+            let mut wb = [0u8; 8];
+            for (k, byte) in wb.iter_mut().enumerate() {
+                if let Some(b) = text.get(off + j * 8 + k) {
+                    *byte = *b;
+                }
+            }
+            w[3 + j] = u64::from_le_bytes(wb);
+        }
+        let r = call_words(ep, &w);
+        if fs_is_err(r) {
+            let code = d3::d3_vfs_err_code(r);
+            vfs_release(ep, Some(fd));
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+        off += take;
+    }
+    vfs_release(ep, Some(fd));
+    n = push_str(out, n, b"ok ");
+    n = push_dec(out, n, text.len() as u64);
+    ExecOut::Ok(n)
+}
+
+/// Dispatch one parsed call through the caller's own doors — the
+/// closed alphabet is the fence, and the write arm's fence is its
+/// own name grammar + byte/file bounds (never a wider authority).
 pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
     match call {
         tc::ToolCall::Ls(sel) => exec_ls(*sel, out),
@@ -699,6 +844,7 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::Lookup(name) => exec_lookup(name, out),
         tc::ToolCall::Ps => exec_ps(out),
         tc::ToolCall::Status(pid) => exec_status(*pid, out),
+        tc::ToolCall::Write { name, text } => exec_write(name, text, out),
     }
 }
 
@@ -802,8 +948,9 @@ pub fn tool_loop(
         let rlen = ex.len();
         match ex.refused() {
             None => mark_n(mark_prefix, "TOOL_EXEC bytes=", rlen as u64),
-            Some(u64::MAX) => mark(mark_prefix, &["TOOL_REFUSED absent"]),
-            Some(code) => mark_n(mark_prefix, "TOOL_REFUSED code=", code),
+            Some(Refused::Absent) => mark(mark_prefix, &["TOOL_REFUSED absent"]),
+            Some(Refused::Code(code)) => mark_n(mark_prefix, "TOOL_REFUSED code=", code),
+            Some(Refused::Reason(r)) => mark(mark_prefix, &["TOOL_REFUSED ", r]),
         }
         mark_n(mark_prefix, "TOOL_RESULT bytes=", rlen as u64);
         if let Ok(s) = core::str::from_utf8(&res_buf[..rlen]) {
@@ -815,7 +962,7 @@ pub fn tool_loop(
         sink(&call_buf[..clen]);
         sink(match ex.refused() {
             None => b" ok\n" as &[u8],
-            Some(u64::MAX) => b" refused absent\n",
+            Some(Refused::Absent) => b" refused absent\n",
             Some(_) => b" refused\n",
         });
         // Splice `t\n<call>\n<result>` as the next user turn — the

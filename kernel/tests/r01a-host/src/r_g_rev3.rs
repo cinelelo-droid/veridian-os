@@ -299,7 +299,7 @@ mod tests {
             "tool-refusal-shape\tPASS",
             "tool-tag-inert-wire\tPASS",
             "tool-turn-persists\tPASS",
-            "summary\tpass=40 fail=0 skip=0",
+            "summary\tpass=43 fail=0 skip=0",
         ] {
             assert!(e.contains(m), "expected table missing {m}");
         }
@@ -331,9 +331,9 @@ mod tests {
         }
     }
 
-    /// The `G-corr-3` corrective row followed `G-rev-3`; the external
-    /// audit's `audit-g1` row now sits last — exactly the two successor
-    /// rows `G-corr-3` then `audit-g1` run to EOF.
+    /// The `G-corr-3` corrective row followed `G-rev-3`; the `audit-g1`
+    /// audit row and the `G12` feature row follow it — successors are
+    /// appended at END (feature/corrective/audit rows only).
     #[test]
     fn corr3_row_is_the_ledgers_last() {
         let ledger = g_ledger();
@@ -347,11 +347,16 @@ mod tests {
         let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
         assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
         // audit-g1 (the second external audit's row) appends after the
-        // corrective row — the row still sits second-to-last with only
-        // `audit-g1` following.
+        // corrective row; feature/corrective/audit rows append at END
+        // after it (G12 is the first today).
         let succ = rows.next().expect("the audit-g1 row must follow G-corr-3");
         assert_eq!(succ, "audit-g1", "a different row follows G-corr-3");
-        assert!(rows.next().is_none(), "a ledger row follows audit-g1");
+        for later in rows {
+            assert!(
+                later.starts_with('G') || later.starts_with("audit") || later.starts_with("a-"),
+                "unexpected ledger row after audit-g1: {later}"
+            );
+        }
     }
 
     /// The `G-rev-3` row itself is complete: verdict + counts + the

@@ -1090,11 +1090,17 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
 fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     use veridian_shared::assist_toolcall as tc;
     // The forbidden surface never parses — refusal by construction:
-    // write/create/delete/rm/append/kill/run and every unknown verb,
-    // unclosed or over-long spans, missing/extra args — all plain
-    // prose, never an error path that wedges the session.
+    // the space-formed `write` shape, create/delete/rm/append/kill/run
+    // and every unknown verb, unclosed or over-long spans,
+    // missing/extra args — all plain prose, never an error path that
+    // wedges the session. (The pipe-formed write arm is a real call;
+    // its own legs pin it.)
     for text in [
         b"[[tool:write tmp:x]]" as &[u8],
+        b"[[tool:write x]]",
+        b"[[tool:write]]",
+        b"[[tool:write|a]]",
+        b"[[tool:write||x]]",
         b"[[tool:create tmp:x]]",
         b"[[tool:delete tmp:x]]",
         b"[[tool:rm tmp:x]]",
@@ -1136,8 +1142,8 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if !(2..=4).contains(&tc::TOOL_BUDGET) {
         return Err("TOOL_BUDGET outside the ruled 2..=4");
     }
-    if tc::TOOL_VERBS != ["ls", "cat", "lookup", "ps", "status"] {
-        return Err("the verb alphabet is not the permitted read-only set");
+    if tc::TOOL_VERBS != ["ls", "cat", "lookup", "ps", "status", "write"] {
+        return Err("the verb alphabet is not the permitted set");
     }
     if !tc::tool_turn_within_prompt() {
         return Err("the t\\n turn can overflow the prompt stage");
@@ -1238,10 +1244,194 @@ fn c_tool_turn_persists<L: AssistLink>(l: &mut L) -> Result<(), &'static str> {
     Ok(())
 }
 
+// ── G.12 legs — the alphabet's one bounded write arm ───────────────
+//
+// `[[tool:write|assist_mem_<slug>|<text>]]` — the persistent-memory
+// write, executed through the caller's own tmpfs door (CREATE+WRITE —
+// the same surface the shell `write` command uses; zero new ASSIST
+// ops, the domain stays claims-free). The legs pin the layer each
+// bound lives at (n-G3-2): the tag's pipe shape at parse, the slug
+// grammar and the byte/file bounds at exec (typed refusals the
+// splice carries verbatim), and the refusal text itself.
+
+fn c_tool_write_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The write arm parses `write|<name>|<text>` — pipe-separated,
+    // `<text>` verbatim including spaces and pipes past the second.
+    let checks: [(&[u8], usize, tc::ToolParse); 5] = [
+        (
+            b"[[tool:write|assist_mem_a|x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "assist_mem_a",
+                text: "x",
+            }),
+        ),
+        (
+            b"[[tool:write|assist_mem_notes|beep likes pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "assist_mem_notes",
+                text: "beep likes pie",
+            }),
+        ),
+        // Empty text is a legitimate truncate-to-empty write.
+        (
+            b"[[tool:write|assist_mem_a|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "assist_mem_a",
+                text: "",
+            }),
+        ),
+        // A foreign name still PARSES — the name grammar refuses
+        // typed at exec so the model sees `refused bad-name`
+        // spliced, not invisible prose (the ruled refusal shape).
+        (
+            b"[[tool:write|boot.log|x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "boot.log",
+                text: "x",
+            }),
+        ),
+        (
+            b"note [[tool:write|assist_mem_a|y]]",
+            5,
+            tc::ToolParse::Call(tc::ToolCall::Write {
+                name: "assist_mem_a",
+                text: "y",
+            }),
+        ),
+    ];
+    for (text, plen, want) in checks {
+        let (got_plen, got) = tc::parse_emission(text);
+        if got != want || got_plen != plen {
+            return Err("a write tag did not parse to its typed call");
+        }
+    }
+    // The malformed write shapes stay prose — the grammar owns the
+    // `write|<name>|<text>` shape alone (the hostile-prose leg pins
+    // the space-formed shape's refusal by construction).
+    for text in [
+        b"[[tool:write]]" as &[u8],
+        b"[[tool:write x]]",
+        b"[[tool:write tmp:x]]",
+        b"[[tool:write a|b]]",
+        b"[[tool:write|a]]",
+        b"[[tool:write||x]]",
+    ] {
+        if tc::parse_emission(text).1 != tc::ToolParse::Prose {
+            return Err("a malformed write tag parsed as a call");
+        }
+    }
+    // The canonical echo the splice carries is the verbatim pipe
+    // form — `write|<name>|<text>`, bounded by the tag bound.
+    let mut buf = [0u8; 96];
+    let n = tc::canonical_call(
+        &tc::ToolCall::Write {
+            name: "assist_mem_a",
+            text: "hi there",
+        },
+        &mut buf,
+    );
+    if &buf[..n] != b"write|assist_mem_a|hi there" {
+        return Err("canonical write echo is not the verbatim pipe form");
+    }
+    Ok(())
+}
+
+fn c_tool_write_name_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // `mem_name_ok` is the write arm's whole fence: `assist_mem_<slug>`
+    // with slug ∈ [a-z0-9_]{1,16} — every other name (foreign file,
+    // absolute/relative path, `..`, a transcript's `assist_history_*`
+    // name, an over-long or out-of-class slug) refuses typed, never
+    // executes.
+    for ok in [
+        "assist_mem_a",
+        "assist_mem_notes",
+        "assist_mem_0",
+        "assist_mem_0123456789abcdef",
+        "assist_mem_________________",
+    ] {
+        if !tc::mem_name_ok(ok) {
+            return Err("a valid assist_mem_<slug> name was refused");
+        }
+    }
+    for bad in [
+        "assist_mem_",
+        "assist_mem_ABC",
+        "assist_mem_a-b",
+        "assist_mem_a b",
+        "assist_mem_0123456789abcdefg",
+        "assist_mem",
+        "boot.log",
+        "assist_history_1",
+        "../escape",
+        "/abs/path",
+        "tmp:assist_mem_a",
+        "ASSIST_MEM_a",
+        "assist_memx_a",
+    ] {
+        if tc::mem_name_ok(bad) {
+            return Err("a non-assist-mem name parsed the slug grammar");
+        }
+    }
+    Ok(())
+}
+
+fn c_tool_write_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The named bounds verbatim: text ≤768 under TOOL_RESULT_MAX, the
+    // dedicated namespace bound MEM_FILES_MAX=2 (8 tmpfs slots =
+    // ≤4 transcripts + ≤2 memory + ≥2 headroom — the assistant never
+    // starves tmpfs), and a maximal well-formed name always fits the
+    // tag's inner bound.
+    if tc::TOOL_WRITE_TEXT_MAX != 768 || tc::TOOL_WRITE_TEXT_MAX >= tc::TOOL_RESULT_MAX {
+        return Err("the write text bound drifted from 768 under TOOL_RESULT_MAX");
+    }
+    if tc::MEM_FILES_MAX != 2 {
+        return Err("the dedicated mem-file bound is not 2");
+    }
+    if tc::TOOL_WRITE_PREFIX != "assist_mem_" || tc::TOOL_WRITE_SLUG_MAX != 16 {
+        return Err("the slug grammar consts drifted");
+    }
+    if "write|".len() + tc::TOOL_WRITE_PREFIX.len() + tc::TOOL_WRITE_SLUG_MAX + 1
+        > tc::TOOL_TAG_INNER_MAX
+    {
+        return Err("a maximal write name can never fit the tag window");
+    }
+    // The refusal classes splice verbatim — the named reasons and
+    // the composed `refused <reason>` text.
+    if tc::TOOL_REFUSED_BAD_NAME != b"refused bad-name"
+        || tc::TOOL_REFUSED_TOO_LARGE != b"refused too-large"
+        || tc::TOOL_REFUSED_MEM_BOUND != b"refused mem-bound"
+    {
+        return Err("the write arm's refusal text drifted");
+    }
+    let mut buf = [0u8; 64];
+    let n = tc::push_refusal_reason(&mut buf, b"mem-bound");
+    if &buf[..n] != b"refused mem-bound" {
+        return Err("`refused <reason>` does not compose verbatim");
+    }
+    let mut t = [0u8; 256];
+    let m = tc::build_tool_turn(&mut t, b"write|assist_mem_a|x", b"refused mem-bound");
+    if &t[..m] != b"t\nwrite|assist_mem_a|x\nrefused mem-bound" {
+        return Err("the spliced turn does not carry the write refusal verbatim");
+    }
+    // `ok <n>` — the success shape the splice carries verbatim.
+    let m = tc::build_tool_turn(&mut t, b"write|assist_mem_a|x", b"ok 1");
+    if &t[..m] != b"t\nwrite|assist_mem_a|x\nok 1" {
+        return Err("the spliced turn does not carry `ok <n>` verbatim");
+    }
+    Ok(())
+}
+
 // ── Driver ──────────────────────────────────────────────────────────
 
 /// The leg count — the pin order below is the rendered table order.
-pub const CASE_COUNT: usize = 40;
+pub const CASE_COUNT: usize = 43;
 
 /// Helper so `run_all` stays a plain loop of named invocations — the
 /// verdict order is the table order, pinned by `expected/`.
@@ -1306,6 +1496,10 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "tool-refusal-shape", c_tool_refusal_shape);
     run_case!(l, v, "tool-tag-inert-wire", c_tool_tag_inert_wire);
     run_case!(l, v, "tool-turn-persists", c_tool_turn_persists);
+    // ── G.12: the bounded write arm ──
+    run_case!(l, v, "tool-write-grammar", c_tool_write_grammar);
+    run_case!(l, v, "tool-write-name-grammar", c_tool_write_name_grammar);
+    run_case!(l, v, "tool-write-bounds", c_tool_write_bounds);
     v.n
 }
 

@@ -112,12 +112,12 @@ mod tests {
         for x in [
             "resume-owner-isolation",
             "ifn!=8",
-            "CASE_COUNT:usize=40",
+            "CASE_COUNT:usize=43",
         ] {
             assert!(c.contains(x), "cases missing {x}");
         }
         let e = read_anchor(EXPECTED);
-        assert!(e.contains("summary\tpass=40 fail=0"));
+        assert!(e.contains("summary\tpass=43 fail=0"));
     }
 
     /// m-G2-2: the runner gates are occurrence-exact — nth-indexed

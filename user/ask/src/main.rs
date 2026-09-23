@@ -82,6 +82,12 @@ const ASK_T6: &[u8] = b"list files [[tool:ls tmp:]]";
 /// machinery legs run on (emit is scripted; parse→exec→splice→pull
 /// is the production path verbatim).
 const SCRIPT_LS_TMP: &[u8] = b"[[tool:ls tmp:]]";
+
+/// G.12 write arm — the scripted tag drives CREATE+WRITE on ask's
+/// own tmpfs door (the caller's authority, never the domain's); the
+/// note's text names the turn-1 fact the session planted.
+const SCRIPT_MEM_WRITE: &[u8] = b"[[tool:write|assist_mem_notes|beep likes pie]]";
+const SCRIPT_MEM_CAT: &[u8] = b"[[tool:cat tmp:assist_mem_notes]]";
 /// The refusal leg's tag — `nosuch` names no file on the routed
 /// provider (bare → vfs), so the call executes to `refused code=5`
 /// spliced into the transcript.
@@ -488,6 +494,17 @@ pub extern "C" fn rust_entry() -> ! {
     // milestone; TOOL_LIVE records the honest verdict.
     let n6 = ask_turn(ep, sid as u32, ASK_T6, "t6", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.12 legs — the memory write arm on ask's own tmpfs door ──
+    // t7: `write|assist_mem_notes|…` — CREATE+WRITE through ask's
+    // tmpfs door; `ok <n>` splices verbatim into the t-record.
+    let n7 = tool_leg(ep, sid as u32, SCRIPT_MEM_WRITE, false, "t7", &mut emit, &mut res, &mut callb, &mut turn);
+    // t8: `ls tmp:` surfaces the new dirent — recall needs no new
+    // verb; the existing read arms cover the namespace.
+    let n8 = tool_leg(ep, sid as u32, SCRIPT_LS_TMP, false, "t8", &mut emit, &mut res, &mut callb, &mut turn);
+    // t9: `cat tmp:assist_mem_notes` reads the bytes back verbatim —
+    // the same-session recall leg (a later turn of this sid).
+    let n9 = tool_leg(ep, sid as u32, SCRIPT_MEM_CAT, false, "t9", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -510,11 +527,11 @@ pub extern "C" fn rust_entry() -> ! {
     // once per `run ask` session. A refused turn reports `u64::MAX`;
     // summing it wraps, so the aggregate names the refusal honestly
     // instead of printing a wrapped count.
-    if [n1, n2, n3, n4, n5, n6].contains(&u64::MAX) {
+    if [n1, n2, n3, n4, n5, n6, n7, n8, n9].contains(&u64::MAX) {
         print("[ASK] emitted=refused\n");
     } else {
         print("[ASK] emitted=");
-        print_dec(n1 + n2 + n3 + n4 + n5 + n6);
+        print_dec(n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9);
         print("\n");
     }
 

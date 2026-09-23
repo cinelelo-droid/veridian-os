@@ -1,0 +1,221 @@
+# g12-mem — Track G.12: assistant memory verbs (tool-use v2 write
+# arm, client-executed). Lane ai/g12-mem off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-fda9b9c5ce3242eda4321b6e34f380aa)
+BASE: hoplite/parion-f1e092d0 @828acc3b (G-corr-3 merged)
+BRANCH: ai/g12-mem
+COMMITS: ai g12: x2
+SCOPE: shared/src/assist_toolcall.rs (the lone pipe-formed verb arm
+       ToolCall::Write{name,text} — parsed BEFORE split_verb_arg so
+       the space-shape `write x` stays hostile Prose; mem_name_ok
+       slug grammar; TOOL_WRITE_TEXT_MAX=768, MEM_FILES_MAX=2,
+       TOOL_WRITE_PREFIX="assist_mem_", TOOL_WRITE_SLUG_MAX=16;
+       three typed refusal consts + push_refusal_reason),
+       userland_rt/src/toolcall.rs (exec_write — mem_census LS
+       inside the one tmpfs epoch BEFORE D3_VFS_CREATE so count and
+       create share a hold; Refused::Reason arm -> `TOOL_REFUSED
+       <reason>` marker; `ok <n>`/`refused <reason>` spliced
+       verbatim), user/ask/src/main.rs (t7..t9 legs: write -> ls
+       -> cat), conformance/assist (3 legs, CASE_COUNT=43), tools/
+       run-g12-tcg.sh (the evidence runner), r_g12.rs pins + g11
+       pin updates, ledger row + this.
+
+VERDICT: the closed `[[tool:..]]` alphabet grew exactly ONE write
+       arm `[[tool:write|assist_mem_<slug>|<text>]]` — client-
+       executed through the CALLER's own tmpfs door by D3 (CREATE+
+       WRITE, the same surface the shell `write` command uses,
+       U6). Zero new ASSIST ops; the assistant domain stays
+       claims-free (R-AI-4 unchanged — grep-pinned: no `[[tool:`,
+       no assist_toolcall link, no D3 write surface in
+       assistant/src). The `t\n<call>\n<result>` u-record rides
+       PROMPT v2 as opaque bytes.
+
+BOUNDS (verbatim, all named constants):
+       slug = [a-z0-9_]{1,16} appended to literal prefix
+       assist_mem_ (mem_name_ok) — any other name (foreign file,
+       absolute path, `..`, a transcript's assist_history_* name)
+       -> typed refusal `refused bad-name`, never executed.
+       text <= TOOL_WRITE_TEXT_MAX=768 (< TOOL_RESULT_MAX=896);
+       slug+overhead inside TOOL_TAG_INNER_MAX=94 (6+10+16+1=33
+       worst case — proven in c_tool_write_bounds).
+       calls <= TOOL_BUDGET=4 per turn — the existing budget, no
+       exception for write.
+       namespace bound MEM_FILES_MAX=2 vs TMPFS_MAX_FILES=8 —
+       `assist_mem_*` files count a dedicated bound inside the
+       caller's own hold; a NEW name past the bound -> typed
+       refusal `refused mem-bound`; re-write of an EXISTING
+       assist_mem_<slug> = overwrite of its own slot within the
+       byte bound (never a new file — the `!exists` guard).
+       Arithmetic: 8 = 4 hist (MAX_HISTORY_FILES ring) + 2 mem + 2
+       headroom — the M-G3-1 invariant generalized: the assistant
+       can never starve tmpfs for the rest of the boot.
+       No new read verb — `cat assist_mem_<slug>` + `ls` recall
+       the namespace through the existing verbs.
+       If the caller's tmpfs door lacks CREATE+WRITE the call
+       refuses typed — never a new kernel surface, never an
+       ASSIST op.
+REFUSAL CLASSES (each typed + spliced verbatim into the t-record):
+       `refused bad-name` (name grammar — parse-shape and exec),
+       `refused too-large` (byte bound), `refused mem-bound`
+       (namespace bound), plus the shared `refused code=<n>` /
+       `refused absent` classes.
+
+## TCG evidence — run-g12-tcg.sh iter1 --timeout 4200
+#  runner: tools/run-g12-tcg.sh --run-root /tmp/g12-run
+#  log:    /tmp/g12-run/logs/track-g12-tcg.log (+ .cmd.txt sibling)
+#  (committed copies: g12-mem-run/logs/ under this directory)
+#
+#  Process note (recorded honestly): the first run's serial log is
+#  intact and every G12 marker below is verbatim from it — but the
+#  runner file was edited mid-run (a late toolchain addition),
+#  bash re-read it past the launch offset, and the post-loop
+#  accounting degraded: the ORDER_PAIRS gate split naively on '|'
+#  and the write needle's own pipe chars truncated the 'a' field
+#  (a@found b@missing -> iter1_marker_chains=BROKEN on run 1).
+#  Fixed in-tree: scan_order_pair now splits na first, then b and
+#  nb from the END so `a` may carry '|' — verified by unit parse.
+#  A second full run (/tmp/g12-run2) re-executed every leg with the
+#  corrected gate; its cmd.txt is the machine verdict copied under
+#  g12-mem-run/logs/ alongside run 1's serial evidence.
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (t1..t9 — write -> ls -> cat + SAVE), ls tmp: (mem file named), tool cat tmp:assist_mem_notes (second-session recall), tool write|assist_mem_scratch (2nd mem file ok), tool write|assist_mem_third (refused mem-bound), tool write|boot.log (refused bad-name), tool write|assist_history_9 (refused bad-name), tool write|assist_mem_notes (overwrite ok), tool cat (overwrite verify), quit
+
+The write -> ls -> cat -> recall chain, verbatim from the serial
+log (ask spawned sid=12; the shell's own persistent sid=13):
+
+  [ASK] t7 TOOL_EMIT scripted tag="[[tool:write|assist_mem_notes|beep likes pie]]"
+  [ASK] TOOL_CALL call="write|assist_mem_notes|beep likes pie"
+  [ASK] TOOL_EXEC bytes=5
+  [ASK] TOOL_RESULT bytes=5
+  ok 14
+  tool write|assist_mem_notes|beep likes pie ok
+  [ASK] TOOL_SPLICED sid=12 bytes=45
+  [ASK] t7 emitted=72
+
+  [ASK] t8 TOOL_EMIT scripted tag="[[tool:ls tmp:]]"
+  [ASK] TOOL_CALL call="ls tmp:"
+  [ASK] TOOL_EXEC bytes=112
+  [ASK] TOOL_RESULT bytes=112
+  assist_mem_notes 14 1
+  [ASK] TOOL_SPLICED sid=12 bytes=122
+  [ASK] t8 emitted=56
+
+  [ASK] t9 TOOL_EMIT scripted tag="[[tool:cat tmp:assist_mem_notes]]"
+  [ASK] TOOL_CALL call="cat tmp:assist_mem_notes"
+  [ASK] TOOL_EXEC bytes=16
+  [ASK] TOOL_RESULT bytes=16
+  beep likes pie_8
+  tool cat tmp:assist_mem_notes ok
+  [ASK] TOOL_SPLICED sid=12 bytes=43
+  [ASK] t9 emitted=64
+  [ASK] save bytes=684
+  [ASK] emitted=760
+  [ASK] exit
+
+  [SHELL] cmd=ls
+    assist_mem_notes    14 bytes type=1
+  # second-session recall — the shell's sid reads the bytes ask
+  # wrote, verbatim:
+  [SHELL] TOOL_EMIT scripted tag="cat tmp:assist_mem_notes"
+  [SHELL] TOOL_CALL call="cat tmp:assist_mem_notes"
+  [SHELL] TOOL_EXEC bytes=16
+  [SHELL] TOOL_RESULT bytes=16
+  beep likes pie_1
+  tool cat tmp:assist_mem_notes ok
+  [SHELL] TOOL_SPLICED sid=13 bytes=43
+  [SHELL] ask save bytes=120
+
+  # second mem file lands inside the dedicated bound (mem -> 2/2):
+  [SHELL] TOOL_CALL call="write|assist_mem_scratch|pie twice"
+  [SHELL] TOOL_EXEC bytes=4
+  [SHELL] TOOL_RESULT bytes=4
+  ok 9
+  tool write|assist_mem_scratch|pie twice ok
+  [SHELL] TOOL_SPLICED sid=13 bytes=41
+
+  # a THIRD new mem name past MEM_FILES_MAX=2 — typed refusal,
+  # never executed:
+  [SHELL] TOOL_CALL call="write|assist_mem_third|boom"
+  [SHELL] TOOL_REFUSED mem-bound
+  [SHELL] TOOL_SPLICED sid=13 bytes=47
+
+  # a foreign name never executes:
+  [SHELL] TOOL_CALL call="write|boot.log|x"
+  [SHELL] TOOL_REFUSED bad-name
+  [SHELL] TOOL_SPLICED sid=13 bytes=35
+
+  # a transcript's name is just as foreign:
+  [SHELL] TOOL_CALL call="write|assist_history_9|x"
+  [SHELL] TOOL_REFUSED bad-name
+  [SHELL] TOOL_SPLICED sid=13 bytes=43
+
+  # re-write of an EXISTING slot: overwrite inside the bound:
+  [SHELL] TOOL_CALL call="write|assist_mem_notes|pie was good"
+  [SHELL] TOOL_EXEC bytes=5
+  [SHELL] TOOL_RESULT bytes=5
+  ok 12
+  tool write|assist_mem_notes|pie was good ok
+  [SHELL] TOOL_SPLICED sid=13 bytes=43
+
+  # overwritten bytes read back:
+  [SHELL] TOOL_CALL call="cat tmp:assist_mem_notes"
+  [SHELL] TOOL_EXEC bytes=16
+  [SHELL] TOOL_RESULT bytes=16
+  pie was goodry_1
+  tool cat tmp:assist_mem_notes ok
+  [SHELL] TOOL_SPLICED sid=13 bytes=43
+
+Census (iter1): ask parsed calls=9 across 6 turns (t3 ls + t4
+       cat-miss + t5 repeat x4 + t7 write + t8 ls + t9 cat);
+       shell tool calls=7 (2 cat + 5 write) with exec=4, refused
+       mem-bound=1, refused bad-name=2; TOOL_LIVE=0 prose on every
+       live leg — the 260k-class model only chats (honest bound,
+       machinery legs are the evidence — same posture as G11).
+
+ORDER_PAIRS: all honored — ask's write executes before the shell's
+       mem-bound refusal; the first bad-name refusal precedes the
+       overwrite's exec.
+
+## Non-obvious leg notes
+- `beep likes pie_8` / `beep likes pie_1` / `pie was goodry_1`:
+  the cat result is verbatim file bytes PLUS the documented D3
+  word-pull tail pad (<=7 stale stage bytes — the pull is
+  word-granular and the armed count isn't carried on the CHUNK
+  reply; the shell's own `cat` prints the same `approx-bytes`
+  pad on every file). The mem file's bytes are verbatim at the
+  head of the result; the dirent `assist_mem_notes 14 1` records
+  the exact length.
+- The over-byte leg (text >768) is H-pinned not T-run: a 768B
+  text cannot fit inside the 94-byte tag window (~61B max), so
+  the bound is unreachable through the grammar — enforced at
+  exec anyway, proven by c_tool_write_bounds (same posture as
+  the G4 over-budget leg).
+
+## Verbatim machine census (from track-g12-tcg.cmd.txt)
+  iter1_marker_chains=all_present_in_order (ARBVGCPXTSG12)
+  iter1_order_pairs=all_honored
+  iter1_mem_crosscheck=matched (t7 ok 14; t8 dirent; t9 verbatim;
+       shell recall verbatim; scratch ok 9; third mem-bound;
+       boot.log bad-name; history_9 bad-name; overwrite ok 12;
+       overwrite cat verbatim; shell ls names the mem file)
+  iter1_mem_write_call_count=5 (1 ask + 4 shell)
+  iter1_mem_refused_membound_count=1
+  iter1_mem_refused_badname_count=2
+
+## Pins + suite
+- conformance/assist: pass=43 fail=0 (3 new legs:
+  tool-write-grammar / tool-write-name-grammar / tool-write-bounds).
+- r01a-host: baseline 2934/0/19 + r_g12 pins x10 (match arm +
+  gate order, named bounds, slug grammar + all three refusal
+  classes, same-hold census-before-create, verbatim splice,
+  claims-free domain grep-pins, contract record, conformance
+  legs, runner chain, ledger row at END + sidecar fields);
+  g11_tooluse pins updated for the grown alphabet.
+- cargo check: veridian-kernel/veridian-shared/init/libveridian/
+  vmm_smoke --target x86_64-unknown-none clean; userland crates
+  (userland_rt, shell, ask, assistant, tmpfs) clean.
+- tools/check-abi-freeze.sh: PASS — manifest byte-identical
+  (client-side only, zero new ops).
+- Honest bound: TOOL_LIVE may stay 0 — the 260k-class model emits
+  prose; a real emission grounding remains future-model work
+  (same posture as G11).
