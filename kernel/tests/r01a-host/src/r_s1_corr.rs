@@ -458,20 +458,11 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let corr_pos = rows
+        let idx = rows
             .iter()
             .position(|l| l.starts_with("| a-s1-corr |"))
             .expect("the a-s1-corr ledger row is gone");
-        let last = rows[corr_pos];
-        // Successor lanes append at END after a-s1-corr.
-        for next_row in &rows[corr_pos + 1..] {
-            assert!(
-                next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
-                "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
-            );
-        }
+        let last = rows[idx];
         for needle in [
             "corr/a-s1",
             "corr a-s1:",
@@ -491,10 +482,6 @@ mod tests {
         ] {
             assert!(last.contains(needle), "a-s1-corr row missing `{needle}`");
         }
-        let idx = rows
-            .iter()
-            .position(|l| l.starts_with("| a-s1-corr |"))
-            .unwrap();
         assert!(
             rows[idx - 1].starts_with("| i-rev-1 |")
                 || rows[idx - 1].starts_with("| audit-")
@@ -502,6 +489,14 @@ mod tests {
             "the row before a-s1-corr is `{}`, expected an audit-family row",
             rows[idx - 1]
         );
+        for next_row in &rows[idx + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
+            );
+        }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
         let sidecar =
