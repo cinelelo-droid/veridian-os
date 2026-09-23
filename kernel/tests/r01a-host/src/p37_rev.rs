@@ -377,24 +377,26 @@ mod tests {
 
     // ── 37.6 probe-index fidelity (axis 9) ───────────────────────────
 
-    /// n-35-1 landed shape: `armed_notify_for_bdf` carries the entry's
-    /// recorded `armed_queue_idx` in its return triple; BOTH probe legs
-    /// doorbell that index verbatim (no literal 0 survives at either
-    /// call site); `mark_queue_armed` survives as the queue-0 delegate
-    /// of `mark_queue_armed_indexed`.
+    /// n-35-1 landed shape (re-aim a-virt-corr): `armed_notify_for_bdf`
+    /// carries the entry's recorded `armed_queue_idx` AND `bar_len` in
+    /// its return quad — the probe's doorbell stays inside the granted
+    /// window; BOTH probe legs doorbell that index verbatim (no literal
+    /// 0 survives at either call site); `mark_queue_armed` survives as
+    /// the queue-0 delegate of `mark_queue_armed_indexed`.
     #[test]
     fn probe_legs_doorbell_the_returned_index() {
         let handoff = flat(&read_anchor(HANDOFF_RS));
         pos(
             &handoff,
-            "pubfnarmed_notify_for_bdf(bdf:Bdf)->Option<(u64,Option<u64>,u16)>{",
+            "pubfnarmed_notify_for_bdf(bdf:Bdf)->Option<(u64,Option<u64>,u16,u64)>{",
         );
         pos(
             &handoff,
-            "returnSome((slot.bar_phys,slot.queue_notify_offset,slot.armed_queue_idx));",
+            "returnSome((slot.bar_phys,slot.queue_notify_offset,slot.armed_queue_idx,slot.bar_len,));",
         );
-        // revoke_device's probe leg doorbells the returned index.
-        pos(&handoff, "notify_queue(bar_phys,notify_off,queue_idx)?;");
+        // revoke_device's probe leg doorbells the returned index inside
+        // the grant window.
+        pos(&handoff, "notify_queue(bar_phys,notify_off,queue_idx,bar_len)?;");
         assert!(
             !handoff.contains("notify_queue(bar_phys,notify_off,0)"),
             "no unconditional queue-0 probe in the revoke leg"
@@ -410,7 +412,7 @@ mod tests {
         let arm = pos(&iommu, "armed_notify_for_bdf(bdf)");
         pos(
             &iommu[arm..],
-            "notify_queue(bar,notify_off,queue_idx)",
+            "notify_queue(bar,notify_off,queue_idx,bar_len)",
         );
         assert!(
             !iommu.contains("notify_queue(bar,notify_off,0)"),

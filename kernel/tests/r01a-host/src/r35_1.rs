@@ -539,10 +539,11 @@ mod tests {
         let foreign = pos(drain_tail, "iflive_did!=expected_did{returnErr(IommuError::PermissionDenied);}");
         assert!(absent < blocked && blocked < foreign, "gate prefix order");
 
-        // Provability gate BEFORE the disarm leg.
+        // Provability gate BEFORE the disarm leg (a-virt-corr re-aim:
+        // the armed read is a quad — `bar_len` rides the tuple).
         let refuse = pos(
             drain_tail,
-            "Some((_bar,None,_))=>returnErr(IommuError::UnsafeToEnable),",
+            "Some((_bar,None,_,_))=>returnErr(IommuError::UnsafeToEnable),",
         );
         let disarm = pos(drain_tail, "crate::virtio::handoff::disarm_queue_for_bdf(bdf)");
         assert!(
@@ -557,7 +558,7 @@ mod tests {
         let revoke = pos(drain_tail, "self.revoke_domain_mappings(live_did,space)");
         let doorbell = pos(
             drain_tail,
-            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx)",
+            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx,bar_len)",
         );
         let poll = pos(
             drain_tail,

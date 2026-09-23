@@ -1549,6 +1549,10 @@ fn walk_indirect<M: GuestMemory>(
             source,
         })?;
 
+    // The table range must not overlap queue metadata either — the same
+    // check the packed walker runs on its table (F-VIRT-1-4).
+    check_metadata(table_addr, table_len, outer_index, &st.layout)?;
+
     if visited_words_for(entries) > scratch.visited_words.len() {
         return Err(ChainError::ScratchTooSmall {
             area: ScratchArea::IndirectVisited,

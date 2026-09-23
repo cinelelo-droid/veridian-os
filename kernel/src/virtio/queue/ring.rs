@@ -153,6 +153,10 @@ pub struct SuppressionUpdateOutcome {
     /// Policy requested.
     pub policy: AvailableNotificationPolicy,
     /// Partial advisory guest field published without full success.
+    ///
+    /// A-VIRT-1-2 (documented): never set — every update path
+    /// publishes a full outcome; the field is kept for the outcome
+    /// record's shape (observability only, dead by design).
     pub partial_advisory_update: bool,
 }
 
@@ -226,6 +230,9 @@ enum LeaseState {
 struct InFlight {
     head: u16,
     candidate_next_avail: u16,
+    // A-VIRT-1-2 (documented): write-only snapshot of the chain's
+    // writable span, read back only by the `writable_capacity()`
+    // observability accessor — no safety decision consults it.
     writable_capacity: u64,
 }
 

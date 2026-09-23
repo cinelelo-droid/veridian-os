@@ -7904,7 +7904,7 @@ pub mod r40_rev;
 // ─── Phase 40-rev-corr (p40/rev-corr): the corrective lane's pins —
 // the §7 wire-const watch-set extension (m-40rev-1 discharge), the
 // abi_gates CI wiring (m-40rev-2 discharge), the refreshed
-// handoff.rs:327 citation (n-40rev-2), the §13 + ADR-0012 amendment
+// handoff.rs:362 citation (n-40rev-2, re-aim a-virt-corr), the §13 + ADR-0012 amendment
 // record, and the 40-rev-corr ledger row's END position + fields.
 // Structural pins plus one mechanical mutation self-test leg.
 pub mod r40_rev_corr;
@@ -8661,3 +8661,14 @@ pub mod r_virt_audit1;
 // cfg'd diagnostic door, doc-drift), the verified-good invariants,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_rev1;
+
+// Lane `a-virt-corr` (corr/virt-1): AUDIT-REPORT-VIRT-1.md corrective
+// pins — check→translate→arm ordering + per-IOVA proof + unwind
+// (F-VIRT-1-1), grant-bounded offsets + honored BAR index
+// (F-VIRT-1-2), per-position wrap marks (F-VIRT-1-3 + a lap-crossing
+// model), the five minor fix shapes (indirect check_metadata,
+// heapsort sweep, FEATURES_OK echo, verdict-before-latch, cap_len +
+// MissingNotifyCfg), the eight note dispositions, the unchanged
+// prior-corrective invariants, and the ledger-row-END + sidecar
+// fields.
+pub mod r_virt_corr;

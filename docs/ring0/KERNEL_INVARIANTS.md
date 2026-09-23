@@ -483,3 +483,15 @@ destroy, the spawn-time + roottask VSpace registrations, and the
 running-root exemptions). +1 unsafe (`unmap_page_expect`'s
 `unsafe {}` walk block — the first recount-row unsafe delta); no
 `asm!` delta; no invariant gained or lost evidence this lane.
+
+## a-virt-corr recount row (2026-09-23 — re-derived post-a-virt-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+142,250 LoC / 557 lexical unsafe / 132 `asm!`** — +367 LoC vs the
+a-mem-corr-merge figure, the a-virt-corr kernel/src delta
+(`syscall/` +124: `mod.rs` +124; `iommu/` +47: `mod.rs` +47;
+`virtio/` +196: `transport.rs` +63, `handoff.rs` +58,
+`queue/packed/chain.rs` +60, `queue/ring.rs` +7, `queue/chain.rs` +4,
+`boot_selftest.rs` +4, `mod.rs` ±0 — the audit-virt-1 corrective's
+F-VIRT-1-1..8 fixes + note dispositions). No `unsafe`/`asm!` delta; no invariant gained or
+lost evidence this lane.

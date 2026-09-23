@@ -299,6 +299,11 @@ impl VirtioBlkDriver {
 
     /// ADR-0009 §1/§3: a streaming request must cover 1..=D3_MAX_SECTORS
     /// sectors with a buffer of exactly `count * 512` bytes — fail-closed.
+    ///
+    /// A-VIRT-1-8 (carry): the device `capacity` field is never read —
+    /// sector bounds ride on `check_range` plus the device's IOERR
+    /// verdict. A `SYS_VIRTIO_DEVCFG` read leg is a §8 wire change,
+    /// carried to the next ABI amendment cycle (no new door lands here).
     fn check_range(count: u64, buf_len: usize) -> Result<(), DriverError> {
         if count == 0
             || count > g3::D3_MAX_SECTORS

@@ -198,3 +198,20 @@ tombstone-first destroy, the spawn-time + roottask VSpace
 registrations, the running-root exemptions) carries the first
 recount-row unsafe delta: +1 (`unmap_page_expect`'s `unsafe {}`
 walk block; mm 61→62). No `asm!` delta.
+
+### a-virt-corr recount row (2026-09-23 — re-derived post-a-virt-corr)
+
+Re-derived under the stated convention: **248 .rs / 142,250 LoC / 557
+lexical unsafe / 132 `asm!`** — +367 LoC vs the a-mem-corr-merge
+figure, the a-virt-corr kernel/src delta (`syscall/` +124:
+`mod.rs` +124 — the check→translate→arm SETUP_QUEUE rewrite +
+per-door `bar_len` plumbing + the SET_STATUS FEATURES_OK echo leg +
+the latch-after-verdict reorder; `iommu/` +47: `mod.rs` +47 —
+`verify_iova_translation` + the quad probe tuple; `virtio/` +196:
+`transport.rs` +63, `handoff.rs` +58, `queue/packed/chain.rs` +60,
+`queue/ring.rs` +7, `queue/chain.rs` +4, `boot_selftest.rs` +4,
+`mod.rs` ±0 — the
+grant-bound `checked_mmio_addr`, `validate_caps_against_grant`,
+per-position wrap marks, indirect `check_metadata`, the heapsort
+sweep, `cap_len` honoring + `MissingNotifyCfg`). No `unsafe`/`asm!`
+delta.

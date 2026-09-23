@@ -31,8 +31,10 @@
 //!     claimed; copy leaf-flag check inside one EDIT hold;
 //!     DetectorOffline precedes the bitmap gate; tombstone precedes
 //!     every free + honored frees; spawn registration at both sites;
-//!     minors anchors; recount re-derives 248/141,883/557/132; no
-//!     allow/cfg evasion; `| mem-rev-1 |` at ledger END.
+//!     minors anchors; recount re-derives 248/142,250/557/132 (re-aim
+//!     a-virt-corr: the F-VIRT-1-1..8 net +354 code + 13 note-document
+//!     lines); no allow/cfg evasion; `| mem-rev-1 |` still pinned
+//!     once with the successor-family whitelist after it.
 
 #[cfg(test)]
 mod tests {
@@ -587,7 +589,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 141_883, 557, 132),
+            (248, 142_250, 557, 132),
             "the a-mem-corr recount cells drifted"
         );
         // The pins carry the same constants.
@@ -637,11 +639,29 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last_row = *rows.last().expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| mem-rev-1 |"),
-            "mem-rev-1 is not the last ledger row: {last_row}"
-        );
+        // Re-aim (a-virt-corr): mem-rev-1 must still exist exactly
+        // once; successor-family lane rows may follow it (the
+        // ledger's END convention), so position + whitelist instead
+        // of a hard last-row assert.
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| mem-rev-1 |"))
+            .expect("the mem-rev-1 ledger row is missing");
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| mem-"),
+                "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
+            );
+        }
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| mem-rev-1 |"))

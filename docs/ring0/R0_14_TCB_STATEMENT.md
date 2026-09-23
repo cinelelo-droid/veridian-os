@@ -104,10 +104,22 @@ corrective): `mm/` +231 (`vmm.rs` +158, `usercopy.rs` +38,
 door gates + `unmap_page_expect`, the leaf-flagged direct-map
 copy, `DetectorOffline`, the tombstone-first destroy, the
 spawn-time + roottask VSpace registrations, the running-root
-exemptions) — 141,510 carried to 141,883. Hops (i)–(ix) carry no
+exemptions) — 141,510 carried to 141,883. (xi) +354 — `a-virt-corr`
+(the audit-virt-1 corrective): `syscall/` +124 (`mod.rs` +124 —
+the check→translate→arm SETUP_QUEUE rewrite, the SET_STATUS
+FEATURES_OK echo leg, the latch-after-verdict reorder, the per-door
+`bar_len` plumbing), `iommu/` +47 (`mod.rs` +47 —
+`verify_iova_translation`, the quad probe tuple), `virtio/` +196
+(`transport.rs` +63, `handoff.rs` +58, `queue/packed/chain.rs`
++60, `queue/ring.rs` +7, `queue/chain.rs` +4, `boot_selftest.rs`
++4, `mod.rs` ±0 — the grant-bound `checked_mmio_addr`, cap
+validation, per-position wrap, indirect `check_metadata`, heapsort
+sweep, `cap_len` honoring + 13 note-document comment lines) —
+141,883 carried to 142,250. Hops (i)–(ix) carry no
 `unsafe`/`asm!` delta — the counts reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
-`unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; the
+`unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; hop (xi)
+carries no `unsafe`/`asm!` delta; the
 other touched clusters' unsafe/asm cells are byte-identical
 (syscall 47/0, iommu 41/0, cap 9/0, sched 20/13).
 
@@ -117,20 +129,20 @@ other touched clusters' unsafe/asm cells are byte-identical
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,897 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 5,004 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 7,842 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `syscall/` | 5 | 7,966 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `iommu/` | 14 | 7,919 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,720 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 754 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,163 | 9 | 0 | `space` 9 |
-| `virtio/` | 35 | 15,049 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
+| `virtio/` | 35 | 15,245 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,407 | 0 | 0 | — |
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,870 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **141,883** | **557** | **132** | sums re-derived in-pin |
+| **total** | **248** | **142,250** | **557** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -310,7 +322,7 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry the post-merge count: 248 files / **141,883 LoC** / 557 unsafe / 132 `asm!` re-derived post-a-mem-corr-merge (+373 over the U15-merge 141,510 — a-mem-corr own-lane deltas +373: mm +231, syscall +116, cap/space +11, component +8, loader +7).
+The figures since carry the post-merge count: 248 files / **142,250 LoC** / 557 unsafe / 132 `asm!` re-derived post-a-virt-corr (+367 over the a-mem-corr-merge 141,883 — a-virt-corr own-lane deltas +367: syscall +124, iommu +47, virtio +196 — the audit-virt-1 corrective's F-VIRT-1-1..8 fixes + note dispositions).
 
 a-mem-corr `mm/` +231, `syscall/` +116, `cap/space.rs` +11,
 `component/consumer.rs` +8, `loader/mod.rs` +7 with +1 unsafe —

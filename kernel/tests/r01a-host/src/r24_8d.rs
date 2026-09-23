@@ -524,7 +524,7 @@ mod tests {
         let syscall_src = read_anchor("kernel/src/syscall/mod.rs");
         for site in [
             "and_then(|e| e.iommu_domain)",
-            "with_entry(handle, |e| e.iommu_domain)",
+            "let domain = match entry.iommu_domain {",
         ] {
             assert!(
                 syscall_src.contains(site),

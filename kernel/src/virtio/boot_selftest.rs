@@ -19,10 +19,8 @@ use crate::pci::{ecam, topology::PciTopology};
 
 use veridian_shared::g3_contract;
 
-/// Set once the per-mapping hardware readback has been logged for this boot
-/// (single-device G3 contract). Syscall SETUP_QUEUE flips it on success.
-pub static TRANSLATION_LOGGED: core::sync::atomic::AtomicBool =
-    core::sync::atomic::AtomicBool::new(false);
+/// Set once a recorded IOMMU fault for the blk device has been printed this
+/// boot (single-shot observability latch). The READ_ISR door flips it.
 #[cfg(feature = "storage-d1")]
 pub static D1_FAULT_LOGGED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
@@ -487,7 +485,13 @@ fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
     let low = (raw & !0xF_u32) as u64;
     if raw & 1 == 0 && (raw >> 1) & 0b11 == 0b10 {
         // 64-bit memory BAR: the next dword carries the upper base bits
-        // (OVMF assigns the q35 virtio-modern BAR above 4 GiB).
+        // (OVMF assigns the q35 virtio-modern BAR above 4 GiB). Only
+        // BAR0..=BAR4 can carry a high dword — at index 5 the "next
+        // slot" is CardBus/ROM, so the 64-bit leg is unresolvable
+        // (A-VIRT-1-7).
+        if want_bar > 4 {
+            return 0;
+        }
         let high = read_dword(want_bar as usize + 1) as u64;
         (high << 32) | low
     } else {

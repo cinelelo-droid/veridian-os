@@ -292,6 +292,7 @@ mod tests {
     /// 5. The inventory refresh counts re-derive in-pin — the same
     /// lexical commands the doc tails record, run on kernel/src at
     /// merged HEAD (re-aimed a-mem-corr-merge): 248 .rs / 141,883 LoC / 557 unsafe / 132 asm!.
+    /// merged HEAD (re-aim a-virt-corr): 248 .rs / 142,250 LoC / 557 unsafe / 132 asm!.
     /// merged HEAD: 248 .rs / 140,860 LoC / 556 unsafe / 132 asm!.
     /// merged HEAD: 248 .rs / 141,233 LoC / 557 unsafe / 132 asm!.
     /// The three refreshed docs carry the identical numbers.
@@ -299,7 +300,7 @@ mod tests {
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 141_883, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 142_250, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 557, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 132, "asm! count drifted: {asm}");
         for (doc, name) in [

@@ -653,6 +653,9 @@ impl ActivePackedQueue {
             Ok(()) => {
                 detect_packed_overlaps(scratch, st.interval_len)?;
                 scratch.set_committed_len(st.staging);
+                // A-VIRT-1-6 (documented): the u16 counters cannot wrap
+                // — the acquire bound caps descriptor totals at
+                // queue_size (≤32768), inside half the u16 range.
                 Ok(ParsedChainStats {
                     head,
                     descriptor_count: st.readable_count + st.writable_count,
@@ -762,6 +765,9 @@ impl ActivePackedQueue {
                 body[0], body[1], body[2], body[3], body[4], body[5], body[6], body[7],
             ]));
             let len = u32::from_le_bytes([body[8], body[9], body[10], body[11]]);
+            // A-VIRT-1-3 (documented): the entry's `id` is decoded for
+            // the record and deliberately not MBZ-enforced — a
+            // tolerant parse; the kernel consumes only addr/len.
             let id = u16::from_le_bytes([body[12], body[13]]);
 
             if flags.is_indirect() {
@@ -961,19 +967,26 @@ impl ActivePackedQueue {
                     source,
                 })?;
 
-            // Record interval for overlap detection.
-            if st.interval_len < scratch.intervals_mut().len() {
-                let end = addr
-                    .checked_end(u64::from(length))
-                    .map_err(|_| PackedChainError::PayloadOverflow { table, index })?;
-                scratch.intervals_mut()[st.interval_len] = PackedIntervalSlot {
-                    start: addr.raw(),
-                    end: end.raw(),
-                    out_index: index,
-                    writable,
-                };
-                st.interval_len += 1;
+            // Record interval for overlap detection — a full intervals
+            // buffer refuses typed, never silently drops a buffer's
+            // range (A-VIRT-1-1).
+            if st.interval_len >= scratch.intervals_mut().len() {
+                return Err(PackedChainError::ScratchTooSmall {
+                    area: PackedScratchArea::Intervals,
+                    need: st.interval_len + 1,
+                    have: scratch.intervals_mut().len(),
+                });
             }
+            let end = addr
+                .checked_end(u64::from(length))
+                .map_err(|_| PackedChainError::PayloadOverflow { table, index })?;
+            scratch.intervals_mut()[st.interval_len] = PackedIntervalSlot {
+                start: addr.raw(),
+                end: end.raw(),
+                out_index: index,
+                writable,
+            };
+            st.interval_len += 1;
         }
 
         // Stage the validated descriptor.
@@ -1094,23 +1107,14 @@ fn detect_packed_overlaps(
         };
     }
 
-    // Insertion sort by (coordinate, kind) with end (kind 0) before start (kind 1).
+    // Heapsort by (coordinate, kind) with end (kind 0) before start
+    // (kind 1) — the split side's O(n log n) algorithm (F-VIRT-1-5): a
+    // quadratic kernel spin per acquire is engineered out.
     let mut comparisons = 0u64;
-    for i in 1..ev_needed {
-        let mut j = i;
-        while j > 0 {
-            comparisons += 1;
-            if event_key(&scratch.event_buf_mut()[j]) < event_key(&scratch.event_buf_mut()[j - 1]) {
-                let tmp = scratch.event_buf_mut()[j];
-                let prev = scratch.event_buf_mut()[j - 1];
-                scratch.event_buf_mut()[j] = prev;
-                scratch.event_buf_mut()[j - 1] = tmp;
-                j -= 1;
-            } else {
-                break;
-            }
-        }
-    }
+    heapsort_events(
+        &mut scratch.event_buf_mut()[..ev_needed],
+        &mut comparisons,
+    );
     scratch.bump_comparisons(comparisons);
 
     // Sweep.
@@ -1160,6 +1164,54 @@ fn detect_packed_overlaps(
 fn event_key(ev: &PackedIntervalSlot) -> (u64, u8) {
     let kind = if ev.end >> 63 != 0 { 0u8 } else { 1u8 };
     (ev.start, kind)
+}
+
+/// Order two events by `(coordinate, kind)`, counting comparisons.
+fn event_less(x: &PackedIntervalSlot, y: &PackedIntervalSlot, comps: &mut u64) -> bool {
+    *comps = match comps.checked_add(1) {
+        Some(v) => v,
+        None => u64::MAX,
+    };
+    event_key(x) < event_key(y)
+}
+
+fn sift_down(a: &mut [PackedIntervalSlot], mut root: usize, end: usize, comps: &mut u64) {
+    loop {
+        let left = 2 * root + 1;
+        if left >= end {
+            break;
+        }
+        let mut swap = root;
+        if event_less(&a[swap], &a[left], comps) {
+            swap = left;
+        }
+        let right = left + 1;
+        if right < end && event_less(&a[swap], &a[right], comps) {
+            swap = right;
+        }
+        if swap == root {
+            break;
+        }
+        a.swap(root, swap);
+        root = swap;
+    }
+}
+
+/// O(n log n) sort of the event buffer — the split side's algorithm
+/// (F-VIRT-1-5). The event count is bounded by 2·queue_size and a
+/// quadratic kernel spin per acquire is engineered out.
+fn heapsort_events(a: &mut [PackedIntervalSlot], comps: &mut u64) {
+    let n = a.len();
+    if n < 2 {
+        return;
+    }
+    for i in (0..n / 2).rev() {
+        sift_down(a, i, n, comps);
+    }
+    for end in (1..n).rev() {
+        a.swap(0, end);
+        sift_down(a, 0, end, comps);
+    }
 }
 
 /// GPA-free diagnostic view of one staged descriptor (VIO-7A-R1).
@@ -1745,7 +1797,15 @@ impl PackedChainLease<'_, '_, '_> {
                 .head
                 .advance(size, i)
                 .map_err(PackedCompletionError::Position)?;
-            mark_slot_used(layout, memory, pos.offset(), avail_used_bits)?;
+            // F-VIRT-1-3: the used mark derives from THIS position's
+            // wrap — a lap-crossing chain stamps each post-boundary
+            // slot with its own counter, never the head's.
+            let bits = if pos.wrap() == PackedWrapCounter::One {
+                PACKED_DESC_F_AVAIL | PACKED_DESC_F_USED
+            } else {
+                0
+            };
+            mark_slot_used(layout, memory, pos.offset(), bits)?;
         }
 
         // 10. Release fence: secondaries visible before the head publication.
