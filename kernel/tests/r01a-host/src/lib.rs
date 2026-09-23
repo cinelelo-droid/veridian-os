@@ -8137,6 +8137,15 @@ pub mod r42_3;
 // legs, runner/ledger/sidecar conventions.
 pub mod r_g12;
 
+// Track G-rev-4 (ai/g-rev-4): the fourth adversarial + fidelity review —
+// G12 (the write arm) + a-g1-corr (bounded pulls + d3_vfs_is_err) + the
+// audit-assist-1 discharge. Pins assert the report's fields, the axes
+// verdicts, the defect-evidence anchors (mem_census's sentinel drain —
+// M-G4-1's current shape — plus the write arm's parse ordering and the
+// bounded-pull totality), the corpus cases, and the ledger/sidecar
+// conventions.
+pub mod r_g_rev4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

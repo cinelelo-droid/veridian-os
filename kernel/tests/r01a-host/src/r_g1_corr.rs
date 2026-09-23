@@ -363,21 +363,26 @@ mod tests {
         }
     }
 
-    /// The lane's row is the last row of `## G-ledger` and the
-    /// sidecar carries the convention fields at the lane path.
+    /// The lane's row sits in `## G-ledger` carrying its needles and
+    /// the sidecar carries the convention fields at the lane path.
+    /// Successors append at END — `G-rev-4` (the review of this lane)
+    /// followed a-g1-corr; the next row is the G/a- family.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = g_ledger();
-        let mut rows: Vec<&str> = ledger
+        let row = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
-            .collect();
-        rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
+            .find(|l| l.starts_with("| a-g1-corr |"))
+            .expect("ledger missing the a-g1-corr row");
+        let tail = ledger.split("| a-g1-corr |").nth(1).expect("row tail");
+        let next_row = tail.lines().find(|l| l.starts_with("| "));
         assert!(
-            last.starts_with("| a-g1-corr |"),
-            "last G-ledger row is `{last}`, expected `| a-g1-corr |`"
+            next_row.is_none()
+                || next_row.unwrap().starts_with("| G-")
+                || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
+        let last = row;
         for needle in ["corr/a-g1", "corr a-g1:", "wire-ambiguity", "CLOSED"] {
             assert!(last.contains(needle), "a-g1-corr row missing `{needle}`");
         }
