@@ -1,0 +1,121 @@
+# audit-arch-1 — twelfth external audit: the arch/syscall-entry +
+# CPU bring-up surface — kernel/src/arch/x86_64/ full pass: syscall
+# fastpath, interrupt/APIC core, context switch + lazy FPU,
+# SMP/per-CPU bring-up, hypervisor glue, usercopy recovery window.
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/arch-1 off hoplite/parion-f1e092d0 (head 1acbc157)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-9ea2297bff9b4f37a78f690e4bda2e16)
+BASE: hoplite/parion-f1e092d0 @ 1acbc157
+BRANCH: audit/arch-1
+COMMITS: audit arch-1: ×1
+SCOPE: kernel/src/arch/x86_64/ (~15.9k LoC): syscall.rs (entry stub
+       asm — cld/swapgs/gs:[0]/gs:[8] switch, 16-push frame, FMASK
+       0x47700, fastpath SYS_CALL/SYS_REPLY_RECV lookup + guards,
+       publish_pending_vspace covering the fastpath mov cr3,
+       CpuLocal layout, set_kernel_stack); idt.rs (vector table,
+       IST wiring for 2/8/18, isr_common swapgs-on-cs&3, vector
+       lifecycle incl. parked-IRTE 253/kick 254); interrupts.rs
+       (dispatch match arms, INTx mask→signal→EOI ordering,
+       usercopy_redirect_target, handle_user_fault→halt_loop,
+       #NM CQ lock); ioapic.rs/pic.rs (IOREGSEL/IOWIN two-step,
+       mask/unmask RMW, 120-line RTE bound, PIC silence verified);
+       timer.rs (tick, phantom IRQ1 injection); context.rs
+       (switch_to callee-saved coverage, CR0.TS every-switch set,
+       new_user_thread/fastpath_resume trampolines); tss.rs
+       (per-core CORE_TSS + IST stacks); smp.rs (0x8000 trampoline
+       asm, AP payload protocol, both Rust-entry init orderings,
+       calibrate_lapic_timer PIT-ch2 spin, one-shot LAPIC timer,
+       INIT-SIPI boot_aps); smp_bootstrap_model/bootstrap_slot/
+       bootstrap_deadline (R2 state machine + epoch + deadlines);
+       gdt.rs (per-core GDT + mov gs reload + ltr); percpu-visible
+       mutable state (APIC_ID_TO_CPU resolve, register_online_cpu);
+       svm.rs (VMCB intercepts, svm_vmrun_stub opcode sequence —
+       VMSAVE/VMLOAD/VMRUN/STGI present, CLGI absent —
+       ensure_bsp_host_svm); vm.rs (svm_vcpu_run under
+       without_interrupts, closed SvmExitRecord→VmExit decode vs
+       Phase-41 model); hypervisor/mod+backend+cpu (trait surface);
+       vmx.rs entry contract; mm/usercopy.rs (gs:[16/96/104] arm,
+       validate_user_window, copy_to_user_in_vspace leaf-flag
+       check), mm/user_range.rs, mm/vmm.rs translate/inspect_page,
+       mm/tlb.rs current_cpu_index/publish_pending_vspace/
+       synchronize_current_vspace/shootdown pending-match;
+       sched/scheduler.rs (ensure_fpu_saved{,_in_queue}, migrate +
+       affinity callers, KERNEL_STACKS); sched/tcb.rs
+       (fault_handler default); init/src/loader.rs +
+       init/src/main.rs (which threads get fault handlers).
+METHOD: source-level re-derivation of every anchor at 1acbc157 —
+       read-only audit (kernel/src, user/, init/ never modified);
+       grep census for every claimed call-site set (init_core call
+       ordering, fpu_owner producers/consumers, fault_handler
+       setters, IOREGSEL/IOWIN accessor census, trigger_hardware_
+       interrupt sites, CLGI/STGI opcode census); the `mov gs`
+       GS.base semantics verified against Linux's x86 fsgs
+       documentation; prior-fix families (F-MEM-1-*/REV,
+       F-SCH-1-*/REV, F-39-2-*, F-LLM-1-*, i1/i2 saga, F-VIRT-1-*)
+       confirmed not re-filed.
+PINS: kernel/tests/r01a-host/src/r_arch_audit1.rs ×14 — report
+      shape + verdict + tree hash; every finding carries all six
+      field blocks + the no-fix disclaimer; per-finding anchors
+      re-resolve at HEAD (AP ordering both paths, xsave-under-CQ
+      + TS arms + #NM CQ lock order, remote ensure_fpu_saved
+      callers, halt_loop tail + fault_handler: None + handlerless
+      spawn, IOREGSEL/IOWIN flat needles + no-Mutex assertion +
+      ISR mask caller, gs:[16/96/104] + CpuLocal offsets + the
+      redirect's current_cpu consult, tick%50 + trigger(1) +
+      comment, translate present-only + vspace leaf-flag
+      asymmetry, STGI/VMRUN present + CLGI absent); conformant
+      anchors ×2 (entry contract + FMASK + fastpath guards +
+      publish_pending_vspace; IDT IST + INTx EOI order); ledger
+      row at END + sidecar fields; README tally = 12.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: ok. 3442 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.20s
+      (all 14 r_arch_audit1 pins pass; r_virt_audit1's exact-11
+      README-tally pin re-aimed to the monotone ≥N form in-lane —
+      the tally reaching 12 broke its exact match; no other prior
+      pin required re-aim)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+      (read-only lane: zero wire change by construction)
+
+VERDICT:
+  findings-filed — 1c/4M/2m/2n. F-ARCH-1-1 (critical): both AP
+    Rust-entry paths call syscall::init_core (wrmsr GS_BASE +
+    KERNEL_GS_BASE = &CPU_LOCAL[cpu]) BEFORE gdt::init_core,
+    whose mov gs reload writes descriptor base 0 into the active
+    GS.base — kernel gs:[0]/gs:[8]/[16]/[96]/[104] on cpu1-3 hit
+    linear address 0 under the caller's CR3 (kernel #PF→halt or
+    user-page corruption + kernel pointer leak to ring-3).
+    F-ARCH-1-2 (major): ensure_fpu_saved_in_queue runs xsave64
+    under the held CORE_QUEUES lock while CR0.TS is the
+    post-switch norm → #NM → handler locks the same queue →
+    self-deadlock. F-ARCH-1-3 (major): remote-cpu
+    ensure_fpu_saved snapshots the CALLER's live FPU regs into
+    the migrated TCB and clears the source's fpu_owner — the
+    real state is never saved. F-ARCH-1-4 (major): user fault
+    without fault_handler (the default; spawn never sets one)
+    falls to halt_loop — any synchronous fault in any spawned
+    domain bricks the CPU. F-ARCH-1-5 (major): IO-APIC
+    IOREGSEL/IOWIN select+write pairs unsynchronized → torn
+    RTE writes. F-ARCH-1-6..7 (minor): per-CPU usercopy window
+    doesn't migrate with the thread; phantom IRQ1 every 50
+    ticks. F-ARCH-1-8..9 (nit): translate PRESENT-only
+    validation; svm_vmrun_stub lacks CLGI. 5 notes recorded.
+    Syscall fastpath, IDT/IST + EOI ordering, SVM exit decode,
+    and the usercopy arm/disarm verified CONFORMANT at anchor.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (1c/4M/2m/2n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; prior fixes (F-MEM-1-*,
+  F-MEM-REV-1-*, F-SCH-1-*, F-SCH-REV-1-*, F-39-2-*, F-LLM-1-*,
+  i1/i2 dying/pending_exit saga, F-VIRT-1-*) verified intact,
+  not re-filed. TCG-only evidence, never hardware — F-ARCH-1-1
+  is architectural (mov sreg hidden-base semantics identical
+  under TCG; the ordering is byte-pinned at source) while
+  F-ARCH-1-2/1-5/1-6 interleavings are mechanism-pinned: a
+  single-CPU TCG leg cannot express them, and that is stated in
+  each entry.

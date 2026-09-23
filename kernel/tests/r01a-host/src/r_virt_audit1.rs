@@ -661,14 +661,31 @@ mod tests {
     }
 
     /// The audits README tally counts this report: `findings-filed` 11
-    /// and a `| 11 |` row naming the report.
+    /// and a `| 11 |` row naming the report. The tally is monotone —
+    /// later audit cycles keep incrementing it, so assert at least
+    /// eleven. (Re-aimed post-audit-arch-1: the exact-11 assertion
+    /// broke when cycle 12 raised the tally to 12.)
     #[test]
     fn readme_tally_counts_eleven() {
         let readme = read_anchor(README);
-        assert!(
-            readme.contains("findings-filed` 11") || readme.contains("findings-filed 11"),
-            "README tally did not reach 11"
-        );
+        let tally = readme
+            .lines()
+            .find(|l| l.contains("findings-filed"))
+            .expect("README tally line missing");
+        let n: u32 = tally
+            .split("findings-filed")
+            .nth(1)
+            .and_then(|s| {
+                s.trim_start_matches('`')
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse()
+                    .ok()
+            })
+            .expect("tally count unparsable");
+        assert!(n >= 11, "README tally below 11: {n}");
         assert!(
             readme.contains("| 11 |") && readme.contains("AUDIT-REPORT-VIRT-1.md"),
             "README missing the audit-virt-1 row"
