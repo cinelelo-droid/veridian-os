@@ -350,7 +350,7 @@ mod tests {
         ] {
             assert!(last.contains(needle), "a-g4-corr row missing `{needle}`");
         }
-        let prev = rows[rows.len() - 2];
+        let prev = rows[own_pos - 1];
         assert!(
             prev.starts_with("| G-rev-4 |"),
             "the row before a-g4-corr is `{prev}`, expected `| G-rev-4 |`"
