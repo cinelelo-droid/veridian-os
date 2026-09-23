@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(
             s.matches("was_dying || pending_exit_committed(thread_idx)")
                 .count(),
-            3,
+            6,
             "a restore gate stopped consulting pending_exit_committed"
         );
         // The exit arm's ordering: record → destroy → release-on-fail
@@ -437,7 +437,7 @@ mod tests {
             f.contains("entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"),
             "the reaper's ready condition loosened"
         );
-        let reap = between(&s, "fn reap_exited_thread", "delete_thread(thread_idx)");
+        let reap = between(&s, "fn reap_exited_thread", "delete_thread_reaping(thread_idx");
         assert!(
             reap.contains("PENDING_EXIT_VSPACES.lock()"),
             "reap_exited_thread lost its record lookup"

@@ -159,13 +159,13 @@ mod tests {
         let rs2 = sched.find("fnreap_exited_thread").expect("reap_exited_thread gone");
         let rb2 = &sched[rs2..(rs2 + 2600).min(sched.len())];
         assert!(
-            rb2.find("ifdelete_thread(thread_idx).is_err(){return;}").unwrap()
+            rb2.find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}").unwrap()
                 < rb2.find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);").unwrap(),
             "reap order changed — re-derive F-SCH-1-4"
         );
         // suspend arms cancel on IPC blocks; typed error on the wire.
         let ss = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let sb = &sched[ss..(ss + 2400).min(sched.len())];
+        let sb = &sched[ss..(ss + 4200).min(sched.len())];
         assert!(sb.contains("entry.tcb.ipc_wait_cancelled=true;"), "suspend lost the cancel arm");
         let sys = flat(&read_anchor(SYS));
         assert!(
@@ -334,7 +334,7 @@ mod tests {
         );
         // The suspend arm consults committed state before arming.
         let ss2 = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let sb2 = &sched[ss2..(ss2 + 2400).min(sched.len())];
+        let sb2 = &sched[ss2..(ss2 + 4200).min(sched.len())];
         assert!(
             sb2.contains("ifentry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none(){entry.tcb.ipc_wait_cancelled=true;}"),
             "suspend arms cancel over a committed install — F-SCH-REV-1-4 regressed"

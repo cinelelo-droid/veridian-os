@@ -200,12 +200,12 @@ mod tests {
         let sched = flat(&read_anchor(SCHED));
         // The scheduler never picks Faulted.
         assert!(
-            sched.contains("entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating,"),
+            sched.contains("entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"),
             "pick_next_inner lost its Ready-only gate"
         );
         // delete_thread explicitly accepts Faulted.
         let del = sched
-            .find("pubfndelete_thread(thread_idx:usize)->Result<(),&'staticstr>{")
+            .find("pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>")
             .expect("delete_thread gone");
         let del_body = &sched[del..(del + 15000).min(sched.len())];
         assert!(
@@ -343,7 +343,7 @@ mod tests {
         // dropped, one queue lock at a time (the body is bounded by
         // the next function, fastpath_switch).
         let del = sched
-            .find("pubfndelete_thread(thread_idx:usize)")
+            .find("pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>")
             .expect("delete_thread gone");
         let next_fn = sched
             .find("pubfnfastpath_switch")

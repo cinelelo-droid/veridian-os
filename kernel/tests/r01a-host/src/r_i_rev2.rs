@@ -161,7 +161,7 @@ mod tests {
         // def line reads `thread_idx:` — the `)` needle keys calls).
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            3,
+            8,
             "pending_exit_committed gained a call site — the nest surface grew"
         );
         // The reaper's scans take the table bare too (find + consume).
@@ -189,11 +189,11 @@ mod tests {
                 "entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)"
             )
             .count(),
-            3,
+            6,
             "a fail-closed gate lacks the conditional restore"
         );
         assert!(
-            flat(&s).contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            flat(&s).contains("was_dying=entry.tcb.dying;dead_generation=entry.tcb.generation;entry.tcb.dying=true;"),
             "the mark's was_dying capture moved"
         );
         // The exit path's own mark is the only other .dying write —
@@ -285,7 +285,7 @@ mod tests {
         );
         let y = flat(&read_anchor(SYSCALL));
         assert!(
-            y.contains("with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))")
+            y.contains("with_tcb_mut(target_idx,|tcb|{(tcb.tid,tcb.dying,tcb.generation)})")
                 && y.contains("tid==frame.rsi"),
             "BIND_THREAD's in-hold dying/identity re-verify moved"
         );
@@ -364,7 +364,7 @@ mod tests {
         );
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
         assert!(
-            reaper.contains("delete_thread(thread_idx)"),
+            reaper.contains("delete_thread_reaping(thread_idx,Some(thread_generation))"),
             "the reaper's post-consume delete moved"
         );
         // The retry arm: a still-active VSpace keeps the record.

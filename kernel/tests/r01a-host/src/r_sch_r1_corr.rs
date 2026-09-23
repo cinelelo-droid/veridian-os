@@ -365,7 +365,7 @@ mod tests {
     fn cancel_gated_on_committed_state_both_sides() {
         let sched = flat(&read_anchor(SCHED));
         let ss = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let sb = &sched[ss..(ss + 2400).min(sched.len())];
+        let sb = &sched[ss..(ss + 4200).min(sched.len())];
         assert!(
             sb.contains(
                 "ifentry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none(){entry.tcb.ipc_wait_cancelled=true;}"

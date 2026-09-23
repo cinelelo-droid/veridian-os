@@ -326,7 +326,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("145_088"), "{name} recount field drifted (a-vmm-corr renumber)");
+            assert!(f.contains("145_580"), "{name} recount field drifted (a-tcb-corr renumber)");
         }
     }
 

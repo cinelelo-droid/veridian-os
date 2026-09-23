@@ -69,10 +69,10 @@ mod tests {
         let space = flat(&read_anchor(CAP_SPACE));
         for needle in [
             "pub(crate)constMAX_REGISTRY_TCBS",
-            "fntcb_objects_bound_to_thread(thread_idx:usize,out:&mut[u64;MAX_REGISTRY_TCBS],)",
+            "fntcb_objects_bound_to_thread(thread_idx:usize,thread_generation:u64,out:&mut[u64;MAX_REGISTRY_TCBS],)",
             "out[count]=(i+1)asu64",
-            "fnunbind_all_tcb_objects_bound_to(bound_objects:&[u64],thread_idx:usize)",
-            "unbind_tcb_object_if_bound_to(object_ref,thread_idx)",
+            "fnunbind_all_tcb_objects_bound_to(bound_objects:&[u64],thread_idx:usize,thread_generation:u64,)",
+            "unbind_tcb_object_if_bound_to(object_ref,thread_idx,thread_generation)",
         ] {
             assert!(space.contains(needle), "cap/space.rs lost `{needle}`");
         }
@@ -86,7 +86,7 @@ mod tests {
         for needle in [
             "letmutbound_tcb_objects=[0u64;crate::cap::space::MAX_REGISTRY_TCBS]",
             "letbound_tcb_count=crate::cap::space::tcb_objects_bound_to_thread(",
-            "crate::cap::space::unbind_all_tcb_objects_bound_to(&bound_tcb_objects[..bound_tcb_count],thread_idx,)",
+            "crate::cap::space::unbind_all_tcb_objects_bound_to(&bound_tcb_objects[..bound_tcb_count],thread_idx,dead_generation,)",
         ] {
             assert!(sched.contains(needle), "scheduler.rs lost `{needle}`");
         }
@@ -108,11 +108,11 @@ mod tests {
         let sc = flat(&read_anchor(SYSCALL));
         for needle in [
             "SYS_TCB_BIND_THREAD=>",
-            "with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))",
-            "Some((tid,false))iftid==frame.rsi=>{}",
+            "with_tcb_mut(target_idx,|tcb|{(tcb.tid,tcb.dying,tcb.generation)})",
+            "Some((tid,false,probed_gen))iftid==frame.rsi=>probed_gen,",
             "_=>returnErr(\"targetthreadisdyingorgone\")",
-            "tcb_obj.bind_thread(target_idx)",
-            "set_thread_priority(target_idx,priority)",
+            "tcb_obj.bind_thread(target_idx,bind_gen)",
+            "set_thread_priority(target_idx,priority,Some(bound_gen),",
         ] {
             assert!(sc.contains(needle), "syscall/mod.rs lost `{needle}`");
         }
@@ -331,7 +331,7 @@ mod tests {
     fn audit_pins_reaimed_post_fix() {
         let audit = read_anchor(AUDIT_PINS);
         for needle in [
-            "fntcb_objects_bound_to_thread(thread_idx:usize,out:&mut[u64;MAX_REGISTRY_TCBS],)",
+            "fntcb_objects_bound_to_thread(thread_idx:usize,thread_generation:u64,out:&mut[u64;MAX_REGISTRY_TCBS],)",
             "fnunbind_all_tcb_objects_bound_to(",
             "the sweep must capture every bound object",
             "the stale-binding refusal",

@@ -379,7 +379,10 @@ pub(crate) struct TcbObject {
     _phys_base: PhysAddr,
     _size_bits: u8,
     priority: u8,
-    bound_thread_idx: Option<usize>,
+    /// a-tcb-corr (F-TCB-1-4): the binding records the incarnation
+    /// (thread idx, slot generation), not the index alone — a recycled
+    /// index can never be mistaken for the bound thread at probe time.
+    bound_thread: Option<(usize, u64)>,
 }
 
 impl TcbObject {
@@ -392,15 +395,21 @@ impl TcbObject {
     }
 
     pub(crate) fn bound_thread_idx(&self) -> Option<usize> {
-        self.bound_thread_idx
+        self.bound_thread.map(|(idx, _)| idx)
     }
 
-    pub(crate) fn bind_thread(&mut self, idx: usize) {
-        self.bound_thread_idx = Some(idx);
+    /// The bound thread's (idx, generation) pair — the
+    /// incarnation-exact probe every bound-door mutator revalidates.
+    pub(crate) fn bound_thread(&self) -> Option<(usize, u64)> {
+        self.bound_thread
+    }
+
+    pub(crate) fn bind_thread(&mut self, idx: usize, generation: u64) {
+        self.bound_thread = Some((idx, generation));
     }
 
     pub(crate) fn unbind_thread(&mut self) {
-        self.bound_thread_idx = None;
+        self.bound_thread = None;
     }
 }
 
@@ -2149,7 +2158,7 @@ impl CapabilitySpace {
                     _phys_base: retyped.phys_base,
                     _size_bits: object_size_bits,
                     priority: 128,
-                    bound_thread_idx: None,
+                    bound_thread: None,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Tcb, created_rights, handle)
@@ -7806,10 +7815,17 @@ impl CapabilitySpace {
             if let Some(cap) = root_cnode.get(slot_idx) {
                 if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                     if let Some(tcb_obj) = self.tcb(cap.object_ref) {
-                        if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
+                        // a-tcb-corr (F-TCB-1-4): the probe revalidates
+                        // the bound record's incarnation — a recycled
+                        // index's next thread never inherits the grant.
+                        if let Some((thread_idx, thread_gen)) = tcb_obj.bound_thread() {
                             let bound =
                                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    (tcb.vspace_root, tcb.vspace_generation)
+                                    if tcb.generation == thread_gen {
+                                        (tcb.vspace_root, tcb.vspace_generation)
+                                    } else {
+                                        (PhysAddr::ZERO, 0)
+                                    }
                                 })
                                 .unwrap_or((PhysAddr::ZERO, 0));
                             // F-MEM-1-1 + F-MEM-REV-1-1: a bound TCB whose
@@ -8092,16 +8108,21 @@ pub(crate) fn purge_ipc_waiter(
 /// the count returned is bounded by the registry, never by the caller.
 pub(crate) fn tcb_objects_bound_to_thread(
     thread_idx: usize,
+    thread_generation: u64,
     out: &mut [u64; MAX_REGISTRY_TCBS],
 ) -> usize {
     let space = CAP_SPACE.lock();
     let mut count = 0usize;
     for (i, slot) in space.tcbs.iter().enumerate() {
+        // a-tcb-corr (F-TCB-1-4): the capture is incarnation-exact —
+        // only records still naming THIS (idx, generation) pair are
+        // swept; a record already re-bound to the recycled index's
+        // next thread is left standing.
         if slot
             .object
             .as_ref()
-            .map(|tcb| tcb.bound_thread_idx())
-            == Some(Some(thread_idx))
+            .map(|tcb| tcb.bound_thread())
+            == Some(Some((thread_idx, thread_generation)))
         {
             out[count] = (i + 1) as u64;
             count += 1;
@@ -8111,26 +8132,37 @@ pub(crate) fn tcb_objects_bound_to_thread(
 }
 
 /// Clear `object_ref`'s thread binding — but only while it still names
-/// `expected_idx`: after a thread's index is erased it may already
-/// carry a different thread, and an object re-bound elsewhere is not
-/// stale and must be left alone.
-pub(crate) fn unbind_tcb_object_if_bound_to(object_ref: u64, expected_idx: usize) {
+/// `expected_idx`'s SAME incarnation: after a thread's index is erased
+/// it may already carry a different thread, and an object re-bound
+/// elsewhere (or to the recycled index's next occupant) is not stale
+/// and must be left alone.
+pub(crate) fn unbind_tcb_object_if_bound_to(
+    object_ref: u64,
+    expected_idx: usize,
+    expected_generation: u64,
+) {
     let mut space = CAP_SPACE.lock();
     if let Some(tcb) = space.tcb_mut(object_ref) {
-        if tcb.bound_thread_idx() == Some(expected_idx) {
+        if tcb.bound_thread() == Some((expected_idx, expected_generation)) {
             tcb.unbind_thread();
         }
     }
 }
 
 /// a-i1-corr (A-I1-1): clear EVERY captured TCB object still bound to
-/// `thread_idx` — `delete_thread`'s post-erase sweep over the set
-/// `tcb_objects_bound_to_thread` captured while the thread occupied
-/// the index. Identity-scoped per object, so an object re-bound to a
-/// different index by the time its clear lands is skipped untouched.
-pub(crate) fn unbind_all_tcb_objects_bound_to(bound_objects: &[u64], thread_idx: usize) {
+/// `thread_idx`'s marked incarnation — `delete_thread`'s post-erase
+/// sweep over the set `tcb_objects_bound_to_thread` captured while the
+/// thread occupied the index. Identity-scoped per object per
+/// incarnation, so an object re-bound to a different index — or to the
+/// recycled index's NEXT thread — by the time its clear lands is
+/// skipped untouched.
+pub(crate) fn unbind_all_tcb_objects_bound_to(
+    bound_objects: &[u64],
+    thread_idx: usize,
+    thread_generation: u64,
+) {
     for &object_ref in bound_objects {
-        unbind_tcb_object_if_bound_to(object_ref, thread_idx);
+        unbind_tcb_object_if_bound_to(object_ref, thread_idx, thread_generation);
     }
 }
 
@@ -9439,11 +9471,17 @@ impl CapabilitySpace {
             // is ordinary cap-reclaim residue — 28.7/DQ-28-4 makes the
             // failed-spawn orphan reachable this way.
             CapType::Tcb => {
+                // a-tcb-corr (F-TCB-1-4): the pin survives only while
+                // the bound record's incarnation is still live — a
+                // recycled index's next occupant is not its thread.
                 let bound_live = self
                     .tcb(obj_id)
-                    .and_then(|tcb| tcb.bound_thread_idx())
-                    .map(|idx| {
-                        crate::sched::scheduler::with_tcb_mut(idx, |_| ()).is_some()
+                    .and_then(|tcb| tcb.bound_thread())
+                    .map(|(idx, bound_gen)| {
+                        crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+                            tcb.generation == bound_gen
+                        })
+                        .unwrap_or(false)
                     })
                     .unwrap_or(false);
                 bound_live.then_some(PinReason::SchedulerManaged)
@@ -9720,15 +9758,21 @@ pub(crate) fn process_exit_shared_sibling_gate(
         if idx == self_idx {
             continue;
         }
-        let shares = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+        let probe = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
             (
                 tcb.vspace_root == own_vspace,
                 tcb.cspace_root.as_ref().map(|cap| cap.object_ref) == Some(own_cspace),
+                tcb.generation,
             )
-        })
-        .map(|(vs_match, cs_match)| vs_match || cs_match)
-        .unwrap_or(false);
-        if shares && crate::sched::scheduler::delete_thread(idx).is_err() {
+        });
+        let shares = probe
+            .map(|(vs_match, cs_match, _)| vs_match || cs_match)
+            .unwrap_or(false);
+        // a-tcb-corr (F-TCB-1-4): the delete is incarnation-exact — the
+        // probe's generation must still own the slot inside the
+        // authoritative hold.
+        let probed_gen = probe.map(|(_, _, probed_generation)| probed_generation);
+        if shares && crate::sched::scheduler::delete_thread(idx, probed_gen).is_err() {
             sibling_running = true;
         }
     }

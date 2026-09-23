@@ -150,19 +150,19 @@ mod tests {
         // The binding is a single Option on the object — multiple TCB
         // objects may each hold a binding to the same thread index.
         for needle in [
-            "bound_thread_idx:Option<usize>",
-            "fnbind_thread(&mutself,idx:usize)",
+            "bound_thread:Option<(usize,u64)>",
+            "fnbind_thread(&mutself,idx:usize,generation:u64)",
             "fnunbind_thread(&mutself)",
-            "Some(Some(thread_idx))",
-            "fnunbind_tcb_object_if_bound_to(object_ref:u64,expected_idx:usize)",
+            "Some(Some((thread_idx,thread_generation)))",
+            "fnunbind_tcb_object_if_bound_to(object_ref:u64,expected_idx:usize,expected_generation:u64,)",
         ] {
             assert!(space.contains(needle), "cap/space.rs lost `{needle}`");
         }
         // a-i1-corr: the first-hit find became a full-scan capture
         // plus an identity-scoped sweep over every captured object.
         for needle in [
-            "fntcb_objects_bound_to_thread(thread_idx:usize,out:&mut[u64;MAX_REGISTRY_TCBS],)",
-            "fnunbind_all_tcb_objects_bound_to(bound_objects:&[u64],thread_idx:usize)",
+            "fntcb_objects_bound_to_thread(thread_idx:usize,thread_generation:u64,out:&mut[u64;MAX_REGISTRY_TCBS],)",
+            "fnunbind_all_tcb_objects_bound_to(bound_objects:&[u64],thread_idx:usize,thread_generation:u64,)",
             "(i+1)asu64",
         ] {
             assert!(space.contains(needle), "cap/space.rs lost `{needle}`");
@@ -187,15 +187,15 @@ mod tests {
         for needle in [
             "SYS_TCB_BIND_THREAD=>",
             "thread_idx_by_tid(frame.rsi)",
-            "with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))",
+            "with_tcb_mut(target_idx,|tcb|{(tcb.tid,tcb.dying,tcb.generation)})",
             "iftid==frame.rsi",
             "TCBobjectalreadybound;REVOKErightrequiredtorebind",
-            "tcb_obj.bind_thread(target_idx)",
-            "set_thread_priority(target_idx,priority)",
+            "tcb_obj.bind_thread(target_idx,bind_gen)",
+            "set_thread_priority(target_idx,priority,Some(bound_gen)",
             "SYS_TCB_DELETE=>",
             "bound_tcb_thread_idx(&tcb_cap)",
             "SYS_TCB_CREATE=>",
-            "tcb_obj.bind_thread(thread_idx)",
+            "tcb_obj.bind_thread(thread_idx,bound_gen)",
         ] {
             assert!(sc.contains(needle), "syscall/mod.rs lost `{needle}`");
         }
@@ -529,15 +529,15 @@ mod tests {
         // SYS_TCB_BIND_THREAD success path: bind, read the binding
         // object's stored priority, apply it to the target.
         assert!(
-            sc.contains("tcb_obj.bind_thread(target_idx)")
-                && sc.contains("Ok(tcb_obj.priority())")
-                && sc.contains("set_thread_priority(target_idx,priority)"),
+            sc.contains("tcb_obj.bind_thread(target_idx,bind_gen)")
+                && sc.contains("Ok((tcb_obj.priority(),bind_gen))")
+                && sc.contains("set_thread_priority(target_idx,priority,Some(bound_gen)"),
             "the bind's priority-apply is gone — re-audit A-I1-4"
         );
         // SYS_TCB_SET_PRIORITY resolves the bound index and applies.
         assert!(
             sc.contains("SYS_TCB_SET_PRIORITY=>")
-                && sc.contains("scheduler::set_thread_priority(target_idx,new_priority)"),
+                && sc.contains("scheduler::set_thread_priority(target_idx,new_priority,Some(target_gen))"),
             "the set-priority apply arm is gone"
         );
         // The door's probe writes SPAWNED_DOMAIN_PRIORITY on live bands.

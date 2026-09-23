@@ -56,7 +56,7 @@ mod tests {
         let arm = flat(&between(&src, "SYS_TCB_CONFIGURE => {", "SYS_TCB_START => {"));
         assert!(
             arm.contains(
-                "configure_user_thread(target_idx,entry_point,final_stack_top,vspace_root,cspace_root_override,frame.r9"
+                "configure_user_thread(target_idx,entry_point,final_stack_top,vspace_root,cspace_root_override,frame.r9,Some(target_gen)"
             ),
             "SYS_TCB_CONFIGURE must pass frame.r9 as configure_user_thread's \
              initial_rdi — the arm's register comment names R9 the \

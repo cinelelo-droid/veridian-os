@@ -546,7 +546,9 @@ mod tests {
         // Re-aim (a-vmm-corr): merged truth recounts at
         // 145,088 / 564 — the VMM corrective's +325 LoC / +5 unsafe
         // over the a-ipc-corr merged base.
-        assert_eq!(loc, 145_088, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
+        // unsafe over the a-vmm-corr figure -> 145,580.
+        assert_eq!(loc, 145_580, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 564, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }

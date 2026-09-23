@@ -199,9 +199,11 @@ mod tests {
             ),
             "pending_exit_committed is no longer a read-only committed-only scan"
         );
+        // Re-aim (a-tcb-corr): +3 restore-shaped gates + 2 committed-gate
+        // consults (preflight + authoritative) — 8 call sites.
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            3,
+            8,
             "pending_exit_committed gained or lost a call site"
         );
         assert!(
@@ -222,22 +224,29 @@ mod tests {
         let s = read_anchor(SCHEDULER);
         const RESTORE: &str =
             "entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)";
+        // Re-aim (a-tcb-corr): +3 new gates carry the shape — 6 sites.
         assert_eq!(
             s.matches(RESTORE).count(),
-            3,
+            6,
             "a fail-closed gate lacks the committed-restore arm"
         );
         let f = flat(&s);
         assert!(
-            f.contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            f.contains("was_dying=entry.tcb.dying;dead_generation=entry.tcb.generation;entry.tcb.dying=true;"),
             "the mark's was_dying capture moved"
         );
         // Each restore sits inside its gate's arm — split the delete
         // body on the restore needle and key the gate anchors.
         let body = &s[pos(&s, "fn delete_thread")..pos(&s, "fn reap_exited_thread")];
         let parts: Vec<&str> = body.split(RESTORE).collect();
-        assert_eq!(parts.len(), 4, "the three restores are not all in delete_thread");
+        // Re-aim (a-tcb-corr): six restores in order — the
+        // expected-gen gate, the committed-exit gate, the
+        // is_migrating gate, then the carried three.
+        assert_eq!(parts.len(), 7, "the six restores are not all in delete_thread");
         for (i, gate) in [
+            "expected_generation",
+            "!reaping && pending_exit_committed(thread_idx)",
+            "entry.tcb.is_migrating",
             "q.current == Some(thread_idx)",
             "entry.tcb.active_vcpu",
             "ThreadState::Running",
@@ -278,7 +287,7 @@ mod tests {
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
         assert!(
             reaper.contains("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
-                && reaper.contains("delete_thread(thread_idx)"),
+                && reaper.contains("delete_thread_reaping(thread_idx,Some(thread_generation))"),
             "the reaper's consume-then-delete drained shape moved"
         );
     }
@@ -391,15 +400,17 @@ mod tests {
     fn committed_reader_called_only_inside_the_deleters_hold() {
         let s = read_anchor(SCHEDULER);
         let body = &s[pos(&s, "fn delete_thread")..pos(&s, "fn reap_exited_thread")];
+        // Re-aim (a-tcb-corr): the body now reads committed at 8
+        // sites — the 6 restores + the 2 committed-exit gates.
         assert_eq!(
             body.matches("pending_exit_committed(thread_idx)").count(),
-            3,
-            "a committed read outside delete_thread's three gates"
+            8,
+            "a committed read outside delete_thread's gates"
         );
-        // And every one of the file's three occurrences is in the body.
+        // And every one of the file's eight occurrences is in the body.
         assert_eq!(
             s.matches("pending_exit_committed(thread_idx)").count(),
-            3,
+            8,
             "pending_exit_committed gained a caller outside the deleter"
         );
     }

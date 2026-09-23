@@ -100,11 +100,11 @@ mod tests {
         let sys = read_anchor(SYS);
         let line = sys
             .lines()
-            .nth(2173)
+            .nth(2240)
             .expect("mod.rs shrank below :2174");
         assert!(
             line.contains("CapRights::from_bits(frame.r10 as u32)"),
-            "mod.rs:2174 is no longer the CapRights survivor: {line:?}"
+            "mod.rs:2241 is no longer the CapRights survivor: {line:?}"
         );
         let report = read_anchor(CORR_REPORT);
         assert!(report.contains(":2174 `CapRights::from_bits(frame.r10 as u32)`"));

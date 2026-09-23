@@ -671,7 +671,7 @@ mod spawn {
 /// teardown never masks the `Err` already in flight.
 #[cfg(all(target_os = "none", feature = "component-manifest"))]
 fn teardown_booted_component(booted: &BootedComponent) {
-    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
+    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx, None);
     let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
     // a-comp-corr (F-COMP-1-1): a registered vspace refuses a
     // generation-0 destroy ("vspace incarnation required") — a

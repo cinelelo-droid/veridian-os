@@ -698,7 +698,7 @@ mod tests {
         // a refusal returns early with the record intact (the sweep
         // can see it again); consume follows only on success.
         let delete_at = reap_body
-            .find("ifdelete_thread(thread_idx).is_err(){return;}")
+            .find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}")
             .expect("the delete-first gate moved");
         let consume_at = reap_body
             .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
@@ -736,7 +736,7 @@ mod tests {
         // stays dying, matching the sweep's dead side.
         assert_eq!(
             sched.matches("was_dying||pending_exit_committed(thread_idx)").count(),
-            3,
+            6,
             "the three committed-flag restores moved"
         );
         // switch_out_pending is set by the OUTGOING cpu's switch —
@@ -763,7 +763,7 @@ mod tests {
             .find("crate::cap::space::remove_thread_from_ipc_queues(target_idx);")
             .expect("the pre-suspend unlink moved");
         let mark_at = susp_body
-            .find("scheduler::suspend_thread(target_idx)")
+            .find("scheduler::suspend_thread(target_idx,Some(target_gen))")
             .expect("the suspend call moved");
         assert!(
             unlink_at < mark_at,
@@ -777,7 +777,7 @@ mod tests {
         let susp_fn = sched
             .find("pubfnsuspend_thread")
             .expect("suspend_thread gone");
-        let susp_span = &sched[susp_fn..(susp_fn + 2400).min(sched.len())];
+        let susp_span = &sched[susp_fn..(susp_fn + 4200).min(sched.len())];
         assert!(
             susp_span.contains("entry.tcb.ipc_wait_cancelled=true;"),
             "suspend no longer arms the cancel flag — A-SCH-1-1 regressed"

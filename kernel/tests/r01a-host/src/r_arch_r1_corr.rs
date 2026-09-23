@@ -175,7 +175,7 @@ mod tests {
     fn fpu_owner_clear_on_delete_and_fastpath_mirrors() {
         let sched = flat(&read_anchor(SCHED));
         let del = sched
-            .find("pubfndelete_thread(thread_idx:usize)")
+            .find("pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>")
             .expect("delete_thread gone");
         let next_fn = sched
             .find("pubfnfastpath_switch")

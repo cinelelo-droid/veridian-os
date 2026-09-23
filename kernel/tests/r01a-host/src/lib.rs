@@ -1456,7 +1456,12 @@ pub mod sched {
         /// OR-ed with a standing COMMITTED pending-exit record — a mark
         /// this mock did not author (SYS_PROCESS_EXIT's) survives, incl.
         /// the straddler; a speculative (uncommitted) record reads false.
-        pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+        /// a-tcb-corr mirror: `expected_generation` re-checks the probed
+        /// incarnation under the same hold that captures the mark.
+        pub fn delete_thread(
+            thread_idx: usize,
+            expected_generation: Option<u64>,
+        ) -> Result<(), &'static str> {
             let stack = {
                 let mut entry = THREADS
                     .get(thread_idx)
@@ -1465,6 +1470,11 @@ pub mod sched {
                 let entry = entry.as_mut().ok_or("empty thread slot")?;
                 if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
                     return Err("thread is running a vCPU");
+                }
+                if let Some(expected_gen) = expected_generation {
+                    if entry.tcb.generation != expected_gen {
+                        return Err("thread incarnation changed since the capability probe");
+                    }
                 }
                 let was_dying = entry.tcb.dying;
                 entry.tcb.dying = true;
@@ -9153,3 +9163,14 @@ pub mod r_cnode_audit1;
 // pin failures on `| vmm-rev-1` are expected fallout for the next
 // corrective's re-aim.
 pub mod r_vmm_rev1;
+
+// r_tcb_corr — a-tcb-corr (corr/tcb-1): the TCB-1 corrective —
+// F-TCB-1-1's gen-in-tuple + dying + mask drain consults and the
+// is_migrating delete/suspend/set_affinity gates, F-TCB-1-2's
+// configure state gate, F-TCB-1-3's dying-gate census across every
+// re-admission path plus pick_next/steal, F-TCB-1-4's (idx, gen)
+// incarnation-exact probe discipline across the door layer,
+// F-TCB-1-5's committed pending-exit delete refusal, F-TCB-1-7's
+// four-way mask consult, and the report/ledger-row-END/sidecar
+// fields.
+pub mod r_tcb_corr;

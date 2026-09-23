@@ -171,7 +171,7 @@ mod tests {
         // The caller rollback covers only already-pushed
         // BootedComponents — now correctly, with the armed generation.
         assert!(flat_c.contains("forbootedinset.components.iter(){"));
-        assert!(flat_c.contains("let_=crate::sched::scheduler::delete_thread(booted.thread_idx);"));
+        assert!(flat_c.contains("let_=crate::sched::scheduler::delete_thread(booted.thread_idx,None);"));
         assert!(flat_c.contains("let_=crate::cap::space::destroy_cspace_handle(booted.cspace_root);"));
         assert!(flat_c.contains("let_=crate::mm::vmm::destroy_vspace("));
         assert!(flat_c.contains("crate::mm::vmm::vspace_generation_of(vspace_phys)"));
