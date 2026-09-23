@@ -84,9 +84,12 @@ mod tests {
         let dv_pos = flat_sys
             .find("crate::iommu::verify_domain_translation(domain)")
             .expect("verify_domain_translation gone from the arm");
+        // Re-aim (virt-r1-corr): the per-IOVA loop now walks each
+        // ring's full EXTENT — (iova, len) pairs, not bare bases
+        // (F-VIRT-REV-1-2).
         let iv_pos = flat_sys
-            .find("foriovain[frame.r10,frame.r8,frame.r9]")
-            .expect("the per-IOVA verification loop is gone");
+            .find("for(iova,len)in[(frame.r10,")
+            .expect("the per-IOVA extent loop is gone");
         let arm_pos = flat_sys
             .find("mmio::setup_queue(entry.bar_phys,common.offset,frame.rsiasu16,frame.rdxasu16,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
             .expect("the bounded setup_queue call moved");
@@ -94,9 +97,10 @@ mod tests {
             domain_pos < dv_pos && dv_pos < iv_pos && iv_pos < arm_pos,
             "check→translate→arm ordering broken"
         );
-        // The per-IOVA loop verifies each of the three ring tables.
+        // The per-IOVA loop verifies each of the three ring EXTENTS
+        // (Re-aim (virt-r1-corr): the probe takes `len`).
         assert!(flat_sys.contains(
-            "crate::iommu::verify_iova_translation(domain,iova)"
+            "crate::iommu::verify_iova_translation(domain,iova,len)"
         ));
         // The once-ever latch is deleted — the static, its load,
         // and its store are all gone (comments may name it).
@@ -135,7 +139,7 @@ mod tests {
         // The new proof doors exist in the iommu surface.
         let iommu = flat(&read_anchor(IOMMU));
         assert!(iommu.contains("pubfnverify_domain_translation(domain:DmaDomainId)"));
-        assert!(iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64)"));
+        assert!(iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64,len:u64,)"));
     }
 
     /// F-VIRT-1-2 — every offset is bounded against the granted

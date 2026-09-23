@@ -45,10 +45,14 @@ mod tests {
     // now 141,883 (post-a-mem-corr-merge).
     // Re-aim (a-virt-corr-merge): sch-r1-corr +296 → 142,179;
     // a-virt-corr +367 → 142,546 merged.
-    const EXPECT_LOC: usize = 143_071;
+    const EXPECT_LOC: usize = 143_233;
     // Re-aim (mem-r1-corr): +497 — incarnation/generation plumbing,
     // CAP_SPACE-held consult+walk doors, parked-free degrade,
     // honored frees — 142,408.
+    // Re-aim (virt-r1-corr): +162 — CAP_SPACE umbrella, per-IOVA
+    // extent probe, armed-record retire + typed refusals,
+    // different-queue refusal + NOTIFY armed-record gate, grant
+    // honest tail — 143,233.
     const EXPECT_UNSAFE: usize = 557;
     const EXPECT_ASM: usize = 132;
 
@@ -223,7 +227,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,071", "557", "132"] {
+        for s in ["248", "143,233", "557", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

@@ -1,0 +1,125 @@
+# virt-r1-corr — the virt-rev-1 corrective: land every finding of
+# docs/reviews/REV-VIRT-1.md (REVISE 0c/1M/4m/3n) on corr/virt-r1;
+# nothing beyond the review's scope moved.
+# lane: corr/virt-r1 off hoplite/parion-f1e092d0 (base head ef0e12c7,
+# the review/virt-1 merge)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-2bc1ba7a78824095a90b00197d56f315)
+BASE: hoplite/parion-f1e092d0 @ ef0e12c7
+BRANCH: corr/virt-r1
+COMMITS: corr virt-r1: ×1
+SCOPE: kernel/src/syscall/mod.rs (SETUP_QUEUE arm: named
+       #[cfg(iommu-program)] CAP_SPACE hold ahead of VIRTIO_DEVICES —
+       F-VIRT-REV-1-1; per-IOVA extent legs (iova,len) ×3 —
+       F-VIRT-REV-1-2; armed-record retire on all 3 post-enable
+       unwind legs — F-VIRT-REV-1-3; typed `if !cfg!(pci-program)`
+       refusals on all five VirtioDevice doors + `let common =
+       match` consults — F-VIRT-REV-1-4; different-queue arm refusal
+       `other-queue-armed` — F-VIRT-REV-1-5; NOTIFY gates on the
+       armed record — F-VIRT-REV-1-6); kernel/src/iommu/mod.rs
+       (verify_iova_translation gains `len`, walks first..=last
+       4KiB pages — F-VIRT-REV-1-2; F-VIRT-REV-1-8 narrowness note
+       at the check site); kernel/src/virtio/boot_selftest.rs
+       (claim grant = `w.end() - bar_phys` honest tail —
+       F-VIRT-REV-1-7); pins re-aimed in-lane (r_virt_rev1 test1/2/3/
+       4/5/6/7, r_virt_corr ×3, r_virt_audit1 ×3 — all
+       `// Re-aim (virt-r1-corr):`); host pins r_virt_r1_corr.rs ×7
+       at lib.rs END; recount 248/143,233/557/132 (+162); TCB
+       statement §2/§3 + hop (xiv); three inventory doc recount
+       rows; r42_2/r42_6/r_mem_rev1 constants; one `| virt-r1-corr |`
+       row at END of ## U-ledger.
+METHOD: every finding dispositioned per the review's own fix text:
+       F-1-1 — hoist CAP_SPACE above the VIRTIO_DEVICES hold on the
+       arm (matching the drain's umbrella; the DMA_UNMAP arm already
+       carried the same cfg-gated shape) — no new ungated edge class;
+       F-1-2 — the probe covers the span, not the base page:
+       first=iova&!(PAGE_SIZE-1), last=(iova+len-1)&!(PAGE_SIZE-1),
+       per-page leaf present + non-identity, checked_add on the end;
+       the arm passes the three ring extents derived from the same
+       driver-supplied queue_size the program consumes (16·q /
+       6+2·q / 6+8·q); F-1-3 — each post-enable unwind leg retires
+       `queue_armed=false; queue_notify_offset=None;
+       armed_queue_idx=0` inside the held table — record and enable
+       die together, a same-queue re-setup still programs;
+       F-1-4 — `if !cfg!(feature = "pci-program")` → u64::MAX +
+       serial reason on SETUP_QUEUE/NOTIFY/READ_ISR/GET_STATUS/
+       SET_STATUS; `common_cfg == None` → u64::MAX via match on all
+       three consults (SETUP_QUEUE no-common-cfg, GET_STATUS,
+       SET_STATUS); the cfg! refusal shape keeps every arm's
+       #[cfg]-block set frozen — cfg'd `0` tails and the
+       `#[cfg(not(pci-program))] 0` stub stay verbatim → manifest
+       shape unchanged; F-1-5 — DIFFERENT-queue refusal while armed
+       (the TCG fault arc re-arms queue 0 deliberately — a blanket
+       refuse-while-armed would break it; queue 0 re-arms at
+       pt_leg.rs:1145/1370/1388/1437 are all same-queue);
+       F-1-6 — NOTIFY refuses `!queue_armed || armed_queue_idx !=
+       rsi` before the offset consult (the offset stamp still
+       survives disarm_queue_for_bdf — the drain's own probe is
+       load-bearing); F-1-7 — the claim-facing grant claims the
+       honest tail `w.end() - bar_phys`, map + delivered grant +
+       entry.bar_len all carry it; F-1-8 — documented at the check
+       site (both in-tree backends program PAGE_SIZE leaves only —
+       intel_vtd + amd_vi `for page in 0..pages` verified in-pin).
+PINS:
+  kernel/tests/r01a-host/src/r_virt_r1_corr.rs (new, at lib.rs END):
+    rev1_1_arm_carries_the_cap_space_umbrella
+    rev1_2_iova_probe_covers_the_ring_extent
+    rev1_3_1_5_armed_record_dies_with_the_enable
+    rev1_4_typed_refusals_not_silent_zeroes
+    rev1_7_claim_grant_is_the_honest_tail
+    rev1_8_narrowness_note_documented
+    position_ledger_and_sidecar
+  re-aimed in-lane: r_virt_rev1 (test1 cap-space ordering + extent
+    loop + (domain,iova,len) sig; test2 record-retire ×3; test3
+    extent-walk needles; test4 typed refusals + cfg'd tails;
+    test5 door-level gates; test6 honest tail; test7 +F-VIRT-REV-1-8
+    needles); r_virt_corr ×3 (call sigs + arm loop); r_virt_audit1
+    ×3 (call sigs + arm loop).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+  bash tools/run-r39-6-tcg.sh --init-features ptvblk \
+    --run-root /tmp/virt-r1-corr-tcg/ptvblk --timeout 280
+VERDICT:
+  Corrective landed — all eight findings dispositioned on
+  corr/virt-r1; pins + docs + ledger + sidecar carried.
+
+== host suite (r01a-host) ==
+SUITE RESULT:
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+exit=0
+test result: ok. 3480 passed; 0 failed; 19 ignored; 0 measured;
+             0 filtered out
+
+== check-abi-freeze ==
+ABI FREEZE:
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+NOTE: ABI-FREEZE-1.0.md §5 rows 40-44 still document the pre-fix
+`0 — success-shaped no-op` degrade legs; post-fix runtime returns
+u64::MAX (MAX is not a new wire shape — the manifest diff stays
+clean). Frozen-doc wording = architect's amendment territory.
+
+== TCG ==
+bash tools/run-r39-6-tcg.sh --init-features ptvblk \
+    --run-root /tmp/virt-r1-corr-tcg/ptvblk --timeout 280
+  -> [QEMU] iteration 1 exit=124 marker_chains=OK
+     log_sha256=52bd979094f2cfdf1616202c22481daacb3821a8892cb77b8f6682336d953f97
+     iter1_marker_chains=present_in_order
+     (exit=124 is the --timeout kill by design — chains verified
+     present_in_order from the serial log)
+  required markers present:
+     :593 [vmm_smoke] pt vblk live armed
+     :636 [vmm_smoke] pt msi vblk doorbell ok
+  the fault legs still exercise the refusal path — the extent probe
+  now logs the bounded span:
+     :694 [IOMMU] verify queue-iova FAIL reason=leaf-absent
+          iova=0x8400000
+     :695 [PHASE4] dma translation FAIL reason=queue-iova-untranslated
+          ProgramGuardFailed iova=0x8400000 len=0x80
+     (fault + fault2 arcs unchanged — all re-arms are same-queue)
+TCG-only evidence, never hardware claims.

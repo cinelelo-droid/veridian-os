@@ -272,3 +272,24 @@ Re-derived under the stated convention after merging `corr/mem-r1` onto
 the a-virt-corr tree: **248 .rs / 143,071 LoC / 557 lexical unsafe /
 132 `asm!`** — +525 LoC vs the a-virt-corr-merge figure; unsafe and
 `asm!` unchanged.
+
+### virt-r1-corr recount row (2026-09-23 — re-derived post-virt-r1-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 143,233
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 557 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++162 LoC vs the mem-r1-corr-merge row — the virt-r1-corr kernel/src
+delta (`syscall/` +132: `mod.rs` +132 — the SETUP_QUEUE CAP_SPACE
+umbrella, the armed-record retire on the three post-enable unwind
+legs, the different-queue arm refusal, the NOTIFY armed-record gate,
+and the typed `!pci-program`/`common_cfg`-absent refusals across the
+five doors; `iommu/` +27: `mod.rs` +27 — the per-IOVA extent walk +
+the F-VIRT-REV-1-8 narrowness note; `virtio/` +3:
+`boot_selftest.rs` +3 — the claim grant's honest tail). No
+`unsafe`/`asm!` delta.

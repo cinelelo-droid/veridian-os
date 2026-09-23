@@ -8841,3 +8841,14 @@ pub mod r_arch_audit1;
 // unchanged invariants, and the ledger-row-END + sidecar fields.
 pub mod r_mem_r1_corr;
 pub mod r_virt_rev1;
+
+// Lane `virt-r1-corr` (corr/virt-r1): pins for the virt-rev-1
+// corrective — the SETUP_QUEUE CAP_SPACE umbrella
+// (F-VIRT-REV-1-1), the per-IOVA extent probe (F-VIRT-REV-1-2),
+// the armed-record retire on post-enable failures + the typed
+// refusals (F-VIRT-REV-1-3/-4), the different-queue arm refusal +
+// the NOTIFY armed-record gate (F-VIRT-REV-1-5/-6), the claim
+// grant's honest tail (F-VIRT-REV-1-7), the F-VIRT-REV-1-8
+// narrowness note, and the ledger-row position +
+// successor-family whitelist + sidecar fields.
+pub mod r_virt_r1_corr;

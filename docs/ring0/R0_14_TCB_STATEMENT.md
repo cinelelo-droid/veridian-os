@@ -45,13 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **143,071** | **+2,687** |
+| `kernel/src` LoC | 140,384 | **143,233** | **+2,849** |
 | lexical unsafe sites | 556 | **557** | +1 |
 | `asm!` invocations | 132 | **132** | 0 |
 
-**Drift explained verbatim:** the +1,795 LoC lands in twelve hops, all
-**Drift explained verbatim:** the +1,499 LoC lands in ten hops, all
-**Drift explained verbatim:** the +1,996 LoC lands in eleven hops, all
+**Drift explained verbatim:** the +2,849 LoC lands in fourteen hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -131,7 +129,16 @@ corrective): `mm/` +237, `syscall/` +113, `arch/` +90, `sched/`
 grants — the CAP_SPACE-held consult+walk on TCB_CONFIGURE /
 MAP_FRAME-decoded / release_provisioned_user_stack, the
 DetectorOffline parked-free degrade, the honored frees) —
-142,546 carried to 143,071. Hops (i)–(ix) and (xi)–(xiii) carry
+142,546 carried to 143,071. (xiv) +162 — `virt-r1-corr` (the
+virt-rev-1 corrective): `syscall/` +132 (`mod.rs` +132),
+`iommu/` +27 (`mod.rs` +27), `virtio/` +3 (`boot_selftest.rs` +3)
+— the SETUP_QUEUE arm's CAP_SPACE umbrella (F-VIRT-REV-1-1), the
+per-IOVA extent probe (F-VIRT-REV-1-2), the armed-record retire on
+post-enable failure + the typed refusals (F-VIRT-REV-1-3/-4), the
+different-queue arm refusal + the NOTIFY armed-record gate
+(F-VIRT-REV-1-5/-6), the claim grant's honest tail
+(F-VIRT-REV-1-7), and the F-VIRT-REV-1-8 narrowness note — 143,071
+carried to 143,233. Hops (i)–(ix) and (xi)–(xiv) carry
 no `unsafe`/`asm!` delta — the counts reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
 `unsafe {}` walk block, mm `vmm` 20→21) and no asm delta.
@@ -142,20 +149,20 @@ carries the first unsafe delta (+1 — `unmap_page_expect`'s
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,010 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 5,241 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,079 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `iommu/` | 14 | 7,921 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `syscall/` | 5 | 8,211 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,811 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,194 | 9 | 0 | `space` 9 |
-| `virtio/` | 35 | 15,245 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
+| `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **143,071** | **557** | **132** | sums re-derived in-pin |
+| **total** | **248** | **143,233** | **557** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

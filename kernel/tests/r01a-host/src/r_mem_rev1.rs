@@ -639,9 +639,10 @@ mod tests {
             }
         }
         // Re-aim (mem-r1-corr-merge): merged count 143,071.
+        // Re-aim (virt-r1-corr): own-tree count 143,233 (+162).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_071, 557, 132),
+            (248, 143_233, 557, 132),
             "the post-mem-r1-corr-merge recount cells drifted"
         );
         // The pins carry the same constants.

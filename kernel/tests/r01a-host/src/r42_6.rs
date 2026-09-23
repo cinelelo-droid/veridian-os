@@ -298,12 +298,13 @@ mod tests {
     /// merged HEAD (a-virt-corr-merge): 248 .rs / 142,546 LoC.
     /// merged HEAD (mem-r1-corr-merge): 248 .rs / 143,071 LoC /
     /// 557 unsafe / 132 asm! — the refreshed docs carry the same.
+    /// lane-cut (virt-r1-corr own-tree): 248 .rs / 143,233 LoC / 557 unsafe / 132 asm.
     /// The merged-HEAD recounts collapse to the one honest row.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_071, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 143_233, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 557, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 132, "asm! count drifted: {asm}");
         for (doc, name) in [

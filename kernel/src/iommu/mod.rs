@@ -2308,14 +2308,26 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
     Ok(())
 }
 
-/// F-VIRT-1-1: per-IOVA leaf proof — resolve `iova`'s SLPT leaf on the
+/// F-VIRT-1-1 + F-VIRT-REV-1-2: per-IOVA EXTENT proof — every page of
+/// `[iova, iova + len)` resolves a present, non-identity leaf on the
 /// backend `domain`'s devices resolve to (the GAP-25-7 backend dispatch,
-/// same as [`verify_domain_translation`]), requiring the leaf present and
-/// non-identity. Called once per programmed ring base at SETUP_QUEUE so
-/// every setup verifies ITS IOVAs — the replacement for the once-ever
-/// `TRANSLATION_LOGGED` latch.
+/// same as [`verify_domain_translation`]). Called once per programmed
+/// ring at SETUP_QUEUE so every setup verifies ITS ring's full byte
+/// extent — a boundary-crossing span can no longer verify its first
+/// page and skip the rest. `len == 0` probes the base page.
+///
+/// F-VIRT-REV-1-8: the non-identity compare is exact only while leaves
+/// are PAGE_SIZE-granular — both in-tree backends program 4 KiB leaves,
+/// so a leaf's base IS the IOVA's own page. A large leaf (2 MiB/1 GiB)
+/// bases below its covered page, so `leaf_base == iova_page` would
+/// false-negative a genuine identity mapping — revisit if any backend
+/// ever programs large leaves.
 #[cfg(feature = "iommu-program")]
-pub fn verify_iova_translation(domain: DmaDomainId, iova: u64) -> Result<(), IommuError> {
+pub fn verify_iova_translation(
+    domain: DmaDomainId,
+    iova: u64,
+    len: u64,
+) -> Result<(), IommuError> {
     let manager = SMOKE_MANAGER.lock();
     let backend = manager.domain_table_backend(manager.domain(domain)?)?;
     let aw = match backend {
@@ -2326,24 +2338,39 @@ pub fn verify_iova_translation(domain: DmaDomainId, iova: u64) -> Result<(), Iom
         .domain(domain)?
         .second_level_root
         .ok_or(IommuError::DomainNotFound)?;
-    let iova_page = iova & !(PAGE_SIZE - 1);
-    let leaf = match backend {
-        IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova_page, aw)?,
-        IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova_page)?,
+    let walk = |iova_page: u64| -> Result<u64, IommuError> {
+        match backend {
+            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova_page, aw),
+            IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova_page),
+        }
     };
-    if leaf & 1 == 0 {
-        crate::serial_println!(
-            "[IOMMU] verify queue-iova FAIL reason=leaf-absent iova={:#x}",
-            iova_page
-        );
-        return Err(IommuError::ProgramGuardFailed);
-    }
-    if leaf & 0x000F_FFFF_FFFF_F000 == iova_page {
-        crate::serial_println!(
-            "[IOMMU] verify queue-iova FAIL reason=leaf-identity iova={:#x}",
-            iova_page
-        );
-        return Err(IommuError::ProgramGuardFailed);
+    // The extent's inclusive first..=last 4 KiB page walk.
+    let first = iova & !(PAGE_SIZE - 1);
+    let last = iova
+        .checked_add(len.saturating_sub(1))
+        .ok_or(IommuError::ProgramGuardFailed)?
+        & !(PAGE_SIZE - 1);
+    let mut iova_page = first;
+    loop {
+        let leaf = walk(iova_page)?;
+        if leaf & 1 == 0 {
+            crate::serial_println!(
+                "[IOMMU] verify queue-iova FAIL reason=leaf-absent iova={:#x}",
+                iova_page
+            );
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        if leaf & 0x000F_FFFF_FFFF_F000 == iova_page {
+            crate::serial_println!(
+                "[IOMMU] verify queue-iova FAIL reason=leaf-identity iova={:#x}",
+                iova_page
+            );
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        if iova_page >= last {
+            break;
+        }
+        iova_page += PAGE_SIZE;
     }
     Ok(())
 }

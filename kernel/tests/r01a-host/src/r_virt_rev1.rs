@@ -54,24 +54,30 @@ mod tests {
             .to_string()
     }
 
-    /// Verified-good + F-VIRT-REV-1-1 — the arm runs check→translate→arm
-    /// in real CFG order (domain consult < domain verify < per-IOVA
-    /// verify < `setup_queue` < `drop(table)`), all inside the
-    /// `VIRTIO_DEVICES` hold — the nesting that is itself the finding:
-    /// `drain_held_binding` holds `SMOKE_MANAGER` across
-    /// `held_binding_queue_armed`/`armed_notify_for_bdf`/
-    /// `disarm_queue_for_bdf`, each of which re-takes `VIRTIO_DEVICES`
-    /// (`with_entry`), while the arm takes SMOKE inside VIRTIO with no
-    /// CAP_SPACE umbrella.
+    /// Verified-good + F-VIRT-REV-1-1 — Re-aim (virt-r1-corr): the
+    /// arm now carries CAP_SPACE ahead of the table hold — the
+    /// documented CAP_SPACE → VIRTIO_DEVICES → SMOKE_MANAGER order the
+    /// DMA_UNMAP arm already follows — so the verify legs'
+    /// VIRTIO→SMOKE consults run under the umbrella that serializes
+    /// against the drain (no new ungated edge class). The nested
+    /// consult shape stays: `drain_held_binding` holds `SMOKE_MANAGER`
+    /// across `held_binding_queue_armed`/`armed_notify_for_bdf`/
+    /// `disarm_queue_for_bdf`, each re-taking `VIRTIO_DEVICES`
+    /// (`with_entry`).
     #[test]
     fn rev1_f_virt_rev_1_1_check_translate_arm_inside_table_hold() {
         let sys = flat(&read_anchor(SYS));
         let arm = sys
             .find("SYS_VIRTIO_SETUP_QUEUE=>")
             .expect("SYS_VIRTIO_SETUP_QUEUE arm gone");
-        let body = &sys[arm..(arm + 9000).min(sys.len())];
+        let body = &sys[arm..(arm + 12000).min(sys.len())];
+        // Re-aim (virt-r1-corr): CAP_SPACE precedes the table hold —
+        // the documented umbrella the finding demanded.
+        let cap_pos = body
+            .find("crate::cap::space::CAP_SPACE.lock()")
+            .expect("the arm's CAP_SPACE umbrella moved");
         let table_pos = body
-            .find("lettable=crate::virtio::handoff::VIRTIO_DEVICES.lock();")
+            .find("letmuttable=crate::virtio::handoff::VIRTIO_DEVICES.lock();")
             .expect("the arm's table lock moved");
         let consult_pos = body
             .find("letdomain=matchentry.iommu_domain")
@@ -80,22 +86,24 @@ mod tests {
             .find("crate::iommu::verify_domain_translation(domain)")
             .expect("verify_domain_translation gone from the arm");
         let iv_pos = body
-            .find("foriovain[frame.r10,frame.r8,frame.r9]")
-            .expect("the per-IOVA verification loop is gone");
+            .find("for(iova,len)in[(frame.r10,")
+            .expect("the per-IOVA extent loop is gone");
         let arm_pos = body
             .find("mmio::setup_queue(")
             .expect("the bounded setup_queue call moved");
         let drop_pos = body
             .find("drop(table);")
             .expect("the table drop moved");
-        // The fix shape: consult < domain-verify < per-IOVA < arm < drop.
+        // The fix shape: CAP_SPACE < table < consult < domain-verify
+        // < per-IOVA < arm < drop.
         assert!(
-            table_pos < consult_pos
+            cap_pos < table_pos
+                && table_pos < consult_pos
                 && consult_pos < dv_pos
                 && dv_pos < iv_pos
                 && iv_pos < arm_pos
                 && arm_pos < drop_pos,
-            "check→translate→arm ordering broken inside the table hold"
+            "CAP_SPACE→VIRTIO→SMOKE ordering broken on the arm"
         );
         // The finding's anchor: the verify legs run BEFORE `drop(table)`
         // — SMOKE_MANAGER is taken inside the VIRTIO_DEVICES hold.
@@ -105,7 +113,7 @@ mod tests {
             "verify_domain_translation no longer opens on SMOKE_MANAGER"
         );
         assert!(
-            iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64)->Result<(),IommuError>{letmanager=SMOKE_MANAGER.lock();"),
+            iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64,len:u64,)->Result<(),IommuError>{letmanager=SMOKE_MANAGER.lock();"),
             "verify_iova_translation no longer opens on SMOKE_MANAGER"
         );
         // The cross-edge: the drain's pub wrapper holds SMOKE across the
@@ -186,34 +194,43 @@ mod tests {
             sys.contains("crate::virtio::transport::mmio::write_bar16(bar_phys,common_off+28,0,bar_len,)"),
             "the epilogue's bounded enable-clear moved"
         );
-        // F-VIRT-REV-1-3 anchor: no unwind leg retires the record —
-        // `queue_armed`/`queue_notify_offset` are never written in the
-        // syscall surface (only the handoff stamp/teardown clear them).
-        assert!(
-            !sys.contains("queue_armed=false"),
-            "a syscall-side armed-record clear appeared"
+        // F-VIRT-REV-1-3 — Re-aim (virt-r1-corr): every arm-side
+        // unwind leg now retires the armed record with the hardware
+        // enable (record and enable die together) — exactly the three
+        // post-enable legs, in the arm body only.
+        assert_eq!(
+            body.matches("e.queue_armed=false;e.queue_notify_offset=None;e.armed_queue_idx=0;").count(),
+            3,
+            "a post-enable unwind leg lost its armed-record retire"
         );
         assert!(
-            !sys.contains(".queue_notify_offset="),
-            "a syscall-side notify-offset write appeared"
+            body.matches("ifletSome(e)=table[idx].as_mut(){").count() >= 3,
+            "the record-retire mutation site moved"
         );
     }
 
-    /// Verified-good + F-VIRT-REV-1-2 — the per-IOVA door proves the
-    /// base page's leaf present + non-identity (and nothing more: one
-    /// leaf read, no extent walk, no permission consult, no recorded-
-    /// HPA match — the finding's exact shape).
+    /// Verified-good + F-VIRT-REV-1-2 — Re-aim (virt-r1-corr): the
+    /// per-IOVA door now proves the ring's whole EXTENT — an inclusive
+    /// `first..=last` 4 KiB page walk, each leaf present + non-identity
+    /// (the signature takes `len`; the arm passes the three ring spans
+    /// derived from the driver-supplied queue_size).
     #[test]
     fn rev1_f_virt_rev_1_2_iova_probe_is_base_page_presence_only() {
         let iommu = flat(&read_anchor(IOMMU));
         let pos = iommu
-            .find("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64)")
+            .find("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64,len:u64,)")
             .expect("verify_iova_translation gone");
-        let body = &iommu[pos..(pos + 3200).min(iommu.len())];
-        assert!(
-            body.contains("letiova_page=iova&!(PAGE_SIZE-1);"),
-            "the base-page alignment moved"
-        );
+        let body = &iommu[pos..(pos + 3600).min(iommu.len())];
+        // The extent walk: first/last page bounds + an advancing page
+        // cursor over the whole span.
+        for needle in [
+            "letfirst=iova&!(PAGE_SIZE-1);",
+            "letlast=iova",
+            ".checked_add(len.saturating_sub(1))",
+            "iova_page+=PAGE_SIZE",
+        ] {
+            assert!(body.contains(needle), "the extent walk's `{needle}` moved");
+        }
         assert!(
             body.contains("leaf&1==0"),
             "the present check moved"
@@ -221,11 +238,6 @@ mod tests {
         assert!(
             body.contains("leaf&0x000F_FFFF_FFFF_F000==iova_page"),
             "the non-identity check moved"
-        );
-        // Single-leaf probe — no page loop over the ring's extent.
-        assert!(
-            !body.contains("forpagein"),
-            "verify_iova_translation gained an extent walk — re-aim the pin"
         );
         // No permission-bit consult on the leaf.
         assert!(
@@ -244,47 +256,87 @@ mod tests {
         );
     }
 
-    /// F-VIRT-REV-1-4 anchors — the arm falls through `0` when
-    /// `common_cfg` is `None`, and `not(pci-program)` legs on the
-    /// sibling doors return `0` verbatim (the A-VIRT-1-5 typed refusal
-    /// landed on DMA_UNMAP only).
+    /// F-VIRT-REV-1-4 — Re-aim (virt-r1-corr): the silent-success legs
+    /// are typed refusals now. `common_cfg == None` refuses on the three
+    /// doors that consult it (SETUP_QUEUE/GET_STATUS/SET_STATUS via
+    /// `let common = match`), and every door carries an
+    /// `if !cfg!(pci-program)` typed refusal — the A-VIRT-1-5 shape that
+    /// keeps the #[cfg]-block set frozen (the cfg'd `0`/stub tails stay
+    /// verbatim, so the manifest shape is unchanged).
     #[test]
     fn rev1_f_virt_rev_1_4_silent_success_residue() {
         let sys = flat(&read_anchor(SYS));
         let arm = sys
             .find("SYS_VIRTIO_SETUP_QUEUE=>")
             .expect("SYS_VIRTIO_SETUP_QUEUE arm gone");
-        let body = &sys[arm..(arm + 9000).min(sys.len())];
+        let body = &sys[arm..(arm + 12000).min(sys.len())];
+        // The common_cfg consult is a typed-refusal match, not an
+        // if-let that fell through `0`.
         assert!(
-            body.contains("ifletSome(common)=entry.device.common_cfg"),
-            "the common_cfg gate moved"
+            body.contains("letcommon=matchentry.device.common_cfg{Some(c)=>c,None=>"),
+            "the common_cfg typed-refusal gate moved"
         );
-        // The arm's tail is a bare `0` — a `None` common_cfg (or a
-        // !pci-program build) reports success with nothing programmed.
         assert!(
-            body.contains("returnsetup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16);}}0}"),
-            "the SETUP_QUEUE silent-0 fallthrough moved"
+            !body.contains("ifletSome(common)=entry.device.common_cfg"),
+            "the common_cfg if-let fallthrough survived"
         );
-        // NOTIFY's !pci-program leg returns 0 verbatim.
+        // The arm's own typed refusal under !pci-program (`cfg!` — the
+        // #[cfg]-block set stays frozen), with its serial reason.
+        assert!(
+            body.contains("if!cfg!(feature=\"pci-program\")"),
+            "the SETUP_QUEUE !pci-program typed refusal moved"
+        );
+        for needle in ["reason=pci-program-absent", "reason=no-common-cfg"] {
+            assert!(body.contains(needle), "SETUP_QUEUE lost `{needle}`");
+        }
+        // The arm still ends armed → `0` — success only through the
+        // epilogue return (the bare `0` tail is unreachable text kept
+        // for the frozen block set).
+        assert!(
+            body.contains("returnsetup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16);}0}"),
+            "the SETUP_QUEUE epilogue return moved"
+        );
+        // NOTIFY: typed refusal before the consult; the cfg'd `0` stub
+        // tail stays verbatim (manifest-frozen text).
         let notify = sys
             .find("SYS_VIRTIO_NOTIFY=>")
             .expect("SYS_VIRTIO_NOTIFY arm gone");
-        let nbody = &sys[notify..(notify + 2400).min(sys.len())];
+        let nbody = &sys[notify..(notify + 3000).min(sys.len())];
+        assert!(
+            nbody.contains("if!cfg!(feature=\"pci-program\")")
+                && nbody.contains("[VIRTIO]NOTIFYFAILreason=pci-program-absent"),
+            "the NOTIFY typed refusal moved"
+        );
         assert!(
             nbody.contains("#[cfg(not(feature=\"pci-program\"))]0"),
-            "the NOTIFY silent-success leg moved"
+            "the NOTIFY cfg'd tail moved"
         );
-        // The DMA_UNMAP refusal (the one door that got it) still stands.
+        // The sibling doors took the same shape: GET_STATUS,
+        // SET_STATUS, READ_ISR each refuse typed under !pci-program,
+        // and the common_cfg consults are typed matches.
+        for door in [
+            "[VIRTIO]GET_STATUSFAILreason=pci-program-absent",
+            "[VIRTIO]SET_STATUSFAILreason=pci-program-absent",
+            "[VIRTIO]READ_ISRFAILreason=pci-program-absent",
+        ] {
+            assert!(sys.contains(door), "missing door refusal `{door}`");
+        }
+        // The DMA_UNMAP refusal (the door that started the shape)
+        // still stands.
         assert!(
             sys.contains("DMA_UNMAPFAILreason=iommu-gate-absent"),
             "the DMA_UNMAP typed refusal moved"
         );
     }
 
-    /// F-VIRT-REV-1-5 + F-VIRT-REV-1-6 anchors — the armed record is a
-    /// single slot overwritten per arm (no multi-queue refusal), and
-    /// NOTIFY gates on the offset stamp with no `queue_armed` consult;
-    /// `disarm_queue_for_bdf` clears the armed bit and leaves the stamp.
+    /// F-VIRT-REV-1-5 + F-VIRT-REV-1-6 — Re-aim (virt-r1-corr): the
+    /// single-slot record now REFUSES a different queue's arm while one
+    /// is live (`queue_armed && armed_queue_idx != rsi` → typed refusal;
+    /// a same-queue re-setup re-programs its own queue), and NOTIFY
+    /// gates on `queue_armed` + the armed-queue index before consulting
+    /// the offset stamp — the door serves only the record's own armed
+    /// queue. `disarm_queue_for_bdf` still clears the armed bit and
+    /// leaves the stamp (probe-load-bearing).
     #[test]
     fn rev1_f_virt_rev_1_5_1_6_single_slot_and_stamp_gated_notify() {
         let handoff = flat(&read_anchor(HANDOFF));
@@ -307,19 +359,32 @@ mod tests {
             !mbody.contains("ifentry.queue_armed"),
             "mark_queue_armed_indexed gained a second-queue refusal — re-aim"
         );
-        // NOTIFY consults the stamp, never the armed bit.
+        // The arm-side refusal: a different queue's setup while one is
+        // armed refuses typed (the stamp fn stays unconditional — the
+        // door carries the gate).
         let sys = flat(&read_anchor(SYS));
+        let arm = sys
+            .find("SYS_VIRTIO_SETUP_QUEUE=>")
+            .expect("SYS_VIRTIO_SETUP_QUEUE arm gone");
+        let abody = &sys[arm..(arm + 12000).min(sys.len())];
+        assert!(
+            abody.contains("ifentry.queue_armed&&entry.armed_queue_idx!=frame.rsiasu16")
+                && abody.contains("reason=other-queue-armed"),
+            "the different-queue arm refusal moved"
+        );
+        // NOTIFY consults the armed record first — queue_armed AND the
+        // armed queue's own index — then the stamp.
         let notify = sys
             .find("SYS_VIRTIO_NOTIFY=>")
             .expect("SYS_VIRTIO_NOTIFY arm gone");
-        let nbody = &sys[notify..(notify + 2400).min(sys.len())];
+        let nbody = &sys[notify..(notify + 3000).min(sys.len())];
+        assert!(
+            nbody.contains("if!entry.queue_armed||entry.armed_queue_idx!=frame.rsiasu16"),
+            "the NOTIFY armed-record gate moved"
+        );
         assert!(
             nbody.contains("entry.queue_notify_offset{Some(off)=>off,None=>returnu64::MAX"),
             "the NOTIFY offset gate moved"
-        );
-        assert!(
-            !nbody.contains("queue_armed"),
-            "NOTIFY started consulting queue_armed — re-aim"
         );
         // The drain's disarm clears armed + the domain stamp; the offset
         // stamp survives (probe-load-bearing).
@@ -343,15 +408,16 @@ mod tests {
         );
     }
 
-    /// F-VIRT-REV-1-7 anchor — the claim-facing grant's extent is the
-    /// containing window's full length anchored at `bar_phys`: the map,
-    /// the delivered grant, and `entry.bar_len` can all overrun the
-    /// authored window's end when `w.phys() < bar_phys`.
+    /// F-VIRT-REV-1-7 — Re-aim (virt-r1-corr): the claim-facing
+    /// grant's extent is now the honest tail — for a window starting
+    /// below `bar_phys` the map, the delivered grant, and
+    /// `entry.bar_len` claim only `w.end() - bar_phys`, never the
+    /// full span.
     #[test]
     fn rev1_f_virt_rev_1_7_claim_grant_extent() {
         let selftest = flat(&read_anchor(SELFTEST));
         assert!(
-            selftest.contains(".find(|w|w.phys()<=bar_phys&&bar_phys<w.end()).map(|w|w.len())"),
+            selftest.contains(".find(|w|w.phys()<=bar_phys&&bar_phys<w.end()).map(|w|w.end()-bar_phys)"),
             "the window-extent lookup moved"
         );
         assert!(
@@ -364,16 +430,24 @@ mod tests {
         );
     }
 
-    /// F-VIRT-REV-1-8 anchor — the non-identity check is page-granular
-    /// (a huge leaf's base never equals a 4 KiB-interior IOVA — the
-    /// latent false-negative), and both mappers only ever program
-    /// `PAGE_SIZE` leaves (why the case is unreachable in-tree).
+    /// F-VIRT-REV-1-8 — Re-aim (virt-r1-corr): the check stays
+    /// page-granular, and the fn now carries its own latent-narrowness
+    /// note (a large leaf's base never equals a 4 KiB-interior IOVA —
+    /// the false-negative is documented at the check site); both
+    /// mappers still only ever program `PAGE_SIZE` leaves (why the
+    /// case stays unreachable in-tree).
     #[test]
     fn rev1_f_virt_rev_1_8_huge_leaf_false_negative_latent() {
         let iommu = flat(&read_anchor(IOMMU));
         assert!(
             iommu.contains("iova&!(PAGE_SIZE-1)") && iommu.contains("leaf&0x000F_FFFF_FFFF_F000==iova_page"),
             "the page-granular non-identity check moved"
+        );
+        // The latent-narrowness note at the check site (the review's
+        // documentation disposition).
+        assert!(
+            iommu.contains("F-VIRT-REV-1-8") && iommu.contains("largeleaf"),
+            "the F-VIRT-REV-1-8 narrowness note moved"
         );
         for mapper in [INTEL, AMD] {
             let src = flat(&read_anchor(mapper));
