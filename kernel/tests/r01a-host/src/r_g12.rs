@@ -341,9 +341,12 @@ mod tests {
         // a-g1-corr followed G12 at END — the END rule lives in
         // r_g_rev3's successor check; this pin asserts the row verbatim.
         let tail = ledger.split("| G12 ").nth(1).expect("G12 row missing");
+        let next_row = tail
+            .lines()
+            .find(|l| l.starts_with("| "));
         assert!(
-            !tail.contains("\n| ") || tail.trim_start_matches('\n').starts_with("| a-"),
-            "an unexpected G-ledger row follows G12"
+            next_row.is_none() || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows G12: {next_row:?}"
         );
         let s = read_anchor(SIDECAR);
         for m in [
