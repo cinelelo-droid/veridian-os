@@ -1,0 +1,170 @@
+# audit-comp-1 — fifteenth external audit: the ported component +
+# platform model machinery — kernel/src/component/ (58 files, ~17.9k
+# LoC: consumer spawn pipeline + collection walker + ustar + parse
+# limits/parser + validator + V1/V2/V3 canonical encoders +
+# fingerprints + update-assessment + lifecycle revision delta +
+# policy evaluator + bounded type constructors) plus
+# kernel/src/platform/ (55 files, ~41.9k LoC: broker.rs delivery/
+# revoke arms + authority.rs token minting + session DropBomb +
+# lifecycle table, ownership.rs ownership + cap-binding tables,
+# device_tree.rs author/register gates + overlay republish,
+# iommu_wiring.rs authoring gates, wiring.rs DMAR join + republish +
+# endpoint IRQ/BAR authoring, graph/builder/canonical/validation/
+# memory/query/interrupt/attributes/provenance/id/relation/node,
+# adapters/* firmware decoders) — plus cross-boundary reach evidence
+# in cap/space.rs (delegation gate :2420-2445, PHASE2_BROKER hold
+# sites) and syscall/mod.rs:5909 (SYS_DEVICE_CLAIM).
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/comp-1 off hoplite/parion-f1e092d0 (head 8725864d)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-b2c882aeb79d4c1493742522f9fdca3d)
+BASE: hoplite/parion-f1e092d0 @ 8725864d
+BRANCH: audit/comp-1
+COMMITS: audit comp-1: ×1
+SCOPE: kernel/src/component/ end-to-end (consumer.rs spawn pipeline
+       :467-721 — spawn_component's five-step commit order
+       vspace→cspace→record→frames→map→load→thread, the
+       spawned-only rollback :703-715, the RIGHTS_ALL gate :292;
+       collection.rs walk_collection :45-113; ustar.rs checked
+       octal walk; parse/{limits,parser,error}.rs bounded source;
+       validator.rs fail-closed validators + validate_rights_subset;
+       validate/{manifest_v2,manifest_v3,service_dependency,
+       capability_request} closed rejection alphabets;
+       canonical/{binary,binary_v2,binary_v3,v2,v3,*_writer,
+       fingerprint*}.rs u16 accumulators under const-asserted
+       maxima; update_assessment/* writer + binary_v1;
+       lifecycle/{mod,revision_delta}.rs closed 14/28 transition
+       table; policy/mod.rs bounded projection; types/* bounded
+       constructors), kernel/src/platform/ end-to-end
+       (broker/broker.rs provision/deliver/issue/clear/revoke/
+       release/bootstrap :115-679 — the attachment flag asymmetry
+       :135/:141-143 vs the :269 two-field guard; broker/authority.rs
+       CAS domain-id allocator + PROHIBITED gate; broker/session.rs
+       DropBomb :41; broker/lifecycle.rs closed transition table;
+       ownership.rs generation-exact ops + grant-rejects-any +
+       release-removes + leaf lock contract :9-15 + rebind capacity
+       preflight + allocate_generation checked_add :671-675;
+       device_tree.rs MmioWindow::new/push_* /register_*/author_*/
+       resolve_device_iommu/iommu_unit/republish_unit_ir all
+       bounded + fail-closed + honest-unknown Sec65Evidence;
+       iommu_wiring.rs unit_scopes/author_one/decode_bar/
+       bar_extent/rom_extent/author_bar_window/register_rmrr_deny_
+       list/resolve_protection; wiring.rs broker_init +
+       join_iommu_inventory + (segment<<8)|joined :741 + journals +
+       republish_dmar_unit_ir :567-581; graph.rs representable_slot
+       u16 assert + wrap-never-0 gen + generation-exact get_node;
+       builder.rs transactional add_node/add_relation + finalize;
+       canonical.rs sorted-prefix snapshot + dup reject;
+       memory.rs PhysicalInterval checked + 9-pair containment
+       table; adapters/ ByteCursor all-checked + semantic/cursor/
+       fragment/composition/merge cores + MADT/SRAT/MCFG/DMAR/IVHD/
+       DTB walk sites all length-gated pre-index + pci_* staging
+       arrays capacity-gated), cross-boundary reach in cap/space.rs
+       (delegation_binding_gate :2420-2445, rebind callers :2472/
+       :2515, claim sweep ~6829, PHASE2_BROKER hold :5211) +
+       capability.rs mint :449-499 (rights mask + Authority refuse +
+       IoPort/Interrupt badge sub-range) + syscall/mod.rs:5909.
+METHOD: source-level re-derivation of every anchor at 8725864d —
+       read-only audit (kernel/src, user/, init/, bootloader/,
+       shared/ never modified); the whole surface swept for
+       unchecked `+`/`*`/`<<`/`as uN` on peer-controlled fields
+       (~200 candidates, all bounded or checked) and every
+       unwrap/expect/panic/index site inspected (the sole panic!
+       is session.rs:41's intentional DropBomb); claim→grant path
+       walked broker-side (deliver_mmio bounds/non-overlap,
+       deliver_irq declared equality, issue_dma_attachment claim
+       admit + token equality, revoke/release retirement,
+       clear_dma_attachment token-exact epoch bump); the lock
+       census found CLAIM_TABLES a documented leaf plus the
+       undocumented CAP_SPACE→PHASE2_BROKER→CLAIM_TABLES edge;
+       provenance probe found every third-party-asserted field
+       carried authored evidence (AuthoredIrqConfig, broker-token
+       equality, domain-separated fingerprints); prior-fix families
+       (F-MEM-1-*/REV, F-SCH-1-*/REV, F-39-2-*, F-LLM-1-*, i1/i2
+       saga, F-VIRT-1-*/REV + virt-r1, F-ARCH-1-*/REV + arch-r1,
+       F-BOOT-1-*, F-CAP-1-*/REV, F-D3-1-*, F-SHELL-1-*, A-G1-*,
+       F-ULIB-1-*, audit-vfs-1) confirmed intact or
+       covered-if-seen, not re-filed; arm-shape/ordering claims
+       pinned by needle assertions.
+PINS: kernel/tests/r01a-host/src/r_comp_audit1.rs ×9 — report
+      shape + verdict + tree hash; every finding carries all six
+      field blocks + the no-fix disclaimer; per-finding anchors
+      re-resolve at HEAD (record-armed-before-load ordering +
+      five-step commit census + spawned-only rollback + boot-
+      continues arm; attachment_issued-clear-only + domain=Some
+      mint + two-field guard + state/gen-only rollback + the
+      vetoes-the-new-token comment; RIGHTS_ALL=0x1F + sole call
+      site + READ|WRITE-only mapper + child&!parent check;
+      PHASE2_BROKER.lock + owner_of calls + CLAIM_TABLES leaf);
+      conformant anchors ×1 (delegation gate same-owner +
+      live-gen, mint mask + Authority refuse, deliver_mmio
+      bounds/non-overlap, declared-IRQ equality, ownership
+      generation-exactness, collection bounds, canonical MAX
+      asserts, adapter walk guards); ledger row at END + sidecar
+      fields; README tally ≥15 + the `| 15 |` row.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml → verbatim:
+      test result: ok. 3561 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.15s
+      test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+      test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+      all doctests ran in 0.15s; merged doctests compilation took 0.09s
+      (+10 r_comp_audit1 pins: report shape + verdict + tree hash,
+       field blocks ×4, per-finding anchors ×4 — record-armed-
+       before-load ordering + spawned-only rollback + boot-continues
+       arm / attachment-flag asymmetry + state/gen-only rollback /
+       RIGHTS_ALL vacuous gate / PHASE2_BROKER→CLAIM_TABLES edge —
+       conformant anchors ×1, ledger END + sidecar fields, README
+       tally; 1 pin re-aimed in-lane: r_arch_r1_corr ledger-END now
+       whitelists successor-family rows — audit-comp-1 follows it)
+  tools/check-abi-freeze.sh → verbatim:
+      PASS: frozen surface identical to committed manifest
+
+VERDICT:
+  findings-filed — 0c/0M/1m/3n. F-COMP-1-1 (minor):
+    spawn_component (consumer.rs :467-563) commits vspace → cspace →
+    vspace-record → stack frames → mappings before load_elf :536 and
+    create_user_thread :540 can still fail, and its only teardown is
+    the caller's set.components.iter() rollback :703-715 — which
+    covers already-spawned BootedComponents, never the failing one;
+    register_vspace_record :494 arms a live registry record before
+    the check completes (stale record distinguishable only by phys
+    for a component that never ran), and main.rs :1488-1493 logs
+    the rejection and keeps booting so the leak is live.
+    F-COMP-1-2 (note): provision_device clears attachment_issued
+    :135 but not attachment_domain, and the :141-143 rollback
+    restores neither — a claim-attached device on the ratified
+    Revoked→Provisioned path carries (issued=false, domain=Some)
+    and the :134 comment's "new attachment token" is vetoed forever
+    by the surviving domain at the :269 guard; latent today
+    (bootstrap provisioning precedes claims). F-COMP-1-3 (note):
+    validate_declared_grants(&parsed, RIGHTS_ALL) :292 — the F-16
+    rights-subset gate is vacuous at its only call site since
+    capability_request_to_rights emits ⊆ READ|WRITE ⊆ 0x1F.
+    F-COMP-1-4 (note): the claim→broker bridge locks
+    CAP_SPACE→PHASE2_BROKER→CLAIM_TABLES (cap/space.rs:5211 →
+    broker.rs:250-254 → ownership.rs:684) — an edge the ownership
+    doc contract :9-15 never names (leaf-terminated, no cycle —
+    documentation gap). Verified CONFORMANT: every broker grant arm
+    generation-exact + capacity-bounded + revocable; ownership
+    tombstones exclude owner_of and release removes outright;
+    delegation gate enforces same-owner + live-generation; mint
+    masks rights + refuses Authority; device-tree author gates all
+    fail-closed; adapters bound every walk before indexing;
+    canonical encoders' accumulators under asserted maxima.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/0M/1m/3n). No fabricated severities; CONFORMANT only where
+  evidence stands at anchor; no HOLD needed (every finding's owner
+  sits inside the audited surface). Prior-fix families
+  (F-MEM-1-*/REV, F-SCH-1-*/REV, F-39-2-*, F-LLM-1-*, i1/i2 saga,
+  F-VIRT-1-*/REV + virt-r1, F-ARCH-1-*/REV + arch-r1, F-BOOT-1-*,
+  F-CAP-1-*/REV, F-D3-1-*, F-SHELL-1-*, A-G1-*, F-ULIB-1-*,
+  audit-vfs-1) verified intact or covered-if-seen, not re-filed.
+  TCG-only evidence, never hardware — all four findings are
+  source-shape provable (acquisition order vs rollback scope,
+  flag asymmetry, vacuous-gate constants, the lock call chain);
+  no in-image leg exercises the mid-spawn fault or the
+  claim-then-reprovision interleave today — named in Gaps, not
+  fabricated.

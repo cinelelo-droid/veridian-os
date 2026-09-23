@@ -8894,3 +8894,12 @@ pub mod r_ulib_audit1;
 // anchors (F-ARCH-REV-1-4/-5), the claim-precision anchor (-1-6),
 // re-aimed review pins, and the ledger-row position + sidecar fields.
 pub mod r_arch_r1_corr;
+
+// Lane `audit-comp-1` (audit/comp-1): the fifteenth external
+// adversarial audit — the ported component + platform model
+// machinery pins (report shape + verdict, all four finding
+// anchors — spawn arm-before-check/asymmetric rollback, broker
+// attachment-flag asymmetry, vacuous F-16 gate, undocumented
+// PHASE2_BROKER→CLAIM_TABLES edge — conformant anchors,
+// ledger-row-END + sidecar fields, README tally).
+pub mod r_comp_audit1;

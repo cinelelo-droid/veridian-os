@@ -382,11 +382,19 @@ mod tests {
             1,
             "arch-r1-corr row duplicated"
         );
-        assert_eq!(
-            pos,
-            rows.len() - 1,
-            "the arch-r1-corr row is not at U-ledger END"
-        );
+        // Re-aim (audit-comp-1): the arch-r1-corr row was the
+        // ledger END at lane time; audit-comp-1 appended its row
+        // after it — assert only successor-family rows follow.
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| ulib-")
+                    || next_row.starts_with("| virt-"),
+                "an unexpected U-ledger row follows arch-r1-corr: {next_row:?}"
+            );
+        }
         let row = rows[pos];
         for needle in [
             "corr/arch-r1",
