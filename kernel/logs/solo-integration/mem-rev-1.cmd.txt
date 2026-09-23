@@ -1,0 +1,176 @@
+# mem-rev-1 — adversarial + fidelity review of a-mem-corr
+# lane: review/mem-1 off hoplite/parion-f1e092d0 (head 84352a37 —
+#        reviews merge corr/mem-1 (23d17142 → 84352a37) against
+#        docs/audits/AUDIT-REPORT-MEM-1.md; review lanes report —
+#        kernel/src untouched; parallel lanes none observed on
+#        this branch)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-ff3c232c2fb94cb2887417811fb8f76a)
+BASE: hoplite/parion-f1e092d0 @ 84352a37
+BRANCH: review/mem-1
+COMMITS: mem-rev: ×1
+SCOPE: docs/reviews/REV-MEM-1.md (verdict + findings, new);
+       kernel/tests/r01a-host/src/r_mem_rev1.rs (×16 pins, new —
+       mod appended at lib.rs END);
+       TRACK-U-NATIVE-USERLAND.md ledger row at END;
+       20 prior END-row pin files re-aimed in-lane (successor-family
+       whitelist +`| mem-`, `Re-aimed post-mem-rev-1` markers;
+       r_mem_corr's last-is-mine pin restructured to
+       position+successor shape).
+       kernel/src/* untouched per review-lane convention.
+VERDICT: REVISE (0c/2M/2m/3n) — every claimed shape lands
+       verbatim; findings on completeness/concurrency classes.
+
+AXIS EVIDENCE (all anchors re-derived at 84352a37):
+1. Fidelity — every claim verified at HEAD: six stored-root door
+   gates (UNMAP :991-1004 inside with_frame_mut :953; PROTECT
+   :1121-1137 inside with_frame_mut :1091; TCB_CONFIGURE :1860-1868;
+   release_provisioned_user_stack helpers.rs:258; reply leg inside
+   copy_to_user_in_vspace usercopy.rs:200-205; MAP_FRAME rsi!=0
+   :2665-2677); decode source caller_has_tcb_write_cap_for_vspace
+   space.rs:7771-7774; register at spawn consumer.rs:491 /
+   loader/mod.rs:200 / SYS_VSPACE_CREATE :2601; == active_pml4()
+   exemption at every gate; tombstone-first destroy :1475-1485
+   precedes every free :1574-1603; copy leaf-flag check
+   (WRITABLE|USER REQUIRED_LEAF_FLAGS :216-219) inside the same EDIT
+   hold as the consult and the store; DetectorOffline :44 + refusal
+   :819-820 before the bitmap gate :823; unmap_page_expect :715-785
+   one unsafe block, phys-match before clear at all three leaf
+   levels, shootdown inside the hold; minors F-MEM-1-6 (KERNEL_VMA
+   address.rs:27 + three-window fallback mm/mod.rs:97-103) and
+   F-MEM-1-7 (spawn_virtio_driver :159-432 — elf_data.len() bound,
+   VIRTIO_DRIVER_FRAME_END=3092 fences, checked_add phdr math);
+   recount re-derived byte-exact: 248 files / 141,883 LoC /
+   557 unsafe / 132 asm.
+2. Gate completeness — door census enumerated every stored-root
+   consumer: NO seventh ungated mutation door exists. Remaining
+   consumers: r01e diagnostic (cfg'd, inspect-only — filed n),
+   CR3-switch path scheduler.rs:2034 + arch syscall.rs
+   :517/:730/:888 (A-MEM-1-7 documented residual — recorded), the
+   self-root doors (correctly exempt — a CR3-live root cannot be
+   stale), pre-existing consults (unmap_frame_translations :9214 —
+   the conformant reference the new doors should mirror). BUT:
+   (a) the registry is phys-valued → incarnation resurrection
+   (F-MEM-REV-1-1): destroy frees root R → PMM re-issues →
+   register_vspace_record stamps Registered + clears tombstone →
+   every stale keying (mappings records, bound-TCB grants) revives
+   against the victim incarnation. The decode source's own comment
+   (:7763-7766) states the invariant the check cannot achieve. The
+   audit's own defense-in-depth (generation-salted handle) was
+   recorded-not-landed. (b) Register-vs-destroy TOCTOU
+   (F-MEM-REV-1-4): register_vspace_record has no Destroyed-refusal
+   — a register racing mid-destroy (after :1485, before the walk's
+   frees land) leaves a live record on freed tables. No in-tree
+   caller can drive the same-phys re-register today (all three call
+   sites register fresh undisclosed roots) — latent invariant gap,
+   filed minor.
+3. Leaf-flag check — leaf-only AND effective-complete: every
+   intermediate entry carries TABLE_FLAGS = PRESENT|WRITABLE|USER
+   |ACCESSED (vmm.rs:51-52), so a non-W/non-U parent cannot exist;
+   inspect_page returns the governing leaf (pdpte/pde/pte) — huge
+   leaves carry the same W|U bits the check reads. One EDIT hold
+   spans consult+check+store; destroy's own hold covers
+   tombstone+walk — the check and the store cannot be split.
+   VERIFIED.
+4. DetectorOffline — the typed refusal is exactly as claimed (and
+   precedes the bitmap gate); BUT it is a wedge on configs where the
+   detector legitimately cannot run: >64 managed regions
+   (MAX_MANAGED_RANGES :120, overflow → disable :410), span bitmap
+   needing order>=MAX_ORDER (:683-686 — ≈>128GiB span incl. holes),
+   bitmap carve failure (:688-691). On any of them every free()
+   refuses forever → leak-down halt of a previously-working config.
+   The audit's suggestion allowed structural degradation
+   (range_managed alone) — refuse-all exceeds it. Filed minor
+   (F-MEM-REV-1-3). No pre-finalize in-tree frees exist
+   (init path verifies detector online before the free API sees
+   use; finalize_detector :666-725 called from mm/mod.rs:225).
+5. Destroy ordering — tombstone+record-release precede EVERY free
+   (:1475-1485 < :1574-1603); the only earlier exits (:1434 invalid
+   root, :1437 active_pml4, :1456-1462 affinity mismatch) free
+   nothing — so no path frees before tombstoning. VERIFIED for the
+   claimed property. F-MEM-1-4's own claim — "a mid-walk Err leaves
+   a record the retry can complete against" — is NOT the landed
+   shape: the record is released first, the tombstone survives, a
+   retry refuses at :1452; the un-walked tail leaks permanently,
+   unrecoverable (F-MEM-REV-1-5, note — safety holds, fidelity
+   diverges). Register-vs-destroy TOCTOU at (2b).
+6. was_dying — zero `.dying` writes added by the merge diff
+   (kernel/src + init/src swept). VERIFIED.
+7. Evasion — no new #[allow]/cfg games; r_mem_audit1 re-aims assert
+   post-fix truth at equal-or-greater strength (consult census
+   honestly re-counted 3→5 with the span caveat documented);
+   lenient PMM host test re-aimed to Err(DetectorOffline); the
+   F-MEM-1-5 pin asserts cap-r1-corr's landed ordering — while its
+   name/doc still describe the pre-fix shape (doc drift, part of
+   F-MEM-REV-1-7). Recount cells re-derived exactly: 248/141,883/
+   557/132 (r42_6's doc comment carries three conflicting "merged
+   HEAD" counts — filed). VERIFIED w/ notes.
+
+FINDINGS FILED (docs/reviews/REV-MEM-1.md):
+- F-MEM-REV-1-1 (major): phys-incarnation resurrection — recycled
+  root phys re-issues Registered; stale mapping records + stale
+  bound-TCB grants revive against the new incarnation; four
+  is_registered-only doors then write into the victim's tables.
+- F-MEM-REV-1-2 (major): consult→walk TOCTOU on TCB_CONFIGURE,
+  MAP_FRAME decoded arm, release_provisioned_user_stack — the
+  consult is not serialized with the walk it authorizes (a
+  concurrent destroy frees the tables between).
+- F-MEM-REV-1-3 (minor): DetectorOffline refuse-all wedges
+  detectorless hardware configs — availability, not just posture.
+- F-MEM-REV-1-4 (minor): register-vs-destroy TOCTOU — unconditional
+  stamp + tombstone clear; a racing destroy leaves a live record on
+  freed tables (latent — no in-tree same-phys re-register caller).
+- F-MEM-REV-1-5 (note): mid-walk Err → permanent tail leak; claim
+  diverges from landed shape (refuse-not-resume).
+- F-MEM-REV-1-6 (note): ungated stored-root walk behind cfg
+  r01e-tcb-pf-diagnostic (read-only).
+- F-MEM-REV-1-7 (note): doc-drift cells + `let _ =` discard residue
+  (F-CAP-REV-1-3 class) — discards now swallow DetectorOffline.
+
+HOST PINS (r_mem_rev1 ×16, mod at lib.rs END):
+report shape + verdict + finding census; per-finding anchors ×7;
+six-door gate census + decode source + spawn registration;
+unmap_page_expect one-hold phys-match-first shape; copy leaf-flag
+inside the EDIT hold; DetectorOffline gate + wedge triggers +
+discarded frees; tombstone-before-first-free + honored frees +
+post-tombstone Err-arm census; minors anchors; recount
+re-derivation (exact method mirror of r42_6); evasion sweep;
+ledger-END + sidecar fields.
+
+GATES:
+SUITE RESULT: `cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml`
+       → "test result: ok. 3389 passed; 0 failed; 19 ignored;
+       0 measured; 0 filtered out; finished in 2.08s" + doctests
+       "test result: ok. 19 passed; 0 failed" — all 16 r_mem_rev1
+       pins green, all 20 re-aimed END-row pins green. (The first
+       run caught one flat()-needle authoring bug — `///` markers
+       survive whitespace-stripping, so two comment needles were
+       split per comment line; mechanical, not review-relevant.)
+ABI FREEZE: `tools/check-abi-freeze.sh` → "PASS: frozen surface
+       identical to committed manifest" (review lane touched no
+       kernel source — no ABI surface moved).
+
+HOLD DISCHARGE: none — review lane reports; the two majors ride to
+the architect's disposition (generation/incarnation tokens, or an
+explicit incarnation-aliasing ruling; consult→walk serialization
+inside the serializing holds the walks already take).
+
+run-record:
+- r_mem_rev1 module authored (16 tests); arm-boundary labels
+  corrected during authoring (SYS_TCB_START / SYS_IOPORT_ENABLE);
+  U-ledger END scan follows the whole-file convention (the section
+  header appears verbatim inside the audit-mem-1 row — plain
+  split-on-header truncates early).
+- ledger row appended at END → prior lanes' END-row pins tripped
+  on the `| mem-` family — re-aimed in-lane per the cap-rev-1
+  convention (successor-family whitelist extended `+ | mem-`,
+  `Re-aimed post-mem-rev-1` markers; r_mem_corr's last-is-mine pin
+  restructured to position+successor; the `| U`-filtered pins are
+  immune and untouched).
+- TCG legs: none run — the lane's findings are multi-CPU
+  interleavings and hardware-config classes TCG/single-CPU cannot
+  express; mechanism-pinned at source (the i-rev-1 evidence class).
+  Never hardware.
+- full suite + freeze results recorded verbatim below.

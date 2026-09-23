@@ -688,12 +688,13 @@ mod tests {
             .expect("the audit-shell-1 ledger row is gone");
         let last = rows[sh_pos];
         // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
+        // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[sh_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| i")
-                    || next_row.starts_with("| cap-"),
+                    || next_row.starts_with("| cap-") || next_row.starts_with("| mem-"),
                 "an unexpected U-ledger row follows audit-shell-1: {next_row:?}"
             );
         }

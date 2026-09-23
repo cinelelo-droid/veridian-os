@@ -357,12 +357,13 @@ mod tests {
         // corrective families, incl. the i1-*/i2-* corrective
         // generations — `| i` covers every i-family successor).
         // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
+        // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[rev_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| i")
-                    || next_row.starts_with("| cap-"),
+                    || next_row.starts_with("| cap-") || next_row.starts_with("| mem-"),
                 "an unexpected U-ledger row follows i-rev-1: {next_row:?}"
             );
         }
