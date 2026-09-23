@@ -95,11 +95,11 @@ impl KvMemoryPlan {
     }
 
     pub fn total_kib(&self) -> usize {
-        (self.total_bytes + 1023) / 1024
+        self.total_bytes.saturating_add(1023) / 1024
     }
 
     pub fn total_mib_ceil(&self) -> usize {
-        (self.total_bytes + 1024 * 1024 - 1) / (1024 * 1024)
+        self.total_bytes.saturating_add(1024 * 1024 - 1) / (1024 * 1024)
     }
 
     pub fn fits_in_bytes(&self, budget_bytes: usize) -> bool {
@@ -276,11 +276,11 @@ impl MultiSeqMemoryPlan {
     }
 
     pub fn total_kib(&self) -> usize {
-        (self.total_bytes + 1023) / 1024
+        self.total_bytes.saturating_add(1023) / 1024
     }
 
     pub fn total_mib_ceil(&self) -> usize {
-        (self.total_bytes + 1024 * 1024 - 1) / (1024 * 1024)
+        self.total_bytes.saturating_add(1024 * 1024 - 1) / (1024 * 1024)
     }
 
     pub fn fits_in_bytes(&self, budget_bytes: usize) -> bool {

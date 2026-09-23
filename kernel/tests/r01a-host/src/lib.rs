@@ -8522,3 +8522,12 @@ pub mod r_contrib4;
 // realigned fuzz harness + regenerated corpus, ledger-END +
 // sidecar fields.
 pub mod r_d3_corr;
+
+// Lane `a-llm-corr` (corr/llm-1): the audit-llm-1 corrective —
+// the architect's dispositions made real: checked safetensors
+// arithmetic + staged-extent descriptor, pos_head monotonic
+// counter under eviction at both impls, SMP done-generation +
+// loud timeout refusal + pointer retire/validate, i32 dequant
+// widening, notes-sweep dispositions, re-aimed audit pins,
+// ledger-row-END + sidecar fields.
+pub mod r_llm_corr;

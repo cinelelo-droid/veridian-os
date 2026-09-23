@@ -1366,7 +1366,12 @@ fn generate_v2(si: usize, max_new: u32) -> u64 {
     let ids = unsafe { &*(&raw const PROMPT_IDS) };
     let out_ids = unsafe { &mut *(&raw mut OUT_IDS) };
     let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
-    let plan = ScratchPlan::for_config(model.config()).unwrap();
+    // for_config is fallible — the staged model's config may
+    // exceed scratch-plan bounds (F-LLM-1-6(d)).
+    let plan = match ScratchPlan::for_config(model.config()) {
+        Ok(p) => p,
+        Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
+    };
     let outcome = {
         let Some(arena) = scratch_arena() else {
             return err_reply(0, ac::ASSIST_ERR_FAULT);
@@ -1428,7 +1433,12 @@ fn generate(si: usize, max_new: u32) -> u64 {
     let ids = unsafe { &*(&raw const PROMPT_IDS) };
     let out_ids = unsafe { &mut *(&raw mut OUT_IDS) };
     let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
-    let plan = ScratchPlan::for_config(model.config()).unwrap();
+    // for_config is fallible — the staged model's config may
+    // exceed scratch-plan bounds (F-LLM-1-6(d)).
+    let plan = match ScratchPlan::for_config(model.config()) {
+        Ok(p) => p,
+        Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
+    };
     let outcome = {
         let Some(arena) = scratch_arena() else {
             return err_reply(0, ac::ASSIST_ERR_FAULT);

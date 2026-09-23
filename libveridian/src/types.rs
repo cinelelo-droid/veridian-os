@@ -30,6 +30,18 @@ pub use veridian_shared::slot_layout::{
 };
 pub const LLM_WORKER_COUNT: usize = 3;
 
+/// Llm domain's staged-weights descriptor page (F-LLM-1-1/5): the
+/// loader maps one page here unconditionally for `AgentKind::Llm`,
+/// carrying `{u64 magic, u64 staged_len}` — a zero `staged_len` (or a
+/// foreign magic) means no safetensors payload was staged, so the
+/// domain refuses the parse instead of faulting on a probe of a
+/// contractually-optional mapping. Sits one page below the
+/// `0x6000…` weight-payload band, always mapped even when the
+/// initramfs carried no `dummy.safetensors`.
+pub const LLM_WEIGHTS_INFO_VADDR: u64 = 0x5FFF_FFFF_F000;
+/// The descriptor's `magic` word — "WGTINFO1" little-endian.
+pub const LLM_WEIGHTS_INFO_MAGIC: u64 = u64::from_le_bytes(*b"WGTINFO1");
+
 /// Core object types — discriminants mirror kernel `CapType`
 /// (kernel/src/cap/capability.rs) / `CAP_TYPE_*` in
 /// `shared/src/syscall_abi.rs`. Phase 22.2 realignment: the previous

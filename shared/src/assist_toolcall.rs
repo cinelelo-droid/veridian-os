@@ -610,6 +610,15 @@ pub fn compose_prompt(
     }
     n = push_slice(out, n, hist);
     n = push_slice(out, n, turn);
+    // `preamble`/`turn` are never trimmed by the loops above — but a
+    // buf-bound still clamps them inside `push_slice`. When the
+    // composed tail is a clamped fragment, stamp the `+? more` mark
+    // over the last bytes so the reader sees the prompt is
+    // incomplete — the same can't-know convention as the inject
+    // arms (F-LLM-1-6(g)).
+    if n < preamble.len() + blk + hist.len() + turn.len() && n >= MEM_INJECT_TRUNC.len() {
+        out[n - MEM_INJECT_TRUNC.len()..n].copy_from_slice(MEM_INJECT_TRUNC);
+    }
     ComposeOut {
         len: n,
         block_len: blk,

@@ -724,7 +724,11 @@ impl AgentKind {
 /// page span (the staging loop's own arithmetic) plus the safetensors
 /// image and the stack. `None` only when the ELF header is unreadable;
 /// the caller then falls through to the existing `ELF too small` path.
-fn agent_staged_pages(elf_data: &[u8], safetensors_data: Option<&[u8]>) -> Option<u64> {
+fn agent_staged_pages(
+    elf_data: &[u8],
+    agent_kind: AgentKind,
+    safetensors_data: Option<&[u8]>,
+) -> Option<u64> {
     if elf_data.len() < size_of::<Elf64_Ehdr>() {
         return None;
     }
@@ -746,6 +750,11 @@ fn agent_staged_pages(elf_data: &[u8], safetensors_data: Option<&[u8]>) -> Optio
     }
     if let Some(safetensors) = safetensors_data {
         pages += (safetensors.len() as u64 + 0xFFF) / 4096;
+    }
+    if agent_kind == AgentKind::Llm {
+        // The weights-info descriptor page the Llm domain reads its
+        // presence + extent from — staged unconditionally (F-LLM-1-5).
+        pages += 1;
     }
     Some(pages + AGENT_STACK_PAGES)
 }
@@ -818,7 +827,7 @@ pub fn spawn_agent(
     // worker-band floor (3532 when llm@1 spawned), 32 pages in. Budget
     // the true staged demand up front and refuse pre-side-effect, like
     // the bound above — a malformed ELF takes the `ELF too small` path.
-    if let Some(demand) = agent_staged_pages(elf_data, safetensors_data) {
+    if let Some(demand) = agent_staged_pages(elf_data, agent_kind, safetensors_data) {
         if demand > agent_frame_budget(agent_idx, agent_kind) {
             print("[loader] agent spawn refused: band budget\n");
             return;
@@ -1192,6 +1201,49 @@ pub fn spawn_agent(
             }
             current_frame_slot += 1;
         }
+    }
+
+    // F-LLM-1-1/5: the Llm domain's only presence+extent probe is a
+    // descriptor page — `{magic, staged_len}` — mapped unconditionally
+    // for AgentKind::Llm so an absent payload reads as a typed refusal
+    // (`staged_len == 0`), never a faulting read of a
+    // contractually-optional mapping.
+    if agent_kind == AgentKind::Llm {
+        if retype_frame_4k_into(current_frame_slot) == u64::MAX {
+            print("[loader] failed to allocate weights-info frame\n");
+            return;
+        }
+        if frame_map(
+            current_frame_slot,
+            scratch_base,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed to map scratch frame for weights-info\n");
+            return;
+        }
+        let staged_len = safetensors_data.map_or(0u64, |s| s.len() as u64);
+        unsafe {
+            core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
+            let info = scratch_base as *mut u64;
+            *info = libveridian::types::LLM_WEIGHTS_INFO_MAGIC;
+            *info.add(1) = staged_len;
+        }
+        if frame_unmap(current_frame_slot) == u64::MAX {
+            print("[loader] failed to unmap scratch frame\n");
+            return;
+        }
+        if vspace_map_frame(
+            current_frame_slot,
+            vspace_phys,
+            libveridian::types::LLM_WEIGHTS_INFO_VADDR,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed to map weights-info frame into child vspace\n");
+            return;
+        }
+        current_frame_slot += 1;
     }
 
     // Allocate stack

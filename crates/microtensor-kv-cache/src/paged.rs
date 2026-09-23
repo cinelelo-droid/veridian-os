@@ -169,7 +169,10 @@ impl<'a, T: Copy + Default> BlockKvCache<'a, T> {
 
         self.head_token = (self.head_token + 1) % self.capacity_tokens();
 
-        Ok(self.len_tokens - 1)
+        // Physical slot, matching the ring's return contract — under
+        // wrap `len_tokens - 1` was a stored-count index, not the
+        // slot just written (F-LLM-1-8).
+        Ok(physical_slot)
     }
 
     pub fn get_key(

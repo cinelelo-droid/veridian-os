@@ -23,6 +23,10 @@ pub enum GgufError {
     TensorOffsetUnaligned,
     /// Tensor payload range falls outside the file.
     TensorDataOutOfBounds,
+    /// A tensor's payload overlaps a previously declared region —
+    /// under metadata order, file offsets must be non-decreasing
+    /// with no shared bytes (F-LLM-1-6(e)).
+    TensorDataOverlap,
     /// `ggml` quantization type this reader doesn't model (fail-closed).
     UnsupportedGgmlType(u32),
     /// A length/offset computation overflowed usize.
@@ -46,6 +50,7 @@ impl fmt::Display for GgufError {
             Self::DimOverflow => write!(f, "tensor element count overflows"),
             Self::TensorOffsetUnaligned => write!(f, "tensor offset not aligned"),
             Self::TensorDataOutOfBounds => write!(f, "tensor data out of bounds"),
+            Self::TensorDataOverlap => write!(f, "tensor data overlaps a declared region"),
             Self::UnsupportedGgmlType(t) => write!(f, "ggml type {t} unsupported"),
             Self::OffsetOverflow => write!(f, "offset arithmetic overflowed"),
             Self::ValueTypeMismatch => write!(f, "metadata value type mismatch"),
