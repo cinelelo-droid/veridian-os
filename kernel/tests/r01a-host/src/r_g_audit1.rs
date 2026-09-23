@@ -539,7 +539,9 @@ mod tests {
         );
     }
 
-    /// This lane's own row is the last row of `## G-ledger`, and the
+    /// This lane's own row stays in `## G-ledger` — the a-g1-corr
+    /// disposition row followed it at END, and successors (G-rev-4,
+    /// the review lane covering the corrective) append after it; the
     /// sidecar exists at the convention path with the required fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
@@ -550,10 +552,19 @@ mod tests {
             .collect();
         // Header separator rows start with `|--` — keep only data rows.
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
+        let corr_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| a-g1-corr |"))
+            .expect("the a-g1-corr ledger row is gone");
+        let last = rows[corr_pos];
+        // The row after a-g1-corr is a successor lane (review `G-` or
+        // corrective `a-` family) appended at END.
+        let next_row = rows.get(corr_pos + 1).copied();
         assert!(
-            last.starts_with("| a-g1-corr |"),
-            "last G-ledger row is `{last}`, expected `| a-g1-corr |`"
+            next_row.is_none()
+                || next_row.unwrap().starts_with("| G-")
+                || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
         for needle in ["a-g1-corr", "corr/a-g1", "corr a-g1:"] {
             assert!(last.contains(needle), "a-g1-corr row missing `{needle}`");
