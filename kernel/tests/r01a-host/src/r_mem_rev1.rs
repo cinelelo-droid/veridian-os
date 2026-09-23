@@ -656,14 +656,21 @@ mod tests {
         // 144,099 / 560 (the F-BOOT-REV-1-1 checked-mul mirror in
         // framebuffer.rs — the loader-side half lives in
         // bootloader/src).
+        // Re-aim (ulib-r1-corr): ulib-r1-corr +66/−2-unsafe →
+        // 144,165 / 558 (the F-ULIB-REV-1-1..4 dispositions in
+        // syscall/mod.rs — typed copyout propagation on the six
+        // reply_recv arms, the dead tx_migrating arm deleted, the
+        // dead non-CALL arm aligned, Site-A endpoint-gone
+        // normalized — the two retired `unsafe {}` raw-rax sites
+        // ride the −2).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_099, 560, 133),
-            "the post-boot-r1-corr recount cells drifted"
+            (248, 144_165, 558, 133),
+            "the post-ulib-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 560;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 558;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

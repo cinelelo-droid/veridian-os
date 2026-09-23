@@ -71,8 +71,17 @@ mod tests {
     // checked-mul mirror bound (the loader-side checked chain +
     // u32-geometry gate live in bootloader/src, outside this tally)
     // → lane recount 144,099 / 560 / 133.
-    const EXPECT_LOC: usize = 144_099;
-    const EXPECT_UNSAFE: usize = 560;
+    // Re-aim (ulib-r1-corr): `syscall/mod.rs` +66 net, −2 unsafe —
+    // the six grown `reply_recv` copyout arms propagate
+    // `SYS_ERR_IPC_COPYOUT` (chained arm hoists peer bookkeeping
+    // before the copyout), the dead `tx_migrating` arm is deleted,
+    // the dead non-CALL arm aligns to the CALL twin with the
+    // narrowing collapsed to the uniform r14 bound, and Site-A's
+    // endpoint-gone leg normalizes to `u64::MAX` (the two retired
+    // `unsafe {}` raw-rax sites ride the −2) → lane recount
+    // 144,165 / 558 / 133.
+    const EXPECT_LOC: usize = 144_165;
+    const EXPECT_UNSAFE: usize = 558;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -248,7 +257,9 @@ mod tests {
         let doc = read_anchor(DOC);
         // Re-aim (boot-r1-corr): published figure is the lane recount
         // 144,099 — the historical hop carries still cite 144,096.
-        for s in ["248", "144,099", "560", "133"] {
+        // Re-aim (ulib-r1-corr): published figure is now 144,165 / 558
+        // — the historical hop carries still cite 144,099 / 560.
+        for s in ["248", "144,165", "558", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

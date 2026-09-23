@@ -56,6 +56,18 @@ mod tests {
     /// propagation + the reply legs' `SYS_ERR_IPC_COPYOUT` writes +
     /// `validate_optional_user_output` present exactly once (SYS_RECV
     /// only — the reply_recv r14 is never entry-validated).
+    ///
+    /// Re-aim (ulib-r1-corr): resolved — every arm's Err leg now
+    /// returns the typed `SYS_ERR_IPC_COPYOUT` refusal exactly like
+    /// the SYS_RECV siblings; the reply_recv region carries exactly
+    /// six `return SYS_ERR_IPC_COPYOUT` sites (one per arm — the
+    /// census stays six), and the chained arm hoists the committed
+    /// peers' bookkeeping (`reply_owed = Some(next_idx)` /
+    /// `unblock_thread(tx_idx)`) before the copyout so the typed
+    /// refusal can't strand them. Word0 remains the success-path
+    /// tail only. No `validate_optional_user_output` was needed on
+    /// this path — `copy_to_user` inside `write_recv_output`
+    /// validates the window internally, matching sibling arms.
     #[test]
     fn rev1_f_ulib_rev_1_1_copyout_failure_returns_success_word0() {
         let sys = flat(&read_anchor(SYS));
@@ -72,17 +84,25 @@ mod tests {
             body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 8,
             "a copyout-failure log site moved"
         );
-        // Each arm's Err leg continues to a success-shaped word0.
+        // Each arm's Err leg propagates the typed refusal — never a
+        // success word0 over a stale RecvOutput.
+        assert_eq!(
+            body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
+            6,
+            "a reply_recv arm lost its typed copyout propagation"
+        );
         assert!(
             body.contains("message.words[0]")
                 && body.contains("pending.message.words[0]")
                 && body.contains("next_msg.words[0]"),
             "an arm's success-word0 return moved"
         );
-        // The sibling contract: typed error propagation.
-        assert!(
-            sys.matches("returnSYS_ERR_IPC_COPYOUT;").count() >= 2,
-            "SYS_RECV's typed copyout propagation moved"
+        // The sibling contract: typed error propagation — 2 SYS_RECV
+        // sites + the six reply_recv legs.
+        assert_eq!(
+            sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
+            8,
+            "the typed copyout propagation census drifted"
         );
         assert!(
             sys.contains("rx_frame.rax=SYS_ERR_IPC_COPYOUT;"),
@@ -92,6 +112,24 @@ mod tests {
             sys.matches("tx_frame.rax=SYS_ERR_IPC_COPYOUT;").count(),
             2,
             "a reply leg's typed copyout error moved"
+        );
+        // The chained arm's committed peers are settled BEFORE the
+        // copyout — bookkeeping < copyout < word0 inside the sole
+        // `Ok((cap_slots, cap_count, ())) =>` arm.
+        let ok_arm = body
+            .find("Ok((cap_slots,cap_count,()))=>{")
+            .expect("the chained Ok arm moved");
+        let abody = &body[ok_arm..];
+        let owed = abody
+            .find("tcb.reply_owed=Some(next_idx)")
+            .expect("chained owed install moved");
+        let copy = abody
+            .find("write_recv_output(rx_out_ptr,next_tid")
+            .expect("chained copyout moved");
+        let word0 = abody.find("next_msg.words[0]").expect("chained word0 moved");
+        assert!(
+            owed < copy && copy < word0,
+            "chained arm order broke — bookkeeping must precede the copyout"
         );
         // r14 is entry-validated on SYS_RECV only — never on the six arms.
         assert_eq!(
@@ -108,23 +146,30 @@ mod tests {
     /// (scheduler.rs's source-ready gate) and the picker refuses
     /// `!is_migrating`, so `BlockedOnReceive && is_migrating` can't
     /// hold.
+    ///
+    /// Re-aim (ulib-r1-corr): dispositioned by deletion — the arm is
+    /// gone outright (the live arms already cover the re-block), and
+    /// its reply_owed restore dies with it; the site keeps a
+    /// `ulib-r1-corr (F-ULIB-REV-1-2):` comment naming the bound, and
+    /// the revalidate tuple collapses to `(tx_gen, tx_ok)`.
     #[test]
     fn rev1_f_ulib_rev_1_2_tx_migrating_arm_dead() {
         let sys = flat(&read_anchor(SYS));
-        assert!(sys.contains("iftx_migrating{"), "the tx_migrating arm moved");
-        let arm = sys
-            .find("iftx_migrating{")
-            .expect("tx_migrating arm gone");
-        let abody = &sys[arm..(arm + 3000).min(sys.len())];
-        for needle in [
-            "tcb.reply_owed=Some(tx_idx);",
-            "block_current(ThreadState::BlockedOnReceive)",
-            "returnunsafe{core::ptr::read_volatile(&frame.rax)};",
-        ] {
-            assert!(abody.contains(needle), "tx_migrating arm's `{needle}` moved");
-        }
-        // Unreachability invariant: is_migrating ⇒ Ready-only setter +
-        // the pick filter excludes migrating threads.
+        assert!(
+            !sys.contains("tx_migrating"),
+            "the dead tx_migrating arm resurfaced"
+        );
+        assert!(
+            sys.contains("ulib-r1-corr(F-ULIB-REV-1-2):"),
+            "the arm's disposition comment is missing"
+        );
+        assert!(
+            sys.contains("let(tx_gen,tx_ok)="),
+            "the revalidate tuple lost its simplified shape"
+        );
+        // Unreachability invariant stands — it is what licenses the
+        // deletion: is_migrating ⇒ Ready-only setter + the pick filter
+        // excludes migrating threads.
         let sched = flat(&read_anchor(SCHED));
         assert!(
             sched.contains("entry.tcb.state!=ThreadState::Ready")
@@ -144,6 +189,15 @@ mod tests {
     /// as the target's slot0. Unreachability: every `reply_owed`
     /// setter is is_call/is_syscall-gated (pair_pending_call's early
     /// return, the `if is_syscall` gates, `next_is_syscall`).
+    ///
+    /// Re-aim (ulib-r1-corr): dispositioned by aligning the arm to
+    /// its CALL twin — the dead branch now reads `r14` and deposits
+    /// `cap_slots[0]` in `r12` exactly like the live shape, so any
+    /// copy of it is already correct; the arm carries a
+    /// `ulib-r1-corr (F-ULIB-REV-1-3):` bound comment, and the
+    /// rsi-keyed `deliverable` narrowing collapsed to the uniform
+    /// `f.r14` bound. The `reply_owed` setter census drops to 8 —
+    /// the deleted `tx_migrating` arm's restore rode F-ULIB-REV-1-2.
     #[test]
     fn rev1_f_ulib_rev_1_3_non_call_reply_arm_stale() {
         let sys = flat(&read_anchor(SYS));
@@ -151,26 +205,40 @@ mod tests {
             sys.contains("iftx_frame.rax!=SYS_CALL{"),
             "the non-CALL reply arm moved"
         );
-        let arm = sys
-            .find("iftx_frame.rax!=SYS_CALL{")
-            .expect("non-CALL reply arm gone");
-        let abody = &sys[arm..(arm + 6000).min(sys.len())];
+        // The stale field shapes are gone — anywhere in the file.
         assert!(
-            abody.contains("lettx_out_ptr=tx_frame.rsi;"),
-            "the stale rsi-as-out-ptr read moved"
+            !sys.contains("lettx_out_ptr=tx_frame.rsi;"),
+            "the stale rsi-as-out-ptr read resurfaced"
         );
         assert!(
-            abody.contains("tx_frame.r12=frame.r12;"),
-            "the stale cptrs-echo-as-slot0 write moved"
-        );
-        // The CALL twin's honest shapes beside it.
-        assert!(
-            sys.contains("lettx_out_ptr=tx_frame.r14;"),
-            "the CALL arm's r14 out-ptr moved"
+            !sys.contains("tx_frame.r12=frame.r12;"),
+            "the stale cptrs-echo-as-slot0 write resurfaced"
         );
         assert!(
-            sys.contains("tx_frame.r12=cap_slots[0];"),
-            "the CALL arm's cap_slots[0] write moved"
+            sys.contains("ulib-r1-corr(F-ULIB-REV-1-3):"),
+            "the arm's bound comment is missing"
+        );
+        // Both arms now carry the CALL-twin honest shapes.
+        assert_eq!(
+            sys.matches("lettx_out_ptr=tx_frame.r14;").count(),
+            2,
+            "a reply-leg r14 out-ptr read moved"
+        );
+        assert_eq!(
+            sys.matches("tx_frame.r12=cap_slots[0];").count(),
+            2,
+            "a reply-leg cap_slots[0] write moved"
+        );
+        // The collapsed narrowing — uniform `f.r14` bound, no rsi key.
+        assert!(
+            sys.contains(
+                "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
+            ),
+            "the deliverable narrowing lost its uniform r14 bound"
+        );
+        assert!(
+            !sys.contains("f.rsi==0"),
+            "the stale rsi-keyed bound resurfaced"
         );
         // The is_call gates that make the arm dead.
         assert!(
@@ -184,7 +252,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            9,
+            8,
             "the reply_owed setter census drifted — re-derive"
         );
     }
@@ -193,19 +261,26 @@ mod tests {
     /// between the two grown arms: Site-A `None => read_volatile`
     /// (raw rax = SYS_REPLY_RECV=34 as word0) vs Site-B's typed
     /// `None => u64::MAX`.
+    ///
+    /// Re-aim (ulib-r1-corr): resolved — Site-A's endpoint-gone leg is
+    /// reachable (the endpoint can vanish between the waiter wake and
+    /// the resumed index's pending check) and now normalizes to
+    /// `u64::MAX` matching Site-B. The sole surviving raw-rax `None`
+    /// leg is SYS_SEND's own `pending_send_error` fallback (a frame-
+    /// completed delivery, not endpoint-gone).
     #[test]
     fn rev1_f_ulib_rev_1_4_endpoint_gone_asymmetry() {
         let sys = flat(&read_anchor(SYS));
         assert_eq!(
             sys.matches("None=>unsafe{core::ptr::read_volatile(&frame.rax)},")
                 .count(),
-            2,
-            "the Site-A raw-rax endpoint-gone leg moved (incl. SYS_RECV's own)"
+            1,
+            "a raw-rax endpoint-gone leg moved (SYS_SEND's pending_send_error sole survivor)"
         );
         assert_eq!(
             sys.matches("None=>u64::MAX,").count(),
-            1,
-            "the Site-B typed endpoint-gone leg moved"
+            2,
+            "a typed endpoint-gone leg moved — both reply_recv sites now"
         );
     }
 
@@ -302,8 +377,11 @@ mod tests {
     #[test]
     fn rev1_verified_good_narrowing_and_width_fixes() {
         let sys = flat(&read_anchor(SYS));
+        // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL branch is gone
+        // — the bound collapsed to the uniform `f.r14 == 0` shape that
+        // the aligned twin-arm shape licenses.
         assert!(
-            sys.contains("letdeliverable=iff.rax==SYS_CALL{iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps}}elseiff.rsi==0{0}else{msg.info.extra_caps};"),
+            sys.contains("letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"),
             "the deliverable narrowing closure moved"
         );
         assert_eq!(

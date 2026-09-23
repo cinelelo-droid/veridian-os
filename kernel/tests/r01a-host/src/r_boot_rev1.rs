@@ -496,6 +496,11 @@ mod tests {
     /// (the review cut pre-comp-merge at 143,725/559).
     /// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
     /// carries `framebuffer` +3 — lane truth 248 / 144,099 / 560 / 133.
+    /// Re-aim (ulib-r1-corr): `syscall/mod.rs` +66 net, −2 unsafe
+    /// (the F-ULIB-REV-1-1..4 dispositions — typed copyout
+    /// propagation on the six arms, the dead `tx_migrating` arm
+    /// deleted, the dead non-CALL arm aligned, Site-A endpoint-gone
+    /// normalized) — lane truth 248 / 144,165 / 558 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -526,8 +531,8 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
+        assert_eq!(loc, 144_165, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 558, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
 

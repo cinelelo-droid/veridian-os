@@ -440,3 +440,18 @@ mirror bound; the loader-side checked chain + the u32-geometry gate
 live in `bootloader/src`, outside this `kernel/src` tally); unsafe
 and `asm!` unchanged. No component added or
 removed.
+
+## ulib-r1-corr recount row (2026-09-23 — re-derived post-ulib-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,165 LoC / 558 lexical unsafe / 133 `asm!`** — +66
+LoC net over the boot-r1-corr figure; the ulib-r1-corr kernel/src
+delta (`syscall/mod.rs` +66 net — the six grown `reply_recv` copyout
+arms propagate `SYS_ERR_IPC_COPYOUT` on `write_recv_output` Err, the
+chained arm's peer bookkeeping hoists before the copyout per the
+sibling order, the provably-dead `tx_migrating` arm and its tuple leg
+are deleted, the dead non-CALL reply arm's stale fields align to the
+CALL twin with the `deliverable` narrowing collapsed to the uniform
+r14 bound, and Site-A's endpoint-gone leg normalizes to `u64::MAX`);
+−2 unsafe (the dead arm's raw-rax resume + Site-A's raw-rax
+endpoint-gone leg retire — `mod` 37→35); `asm!` unchanged. No component added or removed.

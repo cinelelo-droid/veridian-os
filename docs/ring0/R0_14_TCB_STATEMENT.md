@@ -45,12 +45,12 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **144,099** | **+3,715** |
-| lexical unsafe sites | 556 | **560** | +4 |
+| `kernel/src` LoC | 140,384 | **144,165** | **+3,781** |
+| lexical unsafe sites | 556 | **558** | +2 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,715 LoC lands in twenty hops, all
-recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
+**Drift explained verbatim:** the +3,781 LoC lands in twenty-one
+hops, all recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
 `syscall/mod.rs` +13/−1 (net +12) and `virtio/handoff.rs` +27. (ii) +162
@@ -184,7 +184,16 @@ pre-ulib-merge at 143,642 — merge-chronology renumbered). (xx) +3 —
 F-BOOT-REV-1-1 checked-mul mirror bound (a u32-space product
 reaching ≈2^66 refuses instead of wrapping; the loader-side checked
 chain + the u32-geometry gate live in `bootloader/src`, outside this
-`kernel/src` tally) — 144,096 carried to 144,099. Hops (i)–(ix)
+`kernel/src` tally) — 144,096 carried to 144,099. (xxi) +66 −2
+`unsafe` — `ulib-r1-corr` (the ulib-rev-1 corrective): `syscall/mod.rs`
++66 net (the six grown `reply_recv` copyout arms now propagate
+`SYS_ERR_IPC_COPYOUT` on `write_recv_output` Err — the chained arm's
+peer bookkeeping hoists before the copyout per the sibling order;
+the provably-dead `tx_migrating` arm and its tuple leg are deleted;
+the dead non-CALL reply arm's stale fields align to the CALL twin
+and the `deliverable` narrowing collapses to the uniform r14 bound;
+Site-A's endpoint-gone leg normalizes to `u64::MAX`) — 144,099
+carried to 144,165. Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
@@ -198,7 +207,10 @@ reply-leg plan closure's frame read, syscall `mod` 36→37); hop (xix)
 carries no `unsafe`/`asm!` delta (the spawn unwind + the
 attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted);
 hop (xx) carries no `unsafe`/`asm!` delta (the checked-mul mirror
-adds no `unsafe` site — the assert keeps its single fail-closed arm).
+adds no `unsafe` site — the assert keeps its single fail-closed arm);
+hop (xxi) carries −2 unsafe +0 `asm!` (the dead `tx_migrating` arm's
+raw-rax resume and Site-A's raw-rax endpoint-gone leg retire,
+syscall `mod` 37→35).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -206,7 +218,7 @@ adds no `unsafe` site — the assert keeps its single fail-closed arm).
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,204 | **281** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,456 | 48 | 0 | `mod` 37, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,522 | 46 | 0 | `mod` 35, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,861 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
@@ -219,7 +231,7 @@ adds no `unsafe` site — the assert keeps its single fail-closed arm).
 | `component/` | 58 | 17,994 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **144,099** | **560** | **133** | sums re-derived in-pin |
+| **total** | **248** | **144,165** | **558** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
