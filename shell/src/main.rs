@@ -43,9 +43,9 @@ use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
     D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
-    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
-    D3_VFS_STAT,
+    D3_VFS_SEEK_SET, D3_VFS_STAT,
     D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
@@ -53,8 +53,9 @@ use veridian_shared::slot_layout::{
 };
 use veridian_shared::spawn_contract as sc;
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, entry_rdi, halt, lookup_service, park, print_dec,
-    print_hex, register_service, toolcall,
+    call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, halt, lookup_service,
+    next_word, park, print_dec, print_hex, pull_bounded, register_service,
+    spawn_pull_word, toolcall, PullDrain,
 };
 
 #[panic_handler]
@@ -222,6 +223,14 @@ fn pm_close(ep: u64) {
     let _ = cnode_revoke(ep);
 }
 
+/// One `SPAWN_OP_NEXT` word on the bound epoch — the `pull_bounded`
+/// `next` leg for every pm pull (LIST/STATUS/BUDGET share the door's
+/// own reply alphabet via `spawn_pull_word`).
+#[inline(never)]
+fn pm_next(ep: u64) -> u64 {
+    call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0])
+}
+
 /// A pm ERR payload as a printable tag - the closed alphabet, printed
 /// verbatim so the log line and the wire code stay in lockstep.
 #[inline(never)]
@@ -320,6 +329,10 @@ fn cmd_run(con: u64, name: Option<&str>) {
         con_line(con, "run <name> - spawn user-<name>.elf through the pm door");
         return;
     };
+    if name.len() > sc::SPAWN_MAX_NAME_BYTES {
+        con_line(con, "run: name exceeds the 28-byte member bound");
+        return;
+    }
     let Some(ep) = pm_open() else {
         con_line(con, "pm: door absent or epoch busy");
         return;
@@ -403,22 +416,38 @@ fn cmd_status(con: u64, arg: Option<&[u8]>) {
         pm_close(ep);
         return;
     }
+    // The ACK'd row count arms the pull — `SPAWN_ROW_WORDS` exactly,
+    // so a sentinel inside the window is a proven collision (refused
+    // wire-ambiguity) and `MAX-1` lapses are typed, never row data.
     let mut row_buf = [0u64; 6];
-    let mut got = 0usize;
-    while got < sc::SPAWN_ROW_WORDS {
-        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == u64::MAX {
-            break;
+    match pull_bounded(
+        || pm_next(ep),
+        sc::SPAWN_ROW_WORDS,
+        spawn_pull_word,
+        |i, w| row_buf[i] = w,
+    ) {
+        PullDrain::Done { tail, .. } => {
+            let (tc, tcode) = sc::spawn_reply_split(tail);
+            if tc == sc::SPAWN_OP_DONE {
+                pm_row_print(con, &row_buf);
+            } else {
+                con_write(con, b"status ");
+                print_dec_sid(con, pid as u32);
+                con_write(con, b": ");
+                pm_err_tag(con, tcode);
+                con_write(con, b"\r\n");
+            }
         }
-        let (wc, _) = sc::spawn_reply_split(w);
-        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
-            break;
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            con_write(con, b"status ");
+            print_dec_sid(con, pid as u32);
+            con_line(con, ": refused wire-ambiguity");
         }
-        row_buf[got] = w;
-        got += 1;
-    }
-    if got == sc::SPAWN_ROW_WORDS {
-        pm_row_print(con, &row_buf);
+        PullDrain::Lapsed { .. } => {
+            con_write(con, b"status ");
+            print_dec_sid(con, pid as u32);
+            con_line(con, ": pull lapsed");
+        }
     }
     pm_close(ep);
 }
@@ -457,25 +486,6 @@ fn pm_row_print(con: u64, row_buf: &[u64; 6]) {
     con_write(con, &line[..n]);
 }
 
-/// U8: the BUDGET pull's per-command arm - pull `count` rows of
-/// `SPAWN_BUDGET_ROW_WORDS` into `buf`, return words staged.
-fn pm_pull_words(ep: u64, buf: &mut [u64]) -> usize {
-    let mut got = 0usize;
-    while got < buf.len() {
-        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == u64::MAX {
-            break;
-        }
-        let (wc, _) = sc::spawn_reply_split(w);
-        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
-            break;
-        }
-        buf[got] = w;
-        got += 1;
-    }
-    got
-}
-
 /// `ps` via the pm door's LIST pull - the process table, not the
 /// registry probe. Falls back to probes when `pm` is unbound (the U4
 /// behavior, kept as the honest degradation path).
@@ -491,22 +501,36 @@ fn pm_ps(con: u64) -> bool {
         return false;
     }
     con_line(con, "processes (pm door LIST):");
-    let total = count * sc::SPAWN_ROW_WORDS as u64;
-    let mut got = 0u64;
+    // The ACK'd `count` arms `count * SPAWN_ROW_WORDS` words — the
+    // declared bound makes a sentinel inside the window a proven
+    // collision (proc named `w`/`x`, pid 119/120, MAX-1 all type out),
+    // never a silent fold mid-table.
+    let want = (count as usize).saturating_mul(sc::SPAWN_ROW_WORDS);
     let mut row_buf = [0u64; 6];
-    while got < total {
-        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == u64::MAX {
-            break;
+    match pull_bounded(
+        || pm_next(ep),
+        want,
+        spawn_pull_word,
+        |i, w| {
+            row_buf[i % sc::SPAWN_ROW_WORDS] = w;
+            if i % sc::SPAWN_ROW_WORDS == sc::SPAWN_ROW_WORDS - 1 {
+                pm_row_print(con, &row_buf);
+            }
+        },
+    ) {
+        PullDrain::Done { tail, .. } => {
+            let (tc, tcode) = sc::spawn_reply_split(tail);
+            if tc == sc::SPAWN_OP_ERR {
+                con_write(con, b"ps: ");
+                pm_err_tag(con, tcode);
+                con_write(con, b"\r\n");
+            }
         }
-        let (wc, _) = sc::spawn_reply_split(w);
-        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
-            break;
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            con_line(con, "ps: refused wire-ambiguity");
         }
-        row_buf[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
-        got += 1;
-        if got % sc::SPAWN_ROW_WORDS as u64 == 0 {
-            pm_row_print(con, &row_buf);
+        PullDrain::Lapsed { .. } => {
+            con_line(con, "ps: pull lapsed");
         }
     }
     pm_budget(con, ep);
@@ -521,15 +545,54 @@ fn pm_budget(con: u64, ep: u64) {
     let reply = call_words(ep, &[sc::SPAWN_OP_BUDGET, 0, 0, 0, 0, 0, 0, 0]);
     let (class, rows) = sc::spawn_reply_split(reply);
     if class != sc::SPAWN_OP_ACK {
+        // The silent arm is gone — the budget footer's own marker
+        // names the class the same way the verbs do.
+        con_write(con, b"budget: ");
+        if class == sc::SPAWN_OP_ERR {
+            pm_err_tag(con, rows);
+        } else {
+            con_write(con, b"err");
+        }
+        con_write(con, b"\r\n");
         return;
     }
-    let want = (rows as usize) * sc::SPAWN_BUDGET_ROW_WORDS;
     // 1 totals row + 4 band rows = 30 words at the U11 pool bound;
-    // the buffer carries headroom for two more bands.
+    // the buffer carries headroom for two more bands. The ACK'd row
+    // count arms `want` — a sentinel inside is a proven collision,
+    // never a silent fold; the sink bounds itself past `buf`.
+    let want = (rows as usize) * sc::SPAWN_BUDGET_ROW_WORDS;
     let mut buf = [0u64; 42];
-    let n = want.min(buf.len());
-    let got = pm_pull_words(ep, &mut buf[..n]);
-    if got < sc::SPAWN_BUDGET_ROW_WORDS {
+    let staged = match pull_bounded(
+        || pm_next(ep),
+        want,
+        spawn_pull_word,
+        |i, w| {
+            if i < buf.len() {
+                buf[i] = w;
+            }
+        },
+    ) {
+        PullDrain::Done { got, tail } => {
+            let (tc, tcode) = sc::spawn_reply_split(tail);
+            if tc == sc::SPAWN_OP_ERR {
+                con_write(con, b"budget: ");
+                pm_err_tag(con, tcode);
+                con_write(con, b"\r\n");
+                return;
+            }
+            got.min(buf.len())
+        }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            con_line(con, "budget: refused wire-ambiguity");
+            return;
+        }
+        PullDrain::Lapsed { .. } => {
+            con_line(con, "budget: pull lapsed");
+            return;
+        }
+    };
+    if staged < sc::SPAWN_BUDGET_ROW_WORDS {
+        con_line(con, "budget: empty");
         return;
     }
     // totals row: [max, live, stride, stage_slots, pool_base, pool_limit]
@@ -548,7 +611,7 @@ fn pm_budget(con: u64, ep: u64) {
     let n = push_str(&mut line, n, b"\r\n");
     con_write(con, &line[..n]);
     // band rows: [index, used, cnode, tcb, stage_base, stage_limit]
-    for i in 1..got / sc::SPAWN_BUDGET_ROW_WORDS {
+    for i in 1..staged / sc::SPAWN_BUDGET_ROW_WORDS {
         let r = &buf[i * sc::SPAWN_BUDGET_ROW_WORDS..i * sc::SPAWN_BUDGET_ROW_WORDS + 6];
         let mut line = [0u8; 80];
         let n = push_str(&mut line, 0, b"  band ");
@@ -673,44 +736,76 @@ fn fs_err_show(con: u64, cmd: &str, w: u64) {
     print("\n");
 }
 
+/// A non-`D3_OP_CHUNK` request reply — the pull never armed. A lapsed
+/// call is the wire's `io` class (never `err err`); a typed refusal
+/// prints its own code.
+fn fs_arm_err(con: u64, cmd: &str, r: u64) {
+    if r == u64::MAX || r == u64::MAX - 1 {
+        u13_err(con, cmd, D3_VFS_ERR_IO);
+    } else if fs_is_err(r) {
+        fs_err_show(con, cmd, r);
+    }
+}
+
 /// Enumerate a provider's root - the LS pull of 6-word dirent rows
 /// `[name0..3, byte_len, type]`. Returns listed-entry count; the
-/// typed refusal prints through fs_err_show.
+/// typed refusal prints through fs_err_show. The pull's armed length
+/// is can't-know (the bare `D3_OP_CHUNK` carries none — the tool
+/// layer's `ls_rows` arm): `usize::MAX` bounds the drain, a sentinel
+/// at a row boundary is the undecidable tail (`+? more`), a sentinel
+/// mid-row is a proven collision (typed `refused wire-ambiguity`),
+/// and a lapsed NEXT is the wire's own `io` class — never a silent
+/// fold on a file named `5`/`7` or a `byte_len` of 53/55.
 #[inline(never)]
 fn fs_ls(con: u64, ep: u64, tag: &str) -> u64 {
     let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != D3_OP_CHUNK {
-        fs_err_show(con, "ls", r);
+        fs_arm_err(con, "ls", r);
         return 0;
     }
     let mut row = [0u64; D3_VFS_DIRENT_WORDS];
-    let mut i = 0usize;
     let mut listed = 0u64;
-    loop {
-        let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == D3_OP_DONE || fs_is_err(w) {
-            break;
-        }
-        row[i] = w;
-        i += 1;
-        if i == D3_VFS_DIRENT_WORDS {
-            i = 0;
-            listed += 1;
-            let mut nameb = [0u8; 32];
-            for j in 0..4 {
-                nameb[j * 8..j * 8 + 8].copy_from_slice(&row[j].to_le_bytes());
+    match pull_bounded(
+        || next_word(ep),
+        usize::MAX,
+        d3_pull_word,
+        |i, w| {
+            row[i % D3_VFS_DIRENT_WORDS] = w;
+            if i % D3_VFS_DIRENT_WORDS == D3_VFS_DIRENT_WORDS - 1 {
+                listed += 1;
+                let mut nameb = [0u8; 32];
+                for j in 0..4 {
+                    nameb[j * 8..j * 8 + 8].copy_from_slice(&row[j].to_le_bytes());
+                }
+                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                con_write(con, b"  ");
+                con_write(con, &nameb[..nlen]);
+                for _ in nlen..20 {
+                    let _ = con_write(con, b" ");
+                }
+                print_dec_sid(con, row[4] as u32);
+                con_write(con, b" bytes type=");
+                print_dec_sid(con, row[5] as u32);
+                con_write(con, b"\r\n");
             }
-            let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
-            con_write(con, b"  ");
-            con_write(con, &nameb[..nlen]);
-            for _ in nlen..20 {
-                let _ = con_write(con, b" ");
-            }
-            print_dec_sid(con, row[4] as u32);
-            con_write(con, b" bytes type=");
-            print_dec_sid(con, row[5] as u32);
-            con_write(con, b"\r\n");
+        },
+    ) {
+        PullDrain::Ambiguous { got, .. }
+            if got % D3_VFS_DIRENT_WORDS == 0 =>
+        {
+            // The can't-know terminator at a row boundary — the tail
+            // is undeliverable-or-done; name it, never a silent fold.
+            con_line(con, "  +? more");
         }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            // Mid-row sentinel — the window's proven collision.
+            con_line(con, "ls: refused wire-ambiguity");
+            print("[SHELL] ls refused wire-ambiguity\n");
+        }
+        PullDrain::Lapsed { .. } => {
+            u13_err(con, "ls", D3_VFS_ERR_IO);
+        }
+        PullDrain::Done { .. } => {}
     }
     let _ = tag;
     listed
@@ -784,27 +879,6 @@ fn fs_seek(ep: u64, fd: u64, whence: u64, off: i64) -> Result<u64, u64> {
     }
 }
 
-/// STAT `name` - `Ok(byte_len)` or the typed ERR word.
-#[inline(never)]
-fn fs_stat(ep: u64, name: &str) -> Result<u64, u64> {
-    let mut w = [0u64; 8];
-    w[0] = D3_VFS_STAT;
-    let nw = ServiceName::from_str(name).into_words();
-    w[1..5].copy_from_slice(&nw);
-    if call_words(ep, &w) != D3_OP_CHUNK {
-        return Err(D3_OP_ERR);
-    }
-    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    // Drain to DONE so the pull disarms before the next op.
-    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    if fs_is_err(len) {
-        Err(len)
-    } else {
-        Ok(len)
-    }
-}
-
 /// DELETE `name` - `Ok(())` on ACK or the typed ERR word.
 #[inline(never)]
 fn fs_delete(ep: u64, name: &str) -> Result<(), u64> {
@@ -826,10 +900,18 @@ fn fs_delete(ep: u64, name: &str) -> Result<(), u64> {
 /// window either way — the bulk window is 8× wider). A provider on an
 /// earlier wire alphabet answers the typed `unknown-op` refusal —
 /// the chunked loop takes over verbatim and the cursor is shared, so
-/// nothing is reread. Every other ERR ends the read exactly as the
-/// chunked loop did (the wire refusal is never silent — it lands in
-/// the COM1 marker stream even when `cat` itself just stops).
-/// Returns total
+/// nothing is reread. Every pull drains through `pull_bounded` (the
+/// `exec_cat` arm): `SEEK_END` learns the file's byte count and
+/// `SEEK_SET` rewinds, so each window's `want` is the armed length —
+/// a sentinel inside the window (a `0x35`/`0x37`-class content word
+/// the bare fold used to swallow, bare OR typed) is a proven
+/// collision, typed `refused wire-ambiguity`; a sentinel-shaped
+/// terminator carries its own ERR class to `fs_err_show`. A provider
+/// that refuses SEEK drops to the can't-know arm (`usize::MAX`), where
+/// every sentinel is undecidable and the honest tail marker is
+/// `+? more` — never a silent truncation, and the request-level ERR
+/// arm prints its class verbatim (`fs_err_show`/COM1 marker) rather
+/// than stopping silently. Returns total
 /// bytes delivered — word-granular: the wire pads the tail word to 8B
 /// (D3_VFS carries no exact byte count back to the client). The
 /// request round-trips are printed — `bulk_reads` vs the count of
@@ -840,14 +922,34 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
     let mut bulk_reads = 0u64;
     let mut chunked_reads = 0u64;
     let mut bulk = true;
+    // The armed arm — `exec_cat`'s shape: SEEK_END reads the file
+    // length, SEEK_SET restores the cursor. `None` is the can't-know
+    // leg (a pre-U12 provider refusing SEEK keeps the fold-arm
+    // verdict honest rather than silent).
+    let flen = match fs_seek(ep, fd, D3_VFS_SEEK_END, 0) {
+        Ok(flen) => match fs_seek(ep, fd, D3_VFS_SEEK_SET, 0) {
+            Ok(_) => Some(flen),
+            Err(w) => {
+                fs_err_show(con, "cat", w);
+                return 0;
+            }
+        },
+        Err(_) => None,
+    };
+    let mut pos = 0u64;
     loop {
+        let limit = if bulk { D3_BULK_MAX as u64 } else { VFS_READ_WINDOW };
+        let req = match flen {
+            Some(flen) => core::cmp::min(limit, flen - pos),
+            None => limit,
+        };
+        if req == 0 {
+            break; // the armed length is fully delivered — real EOF
+        }
         let r = if bulk {
-            call_words(
-                ep,
-                &[D3_VFS_READ_BULK, fd, D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
-            )
+            call_words(ep, &[D3_VFS_READ_BULK, fd, req, 0, 0, 0, 0, 0])
         } else {
-            call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0])
+            call_words(ep, &[D3_VFS_READ, fd, req, 0, 0, 0, 0, 0])
         };
         if r != D3_OP_CHUNK {
             if bulk && d3_vfs_err_code(r) == D3_VFS_ERR_UNKNOWN_OP {
@@ -857,26 +959,69 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
                 bulk = false;
                 continue;
             }
+            fs_arm_err(con, "cat", r);
             break;
         }
-        let mut window_words = 0u64;
-        loop {
-            let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-            if w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+        let want = match flen {
+            Some(_) => req.div_ceil(8) as usize,
+            None => usize::MAX,
+        };
+        let drain = pull_bounded(
+            || next_word(ep),
+            want,
+            d3_pull_word,
+            |_, w| {
+                let b = w.to_le_bytes();
+                let _ = con_write(con, &b);
+            },
+        );
+        let got = match drain {
+            PullDrain::Done { got, .. }
+            | PullDrain::Ambiguous { got, .. }
+            | PullDrain::Overrun { got, .. }
+            | PullDrain::Lapsed { got } => got,
+        };
+        total += (got * 8) as u64;
+        if got != 0 {
+            if bulk {
+                bulk_reads += 1;
+            } else {
+                chunked_reads += 1;
+            }
+        }
+        match drain {
+            PullDrain::Done { tail, .. } => {
+                pos += req;
+                if tail == D3_OP_DONE {
+                    continue;
+                }
+                // ERR-class terminator — the window's typed refusal.
+                fs_err_show(con, "cat", tail);
                 break;
             }
-            let b = w.to_le_bytes();
-            con_write(con, &b);
-            window_words += 1;
-            total += 8;
-        }
-        if window_words == 0 {
-            break; // armed window served nothing - EOF
-        }
-        if bulk {
-            bulk_reads += 1;
-        } else {
-            chunked_reads += 1;
+            PullDrain::Ambiguous { got, .. } if want == usize::MAX => {
+                // Can't-know arm — undecidable sentinel: the honest
+                // tail marker, never a silent hole on the un-pulled
+                // tail (the fold's old shape).
+                if got != 0 {
+                    let _ = con_write(con, b"+? more\r\n");
+                }
+                break;
+            }
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+                // Armed window: a sentinel inside is a proven
+                // collision — the sanctioned refusal class.
+                con_line(con, "cat: refused wire-ambiguity");
+                print("[SHELL] cat refused wire-ambiguity\n");
+                break;
+            }
+            PullDrain::Lapsed { .. } => {
+                // A NEXT reply that never landed — the io class, never
+                // a silent hole (the cursor already advanced
+                // provider-side).
+                u13_err(con, "cat", D3_VFS_ERR_IO);
+                break;
+            }
         }
     }
     print("[SHELL] cat bulk_reads=");
@@ -1100,6 +1245,10 @@ fn cmd_append(con: u64, arg: Option<&str>) {
         con_line(con, "append: bare names are read-path - use tmp:<file>");
         return;
     }
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "append: name exceeds the 32-byte wire bound");
+        return;
+    }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"append: ");
         con_write(con, svc.as_bytes());
@@ -1145,6 +1294,10 @@ fn cmd_rm(con: u64, name: Option<&str>) {
     let (svc, path) = resolve_ns(name);
     if svc == "vfs" && !name.starts_with("blk:") {
         con_line(con, "rm: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "rm: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
@@ -1629,6 +1782,22 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
             return;
         }
     };
+    // STAT first — `want=min(D3_BULK_MAX, flen-scanned)` is fs_copy's
+    // arm: `vfs_read_bulk`'s folded short-`Ok` (`Ambiguous`/`Lapsed`
+    // → `Ok(got*8)`) then trips a real `n < want` anomaly (the io
+    // refusal) instead of a wrong `no-match`/undercount, and the
+    // ≤7-B stage pad is never scanned as content.
+    let flen = match fs_stat_typed(ep, path) {
+        Ok(flen) => flen,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "grep", d3_vfs_err_code(w));
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
     // The scan: bulk windows at the fd's own cursor; per-line state
     // crosses window edges — `tail` holds the live line's last ≤64
     // bytes so a ≤64-B pattern can't miss a match that straddles a
@@ -1644,13 +1813,10 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
     let mut matched = 0u32;
     let mut shown = 0u32;
     let mut read_err = 0u64;
-    loop {
-        let n = match userland_rt::vfs_read_bulk(
-            ep,
-            fd,
-            D3_BULK_MAX as u64,
-            &mut buf,
-        ) {
+    let mut scanned = 0u64;
+    while scanned < flen {
+        let want = core::cmp::min(D3_BULK_MAX as u64, flen - scanned);
+        let n = match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
             Ok(n) => n,
             Err(code) => {
                 read_err = code;
@@ -1660,7 +1826,12 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
         if n == 0 {
             break;
         }
-        for &b in &buf[..n as usize] {
+        if n < want {
+            read_err = D3_VFS_ERR_IO;
+            break;
+        }
+        scanned += want;
+        for &b in &buf[..want as usize] {
             if b == b'\n' {
                 if line_hit {
                     matched += 1;
@@ -1726,20 +1897,25 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
     print("[SHELL] vfs epoch released\n");
 }
 
-/// `stat <name>` — STAT on the routed namespace.
+/// `stat <name>` — STAT on the routed namespace via the typed arm —
+/// `not-found` is a real tag, never the `err err` squash.
 fn cmd_stat(con: u64, name: Option<&str>) {
     let Some(name) = name else {
         con_line(con, "usage: stat <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "stat: name exceeds the 32-byte wire bound");
+        return;
+    }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"stat: ");
         con_write(con, svc.as_bytes());
         con_line(con, " not registered");
         return;
     };
-    match fs_stat(ep, path) {
+    match fs_stat_typed(ep, path) {
         Ok(len) => {
             con_write(con, name.as_bytes());
             con_write(con, b" - ");
@@ -1765,6 +1941,10 @@ fn cmd_tail(con: u64, name: Option<&str>) {
         return;
     };
     let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "tail: name exceeds the 32-byte wire bound");
+        return;
+    }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"tail: ");
         con_write(con, svc.as_bytes());
@@ -1780,6 +1960,9 @@ fn cmd_tail(con: u64, name: Option<&str>) {
             return;
         }
     };
+    // The STAT'd length arms the window's `want` (the cat shape —
+    // `None` keeps the can't-know arm for a pre-U12 provider).
+    let flen = fs_stat_typed(ep, path).ok();
     match fs_seek(ep, fd, D3_VFS_SEEK_END, -(VFS_READ_WINDOW as i64)) {
         Ok(off) => {
             print("[SHELL] tail name=");
@@ -1787,19 +1970,52 @@ fn cmd_tail(con: u64, name: Option<&str>) {
             print(" seek-off=");
             print_dec(off);
             print("\n");
-            // One window from the repositioned cursor — a lapsed pull
-            // arm just prints nothing extra.
+            // One window from the repositioned cursor, `want`-bounded
+            // against the STAT'd tail — a sentinel inside is a proven
+            // collision, never a silent fold.
             let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
             if r == D3_OP_CHUNK {
-                loop {
-                    let w =
-                        call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-                    if w == D3_OP_DONE || fs_is_err(w) {
-                        break;
+                let want = match flen {
+                    Some(flen) => core::cmp::min(
+                        VFS_READ_WINDOW,
+                        flen.saturating_sub(off),
+                    )
+                    .div_ceil(8) as usize,
+                    None => usize::MAX,
+                };
+                match pull_bounded(
+                    || next_word(ep),
+                    want,
+                    d3_pull_word,
+                    |_, w| {
+                        let b = w.to_le_bytes();
+                        let _ = con_write(con, &b);
+                    },
+                ) {
+                    PullDrain::Done { tail: term, .. } => {
+                        if term != D3_OP_DONE {
+                            fs_err_show(con, "tail", term);
+                        }
                     }
-                    let b = w.to_le_bytes();
-                    con_write(con, &b);
+                    PullDrain::Ambiguous { got, .. }
+                        if want == usize::MAX =>
+                    {
+                        // Can't-know arm — undecidable sentinel:
+                        // the honest `+? more` tail.
+                        if got != 0 {
+                            let _ = con_write(con, b"+? more");
+                        }
+                    }
+                    PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+                        con_line(con, "tail: refused wire-ambiguity");
+                        print("[SHELL] tail refused wire-ambiguity\n");
+                    }
+                    PullDrain::Lapsed { .. } => {
+                        u13_err(con, "tail", D3_VFS_ERR_IO);
+                    }
                 }
+            } else {
+                fs_arm_err(con, "tail", r);
             }
             let _ = con_write(con, b"\r\n");
         }

@@ -8319,4 +8319,15 @@ pub mod r42_rev;
 // fields. Audit lane — report + pins + ledger row + sidecar only.
 pub mod r_s_audit1;
 
+// Lane `corr/a-s1` (a-s1-corr): the audit-shell-1 corrective — every
+// converted leg's pull_bounded anchor (d3_pull_word on fs legs,
+// spawn_pull_word/pm_next on pm legs) + armed-vs-can't-know want
+// shapes; the typed sentinel-in-window verdicts (refused
+// wire-ambiguity / +? more / pull lapsed / io); grep's STAT +
+// n < want + buf[..want] bound; VFS_NAME_CAP on rm/append/stat/tail +
+// SPAWN_MAX_NAME_BYTES on run; cmd_status/pm_budget typed empty arms;
+// cmd_stat's typed sibling + lossy fs_stat removed; the host-side
+// pull_bounded corpus reproducer; ledger-row-END + sidecar fields.
+pub mod r_s1_corr;
+
 

@@ -259,7 +259,9 @@ mod tests {
 
     /// The shell's cat is bulk-first with the chunked path kept:
     /// READ_BULK issues first, `unknown-op` is the only switch-back
-    /// cue, the chunked op is still issued, and the round-trip
+    /// cue, the chunked op is still issued, the NEXT-leg pull drains
+    /// via the shared `next_word` helper (re-aimed post a-s1-corr —
+    /// the leg rides `pull_bounded` now), and the round-trip
     /// counters print on every cat.
     #[test]
     fn u12_shell_cat_bulk_first_fallback() {
@@ -272,7 +274,7 @@ mod tests {
                 "D3_VFS_READ",
                 "D3_OP_CHUNK",
                 "D3_VFS_ERR_UNKNOWN_OP",
-                "D3_OP_NEXT",
+                "next_word",
                 "bulk_reads=",
                 "chunked_equiv=",
             ],

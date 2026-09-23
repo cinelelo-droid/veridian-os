@@ -287,8 +287,10 @@ mod tests {
         }
     }
 
-    /// The `i-rev-1` row is the LAST row of `## U-ledger` and carries
-    /// the convention needles; the a-i1-corr row precedes it.
+    /// The `i-rev-1` row exists in `## U-ledger` carrying the
+    /// convention needles, preceded by a-i1-corr/audit-family, and
+    /// any later rows stay in the `| audit-`/`| a-`/`| i-` successor
+    /// family (re-aimed post-fix — corrective rows append after it).
     #[test]
     fn ledger_row_at_end() {
         let ledger = u_ledger();
@@ -297,12 +299,11 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("ledger is empty");
-        assert!(
-            last.starts_with("| i-rev-1 |"),
-            "the last U-ledger row is `{}`, expected `| i-rev-1 |`",
-            last
-        );
+        let idx = rows
+            .iter()
+            .position(|l| l.starts_with("| i-rev-1 |"))
+            .expect("the i-rev-1 U-ledger row is gone");
+        let last = rows[idx];
         for needle in [
             "i/rev-1",
             "i-rev-1:",
@@ -314,16 +315,20 @@ mod tests {
         ] {
             assert!(last.contains(needle), "i-rev-1 row missing `{needle}`");
         }
-        let idx = rows
-            .iter()
-            .position(|l| l.starts_with("| i-rev-1 |"))
-            .unwrap();
         assert!(
             rows[idx - 1].starts_with("| a-i1-corr |")
                 || rows[idx - 1].starts_with("| audit-"),
             "the row before i-rev-1 is `{}`, expected `| a-i1-corr |` or `| audit-* |`",
             rows[idx - 1]
         );
+        for next_row in &rows[idx + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i-"),
+                "an unexpected U-ledger row follows i-rev-1: {next_row:?}"
+            );
+        }
     }
 
     /// The sidecar exists at the convention path and carries the
