@@ -79,11 +79,14 @@ mod tests {
     #[test]
     fn rev1_f_sch_1_2_identity_machinery_holds() {
         let sched = flat(&read_anchor(SCHED));
+        // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — every purge
+        // tuple now carries the `ipc_block_seq` wait instance captured
+        // at mark time alongside the object binding.
         for needle in [
-            "pubdeferred_ipc_purge:[(usize,Option<BlockedOn>);MAX_DEFERRED_IPC_PURGE]",
-            "letmutipc_timeouts:[(usize,Option<BlockedOn>);8]=[(0,None);8];",
-            "letmutpurge_backlog:[(usize,Option<BlockedOn>);MAX_DEFERRED_IPC_PURGE+8]",
-            "ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on);",
+            "pubdeferred_ipc_purge:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE]",
+            "letmutipc_timeouts:[(usize,Option<BlockedOn>,u64);8]=[(0,None,0);8];",
+            "letmutpurge_backlog:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE+8]",
+            "ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on,marked_block_seq);",
             "pubstaticDROPPED_IPC_PURGES:AtomicU64",
         ] {
             assert!(sched.contains(needle), "identity anchor `{needle}` moved");
@@ -98,10 +101,12 @@ mod tests {
         }
         let space = flat(&read_anchor(SPACE));
         let ps = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
-        let pb = &space[ps..(ps + 1400).min(space.len())];
+        let pb = &space[ps..(ps + 1600).min(space.len())];
+        // Re-aim (sch-r1-corr): the expected-vs-live gate now keys the
+        // (binding, wait-instance) pair — F-SCH-REV-1-6 resolved.
         for needle in [
             "letSome(expected)=expectedelse{return};",
-            "iflive!=Some(Some(expected)){return;}",
+            "iflive!=Some((Some(expected),expected_seq)){return;}",
             "BlockedOn::Endpoint(handle)=>",
             "BlockedOn::Notification(handle)=>",
         ] {
@@ -176,52 +181,54 @@ mod tests {
         assert!(sched.contains("slot.0!=usize::MAX"), "sweep sentinel moved");
     }
 
-    /// F-SCH-REV-1-1 — the append side splices through unvalidated
-    /// head/tail cursors: the tail-append writes `tail.next` with no
-    /// `is_bound_here` on the cursor node, and the head-prepend writes
-    /// `head.prev` identically — on endpoint AND notification.
+    /// F-SCH-REV-1-1 — RESOLVED (sch-r1-corr). The append side now
+    /// consults identity before writing through a cursor: every push
+    /// arm gates on `cursor_bound_here` and falls back to a bounded
+    /// read-only scan for a bound-here anchor — never a splice through
+    /// a foreign node.
     #[test]
     fn rev1_f_sch_rev_1_1_append_writes_through_unvalidated_cursors() {
         let ep = flat(&read_anchor(EP));
-        // The arm-local window: `prepare_waiter` (the only bound-check
-        // in a push body) ends before the cursor-write arm — bound the
-        // negative check to the arm itself.
-        for (func, cursor, write) in [
-            ("pubfnpush_recv(&mutself", "ifletSome(tail_idx)=self.recv_tail{", "entry.tcb.next_blocked=Some(thread_idx);"),
-            ("pubfnpush_recv_front(&mutself", "ifletSome(head_idx)=self.recv_head{", "entry.tcb.prev_blocked=Some(thread_idx);"),
-            ("pubfnpush_send_front(&mutself", "ifletSome(head_idx)=self.send_head{", "entry.tcb.prev_blocked=Some(thread_idx);"),
+        // Re-aim (sch-r1-corr): the cursor gate + refuse-and-scan
+        // helpers exist, and every push arm routes the write through
+        // the validated anchor.
+        assert!(
+            ep.contains("fncursor_bound_here(&self,cursor:Option<usize>)->bool"),
+            "the append-side cursor gate is missing"
+        );
+        assert!(
+            ep.contains("fnlast_bound_from_head(&self,head:Option<usize>)->Option<usize>")
+                && ep.contains("fnfirst_bound_from_head(&self,head:Option<usize>)->Option<usize>"),
+            "the refuse-and-scan anchors are missing"
+        );
+        for (func, gate) in [
+            ("pubfnpush_send(&mutself", "letanchor=ifself.cursor_bound_here(self.send_tail){self.send_tail}else{self.last_bound_from_head(self.send_head)};"),
+            ("pubfnpush_recv(&mutself", "letanchor=ifself.cursor_bound_here(self.recv_tail){self.recv_tail}else{self.last_bound_from_head(self.recv_head)};"),
+            ("pubfnpush_send_front(&mutself", "letanchor=ifself.cursor_bound_here(self.send_head){self.send_head}else{self.first_bound_from_head(self.send_head)};"),
+            ("pubfnpush_recv_front(&mutself", "letanchor=ifself.cursor_bound_here(self.recv_head){self.recv_head}else{self.first_bound_from_head(self.recv_head)};"),
         ] {
             let f = ep.find(func).unwrap_or_else(|| panic!("{func} gone"));
-            let fb = &ep[f..(f + 1600).min(ep.len())];
-            let arm_at = fb.find(cursor).unwrap_or_else(|| panic!("{func} cursor arm moved"));
-            let arm = &fb[arm_at..(arm_at + 400).min(fb.len())];
+            let fb = &ep[f..(f + 2000).min(ep.len())];
             assert!(
-                arm.contains(write),
-                "{func} lost its cursor write `{write}`"
-            );
-            assert!(
-                !arm.contains("is_bound_here"),
-                "{func} gained a bound consult on the cursor — F-SCH-REV-1-1 arm gone"
+                fb.contains(gate),
+                "{func} lost its identity-gated anchor — F-SCH-REV-1-1 regressed"
             );
         }
-        // notification tail append — same unvalidated splice.
+        // notification tail append — same gated shape.
         let notif = flat(&read_anchor(NOTIF));
+        assert!(
+            notif.contains("fncursor_bound_here(&self,cursor:Option<usize>)->bool")
+                && notif.contains("fnlast_bound_from_head(&self)->Option<usize>"),
+            "notification lost the append-side gate helpers"
+        );
         let pw = notif.find("fnpush_wait(&mutself").expect("push_wait gone");
-        let pwb = &notif[pw..(pw + 1400).min(notif.len())];
-        let arm_at = pwb
-            .find("ifletSome(tail_idx)=self.tail{")
-            .expect("push_wait's tail arm moved");
-        let arm = &pwb[arm_at..(arm_at + 400).min(pwb.len())];
+        let pwb = &notif[pw..(pw + 2000).min(notif.len())];
         assert!(
-            arm.contains("entry.tcb.next_blocked=Some(thread_idx);"),
-            "push_wait's tail-append moved"
+            pwb.contains("letanchor=ifself.cursor_bound_here(self.tail){self.tail}else{self.last_bound_from_head()};"),
+            "push_wait lost its identity-gated anchor"
         );
-        assert!(
-            !arm.contains("is_bound_here"),
-            "push_wait gained a bound consult on the tail cursor"
-        );
-        // remove_from_queue splices the target's neighbours
-        // unconditionally — the second-order arm.
+        // remove_from_queue's neighbour splice now consults identity
+        // before each neighbour write — the second-order arm.
         let rq = ep.find("fnremove_from_queue").expect("remove_from_queue gone");
         let rq_end = ep[rq + 1..]
             .find("pubfnremove_thread")
@@ -229,54 +236,76 @@ mod tests {
             .expect("remove_from_queue's end moved");
         let rqb = &ep[rq..rq_end];
         assert!(
-            rqb.contains("entry.tcb.next_blocked=next;")
-                && rqb.contains("entry.tcb.prev_blocked=prev;"),
-            "remove_from_queue's neighbour splice moved"
+            rqb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Endpoint(self_handle)){").count()
+                >= 2,
+            "remove_from_queue lost a neighbour bound consult — F-SCH-REV-1-1 regressed"
         );
+        // Same second-order consult on the notification queue.
+        let nrm = notif.find("pubfnremove_thread").expect("remove_thread gone");
+        let nrb = &notif[nrm..(nrm + 3200).min(notif.len())];
         assert!(
-            !rqb.contains("is_bound_here"),
-            "remove_from_queue gained a neighbour bound consult — second-order arm gone"
+            nrb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Notification(self.self_handle)){").count()
+                >= 2,
+            "notification remove_thread lost a neighbour bound consult"
         );
     }
 
-    /// F-SCH-REV-1-2 — the pi-order refuse arm returns `None` without
-    /// advancing the cursor: `select_max_effective` picks the
-    /// foreign-bound max node every time.
+    /// F-SCH-REV-1-2 — RESOLVED (sch-r1-corr): `select_max_effective`
+    /// now skips foreign-bound nodes (skip-not-stop) — the selection
+    /// can never hand the pop a node it must refuse, so the post-lock
+    /// `return None` is a TOCTOU revalidation, not a wedge.
     #[test]
     fn rev1_f_sch_rev_1_2_pi_order_refusal_wedges() {
         let ep = flat(&read_anchor(EP));
-        // Both pop bodies: select-then-refuse-without-advance.
+        // Selection arms still exist — now threaded with the handle so
+        // the scan can consult binding.
         assert!(
             ep.matches("letidx=Self::select_max_effective(").count() >= 2,
             "the pi-order selection arm moved"
         );
         assert!(
+            ep.matches("self.self_handle)?;").count() >= 2,
+            "the selection lost its self_handle — F-SCH-REV-1-2 regressed"
+        );
+        // The skip-not-stop arm inside the scan.
+        assert!(
+            ep.contains("ifdying||!bound{continue;}"),
+            "select_max_effective lost the foreign-bound skip"
+        );
+        // The post-lock refuse arm survives as TOCTOU revalidation.
+        assert!(
             ep.matches("if!bound_here{returnNone;}").count() >= 2,
-            "the refuse-without-advance arm moved — F-SCH-REV-1-2 re-derive"
+            "the refuse arm moved — F-SCH-REV-1-2 re-derive"
         );
     }
 
-    /// F-SCH-REV-1-3 — the fault-forward installs `pending_ipc`
-    /// directly with no `ipc_deadline` disarm and no generation/state
-    /// gate.
+    /// F-SCH-REV-1-3 — RESOLVED (sch-r1-corr): the fault-forward now
+    /// installs through `commit_pending_ipc` — the shared
+    /// generation+state+!timed_out gate plus `ipc_deadline` disarm —
+    /// and unblocks only on a committed install.
     #[test]
     fn rev1_f_sch_rev_1_3_fault_forward_missed_disarm() {
         let intr = flat(&read_anchor(INTR));
-        let fs = intr
-            .find("tcb.pending_ipc=Some(crate::sched::tcb::PendingIpc{")
-            .expect("fault-forward pending install moved");
-        let body = &intr[fs..(fs + 1400).min(intr.len())];
+        // The direct install shape is gone.
         assert!(
-            body.contains("unblock_thread(receiver_idx);"),
-            "the fault-forward unblock moved"
+            !intr.contains("tcb.pending_ipc=Some(crate::sched::tcb::PendingIpc{"),
+            "the ungated fault-forward install survives — F-SCH-REV-1-3 regressed"
+        );
+        // The commit-shaped path: generation rides back on the popped
+        // peer, gated install, unblock only on commit.
+        assert!(
+            intr.contains("ep.take_last_delivered()"),
+            "the fault-forward lost its popped-peer generation source"
         );
         assert!(
-            !body.contains("ipc_deadline=0"),
-            "fault-forward gained a deadline disarm — F-SCH-REV-1-3 arm gone"
+            intr.contains(
+                "crate::sched::scheduler::commit_pending_ipc(receiver_idx,p.generation,crate::sched::tcb::ThreadState::BlockedOnReceive,crate::sched::tcb::PendingIpc{"
+            ),
+            "the fault-forward commit routing moved"
         );
         assert!(
-            !body.contains("tcb.generation=="),
-            "fault-forward gained a generation gate — re-derive F-SCH-REV-1-3"
+            intr.contains("ifcommitted{crate::sched::scheduler::unblock_thread(receiver_idx);}"),
+            "the fault-forward unblock is not commit-gated"
         );
     }
 
@@ -292,10 +321,23 @@ mod tests {
         let ts = sched
             .find("pubfntake_ipc_wait_cancelled()->bool")
             .expect("take_ipc_wait_cancelled gone");
-        let tb = &sched[ts..(ts + 1200).min(sched.len())];
+        let tb = &sched[ts..(ts + 1600).min(sched.len())];
+        // Re-aim (sch-r1-corr): the consume refuses on a committed
+        // install — the flag clears but the payload stands.
+        assert!(
+            tb.contains("ifentry.tcb.pending_ipc.is_some()||entry.tcb.reply_thread.is_some(){entry.tcb.ipc_wait_cancelled=false;returnfalse;}"),
+            "the committed-state refuse arm moved — F-SCH-REV-1-4 regressed"
+        );
         assert!(
             tb.contains("entry.tcb.pending_ipc=None;"),
             "the cancel consume no longer clears pending — re-derive F-SCH-REV-1-4"
+        );
+        // The suspend arm consults committed state before arming.
+        let ss2 = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
+        let sb2 = &sched[ss2..(ss2 + 2400).min(sched.len())];
+        assert!(
+            sb2.contains("ifentry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none(){entry.tcb.ipc_wait_cancelled=true;}"),
+            "suspend arms cancel over a committed install — F-SCH-REV-1-4 regressed"
         );
         // The commit leg's disarm is deadline-only — no cancel-flag
         // consult in the leg.
@@ -312,37 +354,53 @@ mod tests {
         );
     }
 
-    /// F-SCH-REV-1-5 — the tautological `count() >= 0` disjunct lives
-    /// in the audit pin (dead assertion surface).
+    /// F-SCH-REV-1-5 — RESOLVED (sch-r1-corr): the tautological
+    /// `count() >= 0` disjunct is dropped; the pin binds the real bound.
     #[test]
     fn rev1_f_sch_rev_1_5_tautological_pin_arm() {
         let pins = flat(&read_anchor(AUDIT_PINS));
         assert!(
-            pins.contains("sched.matches(\"assigned_cpu:0,\").count()>=0"),
-            "the tautological disjunct was fixed — remove F-SCH-REV-1-5"
+            !pins.contains("sched.matches(\"assigned_cpu:0,\").count()>=0"),
+            "the tautological disjunct survives — F-SCH-REV-1-5 regressed"
+        );
+        assert!(
+            pins.contains("sched.matches(\"assigned_cpu=0;//DefaulttoCore0\").count()>=1"),
+            "the real bound on the default-core anchor moved"
         );
     }
 
-    /// F-SCH-REV-1-6 — the purge tuple keys on (tid, object) only:
-    /// no `ipc_wait_seq` in the deferred tuple or the purge gate, so a
-    /// same-object re-arm inside the deferral window is cut.
+    /// F-SCH-REV-1-6 — RESOLVED (sch-r1-corr): the purge tuple keys
+    /// `(tid, object, ipc_block_seq)` — the wait-instance discriminator
+    /// stamped at every bind — so a same-object re-block inside the
+    /// deferral window refuses the stale purge.
     #[test]
     fn rev1_f_sch_rev_1_6_purge_keyed_on_object_not_wait_instance() {
         let sched = flat(&read_anchor(SCHED));
         assert!(
-            sched.contains("purge_ipc_waiter(idx,expected)"),
-            "the purge callsite shape moved"
+            sched.contains("purge_ipc_waiter(idx,expected,expected_seq)"),
+            "the purge callsite lost the wait-instance arg"
         );
         let space = flat(&read_anchor(SPACE));
         let ps = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
         let pb = &space[ps..(ps + 1600).min(space.len())];
         assert!(
-            pb.contains("iflive!=Some(Some(expected)){return;}"),
-            "the expected-vs-live gate moved"
+            pb.contains("iflive!=Some((Some(expected),expected_seq)){return;}"),
+            "the (binding, wait-instance) gate moved"
         );
         assert!(
-            !pb.contains("wait_seq"),
-            "the purge gate gained a wait_seq consult — F-SCH-REV-1-6 arm gone"
+            pb.contains("entry.tcb.ipc_block_seq"),
+            "the purge gate lost its wait-instance consult"
+        );
+        // The discriminator exists on the TCB and is stamped at both
+        // bind sites.
+        let tcb = flat(&read_anchor(TCB));
+        assert!(
+            tcb.contains("pubipc_block_seq:u64,"),
+            "the ipc_block_seq field moved"
+        );
+        let ep = flat(&read_anchor(EP));
+        assert!(
+            ep.contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);") && flat(&read_anchor(NOTIF)).contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);")
         );
     }
 
@@ -399,6 +457,8 @@ mod tests {
             .position(|l| l.starts_with("| sch-rev-1 |"))
             .expect("the sch-rev-1 ledger row is missing");
         for next_row in &rows[pos + 1..] {
+            // Re-aim (sch-r1-corr): admit the `| sch` corrective lane —
+            // the review's own corrective follows this row.
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
@@ -407,6 +467,7 @@ mod tests {
                     || next_row.starts_with("| u")
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| sch")
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| mem-"),
                 "an unexpected U-ledger row follows sch-rev-1: {next_row:?}"

@@ -585,10 +585,12 @@ mod tests {
                 }
             }
         }
+        // Re-aim (sch-r1-corr-merge): the corrective's +296 kernel/src
+        // delta carried the published figure to 142,179.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 141_883, 557, 132),
-            "the a-mem-corr recount cells drifted"
+            (248, 142_179, 557, 132),
+            "the post-sch-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
@@ -637,11 +639,12 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last_row = *rows.last().expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| mem-rev-1 |"),
-            "mem-rev-1 is not the last ledger row: {last_row}"
-        );
+        // Re-aim (sch-r1-corr-merge): the corrective's `| sch` row may
+        // follow — position + successor-family whitelist.
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| mem-rev-1 |"))
+            .expect("mem-rev-1 row missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| mem-rev-1 |"))
@@ -649,6 +652,21 @@ mod tests {
             1,
             "mem-rev-1 row duplicated"
         );
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| mem-"),
+                "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
+            );
+        }
         // The sidecar exists and carries its fields.
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "mem-rev-1 sidecar missing");

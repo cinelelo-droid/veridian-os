@@ -593,18 +593,41 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                     (t.tid, t.generation)
                 })
                 .unwrap_or((u64::MAX, 0));
-            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
-                    sender_idx: current_idx,
-                    is_call: false,
-                    sender_tid,
-                    sender_gen,
-                    message: delivered_msg,
-                    cap_slots: [0; 3],
-                    cap_count: 0,
+            // sch-r1-corr (F-SCH-REV-1-3): the fault-forward install is a
+            // commit-shaped path — route it through the same
+            // generation+state+!timed_out revalidation and
+            // `ipc_deadline` disarm every other `pending_ipc` install
+            // takes, so a receiver that expired in the pop→install
+            // window is never handed a ghost delivery. The receiver's
+            // generation rides back on the popped peer `send()` just
+            // delivered; a refused commit drops the forward (the
+            // faulted thread still parks on Faulted for
+            // SYS_TCB_FAULT_REPLY).
+            let peer = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
+                ep.take_last_delivered()
+            })
+            .flatten();
+            let committed = peer
+                .map(|p| {
+                    crate::sched::scheduler::commit_pending_ipc(
+                        receiver_idx,
+                        p.generation,
+                        crate::sched::tcb::ThreadState::BlockedOnReceive,
+                        crate::sched::tcb::PendingIpc {
+                            sender_idx: current_idx,
+                            is_call: false,
+                            sender_tid,
+                            sender_gen,
+                            message: delivered_msg,
+                            cap_slots: [0; 3],
+                            cap_count: 0,
+                        },
+                    )
                 })
-            });
-            crate::sched::scheduler::unblock_thread(receiver_idx);
+                .unwrap_or(false);
+            if committed {
+                crate::sched::scheduler::unblock_thread(receiver_idx);
+            }
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

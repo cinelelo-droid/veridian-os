@@ -47,6 +47,51 @@ impl Notification {
         bound == Some(BlockedOn::Notification(self.self_handle))
     }
 
+    /// sch-r1-corr (F-SCH-REV-1-1): the append direction of the identity
+    /// discipline — a tail cursor is a write-through capability only
+    /// while the node it names is still bound to THIS notification. A
+    /// stale cursor names a node whose `next_blocked` is its LIVE link
+    /// in a foreign queue: writing through it grafts the new waiter
+    /// onto that queue.
+    fn cursor_bound_here(&self, cursor: Option<usize>) -> bool {
+        let Some(idx) = cursor else {
+            return false;
+        };
+        THREADS[idx]
+            .lock()
+            .as_ref()
+            .map(|entry| self.is_bound_here(entry.tcb.blocked_on))
+            .unwrap_or(false)
+    }
+
+    /// sch-r1-corr (F-SCH-REV-1-1): refuse-and-scan — when the tail
+    /// cursor fails `cursor_bound_here`, re-derive the append anchor by
+    /// walking `next_blocked` forward from the head cursor (bounded,
+    /// read-only — the same reachability a pop sees) for the LAST
+    /// bound-here node. Foreign nodes are only traversed, never written.
+    fn last_bound_from_head(&self) -> Option<usize> {
+        let mut anchor = None;
+        let mut cur = self.head;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let (bound, next) = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| {
+                    (
+                        self.is_bound_here(entry.tcb.blocked_on),
+                        entry.tcb.next_blocked,
+                    )
+                })
+                .unwrap_or((false, None));
+            if bound {
+                anchor = Some(idx);
+            }
+            cur = next;
+        }
+        anchor
+    }
+
     fn push_wait(&mut self, thread_idx: usize) {
         // T2 (endpoint parity): a dying thread must never be re-enqueued.
         // Clear its intrusive links and return, treating it as absent.
@@ -65,13 +110,27 @@ impl Notification {
                 // must not carry into this wait.
                 entry.tcb.blocked_on =
                     Some(BlockedOn::Notification(self.self_handle));
+                // sch-r1-corr (F-SCH-REV-1-6): stamp the fresh wait
+                // instance — a deferred purge keyed on an earlier
+                // instance of this same object must not cut this wait.
+                entry.tcb.ipc_block_seq = entry.tcb.ipc_block_seq.wrapping_add(1);
                 entry.tcb.ipc_wait_cancelled = false;
             } else {
                 return;
             }
         }
 
-        if let Some(tail_idx) = self.tail {
+        // sch-r1-corr (F-SCH-REV-1-1): validate the tail cursor's
+        // binding BEFORE writing through it — a stale tail names a node
+        // whose next_blocked is its LIVE link in a foreign queue. On
+        // mismatch refuse the cursor and scan for the last bound-here
+        // node; none found means the queue holds no bound member.
+        let anchor = if self.cursor_bound_here(self.tail) {
+            self.tail
+        } else {
+            self.last_bound_from_head()
+        };
+        if let Some(tail_idx) = anchor {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
             }
@@ -196,14 +255,24 @@ impl Notification {
             self.tail = prev;
         }
 
+        // sch-r1-corr (F-SCH-REV-1-1): the second-order neighbour splice
+        // consults identity — a neighbour bound to a different object is
+        // never written: its `prev`/`next` are its LIVE links in that
+        // foreign queue and splicing them would truncate it. The
+        // surviving stale `prev`/`next` residue is inert (pops follow
+        // `next` from the head only, revalidating binding at each step).
         if let Some(prev_idx) = prev {
             if let Some(ref mut entry) = *THREADS[prev_idx].lock() {
-                entry.tcb.next_blocked = next;
+                if entry.tcb.blocked_on == Some(BlockedOn::Notification(self.self_handle)) {
+                    entry.tcb.next_blocked = next;
+                }
             }
         }
         if let Some(next_idx) = next {
             if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = prev;
+                if entry.tcb.blocked_on == Some(BlockedOn::Notification(self.self_handle)) {
+                    entry.tcb.prev_blocked = prev;
+                }
             }
         }
         if let Some(ref mut entry) = *THREADS[thread_idx].lock() {

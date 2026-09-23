@@ -262,6 +262,16 @@ pub struct Tcb {
     /// the sequence tag to tell them apart.
     pub ipc_wait_seq: u64,
 
+    /// sch-r1-corr (F-SCH-REV-1-6): per-thread wait-instance counter,
+    /// bumped on EVERY IPC wait-queue bind (`prepare_waiter` in
+    /// endpoint.rs, `push_wait` in notification.rs) — armed or not.
+    /// The deferred IPC-purge tuple carries the value captured at mark
+    /// time, so a same-object re-block inside the deferral window is a
+    /// different wait instance the stale purge must refuse to cut.
+    /// (`ipc_wait_seq` alone cannot discriminate it: only armed waits
+    /// stamp that field.)
+    pub ipc_block_seq: u64,
+
     /// a-sch-corr (A-SCH-1-1): armed when a blocked IPC wait is cancelled
     /// by `suspend_thread`. The resumed syscall consumes it and returns
     /// the typed SYS_ERR_IPC_CANCELLED instead of an ambiguous
@@ -477,6 +487,7 @@ impl Tcb {
             ipc_timed_out: false,
             ipc_object_destroyed: false,
             ipc_wait_seq: 0,
+            ipc_block_seq: 0,
             ipc_wait_cancelled: false,
             priority: 128, // Default: middle priority
             fault_handler: None,

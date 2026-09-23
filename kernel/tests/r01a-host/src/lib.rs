@@ -1211,6 +1211,9 @@ pub mod sched {
             pub blocked_on: Option<crate::sched::tcb::BlockedOn>,
             pub ipc_deadline: u64,
             pub ipc_wait_cancelled: bool,
+            /// sch-r1-corr mirror field: the per-thread wait-instance
+            /// counter bumped at every IPC wait-queue bind.
+            pub ipc_block_seq: u64,
         }
 
         impl TestTcb {
@@ -1236,6 +1239,7 @@ pub mod sched {
                     blocked_on: None,
                     ipc_deadline: 0,
                     ipc_wait_cancelled: false,
+                    ipc_block_seq: 0,
                 }
             }
         }
@@ -8661,3 +8665,12 @@ pub mod r_virt_audit1;
 // cfg'd diagnostic door, doc-drift), the verified-good invariants,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_rev1;
+
+// Lane `sch-r1-corr` (corr/sch-r1): the sch-rev-1 corrective —
+// append-side cursor identity gates (refuse-and-scan, neighbour
+// splice consults), pi-order skip-not-stop, fault-forward commit
+// routing, committed-state cancel gates on both sides, the dropped
+// tautological pin arm, the wait-instance (`ipc_block_seq`) purge
+// tuples, the unchanged invariants, the re-aimed prior pins, and
+// the ledger-row-END + sidecar fields.
+pub mod r_sch_r1_corr;

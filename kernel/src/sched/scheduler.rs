@@ -172,7 +172,11 @@ pub struct CoreQueue {
     /// resumed thread's own consume (`take_ipc_timeout`) also unlinks
     /// its stale links, so a deferred entry is a fast-path, not the
     /// correctness floor.
-    pub deferred_ipc_purge: [(usize, Option<BlockedOn>); MAX_DEFERRED_IPC_PURGE],
+    /// sch-r1-corr (F-SCH-REV-1-6): the entry also carries the
+    /// `ipc_block_seq` wait instance captured at mark time — a
+    /// same-object re-block inside the deferral window is a different
+    /// instance the stale purge must refuse to cut.
+    pub deferred_ipc_purge: [(usize, Option<BlockedOn>, u64); MAX_DEFERRED_IPC_PURGE],
     pub deferred_ipc_purge_len: usize,
     /// Monotonic sequence source for `TimerEvent::wait_seq` — bumped on
     /// every `arm_ipc_timeout` so each armed wait is uniquely named even
@@ -203,7 +207,7 @@ impl CoreQueue {
             last_programmed_delay: 0,
             fpu_owner: None,
             staged_migration: None,
-            deferred_ipc_purge: [(0, None); MAX_DEFERRED_IPC_PURGE],
+            deferred_ipc_purge: [(0, None, 0); MAX_DEFERRED_IPC_PURGE],
             deferred_ipc_purge_len: 0,
             next_wait_seq: 1,
         }
@@ -2112,12 +2116,16 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [(usize, Option<BlockedOn>); 8] = [(0, None); 8];
+    // sch-r1-corr (F-SCH-REV-1-6): the collect/defer tuples carry the
+    // wait instance (`ipc_block_seq`) captured at mark time alongside
+    // the object binding — a same-object re-block inside the deferral
+    // window is a different wait the stale purge must refuse to cut.
+    let mut ipc_timeouts: [(usize, Option<BlockedOn>, u64); 8] = [(0, None, 0); 8];
     let mut ipc_timeout_count = 0usize;
     // Deferred backlog plus this tick's expiries: pulled out of the queue
     // lock so the apply phase runs with no run-queue lock held.
-    let mut purge_backlog: [(usize, Option<BlockedOn>); MAX_DEFERRED_IPC_PURGE + 8] =
-        [(0, None); MAX_DEFERRED_IPC_PURGE + 8];
+    let mut purge_backlog: [(usize, Option<BlockedOn>, u64); MAX_DEFERRED_IPC_PURGE + 8] =
+        [(0, None, 0); MAX_DEFERRED_IPC_PURGE + 8];
     let mut purge_backlog_len = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -2171,7 +2179,7 @@ pub fn timer_tick(_tick: u64) {
     // pop-time revalidation already rejects stale waiters, so deferral
     // is safe.
     for i in 0..purge_backlog_len {
-        let (idx, expected) = purge_backlog[i];
+        let (idx, expected, expected_seq) = purge_backlog[i];
         // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
         // ends in the same critical path — release its recorded edge before
         // the queue purge clears the queue-side bookkeeping.
@@ -2188,11 +2196,14 @@ pub fn timer_tick(_tick: u64) {
             // timeout was marked. `purge_ipc_waiter` re-checks it and the
             // object's `remove_thread` splices the exact node, never
             // truncating siblings and never cutting a fresh re-block.
-            crate::cap::space::purge_ipc_waiter(idx, expected);
+            // sch-r1-corr (F-SCH-REV-1-6): `expected_seq` is the
+            // `ipc_block_seq` wait instance captured at the same mark —
+            // a same-object re-block inside the deferral window refuses.
+            crate::cap::space::purge_ipc_waiter(idx, expected, expected_seq);
         } else if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
             let dlen = q.deferred_ipc_purge_len;
             if dlen < MAX_DEFERRED_IPC_PURGE {
-                q.deferred_ipc_purge[dlen] = (idx, expected);
+                q.deferred_ipc_purge[dlen] = (idx, expected, expected_seq);
                 q.deferred_ipc_purge_len = dlen + 1;
             } else {
                 // a-sch-corr: bound made visible — a dropped entry is
@@ -2279,7 +2290,7 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 /// unfiltered steal scan).
 pub(crate) fn drain_expired_timer_events(
     q: &mut CoreQueue,
-    ipc_timeouts: &mut [(usize, Option<BlockedOn>); 8],
+    ipc_timeouts: &mut [(usize, Option<BlockedOn>, u64); 8],
     ipc_timeout_count: &mut usize,
 ) {
     while let Some(evt) = q.timer_queue.peek() {
@@ -2294,6 +2305,9 @@ pub(crate) fn drain_expired_timer_events(
             // name the exact object it intends to unlink, not merely the
             // thread's presence somewhere.
             let mut marked_blocked_on: Option<BlockedOn> = None;
+            // sch-r1-corr (F-SCH-REV-1-6): the wait instance too — the
+            // purge tuple must name the exact bind, not just the object.
+            let mut marked_block_seq: u64 = 0;
             let priority = {
                 let mut thread = THREADS[thread_idx].lock();
                 match thread.as_mut() {
@@ -2313,6 +2327,7 @@ pub(crate) fn drain_expired_timer_events(
                             {
                                 is_ipc_timeout = true;
                                 marked_blocked_on = entry.tcb.blocked_on;
+                                marked_block_seq = entry.tcb.ipc_block_seq;
                                 entry.tcb.ipc_timed_out = true;
                                 entry.tcb.ipc_deadline = 0;
                                 entry.tcb.state = ThreadState::Ready;
@@ -2326,7 +2341,8 @@ pub(crate) fn drain_expired_timer_events(
             };
             if is_ipc_timeout {
                 if *ipc_timeout_count < 8 {
-                    ipc_timeouts[*ipc_timeout_count] = (thread_idx, marked_blocked_on);
+                    ipc_timeouts[*ipc_timeout_count] =
+                        (thread_idx, marked_blocked_on, marked_block_seq);
                     *ipc_timeout_count += 1;
                 } else {
                     // a-sch-corr: collect bound made visible — the
@@ -2665,6 +2681,16 @@ pub fn take_ipc_wait_cancelled() -> bool {
     if let Some(entry) = THREADS[idx].lock().as_mut() {
         let cancelled = entry.tcb.ipc_wait_cancelled;
         if cancelled {
+            // sch-r1-corr (F-SCH-REV-1-4): a committed install outranks
+            // the cancel flag — `pending_ipc`/`reply_thread` mean a
+            // commit-shaped path already resolved the wait (deposit
+            // side included), so cancelling here would clear a
+            // committed delivery while its caps stay installed.
+            // Consume the stale flag and let the payload stand.
+            if entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some() {
+                entry.tcb.ipc_wait_cancelled = false;
+                return false;
+            }
             entry.tcb.ipc_wait_cancelled = false;
             entry.tcb.ipc_timed_out = false;
             entry.tcb.ipc_deadline = 0;
@@ -2982,7 +3008,14 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
                 // CANCELS the wait — arm the consume flag so the resumed
                 // syscall returns the typed SYS_ERR_IPC_CANCELLED, not an
                 // ambiguous success-shaped value.
-                entry.tcb.ipc_wait_cancelled = true;
+                // sch-r1-corr (F-SCH-REV-1-4): but only while no
+                // commit-shaped install has landed — a `pending_ipc` or
+                // `reply_thread` committed in the commit→unblock window
+                // must not be cancelled (its deposited caps stay
+                // installed; the consume side agrees by refusing).
+                if entry.tcb.pending_ipc.is_none() && entry.tcb.reply_thread.is_none() {
+                    entry.tcb.ipc_wait_cancelled = true;
+                }
                 entry.tcb.state = ThreadState::Suspended;
                 break Ok(());
             }
