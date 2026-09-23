@@ -86,3 +86,18 @@ lanes, never `kernel/src`). Cluster anchors re-verified: VMX 82
 unsafe / 17 `asm!` @ 1,608 lines, SVM 40 / 6 @ 1,602, smp.rs 58 / 10,
 ioapic.rs 5 / 0. The baseline-era cluster table above stays
 era-recorded; the Critical/High ID rows' anchors stand unchanged.
+
+### a-i1-corr recount row (2026-09-23 — re-derived post-a-i1-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,636
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++52 LoC vs the 42.6 row — the a-i1-corr kernel/src delta
+(`cap/space.rs` +27, `sched/scheduler.rs` +10, `syscall/mod.rs` +15);
+no `unsafe`/`asm!` delta.

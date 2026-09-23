@@ -8077,7 +8077,8 @@ pub mod r42_5;
 // doc-status tail landed on HYPERVISOR_STATE; F-42-2-1's whitelist
 // amendment verbatim in the TCB statement; the A-G1-* dispositions
 // under owner a-g1-corr; the inventory refresh counts re-derived
-// in-pin (248/140,584/556/132 at 9495733d); the roadmap's
+// in-pin (248/140,584/556/132 at 9495733d; carried +52 to 140,636 at
+// a-i1-corr); the roadmap's
 // pending-signoff marker with no unearned close-out claim; ledger
 // completeness 42.1..42.6; the sidecar fields; this lane's row at
 // END.
@@ -8145,6 +8146,16 @@ pub mod r_g12;
 // stale-binding mechanism chain + host-side reproducer, the ledger row
 // at END, and the lane's sidecar fields.
 pub mod r_i_audit1;
+
+// Lane `a-i1-corr` (corr/a-i1): the audit-init-1 corrective — the
+// architect's dispositions landed: the death-path plural capture +
+// identity-scoped sweep, the BIND_THREAD dying refusal, `op_kill`'s
+// `stale-binding` victim-identity check, the PT_LOAD validator in
+// both passes, the stack/DDENV zero-fill, the priority-128 contract
+// line, the WRITE-only LOOKUP mint, the A-I1-6 residual record, the
+// `SPAWN_ERR_STALE_BINDING=16` amendment + ABI-freeze §13 row, the
+// re-aimed audit pins, the ledger row at END, the sidecar fields.
+pub mod r_i1_corr;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

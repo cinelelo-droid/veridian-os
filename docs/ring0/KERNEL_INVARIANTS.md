@@ -405,3 +405,13 @@ re-derived machine-side under the stated convention: **248 .rs /
 lacunae column stands verbatim (the named bounds are the boundary
 doc's gated cells; the phase-history row stays `pending-signoff`
 until 42-rev).
+
+## a-i1-corr recount row (2026-09-23 — re-derived post-a-i1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+140,636 LoC / 556 lexical unsafe / 132 `asm!`** — +52 LoC vs the 42.2
+statement's figure, the a-i1-corr kernel/src delta (`cap/space.rs` +27,
+`sched/scheduler.rs` +10, `syscall/mod.rs` +15; the audit-init-1
+corrective's unbind-all sweep, dying-target bind guard, and
+plural-capture buffer). No `unsafe`/`asm!` delta; no invariant gained
+or lost evidence this lane.
