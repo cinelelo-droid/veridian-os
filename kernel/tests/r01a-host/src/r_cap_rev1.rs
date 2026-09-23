@@ -1,12 +1,13 @@
 //! Lane `cap-rev-1` (review/cap-1): adversarial + fidelity review pins
 //! for merged `a-cap-corr` (the audit-cap-1 corrective — merge
 //! `8189c4e3` + pin re-anchor `9f868439`). Source-anchor assertions per
-//! convention, plus two function-level legs: the deposit's GRANT gate
-//! refusing a reply-narrowed channel cap (F-CAP-REV-1-1 evidence) and
-//! the surviving `object = None`-before-PMM-free sibling in
-//! `free_frame_object` (F-CAP-REV-1-2 evidence). Review lanes never
-//! touch source — these pins freeze the review's evidence so a later
-//! corrective must re-aim them per the pin lifecycle.
+//! convention, plus two function-level legs: the reply leg's delivered
+//! copy minted to `rights ∩ {WRITE}` inside the deposit AFTER its
+//! GRANT gate reads the resident cap (F-CAP-REV-1-1 resolved by
+//! cap-r1-corr — the review's defect evidence was re-aimed to post-fix
+//! truth) and `free_frame_object`'s PMM-free-before-clear + pinned
+//! accounting (F-CAP-REV-1-2 resolved). Review lanes never touch
+//! source — these pins freeze post-fix truth per the pin lifecycle.
 
 #[cfg(test)]
 mod tests {
@@ -141,47 +142,69 @@ mod tests {
 
     // ── F-CAP-1-3 / m-REV-3-1: per-type mask + None-drop ─────────────
 
-    /// `narrow_reply_caps` keeps the landed shape: per-type
-    /// `Endpoint|Notification → ∩{WRITE}` via `Capability::mint`, CDT
-    /// coords carried back onto the clone, mint refusal drops the slot,
-    /// all other types continue verbatim.
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the per-type
+    /// mask moved INTO the deposit as `reply_leg_delivered_cap`
+    /// (`cap/space.rs`): `Endpoint|Notification → ∩{WRITE}` via
+    /// `Capability::mint`, every other type cloned verbatim, a `None`
+    /// refusal faulting the deposit via `ok_or`. The reply leg is the
+    /// sole narrowing leg — `ipc_reply_deposit_and_commit` has exactly
+    /// one call site (SYS_REPLY_RECV).
     #[test]
     fn rev_per_type_mask_and_none_drop() {
-        let h = read_anchor(HELPERS);
-        let body = between_flat(&h, "pub(super) fn narrow_reply_caps", "\n}\n");
+        let space = read_anchor(CAPSPACE);
+        let body = between_flat(
+            &space,
+            "fn reply_leg_delivered_cap(cap: &Capability)",
+            "\n    }",
+        );
         for needle in [
-            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
-            "_=>continue",
-            "cap.mint(mask,cap.badge)",
-            "narrowed.cdt_node=cap.cdt_node;narrowed.cdt_gen=cap.cdt_gen;*cap=narrowed;",
-            "None=>*slot=None",
+            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
+            "_=>Some(cap.clone()),",
         ] {
-            assert!(body.contains(needle), "narrow_reply_caps lost `{needle}`");
+            assert!(body.contains(needle), "reply mask lost `{needle}`");
         }
-        // Sole call site — the SYS_REPLY_RECV arm — and it runs after
-        // `resolve_send_caps` and before `msg.cap_transfer = caps`.
+        let leg_start = space
+            .find("fn deposit_ipc_caps_leg(")
+            .expect("deposit_ipc_caps_leg gone");
+        let leg = flat(&space[leg_start..]);
+        assert!(
+            leg.contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or("),
+            "the reply leg lost its narrowing arm"
+        );
+        // The helper is gone — the narrowing lives inside the deposit.
+        let helpers = read_anchor(HELPERS);
+        assert!(
+            !helpers.contains("fn narrow_reply_caps"),
+            "a pre-deposit reply narrow reappeared in helpers.rs"
+        );
+        // Sole reply-leg call site — SYS_REPLY_RECV — and it runs after
+        // `resolve_send_caps` stored the resident caps on the message.
         let m = read_anchor(KSYSCALL);
         assert_eq!(
-            m.matches("narrow_reply_caps(&mut caps)").count(),
+            m.matches("ipc_reply_deposit_and_commit(").count(),
             1,
-            "narrow_reply_caps gained a second call site"
+            "the reply-leg deposit gained a second call site"
         );
-        // Ordering inside the reply arm: resolve → narrow → store.
         let resolve_at = m
             .find("resolve_send_caps(&root, extra_caps, frame.r12)")
             .expect("reply resolve call gone");
-        let arm = flat(&m[resolve_at..]);
+        let deposit_at = m
+            .find("ipc_reply_deposit_and_commit(")
+            .expect("reply-leg deposit gone");
         assert!(
-            arm.contains("narrow_reply_caps(&mutcaps);msg.cap_transfer=caps;"),
-            "reply arm ordering drifted: resolve → narrow → store"
+            resolve_at < deposit_at,
+            "reply arm ordering drifted: resolve → reply-leg deposit"
         );
     }
 
-    /// The None-drop faults loudly downstream: the deposit's
-    /// `ok_or("missing IPC capability during transfer")` turns a dropped
-    /// slot into a whole-reply `Err` — never a silent verbatim deliver,
-    /// never a panic in the commit arm (`expect` is unreachable because
+    /// A missing resident cap faults loudly at the deposit's
+    /// `ok_or("missing IPC capability during transfer")`, and a reply-leg
+    /// mint refusal faults at `ok_or("IPC reply narrowing refused a
+    /// validated capability")` — never a silent verbatim deliver, never
+    /// a panic in the commit arm (`expect` is unreachable because
     /// validation precedes derivation).
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the refusal moved
+    /// inside the deposit with the narrowing.
     #[test]
     fn rev_none_drop_faults_at_deposit() {
         let fspace = flat(&read_anchor(CAPSPACE));
@@ -189,6 +212,12 @@ mod tests {
             "caps[index].as_ref().ok_or(\"missingIPCcapabilityduringtransfer\")?"
         ));
         assert!(fspace.contains("caps[index].as_ref().expect(\"validatedIPCcap\")"));
+        assert!(fspace.contains(
+            "delivered[index].as_ref().expect(\"validatedIPCcap\")"
+        ));
+        assert!(fspace.contains(
+            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"
+        ));
     }
 
     // ── F-CAP-1-4: the surviving CDT bound ───────────────────────────
@@ -256,19 +285,18 @@ mod tests {
 
     // ── F-CAP-REV-1-1: reply-carried channel caps cannot deposit ─────
 
-    /// FUNCTIONAL — the review's critical evidence. Drives the reply
-    /// path's exact cap lifecycle on the real functions: a GRANT-bearing
-    /// resident Endpoint resolves through `resolve_ipc_send_caps`, then
-    /// narrows exactly as `narrow_reply_caps` does (`mint ∩{WRITE}` —
-    /// GRANT dropped), then hits `deposit_ipc_caps_transactional` whose
-    /// standing validation at the IPC-transfer gate refuses every cap
-    /// lacking GRANT. Verdict evidence: the narrowed cap is
-    /// undeliverable — `Err("IPC capability missing GRANT right")` — so
-    /// the only in-tree cap-carrying reply (registry OP_LOOKUP → vfs
-    /// `lookup_service`) can never commit. A corrective that restores
-    /// deliverability must re-aim this pin.
+    /// FUNCTIONAL — F-CAP-REV-1-1 resolved. Re-aim (cap-r1-corr):
+    /// drives the reply path's exact cap lifecycle on the real
+    /// functions: a GRANT-bearing resident Endpoint resolves through
+    /// `resolve_ipc_send_caps` (resident rights flow to the deposit
+    /// verbatim — no pre-deposit narrow), then
+    /// `deposit_ipc_caps_reply_transactional` gates GRANT on the
+    /// RESIDENT cap and writes the NARROWED delivered copy into the
+    /// receiver's slot — the reply is deliverable, the receiver gets
+    /// WRITE-only send-back authority. The in-tree victim (registry
+    /// OP_LOOKUP → vfs `lookup_service`) can commit again.
     #[test]
-    fn rev_narrowed_reply_cap_cannot_deposit() {
+    fn rev_reply_leg_delivers_narrowed_cap() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         CDT.lock().init(2048);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
@@ -290,46 +318,46 @@ mod tests {
             .expect("create endpoint");
 
         // Resolve — the resident door carries GRANT (reply cap source).
-        let mut caps = space
+        let caps = space
             .resolve_ipc_send_caps(&root_cap, &[10])
             .expect("resolve requires GRANT on the resident cap");
-
-        // `narrow_reply_caps` verbatim: Endpoint|Notification → ∩{WRITE}.
-        for slot in caps.iter_mut() {
-            let Some(cap) = slot else { continue };
-            let mask = match cap.cap_type {
-                CapType::Endpoint | CapType::Notification => CapRights::WRITE,
-                _ => continue,
-            };
-            match cap.mint(mask, cap.badge) {
-                Some(mut narrowed) => {
-                    narrowed.cdt_node = cap.cdt_node;
-                    narrowed.cdt_gen = cap.cdt_gen;
-                    *cap = narrowed;
-                }
-                None => *slot = None,
-            }
-        }
-        assert_eq!(
-            caps[0].as_ref().expect("mint succeeds on a GRANT source").rights,
-            CapRights::WRITE,
-            "the narrowed reply cap must be WRITE-only"
+        assert!(
+            caps[0]
+                .as_ref()
+                .expect("resolved cap")
+                .has_right(CapRights::GRANT),
+            "the resident cap must carry GRANT into the deposit"
         );
 
-        // The deposit's GRANT gate refuses it — F-CAP-REV-1-1.
+        // The reply-leg deposit gates GRANT on the resident cap and
+        // delivers the narrowed copy — F-CAP-REV-1-1 fixed.
+        let (slots, count) = space
+            .deposit_ipc_caps_reply_transactional(root_handle, &caps, 1)
+            .expect("a GRANT-bearing resident's reply deposit must succeed");
+        assert_eq!(count, 1);
+        let delivered = space
+            .test_slot_cap(root, slots[0] as usize)
+            .expect("deposited cap missing from receiver slot");
         assert_eq!(
-            space.deposit_ipc_caps_transactional(root_handle, &caps, 1),
-            Err("IPC capability missing GRANT right"),
-            "a WRITE-only reply cap deposited — the review's GRANT-gate \
-             evidence changed; re-verify F-CAP-REV-1-1"
+            delivered.rights,
+            CapRights::WRITE,
+            "the delivered reply cap must be WRITE-only"
+        );
+        assert_eq!(
+            delivered.cap_type,
+            CapType::Endpoint,
+            "the delivered reply cap must remain an Endpoint"
         );
     }
 
-    /// The deposit's GRANT check is unconditional and precedes the
-    /// Frame cross-root arm — a narrowed channel cap can never reach
-    /// the commit loop.
+    /// The deposit's GRANT check is unconditional, reads the RESIDENT
+    /// cap, and precedes both the Frame cross-root arm and the reply
+    /// leg's delivered-copy narrowing — the gate checks the sender's
+    /// authority to delegate, never the delivered copy's shape.
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the ordering is
+    /// now the pin's subject.
     #[test]
-    fn rev_deposit_grant_gate_is_unconditional() {
+    fn rev_deposit_grant_gate_reads_resident_before_narrowing() {
         let space = read_anchor(CAPSPACE);
         let body = between_flat(
             &space,
@@ -347,16 +375,25 @@ mod tests {
             grant_pos < frame_pos,
             "GRANT check must run before any type-specific arm"
         );
+        // F-CAP-REV-1-1 ordering: the gate runs on the resident cap
+        // BEFORE the delivered copy is narrowed.
+        let narrow_pos = body
+            .find("delivered[index]=Some(matchleg{")
+            .expect("delivered-copy staging missing");
+        assert!(
+            grant_pos < narrow_pos,
+            "GRANT gate must read the resident cap before the reply leg narrows"
+        );
     }
 
     // ── F-CAP-REV-1-2: the frame free sibling ────────────────────────
 
-    /// `free_frame_object` still carries the pre-fix defect shape the
-    /// untyped arm shed: `object = None` runs BEFORE the PMM free and a
-    /// failed free is dropped with no pinned accounting. F-CAP-REV-1-2
-    /// evidence — re-aim when the sibling is swept.
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-2 resolved —
+    /// `free_frame_object` mirrors the untyped arm: the PMM free runs
+    /// BEFORE `object = None`, and a failed free retains the object
+    /// counted `frames_pinned` (bounded, visible — not silently lost).
     #[test]
-    fn rev_frame_free_retains_pre_fix_shape() {
+    fn rev_frame_free_pmm_before_clear() {
         let space = read_anchor(CAPSPACE);
         let start = space.find("fn free_frame_object").unwrap();
         let end = space[start..]
@@ -367,13 +404,17 @@ mod tests {
         let cleared = body.find("object = None").expect("object clear missing");
         let pmm_free = body.find("PMM").expect("PMM.free missing");
         assert!(
-            cleared < pmm_free,
-            "free_frame_object now frees before clearing — F-CAP-REV-1-2 resolved"
+            pmm_free < cleared,
+            "free order reverted (clear before free) — F-CAP-REV-1-2 regression"
         );
+        let fbody = flat(body);
         assert!(
-            !body.contains("pinned"),
-            "frame free gained pinned accounting — F-CAP-REV-1-2 partially resolved"
+            fbody.contains("frames_pinned+=1;"),
+            "frame free lost its pinned accounting"
         );
+        // The failed-free arm retains the object: `return false` sits
+        // between the pinned count and the slot clear.
+        assert!(fbody.contains("frames_pinned+=1;returnfalse;"));
     }
 
     // ── Pin hygiene + evasion sweep ──────────────────────────────────
@@ -383,7 +424,11 @@ mod tests {
     #[test]
     fn rev_re_aim_markers_present() {
         let audit = flat(&read_anchor(AUDIT_PINS));
-        for needle in ["Re-aima-cap-corr", "re-aimed///(a-cap-corr)"] {
+        for needle in [
+            "Re-aima-cap-corr",
+            "Re-aimed(a-cap-corr)",
+            "Renamed(cap-r1-corr)",
+        ] {
             assert!(
                 audit.contains(needle),
                 "r_cap_audit1 missing re-aim marker {needle}"
@@ -421,29 +466,34 @@ mod tests {
         );
     }
 
-    /// Every production mint() call site outside the reply narrowing is
-    /// a delegation verb (copy/mint arms), not an IPC delivery path —
-    /// the send legs intentionally deposit verbatim.
+    /// Every production mint() call site outside the reply leg's
+    /// delivered-copy narrowing is a delegation verb (copy/mint arms),
+    /// not an IPC delivery path — the send legs intentionally deposit
+    /// verbatim. Re-aim (cap-r1-corr): F-CAP-REV-1-1 moved the reply
+    /// narrowing's mint into the deposit (`reply_leg_delivered_cap`) —
+    /// space.rs counts 3, helpers.rs 0.
     #[test]
     fn rev_mint_callers_are_delegation_verbs() {
         let fspace = flat(&read_anchor(CAPSPACE));
         assert_eq!(
             fspace.matches(".mint(").count(),
-            2,
+            3,
             "a new production mint() site — does it skip reply narrowing?"
         );
         let helpers = read_anchor(HELPERS);
         assert_eq!(
             helpers.matches(".mint(").count(),
-            1,
+            0,
             "helpers.rs gained a mint() call site — audit it"
         );
     }
 
     // ── Ledger END ───────────────────────────────────────────────────
 
-    /// The `| cap-rev-1 |` row is the LAST row of `## U-ledger` —
+    /// The `| cap-r1-corr |` row is the LAST row of `## U-ledger` —
     /// lane-side convention: every lane appends its row at END.
+    /// Re-aim (cap-r1-corr): the corrective's own row now ends the
+    /// ledger; `cap-rev-1` is the row immediately before it.
     #[test]
     fn rev_ledger_row_at_end() {
         let track = read_anchor(TRACK_U);
@@ -457,9 +507,28 @@ mod tests {
             .find(|l| !l.trim().is_empty())
             .expect("ledger has no rows");
         assert!(
-            last.trim_start().starts_with("| cap-rev-1"),
-            "cap-rev-1 row must be the ledger's END row, got: {}",
+            last.trim_start().starts_with("| cap-r1-corr"),
+            "cap-r1-corr row must be the ledger's END row, got: {}",
             &last[..last.len().min(80)]
+        );
+        // The cap-rev-1 row still stands, immediately above.
+        let rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.trim_start().starts_with("| "))
+            .collect();
+        let cap_rev_pos = rows
+            .iter()
+            .rposition(|l| l.trim_start().starts_with("| cap-rev-1"))
+            .expect("cap-rev-1 row missing");
+        assert!(
+            cap_rev_pos + 1 == rows.len() - 1,
+            "the cap-r1-corr row must follow cap-rev-1's row"
+        );
+        assert!(
+            rows[cap_rev_pos + 1..]
+                .iter()
+                .all(|l| !l.trim_start().starts_with("| cap-rev-1")),
+            "a second cap-rev-1-style row outranks the corrective row"
         );
     }
 }

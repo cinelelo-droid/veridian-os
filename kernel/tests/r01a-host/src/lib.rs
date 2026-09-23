@@ -8422,7 +8422,8 @@ pub mod r_v_audit1;
 pub mod r_i_rev2;
 
 // Lane `a-v1-corr` (corr/a-v1): the audit-vfs-1 corrective — the
-// reply-path SEND-only mint (narrow_reply_caps on SYS_REPLY_RECV),
+// reply-path SEND-only mint (narrow_reply_caps on SYS_REPLY_RECV;
+// moved INTO the reply-leg deposit by cap-r1-corr/F-CAP-REV-1-1),
 // the vfs owns_fd pre-bound, the send_seek clamp parity, the tmpfs
 // generation widen, the registry length bound + NAME_TAKEN dup
 // refuse, the wire-name bound on all three authorities, the tmpfs
@@ -8445,10 +8446,10 @@ pub mod r_v1_corr;
 pub mod r_i2_corr;
 
 // i-rev-3 (review/i3): adversarial + fidelity review of merged
-// a-v1-corr (narrow_reply_caps Endpoint∩WRITE on the reply leg, vfs
-// owns_fd bounds ×4, send_seek clamp, tmpfs u32 generation +
-// CLOSE stage-fill, registry bounds) and i2-corr (committed-flag
-// discipline). Verdict SOUND — 0c/0M/1m/2n: m-REV-3-1 non-Endpoint
+// a-v1-corr (the reply-leg Endpoint∩WRITE narrowing — since moved
+// into the deposit by cap-r1-corr/F-CAP-REV-1-1 — vfs owns_fd bounds
+// ×4, send_seek clamp, tmpfs u32 generation + CLOSE stage-fill,
+// registry bounds) and i2-corr (committed-flag discipline). Verdict SOUND — 0c/0M/1m/2n: m-REV-3-1 non-Endpoint
 // reply caps keep verbatim rights (Notification+READ drain — latent,
 // no in-tree notification door), n-REV-3-1 mint-None silent-skip,
 // n-REV-3-2 commit-on-absent-entry asymmetry; pins document current
@@ -8541,3 +8542,24 @@ pub mod r_llm_corr;
 // F-CAP-REV-1-2 frame-free sibling shape, re-aim marker needles,
 // mint/debug_assert evasion sweeps, ledger END.
 pub mod r_cap_rev1;
+
+// Lane `cap-r1-corr` (corr/cap-r1): the cap-rev-1 corrective — the
+// architect's dispositions on docs/reviews/REV-CAP-1.md landed:
+// F-CAP-REV-1-1 (critical — every cap-carrying reply undeliverable)
+// fixed per the ordering ruling: the GRANT gate still reads the
+// resident cap (the sender's authority to delegate) and the reply
+// leg's per-type ∩{WRITE} narrowing moved INTO the deposit as the
+// delivered copy (`reply_leg_delivered_cap` + IpcDepositLeg +
+// `ipc_reply_deposit_and_commit`, sole caller SYS_REPLY_RECV);
+// F-CAP-REV-1-2 free_frame_object mirrors the untyped sibling (PMM
+// free before clear + frames_pinned on failure); F-CAP-REV-1-3 the
+// six re-aimed audit pins renamed to post-fix truth + f_cap_1_4
+// strengthened to the surviving bound. Pins: resident-GRANT ordering
+// model + FUNCTIONAL reply-leg deposit legs (GRANT-bearing delivers
+// narrowed WRITE-only; GRANT-less resident refuses; send leg
+// verbatim; Notification narrows; non-channel verbatim), the
+// lookup_service chain, frame-free ordering, renamed-pin anchors,
+// ledger-END + sidecar fields; r_cap_rev1/r_cap_audit1/r_cap_corr/
+// r_v1_corr/r_v_audit1/r_i_rev3/r_d3_audit1 re-aimed at equal
+// strength.
+pub mod r_cap_r1_corr;

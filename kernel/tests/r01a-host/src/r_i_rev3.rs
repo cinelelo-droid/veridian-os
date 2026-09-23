@@ -110,49 +110,57 @@ mod tests {
 
     // ── Surface A (a-v1-corr) ──────────────────────────────────────
 
-    /// (axis 1 — SOUND evidence) `narrow_reply_caps` pinned verbatim
+    /// (axis 1 — SOUND evidence) the reply narrowing pinned verbatim
     /// — Re-aimed (a-cap-corr): the m-REV-3-1 widening landed, so the
     /// pinned shape is the per-type mask: `Endpoint | Notification →
-    /// rights ∩ {WRITE}` via `Capability::mint`, copying `cdt_node` +
-    /// `cdt_gen` back so the deposit derives a proper CDT child, and
-    /// a mint refusal drops the cap (F-CAP-1-3 fail-closed). The
-    /// helper is `pub(super)` with exactly ONE call site — the
-    /// reply-deposit leg `mod.rs:3524` — so the send legs cannot
-    /// accidentally narrow and no second reply leg can bypass it.
+    /// rights ∩ {WRITE}` via `Capability::mint`. Re-aim (cap-r1-corr):
+    /// F-CAP-REV-1-1 moved the mask INTO the deposit as
+    /// `reply_leg_delivered_cap` (`cap/space.rs`) — the GRANT gate now
+    /// reads the resident cap and the delivered copy mints to
+    /// `∩{WRITE}` only at install; the CDT child the deposit derives
+    /// stamps its coordinates onto the delivered clone. The reply leg
+    /// is the sole narrowing leg — `ipc_reply_deposit_and_commit` has
+    /// exactly ONE call site (SYS_REPLY_RECV) — so the send legs
+    /// cannot accidentally narrow and no second reply leg can bypass.
     #[test]
     fn axis1_narrow_reply_caps_verbatim_shape() {
-        let h = read_anchor(HELPERS);
+        let space = read_anchor("kernel/src/cap/space.rs");
         let body = between(
-            &h,
-            "pub(super) fn narrow_reply_caps",
-            "\n}\n",
+            &space,
+            "fn reply_leg_delivered_cap(cap: &Capability)",
+            "\n    }",
         );
         for needle in [
-            "caps.iter_mut()",
-            "letSome(cap)=slotelse{continue};",
-            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
-            "cap.mint(mask,cap.badge)",
-            "narrowed.cdt_node=cap.cdt_node",
-            "narrowed.cdt_gen=cap.cdt_gen",
-            "*cap=narrowed",
-            "None=>*slot=None",
+            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
+            "_=>Some(cap.clone()),",
         ] {
-            assert!(body.contains(needle), "narrow_reply_caps lost `{needle}`");
+            assert!(body.contains(needle), "reply mask lost `{needle}`");
         }
-        // Sole call site: one occurrence in mod.rs, none anywhere else.
+        // The refusal propagates into a deposit Err — fail-closed.
+        let leg_at = space
+            .find("fn deposit_ipc_caps_leg(")
+            .expect("deposit_ipc_caps_leg gone");
+        let leg = flat(&space[leg_at..]);
+        assert!(
+            leg.contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            "the reply leg's refusal arm changed"
+        );
+        // Sole call site: one occurrence in mod.rs.
         let m = read_anchor(SYSCALL);
         assert_eq!(
-            m.matches("narrow_reply_caps").count(),
+            m.matches("ipc_reply_deposit_and_commit").count(),
             1,
-            "narrow_reply_caps gained a second reference in mod.rs"
+            "the reply-leg deposit gained a second reference in mod.rs"
         );
-        let whole_kernel = [
-            read_anchor("kernel/src/cap/space.rs"),
-            read_anchor("kernel/src/ipc/endpoint.rs"),
-        ]
-        .concat();
+        // No pre-deposit narrowing arm remains anywhere in the kernel.
+        let helpers = read_anchor(HELPERS);
         assert!(
-            !whole_kernel.contains("narrow_reply_caps"),
+            !flat(&helpers).contains("fnnarrow_reply_caps"),
+            "a pre-deposit reply narrow reappeared in helpers.rs"
+        );
+        let endpoint = read_anchor("kernel/src/ipc/endpoint.rs");
+        assert!(
+            !endpoint.contains("narrow_reply_caps"),
             "narrow_reply_caps leaked outside syscall/"
         );
     }
@@ -189,24 +197,39 @@ mod tests {
     }
 
     /// (axis 1 — SOUND evidence) the reply arm's choreography: READ-gated
-    /// endpoint lookup → `resolve_send_caps` → `narrow_reply_caps` →
-    /// `msg.cap_transfer = caps` — and the deposit plan clones the
-    /// NARROWED `msg.cap_transfer`, not a resolved-verbatim copy.
+    /// endpoint lookup → `resolve_send_caps` → `msg.cap_transfer = caps`
+    /// → `ipc_reply_deposit_and_commit` — and the deposit plan clones
+    /// the RESIDENT `msg.cap_transfer` (the reply leg narrows inside
+    /// the deposit, after the resident cap's GRANT gate). Re-aim
+    /// (cap-r1-corr): F-CAP-REV-1-1 resolved — the deposit reads the
+    /// resident cap at the gate and mints the delivered copy at
+    /// install.
     #[test]
     fn axis1_reply_arm_ordering() {
         let m = read_anchor(SYSCALL);
-        let narrow = pos(&m, "narrow_reply_caps(&mut caps)");
-        let lookup = pos(&m[..narrow], "CapType::Endpoint, CapRights::READ)");
-        let assign = pos(&m[narrow..], "msg.cap_transfer = caps;") + narrow;
+        let deposit = pos(&m, "ipc_reply_deposit_and_commit(");
+        // The reply arm's resolve is the last occurrence before the
+        // reply-leg deposit — the SYS_SEND arm resolves the same way.
+        let resolve = m[..deposit]
+            .rfind("resolve_send_caps(&root, extra_caps, frame.r12)")
+            .expect("reply arm's resolve_send_caps gone");
+        let lookup = pos(&m[..resolve], "CapType::Endpoint, CapRights::READ)");
+        let assign = pos(&m[resolve..], "msg.cap_transfer = caps;") + resolve;
         assert!(
-            lookup < narrow && narrow < assign,
-            "the reply arm's resolve→narrow→deposit ordering broke"
+            lookup < resolve && resolve < assign && assign < deposit,
+            "the reply arm's resolve→store→reply-deposit ordering broke"
         );
-        // The deposit plan consumes msg.cap_transfer (the narrowed
-        // clones) — not a re-resolution of the sender's verbatim caps.
+        // The deposit plan consumes msg.cap_transfer — the resident
+        // caps the GRANT gate must read, not a re-resolution.
         assert!(
             m.contains("msg.cap_transfer.clone()"),
             "the reply deposit stopped consuming msg.cap_transfer"
+        );
+        // No pre-deposit narrow sits between resolve and deposit.
+        let arm = flat(&m[resolve..assign]);
+        assert!(
+            !arm.contains("narrow_reply_caps"),
+            "a pre-deposit narrowing arm reappeared in the reply leg"
         );
     }
 
@@ -241,14 +264,14 @@ mod tests {
     /// registry's reply declaration stand unchanged as anchors.
     #[test]
     fn m_rev_3_1_notification_door_residual() {
-        let h = read_anchor(HELPERS);
-        assert!(
-            !h.contains("if slot.cap_type != CapType::Endpoint"),
-            "narrow_reply_caps is still Endpoint-scoped — m-REV-3-1 reopened"
+        let space = read_anchor("kernel/src/cap/space.rs");
+        let body = between(
+            &space,
+            "fn reply_leg_delivered_cap(cap: &Capability)",
+            "\n    }",
         );
-        let body = between(&h, "pub(super) fn narrow_reply_caps", "\n}\n");
         assert!(
-            body.contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE"),
+            body.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
             "the per-type mask lost Notification — m-REV-3-1 reopened"
         );
         let m = read_anchor(SYSCALL);
@@ -272,21 +295,32 @@ mod tests {
     /// verbatim-cap fail-open arm is gone.
     #[test]
     fn n_rev_3_1_mint_none_silently_keeps_verbatim() {
+        let space = read_anchor("kernel/src/cap/space.rs");
         let body = between(
-            &read_anchor(HELPERS),
-            "pub(super) fn narrow_reply_caps",
-            "\n}\n",
+            &space,
+            "fn reply_leg_delivered_cap(cap: &Capability)",
+            "\n    }",
         );
         assert!(
-            body.contains("matchcap.mint(mask,cap.badge)"),
+            body.contains("cap.mint(CapRights::WRITE,cap.badge)"),
+            "the reply mint moved"
+        );
+        // Re-aim (cap-r1-corr): the refusal is the mask's `None` arm —
+        // the deposit faults it via `ok_or`, fail-closed.
+        assert!(
+            body.contains("matchcap.cap_type{"),
             "the mint call's match shape changed"
         );
+        let leg_at = space
+            .find("fn deposit_ipc_caps_leg(")
+            .expect("deposit_ipc_caps_leg gone");
         assert!(
-            body.contains("None=>*slot=None"),
-            "the drop-on-refusal arm is gone — n-REV-3-1/F-CAP-1-3 reopened"
+            flat(&space[leg_at..])
+                .contains("reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            "the refusal-propagation arm is gone — n-REV-3-1/F-CAP-1-3 reopened"
         );
         assert!(
-            !body.contains("ifletSome(mutnarrowed)=slot.mint("),
+            !flat(&space).contains("ifletSome(mutnarrowed)=slot.mint("),
             "the fail-open if-let shape returned — re-aim"
         );
     }

@@ -74,7 +74,6 @@ mod tests {
     const CAPSPACE: &str = "kernel/src/cap/space.rs";
     const CAPABILITY: &str = "kernel/src/cap/capability.rs";
     const KSYSCALL: &str = "kernel/src/syscall/mod.rs";
-    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
     const BLKTRANS: &str = "crates/veridian-vfs-core/src/block_transport.rs";
     const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_v_audit1.rs";
 
@@ -90,31 +89,28 @@ mod tests {
             .to_string()
     }
 
-    /// A-V1-1 — the reply path mints SEND-only. The reply arm (and
-    /// ONLY the reply arm) runs `narrow_reply_caps` between
-    /// `resolve_send_caps` and the deposit; the helper itself mints
-    /// each Endpoint cap to `rights ∩ {WRITE}` through
-    /// `Capability::mint`, keeping the source's CDT coordinates so
-    /// the delivered copy installs as a proper child.
+    /// A-V1-1 — the reply path delivers SEND-only. The reply arm (and
+    /// ONLY the reply arm) deposits through `ipc_reply_deposit_and_commit`,
+    /// which mints each Endpoint|Notification cap's delivered copy to
+    /// `rights ∩ {WRITE}` inside the deposit — AFTER the GRANT gate
+    /// reads the resident cap. Re-aim (cap-r1-corr): F-CAP-REV-1-1
+    /// resolved — narrowing moved from the pre-deposit helper into
+    /// `reply_leg_delivered_cap` (`cap/space.rs`); the derived CDT
+    /// child stamps its coordinates onto the delivered clone.
     #[test]
     fn a_v1_1_reply_arm_mints_send_only() {
         let ksys = flat(&read_anchor(KSYSCALL));
-        // Exactly one call site — the SYS_REPLY_RECV arm.
+        // Exactly one reply-leg deposit call — the SYS_REPLY_RECV arm.
         assert_eq!(
-            ksys.matches("narrow_reply_caps(&mutcaps);").count(),
+            ksys.matches("ipc_reply_deposit_and_commit(").count(),
             1,
-            "narrow_reply_caps must run on exactly one arm (reply-only)"
+            "the reply-leg deposit must run on exactly one arm (reply-only)"
         );
-        // The `Ok(mut caps)` shape is unique to the reply arm; the
-        // narrow call is adjacent to the deposit install.
-        assert_eq!(
-            ksys.matches("Ok(mutcaps)=>{").count(),
-            1,
-            "the reply arm's mut-caps binding moved"
-        );
+        // The reply arm resolves the resident caps and stores them
+        // verbatim — narrowing happens inside the deposit, not here.
         assert!(
-            ksys.contains("narrow_reply_caps(&mutcaps);msg.cap_transfer=caps;"),
-            "the reply arm's narrow→deposit order moved"
+            ksys.contains("Ok(caps)=>{//A-V1-1+F-CAP-REV-1-1"),
+            "the reply arm's resolve→store shape moved"
         );
         // The send/call arms still install verbatim — `Ok(caps)` with
         // no narrow: a door deposited into a serving domain arrives
@@ -123,21 +119,18 @@ mod tests {
             ksys.matches("Ok(caps)=>{msg.cap_transfer=caps;").count() >= 2,
             "the send/call arms' verbatim install moved"
         );
-        let helpers = flat(&read_anchor(HELPERS));
-        // Re-aimed (a-cap-corr): m-REV-3-1 widened the helper to the
-        // per-type mask — Endpoint | Notification → ∩{WRITE} — and a
-        // mint refusal now drops the cap (F-CAP-1-3); the A-V1-1
-        // narrowing semantics (WRITE-only channel caps on the reply
-        // leg, CDT coords carried back) are preserved verbatim.
+        let space = flat(&read_anchor(CAPSPACE));
+        // Re-aimed (a-cap-corr): m-REV-3-1 widened the mask to
+        // Endpoint | Notification → ∩{WRITE} and a mint refusal faults
+        // the deposit (F-CAP-1-3); the A-V1-1 narrowing semantics
+        // (WRITE-only channel caps on the reply leg) are preserved.
         for needle in [
-            "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3]){",
-            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
-            "cap.mint(mask,cap.badge)",
-            "narrowed.cdt_node=cap.cdt_node;narrowed.cdt_gen=cap.cdt_gen;",
-            "*cap=narrowed;",
-            "None=>*slot=None",
+            "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
+            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
+            "_=>Some(cap.clone()),",
+            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
         ] {
-            assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
+            assert!(space.contains(needle), "reply mask lost `{needle}`");
         }
         // mint() is the rights-masked path the fix leans on: rights
         // intersect, GRANT is a precondition on the SOURCE, Endpoint
@@ -192,7 +185,8 @@ mod tests {
         let registry = flat(&read_anchor(REGISTRY));
         assert!(
             registry.contains("rights:CapRights::WRITE,")
-                && registry.contains("narrow_reply_caps"),
+                && registry.contains("reply-leg")
+                && registry.contains("depositmintsthedeliveredcopyto∩{WRITE}"),
             "the registry's reply-mint record moved"
         );
     }
@@ -454,7 +448,9 @@ mod tests {
         let audit = flat(&read_anchor(AUDIT_PINS));
         for needle in [
             "a_v1_1_lookup_mint_dead_rights_chain",
-            "narrow_reply_caps(&mutcaps);",
+            // Re-aim (cap-r1-corr): the audit file's reply-arm needle is
+            // now the reply-leg deposit call, not the deleted helper.
+            "ipc_reply_deposit_and_commit(",
             "D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)",
             "new_offset.clamp(0,entry.byte_len.min",
             "generation:u32,",

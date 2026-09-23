@@ -14,15 +14,18 @@
 //! like every sibling hook — dead test surface out of production.
 //!
 //! m-REV-3-1 (minor, deferred from i-rev-3) + F-CAP-1-3 (note):
-//! `narrow_reply_caps` is now per-type — `Endpoint | Notification →
+//! the reply narrowing is per-type — `Endpoint | Notification →
 //! rights ∩ {WRITE}` (a reply-path deposit is a send-back channel;
 //! WRITE = reply/signal, READ is never the deposit's purpose), and a
-//! mint refusal drops the cap so the deposit faults loudly instead of
-//! widening on error. Other types still deposit verbatim — the
-//! upstream GRANT gate + the deposit's own arms (Authority ban,
-//! SharedFrame reject, OwningRoot confinement, cross-root Frame
-//! REVOKE) plus the absence of READ-gated receive doors on non-channel
-//! types keep them safe; documented in the helper's doc comment.
+//! mint refusal faults the deposit instead of widening on error.
+//! Re-aimed (cap-r1-corr): F-CAP-REV-1-1 moved the narrowing INTO the
+//! deposit as `reply_leg_delivered_cap` — the GRANT gate reads the
+//! resident cap, the delivered copy mints at install. Other types
+//! still deposit verbatim — the upstream GRANT gate + the deposit's
+//! own arms (Authority ban, SharedFrame reject, OwningRoot
+//! confinement, cross-root Frame REVOKE) plus the absence of
+//! READ-gated receive doors on non-channel types keep them safe;
+//! documented on `reply_leg_delivered_cap` in `cap/space.rs`.
 //!
 //! Notes sweep: F-CAP-1-4 dead `cdt.available() > MAX` disjunct
 //! deleted; F-CAP-1-5 stale-gen tripwire promoted to a typed refusal;
@@ -41,8 +44,9 @@
 //!     the function level — the audit's decision-table trigger row;
 //!   * SYS_FRAME_MAP parity preserved + legit owner/REVOKE paths admit;
 //!   * `test_create_notification` is cfg(test)-gated with zero callers;
-//!   * `narrow_reply_caps` is the sole narrowing arm, per-type masked,
-//!     fail-closed on mint refusal;
+//!   * the reply leg's `reply_leg_delivered_cap` is the sole narrowing
+//!     arm, per-type masked, fail-closed on mint refusal (inside the
+//!     deposit since cap-r1-corr/F-CAP-REV-1-1);
 //!   * every trivially-safe note fix landed, amendment-class left
 //!     verbatim;
 //!   * the audit's own pins were re-aimed to post-fix truth;
@@ -400,29 +404,43 @@ mod tests {
 
     // ── m-REV-3-1 + F-CAP-1-3 ────────────────────────────────────────
 
-    /// `narrow_reply_caps` is the per-type mask: `Endpoint |
+    /// The reply leg's narrowing is the per-type mask: `Endpoint |
     /// Notification → rights ∩ {WRITE}` through `Capability::mint`,
-    /// CDT coords carried back, mint refusal drops the cap — and it is
-    /// still the reply leg's sole narrowing arm.
+    /// mint refusal faults the deposit via `ok_or` — and it is still
+    /// the reply leg's sole narrowing arm, now INSIDE the deposit.
+    /// Re-aim (cap-r1-corr): F-CAP-REV-1-1 moved the mask from
+    /// `helpers.rs::narrow_reply_caps` to
+    /// `space.rs::reply_leg_delivered_cap`, running after the resident
+    /// cap's GRANT gate; the delivered clone's CDT coordinates come
+    /// from the freshly derived child at install.
     #[test]
     fn m_rev_3_1_per_type_mask_and_fail_closed() {
-        let h = read_anchor(HELPERS);
-        let body = between(&h, "pub(super) fn narrow_reply_caps", "\n}\n");
+        let space = read_anchor(CAPSPACE);
+        let body = between(
+            &space,
+            "fn reply_leg_delivered_cap(cap: &Capability)",
+            "\n    }",
+        );
         for needle in [
-            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
-            "_=>continue",
-            "cap.mint(mask,cap.badge)",
-            "narrowed.cdt_node=cap.cdt_node;narrowed.cdt_gen=cap.cdt_gen;*cap=narrowed;",
-            "None=>*slot=None",
+            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
+            "_=>Some(cap.clone()),",
         ] {
-            assert!(body.contains(needle), "narrow_reply_caps lost `{needle}`");
+            assert!(body.contains(needle), "reply mask lost `{needle}`");
         }
-        // Sole call site — the SYS_REPLY_RECV arm.
+        let leg_at = space
+            .find("fn deposit_ipc_caps_leg(")
+            .expect("deposit_ipc_caps_leg gone");
+        let leg = flat(&space[leg_at..]);
+        assert!(
+            leg.contains("reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            "the reply leg lost its refusal arm"
+        );
+        // Sole reply-leg call site — the SYS_REPLY_RECV arm.
         let m = read_anchor(KSYSCALL);
         assert_eq!(
-            m.matches("narrow_reply_caps").count(),
+            m.matches("ipc_reply_deposit_and_commit(").count(),
             1,
-            "narrow_reply_caps gained a second reference"
+            "the reply-leg deposit gained a second reference"
         );
         // The doc comment carries the m-REV-3-1 reachability
         // disposition: which types arrive verbatim and why each is safe.
@@ -431,8 +449,14 @@ mod tests {
             "OwningRoot",
             "no READ-gated receive",
         ] {
-            assert!(h.contains(needle), "disposition doc lost `{needle}`");
+            assert!(space.contains(needle), "disposition doc lost `{needle}`");
         }
+        // And no pre-deposit narrowing arm survives in helpers.rs.
+        let h = read_anchor(HELPERS);
+        assert!(
+            !h.contains("fn narrow_reply_caps"),
+            "a pre-deposit reply narrow reappeared in helpers.rs"
+        );
     }
 
     // ── Notes sweep ──────────────────────────────────────────────────
@@ -503,7 +527,11 @@ mod tests {
     #[test]
     fn stale_pins_re_aimed() {
         let audit = flat(&read_anchor(AUDIT_PINS));
-        for needle in ["Re-aima-cap-corr", "re-aimed///(a-cap-corr)"] {
+        for needle in [
+            "Re-aima-cap-corr",
+            "Re-aimed(a-cap-corr)",
+            "Renamed(cap-r1-corr)",
+        ] {
             assert!(
                 audit.contains(needle),
                 "r_cap_audit1 missing re-aim marker {needle}"

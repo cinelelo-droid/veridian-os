@@ -153,3 +153,23 @@ rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 the audit-cap-1 corrective's owner-or-REVOKE share gate on both
 gmem doors, the per-type `narrow_reply_caps` mask, and the notes
 sweep); no `unsafe`/`asm!` delta.
+
+### cap-r1-corr recount row (2026-09-23 — re-derived post-cap-r1-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,997
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++137 LoC vs the a-cap-corr row — the cap-r1-corr kernel/src delta
+(`cap/space.rs` +186 net, `syscall/helpers.rs` −55 net,
+`syscall/mod.rs` +6 net; the cap-rev-1 corrective — the reply
+narrowing moved into the deposit as `reply_leg_delivered_cap` +
+`IpcDepositLeg`/`ipc_reply_deposit_and_commit` with the resident
+cap's GRANT gate unchanged, `free_frame_object` mirrored on the
+untyped sibling + `frames_pinned`, and `narrow_reply_caps` deleted
+from helpers); no `unsafe`/`asm!` delta.

@@ -130,11 +130,12 @@ mod tests {
         assert!(report.contains("Audit lane does not fix"));
     }
 
-    /// F-CAP-1-1 — the share-gate asymmetry: `gmem_map` and
-    /// `gmem_map_range` bodies carry NO `owner_cspace_root`/`REVOKE`
-    /// gate while all three sibling authorities do.
+    /// F-CAP-1-1 — resolved: `gmem_map` and `gmem_map_range` bodies
+    /// carry the `owner_cspace_root`/`REVOKE` share gate the three
+    /// sibling authorities enforce (pin the post-fix shape).
+    /// Renamed (cap-r1-corr): the pre-fix name said the gate was absent.
     #[test]
-    fn f_cap_1_1_gmem_share_gate_absent_where_siblings_have_it() {
+    fn f_cap_1_1_gmem_share_gate_present_where_siblings_have_it() {
         let space = read_anchor(CAPSPACE);
         let syscall = read_anchor(KSYSCALL);
         let flat_space = flat(&space);
@@ -184,19 +185,22 @@ mod tests {
         ));
     }
 
-    /// F-CAP-1-1's host-side decision-table reproducer: model the two
-    /// gate functions over (owner_match, revoke, write) and show the
-    /// row where FRAME_MAP refuses but GMEM_MAP admits.
+    /// F-CAP-1-1's host-side decision-table: model the two gate
+    /// functions over (owner_match, revoke, write) — post-fix both
+    /// doors enforce `owner==root || REVOKE`, so the foreign-owned
+    /// WRITE-only row refuses on BOTH.
+    /// Renamed (cap-r1-corr): the pre-fix name said the table
+    /// reproduced a bypass; post-fix it demonstrates the refusal.
     #[test]
-    fn f_cap_1_1_gate_decision_table_reproduces_bypass() {
+    fn f_cap_1_1_gate_decision_table_refuses_bypass() {
         // Mirrors the source gates: SYS_FRAME_MAP requires
         // `owner==root || REVOKE`; gmem_map requires only WRITE.
         fn frame_map_admits(owner_match: bool, revoke: bool, _write: bool) -> bool {
             owner_match || revoke
         }
-        // re-aimed
-        ///(a-cap-corr): the corrective landed — gmem now gates
-        /// identically to FRAME_MAP, so the bypass row refuses on both.
+        // Re-aimed (a-cap-corr): the corrective landed — gmem now
+        // gates identically to FRAME_MAP, so the bypass row refuses
+        // on both.
         fn gmem_map_admits(owner_match: bool, revoke: bool, _write: bool) -> bool {
             owner_match || revoke
         }
@@ -217,10 +221,11 @@ mod tests {
         }
     }
 
-    /// F-CAP-1-2 — `test_create_notification` is ungated (no
-    /// `#[cfg(test)]` directly above it) and has zero call sites.
+    /// F-CAP-1-2 — resolved: `test_create_notification` is
+    /// `#[cfg(test)]`-gated and has zero call sites.
+    /// Renamed (cap-r1-corr): the pre-fix name said the hook was ungated.
     #[test]
-    fn f_cap_1_2_ungated_test_hook() {
+    fn f_cap_1_2_cfg_gated_test_hook() {
         let space = read_anchor(CAPSPACE);
         let sig = "pub(crate) fn test_create_notification(";
         let pos = space.find(sig).expect("test_create_notification missing");
@@ -240,42 +245,72 @@ mod tests {
         );
     }
 
-    /// F-CAP-1-3 — `narrow_reply_caps`'s `if let Some` arm: a mint
-    /// failure leaves the full-rights cap in place (widen-on-error
-    /// direction). Pin the shape: `if let Some(...) = slot.mint(` with
-    /// no `else`-drop arm inside the function.
+    /// F-CAP-1-3 — resolved: the reply narrowing is fail-closed — a
+    /// mint refusal can never deliver the verbatim cap. Re-aimed
+    /// (cap-r1-corr): F-CAP-REV-1-1 moved the narrowing INTO the
+    /// deposit — `reply_leg_delivered_cap` in `cap/space.rs` — where a
+    /// `None` mint faults the deposit via `ok_or` (the reply arm
+    /// restores `reply_owed` and fails loudly; the deposit never
+    /// writes a resident's verbatim rights as the delivered copy).
+    /// Renamed (cap-r1-corr): the pre-fix name named the widen-on-error
+    /// defect; post-fix the pin proves the fail-closed direction.
     #[test]
-    fn f_cap_1_3_narrow_reply_failure_direction() {
-        let helpers = read_anchor(HELPERS);
-        let start = helpers.find("fn narrow_reply_caps").unwrap();
-        // Re-aim (a-cap-corr): m-REV-3-1/F-CAP-1-3 resolved — the helper
-        // is per-type `Endpoint|Notification → ∩{WRITE}` and a mint
-        // refusal drops the cap (fail-closed); pin the post-fix shape.
-        let body = &helpers[start..start + 2500.min(helpers.len() - start)];
-        assert!(flat(body).contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE"));
-        assert!(body.contains("narrowed.cdt_node"));
+    fn f_cap_1_3_reply_narrow_refusal_fail_closed() {
+        let space = read_anchor(CAPSPACE);
+        let start = space
+            .find("fn reply_leg_delivered_cap")
+            .expect("reply_leg_delivered_cap missing");
+        // Re-aim (a-cap-corr): m-REV-3-1/F-CAP-1-3 resolved — the mask
+        // is per-type `Endpoint|Notification → ∩{WRITE}`; a mint
+        // refusal propagates `None`.
+        let body = &space[start..start + 1500.min(space.len() - start)];
         assert!(
-            flat(body).contains("None=>*slot=None"),
-            "narrow_reply_caps lost the refusal-drop arm — F-CAP-1-3 regression"
+            flat(body).contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
+        );
+        assert!(flat(body).contains("_=>Some(cap.clone()),"));
+        // The refusal arm inside the deposit faults rather than
+        // delivering verbatim — fail-closed.
+        let leg = space.find("fn deposit_ipc_caps_leg(").unwrap();
+        let leg_body = &space[leg..leg + 12000.min(space.len() - leg)];
+        assert!(
+            leg_body.contains("IPC reply narrowing refused a validated capability"),
+            "reply narrowing refusal dropped its fault — F-CAP-1-3 regression"
+        );
+        assert!(
+            flat(leg_body).contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or("),
+            "the refusal must propagate the None into a deposit Err"
         );
     }
 
-    /// F-CAP-1-4 — dead capacity disjunct: `cdt.available()` can never
-    /// exceed MAX_CDT_NODES (it returns free count ≤ MAX).
+    /// F-CAP-1-4 — resolved: the dead `cdt.available() > MAX_CDT_NODES`
+    /// disjunct is gone; the surviving bound is `cdt.available() < count`
+    /// (the deposit refuses when the CDT cannot fit the children).
+    /// Renamed (cap-r1-corr): the pre-fix name named the dead disjunct;
+    /// strengthen to pin the surviving bound's presence, not only the
+    /// dead arm's absence.
     #[test]
-    fn f_cap_1_4_dead_capacity_disjunct() {
+    fn f_cap_1_4_cdt_capacity_bound_present() {
         // Re-aim (a-cap-corr): F-CAP-1-4 resolved — the dead
         // `> MAX_CDT_NODES` disjunct is gone from the bound.
         let space = read_anchor(CAPSPACE);
-        assert!(!flat(&space).contains("cdt.available()>MAX_CDT_NODES"));
+        let flat_space = flat(&space);
+        assert!(!flat_space.contains("cdt.available()>MAX_CDT_NODES"));
+        // Strengthened (cap-r1-corr): the surviving bound must be the
+        // capacity check itself, inside the IPC deposit.
+        assert!(
+            flat_space.contains("ifcdt.available()<count{"),
+            "the CDT capacity bound moved — re-derive F-CAP-1-4"
+        );
         let cdt = read_anchor(CDT);
         assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048"));
     }
 
-    /// F-CAP-1-5 — the stale-generation install tripwire is a
-    /// `debug_assert!` — release builds install the inert stale cap.
+    /// F-CAP-1-5 — resolved: the stale-generation install tripwire is
+    /// a production `Err` refusal that fires in release builds.
+    /// Renamed (cap-r1-corr): the pre-fix name named the debug-only
+    /// defect; post-fix the pin proves the release refusal.
     #[test]
-    fn f_cap_1_5_debug_only_gen_tripwire() {
+    fn f_cap_1_5_release_gen_tripwire() {
         // Re-aim (a-cap-corr): F-CAP-1-5 resolved — the tripwire is a
         // release-build refusal, not debug-only.
         let space = read_anchor(CAPSPACE);
@@ -285,10 +320,13 @@ mod tests {
         );
     }
 
-    /// F-CAP-1-6 — `free_untyped_object` clears `object` before the
-    /// PMM free, and a failed free is labeled `untypeds_pinned`.
+    /// F-CAP-1-6 — resolved: `free_untyped_object` runs the PMM free
+    /// before the slot clears, and a failed free retains the object
+    /// counted `untypeds_pinned`.
+    /// Renamed (cap-r1-corr): the pre-fix doc described the defect
+    /// ordering; post-fix the pin proves free-before-clear.
     #[test]
-    fn f_cap_1_6_untyped_free_ordering() {
+    fn f_cap_1_6_untyped_free_before_clear() {
         let space = read_anchor(CAPSPACE);
         let start = space.find("fn free_untyped_object(").unwrap();
         let end = space.find("fn free_frame_object").unwrap();
@@ -306,8 +344,10 @@ mod tests {
 
     /// Post-state: every `Capability::mint` call site in the kernel is
     /// enumerated — 3 production sites (copy arm, mint arm,
-    /// narrow_reply_caps) + 5 self-test uses (2 in `cap/mod.rs`, 3 in
-    /// `capability.rs`'s badge-subrange tests).
+    /// `reply_leg_delivered_cap`) + 5 self-test uses (2 in `cap/mod.rs`,
+    /// 3 in `capability.rs`'s badge-subrange tests). Re-aimed
+    /// (cap-r1-corr): F-CAP-REV-1-1 moved the reply narrowing's mint
+    /// from `helpers.rs` into the deposit as `reply_leg_delivered_cap`.
     #[test]
     fn every_mint_call_site_enumerated() {
         let space = read_anchor(CAPSPACE);
@@ -315,10 +355,13 @@ mod tests {
         let capmod = read_anchor(CAPMOD);
         let capability = read_anchor(CAPABILITY);
         // space.rs: copy arm (`.mint(source_cap.rights, source_cap.badge)`)
-        // + mint arm (`.mint(new_rights, badge)`) = 2 production sites.
-        assert_eq!(count_occurrences(&space, ".mint("), 2);
-        // helpers.rs: narrow_reply_caps = 1 production site.
-        assert_eq!(count_occurrences(&helpers, ".mint("), 1);
+        // + mint arm (`.mint(new_rights, badge)`) + the reply leg's
+        // delivered-copy mint (`cap.mint(CapRights::WRITE, cap.badge)`)
+        // = 3 production sites.
+        assert_eq!(count_occurrences(&space, ".mint("), 3);
+        // helpers.rs: no mint site — the reply narrowing moved into
+        // the deposit (F-CAP-REV-1-1).
+        assert_eq!(count_occurrences(&helpers, ".mint("), 0);
         // cap/mod.rs self-test: `root.mint(...)` + `child.mint(...)` = 2.
         assert_eq!(count_occurrences(&capmod, ".mint("), 2);
         // capability.rs: 3 uses, all inside the `#[cfg(test)]` badge
