@@ -8425,4 +8425,15 @@ pub mod r_v1_corr;
 // discharge, ledger-row-END + sidecar fields.
 pub mod r_i2_corr;
 
+// i-rev-3 (review/i3): adversarial + fidelity review of merged
+// a-v1-corr (narrow_reply_caps Endpoint∩WRITE on the reply leg, vfs
+// owns_fd bounds ×4, send_seek clamp, tmpfs u32 generation +
+// CLOSE stage-fill, registry bounds) and i2-corr (committed-flag
+// discipline). Verdict SOUND — 0c/0M/1m/2n: m-REV-3-1 non-Endpoint
+// reply caps keep verbatim rights (Notification+READ drain — latent,
+// no in-tree notification door), n-REV-3-1 mint-None silent-skip,
+// n-REV-3-2 commit-on-absent-entry asymmetry; pins document current
+// shapes for the architect.
+pub mod r_i_rev3;
+
 
