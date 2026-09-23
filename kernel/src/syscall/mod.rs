@@ -1268,7 +1268,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // Mark dying + block permanently. block_current performs the
             // context switch here; nothing after it runs in this context.
-            scheduler::with_tcb_mut(self_idx, |tcb| tcb.dying = true);
+            // i2-corr/M-I2-1: the mark and the pending-exit record's
+            // `committed` bit flip under ONE THREADS hold — the exit can
+            // no longer abort (destroy_cspace succeeded), so commit is
+            // indivisible with the mark to every deleter reading under
+            // its own THREADS hold. A deleter that refused while the
+            // record was still speculative restores only `was_dying` and
+            // revokes its own mark; after this point it restores `true`.
+            scheduler::mark_dying_commit_pending_exit(self_idx);
             crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
             scheduler::block_current(ThreadState::Inactive);
             // Unreachable in practice: an Inactive thread never resumes.

@@ -1294,9 +1294,10 @@ pub mod sched {
         /// VSpace (lone-thread kill) unmaps and frees the stack once.
         /// The two skip arms are observably distinct via
         /// `DELETE_THREAD_VSPACE_CLASS`.
-        /// i1-corr2 mirror: the undo restores the SAVED flag OR-ed with
-        /// a standing pending-exit record — a mark this mock did not
-        /// author (SYS_PROCESS_EXIT's) survives, incl. the straddler.
+        /// i1-corr2/i2-corr mirror: the undo restores the SAVED flag
+        /// OR-ed with a standing COMMITTED pending-exit record — a mark
+        /// this mock did not author (SYS_PROCESS_EXIT's) survives, incl.
+        /// the straddler; a speculative (uncommitted) record reads false.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             let stack = {
                 let mut entry = THREADS
@@ -1311,7 +1312,7 @@ pub mod sched {
                 entry.tcb.dying = true;
                 // In the real kernel there are IPC queue purges and other checks
                 // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx);
+                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
                 entry
                     .tcb
                     .provisioned_user_stack
@@ -1338,12 +1339,14 @@ pub mod sched {
             Ok(())
         }
 
-        /// §3.10 mirror of the real scheduler's `PENDING_EXIT_VSPACES`:
-        /// same 8-slot shape so host tests can exercise the
-        /// record → destroy-fails → release protocol.
+        /// §3.10/i2-corr mirror of the real scheduler's
+        /// `PENDING_EXIT_VSPACES`: same 8-slot `(idx, vspace, committed)`
+        /// shape so host tests can exercise the record → destroy-fails →
+        /// release protocol — the record lands uncommitted and commits
+        /// only inside the mark's own hold.
         pub static PENDING_EXIT_VSPACES: Mutex<
-            [(usize, crate::mm::address::PhysAddr); 8],
-        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+            [(usize, crate::mm::address::PhysAddr, bool); 8],
+        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO, false); 8]);
 
         pub fn record_pending_exit(
             thread_idx: usize,
@@ -1352,7 +1355,7 @@ pub mod sched {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == 0 {
-                    *slot = (thread_idx, vspace);
+                    *slot = (thread_idx, vspace, false);
                     return true;
                 }
             }
@@ -1363,19 +1366,37 @@ pub mod sched {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == thread_idx {
-                    *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                    *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
                 }
             }
         }
 
-        /// i1-corr2 ruling mirror: read-only pending-record scan — a
-        /// standing record ⇔ an exit committed, so its `dying` mark is
-        /// irrevocable by any deleter's undo.
-        pub fn pending_exit_recorded(thread_idx: usize) -> bool {
+        /// i2-corr mirror of the exit's indivisible mark+commit — one
+        /// THREADS hold spans `dying = true` and the row's `committed`
+        /// flip, so a deleter's restore sees both or neither.
+        pub fn mark_dying_commit_pending_exit(thread_idx: usize) {
+            if let Some(mut guard) = THREADS.get(thread_idx).map(|t| t.lock()) {
+                if let Some(entry) = guard.as_mut() {
+                    entry.tcb.dying = true;
+                }
+                let mut table = PENDING_EXIT_VSPACES.lock();
+                for slot in table.iter_mut() {
+                    if slot.0 == thread_idx {
+                        slot.2 = true;
+                    }
+                }
+            }
+        }
+
+        /// i2-corr ruling mirror: read-only COMMITTED-record scan — a
+        /// standing committed record ⇔ an exit committed, so its `dying`
+        /// mark is irrevocable by any deleter's undo; a speculative
+        /// record reads false.
+        pub fn pending_exit_committed(thread_idx: usize) -> bool {
             PENDING_EXIT_VSPACES
                 .lock()
                 .iter()
-                .any(|(idx, _)| *idx == thread_idx)
+                .any(|(idx, _, committed)| *idx == thread_idx && *committed)
         }
 
         #[cfg(test)]
@@ -1391,7 +1412,7 @@ pub mod sched {
         pub fn reset_pending_exits() {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
             }
         }
     }
@@ -8391,5 +8412,17 @@ pub mod r_i_rev2;
 // ledger-row-at-END + sidecar fields, and the r_v_audit1 re-aim
 // assertions.
 pub mod r_v1_corr;
+
+// Lane `corr/i2` (i2-corr): the i-rev-2 corrective — M-I2-1 closed
+// with the architect's committed-flag discipline (record lands
+// uncommitted; `committed` flips inside the same THREADS hold that
+// writes the :1271 mark; reader `pending_exit_committed`; restore
+// `was_dying || pending_exit_committed` ×3), Arm D (speculative-
+// record arm, fails pre-fix) + Arm E (post-release refusal residual)
+// in the reproducer, m-I2-1's grep `n < want` ordering (no `n == 0`
+// arm in-loop — the fs_copy sibling convention), n-I2-1's fs_arm_err
+// off-alphabet catch-all, n-I2-3's idx-scoped commit/release
+// discharge, ledger-row-END + sidecar fields.
+pub mod r_i2_corr;
 
 

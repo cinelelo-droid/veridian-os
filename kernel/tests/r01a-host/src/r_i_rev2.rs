@@ -93,29 +93,36 @@ mod tests {
 
     // ── Surface A (i1-corr2) ───────────────────────────────────────
 
-    /// (axis 1 — SOUND evidence) `PENDING_EXIT_VSPACES` is a bare
-    /// scoped take at every site — verbatim bodies pinned so any added
-    /// nest (THREADS→PENDING or PENDING→THREADS) fails the needle.
-    /// `pending_exit_recorded` is a read-only `.iter().any` scan; its
-    /// only call sites are the three conditional restores inside the
-    /// gates' CORE_QUEUES+THREADS hold (scheduler→pending — one-way).
+    /// (axis 1 — SOUND evidence, re-aimed post-i2-corr)
+    /// `PENDING_EXIT_VSPACES` is a bare scoped take at every site —
+    /// verbatim bodies pinned so any added nest (THREADS→PENDING or
+    /// PENDING→THREADS) fails the needle. Rows are
+    /// `(idx, vspace, committed)`: the record lands uncommitted,
+    /// `committed` flips only inside the mark's own THREADS hold
+    /// (`mark_dying_commit_pending_exit` — the one place the table is
+    /// taken under a scheduler lock, same one-way THREADS→PENDING
+    /// order the deleter's own read uses), and the committed-only
+    /// reader `pending_exit_committed` is a read-only `.iter().any`
+    /// scan whose only call sites are the three conditional restores.
     #[test]
     fn axis1_pending_table_lock_order_honesty() {
         let s = read_anchor(SCHEDULER);
         let f = flat(&s);
         assert!(
             f.contains(
-                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr);8]>"
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"
             ),
             "the pending-exit table shape moved"
         );
-        // The three table fns' whole bodies, verbatim-flat — any added
-        // lock acquisition (the inverse nest) breaks the needle.
+        // The table fns' whole bodies, verbatim-flat — any added lock
+        // acquisition (the inverse nest) breaks the needle. record
+        // writes `committed=false` (speculative); release clears the
+        // row to `false` (idx-scoped — no stale committed flag).
         assert!(
             f.contains(
                 "pubfnrecord_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr)->bool{\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==0{*slot=(thread_idx,vspace);returntrue;}}\
+                 forslotintable.iter_mut(){ifslot.0==0{*slot=(thread_idx,vspace,false);returntrue;}}\
                  false}"
             ),
             "record_pending_exit's bare-take body changed — check for a new nest"
@@ -124,24 +131,37 @@ mod tests {
             f.contains(
                 "pubfnrelease_pending_exit(thread_idx:usize){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(0,crate::mm::address::PhysAddr::ZERO);}}}"
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(0,crate::mm::address::PhysAddr::ZERO,false);}}}"
             ),
             "release_pending_exit's bare-take body changed — check for a new nest"
         );
         assert!(
             f.contains(
-                "fnpending_exit_recorded(thread_idx:usize)->bool{\
+                "fnpending_exit_committed(thread_idx:usize)->bool{\
                  lettable=PENDING_EXIT_VSPACES.lock();\
-                 table.iter().any(|(idx,_)|*idx==thread_idx)}"
+                 table.iter().any(|(idx,_,committed)|*idx==thread_idx&&*committed)}"
             ),
-            "pending_exit_recorded is no longer a read-only bare scan"
+            "pending_exit_committed is no longer a read-only committed-only scan"
+        );
+        // The commit site: mark+commit under ONE THREADS hold — the
+        // table take is the bare scoped lock nested inside THREADS,
+        // the same one-way order the restores use.
+        assert!(
+            f.contains(
+                "pubfnmark_dying_commit_pending_exit(thread_idx:usize){\
+                 letmutthread=THREADS[thread_idx].lock();\
+                 ifletSome(refmutentry)=*thread{entry.tcb.dying=true;}\
+                 letmuttable=PENDING_EXIT_VSPACES.lock();\
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{slot.2=true;}}}"
+            ),
+            "mark_dying_commit_pending_exit's one-hold body changed — the indivisibility seam"
         );
         // The reader is called only from the three restore sites (the
         // def line reads `thread_idx:` — the `)` needle keys calls).
         assert_eq!(
-            s.matches("pending_exit_recorded(thread_idx)").count(),
+            s.matches("pending_exit_committed(thread_idx)").count(),
             3,
-            "pending_exit_recorded gained a call site — the nest surface grew"
+            "pending_exit_committed gained a call site — the nest surface grew"
         );
         // The reaper's scans take the table bare too (find + consume).
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
@@ -165,7 +185,7 @@ mod tests {
         );
         assert_eq!(
             s.matches(
-                "entry.tcb.dying = was_dying || pending_exit_recorded(thread_idx)"
+                "entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)"
             )
             .count(),
             3,
@@ -175,22 +195,24 @@ mod tests {
             flat(&s).contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
             "the mark's was_dying capture moved"
         );
-        // The exit path's own mark is the only other .dying write.
+        // The exit path's own mark is the only other .dying write —
+        // inside mark_dying_commit_pending_exit's single hold.
         assert!(
-            flat(&read_anchor(SYSCALL)).contains("tcb.dying=true"),
-            "the exit mark anchor moved"
+            flat(&read_anchor(SYSCALL)).contains("mark_dying_commit_pending_exit(self_idx)"),
+            "the exit mark+commit anchor moved"
         );
     }
 
-    /// (axis 2 — M-I2-1 defect anchor) The conditional restore's
-    /// premise is falsified at source: `record_pending_exit` runs
-    /// BEFORE `destroy_cspace`, whose failure arm releases the record
-    /// and returns with the mark NEVER landed — the window in which a
-    /// refused deleter's restore installs `dying` on a live thread.
-    /// The reader's docstring claims "a record exists" ⇔ "an exit
-    /// committed"; the rollback arm's own comment calls the record
-    /// "speculative". Both texts anchored verbatim — the contradiction
-    /// is the finding.
+    /// (axis 2 — M-I2-1 fix anchor, re-aimed post-i2-corr) The window
+    /// still exists at source — `record_pending_exit` runs BEFORE
+    /// `destroy_cspace`, whose failure arm releases the record and
+    /// returns with the mark never landed — but the restore no longer
+    /// reads a speculative record as committed: the record's
+    /// `committed` bit flips only inside `mark_dying_commit_pending_exit`,
+    /// under the same THREADS hold that writes `dying` — indivisible to
+    /// every deleter reading under its own THREADS hold. A deleter
+    /// refusing inside the record→destroy-fail→release window restores
+    /// `was_dying || false` — revoking only its own mark.
     #[test]
     fn axis2_speculative_record_overmark_window() {
         let y = read_anchor(SYSCALL);
@@ -198,7 +220,7 @@ mod tests {
         let record_at = pos(exit_arm, "record_pending_exit(self_idx, own_vspace)");
         let destroy_at = pos(exit_arm, "destroy_cspace(&own_cspace)");
         let release_at = pos(exit_arm, "release_pending_exit(self_idx)");
-        let mark_at = pos(exit_arm, "tcb.dying = true");
+        let mark_at = pos(exit_arm, "mark_dying_commit_pending_exit(self_idx)");
         let block_at = pos(exit_arm, "block_current(ThreadState::Inactive)");
         assert!(
             record_at < destroy_at
@@ -211,18 +233,27 @@ mod tests {
             exit_arm.contains("the pending-exit record was speculative"),
             "the rollback arm's speculative-record comment moved"
         );
-        // The premise text the restore rests on — verbatim.
+        let s = read_anchor(SCHEDULER);
+        // The premise the restore rests on, verbatim — narrowed to
+        // committed rows only.
         assert!(
-            read_anchor(SCHEDULER).contains("an exit committed"),
-            "the reader's `record exists ⇔ exit committed` premise text moved"
+            s.contains("an exit committed"),
+            "the reader's `committed record ⇔ exit committed` premise text moved"
+        );
+        // The commit flips inside the mark's own hold — one THREADS
+        // hold spans `dying = true` and `slot.2 = true`, so a deleter
+        // under its own THREADS hold sees both or neither.
+        let commit = between(&s, "fn mark_dying_commit_pending_exit", "fn pending_exit_committed");
+        assert!(
+            commit.contains("entry.tcb.dying=true")
+                && commit.contains("slot.2=true")
+                && commit.contains("PENDING_EXIT_VSPACES.lock()")
+                && commit.contains("THREADS[thread_idx].lock()"),
+            "the mark+commit indivisibility anchors moved"
         );
         // The gate an in-window deleter hits first: the exiting thread
         // is q.current on its CPU for the entire window.
-        let body = between(
-            &read_anchor(SCHEDULER),
-            "fn delete_thread",
-            "fn reap_exited_thread",
-        );
+        let body = between(&s, "fn delete_thread", "fn reap_exited_thread");
         assert!(
             body.contains("q.current==Some(thread_idx)"),
             "the switch-slot gate moved — the in-window refuse arm"
@@ -256,21 +287,23 @@ mod tests {
         );
     }
 
-    /// (axis 3 — idx-domain fidelity note) The table's empty marker is
-    /// `slot.0 == 0` and the reader matches `*idx == thread_idx` — a
-    /// record for thread_idx 0 is both un-recordable (0 reads empty)
-    /// and ever-present (every free slot matches idx 0, so
-    /// `pending_exit_recorded(0)` ≡ true when any slot is free): a
-    /// refused delete on idx 0 would install `dying` unconditionally.
-    /// And the erase precedes the release inside delete_thread — a
-    /// standing record on a freed idx (a recycled occupant inherits a
-    /// spurious restore). Both arms are in-tree unreachable; the pin
+    /// (axis 3 — idx-domain fidelity note, re-aimed post-i2-corr) The
+    /// table's empty marker is `slot.0 == 0` and the reader matches
+    /// `*idx == thread_idx && *committed` — a record for thread_idx 0
+    /// stays un-recordable (0 reads empty) BUT the ever-present arm
+    /// narrowed: a free slot reads `committed=false`, so the
+    /// unconditional over-mark is now gated on a real committed idx-0
+    /// record (latent; idx 0 is never deletable in-tree). And the
+    /// erase precedes the release inside delete_thread — a standing
+    /// record on a freed idx; commit/release are idx-scoped so a
+    /// recycled idx can't carry a stale `committed` flag (the fresh
+    /// record writes `false`). Both arms in-tree unreachable; the pin
     /// anchors the collision shapes so the next lane sees them.
     #[test]
     fn axis3_idx_domain_and_erase_release_window() {
         let s = read_anchor(SCHEDULER);
         assert!(
-            flat(&s).contains("ifslot.0==0{*slot=(thread_idx,vspace);"),
+            flat(&s).contains("ifslot.0==0{*slot=(thread_idx,vspace,false);"),
             "the empty-marker/record write shape moved"
         );
         let body = &s[pos(&s, "fn delete_thread")..];
@@ -282,23 +315,29 @@ mod tests {
         );
     }
 
-    /// (axis 4 — reproducer fidelity note) The corrective's host model
-    /// fuses record+mark: `process_exit` pushes `pending` and sets
-    /// `dying = true` in one step — no destroy-failure arm exists to
-    /// interpose a deleter's refused restore into, so the model cannot
-    /// express M-I2-1 (the missing-actor class, same as n-I1-4).
+    /// (axis 4 — reproducer fidelity note, re-aimed post-i2-corr) The
+    /// model no longer fuses record+mark: `process_exit` composes
+    /// `exit_record` (uncommitted row) + `exit_mark_commit` (`dying` +
+    /// `committed` flip in one step — the one-hold indivisibility),
+    /// `exit_destroy_failed` carries the rollback arm, and Arm D
+    /// asserts a deleter's refusal inside the speculative-record
+    /// window leaves the live thread unmarked — M-I2-1 is now
+    /// expressible and pinned.
     #[test]
-    fn axis4_reproducer_fuses_record_and_mark() {
+    fn axis4_reproducer_grew_the_speculative_window() {
         let c = read_anchor(CORR_PINS);
-        let body = between(&c, "fn process_exit", "fn block_current");
-        assert!(
-            body.contains("self.pending.push") && body.contains("dying=true"),
-            "the model's process_exit shape moved"
-        );
-        assert!(
-            !body.contains("retain") && !body.contains("destroy"),
-            "the model grew a destroy/rollback arm — re-review M-I2-1's coverage"
-        );
+        let f = flat(&c);
+        for needle in [
+            "fnexit_record(&mutself,idx:usize){self.pending.push((idx,0x1000,false));}",
+            "fnexit_destroy_failed(&mutself,idx:usize){self.pending.retain(|(i,_,_)|*i!=idx);}",
+            "fnexit_mark_commit(&mutself,idx:usize){self.threads[idx].as_mut().unwrap().dying=true;",
+            "r.2=true;",
+            "|(i,_,c)|*i==idx&&*c",
+            "ArmD—M-I2-1'sspeculative-recordarm",
+            "!m.threads[5].as_ref().unwrap().dying",
+        ] {
+            assert!(f.contains(needle), "the model's i2-corr arm `{needle}` gone");
+        }
     }
 
     /// (axis 5 — SOUND evidence) Every exit shape drains the record:
@@ -373,25 +412,29 @@ mod tests {
         }
     }
 
-    /// (axis 6/9 — m-I2-1 defect anchor) `cmd_grep`'s `n == 0 → break`
-    /// arm PRECEDES the `n < want → io` refusal: inside
-    /// `while scanned < flen` the want is ≥1, so `n == 0` is only ever
-    /// a got==0 fold (first-word sentinel-alias or transport lapse) or
-    /// a concurrent-truncation EOF — wire-identical classes split onto
-    /// opposite verdicts (clean `no-match` vs typed `io`). The
-    /// corrective's bound discharges `0<n<want`; the zero arm
-    /// pre-empts it.
+    /// (axis 6/9 — m-I2-1 fix anchor, re-aimed post-i2-corr)
+    /// `cmd_grep`'s `n < want → io` refusal now covers the got==0 fold
+    /// (want ≥ 1 inside `scanned < flen`): a first-word sentinel-alias
+    /// or transport lapse lands the typed `io`, and the legit
+    /// concurrent-truncate early-EOF reads io as a race verdict —
+    /// mirroring fs_copy's `n < want` arm. No `n == 0 → break` arm
+    /// survives to pre-empt it.
     #[test]
     fn axis6_grep_zero_fold_arm_ordering() {
         let s = read_anchor(SHELL);
         let grep = &s[pos(&s, "fn cmd_grep")..];
         let loop_at = pos(grep, "while scanned < flen");
-        let zero_at = pos(grep, "if n == 0");
         let bound_at = pos(grep, "if n < want");
         let io_at = pos(grep, "read_err = D3_VFS_ERR_IO");
         assert!(
-            loop_at < zero_at && zero_at < bound_at && bound_at < io_at,
-            "the n==0/n<want ordering moved — re-check the m-I2-1 arm"
+            loop_at < bound_at && bound_at < io_at,
+            "the n<want→io ordering moved — re-check the m-I2-1 arm"
+        );
+        // No zero arm may pre-empt the io refusal inside the loop.
+        let loop_body = &grep[loop_at..pos(grep, "scanned += want")];
+        assert!(
+            !loop_body.contains("if n == 0"),
+            "an n==0 arm survives inside the scan loop — the zero fold is back"
         );
         assert!(grep.contains("buf[..want"), "the buf[..want] scan bound moved");
     }
@@ -425,25 +468,23 @@ mod tests {
         assert!(s.contains("fn fs_stat_typed"), "the typed stat sibling moved");
     }
 
-    /// (axis 9 — n-I2-1 defect anchor) `fs_arm_err` prints only for
-    /// lapse (`u64::MAX`/`MAX-1` → io) and typed ERR (`fs_err_show`) —
-    /// an off-alphabet request reply (non-CHUNK, non-ERR, non-lapse)
-    /// prints NOTHING where the replaced `fs_err_show` emitted
-    /// `cmd: err err`. A refusal-totality regression on the
-    /// adversary-class arm only; the callers are the ls/cat/tail
-    /// request arms.
+    /// (axis 9 — n-I2-1 fix anchor, re-aimed post-i2-corr)
+    /// `fs_arm_err` prints for lapse (`u64::MAX`/`MAX-1` → io), typed
+    /// ERR (`fs_err_show`), AND the off-alphabet class (non-CHUNK,
+    /// non-ERR, non-lapse) — the catch-all emits the bare `err err`
+    /// anomaly marker `fs_err_show` printed for this class before the
+    /// conversion, restoring refusal totality on the adversary-class
+    /// arm; the callers are the ls/cat/tail request arms.
     #[test]
     fn axis9_fs_arm_err_silent_else() {
         let s = read_anchor(SHELL);
         let body = between(&s, "fn fs_arm_err", "fn fs_ls");
         assert!(
             body.contains("u13_err(con,cmd,D3_VFS_ERR_IO)")
-                && body.contains("fs_err_show(con,cmd,r)"),
-            "fs_arm_err's two print arms moved"
-        );
-        assert!(
-            !body.contains("}else{"),
-            "fs_arm_err gained a catch-all arm — re-review n-I2-1"
+                && body.contains("fs_err_show(con,cmd,r)")
+                && body.contains("}else{")
+                && body.contains(":errerr\\r\\n"),
+            "fs_arm_err's catch-all arm moved — the off-alphabet silence is back"
         );
         let f = flat(&s);
         for needle in [
@@ -481,8 +522,13 @@ mod tests {
         }
     }
 
-    /// The `i-rev-2` row is the LAST row of `## U-ledger` and carries
-    /// the convention needles; the i1-corr2 row precedes it.
+    /// The `i-rev-2` row carries the convention needles and sits
+    /// directly after the i1-corr2 row; successor lanes (the audit /
+    /// corrective family — `| audit-`, `| a-`, `| i*` incl. the i2-*
+    /// generation) append at END after it. Re-aimed post-i2-corr: the
+    /// corrective's row follows i-rev-2's — the pin keeps its needle
+    /// assertions on the i-rev-2 row itself and checks only the
+    /// successor families that may follow it.
     #[test]
     fn ledger_row_at_end() {
         let ledger = u_ledger();
@@ -514,14 +560,11 @@ mod tests {
             "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
             rows[rev_pos - 1]
         );
-        // Successor lanes append at END after i-rev-2 (a-v1-corr
-        // landed its corrective row — the strict-last assert yields
-        // to the convention's tolerated-prefix shape).
         for next_row in &rows[rev_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i-"),
+                    || next_row.starts_with("| i"),
                 "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
             );
         }

@@ -552,7 +552,6 @@ the bare-metal RX 7600 campaign stays recorded run-ready at
 GPU untouched per P38-R6). VMX rows unchanged (Phase-41 Intel
 matrix). **No gate disposition flips** — the freeze is
 ABI-surface, never silicon.
-||||||| parent of 0f1edbf3 (phase39 39.8: the doc+structural half — DQ-39-9(a) re-point records appended verbatim at r37-k/r38-k END (6 moot / 11+12 re-pointed per inventory, every leg named at its surviving carrier); carries sweep — all 28 rows re-dispositioned at 39.8 + 8 phase-new rows (F-40-1-5→41.x, F-40-3-1/3→post-freeze amendment-or-fix lane, m-38-2→post-freeze DDENV-schema corrective, FINDING-39-6-1/2 closed 0fb6ee8, m-38-1 record-only); phase-close tails (RING0_ROADMAP close-out naming 39-rev + IOMMU/HYPERVISOR_STATE tails + TRACK-U discharge note); r39_8 x7 structural pins; r28-svc TCG evidence (attributed ARMED lines on the scripted leg); ledger row at END; sidecar r39-8-dispositions.cmd.txt)
 
 ## Phase-39 close-out tail (PLAN-PHASE39 39.8 — status text only)
 

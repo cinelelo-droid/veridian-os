@@ -498,7 +498,6 @@ run-ready — `kernel/logs/r38-k/NOTES.md`,
 `kernel/logs/r38-hw/NOTES.md` — nunca afirmadas. A sandbox
 continua **QEMU/TCG**; nenhum suporte de hardware, passthrough
 em silício ou AMD-Vi em runtime é afirmado.
-||||||| parent of 0f1edbf3 (phase39 39.8: the doc+structural half — DQ-39-9(a) re-point records appended verbatim at r37-k/r38-k END (6 moot / 11+12 re-pointed per inventory, every leg named at its surviving carrier); carries sweep — all 28 rows re-dispositioned at 39.8 + 8 phase-new rows (F-40-1-5→41.x, F-40-3-1/3→post-freeze amendment-or-fix lane, m-38-2→post-freeze DDENV-schema corrective, FINDING-39-6-1/2 closed 0fb6ee8, m-38-1 record-only); phase-close tails (RING0_ROADMAP close-out naming 39-rev + IOMMU/HYPERVISOR_STATE tails + TRACK-U discharge note); r39_8 x7 structural pins; r28-svc TCG evidence (attributed ARMED lines on the scripted leg); ledger row at END; sidecar r39-8-dispositions.cmd.txt)
 
 ## Fecho da Phase 39 (PLAN-PHASE39 39.8 — apenas texto de status)
 
