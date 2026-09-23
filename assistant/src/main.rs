@@ -56,7 +56,7 @@ use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, d3_vfs_is_err, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
-    D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE,
+    D3_OP_DONE, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE,
     D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAT,
     D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_NOT_FOUND,
     D3_VFS_WRITE_BYTES,
@@ -1170,16 +1170,39 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
         print("\n");
         return Err(ac::ASSIST_ERR_FAULT);
     }
+    // A-G1-1: STAT declares the transcript's byte len — the file
+    // bound that carries the XSCR header's declared region — and
+    // every window's pull bounds by it: a sentinel inside the armed
+    // window is the `wire-ambiguity` refusal, never a silent hole
+    // (the `D3_OP_CHUNK` reply carries no armed length — the wire
+    // fix stays a carried D3 amendment).
+    let Some(file_len) = fs_stat_len(ep, &xscr_name(lsid)) else {
+        let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=stat");
+        print_xscr_file(lsid);
+        print("\n");
+        return Err(ac::ASSIST_ERR_FAULT);
+    };
+    // A file over the declared transcript bound is refused whole.
+    if file_len > TRANSCRIPT_MAX as u64 {
+        let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=oversize");
+        print_xscr_file(lsid);
+        print("\n");
+        return Err(ac::ASSIST_ERR_OVERSIZE);
+    }
     let buf = unsafe { &mut *(&raw mut RESUME_BUF) };
     let mut len = 0usize;
-    let mut overflow = false;
+    let mut pos = 0u64;
     let mut io_fail = false;
-    'read: loop {
-        let mut armed = false;
+    'read: while pos < file_len {
+        let armed = (file_len - pos).min(VFS_READ_WINDOW);
+        let want = (armed as usize).div_ceil(8);
+        let mut ok = false;
         for _ in 0..8 {
-            let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
+            let r = call_words(ep, &[D3_VFS_READ, fd, armed, 0, 0, 0, 0, 0]);
             if r == D3_OP_CHUNK {
-                armed = true;
+                ok = true;
                 break;
             }
             if d3_vfs_is_err(r) || r >= u64::MAX - 1 {
@@ -1188,36 +1211,42 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
             }
             yield_now();
         }
-        if !armed {
+        if !ok {
             io_fail = true;
             break 'read;
         }
-        let mut window_words = 0usize;
-        loop {
-            let w = userland_rt::call_words_deadline(
-                ep,
-                &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
-                PULL_TIMEOUT_US,
-            );
-            if w == D3_OP_DONE {
-                break;
+        match userland_rt::pull_bounded(
+            || {
+                userland_rt::call_words_deadline(
+                    ep,
+                    &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                    PULL_TIMEOUT_US,
+                )
+            },
+            want,
+            userland_rt::d3_pull_word,
+            |i, w| {
+                if let Some(dst) = buf.get_mut(len + i * 8..len + i * 8 + 8) {
+                    dst.copy_from_slice(&w.to_le_bytes());
+                }
+            },
+        ) {
+            userland_rt::PullDrain::Done { got, tail } if tail == D3_OP_DONE => {
+                len += got * 8;
+                pos += armed;
             }
-            if d3_vfs_is_err(w) || w >= u64::MAX - 1 {
+            userland_rt::PullDrain::Done { .. } | userland_rt::PullDrain::Lapsed { .. } => {
                 io_fail = true;
                 break 'read;
             }
-            // Bound BEFORE the store — a file over the declared
-            // transcript bound is refused whole.
-            if len + 8 > TRANSCRIPT_MAX {
-                overflow = true;
-            } else {
-                buf[len..len + 8].copy_from_slice(&w.to_le_bytes());
-                len += 8;
+            userland_rt::PullDrain::Ambiguous { .. }
+            | userland_rt::PullDrain::Overrun { .. } => {
+                let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                print("[ASSIST] XSCR_RESUME_REFUSED cause=wire-ambiguity");
+                print_xscr_file(lsid);
+                print("\n");
+                return Err(ac::ASSIST_ERR_FAULT);
             }
-            window_words += 1;
-        }
-        if window_words == 0 {
-            break;
         }
     }
     let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
@@ -1226,12 +1255,6 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
         print_xscr_file(lsid);
         print("\n");
         return Err(ac::ASSIST_ERR_FAULT);
-    }
-    if overflow {
-        print("[ASSIST] XSCR_RESUME_REFUSED cause=oversize");
-        print_xscr_file(lsid);
-        print("\n");
-        return Err(ac::ASSIST_ERR_OVERSIZE);
     }
     // Strict parse of the untrusted bytes: header fields, then walk
     // the packed records — every u16 length is bound-checked before
@@ -1934,13 +1957,14 @@ fn stage_weights() {
     }
     let mut open = [0u64; 8];
     open[0] = D3_VFS_OPEN;
-    let name = ServiceName::from_str(WGT_FILE).into_words();
+    let svc_name = ServiceName::from_str(WGT_FILE);
+    let name = svc_name.into_words();
     open[1] = name[0];
     open[2] = name[1];
     open[3] = name[2];
     open[4] = name[3];
     let fd = call_words(vfs_ep, &open);
-    if fd == D3_OP_ERR {
+    if d3_vfs_is_err(fd) {
         let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
         print("[ASSIST] WGT_SKIP reason=vfs-open\n");
         return;
@@ -1949,20 +1973,34 @@ fn stage_weights() {
     print_dec(fd);
     print("\n");
 
-    // Windowed pull: READ arms the server stage; NEXT pulls one u64 at
-    // a time until DONE. Each word writes 8 bytes — bound-checked
-    // against the declared budget BEFORE the store. At a full grant
-    // the window shrinks to nothing, so the leg issues an 8-byte probe
-    // read: DONE means the blob is exactly the budget (boundary-exact
-    // Ok); a word means it overruns — refuse.
+    // A-G1-1: the armed window's expected length is learned
+    // out-of-band — STAT declares the blob's byte len (the
+    // manifest's declared weight len); every window's pull bounds by
+    // `want` words and only the post-window reply classifies. A
+    // sentinel inside the armed window is `wire-ambiguity`, never a
+    // silent hole — the `D3_OP_CHUNK` reply carries no armed length,
+    // so the fix stays client-side (the wire form is a carried
+    // amendment).
+    let Some(file_len) = fs_stat_len(vfs_ep, &svc_name) else {
+        let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+        print("[ASSIST] WGT_FAIL reason=vfs-stat\n");
+        return;
+    };
+    // The staged blob is word-granular — a file whose padded tail
+    // crosses the declared budget refuses, the same verdict the
+    // per-word bound produced before.
+    if (file_len as usize).div_ceil(8).saturating_mul(8) > cap {
+        let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+        print("[ASSIST] WGT_REFUSED reason=over-budget\n");
+        return;
+    }
     let mut off = 0usize;
-    loop {
-        let room = cap - off;
-        let want = if room == 0 {
-            8
-        } else {
-            (room as u64).min(VFS_READ_WINDOW)
-        };
+    let mut pos = 0u64;
+    while pos < file_len {
+        let armed = (file_len - pos).min(VFS_READ_WINDOW);
+        let want = (armed as usize).div_ceil(8);
         // The vfs READ leg is the expensive one (sector fetches via
         // the blk door) — under TCG a dropped-extra-words ERR is
         // retryable per the wire contract ('callers retry on ERR
@@ -1970,11 +2008,11 @@ fn stage_weights() {
         // server still completes the read, its orphan reply advances
         // the file cursor, and re-issuing would skip a window — so a
         // lapse fails staging rather than corrupting the stream.
-        let mut armed = false;
+        let mut ok = false;
         for _ in 0..8 {
-            let r = call_words(vfs_ep, &[D3_VFS_READ, fd, want, 0, 0, 0, 0, 0]);
+            let r = call_words(vfs_ep, &[D3_VFS_READ, fd, armed, 0, 0, 0, 0, 0]);
             if r == D3_OP_CHUNK {
-                armed = true;
+                ok = true;
                 break;
             }
             if r == u64::MAX || r == u64::MAX - 1 {
@@ -1985,38 +2023,41 @@ fn stage_weights() {
             }
             let _ = libveridian::syscalls::yield_now();
         }
-        if !armed {
+        if !ok {
             let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
             let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
             print("[ASSIST] WGT_FAIL reason=vfs-read\n");
             return;
         }
-        let mut window_words = 0usize;
-        loop {
-            let w = userland_rt::call_words_deadline(vfs_ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
-            if w == D3_OP_DONE {
-                break;
+        match userland_rt::pull_bounded(
+            || {
+                userland_rt::call_words_deadline(
+                    vfs_ep,
+                    &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                    PULL_TIMEOUT_US,
+                )
+            },
+            want,
+            userland_rt::d3_pull_word,
+            |i, w| unsafe { ((base + off + i * 8) as *mut u64).write(w) },
+        ) {
+            userland_rt::PullDrain::Done { got, tail } if tail == D3_OP_DONE => {
+                off += got * 8;
+                pos += armed;
             }
-            if w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+            userland_rt::PullDrain::Done { .. } | userland_rt::PullDrain::Lapsed { .. } => {
                 let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
                 let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
                 print("[ASSIST] WGT_FAIL reason=vfs-pull\n");
                 return;
             }
-            if off + 8 > cap {
+            userland_rt::PullDrain::Ambiguous { .. }
+            | userland_rt::PullDrain::Overrun { .. } => {
                 let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
                 let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
-                print("[ASSIST] WGT_REFUSED reason=over-budget\n");
+                print("[ASSIST] WGT_FAIL reason=wire-ambiguity\n");
                 return;
             }
-            unsafe {
-                ((base + off) as *mut u64).write(w);
-            }
-            off += 8;
-            window_words += 1;
-        }
-        if window_words == 0 {
-            break; // stream reached EOF inside this window
         }
     }
     let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
@@ -2218,17 +2259,28 @@ fn fs_delete(ep: u64, name: &ServiceName) -> bool {
 }
 
 /// Foreign STAT — the file's length word, `None` when the op fails.
+/// The reply pull is itself bounded (want = the staged `[len, type]`
+/// pair): a sentinel-class length word is the wire ambiguity, not a
+/// length.
 fn fs_stat_len(ep: u64, name: &ServiceName) -> Option<u64> {
     if fs_named(ep, D3_VFS_STAT, name) != D3_OP_CHUNK {
         return None;
     }
-    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    let _done = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    if d3_vfs_is_err(len) || len == u64::MAX {
-        None
-    } else {
-        Some(len)
+    let mut words = [0u64; 2];
+    match userland_rt::pull_bounded(
+        || call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        2,
+        userland_rt::d3_pull_word,
+        |i, w| {
+            if let Some(slot) = words.get_mut(i) {
+                *slot = w;
+            }
+        },
+    ) {
+        userland_rt::PullDrain::Done { tail, .. } if tail == D3_OP_DONE => {
+            Some(words[0])
+        }
+        _ => None,
     }
 }
 

@@ -31,6 +31,7 @@ use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
 use libveridian::syscalls::{print, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
+use veridian_shared::spawn_contract;
 
 // ── Entry contract (R0.8 §3) ───────────────────────────────────────
 
@@ -419,6 +420,139 @@ pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
     call_words_deadline(ep, &[d3_contract::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], timeout_us)
 }
 
+// ── bounded pull (A-G1-1) ─────────────────────────────────────────
+//
+// The D3 pull wire offers no armed length: `READ`/`READ_BULK`/`LS`
+// answers `D3_OP_CHUNK` bare and `NEXT` replays the staged window
+// verbatim until `D3_OP_DONE`. Inside the window every reply word is
+// staged bytes — a word that equals a sentinel (`D3_OP_DONE`, a bare
+// or typed `D3_OP_ERR`) is indistinguishable from the stream's end,
+// so sentinel-matching pulls silently hole the window tail. The
+// bounded pull is the client-side half of the fix the audit
+// commissioned: the caller declares `want` — the window's expected
+// word count, learned out-of-band (a STAT, a LIST `count`, a SEEK
+// end) — and the pull stops at `want` words or surfaces the
+// ambiguity typed. A sentinel inside the window is
+// `Ambiguous{got,word}` — refuse or record, never a silent hole; the
+// word after `want` is the window's terminator. The wire-level fix
+// (`D3_OP_CHUNK | armed_len<<32`) stays a carried D3 amendment.
+
+/// Pull-word classification under a provider's reply alphabet:
+/// `Data` stores into the window; `Sentinel` is any word the provider
+/// can emit as stream control (the DONE terminator or a bare/typed
+/// refusal) that staged bytes can also alias on this wire; `Lapsed`
+/// is the transport's own `u64::MAX`/`MAX-1` — the reply never
+/// arrived, so the pull's cursor state is unknowable.
+pub enum PullWord {
+    Data,
+    Sentinel,
+    Lapsed,
+}
+
+/// The D3 reply alphabet's pull-word class: `D3_OP_DONE` and every
+/// `d3_vfs_is_err` form are stream control; the `CALL_*` sentinels
+/// are transport lapses. Staged `0x35`/`0x37`-class words classify
+/// `Sentinel` too — on this wire that is exactly the ambiguity the
+/// bounded pull surfaces, not a misclassification.
+pub fn d3_pull_word(w: u64) -> PullWord {
+    if w == u64::MAX || w == u64::MAX - 1 {
+        PullWord::Lapsed
+    } else if w == d3_contract::D3_OP_DONE || d3_contract::d3_vfs_is_err(w) {
+        PullWord::Sentinel
+    } else {
+        PullWord::Data
+    }
+}
+
+/// The pm reply alphabet's pull-word class: `SPAWN_OP_DONE` /
+/// `SPAWN_OP_ERR` low-32 control words; the `CALL_*` sentinels are
+/// transport lapses.
+pub fn spawn_pull_word(w: u64) -> PullWord {
+    if w == u64::MAX || w == u64::MAX - 1 {
+        PullWord::Lapsed
+    } else {
+        let (class, _) = spawn_contract::spawn_reply_split(w);
+        if class == spawn_contract::SPAWN_OP_DONE || class == spawn_contract::SPAWN_OP_ERR {
+            PullWord::Sentinel
+        } else {
+            PullWord::Data
+        }
+    }
+}
+
+/// Outcome of one `pull_bounded` drain. `got` counts words consumed
+/// before the verdict; `want` is the caller's declared bound for the
+/// window in WORDS.
+pub enum PullDrain {
+    /// `want` words staged and the post-window word was stream
+    /// control — `tail` carries it verbatim so the caller can insist
+    /// on DONE over a refusal-shaped terminator.
+    Done { got: usize, tail: u64 },
+    /// A sentinel-class word arrived before `want` — data-or-
+    /// terminator is undecidable on this wire; `word` is the offender.
+    Ambiguous { got: usize, word: u64 },
+    /// A data word landed after `want` — the window over-delivered
+    /// against the declared bound.
+    Overrun { got: usize, word: u64 },
+    /// A reply never landed — transport lapse, cursor uncertain.
+    Lapsed { got: usize },
+}
+
+/// Bounded drain of one armed pull window: `next` yields each reply
+/// word (the site's own NEXT leg), `want` bounds the window in words
+/// (`usize::MAX` when the armed length is unknowable — every sentinel
+/// then lands `Ambiguous` for the caller to classify by position),
+/// `class` applies the provider's reply alphabet, `store` receives
+/// `(word_index, word)` — store-bounding is the sink's own duty so the
+/// pull can keep draining honestly once the sink fills.
+pub fn pull_bounded(
+    mut next: impl FnMut() -> u64,
+    want: usize,
+    class: fn(u64) -> PullWord,
+    mut store: impl FnMut(usize, u64),
+) -> PullDrain {
+    let mut got = 0usize;
+    loop {
+        let w = next();
+        match class(w) {
+            PullWord::Lapsed => return PullDrain::Lapsed { got },
+            PullWord::Sentinel => {
+                return if got >= want {
+                    PullDrain::Done { got, tail: w }
+                } else {
+                    PullDrain::Ambiguous { got, word: w }
+                };
+            }
+            PullWord::Data => {
+                if got >= want {
+                    return PullDrain::Overrun { got, word: w };
+                }
+                store(got, w);
+                got += 1;
+            }
+        }
+    }
+}
+
+/// `pull_bounded` on `ep`'s NEXT leg under the D3 alphabet into a
+/// byte sink — the READ/READ_BULK/LS window shape (the sink bounds
+/// the store, the pull still drains the armed window once the sink
+/// fills — the honest cursor rule).
+pub fn d3_pull_bounded(ep: u64, want: usize, out: &mut [u8]) -> PullDrain {
+    pull_bounded(
+        || next_word(ep),
+        want,
+        d3_pull_word,
+        |i, w| {
+            for (j, byte) in w.to_le_bytes().into_iter().enumerate() {
+                if let Some(slot) = out.get_mut(i * 8 + j) {
+                    *slot = byte;
+                }
+            }
+        },
+    )
+}
+
 /// A-U12-BULK client side: ONE `D3_VFS_READ_BULK` request arms a pull
 /// of up to `D3_BULK_MAX` staged bytes — the chunked READ's shape with
 /// the 512-B window raised — and the pull is drained into `buf` one
@@ -439,30 +573,23 @@ pub fn vfs_read_bulk(ep: u64, fd: u64, len: u64, buf: &mut [u8]) -> Result<u64, 
     if r != d3_contract::D3_OP_CHUNK {
         return Err(d3_contract::d3_vfs_err_code(r));
     }
-    let mut n = 0usize;
-    loop {
-        let w = next_word(ep);
-        if w == d3_contract::D3_OP_DONE
-            || d3_contract::d3_vfs_is_err(w)
-            || w == u64::MAX
-            || w == u64::MAX - 1
-        {
-            break;
-        }
-        // The pull must run to DONE even once `buf` is full — bailing
-        // mid-stream leaves the session's armed pull behind (the next
-        // op would lapse it anyway, but the honest shape drains it).
-        for byte in w.to_le_bytes() {
-            match buf.get_mut(n) {
-                Some(slot) => {
-                    *slot = byte;
-                    n += 1;
-                }
-                None => break,
-            }
-        }
+    // A-G1-1: `want` is the armed window's ceiling — the server
+    // clamps the pull at `min(len, D3_BULK_MAX, remaining)`, and the
+    // `remaining` term is the can't-know bound: a shorter arm lands
+    // `Ambiguous` here as a short `Ok` — the honest byte count — so a
+    // caller that knows the declared length bounds `n` itself (the
+    // `cp` STAT-then-`n < want` convention; the wire's ambiguity is
+    // recorded, never a silent hole). The sink stays bounded by
+    // `buf`; the pull still drains the armed window once it fills.
+    let want = (len.min(d3_contract::D3_BULK_MAX as u64) as usize).div_ceil(8);
+    match d3_pull_bounded(ep, want, buf) {
+        PullDrain::Done { got, .. }
+        | PullDrain::Ambiguous { got, .. }
+        | PullDrain::Lapsed { got } => Ok((got * 8).min(buf.len()) as u64),
+        // A data word past the ceiling is the provider over-delivering
+        // — a wire fault, not payload.
+        PullDrain::Overrun { .. } => Err(d3_contract::D3_VFS_ERR_IO),
     }
-    Ok(n as u64)
 }
 
 // ── Registry wire ──────────────────────────────────────────────────

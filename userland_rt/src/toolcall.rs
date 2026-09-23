@@ -35,7 +35,10 @@ use veridian_shared::d3_contract as d3;
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 use veridian_shared::spawn_contract as sc;
 
-use crate::{call_words, lookup_service, print_dec};
+use crate::{
+    call_words, d3_pull_bounded, d3_pull_word, lookup_service, print_dec,
+    pull_bounded, spawn_pull_word, PullDrain,
+};
 
 /// Registry door (frozen service band — same slot every claims-free
 /// domain carries).
@@ -378,6 +381,15 @@ fn fs_is_err(w: u64) -> bool {
     w & 0xffff_ffff == d3::D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1
 }
 
+/// The typed refusal text for a sentinel-class word inside an armed
+/// pull window (A-G1-1): `refused wire-ambiguity` — there is no
+/// provider code; the wire itself couldn't tell data from terminator.
+/// The `ExecOut::RefusedCode(0, ..)` marker reads `code=0` — out of
+/// the providers' 1..=12 band, meaning wire-level.
+fn push_refuse_ambiguity(out: &mut [u8], n: usize) -> usize {
+    push_str(out, n, b"refused wire-ambiguity")
+}
+
 /// `ls` on one bound provider: LS → NEXT pulls of 6-word dirent rows
 /// `[name0..3, byte_len, type]` → `name bytes type\n` lines into
 /// `out`, bounded by `TOOL_ROW_MAX` and the result buffer. The pull
@@ -390,49 +402,62 @@ fn ls_rows(
     rows: &mut u32,
     more: &mut u32,
     starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+    ambiguous: &mut bool,
 ) -> Result<(), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
         return Err(d3::d3_vfs_err_code(r));
     }
     let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
-    let mut i = 0usize;
-    loop {
-        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == d3::D3_OP_DONE || fs_is_err(w) {
-            break;
-        }
-        if let Some(slot) = row.get_mut(i) {
-            *slot = w;
-        }
-        i += 1;
-        if i == d3::D3_VFS_DIRENT_WORDS {
-            i = 0;
-            if *rows < tc::TOOL_ROW_MAX {
-                starts[*rows as usize] = *n;
-                *rows += 1;
-                let mut nameb = [0u8; 32];
-                for j in 0..4 {
-                    if let Some(w) = row.get(j) {
-                        nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+    // A-G1-1: the LS armed length is never told — every row-boundary
+    // terminator is ambiguous (end-of-window or a sentinel-shaped
+    // dirent word), recorded as the `+? more` bound; a sentinel
+    // INSIDE a row can't be a real terminator (armed windows are
+    // 6-word multiples), so a mid-row sentinel is a proven
+    // collision — `Err(0)` carries the wire-level refusal class.
+    let drain = pull_bounded(
+        || call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        usize::MAX,
+        d3_pull_word,
+        |i, w| {
+            let j = i % d3::D3_VFS_DIRENT_WORDS;
+            row[j] = w;
+            if j == d3::D3_VFS_DIRENT_WORDS - 1 {
+                if *rows < tc::TOOL_ROW_MAX {
+                    starts[*rows as usize] = *n;
+                    *rows += 1;
+                    let mut nameb = [0u8; 32];
+                    for j in 0..4 {
+                        if let Some(w) = row.get(j) {
+                            nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+                        }
                     }
+                    let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                    *n = push_str(out, *n, &nameb[..nlen]);
+                    *n = push_str(out, *n, b" ");
+                    *n = push_dec(out, *n, row[4]);
+                    *n = push_str(out, *n, b" ");
+                    *n = push_dec(out, *n, row[5]);
+                    *n = push_str(out, *n, b"\n");
+                } else {
+                    // Past the row bound — the pull still drains the
+                    // cursor honestly, and the suppression counts so
+                    // the `+N more` marker names it (m-G3-3).
+                    *more += 1;
                 }
-                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
-                *n = push_str(out, *n, &nameb[..nlen]);
-                *n = push_str(out, *n, b" ");
-                *n = push_dec(out, *n, row[4]);
-                *n = push_str(out, *n, b" ");
-                *n = push_dec(out, *n, row[5]);
-                *n = push_str(out, *n, b"\n");
-            } else {
-                // Past the row bound — the pull still drains the
-                // cursor honestly, and the suppression counts so
-                // the `+N more` marker names it (m-G3-3).
-                *more += 1;
             }
+        },
+    );
+    match drain {
+        // Boundary terminator — the undeliverable tail is unknowable.
+        PullDrain::Ambiguous { got, .. } if got % d3::D3_VFS_DIRENT_WORDS == 0 => {
+            *ambiguous = true;
+            Ok(())
         }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => Err(0),
+        PullDrain::Lapsed { .. } => Ok(()),
+        PullDrain::Done { .. } => Ok(()),
     }
-    Ok(())
 }
 
 /// `cat <ns:name>` — OPEN + one READ_BULK pull into `out` (the whole
@@ -460,40 +485,104 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
         n += tc::push_refusal_code(&mut out[n..], code);
         return ExecOut::RefusedCode(code, n);
     }
-    let r = call_words(
-        ep,
-        &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
-    );
-    if r != d3::D3_OP_CHUNK {
-        let code = d3::d3_vfs_err_code(r);
-        vfs_release(ep, Some(fd));
-        n += tc::push_refusal_code(&mut out[n..], code);
-        return ExecOut::RefusedCode(code, n);
-    }
-    loop {
-        let w = call_words(ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == d3::D3_OP_DONE || fs_is_err(w) {
-            break;
+    // A-G1-1: the armed length is learned out-of-band — SEEK_END
+    // declares the file's len, the pull bounds by it, and only the
+    // post-window reply classifies: a sentinel inside the window is
+    // `refused wire-ambiguity`, never a silent hole. A provider that
+    // can't SEEK keeps the can't-know path — `+N more` (the audit's
+    // own self-heal) is the recorded bound.
+    let flen = {
+        let mut w2 = [0u64; 8];
+        w2[0] = d3::D3_VFS_SEEK;
+        w2[1] = fd;
+        w2[2] = d3::D3_VFS_SEEK_END;
+        let r2 = call_words(ep, &w2);
+        if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
+            Some(d3::d3_vfs_val_payload(r2))
+        } else {
+            None
         }
-        for byte in w.to_le_bytes() {
-            if let Some(slot) = out.get_mut(n) {
-                *slot = byte;
-                n += 1;
+    };
+    let mut more = 0u64;
+    if let Some(flen) = flen {
+        // Rewind — SEEK_END left the cursor at append position.
+        let mut w3 = [0u64; 8];
+        w3[0] = d3::D3_VFS_SEEK;
+        w3[1] = fd;
+        w3[2] = d3::D3_VFS_SEEK_SET;
+        let r3 = call_words(ep, &w3);
+        if fs_is_err(r3) || r3 & 0xffff_ffff != d3::D3_OP_ACK {
+            let code = d3::d3_vfs_err_code(r3);
+            vfs_release(ep, Some(fd));
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+        let r = call_words(
+            ep,
+            &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
+        );
+        if r != d3::D3_OP_CHUNK {
+            let code = d3::d3_vfs_err_code(r);
+            vfs_release(ep, Some(fd));
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+        let armed = flen.min(out.len() as u64) as usize;
+        match d3_pull_bounded(ep, armed.div_ceil(8), out) {
+            PullDrain::Done { tail, .. } if tail == d3::D3_OP_DONE => {
+                n = armed.min(out.len());
+                more = flen - armed as u64;
+            }
+            PullDrain::Done { tail, .. } => {
+                // The window delivered but the terminator was a
+                // refusal, not DONE — typed.
+                let code = d3::d3_vfs_err_code(tail);
+                vfs_release(ep, Some(fd));
+                n += tc::push_refusal_code(&mut out[n..], code);
+                return ExecOut::RefusedCode(code, n);
+            }
+            PullDrain::Lapsed { got } => {
+                // Transport fault after a partial window — the
+                // landed bytes are honest, `more` names the rest.
+                n = (got * 8).min(out.len());
+                more = flen.saturating_sub(n as u64);
+            }
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+                vfs_release(ep, Some(fd));
+                n = push_refuse_ambiguity(out, n);
+                return ExecOut::RefusedCode(0, n);
             }
         }
-    }
-    // `more` = the file bytes the result window couldn't carry —
-    // SEEK-END names the remainder exactly and the `+N more`
-    // marker lands inside the budget (m-G3-3); a SEEK failure
-    // leaves `more=0` — the content printed IS the complete pull.
-    let mut w2 = [0u64; 8];
-    w2[0] = d3::D3_VFS_SEEK;
-    w2[1] = fd;
-    w2[2] = d3::D3_VFS_SEEK_END;
-    let r2 = call_words(ep, &w2);
-    let mut more = 0u64;
-    if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
-        more = d3::d3_vfs_val_payload(r2).saturating_sub(n as u64);
+    } else {
+        let r = call_words(
+            ep,
+            &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
+        );
+        if r != d3::D3_OP_CHUNK {
+            let code = d3::d3_vfs_err_code(r);
+            vfs_release(ep, Some(fd));
+            n += tc::push_refusal_code(&mut out[n..], code);
+            return ExecOut::RefusedCode(code, n);
+        }
+        let got = match d3_pull_bounded(ep, usize::MAX, out) {
+            PullDrain::Ambiguous { got, .. }
+            | PullDrain::Done { got, .. }
+            | PullDrain::Overrun { got, .. }
+            | PullDrain::Lapsed { got } => got,
+        };
+        n = (got * 8).min(out.len());
+        // `more` = the file bytes the result window couldn't carry —
+        // SEEK-END names the remainder exactly and the `+N more`
+        // marker lands inside the budget (m-G3-3); a SEEK failure
+        // leaves `more=0` — the content printed IS the complete pull.
+        let mut w2 = [0u64; 8];
+        w2[0] = d3::D3_VFS_SEEK;
+        w2[1] = fd;
+        w2[2] = d3::D3_VFS_SEEK_END;
+        let r2 = call_words(ep, &w2);
+        if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
+            more = d3::d3_vfs_val_payload(r2).saturating_sub(n as u64);
+        }
     }
     vfs_release(ep, Some(fd));
     emit_more_bytes(out, &mut n, more);
@@ -511,6 +600,7 @@ fn exec_ls(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
     let mut n = 0usize;
     let mut rows = 0u32;
     let mut more = 0u32;
+    let mut ambiguous = false;
     let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
     for (svc, tag) in svcs {
         let Some(ep) = vfs_bind(svc) else {
@@ -521,14 +611,31 @@ fn exec_ls(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
             n = push_str(out, n, tag);
             n = push_str(out, n, b":\n");
         }
-        let res = ls_rows(ep, out, &mut n, &mut rows, &mut more, &mut starts);
+        let res = ls_rows(
+            ep, out, &mut n, &mut rows, &mut more, &mut starts, &mut ambiguous,
+        );
         vfs_release(ep, None);
         if let Err(code) = res {
-            n += tc::push_refusal_code(&mut out[n..], code);
+            if code == 0 {
+                n = push_refuse_ambiguity(out, n);
+            } else {
+                n += tc::push_refusal_code(&mut out[n..], code);
+            }
             return ExecOut::RefusedCode(code, n);
         }
     }
     emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
+    if ambiguous {
+        // A-G1-1: the listing's tail is unknowable on this wire —
+        // `+? more` records the documented ambiguity as a bound,
+        // inside the result budget like the `+N more` marker.
+        let marker = b"+? more\n";
+        while n + marker.len() > out.len() && rows > 0 {
+            rows -= 1;
+            n = starts[rows as usize];
+        }
+        n = push_str(out, n, marker);
+    }
     ExecOut::Ok(n)
 }
 
@@ -624,31 +731,38 @@ fn exec_ps(out: &mut [u8]) -> ExecOut {
         return ExecOut::RefusedCode(count as u64, n);
     }
     let total = (count as u64) * sc::SPAWN_ROW_WORDS as u64;
-    let mut got = 0u64;
     let mut row = [0u64; 6];
     let mut rows = 0u32;
     let mut more = 0u32;
     let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
-    while got < total {
-        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == u64::MAX {
-            break;
-        }
-        let (wc, _) = sc::spawn_reply_split(w);
-        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
-            break;
-        }
-        row[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
-        got += 1;
-        if got % sc::SPAWN_ROW_WORDS as u64 == 0 {
-            if rows < tc::TOOL_ROW_MAX {
-                starts[rows as usize] = n;
-                rows += 1;
-                n = pm_row_line(&row, out, n);
-            } else {
-                more += 1;
+    // A-G1-1: LIST's `count` declares the armed window exactly —
+    // `want` words, only the post-window reply classifies; a sentinel
+    // inside is `refused wire-ambiguity`, never a silent hole.
+    let drain = pull_bounded(
+        || call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        total as usize,
+        spawn_pull_word,
+        |i, w| {
+            let j = i % sc::SPAWN_ROW_WORDS;
+            row[j] = w;
+            if j == sc::SPAWN_ROW_WORDS - 1 {
+                if rows < tc::TOOL_ROW_MAX {
+                    starts[rows as usize] = n;
+                    rows += 1;
+                    n = pm_row_line(&row, out, n);
+                } else {
+                    more += 1;
+                }
             }
+        },
+    );
+    match drain {
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            pm_release(ep);
+            n = push_refuse_ambiguity(out, n);
+            return ExecOut::RefusedCode(0, n);
         }
+        PullDrain::Done { .. } | PullDrain::Lapsed { .. } => {}
     }
     pm_release(ep);
     emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
@@ -669,25 +783,37 @@ fn exec_status(pid: u64, out: &mut [u8]) -> ExecOut {
         n += tc::push_refusal_code(&mut out[n..], payload as u64);
         return ExecOut::RefusedCode(payload as u64, n);
     }
-    let mut row = [0u64; 6];
-    let mut got = 0usize;
-    while got < sc::SPAWN_ROW_WORDS {
-        let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == u64::MAX {
-            break;
+    let mut row = [0u64; sc::SPAWN_ROW_WORDS];
+    // A-G1-1: STATUS arms exactly one row — `want` = SPAWN_ROW_WORDS;
+    // a sentinel inside is `refused wire-ambiguity`, never silent.
+    let drain = pull_bounded(
+        || call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        sc::SPAWN_ROW_WORDS,
+        spawn_pull_word,
+        |i, w| {
+            if let Some(slot) = row.get_mut(i) {
+                *slot = w;
+            }
+        },
+    );
+    match drain {
+        PullDrain::Done { .. } => {
+            n = pm_row_line(&row, out, n);
+            pm_release(ep);
+            ExecOut::Ok(n)
         }
-        let (wc, _) = sc::spawn_reply_split(w);
-        if wc == sc::SPAWN_OP_DONE || wc == sc::SPAWN_OP_ERR {
-            break;
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            pm_release(ep);
+            n = push_refuse_ambiguity(out, n);
+            ExecOut::RefusedCode(0, n)
         }
-        row[got] = w;
-        got += 1;
+        // A lapsed pull leaves nothing renderable — the empty
+        // result stands as before.
+        PullDrain::Lapsed { .. } => {
+            pm_release(ep);
+            ExecOut::Ok(n)
+        }
     }
-    if got == sc::SPAWN_ROW_WORDS {
-        n = pm_row_line(&row, out, n);
-    }
-    pm_release(ep);
-    ExecOut::Ok(n)
 }
 
 /// Dispatch one parsed call through the caller's own doors —
