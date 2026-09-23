@@ -124,12 +124,18 @@ mod tests {
             "the send/call arms' verbatim install moved"
         );
         let helpers = flat(&read_anchor(HELPERS));
+        // Re-aimed (a-cap-corr): m-REV-3-1 widened the helper to the
+        // per-type mask — Endpoint | Notification → ∩{WRITE} — and a
+        // mint refusal now drops the cap (F-CAP-1-3); the A-V1-1
+        // narrowing semantics (WRITE-only channel caps on the reply
+        // leg, CDT coords carried back) are preserved verbatim.
         for needle in [
             "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3]){",
-            "ifslot.cap_type!=CapType::Endpoint{continue;}",
-            "ifletSome(mutnarrowed)=slot.mint(CapRights::WRITE,slot.badge){",
-            "narrowed.cdt_node=slot.cdt_node;narrowed.cdt_gen=slot.cdt_gen;",
-            "*slot=narrowed;",
+            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
+            "cap.mint(mask,cap.badge)",
+            "narrowed.cdt_node=cap.cdt_node;narrowed.cdt_gen=cap.cdt_gen;",
+            "*cap=narrowed;",
+            "None=>*slot=None",
         ] {
             assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
         }

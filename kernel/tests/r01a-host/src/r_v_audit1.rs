@@ -224,6 +224,9 @@ mod tests {
         // mints the resolved cap to `rights ∩ {WRITE}` on the reply
         // path before deposit: the reply arm's narrow call, the
         // helper's Endpoint-guarded mint, and the CDT-coord carry.
+        // Re-aim (a-cap-corr): the m-REV-3-1 widening landed — the
+        // helper masks `Endpoint | Notification → ∩ {WRITE}` and a
+        // mint refusal drops the cap (F-CAP-1-3 fail-closed).
         assert!(
             ksys.contains("narrow_reply_caps(&mutcaps);") &&
             ksys.contains("msg.cap_transfer=caps;"),
@@ -232,9 +235,10 @@ mod tests {
         let helpers = flat(&read_anchor(HELPERS));
         for needle in [
             "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3])",
-            "slot.cap_type!=CapType::Endpoint{continue;}",
-            "slot.mint(CapRights::WRITE,slot.badge)",
-            "narrowed.cdt_node=slot.cdt_node;",
+            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
+            "cap.mint(mask,cap.badge)",
+            "narrowed.cdt_node=cap.cdt_node;",
+            "None=>*slot=None",
         ] {
             assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
         }

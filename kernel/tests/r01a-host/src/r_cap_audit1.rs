@@ -130,17 +130,19 @@ mod tests {
         assert!(report.contains("Audit lane does not fix"));
     }
 
-    /// F-CAP-1-1 — the share-gate asymmetry: `gmem_map` and
-    /// `gmem_map_range` bodies carry NO `owner_cspace_root`/`REVOKE`
-    /// gate while all three sibling authorities do.
+    /// F-CAP-1-1 — the share-gate asymmetry is fixed (Re-aim
+    /// a-cap-corr): `gmem_map` and `gmem_map_range` bodies now carry
+    /// the `owner_cspace_root`-or-`REVOKE` gate the three sibling
+    /// authorities enforce, and the siblings still hold it.
     #[test]
     fn f_cap_1_1_gmem_share_gate_absent_where_siblings_have_it() {
         let space = read_anchor(CAPSPACE);
         let syscall = read_anchor(KSYSCALL);
         let flat_space = flat(&space);
 
-        // The two accused doors: bodies bounded by signature through
-        // the NEXT doc comment (the following function's doc block).
+        // The two previously-accused doors: bodies bounded by signature
+        // through the NEXT doc comment (the following function's doc
+        // block). Both now enforce owner-or-REVOKE.
         let gmem_map_start = space.find("pub(crate) fn gmem_map(").unwrap();
         let gmem_map_end = space[gmem_map_start..]
             .find("\n    ///")
@@ -148,12 +150,12 @@ mod tests {
             .unwrap();
         let gmem_map_body = &space[gmem_map_start..gmem_map_end];
         assert!(
-            !gmem_map_body.contains("owner_cspace_root"),
-            "gmem_map unexpectedly gained an owner check — re-audit F-CAP-1-1"
+            gmem_map_body.contains("owner_cspace_root"),
+            "gmem_map lost its owner check — F-CAP-1-1 regression"
         );
         assert!(
-            !gmem_map_body.contains("REVOKE"),
-            "gmem_map unexpectedly gained a REVOKE gate — re-audit F-CAP-1-1"
+            gmem_map_body.contains("REVOKE"),
+            "gmem_map lost its REVOKE gate — F-CAP-1-1 regression"
         );
 
         let gmem_range_start = space.find("pub(crate) fn gmem_map_range(").unwrap();
@@ -163,12 +165,12 @@ mod tests {
             .unwrap();
         let gmem_range_body = &space[gmem_range_start..gmem_range_end];
         assert!(
-            !gmem_range_body.contains("owner_cspace_root"),
-            "gmem_map_range unexpectedly gained an owner check — re-audit"
+            gmem_range_body.contains("owner_cspace_root"),
+            "gmem_map_range lost its owner check — F-CAP-1-1 regression"
         );
         assert!(
-            !gmem_range_body.contains("REVOKE"),
-            "gmem_map_range unexpectedly gained a REVOKE gate — re-audit"
+            gmem_range_body.contains("REVOKE"),
+            "gmem_map_range lost its REVOKE gate — F-CAP-1-1 regression"
         );
 
         // The three sibling gates that DO enforce the share rule.
@@ -182,47 +184,50 @@ mod tests {
         ));
     }
 
-    /// F-CAP-1-1's host-side decision-table reproducer: model the two
-    /// gate functions over (owner_match, revoke, write) and show the
-    /// row where FRAME_MAP refuses but GMEM_MAP admits.
+    /// F-CAP-1-1's host-side decision-table reproducer, re-aimed
+    /// (a-cap-corr): post-fix both doors model
+    /// `WRITE && (owner==root || REVOKE)` — the trigger row
+    /// (foreign-owned, no REVOKE, WRITE) now REFUSES on GMEM_MAP,
+    /// FRAME_MAP parity preserved; the legit rows still admit.
     #[test]
     fn f_cap_1_1_gate_decision_table_reproduces_bypass() {
         // Mirrors the source gates: SYS_FRAME_MAP requires
-        // `owner==root || REVOKE`; gmem_map requires only WRITE.
+        // `owner==root || REVOKE`; post-fix gmem_map requires WRITE
+        // plus the same owner-or-REVOKE share rule.
         fn frame_map_admits(owner_match: bool, revoke: bool, _write: bool) -> bool {
             owner_match || revoke
         }
-        fn gmem_map_admits(_owner_match: bool, _revoke: bool, write: bool) -> bool {
-            write // the audited shape: WRITE is the only gate
+        fn gmem_map_admits(owner_match: bool, revoke: bool, write: bool) -> bool {
+            write && (owner_match || revoke) // the corrected shape
         }
-        // The bypass row: foreign-owned frame, no REVOKE, has WRITE.
+        // The former bypass row: foreign-owned frame, no REVOKE, has
+        // WRITE — now refuses on both doors.
         let (owner_match, revoke, write) = (false, false, true);
         assert!(
             !frame_map_admits(owner_match, revoke, write)
-                && gmem_map_admits(owner_match, revoke, write),
-            "F-CAP-1-1 trigger row must refuse FRAME_MAP yet admit GMEM_MAP"
+                && !gmem_map_admits(owner_match, revoke, write),
+            "F-CAP-1-1 trigger row must refuse on BOTH doors post-fix"
         );
-        // Sanity: the other three rows never disagree about admission
-        // when FRAME_MAP admits — the hole is only the refusal side.
+        // Sanity: every other row admits on both doors — legit
+        // owner-mapped and REVOKE-shared paths are preserved.
         for &(o, r, w) in &[(true, false, true), (false, true, true), (true, true, true)] {
-            if frame_map_admits(o, r, w) {
-                assert!(gmem_map_admits(o, r, w) || !w);
-            }
+            assert!(frame_map_admits(o, r, w) && gmem_map_admits(o, r, w));
         }
     }
 
-    /// F-CAP-1-2 — `test_create_notification` is ungated (no
-    /// `#[cfg(test)]` directly above it) and has zero call sites.
+    /// F-CAP-1-2 — `test_create_notification` now carries the
+    /// `#[cfg(test)]` gate every sibling hook carries (Re-aim
+    /// a-cap-corr), and still has zero call sites.
     #[test]
     fn f_cap_1_2_ungated_test_hook() {
         let space = read_anchor(CAPSPACE);
         let sig = "pub(crate) fn test_create_notification(";
         let pos = space.find(sig).expect("test_create_notification missing");
-        // The 200 chars preceding the signature must not contain the gate.
+        // The 200 chars preceding the signature must now carry the gate.
         let prefix = &space[pos.saturating_sub(200)..pos];
         assert!(
-            !prefix.contains("#[cfg(test)]"),
-            "test_create_notification is gated — re-audit F-CAP-1-2"
+            prefix.contains("#[cfg(test)]"),
+            "test_create_notification lost its gate — F-CAP-1-2 regression"
         );
         // Zero callers: the only textual occurrence is the definition.
         assert_eq!(
@@ -232,50 +237,62 @@ mod tests {
         );
     }
 
-    /// F-CAP-1-3 — `narrow_reply_caps`'s `if let Some` arm: a mint
-    /// failure leaves the full-rights cap in place (widen-on-error
-    /// direction). Pin the shape: `if let Some(...) = slot.mint(` with
-    /// no `else`-drop arm inside the function.
+    /// F-CAP-1-3 — `narrow_reply_caps`'s mint-failure arm now drops
+    /// the cap (Re-aim a-cap-corr): the `match` has a `None => *slot =
+    /// None` arm so a refusal faults the deposit loudly instead of
+    /// delivering the verbatim rights (widen-on-error is gone).
     #[test]
     fn f_cap_1_3_narrow_reply_failure_direction() {
         let helpers = read_anchor(HELPERS);
         let start = helpers.find("fn narrow_reply_caps").unwrap();
         let body = &helpers[start..start + 2500.min(helpers.len() - start)];
-        assert!(flat(body).contains("ifletSome(mutnarrowed)=slot.mint("));
-        // The minted path stamps the derived edge back — pin it so the
-        // reproducer models the real function.
+        assert!(flat(body).contains("cap.mint(mask,cap.badge)"));
+        // The minted path still stamps the derived edge back.
         assert!(body.contains("narrowed.cdt_node"));
-        // The failure arm must not drop the cap (that's the finding):
-        // no `continue`/None assignment inside the if-let else.
+        // The failure arm drops the cap — the safe direction (rec 3).
         assert!(
-            !body.contains("=> continue") && !body.contains("else"),
-            "narrow_reply_caps grew a failure arm — re-audit F-CAP-1-3"
+            flat(body).contains("None=>*slot=None"),
+            "narrow_reply_caps lost its drop-on-failure arm — re-audit F-CAP-1-3"
         );
     }
 
-    /// F-CAP-1-4 — dead capacity disjunct: `cdt.available()` can never
-    /// exceed MAX_CDT_NODES (it returns free count ≤ MAX).
+    /// F-CAP-1-4 — dead capacity disjunct deleted (Re-aim
+    /// a-cap-corr): the preflight keeps only the live arm,
+    /// `cdt.available() < count`; `available()` is the free-node count
+    /// ≤ MAX_CDT_NODES by construction.
     #[test]
     fn f_cap_1_4_dead_capacity_disjunct() {
         let space = read_anchor(CAPSPACE);
-        assert!(flat(&space).contains("cdt.available()<count||cdt.available()>MAX_CDT_NODES"));
+        assert!(flat(&space).contains("cdt.available()<count{"));
+        assert!(
+            !flat(&space).contains("cdt.available()>MAX_CDT_NODES"),
+            "the dead capacity disjunct survived — re-audit F-CAP-1-4"
+        );
         let cdt = read_anchor(CDT);
         assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048"));
     }
 
-    /// F-CAP-1-5 — the stale-generation install tripwire is a
-    /// `debug_assert!` — release builds install the inert stale cap.
+    /// F-CAP-1-5 — the stale-generation install tripwire is now a
+    /// typed refusal (Re-aim a-cap-corr): `insert_cap_slot` errors on a
+    /// stale `object_gen` in release too — the debug/release divergence
+    /// is gone.
     #[test]
     fn f_cap_1_5_debug_only_gen_tripwire() {
         let space = read_anchor(CAPSPACE);
         assert!(
-            flat(&space).contains("debug_assert!(cap.object_gen==live_gen,"),
-            "stale-gen tripwire changed shape — re-audit F-CAP-1-5"
+            flat(&space).contains("ifcap.object_gen!=live_gen{returnErr(\"registrycapabilityinsertedwithastalegenerationstamp\");}"),
+            "stale-gen typed refusal missing — re-audit F-CAP-1-5"
+        );
+        assert!(
+            !flat(&space).contains("debug_assert!(cap.object_gen==live_gen,"),
+            "the debug-only tripwire survived — re-audit F-CAP-1-5"
         );
     }
 
-    /// F-CAP-1-6 — `free_untyped_object` clears `object` before the
-    /// PMM free, and a failed free is labeled `untypeds_pinned`.
+    /// F-CAP-1-6 — `free_untyped_object` now frees before it clears
+    /// (Re-aim a-cap-corr): a failed PMM free retains the object and
+    /// still counts `untypeds_pinned` — a bounded, visible leak rather
+    /// than a silently mislabeled loss.
     #[test]
     fn f_cap_1_6_untyped_free_ordering() {
         let space = read_anchor(CAPSPACE);
@@ -285,8 +302,8 @@ mod tests {
         let cleared = body.find("object = None").expect("object clear missing");
         let pmm_free = body.find("PMM").expect("PMM.free missing");
         assert!(
-            cleared < pmm_free,
-            "free order changed (free before clear) — re-audit F-CAP-1-6"
+            pmm_free < cleared,
+            "free order regressed (clear before free) — F-CAP-1-6 reopened"
         );
         assert!(body.contains("untypeds_pinned += 1"));
     }
@@ -479,21 +496,32 @@ mod tests {
         assert!(syscall.contains("recompute_ioport_ranges();"));
     }
 
-    /// The `| audit-cap-1 |` row is the LAST row of `## U-ledger` and
-    /// the sidecar exists at the convention path carrying its fields.
+    /// The `| audit-cap-1 |` row sits at its ledger position with only
+    /// successor-family rows after it (Re-aim a-cap-corr: END relaxed
+    /// to the `| audit-`/`| a-`/`| i` whitelist), and the sidecar
+    /// exists at the convention path carrying its fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
-        let last_row = ledger
+        let mut rows: Vec<&str> = ledger
             .lines()
-            .rev()
-            .find(|l| l.trim_start().starts_with('|'))
-            .expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| audit-cap-1 |"),
-            "audit-cap-1 row is not the last U-ledger row: {}",
-            &last_row[..60.min(last_row.len())]
-        );
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| audit-cap-1 |"))
+            .expect("the audit-cap-1 ledger row is gone");
+        let row = rows[pos];
+        // Successor lanes append at END after audit-cap-1.
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows audit-cap-1: {next_row:?}"
+            );
+        }
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "audit-cap-1",
@@ -506,8 +534,8 @@ mod tests {
             assert!(sidecar.contains(field), "sidecar missing {}", field);
         }
         // The ledger row itself names the verdict + report path.
-        assert!(last_row.contains("AUDIT-REPORT-CAP-1.md"));
-        assert!(last_row.contains("findings-filed"));
+        assert!(row.contains("AUDIT-REPORT-CAP-1.md"));
+        assert!(row.contains("findings-filed"));
     }
 
     /// Coverage matrix row presence: every hunt-axis column header and

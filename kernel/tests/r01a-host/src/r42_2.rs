@@ -29,9 +29,12 @@ mod tests {
     /// +52 (cap +27, sched +10, syscall +15), zero unsafe/asm delta;
     /// i1-corr2 added +43 (sched +35, syscall +8), zero unsafe/asm
     /// delta; a-v1-corr+i2-corr added +87 (syscall +46, sched +41), zero
-    /// unsafe/asm delta.
+    /// unsafe/asm delta; a-cap-corr adds +94 (cap/space +60,
+    /// cap/untyped +3, syscall/helpers +31) — the owner-or-REVOKE gmem
+    /// gates, the per-type reply mask, and the notes sweep — still
+    /// zero unsafe/asm delta.
     const EXPECT_FILES: usize = 248;
-    const EXPECT_LOC: usize = 140_766;
+    const EXPECT_LOC: usize = 140_860;
     const EXPECT_UNSAFE: usize = 556;
     const EXPECT_ASM: usize = 132;
 
@@ -206,7 +209,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "140,766", "556", "132"] {
+        for s in ["248", "140,860", "556", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

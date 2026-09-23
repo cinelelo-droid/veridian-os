@@ -110,10 +110,12 @@ mod tests {
 
     // ── Surface A (a-v1-corr) ──────────────────────────────────────
 
-    /// (axis 1 — SOUND evidence) `narrow_reply_caps` pinned verbatim:
-    /// iterates `caps.iter_mut().flatten()`, skips non-Endpoint,
-    /// mints `∩ {WRITE}` preserving the badge, copies `cdt_node` +
-    /// `cdt_gen` back so the deposit derives a proper CDT child. The
+    /// (axis 1 — SOUND evidence) `narrow_reply_caps` pinned verbatim
+    /// — Re-aimed (a-cap-corr): the m-REV-3-1 widening landed, so the
+    /// pinned shape is the per-type mask: `Endpoint | Notification →
+    /// rights ∩ {WRITE}` via `Capability::mint`, copying `cdt_node` +
+    /// `cdt_gen` back so the deposit derives a proper CDT child, and
+    /// a mint refusal drops the cap (F-CAP-1-3 fail-closed). The
     /// helper is `pub(super)` with exactly ONE call site — the
     /// reply-deposit leg `mod.rs:3524` — so the send legs cannot
     /// accidentally narrow and no second reply leg can bypass it.
@@ -126,13 +128,14 @@ mod tests {
             "\n}\n",
         );
         for needle in [
-            "caps.iter_mut().flatten()",
-            "slot.cap_type!=CapType::Endpoint",
-            "continue;",
-            "slot.mint(CapRights::WRITE,slot.badge)",
-            "narrowed.cdt_node=slot.cdt_node",
-            "narrowed.cdt_gen=slot.cdt_gen",
-            "*slot=narrowed",
+            "caps.iter_mut()",
+            "letSome(cap)=slotelse{continue};",
+            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
+            "cap.mint(mask,cap.badge)",
+            "narrowed.cdt_node=cap.cdt_node",
+            "narrowed.cdt_gen=cap.cdt_gen",
+            "*cap=narrowed",
+            "None=>*slot=None",
         ] {
             assert!(body.contains(needle), "narrow_reply_caps lost `{needle}`");
         }
@@ -230,20 +233,23 @@ mod tests {
         );
     }
 
-    /// (m-REV-3-1 — defect evidence, current shape) `narrow_reply_caps`
-    /// skips `cap_type != Endpoint`, `SYS_WAIT` resolves
-    /// Notification+READ (the armed drain path for a notification
-    /// door), and the registry keeps whatever REGISTER deposits while
-    /// its reply declaration's `cap_type: Endpoint` + `rights: WRITE`
-    /// marshal only `object_ref` — dead metadata per the corrective's
-    /// own comment. Latent: every in-tree REGISTER deposits an
-    /// Endpoint door.
+    /// (m-REV-3-1 — defect evidence, resolved by a-cap-corr)
+    /// `narrow_reply_caps` now narrows `Endpoint | Notification` to
+    /// `∩ {WRITE}` — the reply-delivered Notification cap no longer
+    /// arrives verbatim RW|GRANT. `SYS_WAIT`'s `Notification + READ`
+    /// resolution (the drain path that motivated the finding) and the
+    /// registry's reply declaration stand unchanged as anchors.
     #[test]
     fn m_rev_3_1_notification_door_residual() {
         let h = read_anchor(HELPERS);
         assert!(
-            h.contains("if slot.cap_type != CapType::Endpoint"),
-            "narrow_reply_caps no longer Endpoint-scoped — re-aim the finding"
+            !h.contains("if slot.cap_type != CapType::Endpoint"),
+            "narrow_reply_caps is still Endpoint-scoped — m-REV-3-1 reopened"
+        );
+        let body = between(&h, "pub(super) fn narrow_reply_caps", "\n}\n");
+        assert!(
+            body.contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE"),
+            "the per-type mask lost Notification — m-REV-3-1 reopened"
         );
         let m = read_anchor(SYSCALL);
         assert!(
@@ -260,26 +266,28 @@ mod tests {
         }
     }
 
-    /// (n-REV-3-1 — note evidence, current shape) the mint result is
-    /// `if let Some(...)` — a `None` leaves `*slot` verbatim, a
-    /// fail-open shape that is unreachable only while the upstream
-    /// GRANT gate stands.
+    /// (n-REV-3-1 — note evidence, resolved by a-cap-corr / F-CAP-1-3)
+    /// the mint result is a `match` — `None` drops the cap (`*slot =
+    /// None`) so the deposit faults on the missing slot; the
+    /// verbatim-cap fail-open arm is gone.
     #[test]
     fn n_rev_3_1_mint_none_silently_keeps_verbatim() {
-        let h = flat(&read_anchor(HELPERS));
-        assert!(
-            h.contains("ifletSome(mutnarrowed)=slot.mint(CapRights::WRITE,slot.badge)"),
-            "the mint call's fail-open `if let` shape changed"
-        );
-        // No `else` arm refuses or drops the cap on a mint failure.
         let body = between(
             &read_anchor(HELPERS),
             "pub(super) fn narrow_reply_caps",
             "\n}\n",
         );
         assert!(
-            !body.contains("else"),
-            "narrow_reply_caps gained an else arm — re-aim the note"
+            body.contains("matchcap.mint(mask,cap.badge)"),
+            "the mint call's match shape changed"
+        );
+        assert!(
+            body.contains("None=>*slot=None"),
+            "the drop-on-refusal arm is gone — n-REV-3-1/F-CAP-1-3 reopened"
+        );
+        assert!(
+            !body.contains("ifletSome(mutnarrowed)=slot.mint("),
+            "the fail-open if-let shape returned — re-aim"
         );
     }
 

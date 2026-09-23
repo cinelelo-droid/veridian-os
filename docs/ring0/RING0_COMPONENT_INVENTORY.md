@@ -226,3 +226,14 @@ flip under one THREADS hold), the `pending_exit_committed` reader,
 the `(idx, vspace, committed)` triple rows). No `unsafe`/`asm!`
 delta; no component added or removed; the phase-history row stays
 `pending-signoff` until 42-rev.
+
+## a-cap-corr recount tail (2026-09-23 — re-derived post-a-cap-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,860 LoC / 556 unsafe / 132 `asm!`** — +94 LoC vs the i2-corr
+recount, the a-cap-corr kernel/src delta (`cap/space.rs` +60,
+`syscall/helpers.rs` +31, `cap/untyped.rs` +3; the audit-cap-1
+corrective's owner-or-REVOKE share gate on both gmem doors, the
+per-type `narrow_reply_caps` mask, and the notes sweep). No
+`unsafe`/`asm!` delta; no component added or removed; the
+phase-history row stays `pending-signoff` until 42-rev.

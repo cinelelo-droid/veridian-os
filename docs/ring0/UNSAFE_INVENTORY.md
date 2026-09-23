@@ -136,3 +136,20 @@ corrective's committed-flag discipline —
 `mark_dying_commit_pending_exit` (mark + `committed` flip under one
 THREADS hold), the `pending_exit_committed` reader, the
 `(idx, vspace, committed)` triple rows); no `unsafe`/`asm!` delta.
+
+### a-cap-corr recount row (2026-09-23 — re-derived post-a-cap-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,860
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++94 LoC vs the i2-corr row — the a-cap-corr kernel/src delta
+(`cap/space.rs` +60, `syscall/helpers.rs` +31, `cap/untyped.rs` +3;
+the audit-cap-1 corrective's owner-or-REVOKE share gate on both
+gmem doors, the per-type `narrow_reply_caps` mask, and the notes
+sweep); no `unsafe`/`asm!` delta.
