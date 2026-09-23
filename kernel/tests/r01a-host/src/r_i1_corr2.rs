@@ -378,12 +378,20 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("ledger is empty");
-        assert!(
-            last.starts_with("| i1-corr2 |"),
-            "the last U-ledger row is `{}`, expected `| i1-corr2 |`",
-            last
-        );
+        let corr_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| i1-corr2 |"))
+            .expect("the i1-corr2 ledger row is gone");
+        let last = rows[corr_pos];
+        // Successor lanes append at END after i1-corr2.
+        for next_row in &rows[corr_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows i1-corr2: {next_row:?}"
+            );
+        }
         for needle in [
             "corr/i1-corr2",
             "corr i1-corr2:",
