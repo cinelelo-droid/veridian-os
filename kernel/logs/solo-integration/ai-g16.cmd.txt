@@ -1,0 +1,84 @@
+# g16 — Track G.16: file-backed streamed/on-demand weights — the
+# instruct-class model no longer needs a full-RAM stage. Lane
+# ai/g16-weights off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-f035c220d2994ca0be3cf4fc9968100e)
+BASE: hoplite/parion-f1e092d0 @ebb9f25d (G14 merged + a-g4-corr)
+BRANCH: ai/g16-weights
+COMMITS: ai g16: x1
+SCOPE: assist_engine/decode/src/weights.rs (NEW — `WeightsSource`
+       trait {file_len, read_at}; `Staged` whole-blob impl UNCHANGED
+       default; `Pulled` bounded-window impl: one `win` scratch
+       refilled by a `FnMut(u64,&mut[u8])->Result<(),u64>` fetch leg,
+       reads/pulls/refusals census, Truncated past file_len,
+       BufferTooSmall on a read wider than the window, Io on a
+       refused fetch — the IPC shape stays outside the decode
+       crate), assist_engine/decode/src/error.rs (+Truncated/Io
+       variants verbatim display), assist_engine/decode/src/
+       gguf_model.rs (GgufModel<'f,S=Staged> generic over `src:S`;
+       GgufArena +enc scratch; `dequant_row` reads the row's encoded
+       span via src.read_at then decodes from enc — the 7-arm
+       dispatch verbatim; `load` delegates through `bind`,
+       `load_from_source` binds a Pulled/streamed source over the
+       header scope; PULL_WINDOW_BYTES=4096), assist_engine/model/
+       src/reader.rs (`parse_scoped(data,file_len)` — tensor payload
+       bounds vs the real file length, `data_start > data.len()`
+       refuse; `parse` delegates whole-file verbatim), assistant/
+       src/main.rs (`weights-stream` feature: stage_target =
+       min(file_len,HDR_CAP=16MiB,cap) armed-window loop exits the
+       moment `parse_scoped` accepts the staged prefix; fd kept
+       armed → STREAM_EP/FD/LEN published + `WGT_SOURCE
+       kind=streamed hdr=<n> file=<n>`; `stream_fetch` = SEEK_SET +
+       vfs_read_bulk armed pulls <=D3_BULK_MAX till dst fills;
+       `LiveModel` enum Staged/Streamed, `stream_armed` gate; ENC_BUF
+       32KiB enc scratch + WIN_BUF 16KiB pull window — the grant's
+       residency drops to header+row window), assistant/Cargo.toml
+       (+weights-stream feature), decode/tests/weights_source.rs
+       (NEW — staged-vs-pulled byte-identical generation + census +
+       refusals + scope refuse), decode test call-site updates
+       (enc args), kernel/tests/r01a-host/src/r_g16.rs (+pins x8,
+       lib.rs END mod), r_llm_audit1 dequant_block_census re-derived
+       (per-tensor extent bound), g4_staging over-budget needle
+       re-derived (stage_target), r_g1_corr import census 17->19,
+       ledger row + this.
+       ZERO wire-contract change: D3_VFS_SEEK (0x46) + D3_VFS_READ_BULK
+       (0x4A) are the existing ops; shared/src untouched.
+       tmpfs correction recorded: TMPFS_ARENA 64KiB / FILE_CAP 8KiB
+       cannot host a GGUF — the blk-backed vfs door that already
+       stages model.gguf is the streamed provider; "Tmpfs(path)"
+       resolves to this door.
+
+VERDICT: file-backed weights shipped behind the `weights-stream`
+       cargo feature — the staged profile is byte-for-byte the old
+       path (default; every pre-existing decode test binds
+       `GgufModel::load` unchanged) and the streamed profile keeps
+       `model.gguf`'s fd armed after a header-only stage, each
+       dequant row's encoded span served per-call through the
+       bounded pull window. Residency on the 96 MiB grant drops
+       from the 91.9 MiB blob to header(<=16MiB)+BPE+scratch, so
+       `ctx_cap` is the KV slack bound only:
+       ctx_bound=~522 positions for SmolLM2-135M-class
+       (per_tok=184,324B; slack ~= 95.7MiB) vs 36 staged — the
+       mandate's >=128 cleared ~14x on paper (accounting formula
+       verbatim, host-proven; not TCG-run).
+GATES: decode suite `cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path assist_engine/decode/Cargo.toml` — 23/0
+       (weights_source x4: staged_and_pulled_generate_byte_
+       identically = the mandate's staged-vs-streamed byte-identical
+       proof on the stories260k fixture, 48 tokens + text; census,
+       refusals, scope-refuse legs);
+       parity=byte-identical (ids + text) staged vs Pulled;
+       r01a-host host suite `--lib` = 3720/0/19;
+       cargo check: assistant + assistant --features weights-stream
+       + x86_64-unknown-none both features — clean;
+       tools/check-abi-freeze.sh — PASS (frozen surface identical).
+       weights_source=trait+2 impls (Staged default, Pulled bounded
+       window + census); timeout_s = not run under TCG (streamed
+       per-token cost ~= the whole file re-pulled per token at the
+       staged-leg's measured pull rate — ~85s/token on stories260k,
+       ~110min/token on the 135M class — outside the lane's time
+       bound; the staged path is unchanged so TCG evidence is the
+       standing G5/G7 corpus).
+script=cargo test host harness (no TCG runner this lane — the
+       bound is recorded, see timeout_s).

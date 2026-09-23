@@ -227,9 +227,11 @@ mod tests {
             "contract op alphabet count drifted"
         );
         let a = read_anchor(ASSISTANT);
+        // G16: +2 cfg-gated imports (DecodeError/ModelConfig/Pulled +
+        // the D3_VFS_SEEK/BULK consts) under weights-stream.
         assert_eq!(
             a.matches("\nuse ").count() + a.matches("    use ").count(),
-            17,
+            19,
             "assistant import surface drifted"
         );
         // The wire itself is untouched — `D3_OP_CHUNK` still carries

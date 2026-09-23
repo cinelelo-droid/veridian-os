@@ -37,6 +37,8 @@ use assistant_decode::{
     Engine, EngineConfig, ForwardModel, Greedy, GgufArena, GgufModel, Scratch, ScratchPlan,
     StopReason,
 };
+#[cfg(feature = "weights-stream")]
+use assistant_decode::{DecodeError, ModelConfig, Pulled};
 use assistant_model::GgufFile;
 use assistant_tokenizer::{
     build_sorted_index, BpeTokenizer, BpeVocab, MergeRule, PretokenizerKind, SpmTokenizer,
@@ -60,6 +62,10 @@ use veridian_shared::d3_contract::{
     D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAT,
     D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_NOT_FOUND,
     D3_VFS_WRITE_BYTES,
+};
+#[cfg(feature = "weights-stream")]
+use veridian_shared::d3_contract::{
+    D3_BULK_MAX, D3_VFS_ERR_IO, D3_VFS_SEEK, D3_VFS_SEEK_SET,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -138,7 +144,40 @@ static mut STAGED: Option<&'static [u8]> = None;
 #[cfg(feature = "vfs-absent")]
 static EMBEDDED_MODEL: &[u8] =
     include_bytes!("../../assist_engine/fixtures/tiny-llama.gguf");
-static mut MODEL: Option<GgufModel<'static>> = None;
+/// The live engine. The default build's `GgufModel` binds `Staged`
+/// (the resident blob); a `weights-stream` build carries the two
+/// variant shapes — `Streamed` binds `Pulled` when the staging leg
+/// kept the fd armed (the provider-door fetch path), `Staged` when
+/// the blob is whole (embedded profile, or a file small enough to
+/// stage outright — the honest same-byte fallback).
+#[cfg(not(feature = "weights-stream"))]
+type LiveModel = GgufModel<'static>;
+#[cfg(feature = "weights-stream")]
+enum LiveModel {
+    Staged(GgufModel<'static>),
+    Streamed(GgufModel<'static, Pulled<'static, StreamFetch>>),
+}
+#[cfg(feature = "weights-stream")]
+impl ForwardModel for LiveModel {
+    fn config(&self) -> &ModelConfig {
+        match self {
+            Self::Staged(m) => m.config(),
+            Self::Streamed(m) => m.config(),
+        }
+    }
+    fn forward(
+        &mut self,
+        token: u32,
+        kv: &mut RingKvCache<'_, f32>,
+        scratch: &mut Scratch<'_>,
+    ) -> Result<(), DecodeError> {
+        match self {
+            Self::Staged(m) => m.forward(token, kv, scratch),
+            Self::Streamed(m) => m.forward(token, kv, scratch),
+        }
+    }
+}
+static mut MODEL: Option<LiveModel> = None;
 /// The domain's codec — SPM for the `llama` score-merge vocabs (the
 /// stories-class models), byte-level BPE for `gpt2`/`smollm` merge
 /// tables (the G7 instruct models). One static, one dispatch.
@@ -164,6 +203,38 @@ static mut KV_BUF_WORDS: usize = 0;
 const PROVIDER_STACK_BYTES: usize = 128 * 1024;
 static mut ROW_BUF: [f32; ROW_WORDS] = [0.0; ROW_WORDS];
 static mut FF2_BUF: [f32; FF2_WORDS] = [0.0; FF2_WORDS];
+/// G16 — every build carries one encoded-row scratch: the bounded
+/// byte span a single dequant row's encoded form lands in (under
+/// `Staged` the span the old zero-copy path borrowed, under `Pulled`
+/// the fetch leg's target). 32 KiB covers an F32 row of ≤8192
+/// elements; the loader proves the model's bound first.
+static mut ENC_BUF: [u8; 32 * 1024] = [0; 32 * 1024];
+/// G16 (weights-stream): the streamed source's live handle set. The
+/// staging leg keeps `model.gguf` open — the fd's own SEEK+armed-pull
+/// window IS the fetch door, so `STREAM_EP`/`STREAM_FD`/`STREAM_LEN`
+/// publish it and `WIN_BUF` is the `Pulled` window (16 KiB = four
+/// armed `D3_BULK_MAX` legs per refill worst case). One of the wire's
+/// `D3_VFS_MAX_SESSIONS` stays bound for the domain's lifetime — a
+/// declared cost, named in the ledger, never hidden.
+#[cfg(feature = "weights-stream")]
+static mut STREAM_EP: u64 = u64::MAX;
+#[cfg(feature = "weights-stream")]
+static mut STREAM_FD: u64 = u64::MAX;
+#[cfg(feature = "weights-stream")]
+static mut STREAM_LEN: u64 = 0;
+#[cfg(feature = "weights-stream")]
+static mut WIN_BUF: [u8; 16 * 1024] = [0; 16 * 1024];
+/// G16 (weights-stream): the header bound — the metadata+info span
+/// `[0, data_start)` is all the streamed path stages into the grant.
+/// 16 MiB covers a 64k-piece BPE vocab header with room to spare;
+/// the measured instruct-class headers are ~1-8 MiB.
+#[cfg(feature = "weights-stream")]
+const HDR_CAP: usize = 16 * 1024 * 1024;
+/// G16 (weights-stream): the fetch leg's signature — `Pulled` calls
+/// it `FnMut(off, dst) -> Result<(), u64>`; `stream_fetch` below is
+/// the armed-pull implementation over the kept-open fd.
+#[cfg(feature = "weights-stream")]
+type StreamFetch = fn(u64, &mut [u8]) -> Result<(), u64>;
 static mut TOK_TOKS: [&'static [u8]; VOCAB_CAP] = [&[]; VOCAB_CAP];
 static mut TOK_SCORES: [f32; VOCAB_CAP] = [0.0; VOCAB_CAP];
 static mut TOK_TYPES: [i32; VOCAB_CAP] = [0; VOCAB_CAP];
@@ -2001,8 +2072,21 @@ fn stage_weights() {
     };
     // The staged blob is word-granular — a file whose padded tail
     // crosses the declared budget refuses, the same verdict the
-    // per-word bound produced before.
-    if (file_len as usize).div_ceil(8).saturating_mul(8) > cap {
+    // per-word bound produced before. G16 (weights-stream): the
+    // staged span is the header only — `min(file_len, HDR_CAP)` —
+    // bounded by the same cap so a larger GGUF can never refuse
+    // here; the pull exits the moment the staged prefix parses.
+    let stage_target = {
+        #[cfg(feature = "weights-stream")]
+        {
+            (file_len as usize).min(HDR_CAP).min(cap) as u64
+        }
+        #[cfg(not(feature = "weights-stream"))]
+        {
+            file_len
+        }
+    };
+    if (stage_target as usize).div_ceil(8).saturating_mul(8) > cap {
         let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
         let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
         print("[ASSIST] WGT_REFUSED reason=over-budget\n");
@@ -2010,7 +2094,9 @@ fn stage_weights() {
     }
     let mut off = 0usize;
     let mut pos = 0u64;
-    while pos < file_len {
+    #[cfg(feature = "weights-stream")]
+    let mut hdr_ok = false;
+    while pos < stage_target {
         let armed = (file_len - pos).min(VFS_READ_WINDOW);
         let want = (armed as usize).div_ceil(8);
         // The vfs READ leg is the expensive one (sector fetches via
@@ -2056,6 +2142,20 @@ fn stage_weights() {
             userland_rt::PullDrain::Done { got, tail } if tail == D3_OP_DONE => {
                 off += got * 8;
                 pos += armed;
+                #[cfg(feature = "weights-stream")]
+                {
+                    // The header is staged when it parses — every
+                    // window so far is retried whole (the scoped
+                    // parse walks metadata+infos, never payload
+                    // bytes past `off`).
+                    let hdr = unsafe {
+                        core::slice::from_raw_parts(base as *const u8, off)
+                    };
+                    if GgufFile::parse_scoped(hdr, file_len as usize).is_ok() {
+                        hdr_ok = true;
+                        break;
+                    }
+                }
             }
             userland_rt::PullDrain::Done { .. } | userland_rt::PullDrain::Lapsed { .. } => {
                 let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
@@ -2072,11 +2172,36 @@ fn stage_weights() {
             }
         }
     }
-    let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
-    // U.4: release the door epoch — the ratified D3_OP_CLOSE teardown
-    // (vfs serve implements it as of this lane) so `shell` can be a
-    // sequential requester behind our staging leg.
-    let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    #[cfg(feature = "weights-stream")]
+    {
+        if !hdr_ok {
+            let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+            print("[ASSIST] WGT_FAIL reason=stream-hdr\n");
+            return;
+        }
+        // The fd STAYS open — its SEEK+armed-pull session is the
+        // model's fetch door for the domain's lifetime (one of
+        // `D3_VFS_MAX_SESSIONS` bound, declared in the ledger).
+        unsafe {
+            *(&raw mut STREAM_EP) = vfs_ep;
+            *(&raw mut STREAM_FD) = fd;
+            *(&raw mut STREAM_LEN) = file_len;
+        }
+        print("[ASSIST] WGT_SOURCE kind=streamed hdr=");
+        print_dec(off as u64);
+        print(" file=");
+        print_dec(file_len);
+        print("\n");
+    }
+    #[cfg(not(feature = "weights-stream"))]
+    {
+        let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        // U.4: release the door epoch — the ratified D3_OP_CLOSE teardown
+        // (vfs serve implements it as of this lane) so `shell` can be a
+        // sequential requester behind our staging leg.
+        let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    }
     print("[ASSIST] WGT_STAGED bytes=");
     print_dec(off as u64);
     print("\n");
@@ -2085,7 +2210,11 @@ fn stage_weights() {
     // contiguous &[u8] over the staged range.
     let staged =
         unsafe { core::slice::from_raw_parts(base as *const u8, off) };
-    match GgufFile::parse(staged) {
+    #[cfg(not(feature = "weights-stream"))]
+    let parsed = GgufFile::parse(staged);
+    #[cfg(feature = "weights-stream")]
+    let parsed = GgufFile::parse_scoped(staged, file_len as usize);
+    match parsed {
         Ok(g) => {
             // Model identity on serial: name + arch + parameter count
             // (sum of tensor elements — the honest size record).
@@ -2888,6 +3017,43 @@ fn evidence_session() {
 
 // ── Provider thread ─────────────────────────────────────────────────
 
+/// G16 (weights-stream): whether the staging leg kept `model.gguf`
+/// armed — the fetch door is live only when all three handle words
+/// published.
+#[cfg(feature = "weights-stream")]
+fn stream_armed() -> bool {
+    unsafe { STREAM_FD != u64::MAX && STREAM_EP != u64::MAX && STREAM_LEN != 0 }
+}
+
+/// G16 (weights-stream) — ONE fetch leg, the `Pulled` source's
+/// `FnMut(off, dst)`: reposition the kept-open fd and drain armed
+/// bulk pulls into `dst` until it fills. SEEK's `ACK | new_off<<32`
+/// reply pins the cursor; each `vfs_read_bulk` legs ≤ `D3_BULK_MAX`
+/// staged bytes through the armed-window pull the staging leg
+/// already proves. A typed refusal or the wire-fault class surfaces
+/// as `Err` — the window is never silently partial.
+#[cfg(feature = "weights-stream")]
+fn stream_fetch(off: u64, dst: &mut [u8]) -> Result<(), u64> {
+    let (ep, fd) = unsafe { (STREAM_EP, STREAM_FD) };
+    let r = call_words(ep, &[D3_VFS_SEEK, fd, D3_VFS_SEEK_SET, off, 0, 0, 0, 0]);
+    if d3_vfs_err_reply(r) {
+        return Err(d3_vfs_err_code(r));
+    }
+    if r & 0xffff_ffff != D3_OP_ACK {
+        return Err(D3_VFS_ERR_IO);
+    }
+    let mut filled = 0usize;
+    while filled < dst.len() {
+        let want = ((dst.len() - filled) as u64).min(D3_BULK_MAX as u64);
+        match userland_rt::vfs_read_bulk(ep, fd, want, &mut dst[filled..]) {
+            Ok(0) => return Err(D3_VFS_ERR_IO),
+            Ok(got) => filled += got as usize,
+            Err(code) => return Err(code),
+        }
+    }
+    Ok(())
+}
+
 /// Build the real model + tokenizer over the staged blob (provider
 /// thread only). Fail-closed at every step — a malformed file, an
 /// unsupported arch, a vocab over its cap, or a carve layout that
@@ -2908,7 +3074,22 @@ fn evidence_session() {
 /// context_length wins when it fits; the grant's remainder bounds it
 /// otherwise — never a silent wrap (fail_on_context_full).
 fn load_real_model(blob: &'static [u8]) {
-    let f = match GgufFile::parse(blob) {
+    // G16: under weights-stream `blob` is the staged header — the
+    // scoped parse validates metadata against the real file's length.
+    #[cfg(not(feature = "weights-stream"))]
+    let parsed = GgufFile::parse(blob);
+    #[cfg(feature = "weights-stream")]
+    let parsed = {
+        // Scoped to the real file when the stream is armed; the blob
+        // itself when it isn't (embedded whole-model profile).
+        let plen = if stream_armed() {
+            unsafe { STREAM_LEN }
+        } else {
+            blob.len() as u64
+        };
+        GgufFile::parse_scoped(blob, plen as usize)
+    };
+    let f = match parsed {
         Ok(f) => f,
         Err(_) => {
             print("[ASSIST] ASSIST_MODEL_ABSENT reason=reparse\n");
@@ -2995,18 +3176,59 @@ fn load_real_model(blob: &'static [u8]) {
         print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
         return;
     }
-    let model = match GgufModel::load(
-        blob,
-        ctx_cap,
-        GgufArena {
-            row: unsafe { &mut *(&raw mut ROW_BUF) },
-            ff2: unsafe { &mut *(&raw mut FF2_BUF) },
-        },
-    ) {
-        Ok(m) => m,
-        Err(_) => {
-            print("[ASSIST] ASSIST_MODEL_ABSENT reason=gguf-load\n");
-            return;
+    let model = {
+        #[cfg(not(feature = "weights-stream"))]
+        {
+            match GgufModel::load(
+                blob,
+                ctx_cap,
+                GgufArena {
+                    row: unsafe { &mut *(&raw mut ROW_BUF) },
+                    ff2: unsafe { &mut *(&raw mut FF2_BUF) },
+                    enc: unsafe { &mut *(&raw mut ENC_BUF) },
+                },
+            ) {
+                Ok(m) => m,
+                Err(_) => {
+                    print("[ASSIST] ASSIST_MODEL_ABSENT reason=gguf-load\n");
+                    return;
+                }
+            }
+        }
+        #[cfg(feature = "weights-stream")]
+        {
+            let arena = GgufArena {
+                row: unsafe { &mut *(&raw mut ROW_BUF) },
+                ff2: unsafe { &mut *(&raw mut FF2_BUF) },
+                enc: unsafe { &mut *(&raw mut ENC_BUF) },
+            };
+            if stream_armed() {
+                // G16: `blob` is the staged header; the payload rows
+                // arrive per-call through the kept-open fd — the
+                // grant that held 92 MiB of weights now hosts the
+                // KV rings alone.
+                let win: &'static mut [u8] = unsafe { &mut *(&raw mut WIN_BUF) };
+                let len = unsafe { STREAM_LEN };
+                let src = Pulled::new(len, win, stream_fetch as StreamFetch);
+                match GgufModel::load_from_source(blob, len, src, ctx_cap, arena) {
+                    Ok(m) => LiveModel::Streamed(m),
+                    Err(_) => {
+                        print("[ASSIST] ASSIST_MODEL_ABSENT reason=gguf-load\n");
+                        return;
+                    }
+                }
+            } else {
+                // Embedded model (`vfs-absent` profile) or a leg that
+                // staged whole — `blob` is a complete GGUF, the
+                // staged impl serves it verbatim.
+                match GgufModel::load(blob, ctx_cap, arena) {
+                    Ok(m) => LiveModel::Staged(m),
+                    Err(_) => {
+                        print("[ASSIST] ASSIST_MODEL_ABSENT reason=gguf-load\n");
+                        return;
+                    }
+                }
+            }
         }
     };
     let cfg = *model.config();

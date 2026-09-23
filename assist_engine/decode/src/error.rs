@@ -24,6 +24,11 @@ pub enum DecodeError {
     BadModel(&'static str),
     /// Weight/scratch region undersized during fabrication or forward.
     WeightArenaTooSmall,
+    /// A weights-source read reached past the file's declared length.
+    Truncated,
+    /// The weights-source fetch leg refused (provider IO fault class —
+    /// the typed code stays on the caller's side of the door).
+    Io,
 }
 
 impl fmt::Display for DecodeError {
@@ -38,6 +43,8 @@ impl fmt::Display for DecodeError {
             Self::BadConfig(what) => write!(f, "bad model config: {what}"),
             Self::BadModel(what) => write!(f, "bad model file: {what}"),
             Self::WeightArenaTooSmall => write!(f, "weight arena too small"),
+            Self::Truncated => write!(f, "weights read past file end"),
+            Self::Io => write!(f, "weights fetch refused"),
         }
     }
 }

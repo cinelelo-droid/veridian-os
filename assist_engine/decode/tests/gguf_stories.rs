@@ -31,7 +31,8 @@ fn rig() -> Rig {
     // test harness (the in-domain path uses the carved grant).
     let row: &'static mut [f32] = vec![0.0f32; 1024].leak();
     let ff2: &'static mut [f32] = vec![0.0f32; 1024].leak();
-    let model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2 }).expect("model loads");
+    let enc: &'static mut [u8] = vec![0u8; 8 * 1024].leak();
+    let model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2, enc }).expect("model loads");
     let cfg = *model.config();
     let shape = KvShape {
         layers: cfg.n_layers,

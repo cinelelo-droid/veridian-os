@@ -460,10 +460,13 @@ mod tests {
         for needle in ["corr/llm-1", "corr a-llm:", "F-LLM-1-1"] {
             assert!(row.contains(needle), "a-llm-corr row missing `{needle}`");
         }
-        // END: only successor rows (audit-*, a-*) may follow.
+        // END: only successor rows (audit-*, a-*, or a new | G lane)
+        // may follow — G16 appended at END after this row.
         for next_row in &rows[pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-") || next_row.starts_with("| a-"),
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| G"),
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

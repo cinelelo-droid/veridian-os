@@ -9093,3 +9093,10 @@ pub mod r_vmm_audit1;
 // F-IPC-REV-1-3's +14→+16 count-cell restatement census, and the
 // `| ipc-r1-corr |` ledger row at END + sidecar fields.
 pub mod r_ipc_r1_corr;
+// r_g16 — Track G.16 (ai/g16-weights): the file-backed WeightsSource
+// (Staged default + Pulled bounded-window impl), the header-scope
+// parse_scoped, the assistant weights-stream profile (armed fd +
+// SEEK/bulk-pull fetch leg + WGT_SOURCE), the staged-vs-streamed
+// byte-identical parity gate, ctx-bound anchors, ledger row at END,
+// and the sidecar fields.
+pub mod r_g16;

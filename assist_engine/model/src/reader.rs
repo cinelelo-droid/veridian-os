@@ -34,6 +34,18 @@ impl<'a> GgufFile<'a> {
     /// bounds are walked once here so the iterators below can't hit a
     /// truncated structure later.
     pub fn parse(data: &'a [u8]) -> Result<Self, GgufError> {
+        Self::parse_scoped(data, data.len())
+    }
+
+    /// G16: `parse` over a header scope — `data` carries only
+    /// `[0, data_start)` (metadata + tensor infos, everything the
+    /// iterators below ever touch); tensor *payload* ranges are
+    /// validated against the file's real `file_len` instead of the
+    /// scope's length. A source that reads payloads on demand (the
+    /// decode crate's `WeightsSource`) stages nothing past the
+    /// header — `data_start` bytes resident, never the blob.
+    /// `Truncated` when the scope is shorter than `data_start`.
+    pub fn parse_scoped(data: &'a [u8], file_len: usize) -> Result<Self, GgufError> {
         if data.len() < 24 {
             return Err(GgufError::Truncated);
         }
@@ -99,6 +111,12 @@ impl<'a> GgufFile<'a> {
         }
 
         let data_start = align_up(cursor, alignment)?;
+        if data_start > data.len() || data_start > file_len {
+            // The scope didn't reach the payload boundary — a staged
+            // header must cover the whole metadata+info section or the
+            // parse refuses (never reads past what was staged).
+            return Err(GgufError::Truncated);
+        }
 
         // Second pass: resolve each tensor's data range, check alignment +
         // bounds + element/byte-size math.
@@ -121,7 +139,7 @@ impl<'a> GgufFile<'a> {
                 .file_offset
                 .checked_add(byte_len)
                 .ok_or(GgufError::OffsetOverflow)?;
-            if end > data.len() {
+            if end > file_len {
                 return Err(GgufError::TensorDataOutOfBounds);
             }
             prev_end = end;

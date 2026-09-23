@@ -1,14 +1,23 @@
 //! `GgufModel` — a `ForwardModel` over real GGUF weights (the G5
 //! milestone surface): llama-arch forward — RMSNorm(ε) → per-layer QKV
 //! → RoPE → KV ring → GQA attention → Wo residual → SwiGLU FFN residual
-//! → final norm → output head. Everything is read zero-copy out of the
-//! parsed file (F32 rows dot straight from the blob; quantized rows are
-//! expanded into the caller's row arena). Weights are never written —
-//! the KV ring and scratch are the only mutable state.
+//! → final norm → output head. Everything is read through the model's
+//! `WeightsSource` (G16): `Staged` slices the resident blob exactly as
+//! before — the default, and the whole decode test surface binds it
+//! unchanged — while `Pulled` serves each tensor row's *encoded* bytes
+//! through a bounded armed-pull window so a caller can host an
+//! instruct-class GGUF out of a provider door instead of a RAM stage.
+//! F32 rows still dot straight from the blob under `Staged`; quantized
+//! rows are expanded into the caller's row arena either way. Weights
+//! are never written — the KV ring and scratch are the only mutable
+//! state.
 //!
 //! Declared limits (`GgufLimits`): the loader fail-closes on an arch
 //! other than `llama`, a layer count above `MAX_LAYERS`, a row wider
 //! than the dequant arena, or a ggml type without a dequant path.
+//! G16 adds: the encoded row span for the model's worst gtype must
+//! fit the row scratch (`EncodedRowTooWide`), and a `Pulled` window
+//! smaller than one encoded row fails at first read.
 
 use assistant_model::{
     f16_to_f32, GgmlType, GgufFile, Q4_0Block, Q4_1Block, Q5_0Block, Q5_1Block, Q8_0Block,
@@ -19,9 +28,17 @@ use microtensor_kv_cache::ring::RingKvCache;
 use crate::error::DecodeError;
 use crate::model::{ForwardModel, ModelConfig};
 use crate::scratch::Scratch;
+use crate::weights::{Staged, WeightsSource};
 
 /// Compile-time layer cap for the resolved-tensor table.
 pub const MAX_LAYERS: usize = 32;
+
+/// G16 — the pull window the `Pulled` source serves: one armed
+/// `D3_BULK_MAX`-width arm covers any encoded row in the declared
+/// models, and the sequential row walk shares it until spent.
+/// Smaller is still honest (a miss refills); a row wider than the
+/// window fails closed at the read, never truncates.
+pub const PULL_WINDOW_BYTES: usize = 4096;
 
 /// Per-layer weight handles (all resolved at load — the forward path
 /// never walks the file's tensor list again).
@@ -47,11 +64,17 @@ pub struct GgufArena<'f> {
     /// Second FFN activation (SwiGLU needs gate and up live at once) —
     /// must hold `hidden` f32s.
     pub ff2: &'f mut [f32],
+    /// G16: encoded-row scratch — the byte span one dequant row needs
+    /// under the model's widest gtype (`row_scratch_bound` at load).
+    /// Under `Staged` this is the window the zero-copy path would
+    /// have borrowed; under `Pulled` it is the fetch leg's target.
+    pub enc: &'f mut [u8],
 }
 
-/// A llama-arch model bound to a parsed GGUF blob.
-pub struct GgufModel<'f> {
-    file: &'f [u8],
+/// A llama-arch model bound to a parsed GGUF blob — generic over the
+/// source the weight bytes arrive through.
+pub struct GgufModel<'f, S: WeightsSource = Staged<'f>> {
+    src: S,
     cfg: ModelConfig,
     rope_theta: f32,
     /// Dims of each head vector the rotation covers (≤ head_dim).
@@ -124,109 +147,96 @@ fn meta_u32_any(g: &GgufFile<'_>, key: &[u8]) -> Result<u32, DecodeError> {
     }
 }
 
+/// Encoded byte width of one row of `t` (`k` elements = the innermost
+/// dim). `GgmlType::byte_size` already carries the per-type block math —
+/// F32/F16 direct, quants `(k/32)·block_bytes`, fail-closed on a
+/// non-block-multiple `k`.
+fn row_byte_len(t: &TensorInfo<'_>, k: usize) -> Result<usize, DecodeError> {
+    t.gtype
+        .byte_size(k)
+        .map_err(|_| DecodeError::BadModel("row shape"))
+}
+
 /// Row `r` of a 2-d weight tensor dequantized into `dst` (`k` f32s —
-/// the innermost dim). F32 rows copy straight through; the legacy
-/// quants decode block-wise. Public so callers/pins can probe a single
-/// row without binding a whole `GgufModel`.
-pub fn dequant_row(
-    file: &[u8],
+/// the innermost dim). The row's encoded span is read out of `src`
+/// into `enc` first — `Staged` costs a bounded memcpy over the span it
+/// used to borrow, `Pulled` costs at most one window refill — then the
+/// type's decoder expands it. The extent bound is per-tensor:
+/// `(r+1)·row_bytes ≤ t.byte_len()` checked before the fetch.
+/// Public so callers/pins can probe a single row without binding a
+/// whole `GgufModel`.
+pub fn dequant_row<S: WeightsSource>(
+    src: &mut S,
+    enc: &mut [u8],
     t: &TensorInfo<'_>,
     r: usize,
     k: usize,
     dst: &mut [f32],
 ) -> Result<(), DecodeError> {
-    let data = t.data(file)?;
+    let row_bytes = row_byte_len(t, k)?;
+    if row_bytes > enc.len() {
+        return Err(DecodeError::WeightArenaTooSmall);
+    }
+    let rel_off = r
+        .checked_mul(row_bytes)
+        .ok_or(DecodeError::BadModel("row overflow"))?;
+    if rel_off
+        .checked_add(row_bytes)
+        .ok_or(DecodeError::BadModel("row overflow"))?
+        > t.byte_len()?
+    {
+        return Err(DecodeError::BadModel("row out of bounds"));
+    }
+    let off = t
+        .file_offset
+        .checked_add(rel_off)
+        .ok_or(DecodeError::BadModel("row overflow"))? as u64;
+    src.read_at(off, &mut enc[..row_bytes])?;
+    let data = &enc[..row_bytes];
+    let blocks = k / 32;
     match t.gtype {
         GgmlType::F32 => {
-            let off = r.checked_mul(k).and_then(|v| v.checked_mul(4)).ok_or(DecodeError::BadModel("row overflow"))?;
-            if off + k * 4 > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
-            for (i, b) in data[off..off + k * 4].chunks_exact(4).enumerate() {
+            for (i, b) in data.chunks_exact(4).enumerate() {
                 dst[i] = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             }
         }
         GgmlType::F16 => {
-            let off = r.checked_mul(k).and_then(|v| v.checked_mul(2)).ok_or(DecodeError::BadModel("row overflow"))?;
-            if off + k * 2 > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
-            for (i, b) in data[off..off + k * 2].chunks_exact(2).enumerate() {
+            for (i, b) in data.chunks_exact(2).enumerate() {
                 dst[i] = f16_to_f32(u16::from_le_bytes([b[0], b[1]]));
             }
         }
         GgmlType::Q4_0 => {
             const BS: usize = 18; // f16 scale + 16 packed bytes per 32 elems
-            let blocks = k / 32;
-            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
-                return Err(DecodeError::BadModel("q4_0 row shape"));
-            }
-            let off = r * blocks * BS;
-            if off + blocks * BS > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
             for b in 0..blocks {
-                Q4_0Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                Q4_0Block::parse(&data[b * BS..b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }
         GgmlType::Q4_1 => {
             const BS: usize = GgmlType::Q4_1.block_bytes(); // f16 d + f16 m + 16B
-            let blocks = k / 32;
-            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
-                return Err(DecodeError::BadModel("q4_1 row shape"));
-            }
-            let off = r * blocks * BS;
-            if off + blocks * BS > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
             for b in 0..blocks {
-                Q4_1Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                Q4_1Block::parse(&data[b * BS..b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }
         GgmlType::Q5_0 => {
             const BS: usize = GgmlType::Q5_0.block_bytes(); // f16 d + u32 hi-bits + 16B
-            let blocks = k / 32;
-            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
-                return Err(DecodeError::BadModel("q5_0 row shape"));
-            }
-            let off = r * blocks * BS;
-            if off + blocks * BS > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
             for b in 0..blocks {
-                Q5_0Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                Q5_0Block::parse(&data[b * BS..b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }
         GgmlType::Q5_1 => {
             const BS: usize = GgmlType::Q5_1.block_bytes(); // d + m + u32 hi-bits + 16B
-            let blocks = k / 32;
-            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
-                return Err(DecodeError::BadModel("q5_1 row shape"));
-            }
-            let off = r * blocks * BS;
-            if off + blocks * BS > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
             for b in 0..blocks {
-                Q5_1Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                Q5_1Block::parse(&data[b * BS..b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }
         GgmlType::Q8_0 => {
             const BS: usize = 34; // f16 scale + 32 i8 per 32 elems
-            let blocks = k / 32;
-            if k % 32 != 0 || r.checked_mul(blocks).and_then(|v| v.checked_mul(BS)).is_none() {
-                return Err(DecodeError::BadModel("q8_0 row shape"));
-            }
-            let off = r * blocks * BS;
-            if off + blocks * BS > data.len() {
-                return Err(DecodeError::BadModel("row out of bounds"));
-            }
             for b in 0..blocks {
-                Q8_0Block::parse(&data[off + b * BS..off + b * BS + BS])?
+                Q8_0Block::parse(&data[b * BS..b * BS + BS])?
                     .dequantize(&mut dst[b * 32..b * 32 + 32])?;
             }
         }
@@ -237,8 +247,9 @@ pub fn dequant_row(
 
 /// out[r] = dot(row r of `t`, x) — `t` is `[k, n]` in GGUF dim order.
 /// Free-standing so disjoint arena borrows stay provable to rustc.
-fn matvec(
-    file: &[u8],
+fn matvec<S: WeightsSource>(
+    src: &mut S,
+    enc: &mut [u8],
     row: &mut [f32],
     t: &TensorInfo<'_>,
     n: usize,
@@ -247,7 +258,7 @@ fn matvec(
     out: &mut [f32],
 ) -> Result<(), DecodeError> {
     for r in 0..n {
-        dequant_row(file, t, r, k, row)?;
+        dequant_row(src, enc, t, r, k, row)?;
         let mut acc = 0.0f32;
         for i in 0..k {
             acc += row[i] * x[i];
@@ -307,9 +318,10 @@ fn silu(v: f32) -> f32 {
     v / (1.0 + libm::expf(-v))
 }
 
-impl<'f> GgufModel<'f> {
-    /// Parse + bind a GGUF blob. `ctx_cap` bounds the KV window the
-    /// caller provisioned — the effective context is
+impl<'f> GgufModel<'f, Staged<'f>> {
+    /// Parse + bind a fully-staged GGUF blob — the unchanged staged
+    /// surface every existing caller binds. `ctx_cap` bounds the KV
+    /// window the caller provisioned — the effective context is
     /// `min(model context_length, ctx_cap)` and lands in `config()`.
     pub fn load(
         file_bytes: &'f [u8],
@@ -317,16 +329,50 @@ impl<'f> GgufModel<'f> {
         arena: GgufArena<'f>,
     ) -> Result<Self, DecodeError> {
         let g = GgufFile::parse(file_bytes)?;
+        let len = file_bytes.len() as u64;
+        Self::bind(&g, Staged::new(file_bytes), len, ctx_cap, arena)
+    }
+}
+
+impl<'f, S: WeightsSource> GgufModel<'f, S> {
+    /// G16: parse the header scope and bind a source that serves the
+    /// payload ranges on demand. `header` must cover `[0, data_start)`;
+    /// `file_len` is the real file's byte count (the parse's tensor
+    /// bounds are checked against it, not against `header.len()`).
+    /// The source answers `read_at` for every tensor row this model
+    /// will touch — a `Pulled` window + fetch leg, or another staged
+    /// slice.
+    pub fn load_from_source(
+        header: &'f [u8],
+        file_len: u64,
+        src: S,
+        ctx_cap: usize,
+        arena: GgufArena<'f>,
+    ) -> Result<Self, DecodeError> {
+        let g = GgufFile::parse_scoped(header, file_len as usize)?;
+        Self::bind(&g, src, file_len, ctx_cap, arena)
+    }
+
+    /// Shared resolve-and-check for `load`/`load_from_source`: the
+    /// `GgufFile` is scoped to whatever buffer parsed it — its
+    /// `TensorInfo`s carry absolute `file_offset`s the source serves.
+    fn bind(
+        g: &GgufFile<'f>,
+        src: S,
+        _file_len: u64,
+        ctx_cap: usize,
+        arena: GgufArena<'f>,
+    ) -> Result<Self, DecodeError> {
         match g.get_str(b"general.architecture")? {
             Some(b"llama") => {}
             _ => return Err(DecodeError::BadModel("arch is not llama")),
         }
-        let dim = meta_u32(&g, b"llama.embedding_length")? as usize;
-        let n_layers = meta_u32(&g, b"llama.block_count")? as usize;
-        let n_heads = meta_u32_any(&g, b"llama.attention.head_count")? as usize;
-        let kv_heads = meta_u32_any(&g, b"llama.attention.head_count_kv")? as usize;
-        let hidden = meta_u32(&g, b"llama.feed_forward_length")? as usize;
-        let model_ctx = meta_u32(&g, b"llama.context_length")? as usize;
+        let dim = meta_u32(g, b"llama.embedding_length")? as usize;
+        let n_layers = meta_u32(g, b"llama.block_count")? as usize;
+        let n_heads = meta_u32_any(g, b"llama.attention.head_count")? as usize;
+        let kv_heads = meta_u32_any(g, b"llama.attention.head_count_kv")? as usize;
+        let hidden = meta_u32(g, b"llama.feed_forward_length")? as usize;
+        let model_ctx = meta_u32(g, b"llama.context_length")? as usize;
         if n_layers > MAX_LAYERS {
             return Err(DecodeError::BadModel("layer count over cap"));
         }
@@ -348,12 +394,12 @@ impl<'f> GgufModel<'f> {
             .get_f64(b"llama.attention.layer_norm_rms_epsilon")?
             .unwrap_or(1e-5) as f32;
 
-        let emb = need(&g, b"token_embd.weight")?;
+        let emb = need(g, b"token_embd.weight")?;
         if emb.n_dims != 2 || emb.dims[0] as usize != dim {
             return Err(DecodeError::BadModel("embd shape"));
         }
         let vocab = emb.dims[1] as usize;
-        let out_norm = need(&g, b"output_norm.weight")?;
+        let out_norm = need(g, b"output_norm.weight")?;
         // Tied-head models omit output.weight — fall back to embd.
         let head = match g.tensor(b"output.weight")? {
             Some(t) => t,
@@ -367,11 +413,26 @@ impl<'f> GgufModel<'f> {
         let mut nb = [0u8; 32];
         let nq = n_heads * head_dim;
         let nkv = kv_heads * head_dim;
+        // G16: collect the widest encoded row while resolving — the
+        // `enc` scratch bound is proved here, not mid-forward. Each
+        // row's encoded span is `gtype.byte_size(k)` (the same math
+        // `byte_len` applies to the whole tensor).
+        let mut enc_bound = 0usize;
+        for (gt, k) in [
+            (emb.gtype, dim),
+            (out_norm.gtype, dim),
+            (head.gtype, dim),
+        ] {
+            enc_bound = enc_bound.max(
+                gt.byte_size(k)
+                    .map_err(|_| DecodeError::BadModel("row shape"))?,
+            );
+        }
         for (l, slot) in layers.iter_mut().enumerate().take(n_layers) {
             macro_rules! t {
                 ($suffix:expr) => {{
                     let n = name_buf(&mut nb, l, $suffix);
-                    need(&g, &nb[..n])?
+                    need(g, &nb[..n])?
                 }};
             }
             let w = LayerW {
@@ -404,6 +465,22 @@ impl<'f> GgufModel<'f> {
             {
                 return Err(DecodeError::BadModel("layer tensor shape"));
             }
+            for (gt, k) in [
+                (w.attn_norm.gtype, dim),
+                (w.wq.gtype, dim),
+                (w.wk.gtype, dim),
+                (w.wv.gtype, dim),
+                (w.wo.gtype, nq),
+                (w.ffn_norm.gtype, dim),
+                (w.gate.gtype, dim),
+                (w.up.gtype, dim),
+                (w.down.gtype, hidden),
+            ] {
+                enc_bound = enc_bound.max(
+                    gt.byte_size(k)
+                        .map_err(|_| DecodeError::BadModel("row shape"))?,
+                );
+            }
             *slot = Some(w);
         }
 
@@ -419,13 +496,17 @@ impl<'f> GgufModel<'f> {
         };
         cfg.validate()?;
         // The row arena must hold the widest dequant row — the largest
-        // inner dim among the matvec tensors.
+        // inner dim among the matvec tensors; the enc scratch the
+        // widest encoded row.
         let max_k = dim.max(hidden);
         if arena.row.len() < max_k || arena.ff2.len() < hidden {
             return Err(DecodeError::BufferTooSmall);
         }
+        if arena.enc.len() < enc_bound {
+            return Err(DecodeError::BadModel("encoded row wider than enc scratch"));
+        }
         Ok(Self {
-            file: file_bytes,
+            src,
             cfg,
             rope_theta,
             rope_dim,
@@ -447,12 +528,21 @@ impl<'f> GgufModel<'f> {
         x: &[f32],
         out: &mut [f32],
     ) -> Result<(), DecodeError> {
-        matvec(self.file, &mut *self.arena.row, t, n, k, x, out)
+        matvec(
+            &mut self.src,
+            &mut *self.arena.enc,
+            &mut *self.arena.row,
+            t,
+            n,
+            k,
+            x,
+            out,
+        )
     }
 
 }
 
-impl<'f> ForwardModel for GgufModel<'f> {
+impl<'f, S: WeightsSource> ForwardModel for GgufModel<'f, S> {
     fn config(&self) -> &ModelConfig {
         &self.cfg
     }
@@ -484,14 +574,14 @@ impl<'f> ForwardModel for GgufModel<'f> {
         let eps = self.rms_eps;
 
         // x = embedding row
-        dequant_row(self.file, &self.emb, token as usize, cfg.dim, self.arena.row)?;
+        dequant_row(&mut self.src, &mut *self.arena.enc, &self.emb, token as usize, cfg.dim, self.arena.row)?;
         scratch.x.copy_from_slice(&self.arena.row[..cfg.dim]);
 
         for l in 0..cfg.n_layers {
             let w = self.layers[l].ok_or(DecodeError::BadModel("layer slot"))?;
 
             // xn = rmsnorm(x, attn_norm) — gamma decodes through the row arena.
-            dequant_row(self.file, &w.attn_norm, 0, cfg.dim, &mut self.arena.row)?;
+            dequant_row(&mut self.src, &mut *self.arena.enc, &w.attn_norm, 0, cfg.dim, &mut self.arena.row)?;
             rmsnorm(&scratch.x[..cfg.dim], &self.arena.row[..cfg.dim], eps, &mut scratch.xn[..cfg.dim]);
 
             self.matvec(&w.wq, nq, cfg.dim, scratch.xn, scratch.q)?;
@@ -557,11 +647,12 @@ impl<'f> ForwardModel for GgufModel<'f> {
             }
 
             // SwiGLU FFN: down( silu(gate(xn)) * up(xn) )
-            dequant_row(self.file, &w.ffn_norm, 0, cfg.dim, &mut self.arena.row)?;
+            dequant_row(&mut self.src, &mut *self.arena.enc, &w.ffn_norm, 0, cfg.dim, &mut self.arena.row)?;
             rmsnorm(&scratch.x[..cfg.dim], &self.arena.row[..cfg.dim], eps, &mut scratch.xn[..cfg.dim]);
             self.matvec(&w.gate, cfg.hidden, cfg.dim, scratch.xn, scratch.ff)?;
             matvec(
-                self.file,
+                &mut self.src,
+                &mut *self.arena.enc,
                 &mut *self.arena.row,
                 &w.up,
                 cfg.hidden,
@@ -579,7 +670,7 @@ impl<'f> ForwardModel for GgufModel<'f> {
         }
 
         // final norm + head GEMM → logits
-        dequant_row(self.file, &self.out_norm, 0, cfg.dim, &mut self.arena.row)?;
+        dequant_row(&mut self.src, &mut *self.arena.enc, &self.out_norm, 0, cfg.dim, &mut self.arena.row)?;
         rmsnorm(&scratch.x[..cfg.dim], &self.arena.row[..cfg.dim], eps, &mut scratch.xn[..cfg.dim]);
         let head = self.head;
         self.matvec(&head, cfg.vocab, cfg.dim, scratch.xn, scratch.logits)?;

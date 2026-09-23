@@ -84,7 +84,8 @@ fn run(splice: &[u8], max_new: usize) -> (Vec<u32>, Vec<u8>) {
     let ctx = f.get_u32(b"llama.context_length").unwrap().expect("ctx") as usize;
     let row: &'static mut [f32] = vec![0.0f32; 1024].leak();
     let ff2: &'static mut [f32] = vec![0.0f32; 1024].leak();
-    let mut model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2 }).expect("model loads");
+    let enc: &'static mut [u8] = vec![0u8; 8 * 1024].leak();
+    let mut model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2, enc }).expect("model loads");
     let cfg = *model.config();
     let tk = tokenizer();
     let ids = encode(&tk, splice);
@@ -135,7 +136,8 @@ fn reach(name: &str, splice: &[u8]) -> (usize, f32) {
     let ctx = f.get_u32(b"llama.context_length").unwrap().expect("ctx") as usize;
     let row: &'static mut [f32] = vec![0.0f32; 1024].leak();
     let ff2: &'static mut [f32] = vec![0.0f32; 1024].leak();
-    let mut model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2 }).expect("model loads");
+    let enc: &'static mut [u8] = vec![0u8; 8 * 1024].leak();
+    let mut model = GgufModel::load(GGUF, ctx, GgufArena { row, ff2, enc }).expect("model loads");
     let cfg = *model.config();
     let tk = tokenizer();
     let ids = encode(&tk, splice);

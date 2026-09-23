@@ -369,9 +369,13 @@ mod tests {
                 "D3_VFS_OPEN",
                 "ServiceName::from_str(WGT_FILE)",
                 // a-g1-corr: the over-budget verdict is the upfront
-                // ceil8(file_len) > cap — the same verdict the per-word
-                // off+8>cap bound produced, now before the pull.
-                "(file_lenasusize).div_ceil(8).saturating_mul(8)>cap",
+                // ceil8(stage_target) > cap — the same verdict the
+                // per-word off+8>cap bound produced, now before the
+                // pull; G16 re-scoped it to the staged span so a
+                // weights-stream stage (header-only) still honors the
+                // declared cap. The default profile's stage_target is
+                // file_len verbatim.
+                "(stage_targetasusize).div_ceil(8).saturating_mul(8)>cap",
                 "WGT_REFUSEDreason=over-budget",
                 "D3_VFS_READ",
                 "D3_OP_NEXT",
