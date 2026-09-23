@@ -147,13 +147,15 @@ mod tests {
             .map(|i| gmem_map_start + i)
             .unwrap();
         let gmem_map_body = &space[gmem_map_start..gmem_map_end];
+        // Re-aim (a-cap-corr): F-CAP-1-1 resolved — the owner-or-REVOKE
+        // share gate is present on both doors; pin the post-fix shape.
         assert!(
-            !gmem_map_body.contains("owner_cspace_root"),
-            "gmem_map unexpectedly gained an owner check — re-audit F-CAP-1-1"
+            gmem_map_body.contains("owner_cspace_root"),
+            "gmem_map lost the owner check — F-CAP-1-1 regression"
         );
         assert!(
-            !gmem_map_body.contains("REVOKE"),
-            "gmem_map unexpectedly gained a REVOKE gate — re-audit F-CAP-1-1"
+            gmem_map_body.contains("REVOKE"),
+            "gmem_map lost the REVOKE gate — F-CAP-1-1 regression"
         );
 
         let gmem_range_start = space.find("pub(crate) fn gmem_map_range(").unwrap();
@@ -163,12 +165,12 @@ mod tests {
             .unwrap();
         let gmem_range_body = &space[gmem_range_start..gmem_range_end];
         assert!(
-            !gmem_range_body.contains("owner_cspace_root"),
-            "gmem_map_range unexpectedly gained an owner check — re-audit"
+            gmem_range_body.contains("owner_cspace_root"),
+            "gmem_map_range lost the owner check — F-CAP-1-1 regression"
         );
         assert!(
-            !gmem_range_body.contains("REVOKE"),
-            "gmem_map_range unexpectedly gained a REVOKE gate — re-audit"
+            gmem_range_body.contains("REVOKE"),
+            "gmem_map_range lost the REVOKE gate — F-CAP-1-1 regression"
         );
 
         // The three sibling gates that DO enforce the share rule.
@@ -192,15 +194,19 @@ mod tests {
         fn frame_map_admits(owner_match: bool, revoke: bool, _write: bool) -> bool {
             owner_match || revoke
         }
-        fn gmem_map_admits(_owner_match: bool, _revoke: bool, write: bool) -> bool {
-            write // the audited shape: WRITE is the only gate
+        // re-aimed
+        ///(a-cap-corr): the corrective landed — gmem now gates
+        /// identically to FRAME_MAP, so the bypass row refuses on both.
+        fn gmem_map_admits(owner_match: bool, revoke: bool, _write: bool) -> bool {
+            owner_match || revoke
         }
-        // The bypass row: foreign-owned frame, no REVOKE, has WRITE.
+        // The bypass row: foreign-owned frame, no REVOKE, has WRITE —
+        // refuses on BOTH doors post-fix.
         let (owner_match, revoke, write) = (false, false, true);
         assert!(
             !frame_map_admits(owner_match, revoke, write)
-                && gmem_map_admits(owner_match, revoke, write),
-            "F-CAP-1-1 trigger row must refuse FRAME_MAP yet admit GMEM_MAP"
+                && !gmem_map_admits(owner_match, revoke, write),
+            "F-CAP-1-1 trigger row must refuse on both doors post-fix"
         );
         // Sanity: the other three rows never disagree about admission
         // when FRAME_MAP admits — the hole is only the refusal side.
@@ -219,10 +225,12 @@ mod tests {
         let sig = "pub(crate) fn test_create_notification(";
         let pos = space.find(sig).expect("test_create_notification missing");
         // The 200 chars preceding the signature must not contain the gate.
+        // Re-aim a-cap-corr: F-CAP-1-2 resolved — the hook is
+        // `#[cfg(test)]`-gated; pin the post-fix shape.
         let prefix = &space[pos.saturating_sub(200)..pos];
         assert!(
-            !prefix.contains("#[cfg(test)]"),
-            "test_create_notification is gated — re-audit F-CAP-1-2"
+            prefix.contains("#[cfg(test)]"),
+            "test_create_notification lost its cfg(test) gate — F-CAP-1-2 regression"
         );
         // Zero callers: the only textual occurrence is the definition.
         assert_eq!(
@@ -240,16 +248,15 @@ mod tests {
     fn f_cap_1_3_narrow_reply_failure_direction() {
         let helpers = read_anchor(HELPERS);
         let start = helpers.find("fn narrow_reply_caps").unwrap();
+        // Re-aim (a-cap-corr): m-REV-3-1/F-CAP-1-3 resolved — the helper
+        // is per-type `Endpoint|Notification → ∩{WRITE}` and a mint
+        // refusal drops the cap (fail-closed); pin the post-fix shape.
         let body = &helpers[start..start + 2500.min(helpers.len() - start)];
-        assert!(flat(body).contains("ifletSome(mutnarrowed)=slot.mint("));
-        // The minted path stamps the derived edge back — pin it so the
-        // reproducer models the real function.
+        assert!(flat(body).contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE"));
         assert!(body.contains("narrowed.cdt_node"));
-        // The failure arm must not drop the cap (that's the finding):
-        // no `continue`/None assignment inside the if-let else.
         assert!(
-            !body.contains("=> continue") && !body.contains("else"),
-            "narrow_reply_caps grew a failure arm — re-audit F-CAP-1-3"
+            flat(body).contains("None=>*slot=None"),
+            "narrow_reply_caps lost the refusal-drop arm — F-CAP-1-3 regression"
         );
     }
 
@@ -257,8 +264,10 @@ mod tests {
     /// exceed MAX_CDT_NODES (it returns free count ≤ MAX).
     #[test]
     fn f_cap_1_4_dead_capacity_disjunct() {
+        // Re-aim (a-cap-corr): F-CAP-1-4 resolved — the dead
+        // `> MAX_CDT_NODES` disjunct is gone from the bound.
         let space = read_anchor(CAPSPACE);
-        assert!(flat(&space).contains("cdt.available()<count||cdt.available()>MAX_CDT_NODES"));
+        assert!(!flat(&space).contains("cdt.available()>MAX_CDT_NODES"));
         let cdt = read_anchor(CDT);
         assert!(cdt.contains("pub const MAX_CDT_NODES: usize = 2048"));
     }
@@ -267,9 +276,11 @@ mod tests {
     /// `debug_assert!` — release builds install the inert stale cap.
     #[test]
     fn f_cap_1_5_debug_only_gen_tripwire() {
+        // Re-aim (a-cap-corr): F-CAP-1-5 resolved — the tripwire is a
+        // release-build refusal, not debug-only.
         let space = read_anchor(CAPSPACE);
         assert!(
-            flat(&space).contains("debug_assert!(cap.object_gen==live_gen,"),
+            flat(&space).contains("ifcap.object_gen!=live_gen{returnErr("),
             "stale-gen tripwire changed shape — re-audit F-CAP-1-5"
         );
     }
@@ -282,11 +293,13 @@ mod tests {
         let start = space.find("fn free_untyped_object(").unwrap();
         let end = space.find("fn free_frame_object").unwrap();
         let body = &space[start..end];
+        // Re-aim (a-cap-corr): F-CAP-1-6 resolved — the PMM free runs
+        // before the slot clears; a failed free retains the object.
         let cleared = body.find("object = None").expect("object clear missing");
         let pmm_free = body.find("PMM").expect("PMM.free missing");
         assert!(
-            cleared < pmm_free,
-            "free order changed (free before clear) — re-audit F-CAP-1-6"
+            pmm_free < cleared,
+            "free order reverted (clear before free) — F-CAP-1-6 regression"
         );
         assert!(body.contains("untypeds_pinned += 1"));
     }

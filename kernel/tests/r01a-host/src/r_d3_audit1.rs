@@ -196,10 +196,12 @@ mod tests {
             blk.contains("isexactlysucharide-along"),
             "the ride-along doctrine comment changed — re-derive F-D3-A-1"
         );
-        // The registry mint delivers a WRITE Endpoint cap.
+        // Re-aim (a-cap-corr): the reply mint went per-type —
+        // `Endpoint|Notification → ∩{WRITE}` via `cap.mint(mask, ...)`.
         let helpers = flat(&read_anchor(KHELPERS));
         assert!(
-            helpers.contains("slot.mint(CapRights::WRITE,slot.badge)"),
+            helpers.contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE")
+                && helpers.contains("cap.mint(mask,cap.badge)"),
             "narrow_reply_caps WRITE mint moved"
         );
         // WRITE suffices for SYS_SEND + SYS_CALL; READ gates RECV.
