@@ -347,8 +347,9 @@ mod tests {
         let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
         assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
         // audit-g1 (the second external audit's row) appends after the
-        // corrective row; feature/corrective/audit rows append at END
-        // after it (G12 is the first today).
+        // corrective row; `audit-g1`, `G12` and `a-g1-corr` follow
+        // it — successors appended at END (feature/corrective/audit
+        // rows only).
         let succ = rows.next().expect("the audit-g1 row must follow G-corr-3");
         assert_eq!(succ, "audit-g1", "a different row follows G-corr-3");
         for later in rows {

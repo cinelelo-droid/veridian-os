@@ -8117,6 +8117,7 @@ pub mod r_contrib;
 // the coverage matrix, the D3-pull sentinel-hole shape reproducer,
 // pre-G12 toolcall pins, and the lane row/sidecar conventions.
 pub mod r_g_audit1;
+pub mod r_g1_corr;
 
 // ─── Phase 42.3 (p42/3-release): release engineering (H) ───────────────
 // Structural pins over tools/release.sh (the P42-R5 release set —

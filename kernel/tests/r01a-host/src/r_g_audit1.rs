@@ -123,28 +123,44 @@ mod tests {
         assert!(report.contains("static-only"), "observability class missing");
     }
 
-    /// A-G1-1's load-bearing anchors re-derive at HEAD: the sentinel
-    /// compares in the two domain pull loops, the server-side window
-    /// semantics that make an early break a hole, and the grant bound.
+    /// A-G1-1's anchors re-derive at HEAD post-fix: both domain pull
+    /// loops now bound by `pull_bounded` (`want` = the armed window's
+    /// word count learned out-of-band — STAT in both cases), the
+    /// sentinel-inside-window class is the typed `wire-ambiguity`
+    /// refusal, and the server-side window semantics that made an
+    /// early break a hole stand unchanged.
     #[test]
     fn a_g1_1_pull_anchors_rederive_at_head() {
         let a = read_anchor(ASSISTANT);
-        // stage_weights pull — the bare compares the finding cites.
+        // stage_weights pull — bounded by the manifest's declared len.
         for needle in [
-            "if w == D3_OP_DONE {\n                break;",
-            "w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1",
-            "if off + 8 > cap",
+            "fs_stat_len(vfs_ep, &svc_name)",
+            "userland_rt::pull_bounded",
+            "userland_rt::d3_pull_word",
+            "WGT_FAIL reason=wire-ambiguity",
             "[ASSIST] WGT_FAIL reason=vfs-pull",
             "[ASSIST] WGT_REFUSED reason=over-budget",
         ] {
             assert!(a.contains(needle), "stage_weights missing `{needle}`");
         }
-        // load_transcript pull — the typed-aware sibling.
-        for needle in ["d3_vfs_is_err(w) || w >= u64::MAX - 1", "window_words += 1"] {
+        // load_transcript pull — bounded by the XSCR file's declared
+        // len, same sentinel classification.
+        for needle in [
+            "fs_stat_len(ep, &xscr_name(lsid))",
+            "XSCR_RESUME_REFUSED cause=wire-ambiguity",
+            "XSCR_RESUME_REFUSED cause=oversize",
+            "d3_vfs_is_err(r) || r >= u64::MAX - 1",
+        ] {
             assert!(a.contains(needle), "load_transcript missing `{needle}`");
         }
+        // The bare sentinel compares the finding cites are gone — the
+        // loops run through `pull_bounded` now.
+        for gone in ["w == D3_OP_ERR", "window_words += 1", "if off + 8 > cap"] {
+            assert!(!a.contains(gone), "pre-fix shape survives: `{gone}`");
+        }
         // The server's semantics: the armed window replays verbatim and
-        // a new READ resumes at the fd cursor — the hole is real.
+        // a new READ resumes at the fd cursor — unchanged, the wire
+        // root the finding names.
         let sess = read_anchor(D3_SESSION);
         for needle in ["fn arm_pull", "fn pull_next", "pull_off += 8"] {
             assert!(sess.contains(needle), "d3_session missing `{needle}`");
@@ -157,8 +173,8 @@ mod tests {
                 "{srv} lost the DONE terminator"
             );
         }
-        // The CHUNK reply carries no armed length — the wire root the
-        // finding names.
+        // The CHUNK reply carries no armed length — the amendment
+        // stays a carried row for the direction-1.x lane.
         let d3 = read_anchor(D3_CONTRACT);
         assert!(
             d3.contains("D3_OP_CHUNK"),
@@ -166,21 +182,26 @@ mod tests {
         );
     }
 
-    /// A-G1-2's dead arm re-derives: the bare `fd == D3_OP_ERR`
-    /// compare survives in the domain while vfs replies only typed
-    /// `d3_vfs_err(code)` on refusal — the SKIP arm can never run.
+    /// A-G1-2 fixed: the vfs-open compare uses the file's own
+    /// `d3_vfs_is_err` idiom — typed `0x37|code<<32` replies classify
+    /// and `WGT_SKIP reason=vfs-open` is reachable again; no bare
+    /// `== D3_OP_ERR` compare survives in the domain.
     #[test]
     fn a_g1_2_dead_arm_and_typed_provider_anchors() {
         let a = read_anchor(ASSISTANT);
         assert!(
-            a.contains("if fd == D3_OP_ERR {"),
-            "the dead bare-compare arm at vfs-open is gone"
+            !a.contains("fd == D3_OP_ERR"),
+            "the dead bare-compare arm survives at vfs-open"
+        );
+        assert!(
+            a.contains("if d3_vfs_is_err(fd) {"),
+            "the vfs-open compare is not the typed classifier"
         );
         assert!(
             a.contains("WGT_SKIP reason=vfs-open"),
-            "the unreachable SKIP marker is gone"
+            "the SKIP marker is gone"
         );
-        // The same file's own typed-aware idiom exists at other sites.
+        // The same file's own typed-aware idiom exists at the sites.
         assert!(
             a.contains("d3_vfs_is_err"),
             "the typed classifier the suggestion names is gone"
@@ -396,63 +417,109 @@ mod tests {
         assert!(section.contains("unsupported-version"), "version gate missing");
     }
 
-    /// A-G1-1's defect shape, reproduced host-side: the exact pull-loop
-    /// semantics of `assistant/src/main.rs:1995-2017` (sentinel break
-    /// inside an armed window; outer READ resumes at the server cursor)
-    /// over a file whose armed window carries a `0x35` data word. The
-    /// received stream gains a hole — the window tail is silently
-    /// skipped — and the blob is misaligned, not truncated-at-end.
+    /// A-G1-1's defect shape, re-run against the fix: the audit's
+    /// reproducer (an armed window carrying a `0x35` data word at
+    /// index 2) now drives `pull_bounded`'s verbatim semantics — the
+    /// sentinel inside the window is the typed `Ambiguous` refusal,
+    /// the two pre-sentinel words are accounted, and no tail words
+    /// hole out. A DONE at `want` remains the clean close.
     #[test]
     fn d3_pull_sentinel_hole_reproducer() {
         const D3_OP_DONE: u64 = 0x35;
         const D3_OP_ERR: u64 = 0x37;
         const WINDOW: usize = 8; // words per armed READ (illustrative)
-        // A "file" whose first armed window holds a DONE-shaped data
-        // word at index 2.
+        // The audit's "file": window 0 holds a DONE-shaped data word
+        // at index 2.
         let file: [u64; 16] = [
             0xAA, 0xBB, D3_OP_DONE, 0xCC, 0xDD, 0xEE, 0x11, 0x22, // window 0
             0x99, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, // window 1
         ];
-        let mut cursor = 0usize; // server fd cursor (advanced at READ)
-        let mut staged: Vec<u64> = Vec::new(); // words the client stored
-        let mut vfs_pull_fail = false;
-        // Mirror of the audited outer/inner loop, verbatim shape.
-        loop {
-            let end = (cursor + WINDOW).min(file.len());
-            let stage = &file[cursor..end];
-            cursor = end;
-            let mut window_words = 0usize;
-            for &w in stage {
-                if w == D3_OP_DONE {
-                    break; // sentinel taken mid-window
-                }
-                if w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
-                    vfs_pull_fail = true;
-                    break;
-                }
-                staged.push(w);
-                window_words += 1;
-            }
-            if vfs_pull_fail || window_words == 0 {
-                break;
-            }
+        enum Cls {
+            Data,
+            Sentinel,
+            Lapsed,
         }
-        assert!(!vfs_pull_fail, "unexpected ERR classification");
-        // The hole: window 0's post-sentinel tail never arrived, and
-        // window 1 landed immediately after index 1 — misaligned blob.
+        // `userland_rt::d3_pull_word` verbatim: the call sentinels
+        // first, then the wire's DONE/ERR terminator classes.
+        let classify = |w: u64| {
+            if w == u64::MAX || w == u64::MAX - 1 {
+                Cls::Lapsed
+            } else if w == D3_OP_DONE || w & 0xffff_ffff == D3_OP_ERR {
+                Cls::Sentinel
+            } else {
+                Cls::Data
+            }
+        };
+        enum Drain {
+            Done { got: usize, tail: u64 },
+            Ambiguous { got: usize, word: u64 },
+            Overrun { got: usize, word: u64 },
+            Lapsed { got: usize },
+        }
+        // `userland_rt::pull_bounded` verbatim: sentinel before `want`
+        // → Ambiguous; sentinel at `want` → Done; data past `want` →
+        // Overrun; a call sentinel → Lapsed.
+        let pull_bounded = |words: &[u64], want: usize, staged: &mut Vec<u64>| {
+            let mut got = 0usize;
+            let mut i = words.iter().copied();
+            loop {
+                let w = i.next().unwrap_or(u64::MAX);
+                match classify(w) {
+                    Cls::Lapsed => return Drain::Lapsed { got },
+                    Cls::Sentinel => {
+                        return if got >= want {
+                            Drain::Done { got, tail: w }
+                        } else {
+                            Drain::Ambiguous { got, word: w }
+                        };
+                    }
+                    Cls::Data => {
+                        if got >= want {
+                            return Drain::Overrun { got, word: w };
+                        }
+                        staged.push(w);
+                        got += 1;
+                    }
+                }
+            }
+        };
+        // Window 0 armed at `want = 8` words: the 0x35 data word at
+        // index 2 arrives INSIDE the window → typed refusal, the two
+        // data words accounted — never a silent hole.
+        let mut staged: Vec<u64> = Vec::new();
+        match pull_bounded(&file[..WINDOW], WINDOW, &mut staged) {
+            Drain::Ambiguous { got, word } => {
+                assert_eq!(got, 2, "only the pre-sentinel words stored");
+                assert_eq!(word, D3_OP_DONE, "the sentinel word verbatim");
+            }
+            _ => panic!("armed-window sentinel must be the typed refusal"),
+        }
         assert_eq!(
             staged,
-            [
-                0xAA, 0xBB, 0x99, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11
-            ]
-            .as_slice(),
-            "sentinel word must hole the armed window"
+            [0xAA, 0xBB].as_slice(),
+            "no tail words staged — bounded, not holed"
         );
-        assert_ne!(staged.len(), file.len(), "stream is shorter — hole");
-        assert!(
-            staged[2] == 0x99,
-            "the next window appended at index 2 — silent misalignment"
-        );
+        // A DONE arriving after `want` words is the clean close.
+        let mut staged2: Vec<u64> = Vec::new();
+        let mut clean = file[WINDOW..].to_vec();
+        clean.push(D3_OP_DONE);
+        match pull_bounded(&clean, WINDOW, &mut staged2) {
+            Drain::Done { got, tail } => {
+                assert_eq!(got, WINDOW);
+                assert_eq!(tail, D3_OP_DONE);
+            }
+            _ => panic!("post-want DONE must be the clean close"),
+        }
+        assert_eq!(staged2.len(), WINDOW, "the full window staged");
+        // And the sentinel-shaped word the OTHER way — a bare `0x37`
+        // data word at index 0 — is ambiguous from word one.
+        let mut staged3: Vec<u64> = Vec::new();
+        match pull_bounded(&[D3_OP_ERR, 0xAA], 2, &mut staged3) {
+            Drain::Ambiguous { got, word } => {
+                assert_eq!((got, word), (0, D3_OP_ERR));
+            }
+            _ => panic!("window-leading sentinel must refuse typed"),
+        }
     }
 
     /// The xscr witness residual stays recorded on the contract, and
@@ -483,17 +550,19 @@ mod tests {
             .collect();
         // Header separator rows start with `|--` — keep only data rows.
         rows.retain(|l| !l.starts_with("|-"));
-        // G12's feature row followed the audit's at END — the pin
-        // asserts the audit row itself verbatim (position lives in
-        // r_g_rev3's ordering rule).
-        let row = rows
-            .iter()
-            .copied()
-            .find(|l| l.starts_with("| audit-g1 |"))
-            .expect("the audit-g1 ledger row is missing");
-        for needle in ["8486d4a8", "audit/g-assist-1", "findings-filed"] {
-            assert!(row.contains(needle), "audit-g1 row missing `{needle}`");
+        let last = rows.last().copied().unwrap_or("");
+        assert!(
+            last.starts_with("| a-g1-corr |"),
+            "last G-ledger row is `{last}`, expected `| a-g1-corr |`"
+        );
+        for needle in ["a-g1-corr", "corr/a-g1", "corr a-g1:"] {
+            assert!(last.contains(needle), "a-g1-corr row missing `{needle}`");
         }
+        // The audit's own row stays — the disposition appends.
+        assert!(
+            rows.iter().any(|l| l.starts_with("| audit-g1 |")),
+            "the audit-g1 ledger row is gone"
+        );
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
         let sidecar = std::fs::read_to_string(&sidecar_path)

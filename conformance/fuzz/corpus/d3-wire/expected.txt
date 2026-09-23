@@ -23,3 +23,7 @@
 019-store-chunk-boundary = hello:ack:0;store:ack:0;store:ack:2000;store:refuse;store:refuse
 020-store-chunk-no-session = store:no-session;store:no-session
 021-store-range-huge-count = hello:ack:0;store-range:refuse;store-range:refuse;store-range:ack:2048;store-range:refuse
+022-armed-sentinel-done = hello:ack:0;stage:plant:2:0x35;read:arm:64;pull:arm:8;next:chunk:0:64;pull:data:1;next:chunk:8:64;pull:data:2;next:chunk:16:64;pull:ambiguity:2;next:chunk:24:64
+023-armed-sentinel-err = hello:ack:0;stage:plant:1:0x500000037;read:arm:24;pull:arm:3;next:chunk:0:24;pull:data:1;next:chunk:8:24;pull:ambiguity:1;next:chunk:16:24;next:done;next:done
+024-armed-sentinel-short = hello:ack:0;stage:plant:1:0x37;read:arm:24;pull:arm:3;next:chunk:0:24;pull:data:1;next:chunk:8:24;pull:ambiguity:1;next:chunk:16:24
+025-armed-clean-close = hello:ack:0;stage:plant:0:0xaa55;read:arm:16;pull:arm:2;next:chunk:0:16;pull:data:1;next:chunk:8:16;pull:data:2;next:done;pull:done:2;next:done

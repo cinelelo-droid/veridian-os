@@ -241,13 +241,17 @@ mod tests {
     fn u12_rt_helper_drains_to_done() {
         let src = read_anchor(RT);
         let body = flat(fn_body(&src, "pub fn vfs_read_bulk"));
+        // a-g1-corr: the drain is `d3_pull_bounded` — bounded by the
+        // `min(len, D3_BULK_MAX)` ceiling word count — not the raw
+        // `next_word`/`D3_OP_DONE` sentinel loop.
         assert_in_order(
             &body,
             &[
                 "D3_VFS_READ_BULK",
                 "D3_OP_CHUNK",
-                "next_word",
-                "D3_OP_DONE",
+                "d3_pull_bounded(ep,want,buf)",
+                "PullDrain::Done",
+                "PullDrain::Overrun{..}=>Err(d3_contract::D3_VFS_ERR_IO)",
             ],
         );
         assert!(src.contains("D3_VFS_ERR_UNKNOWN_OP"));
