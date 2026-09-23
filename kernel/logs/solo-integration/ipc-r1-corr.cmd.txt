@@ -1,0 +1,101 @@
+# ipc-r1-corr — the REV-IPC-1 corrective: all three findings of
+# docs/reviews/REV-IPC-1.md (verdict REVISE 0c/0M/1m/2n — the review
+# verified all thirteen a-ipc-corr claims landed) discharged on
+# corr/ipc-r1. Corrective lane: edits confined to the findings'
+# surfaces — kernel/src/arch/x86_64/syscall.rs (F-IPC-REV-1-1's
+# callsite revalidation), docs/corr/A-IPC-1-CORRECTIVE.md (written —
+# F-IPC-REV-1-2), docs/corr/REV-IPC-1-CORRECTIVE.md (this lane's
+# report), the a-ipc-corr count-cell restatements (sidecar PINS +
+# GATES tail + `| a-ipc-corr |` row — F-IPC-REV-1-3), the recount
+# waterfall (R0_14 hop (xxv) + §2/§3 + UNSAFE_INVENTORY /
+# RING0_COMPONENT_INVENTORY / KERNEL_INVARIANTS doc tails +
+# r42_6/r42_2/r_boot_rev1/r_mem_rev1/r_comp_rev1 constants +
+# r_sys_rev1 cross-pin needle), new pins r_ipc_r1_corr.rs at lib.rs
+# END, re-aimed r_ipc_rev1::rev1_findings_anchors
+# (`// Re-aim (ipc-r1-corr):` markers), this sidecar, and one
+# `| ipc-r1-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-02881ba62cdf4e6b80e69c5d5633c270)
+BASE: hoplite/parion-f1e092d0 @ eba6d913
+BRANCH: corr/ipc-r1
+COMMITS: corr a-ipc-r1: ×1
+SCOPE: F-IPC-REV-1-1 (minor, latent → FIXED) — the fastpath chained
+       next-client pick revalidates the popped peer's
+       `gen + state == BlockedOnSend` at the callsite: beside
+       `pop_send_already_locked` in arch/x86_64/syscall.rs the
+       `.filter` arm checks `peer.generation == next_client_entry.tcb
+       .generation && next_client_entry.tcb.state ==
+       ThreadState::BlockedOnSend`; the `is_none` leg drops both
+       holds, restores `current_entry.tcb.reply_owed =
+       Some(reply_idx)`, returns 0 — delivery defers to the
+       slowpath which re-picks the new queue head. The endpoint
+       helper keeps bound+dying only (the gate lives at the consume
+       site, matching the slowpath's mod.rs:4189 placement); the
+       generation arm is structurally vacuous under the held THREADS
+       guard and rides for shape parity (the carried comment says
+       so). F-IPC-REV-1-2 (nit → FIXED) — docs/corr/
+       A-IPC-1-CORRECTIVE.md written in the A-SYS-1 shape: the 13
+       fix-claim dispositions (audit tree da02cc07 ↔ merge ddb04d5a,
+       review-verified 0d03d14f), the merge-note censuses (2↔9
+       pending_send_error, 10-site reply_thread, 4+4+1 gated
+       head-advances, 7 push_send_front restores, F-IPC-1-11
+       2/2/2/1 + endpoint-gone-MAX 2), the documented-dead-arm
+       disposition, the mechanical recount, gates, pre-existing
+       observations. F-IPC-REV-1-3 (nit → FIXED) — "+14" count cells
+       restated to the true 16 (r_ipc_corr.rs carries 16 #[test]
+       fns): a-ipc-corr.cmd.txt PINS +14 → +16 + GATES tail
+       + 14 → + 16, the `| a-ipc-corr |` row (+14 → +16); commit
+       fcc31080's subject stands as immutable history (same class as
+       F-SYS-REV-1-1).
+METHOD: corr/ipc-r1 branched at hoplite/parion-f1e092d0 HEAD
+        eba6d913; the F-IPC-REV-1-1 gate placed at the callsite —
+        the instruction named kernel/src/syscall/mod.rs, but the
+        slowpath gate already lives there (mod.rs:4189); the gap
+        the review measured was the FASTPATH leg, so the fix lands
+        in arch/x86_64/syscall.rs mirroring the slowpath's
+        consume-site shape (post-pop .filter + is_none refuse);
+        defect pin re-aimed at equal-or-greater strength
+        (r_ipc_rev1::rev1_findings_anchors — defect asserts →
+        post-fix asserts, `// Re-aim (ipc-r1-corr):` markers);
+        mechanical recount (per r42_6 convention: .rs files,
+        newline bytes, unsafe-fn/block/impl lines, asm! lines)
+        re-derived post-edit — 248/144,751/559/133 →
+        248/144,763/559/133 (+12 LoC: arch/x86_64/syscall +12;
+        +0 unsafe +0 asm!); recount waterfall carried (R0_14 hop
+        (xxv) + §2/§3 + three inventory doc tails + the five
+        recount-pin constants + r_sys_rev1's cross-pin needle);
+        host suite run from neutral cwd; tools/check-abi-freeze.sh;
+        cargo check -p veridian-kernel.
+PINS: +4 r_ipc_r1_corr — F-IPC-REV-1-1 parity needle census
+      (callsite gen+state filter + is_none refusal + reply_owed
+      restore + slowpath :4189 twin + helper bound+dying only +
+      sole-caller census), F-IPC-REV-1-2 both report files present
+      + key cells, F-IPC-REV-1-3 count-cell restatement census
+      (+16 across sidecar/ledger + no surviving `+14 r_ipc_corr` +
+      the 16-test counter-evidence), ledger-row-END + sidecar
+      fields. Re-aimed in-lane: r_ipc_rev1::rev1_findings_anchors
+      (the defect anchor `!state==BlockedOnSend` → callsite parity
+      asserts; the absent-report assert → exists()).
+GATES:
+──── verbatim gate output ────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 3731 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.03s
+(3731 = 3727 baseline + 4 r_ipc_r1_corr — the 3703 ipc-rev-1
+baseline + 4 r_sys_r1_corr + 9 r_u18 + 11 r_ipc_rev1 carried
+by the intervening merges; 0 failed)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+    (525 warnings — pre-existing baseline, unchanged class)
+
+VERDICT: FIXED — 0c/0M/1m/2n all discharged; no wire change.
+HOLD DISCHARGE: TCG-only evidence, never hardware; TCG not re-run
+on this lane — the F-IPC-REV-1-1 fix is an internal gate (zero
+observable return word on any manifest-frozen leg; the freeze was
+checked first — check-abi-freeze PASS) and the review judged the
+class unreachable by construction today; the pins assert the arm
+shapes in source.

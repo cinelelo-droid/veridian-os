@@ -676,10 +676,12 @@ mod tests {
         // arch/x86_64/interrupts +12; the unsafe delta is the
         // reply-leg door's `unsafe {}` frame read inside the
         // gen+state hold — the two reads, syscall `mod` 35→37).
+        // Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
+        // revalidation carries arch/x86_64/syscall +12 → 144,763.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_751, 559, 133),
-            "the post-a-ipc-corr merged recount cells drifted"
+            (248, 144_763, 559, 133),
+            "the post-ipc-r1-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

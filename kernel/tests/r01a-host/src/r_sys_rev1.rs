@@ -317,12 +317,14 @@ mod tests {
             );
         }
         // The two unmarked count-field updates assert the new recount.
+        // Re-aim (ipc-r1-corr): the fields moved to 144_763 (the
+        // F-IPC-REV-1-1 +12 arch/x86_64/syscall delta).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("144_751"), "{name} recount field drifted (a-ipc-corr-merge renumber)");
+            assert!(f.contains("144_763"), "{name} recount field drifted (ipc-r1-corr renumber)");
         }
     }
 
