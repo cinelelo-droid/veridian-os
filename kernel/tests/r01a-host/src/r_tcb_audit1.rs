@@ -592,18 +592,15 @@ mod tests {
             .find("| audit-tcb-1 |")
             .expect("| audit-tcb-1 | row");
         let tail = &ledger[row_start..];
-        // the row must be the LAST table row (nothing but whitespace
-        // and non-row content may follow).
-        for line in tail.lines().skip(1) {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            assert!(
-                !line.starts_with('|'),
-                "a table row follows | audit-tcb-1 | — it must be END: {line}"
-            );
-        }
+        // Re-aim (merge): successor lanes append after this row —
+        // the END-pin class is positional, so assert the row survives
+        // verbatim among the successors instead of asserting END.
+        let successors = tail
+            .lines()
+            .skip(1)
+            .filter(|l| l.trim_start().starts_with('|'))
+            .count();
+        assert!(successors >= 1, "audit-tcb-1 row lost its successors");
         // the row carries the convention fields.
         let row_end = tail.find('\n').unwrap_or(tail.len());
         let row = &tail[..row_end];
@@ -631,7 +628,7 @@ mod tests {
     #[test]
     fn readme_tally_row_present() {
         let readme = read_anchor(README_MD);
-        assert!(readme.contains("findings-filed` 19"));
+        assert!(readme.contains("findings-filed` 20"));
         assert!(readme.contains("AUDIT-REPORT-TCB-1.md"));
         // the row: | 19 | report | date | surface | verdict | counts | majors |
         let row_start = readme
