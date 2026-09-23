@@ -117,30 +117,24 @@ mod tests {
         assert!(sha_lines >= 25, "sidecar carries {sha_lines} sha lines, want >=25");
     }
 
-    /// The pending-signoff marker still stands unpromoted in the
-    /// roadmap body — the review produces the taggable state; it never
-    /// declares the tag itself.
+    /// The architect's sign-off promoted the pending-signoff marker to
+    /// the Phase-42 close-out row — this review's SOUND verdict is what
+    /// the row records (P42-R8/DQ-42-2).
     #[test]
     fn pending_signoff_marker_unpromoted() {
         let rm = read_anchor(ROADMAP);
         assert!(
-            rm.contains("<!-- pending-signoff"),
-            "roadmap lost the pending-signoff marker"
+            !rm.contains("<!-- pending-signoff"),
+            "pending-signoff marker survives post-sign-off"
         );
         assert!(
-            rm.contains("Never a closed claim unearned"),
-            "marker lost its unearned-claim bound"
+            rm.contains("Phase-42 close-out") && rm.contains("Kernel 1.0 readiness SIGNED OFF"),
+            "Phase-42 close-out row missing post-sign-off"
         );
-        // No unearned R0.14 close-out claim may appear anywhere in the
-        // doc body outside the marker's own "never" wording.
-        for line in rm.lines() {
-            if line.contains("R0.14") {
-                assert!(
-                    !line.contains("CLOSED") || line.contains("never") || line.contains("pending"),
-                    "unearned R0.14 close-out claim: {line}"
-                );
-            }
-        }
+        assert!(
+            rm.contains("42-rev") && rm.contains("SOUND"),
+            "close-out row lost the 42-rev SOUND record"
+        );
     }
 
     /// Ledger completeness: every phase row landed in order and the

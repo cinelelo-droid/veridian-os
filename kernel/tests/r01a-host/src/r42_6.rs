@@ -311,24 +311,24 @@ mod tests {
         }
     }
 
-    /// 6. The roadmap carries the pending-signoff marker and NO
-    /// unearned close-out claim — "R0.14 CLOSED" must not appear in
-    /// the doc body until 42-rev signs.
+    /// 6. The sign-off replaced the marker this lane left: the
+    /// Phase-42 close-out row is present with the 42-rev SOUND record
+    /// and no marker survives.
     #[test]
     fn roadmap_pending_signoff_marker_no_unearned_claim() {
         let roadmap = read_anchor(ROADMAP);
         assert!(
-            roadmap.contains("<!-- pending-signoff"),
-            "roadmap missing the pending-signoff marker"
+            !roadmap.contains("<!-- pending-signoff"),
+            "pending-signoff marker survives post-sign-off"
         );
         assert!(
-            !roadmap.contains("R0.14 CLOSED"),
-            "unearned R0.14 CLOSED claim present in the roadmap"
+            roadmap.contains("Phase-42 close-out"),
+            "Phase-42 close-out row missing post-sign-off"
         );
-        // The marker names the gate — 42-rev sign-off.
+        // The close-out names the gate — 42-rev sign-off + SOUND.
         assert!(
-            roadmap.contains("42-rev"),
-            "marker does not name the 42-rev sign-off"
+            roadmap.contains("42-rev") && roadmap.contains("SOUND"),
+            "close-out row does not record the 42-rev SOUND verdict"
         );
     }
 
