@@ -476,7 +476,9 @@ impl<'f> ForwardModel for GgufModel<'f> {
             return Err(DecodeError::BufferTooSmall);
         }
 
-        let pos = kv.len_tokens();
+        // pos comes from the ring's absolute counter — unique across
+        // evictions, so RoPE angles stay distinct post-cap (F-LLM-1-2).
+        let pos = kv.pos_head();
         let nq = cfg.n_heads * cfg.head_dim;
         let nkv = cfg.kv_heads * cfg.head_dim;
         let eps = self.rms_eps;

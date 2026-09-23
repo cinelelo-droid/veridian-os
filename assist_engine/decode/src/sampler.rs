@@ -1,5 +1,6 @@
 //! The sampler surface. `Greedy` (argmax, lowest-id wins ties) is the
-//! milestone surface; temperature/top-p land behind the same trait in G5.
+//! only shipped sampler — no temperature/top-p leg exists yet; the
+//! trait is the extension point when one lands.
 
 /// Picks the next token from a logits vector.
 pub trait Sampler {

@@ -69,6 +69,7 @@ mod tests {
     const TOOLCALL_SHARED: &str = "shared/src/assist_toolcall.rs";
     const ASSISTANT: &str = "assistant/src/main.rs";
     const LOADER: &str = "init/src/loader.rs";
+    const LIBVERIDIAN_TYPES: &str = "libveridian/src/types.rs";
     const INIT_MAIN: &str = "init/src/main.rs";
     const QUANT_PY: &str = "tools/gguf_quantize.py";
     const BPE: &str = "assist_engine/tokenizer/src/bpe.rs";
@@ -160,64 +161,90 @@ mod tests {
     /// on f32 alignment, and maps `num_elements` f32s with no staged
     /// extent in scope. Host model: `8 + n` wraps to an aligned
     /// small offset on a crafted length.
+    /// Re-aimed (a-llm-corr): resolved — `from_safetensors_window`
+    /// takes the staged extent, every file-controlled `+`/`*` goes
+    /// through `checked_*`, the payload window is bounded to
+    /// `[data_off, staged_len)`, the alignment gate is kept, and the
+    /// caller probes the loader's always-mapped descriptor page for
+    /// the staged length. Any violation → `WeightsError` refusal.
     #[test]
     fn f_llm_1_1_safetensors_header_wrap_and_no_extent() {
         let mt = flat(&read_anchor(LLM_MT));
-        // The three load-bearing expressions, each exactly once.
+        // The old name is retired; the checked-arithmetic sites each
+        // appear exactly once.
+        assert!(
+            !mt.contains("from_safetensors_ptr"),
+            "the unchecked from_safetensors_ptr survived — the fix did not land"
+        );
         for needle in [
-            "core::ptr::read_unaligned(base_ptras*constu64)",
-            "base_ptr.add(8+n)",
-            "data_ptrasusize%align_of::<f32>(),0,",
+            "letn=unsafe{core::ptr::read_unaligned(base_ptras*constu64)}asusize;",
+            "letdata_off=8usize.checked_add(n).ok_or(WeightsError::HeaderOverrun)?;",
+            "ifdata_off>staged_len{returnErr(WeightsError::HeaderOverrun);}",
+            "shape.iter().try_fold(1usize,|acc,&d|acc.checked_mul(d))",
+            ".checked_mul(size_of::<f32>()).ok_or(WeightsError::PayloadOverrun)?;",
+            "iftensor_bytes>staged_len-data_off{returnErr(WeightsError::PayloadOverrun);}",
+            "data_ptrasusize%align_of::<f32>()!=0",
             "core::slice::from_raw_parts(data_ptras*constf32,num_elements)",
         ] {
             assert_eq!(
                 mt.matches(needle).count(),
                 1,
-                "from_safetensors_ptr anchor `{needle}` moved — re-derive F-LLM-1-1"
+                "from_safetensors_window checked-arithmetic anchor `{needle}` moved — re-derive the F-LLM-1-1 fix"
             );
         }
-        // The function carries NO checked_add and NO extent operand —
-        // a bound check added here must re-pin this test.
-        let fn_start = mt
-            .find("pubfnfrom_safetensors_ptr")
-            .expect("from_safetensors_ptr gone");
-        let fn_body = &mt[fn_start..fn_start + 1400.min(mt.len() - fn_start)];
-        assert!(
-            !fn_body.contains("checked_add"),
-            "a bound check appeared inside from_safetensors_ptr — re-derive F-LLM-1-1"
-        );
-        // The call is unconditional on boot.
+        // The extent operand is the descriptor's staged_len — the
+        // loader maps the info page unconditionally for AgentKind::Llm.
         let main = flat(&read_anchor(LLM_MAIN));
-        assert!(
-            main.contains("letmapped_ptr=WEIGHTS_VADDRas*constu8;"),
-            "the WEIGHTS_VADDR read moved"
-        );
-        assert!(
-            main.contains("microtensor::Tensor::from_safetensors_ptr(mapped_ptr,shape.clone())"),
-            "the unconditional weights parse moved"
-        );
-        // The loader stages only on `Some` — the absent arm maps
-        // nothing (F-LLM-1-5's sibling anchor).
+        for needle in [
+            "fnstaged_weights_len()->Option<usize>",
+            "libveridian::types::LLM_WEIGHTS_INFO_MAGIC",
+            "staged_len==0",
+            "microtensor::Tensor::from_safetensors_window(",
+        ] {
+            assert!(
+                main.contains(needle),
+                "the staged-extent probe `{needle}` moved — re-derive the F-LLM-1-1 fix"
+            );
+        }
         let loader = flat(&read_anchor(LOADER));
+        for needle in [
+            "ifagent_kind==AgentKind::Llm{",
+            "*info=libveridian::types::LLM_WEIGHTS_INFO_MAGIC;",
+            "*info.add(1)=staged_len;",
+            "libveridian::types::LLM_WEIGHTS_INFO_VADDR",
+        ] {
+            assert!(
+                loader.contains(needle),
+                "the loader's always-mapped info page `{needle}` moved"
+            );
+        }
+        let types = flat(&read_anchor(LIBVERIDIAN_TYPES));
         assert!(
-            loader.contains("ifletSome(safetensors)=safetensors_data"),
-            "the optional-staging arm moved"
+            types.contains("pubconstLLM_WEIGHTS_INFO_VADDR:u64=0x5FFF_FFFF_F000;")
+                && types.contains("pubconstLLM_WEIGHTS_INFO_MAGIC:u64="),
+            "the info-page contract consts moved"
         );
         let init = flat(&read_anchor(INIT_MAIN));
         assert!(
             init.contains("archive.find_file(\"dummy.safetensors\")"),
             "the initramfs weights lookup moved"
         );
-        // Host model — the wrap arm: `8 + n` at n = 2^64 - 4 lands
-        // base+4, which passes the f32-alignment gate (4 % 4 == 0).
+        // Host model — the audit's two crafted lengths now refuse
+        // at distinct gates. `8 + n` at n = 2^64 − 4 used to wrap
+        // to an aligned base+4; `checked_add` overflows →
+        // HeaderOverrun.
         let n_wrap = 0xFFFF_FFFF_FFFF_FFFCu64 as usize;
-        let off = 8usize.wrapping_add(n_wrap);
-        assert_eq!(off, 4, "the 8+n wrap shape changed");
-        assert_eq!(off % core::mem::align_of::<f32>(), 0);
-        // The overread arm: any non-wrapping n > staged_len − 8.
+        assert!(8usize.checked_add(n_wrap).is_none());
+        // The overread arm: a non-wrapping n past the staged extent
+        // → HeaderOverrun via the `data_off > staged_len` gate.
         let staged_len = 4096usize; // one staged page
         let n_big = 0x0000_0001_0000_0000u64 as usize;
-        assert!(8usize.wrapping_add(n_big) + 256 * 4 > staged_len);
+        assert!(8usize.checked_add(n_big).expect("fits u64") > staged_len);
+        // And a legitimate in-extent data_off still refuses when the
+        // declared tensor bytes overrun the remaining window —
+        // [data_off, staged_len) is the only mappable range.
+        let declared = 1024usize.checked_mul(core::mem::size_of::<f32>()).unwrap();
+        assert!(declared > staged_len - 8, "payload overrun must refuse");
     }
 
     /// F-LLM-1-2 — `pos = kv.len_tokens()` appears at BOTH real
@@ -226,16 +253,41 @@ mod tests {
     /// `head_token` wraps, and the engine's only fail-on-full gate
     /// is `fail_on_context_full` — which the shipped domain pins
     /// true. Host model: pos freezes at cap.
+    /// Re-aimed (a-llm-corr): resolved — both impls derive `pos`
+    /// from the ring's new `pos_head` absolute counter (the
+    /// smallest contract addition: incremented once per completed
+    /// token, never saturating, reset in `clear`). RoPE angles
+    /// stay unique post-cap instead of recycling at
+    /// `capacity_tokens`.
     #[test]
     fn f_llm_1_2_wrap_mode_rope_pos_freeze() {
         for (file, name) in [(GGUF_MODEL, "gguf_model"), (STUB, "stub")] {
             let src = flat(&read_anchor(file));
             assert!(
-                src.contains("letpos=kv.len_tokens();"),
-                "{name} lost the `pos = kv.len_tokens()` line — re-derive F-LLM-1-2"
+                src.contains("letpos=kv.pos_head();"),
+                "{name} lost the `pos = kv.pos_head()` line — re-derive the F-LLM-1-2 fix"
+            );
+            assert!(
+                !src.contains("letpos=kv.len_tokens();"),
+                "{name} still derives pos from len_tokens — the fix did not land"
             );
         }
         let ring = flat(&read_anchor(RING));
+        // The contract addition: field, getter, increments at both
+        // completed-token arms, and the clear() reset.
+        assert!(
+            ring.contains("pos_head:usize,") && ring.contains("pubfnpos_head(&self)->usize"),
+            "the ring's pos_head contract addition moved"
+        );
+        assert_eq!(
+            ring.matches("self.pos_head+=1;").count(),
+            2,
+            "a pos_head increment arm moved"
+        );
+        assert!(
+            ring.contains("self.pos_head=0;"),
+            "the clear() reset moved"
+        );
         assert!(
             ring.contains("wrap-allowedcallersmustnotderive`pos`fromthis"),
             "the ring's pos-derivation prohibition moved"
@@ -268,20 +320,24 @@ mod tests {
             assistant.contains("fail_on_context_full:true,"),
             "the assistant fail_on_context_full pin moved"
         );
-        // Host model — len_tokens saturating counter + forbidden
-        // derivation reproduce the freeze.
+        // Host model — pos_head keeps counting past the cap: the
+        // RoPE position stays unique while len saturates and head
+        // wraps.
         let cap = 4usize;
         let mut len = 0usize;
         let mut head = 0usize;
+        let mut pos_head = 0usize;
         let mut positions = Vec::new();
         for _ in 0..cap + 3 {
-            positions.push(len); // pos = kv.len_tokens()
+            positions.push(pos_head); // pos = kv.pos_head()
             if len < cap {
                 len += 1;
             }
             head = (head + 1) % cap;
+            pos_head += 1;
         }
-        assert_eq!(&positions[cap..], &[cap, cap, cap], "pos must freeze at cap");
+        assert_eq!(&positions[cap..], &[4, 5, 6], "pos_head must keep counting");
+        assert_eq!(len, cap, "len still saturates at cap");
         assert_eq!(head, 3, "head keeps wrapping");
     }
 
@@ -289,67 +345,88 @@ mod tests {
     /// generation; it is cleared at publish; both waits time out
     /// and PROCEED; the worker ORs its bit unconditionally after
     /// running the job it claimed.
+    /// Re-aimed (a-llm-corr): resolved — `JOB_DONE_GEN` is a
+    /// per-worker done GENERATION array (the worker stores the
+    /// generation it completed, so a stale stamp can't satisfy a
+    /// newer wait); both waits return `bool` and a timeout refuses
+    /// the job loudly; the published pointer set is cleared after
+    /// consume/refuse and late claimants null-check it.
     #[test]
     fn f_llm_1_3_smp_done_bits_not_generation_stamped() {
         let main = flat(&read_anchor(LLM_MAIN));
         for needle in [
-            "staticJOB_DONE_BITS:AtomicU64=AtomicU64::new(0);",
+            "staticJOB_DONE_GEN:[AtomicU64;LLM_WORKER_COUNT]=",
             "staticJOB_GENERATION:AtomicU64=AtomicU64::new(0);",
-            "JOB_DONE_BITS.store(0,Ordering::Relaxed);",
-            "JOB_DONE_BITS.fetch_or(1u64<<worker_idx,Ordering::Release);",
+            "JOB_DONE_GEN[worker_idx].store(seen_generation,Ordering::Release);",
+            "fnwait_for_workers(active:usize,job_gen:u64)->bool",
+            "fnwait_for_worker_idle(active:usize)->bool",
             "\"[llm_agent]workeridletimeoutbits=\"",
-            "\"[llm_agent]workerdonetimeoutbits=\"",
+            "\"[llm_agent]workerdonetimeoutgen=\"",
+            "\"[llm_agent]SMPjobfailedgen=\"",
         ] {
             assert!(
                 main.contains(needle),
-                "SMP anchor `{needle}` moved — re-derive F-LLM-1-3"
+                "SMP anchor `{needle}` moved — re-derive the F-LLM-1-3 fix"
             );
         }
-        // The done mask carries no generation token — the or
-        // argument is the bare worker bit.
+        // The bare mask is gone entirely.
         assert!(
-            !main.contains("JOB_DONE_BITS.fetch_or(generation"),
-            "a generation-stamped done bit appeared — re-derive F-LLM-1-3"
+            !main.contains("JOB_DONE_BITS"),
+            "the ungenerationed JOB_DONE_BITS survived — the fix did not land"
         );
-        // Both waits end in fall-through return (fence then return /
-        // implicit) — no refusal propagates.
+        // The published pointer set is retired after consume/refuse
+        // and late claimants null-check before touching it.
+        assert!(
+            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 2,
+            "a JOB_C_PTR retire arm moved"
+        );
+        assert!(
+            main.contains("a_ptr.is_null()") && main.contains("c_ptr.is_null()"),
+            "the worker's retired-pointer validation moved"
+        );
+        // The wait still fences the result consumption.
         assert!(
             main.contains("fence(Ordering::Acquire);"),
             "the wait's acquire fence moved"
-        );
-        // The stale-pointer arm: JOB_C_PTR is a raw ptr to master's
-        // buffer, read by workers on the claimed job.
-        assert!(
-            main.contains("JOB_C_PTR.store(result.as_mut_slice().as_mut_ptr()asusize,"),
-            "the JOB_C_PTR publish moved"
         );
     }
 
     /// F-LLM-1-4 — `(signed_nibble − zero_point)` in i8 at the
     /// scalar and AVX2 legs; host model shows the wrap arms.
+    /// Re-aimed (a-llm-corr): resolved — both legs widen to i32
+    /// before subtracting (`i32::from(nibble) − i32::from(zp)`),
+    /// matching the GGML dequant semantics the code claims: the
+    /// full i8 × i8 domain can never wrap an i32 result. The
+    /// `zero_point: i8` contract field is unchanged.
     #[test]
     fn f_llm_1_4_i8_zero_point_wrap() {
         let mt = flat(&read_anchor(LLM_MT));
         assert!(
-            mt.contains("letq=(b.signed_nibble(idx)-b.zero_point)asf32;"),
-            "the scalar zp subtract moved — re-derive F-LLM-1-4"
+            mt.contains("letq=(i32::from(b.signed_nibble(idx))-i32::from(b.zero_point))asf32;"),
+            "the scalar i32-widened subtract moved — re-derive the F-LLM-1-4 fix"
         );
         assert!(
-            mt.contains("(b.signed_nibble(base)-zp)asi32,"),
-            "the AVX2 zp subtract moved — re-derive F-LLM-1-4"
+            mt.contains("letzp=i32::from(b.zero_point);")
+                && mt.contains("i32::from(b.signed_nibble(base))-zp,"),
+            "the AVX2 i32-widened subtract moved — re-derive the F-LLM-1-4 fix"
         );
         assert!(
             mt.contains("pubzero_point:i8,"),
             "the i8 zero_point field moved"
         );
-        // Host model — the wrap arms of `nibble − zp` in i8.
-        assert_eq!(7i8.wrapping_sub(-128i8), -121i8);
-        assert_eq!((-8i8).wrapping_sub(127i8), 121i8);
-        // The in-band arm is wrap-free: nibble ∈ [-8,7], zp ∈ [-8,15]
-        // keeps the difference inside [-128,127].
-        for nibble in -8i8..=7 {
-            for zp in -8i8..=15 {
-                let _ = nibble.checked_sub(zp).expect("in-band wraps");
+        // The old i8 arms are gone from both legs.
+        assert!(
+            !mt.contains("letq=(b.signed_nibble(idx)-b.zero_point)asf32;")
+                && !mt.contains("(b.signed_nibble(base)-zp)asi32,"),
+            "an i8 zp subtract survived — the widen did not land"
+        );
+        // Host model — i32 never wraps on the whole domain (was:
+        // 7 − (−128) → −121, −8 − 127 → 121 in i8).
+        assert_eq!(7i32 - (-128i32), 135);
+        assert_eq!((-8i32) - 127i32, -135);
+        for nibble in -128i32..=127 {
+            for zp in -128i32..=127 {
+                let _ = nibble.checked_sub(zp).expect("i32 wraps on i8 domain");
             }
         }
     }
@@ -357,6 +434,11 @@ mod tests {
     /// F-LLM-1-5 — the absent-weights arm: loader's Option staging
     /// vs the domain's unconditional WEIGHTS_VADDR read. (Anchors
     /// shared with F-LLM-1-1's pin are asserted there.)
+    /// Re-aimed (a-llm-corr): resolved — the loader maps the
+    /// `{magic, staged_len}` descriptor page unconditionally for
+    /// AgentKind::Llm, and the domain's `staged_weights_len` probe
+    /// refuses the weights legs on `staged_len == 0` — an absent
+    /// blob is a typed refusal, never a faulting read.
     #[test]
     fn f_llm_1_5_absent_weights_boot_fault() {
         let init = flat(&read_anchor(INIT_MAIN));
@@ -365,18 +447,29 @@ mod tests {
             "the safetensors find_file moved"
         );
         let loader = flat(&read_anchor(LOADER));
-        // The staged mapping is page-by-page inside `if let Some`.
+        // The payload still stages only on `Some` — but the
+        // descriptor page maps unconditionally for AgentKind::Llm.
         assert!(
             loader.contains("ifletSome(safetensors)=safetensors_data"),
             "the optional staging arm moved"
         );
-        let main = flat(&read_anchor(LLM_MAIN));
-        // No presence probe exists before the parse — the call sits
-        // directly on WEIGHTS_VADDR.
         assert!(
-            !main.contains("weights_present") && !main.contains("safetensors_len"),
-            "a weights-presence probe appeared — re-derive F-LLM-1-5"
+            loader.contains("ifagent_kind==AgentKind::Llm{")
+                && loader.contains("safetensors_data.map_or(0u64,|s|s.len()asu64)"),
+            "the unconditional info-page staging moved"
         );
+        let main = flat(&read_anchor(LLM_MAIN));
+        // The presence probe gates every weight-touching leg.
+        for needle in [
+            "fnstaged_weights_len()->Option<usize>",
+            "magic!=libveridian::types::LLM_WEIGHTS_INFO_MAGIC||staged_len==0",
+            "\"[llm_agent]weightsabsent—f32legsrefused\\n\"",
+        ] {
+            assert!(
+                main.contains(needle),
+                "the absent-weights refusal `{needle}` moved"
+            );
+        }
     }
 
     /// F-LLM-1-6 — claims-honesty anchors: (a) header-skip-only
@@ -387,9 +480,12 @@ mod tests {
     /// untrimmed preamble/turn arms.
     #[test]
     fn f_llm_1_6_claims_honesty_anchors() {
-        // (a) The "parse" is a u64 read + add — no JSON walk.
+        // (a) Re-aimed (a-llm-corr): the window mapper still walks
+        // no JSON — but it now bounds the payload window by the
+        // staged extent and names the file an f32 payload window,
+        // not a header parse.
         let mt = read_anchor(LLM_MT);
-        let fpos = mt.find("pub fn from_safetensors_ptr").unwrap();
+        let fpos = mt.find("pub fn from_safetensors_window").unwrap();
         let body = &mt[fpos..(fpos + 1200).min(mt.len())];
         for absent in ["dtype", "\"data_offsets\"", "json"] {
             assert!(
@@ -397,7 +493,10 @@ mod tests {
                 "a real safetensors header parse appeared — re-derive F-LLM-1-6(a)"
             );
         }
-        // (b) Greedy is the only Sampler impl; the doc names G5.
+        // (b) Re-aimed (a-llm-corr): Greedy is still the only
+        // Sampler impl, and the doc no longer promises a
+        // temperature/top-p leg — it names the trait the extension
+        // point instead.
         let sampler = read_anchor(SAMPLER);
         assert_eq!(
             sampler.matches("impl Sampler for").count(),
@@ -409,8 +508,8 @@ mod tests {
             "the Greedy impl moved"
         );
         assert!(
-            sampler.contains("temperature/top-p"),
-            "the advertised sampler roadmap moved"
+            sampler.contains("only shipped sampler"),
+            "the honest sampler doc moved"
         );
         // (c) llm_agent registers then idles — the tail is a bare
         // yield loop with no serve arm.
@@ -427,25 +526,34 @@ mod tests {
             main_flat.contains("loop{yield_now();}"),
             "the bare yield tail moved"
         );
-        // (d) The dead-in-practice unwrap arms.
-        let assistant = read_anchor(ASSISTANT);
+        // (d) Re-aimed (a-llm-corr): both call sites match the
+        // fallible planner into an err_reply — no unwrap arm.
+        let assistant = flat(&read_anchor(ASSISTANT));
         assert_eq!(
             assistant
                 .matches("ScratchPlan::for_config(model.config()).unwrap()")
                 .count(),
-            2,
-            "a ScratchPlan unwrap arm moved — re-derive F-LLM-1-6(d)"
+            0,
+            "a ScratchPlan unwrap arm survived — re-derive the F-LLM-1-6(d) fix"
         );
-        // (e) The GGUF reader bounds every tensor's end but records
-        // no overlap check between tensors.
+        assert_eq!(
+            assistant
+                .matches("matchScratchPlan::for_config(model.config())")
+                .count(),
+            2,
+            "a ScratchPlan graceful arm moved"
+        );
+        // (e) Re-aimed (a-llm-corr): the second pass now carries
+        // `prev_end` monotonic disjointness — a tensor's offset
+        // before the previous region's end → TensorDataOverlap.
         let reader = read_anchor(READER);
         assert!(
             reader.contains("data.len()"),
             "the reader extent bound moved"
         );
         assert!(
-            !reader.contains("overlap"),
-            "a tensor-overlap check appeared — re-derive F-LLM-1-6(e)"
+            reader.contains("TensorDataOverlap") && reader.contains("prev_end"),
+            "the tensor-overlap disjointness arm moved"
         );
         // (f) f16_to_f32 propagates inf/NaN.
         let ggml = flat(&read_anchor(GGML));
@@ -464,19 +572,40 @@ mod tests {
             shared.contains("pubhist_dropped:u32") && shared.contains("pubmem_dropped:u32"),
             "the compose drop counters moved"
         );
+        // (g) Re-aimed (a-llm-corr): a buf-bound-clamped tail is no
+        // longer silent — compose_prompt stamps `+? more` over the
+        // last bytes, the same can't-know mark the inject arms use.
+        assert!(
+            shared.contains("out[n-MEM_INJECT_TRUNC.len()..n].copy_from_slice(MEM_INJECT_TRUNC);"),
+            "the compose tail truncation stamp moved"
+        );
     }
 
     /// F-LLM-1-7 — the nibble-order inversion: llm_agent even→HIGH,
     /// microtensor-core even→LOW, GGML lo=elem i / hi=elem i+16.
+    /// Re-aimed (a-llm-corr): resolved — llm_agent's `signed_nibble`
+    /// now decodes even→LOW like `microtensor-core`, and the smoke
+    /// fabricates an asymmetric `0x12` byte so the leg actually
+    /// exercises the order.
     #[test]
     fn f_llm_1_7_nibble_convention_inversion() {
         let mt = read_anchor(LLM_MT);
-        // llm_agent: even index → high nibble.
+        // llm_agent: even index → LOW nibble — unified with core.
         let pos = mt.find("fn signed_nibble").expect("signed_nibble gone");
         let body = flat(&mt[pos..(pos + 700).min(mt.len())]);
         assert!(
-            body.contains("ifidx%2==0{(byte>>4)&0x0f}else{byte&0x0f}"),
-            "llm_agent's even→HIGH nibble arm moved — re-derive F-LLM-1-7"
+            body.contains("ifidx%2==0{byte&0x0f}else{(byte>>4)&0x0f}"),
+            "llm_agent's even→LOW nibble arm moved — re-derive the F-LLM-1-7 fix"
+        );
+        assert!(
+            !body.contains("ifidx%2==0{(byte>>4)&0x0f}"),
+            "the even→HIGH arm survived — the fix did not land"
+        );
+        // The smoke exercises the order with an asymmetric byte.
+        let main_flat = flat(&read_anchor(LLM_MAIN));
+        assert!(
+            main_flat.contains("letint4_bytes=alloc::vec![0x12u8;(elems+1)/2];"),
+            "the asymmetric int4 fabricated byte moved"
         );
         // microtensor-core: even index → LOW nibble.
         let core = read_anchor(CORE_I4);
@@ -497,24 +626,26 @@ mod tests {
             quant.contains("(qs[:16] & 0x0F) | ((qs[16:] & 0x0F) << 4)"),
             "the G6 migrator pack moved"
         );
-        // And the two domains decode the same byte differently —
-        // the asymmetric byte proves the divergence the 0x11 smoke
-        // cannot see.
+        // Both domains now decode the same byte identically —
+        // the asymmetric byte proves the unification.
         let byte = 0x12u8;
-        let llm_agent_even = (byte >> 4) & 0x0f; // 1
+        let llm_agent_even = byte & 0x0f; // 2 — even→LOW
         let core_even = byte & 0x0f; // 2
-        assert_ne!(llm_agent_even, core_even);
+        assert_eq!(llm_agent_even, core_even);
     }
 
     /// F-LLM-1-8 — the paged `push_full_token` wrap-mode return
     /// wart vs ring's physical-slot return, plus the planner
     /// display wrap.
+    /// Re-aimed (a-llm-corr): resolved — paged returns the physical
+    /// slot just written (ring's contract), and all four planner
+    /// display ceilings use `saturating_add`.
     #[test]
     fn f_llm_1_8_paged_return_and_planner_wrap() {
         let paged = flat(&read_anchor(PAGED));
         assert!(
-            paged.contains("Ok(self.len_tokens-1)"),
-            "the paged len_tokens-1 return moved — re-derive F-LLM-1-8"
+            paged.contains("Ok(physical_slot)") && !paged.contains("Ok(self.len_tokens-1)"),
+            "the paged physical-slot return moved — re-derive the F-LLM-1-8 fix"
         );
         let ring = flat(&read_anchor(RING));
         assert!(
@@ -523,9 +654,14 @@ mod tests {
         );
         let planner = flat(&read_anchor(PLANNER));
         assert_eq!(
-            planner.matches("(self.total_bytes+1023)/1024").count(),
+            planner.matches("self.total_bytes.saturating_add(1023)/1024").count(),
             2,
-            "the planner kib display wrap moved"
+            "the planner kib saturating display moved"
+        );
+        assert_eq!(
+            planner.matches("self.total_bytes.saturating_add(1024*1024-1)/(1024*1024)").count(),
+            2,
+            "the planner mib saturating display moved"
         );
     }
 

@@ -12,6 +12,12 @@ pub struct RingKvCache<'a, T> {
     values: &'a mut [T],
     head_token: usize,
     len_tokens: usize,
+    /// Absolute index the next completed token gets — a monotonic
+    /// counter that never saturates and never wraps short of
+    /// usize::MAX (F-LLM-1-2). Unlike `len_tokens`/`head_token` it
+    /// stays unique across evictions, so wrap-allowed callers can
+    /// derive RoPE `pos` from it.
+    pos_head: usize,
 }
 
 impl<'a, T: Copy + Default> RingKvCache<'a, T> {
@@ -31,6 +37,7 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
             values,
             head_token: 0,
             len_tokens: 0,
+            pos_head: 0,
         })
     }
 
@@ -48,11 +55,20 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
 
     /// Occupancy count — saturating: it stops at `capacity_tokens`
     /// once the ring is full while `head_token` keeps wrapping
-    /// (m-G-2). It is NEVER an absolute sequence index: readers
-    /// needing the eviction position use `head_token`-relative math,
-    /// and wrap-allowed callers must not derive `pos` from this.
+    /// (m-G-2). It is NEVER an absolute sequence index:
+    /// wrap-allowed callers must not derive `pos` from this — the
+    /// eviction-safe position is [`Self::pos_head`].
     pub fn len_tokens(&self) -> usize {
         self.len_tokens
+    }
+
+    /// Absolute sequence index the next completed token gets — the
+    /// monotonic position `len_tokens` can't provide under wrap
+    /// (F-LLM-1-2). Readers needing the eviction position — RoPE
+    /// `pos` — derive it from this; it counts completed token
+    /// pushes, not stored slots.
+    pub fn pos_head(&self) -> usize {
+        self.pos_head
     }
 
     pub fn is_empty(&self) -> bool {
@@ -66,6 +82,7 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
     pub fn clear(&mut self) {
         self.len_tokens = 0;
         self.head_token = 0;
+        self.pos_head = 0;
     }
 
     pub fn push_token(
@@ -96,6 +113,7 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
                 self.len_tokens += 1;
             }
             self.head_token = (self.head_token + 1) % self.capacity_tokens();
+            self.pos_head += 1;
         }
 
         Ok(slot)
@@ -126,6 +144,7 @@ impl<'a, T: Copy + Default> RingKvCache<'a, T> {
             self.len_tokens += 1;
         }
         self.head_token = (self.head_token + 1) % self.capacity_tokens();
+        self.pos_head += 1;
 
         Ok(slot)
     }

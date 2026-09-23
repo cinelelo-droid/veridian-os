@@ -103,9 +103,20 @@ impl<'a> GgufFile<'a> {
         // Second pass: resolve each tensor's data range, check alignment +
         // bounds + element/byte-size math.
         let mut cursor = tensor_info_start;
+        // A tensor's declared offset must begin at or after the
+        // previous region's end — producer convention, the same
+        // sorted+disjoint order the offsets are emitted in — so two
+        // regions can never share bytes (F-LLM-1-6(e)). Per-tensor
+        // bounds stay out-of-bounds-checked; this adds the
+        // cross-tensor disjointness the field layout already
+        // promises.
+        let mut prev_end = data_start;
         for _ in 0..tensor_count {
             let (info, p) = read_tensor_info(data, cursor, data_start, alignment)?;
             let byte_len = info.byte_len()?;
+            if info.file_offset < prev_end {
+                return Err(GgufError::TensorDataOverlap);
+            }
             let end = info
                 .file_offset
                 .checked_add(byte_len)
@@ -113,6 +124,7 @@ impl<'a> GgufFile<'a> {
             if end > data.len() {
                 return Err(GgufError::TensorDataOutOfBounds);
             }
+            prev_end = end;
             cursor = p;
         }
 

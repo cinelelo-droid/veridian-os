@@ -140,6 +140,21 @@ pub struct QuantizedTensor<'a> {
     pub zero_point: i8,
 }
 
+/// Typed refusals from [`Tensor::from_safetensors_window`] —
+/// file-controlled values that failed a bound, reported as an error
+/// rather than a wrong pointer or a fault (F-LLM-1-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeightsError {
+    /// The file's u64 header length wraps usize or runs past the
+    /// staged extent — `data_ptr` never forms.
+    HeaderOverrun,
+    /// The declared tensor byte count does not fit inside
+    /// `[data_off, staged_len)`.
+    PayloadOverrun,
+    /// The payload start is not f32-aligned.
+    MisalignedPayload,
+}
+
 impl<'a> QuantizedTensor<'a> {
     pub fn from_int4_parts(
         shape: Vec<usize>,
@@ -170,10 +185,13 @@ impl<'a> QuantizedTensor<'a> {
     #[inline]
     fn signed_nibble(&self, idx: usize) -> i8 {
         let byte = self.bytes[idx / 2];
+        // Even element index → LOW nibble — the microtensor-core /
+        // GGML convention (element `i` is the low nibble), unified
+        // from this domain's historical even→HIGH order (F-LLM-1-7).
         let nibble = if idx % 2 == 0 {
-            (byte >> 4) & 0x0f
-        } else {
             byte & 0x0f
+        } else {
+            (byte >> 4) & 0x0f
         };
         if (nibble & 0x08) != 0 {
             (nibble as i8) - 16
@@ -224,24 +242,52 @@ impl<'a> Tensor<'a> {
         }
     }
 
-    /// Parse a safetensors file directly from memory when its f32 payload is aligned.
-    pub fn from_safetensors_ptr(base_ptr: *const u8, shape: Vec<usize>) -> Self {
+    /// Map the f32 payload window of a staged safetensors image —
+    /// `staged_len` is the loader-reported extent of the mapping at
+    /// `base_ptr` (the domain's descriptor probe). Checked arithmetic
+    /// end-to-end: `8 + n` via `checked_add`, `data_ptr` bounded
+    /// inside `[base_ptr, base_ptr + staged_len)`, the declared tensor
+    /// byte count bounded inside `[data_off, staged_len)` — every
+    /// `+`/`*` on file-controlled values goes through `checked_*` and
+    /// any violation is a typed refusal, never a wrong pointer or a
+    /// fault (F-LLM-1-1). The f32-alignment gate stands. This is a
+    /// payload window, not a header parse — the JSON block is skipped
+    /// by length, never walked (F-LLM-1-6(a)).
+    pub fn from_safetensors_window(
+        base_ptr: *const u8,
+        staged_len: usize,
+        shape: Vec<usize>,
+    ) -> Result<Self, WeightsError> {
+        if staged_len < size_of::<u64>() {
+            return Err(WeightsError::HeaderOverrun);
+        }
         let n = unsafe { core::ptr::read_unaligned(base_ptr as *const u64) } as usize;
-        let data_ptr = unsafe { base_ptr.add(8 + n) };
-        assert_eq!(
-            data_ptr as usize % align_of::<f32>(),
-            0,
-            "safetensors f32 payload is not f32-aligned"
-        );
-
-        let num_elements = checked_num_elements(&shape);
+        let data_off = 8usize
+            .checked_add(n)
+            .ok_or(WeightsError::HeaderOverrun)?;
+        if data_off > staged_len {
+            return Err(WeightsError::HeaderOverrun);
+        }
+        let num_elements = shape
+            .iter()
+            .try_fold(1usize, |acc, &d| acc.checked_mul(d))
+            .ok_or(WeightsError::PayloadOverrun)?;
+        let tensor_bytes = num_elements
+            .checked_mul(size_of::<f32>())
+            .ok_or(WeightsError::PayloadOverrun)?;
+        if tensor_bytes > staged_len - data_off {
+            return Err(WeightsError::PayloadOverrun);
+        }
+        let data_ptr = unsafe { base_ptr.add(data_off) };
+        if data_ptr as usize % align_of::<f32>() != 0 {
+            return Err(WeightsError::MisalignedPayload);
+        }
         let raw_floats =
             unsafe { core::slice::from_raw_parts(data_ptr as *const f32, num_elements) };
-
-        Self {
+        Ok(Self {
             shape,
             data: Storage::Mapped(raw_floats),
-        }
+        })
     }
 
     /// Create a new tensor with a given shape and data.
@@ -438,7 +484,10 @@ pub fn matmul_int4_scalar_into(
             let mut sum = 0.0;
             for l in 0..k {
                 let idx = l * n + j;
-                let q = (b.signed_nibble(idx) - b.zero_point) as f32;
+                // Widen before subtracting — `nibble − zero_point`
+                // is computed in i32, never i8 (F-LLM-1-4); matches
+                // the upstream GGML dequant semantics.
+                let q = (i32::from(b.signed_nibble(idx)) - i32::from(b.zero_point)) as f32;
                 sum += a[i * k + l] * q * b.scale_for(l, j, n);
             }
             c[i * n + j] = sum;
@@ -631,16 +680,19 @@ unsafe fn matmul_int4_avx2_tiled(
                         let mut acc = unsafe { _mm256_load_ps(c.as_ptr().add(i * n + j)) };
                         for l in kk..k_end {
                             let base = l * n + j;
-                            let zp = b.zero_point;
+                            // i32 widening like the scalar leg
+                            // (F-LLM-1-4) — the i8 subtract wraps
+                            // for |nibble − zp| > 127.
+                            let zp = i32::from(b.zero_point);
                             let q = _mm256_setr_epi32(
-                                (b.signed_nibble(base) - zp) as i32,
-                                (b.signed_nibble(base + 1) - zp) as i32,
-                                (b.signed_nibble(base + 2) - zp) as i32,
-                                (b.signed_nibble(base + 3) - zp) as i32,
-                                (b.signed_nibble(base + 4) - zp) as i32,
-                                (b.signed_nibble(base + 5) - zp) as i32,
-                                (b.signed_nibble(base + 6) - zp) as i32,
-                                (b.signed_nibble(base + 7) - zp) as i32,
+                                i32::from(b.signed_nibble(base)) - zp,
+                                i32::from(b.signed_nibble(base + 1)) - zp,
+                                i32::from(b.signed_nibble(base + 2)) - zp,
+                                i32::from(b.signed_nibble(base + 3)) - zp,
+                                i32::from(b.signed_nibble(base + 4)) - zp,
+                                i32::from(b.signed_nibble(base + 5)) - zp,
+                                i32::from(b.signed_nibble(base + 6)) - zp,
+                                i32::from(b.signed_nibble(base + 7)) - zp,
                             );
                             let qf = _mm256_cvtepi32_ps(q);
                             let scales = match b.scales {
