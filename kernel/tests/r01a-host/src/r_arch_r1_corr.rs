@@ -362,8 +362,9 @@ mod tests {
         }
     }
 
-    /// The `| arch-r1-corr |` row is the LAST row of `## U-ledger` and
-    /// the sidecar exists at the convention path carrying its fields.
+    /// The `| arch-r1-corr |` row is present in `## U-ledger` (only
+    /// `| U` wave rows may follow it) and the sidecar exists at the
+    /// convention path carrying its fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
@@ -385,6 +386,7 @@ mod tests {
         // Re-aim (audit-comp-1): the arch-r1-corr row was the
         // ledger END at lane time; audit-comp-1 appended its row
         // after it — assert only successor-family rows follow.
+        // Re-aim (u17-merge): `| U` admitted for the U17 wave row.
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
@@ -392,7 +394,8 @@ mod tests {
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| ulib-")
                     || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| boot-"),
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| U"),
                 "an unexpected U-ledger row follows arch-r1-corr: {next_row:?}"
             );
         }

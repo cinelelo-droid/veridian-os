@@ -48,3 +48,12 @@ opt-level = 2
 # demand edge. Package-scoped: no other member's codegen changes.
 [profile.release.package.vmm_smoke]
 opt-level = "z"
+
+# U17 (A-U17-FILEOPS): the wave-5 file-utility verbs grew the shell
+# past its 60-slot staging span (63 ELF pages → demand 68); the span
+# cannot grow (the spawn-pool bands own 3760..3888 below the limit,
+# the LLM worker floors cap at 3696 above the base), so the crate
+# builds size-optimized — the vmm_smoke 38.2 precedent verbatim.
+# Package-scoped: no other member's codegen changes.
+[profile.release.package.shell]
+opt-level = "z"

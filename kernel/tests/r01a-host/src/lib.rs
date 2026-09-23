@@ -8955,3 +8955,11 @@ pub mod r_boot_r1_corr;
 // shape/no-ghost, and the `| ulib-rev-1 |` ledger-row-END + sidecar
 // fields.
 pub mod r_ulib_rev1;
+
+// Lane U17 (u/17-fileops): A-U17-FILEOPS — the wave-5 shell file
+// utilities (diff/cmp/cut/tr/file; stat rides its preexisting arm)
+// pins: the dispatch arms + help rows, the named bound consts, the
+// verbatim refusal classes + u17_err shape, the bounded pulls and
+// per-command door epochs, the zero-wire-change guarantee, and the
+// ledger-row position + sidecar fields.
+pub mod r_u17;

@@ -284,12 +284,19 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| U"))
             .collect();
+        // Re-aim (u17-merge): U17's `| U` row may follow U16's — the
+        // last row is a `| U` family row; U16's own row still sits
+        // immediately after U15's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U16"),
-            "the last U-ledger U-row must be U16's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
-        assert!(last.contains("u/16-fileops"));
+        let u16 = rows
+            .iter()
+            .find(|r| r.starts_with("| U16"))
+            .expect("the U16 ledger row is gone");
+        assert!(u16.contains("u/16-fileops"));
         let u15_pos = rows
             .iter()
             .position(|r| r.starts_with("| U15"))
