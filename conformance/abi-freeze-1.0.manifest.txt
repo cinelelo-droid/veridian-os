@@ -639,12 +639,13 @@ SPAWN_ERR_ALREADY_EXITED: u64 = 12
 SPAWN_ERR_KILL_FAILED: u64 = 13
 SPAWN_ERR_FORBIDDEN: u64 = 14
 SPAWN_ERR_PROC_TABLE_FULL: u64 = 15
+SPAWN_ERR_STALE_BINDING: u64 = 16
 SPAWN_SERVICE_NAME: &str = "pm"
 SPAWN_REQUEST_OPS_V1: [u64; 6] = [ SPAWN_OP_HELLO, SPAWN_OP_RUN, SPAWN_OP_LIST, SPAWN_OP_STATUS, SPAWN_OP_NEXT, SPAWN_OP_CLOSE, ]
 SPAWN_REPLY_OPS_V1: [u64; 3] = [SPAWN_OP_ACK, SPAWN_OP_ERR, SPAWN_OP_DONE]
 SPAWN_ERR_CODES_V1: [u64; 10] = [ SPAWN_ERR_MALFORMED, SPAWN_ERR_UNSUPPORTED_VERSION, SPAWN_ERR_UNKNOWN_OP, SPAWN_ERR_NO_HELLO, SPAWN_ERR_BUSY, SPAWN_ERR_NO_SUCH_PROGRAM, SPAWN_ERR_POOL_EXHAUSTED, SPAWN_ERR_SPAWN_FAILED, SPAWN_ERR_NO_SUCH_PID, SPAWN_ERR_PROGRAM_TOO_LARGE, ]
 SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET]
-SPAWN_ERR_CODES_V2: [u64; 5] = [ SPAWN_ERR_NOT_SPAWNED, SPAWN_ERR_ALREADY_EXITED, SPAWN_ERR_KILL_FAILED, SPAWN_ERR_FORBIDDEN, SPAWN_ERR_PROC_TABLE_FULL, ]
+SPAWN_ERR_CODES_V2: [u64; 6] = [ SPAWN_ERR_NOT_SPAWNED, SPAWN_ERR_ALREADY_EXITED, SPAWN_ERR_KILL_FAILED, SPAWN_ERR_FORBIDDEN, SPAWN_ERR_PROC_TABLE_FULL, SPAWN_ERR_STALE_BINDING, ]
 SPAWN_BUDGET_ROW_WORDS: usize = 6
 
 [consts shared/src/assist_contract.rs]
@@ -999,6 +1000,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim | record-class: contract snapshot inline; no surface change
 F-40-1-7 discharge | Phase 40.4 | shared/src/syscall_abi.rs //! register-map | record-class: doc-hygiene; no const change
 m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: tools/freeze_manifest.py watch-set extension (§7 wire .rs pub const surface now extracted; FIELD_RE non-pub fields watched; //-comment const swallow fixed) + .github/workflows/abi-freeze.yml abi_gates CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched
+a-i1-corr (A-I1-1) | corr/a-i1 | shared/src/spawn_contract.rs — SPAWN_ERR_STALE_BINDING 16 adjoined; SPAWN_ERR_CODES_V2 [u64; 5] → [u64; 6] | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed
 
 [decisions docs/ring0/decisions]
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md

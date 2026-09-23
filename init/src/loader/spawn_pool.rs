@@ -262,4 +262,18 @@ impl SpawnPool {
     pub fn tid_is_spawned(&self, tid: u64) -> bool {
         tid != 0 && self.tids.iter().any(|&t| t == tid)
     }
+
+    /// The spawned thread's tid recorded on band `index` — 0 on a
+    /// released/unrecorded band. KILL's victim-identity check binds
+    /// the door's probe TCB to it (a-i1-corr/A-I1-1): tid↔index is
+    /// fixed for a thread's lifetime, so a dead recorded tid under a
+    /// live-resolving band cap is the stale-binding verdict, never a
+    /// victim to delete.
+    pub fn band_tid(&self, index: usize) -> u64 {
+        if index < MAX_SPAWNED_PROGRAMS {
+            self.tids[index]
+        } else {
+            0
+        }
+    }
 }

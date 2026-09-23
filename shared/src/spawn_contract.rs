@@ -185,6 +185,15 @@ pub const SPAWN_ERR_FORBIDDEN: u64 = 14;
 /// and the refusal is typed (m-U2-6).
 pub const SPAWN_ERR_PROC_TABLE_FULL: u64 = 15;
 
+/// `SPAWN_ERR_STALE_BINDING` `16` — KILL's victim-identity check
+/// refused (a-i1-corr/A-I1-1): the band's TCB cap resolved live
+/// while the band's recorded spawn tid is dead — the cap's binding
+/// is stale and the live thread is an innocent on the recycled
+/// index. The honest answer is refuse: the door never deletes the
+/// wrong thread, and the sweep's corrected state — not a guessed
+/// victim — clears the band.
+pub const SPAWN_ERR_STALE_BINDING: u64 = 16;
+
 /// The service name the door registers under (`registry` OP_REGISTER).
 pub const SPAWN_SERVICE_NAME: &str = "pm";
 
@@ -230,15 +239,17 @@ pub const SPAWN_ERR_CODES_V1: [u64; 10] = [
 /// The v2 request ops — appended under the amendment convention.
 pub const SPAWN_REQUEST_OPS_V2: [u64; 2] = [SPAWN_OP_KILL, SPAWN_OP_BUDGET];
 
-/// The v2 ERR codes — the refusal alphabet stays contiguous 1..=15
+/// The v2 ERR codes — the refusal alphabet stays contiguous 1..=16
 /// (11..=13 at U8; `FORBIDDEN`/`PROC_TABLE_FULL` adjoin under the
-/// U-corr2 amendment).
-pub const SPAWN_ERR_CODES_V2: [u64; 5] = [
+/// U-corr2 amendment; `STALE_BINDING` adjoins under the a-i1-corr
+/// amendment).
+pub const SPAWN_ERR_CODES_V2: [u64; 6] = [
     SPAWN_ERR_NOT_SPAWNED,
     SPAWN_ERR_ALREADY_EXITED,
     SPAWN_ERR_KILL_FAILED,
     SPAWN_ERR_FORBIDDEN,
     SPAWN_ERR_PROC_TABLE_FULL,
+    SPAWN_ERR_STALE_BINDING,
 ];
 
 /// One BUDGET pull row — `[totals|band_index, live|used, ...]`; the
@@ -329,6 +340,32 @@ pub const SPAWN_BUDGET_ROW_WORDS: usize = 6;
 // band down — a pid-less domain could never be KILLed by pid, so
 // the spawn rolls back instead of recording nothing.
 
+// ─── a-i1-corr amendment (audit-init-1 dispositions) ────────────
+//
+// A-I1-1 KILL victim-identity check. A band TCB cap whose binding
+// outlived its thread resolves the recycled index's next thread as
+// if it were the band's — a `kill` would then delete an innocent
+// (the stale-binding chain the audit found: wedge + wrong-victim).
+// Post-fix the state is unreachable — `delete_thread` sweeps every
+// bound TCB object, and `SYS_TCB_BIND_THREAD` refuses a target on
+// the death path — but the door still proves identity before the
+// delete: it binds its scratch probe TCB to the band's recorded
+// spawn tid, and a dead recorded tid under a live-resolving band
+// cap answers typed `stale-binding` (`16`). The refusal never
+// deletes and never reaps — the sweep's corrected state, not a
+// guessed victim, clears the band. The code adjoins contiguously
+// per the amendment convention; every existing op's wire shape is
+// unchanged.
+//
+// A-I1-4 sanctioned probe-priority. `SYS_TCB_BIND_THREAD` applies
+// the probe object's stored priority to the probed thread — the
+// U-corr2 amendment already establishes a retyped scratch TCB
+// carries default priority `128`, the same value every ring-3
+// domain runs at (the band sweep's `SPAWNED_DOMAIN_PRIORITY`). The
+// write is the bound: `128` is THE sanctioned probe-priority, a
+// load-bearing contract line — a read-only liveness verb is the
+// cleaner shape but over-scope for a note.
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,7 +398,7 @@ mod tests {
         for (i, op) in SPAWN_REQUEST_OPS_V2.iter().enumerate() {
             assert_eq!(*op, SPAWN_OP_DONE + 1 + i as u64);
         }
-        assert_eq!(SPAWN_ERR_CODES_V2.len(), 5);
+        assert_eq!(SPAWN_ERR_CODES_V2.len(), 6);
         assert_eq!(SPAWN_ERR_CODES_V2[0], SPAWN_ERR_CODES_V1[9] + 1);
         for (i, code) in SPAWN_ERR_CODES_V2.iter().enumerate() {
             assert_eq!(*code, 11 + i as u64);

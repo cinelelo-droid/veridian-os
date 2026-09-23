@@ -201,7 +201,10 @@ const MAX_REGISTRY_CNODES: usize = 256;
 const MAX_REGISTRY_UNTYPEDS: usize = 256;
 const MAX_REGISTRY_ENDPOINTS: usize = 256;
 const MAX_REGISTRY_NOTIFICATIONS: usize = 256;
-const MAX_REGISTRY_TCBS: usize = 256;
+/// a-i1-corr (A-I1-1): pub(crate) — `delete_thread` sizes its
+/// captured-binding buffer by the same bound: a thread can never carry
+/// more bound TCB objects than the registry itself holds.
+pub(crate) const MAX_REGISTRY_TCBS: usize = 256;
 const MAX_REGISTRY_FRAMES: usize = 12288;
 // R0.5 (Phase 14 / A1): Vm-family object registries — capacities live in
 // crate::vm so the object model and the registry share one bound.
@@ -7675,25 +7678,38 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
-/// The TCB object a thread is bound through — answered as a registry
-/// id, not the thread index. An object's `bound_thread_idx` names only
-/// the scheduler table index it was bound to; once that index is
+/// The TCB objects a thread is bound through — answered as registry
+/// ids, not the thread index. An object's `bound_thread_idx` names
+/// only the scheduler table index it was bound to; once that index is
 /// erased it is free to carry a different thread, so the death path
-/// must clear the binding by object identity — an index scan after
-/// the fact cannot tell the stale binding from a fresh one.
-pub(crate) fn tcb_object_bound_to_thread(thread_idx: usize) -> Option<u64> {
+/// must clear bindings by object identity — an index scan after the
+/// fact cannot tell a stale binding from a fresh one.
+///
+/// a-i1-corr (A-I1-1): the first-hit find became a full scan — a
+/// thread may carry SEVERAL bound objects (SYS_TCB_CREATE's own bind
+/// plus every probe's scratch-TCB bind: a `SYS_TCB_BIND_THREAD` leaves
+/// its object bound to the last-probed index), and every survivor
+/// resolves the recycled index's next thread as if it were its own.
+/// `out` receives each matching object's registry id `(slot + 1)`;
+/// the count returned is bounded by the registry, never by the caller.
+pub(crate) fn tcb_objects_bound_to_thread(
+    thread_idx: usize,
+    out: &mut [u64; MAX_REGISTRY_TCBS],
+) -> usize {
     let space = CAP_SPACE.lock();
-    space
-        .tcbs
-        .iter()
-        .enumerate()
-        .find(|(_, slot)| {
-            slot.object
-                .as_ref()
-                .map(|tcb| tcb.bound_thread_idx())
-                == Some(Some(thread_idx))
-        })
-        .map(|(i, _)| (i + 1) as u64)
+    let mut count = 0usize;
+    for (i, slot) in space.tcbs.iter().enumerate() {
+        if slot
+            .object
+            .as_ref()
+            .map(|tcb| tcb.bound_thread_idx())
+            == Some(Some(thread_idx))
+        {
+            out[count] = (i + 1) as u64;
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Clear `object_ref`'s thread binding — but only while it still names
@@ -7706,6 +7722,17 @@ pub(crate) fn unbind_tcb_object_if_bound_to(object_ref: u64, expected_idx: usize
         if tcb.bound_thread_idx() == Some(expected_idx) {
             tcb.unbind_thread();
         }
+    }
+}
+
+/// a-i1-corr (A-I1-1): clear EVERY captured TCB object still bound to
+/// `thread_idx` — `delete_thread`'s post-erase sweep over the set
+/// `tcb_objects_bound_to_thread` captured while the thread occupied
+/// the index. Identity-scoped per object, so an object re-bound to a
+/// different index by the time its clear lands is skipped untouched.
+pub(crate) fn unbind_all_tcb_objects_bound_to(bound_objects: &[u64], thread_idx: usize) {
+    for &object_ref in bound_objects {
+        unbind_tcb_object_if_bound_to(object_ref, thread_idx);
     }
 }
 

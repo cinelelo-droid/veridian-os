@@ -152,7 +152,14 @@ pub extern "C" fn _start() -> ! {
             reply_msg.cap_transfer[0] = Some(Capability {
                 cap_type: CapType::Endpoint, // Assumption for Naming Server
                 object_ref: cptr,
-                rights: CapRights::ALL,
+                // a-i1-corr/A-I1-5: the LOOKUP mint narrows to
+                // WRITE-only — every in-tree resolver need is SEND on
+                // the resolved endpoint, and GRANT/READ were minted
+                // wider than any resolver's use. A service that ever
+                // needs more declares its granted rights as a
+                // registration field at OP_REGISTER, not a blanket
+                // LOOKUP right.
+                rights: CapRights::WRITE,
                 badge: 0, // Delegating without a new badge (or keeping the current)
             });
             reply_msg.info.extra_caps = 1;

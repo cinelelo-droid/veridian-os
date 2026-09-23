@@ -3437,15 +3437,23 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // lock). This is called unconditionally; the inner backstop below is kept.
     crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
 
-    // A cap-space TCB object bound to this thread records only the table
-    // index — the index is about to be freed and may carry a different
-    // thread before the binding is cleared, so identity (the object's
-    // registry id) is captured while the thread still occupies it.
-    // `delete_thread` may still fail-closed below, and the binding must
-    // stay intact for a live thread, so the clear itself waits until
-    // after the erase lands. CAP_SPACE is taken here with no scheduler
-    // locks held — the same discipline as the purge above.
-    let bound_tcb_object = crate::cap::space::tcb_object_bound_to_thread(thread_idx);
+    // The cap-space TCB objects bound to this thread record only the
+    // table index — the index is about to be freed and may carry a
+    // different thread before the bindings are cleared, so identity
+    // (each object's registry id) is captured while the thread still
+    // occupies it. A thread may carry SEVERAL bound objects —
+    // SYS_TCB_CREATE's own bind plus every probe's scratch-TCB bind
+    // (a-i1-corr/A-I1-1: the first-hit capture left the rest
+    // stale-bound to the recycled index) — and all must be swept.
+    // `delete_thread` may still fail-closed below, and the bindings
+    // must stay intact for a live thread, so the clear itself waits
+    // until after the erase lands. CAP_SPACE is taken here with no
+    // scheduler locks held — the same discipline as the purge above.
+    let mut bound_tcb_objects = [0u64; crate::cap::space::MAX_REGISTRY_TCBS];
+    let bound_tcb_count = crate::cap::space::tcb_objects_bound_to_thread(
+        thread_idx,
+        &mut bound_tcb_objects,
+    );
 
     loop {
         let (cpu, state) = {
@@ -3545,14 +3553,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         drop(q);
 
-        // The index is free: clear the stale cap-space binding so a
-        // `bound_tcb_thread_idx` on the dead thread's TCB cap fails
-        // instead of resolving to whichever thread later occupies the
-        // index. Identity-scoped — a re-bound object is not touched;
-        // CAP_SPACE is taken with no scheduler locks held.
-        if let Some(object_ref) = bound_tcb_object {
-            crate::cap::space::unbind_tcb_object_if_bound_to(object_ref, thread_idx);
-        }
+        // The index is free: clear EVERY captured cap-space binding so
+        // a `bound_tcb_thread_idx` on any of the dead thread's TCB caps
+        // fails instead of resolving to whichever thread later
+        // occupies the index. Identity-scoped per object — a re-bound
+        // object is not touched; CAP_SPACE is taken with no scheduler
+        // locks held.
+        crate::cap::space::unbind_all_tcb_objects_bound_to(
+            &bound_tcb_objects[..bound_tcb_count],
+            thread_idx,
+        );
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
         // stale record — release its donation edge on the recorded peer.
