@@ -8281,4 +8281,17 @@ mod pi_tests {
 // sidecar's field set. Review lane — zero functional surface.
 pub mod r42_rev;
 
+// Lane `audit/shell-1` (audit-shell-1): the fourth external audit —
+// shell/userland client-executed surface. Report presence + required
+// sections + verdict token at docs/audits/; every finding's field
+// block; A-S1-1's unconverted pull-leg fold anchors + host-side fold
+// arithmetic reproducer (0x35/0x37/MAX words vs `MAX-1` slip);
+// A-S1-2's folded-short-Ok consumption vs fs_copy's n<want contract;
+// A-S1-3's name-cap presence/absence per verb; A-S1-4's silent arms;
+// A-S1-5's marker-fidelity anchors; the conformant surfaces (R-U-4
+// write scope, per-session windows, U-ledger claims at HEAD);
+// coverage-matrix legs + bound classes; ledger-row-at-END + sidecar
+// fields. Audit lane — report + pins + ledger row + sidecar only.
+pub mod r_s_audit1;
+
 

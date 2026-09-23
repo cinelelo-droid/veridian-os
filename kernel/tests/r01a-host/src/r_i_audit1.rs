@@ -655,8 +655,11 @@ mod tests {
         }
     }
 
-    /// This lane's own row is the last row of `## U-ledger`, and the
-    /// sidecar exists at the convention path with the required fields.
+    /// This lane's own row stays in `## U-ledger` — successor audit
+    /// lanes (`| audit-… |`) append after it at END, so the pin
+    /// asserts the row itself verbatim rather than its tail position;
+    /// the sidecar exists at the convention path with the required
+    /// fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
@@ -665,11 +668,19 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("no U-ledger rows").to_string();
-        assert!(
-            last.starts_with("| audit-init-1 |"),
-            "audit-init-1 is not the END row of ## U-ledger: {last}"
-        );
+        let init_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| audit-init-1 |"))
+            .expect("the audit-init-1 ledger row is gone");
+        let last = rows[init_pos];
+        // Rows after audit-init-1 are successor audit lanes appended
+        // at END (the audit/ family).
+        for next_row in &rows[init_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-"),
+                "an unexpected U-ledger row follows audit-init-1: {next_row:?}"
+            );
+        }
         for needle in ["9fd94ac0", "audit/init-1", "findings-filed"] {
             assert!(last.contains(needle), "audit-init-1 row missing `{needle}`");
         }
