@@ -10,7 +10,7 @@ BRANCH: review/arch-1
 COMMITS: review arch-1: ×1
 SCOPE: docs/reviews/REV-ARCH-1.md (verdict REVISE 0c/1M/2m/3n —
        door census + findings table + per-fix verdicts + evidence
-       record); kernel/tests/r01a-host/src/r_arch_rev1.rs x10 pins
+       record); kernel/tests/r01a-host/src/r_arch_rev1.rs x14 pins
        (verified-good fix shapes + finding anchors + report shape
        and no-ghost + ledger row at END with `arch-` admitted +
        sidecar fields); `pub mod r_arch_rev1;` at END of lib.rs;
@@ -78,7 +78,7 @@ test result: FAILED. 3485 passed; 13 failed; 19 ignored; 0 measured;
 failures (all prior-lane U-ledger END whitelists rejecting the new
 `| arch-rev-1 |` row — expected review-lane fallout per convention;
 the next corrective re-aims the whitelists; this lane's own pins
-r_arch_rev1 x10 all PASS):
+r_arch_rev1 x14 all PASS):
     r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
     r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
     r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
