@@ -502,6 +502,9 @@ mod tests {
             .find("fnfree_frame_object")
             .expect("free_frame_object missing");
         let frame = &space[frame_start..frame_start + 6000];
+        // Re-aim (cap-r1-corr): F-CAP-REV-1-2 landed — the frame arm
+        // mirrors the untyped corrective: PMM free precedes the clear
+        // and a failed free retains the object on `frames_pinned`.
         let f_clear = frame
             .find("self.frames[slot_idx].object=None;")
             .expect("frame clear moved");
@@ -509,8 +512,8 @@ mod tests {
             .find(".free(phys,orderasusize)")
             .expect("frame free moved");
         assert!(
-            f_clear < f_free,
-            "free_frame_object ordering changed — re-aim"
+            f_free < f_clear,
+            "free_frame_object ordering reverted — F-CAP-REV-1-2 regression"
         );
         assert!(frame.contains(".free(phys,orderasusize).is_ok()"));
     }

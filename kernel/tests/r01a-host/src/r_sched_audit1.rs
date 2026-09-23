@@ -792,10 +792,13 @@ mod tests {
             notif.contains("fnsignal_and_consume"),
             "signal_and_consume moved"
         );
-        // Reply-delivered channel caps mint to ∩{WRITE}.
-        let helpers = flat(&read_anchor(HELPERS));
+        // Re-aim (cap-r1-corr): the narrowing moved INTO the deposit —
+        // `reply_leg_delivered_cap` mints Endpoint|Notification →
+        // ∩{WRITE} on the delivered copy (space.rs, not helpers.rs).
+        let space = flat(&read_anchor(SPACE));
         assert!(
-            helpers.contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE,"),
+            space.contains("fnreply_leg_delivered_cap")
+                && space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
             "the reply-cap narrowing moved"
         );
         // Transactional deposit: CDT-revoke rollback on mid-transfer

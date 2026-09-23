@@ -498,7 +498,7 @@ mod tests {
     fn rev_ledger_row_at_end() {
         let track = read_anchor(TRACK_U);
         let ledger = track
-            .split("## U-ledger")
+            .split("\n## U-ledger\n")
             .nth(1)
             .expect("## U-ledger missing");
         // Re-aim (merge-fix): position + successor-family — later

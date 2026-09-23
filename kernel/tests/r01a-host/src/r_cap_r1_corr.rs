@@ -79,7 +79,7 @@ mod tests {
 
     fn u_ledger() -> String {
         read_anchor(TRACK_U)
-            .split("## U-ledger")
+            .split("\n## U-ledger\n")
             .nth(1)
             .expect("## U-ledger missing")
             .to_string()
