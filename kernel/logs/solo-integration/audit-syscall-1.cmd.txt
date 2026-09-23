@@ -1,0 +1,134 @@
+# audit-syscall-1 — seventeenth external audit: the syscall dispatch
+# surface — kernel/src/syscall/{mod,abi,helpers,telemetry}.rs: the
+# SYS_* door census (number→handler mapping over 0..79, reserved-name
+# dual consts, gap defaults, return-word discipline), per-door argument
+# validation (armed-window usercopy coverage, try_from/decoder decodes
+# vs bare `as` narrowing, reserved-arg zero-check posture), the
+# error-encoding alphabet (u64::MAX + 19 typed SYS_ERR_*, C3
+# copyout-after-commit contract), register hygiene on return
+# (peer-frame delivery legs, F-22-2/F-ULIB-1-* provenance, fastpath vs
+# slowpath), and wire-shape vs the frozen manifest
+# shared/src/syscall_abi.rs. Adjacent files where a door's contract
+# crosses: arch/x86_64/syscall.rs (frame push order, fastpath),
+# sched/scheduler.rs (pair_pending_call, take_ipc_* consume flags,
+# allowed_io_ranges rebuild), cap/space.rs + vm.rs (door bodies to
+# entry-validation depth), libveridian/src/syscalls.rs (the caller-side
+# register contract). Read-only lane: report + pins + ledger row +
+# sidecar fields.
+# lane: audit/syscall-1 off hoplite/parion-f1e092d0 (head 274ca13c)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-e9cdacaf5cc8492fa3e68febeae48a4a)
+BASE: hoplite/parion-f1e092d0 @ 274ca13c
+BRANCH: audit/syscall-1
+COMMITS: audit syscall-1: ×1
+SCOPE: kernel/src/syscall/mod.rs — dispatch() end-to-end, all 75 match
+       arms (SYS_SEND/RECV/CALL/REPLY_RECV IPC quartet incl. every
+       consume leg and peer-frame delivery write; RETYPE/CNODE_*/
+       FRAME_MAP/UNMAP/PROTECT; VSPACE_CREATE/MAP_FRAME/MAP_ANON;
+       CSPACE_ROOT_RADIX; TCB_CREATE/DELETE/BIND_*/CONFIGURE/START/
+       SUSPEND/RESUME/SET_PRIORITY/SET_FAULT_HANDLER/FAULT_REPLY/
+       FAULT_GET_SNAPSHOT/MIGRATE; PROCESS_EXIT; THREAD_ID/ARG0;
+       PRINT/YIELD; SIGNAL/WAIT; IOPORT_ENABLE; INTERRUPT_BIND;
+       IRQ_ACK; POLICY_INJECT; SET_AFFINITY; VIRTIO_SETUP_QUEUE/
+       NOTIFY/READ_ISR/GET_STATUS/SET_STATUS/DMA_MAP/DMA_UNMAP/BIND/
+       ROUNDTRIP_RESULT; VM_CREATE/VCPU_CREATE/DERIVE_GMEM/GMEM_MAP/
+       MAP_IOMEM/UNMAP/MAP_RANGE/INJECT_INTERRUPT/MSR_INTERCEPT/
+       IO_INTERCEPT/VCPU_RUN/PAUSE/KICK/REGS; DMA_DOMAIN_*/DMA_MAP/
+       UNMAP/ATTACH/DETACH; DEVICE_CLAIM/CFG; INTERRUPT_MSI_BIND;
+       DMA_RESERVED_67..69 or-arm; `_` default arm); abi.rs (all SYS_*
+       consts, SyscallFrame, RecvOutput, SYS_ERR_* alphabet,
+       BOUND_INTERRUPTS/MSI band, irq_ack_allowed); helpers.rs
+       (decode_*, validate_*, write_recv_output*, resolve_send_caps,
+       ensure_tcb_target_isolation, bound_tcb_thread_idx);
+       telemetry.rs (record_syscall). Adjacent: arch/x86_64/syscall.rs
+       (push order + try_fastpath_lookup both arms), sched/scheduler.rs
+       (pairing machinery, consume flags, io rebuild), cap/space.rs
+       (gmem_map_range/dma_domain_*/device_cfg bodies to door depth),
+       vm.rs (gmap_perms_from_bits, ept_perms_for),
+       libveridian/src/syscalls.rs (r14/r15 convention).
+METHOD: mechanical arm-by-arm read of the dispatch table at HEAD
+        (274ca13c) — every anchor re-derived by line + needle; scripted
+        frame-field census (per-arm reads/writes/zero-checks); the
+        five commissioned surfaces each dispositioned; the evasion
+        hunt enumerated every systematic fix class (checked-mul/add,
+        armed windows, identity binding, tombstone consults,
+        pending_exit gating, C3 typed error, F-22-2 provenance,
+        F-VIRT-REV-1-4 typed refusal, deposited-count reporting) door
+        by door — reached vs missed.
+PINS: kernel/tests/r01a-host/src/r_sys_audit1.rs at lib.rs END (+11
+      tests): report shape + verdict cells + section needles, field
+      blocks ×5, F-SYS-1-1 six-leg `rx_out_ptr = frame.r14` census +
+      typed-error contrast anchors, F-SYS-1-2 three `*.r14 = frame.r14`
+      echoes vs r13=0 + fastpath r14 absence, F-SYS-1-3 narrowing-cast
+      census vs try_from/gmap_perms_from_bits/decode_priority,
+      F-SYS-1-4 isr_cfg→0 shape, F-SYS-1-5 (0,0) sentinel + switch
+      rebuild `end > 0`, conformant census + validation anchors,
+      ledger-END + sidecar fields, README tally ≥16.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+VERDICT: findings-filed — 0c/0M/3m/2n. F-SYS-1-1 (m): six same-frame
+    SYS_REPLY_RECV consume legs log-only a failed write_recv_output
+    then return words[0] with the full register report — success shape
+    over an unwritten buffer, the only copyout sites that drop the
+    SYS_ERR_IPC_COPYOUT the manifest ratifies at "EVERY copyout site".
+    F-SYS-1-2 (m): `peer_frame.r14 = frame.r14` echoes the caller's
+    out-ptr VA into the woken peer at :3513/:3895/:3947 — F-22-2
+    zeroed r13 in the same blocks; the fastpath preserves the peer's
+    own r14, so the paths diverge observably. F-SYS-1-3 (m): bare `as`
+    narrowing on seven doors' args (GMEM_MAP_RANGE perms skipping
+    gmap_perms_from_bits, SET_STATUS u8 status, SETUP_QUEUE/NOTIFY u16
+    queue_idx aliasing incl. the u64-proof/u16-program split read,
+    INJECT u8 vector, MSR u32/u8, IO u16/u8). F-SYS-1-4 (n):
+    READ_ISR's isr_cfg=None returns clean 0 — the F-VIRT-REV-1-4
+    typed-refusal sweep's missed arm. F-SYS-1-5 (n): IOPORT_ENABLE's
+    (0,0) empty-slot sentinel equals a legal port-0 grant — records
+    nothing, answers success, evaporates at the next switch. 5 notes
+    (rsi-as-out-ptr dead leg; CALL's absent r14 entry validation;
+    reserved-arg posture asymmetry; feature-gated arm set undocumented
+    in the manifest; VSPACE_CREATE raw-phys handle). Door census
+    conformant (all allocated armed, gaps fail closed, no aliased
+    handlers, return word unrepresentable-dropped); validation
+    machinery conformant (armed-window usercopy everywhere, cap/words
+    bounds, identity binding + tombstone consults + generation
+    re-verify in-hold); wire-shape conformant (manifest covers every
+    armed door, no hidden handlers, abi_gates pins the twins).
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/0M/3m/2n). No fabricated severities; CONFORMANT only where
+  evidence stands at anchor; prior fixes (F-22-2 r13=0, F-ULIB-1-1
+  badge provenance, F-ULIB-1-4 deposited-count, C3 peer legs,
+  F-VIRT-REV-1-* door refusals, F-39-2-A retain-first, F-MEM-REV-1-*
+  tombstone consults, i1-corr2 in-hold tid re-verify, F-22-13
+  checked_add, A-19-5 RECLAIM_RETAINED) verified intact at anchor,
+  not re-filed. TCG-only evidence, never hardware — every filed arm
+  is a byte shape or register shape provable at source; nothing named
+  depends on a hardware leg. Divergence recorded: none — the prompt's
+  ledger convention resolves to `## U-ledger` in
+  TRACK-U-NATIVE-USERLAND.md per the audit lanes' shared row shape,
+  and the row lands at END.
+
+── GATE OUTPUT (verbatim) ──
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+
+    Finished `test` profile [unoptimized + debuginfo] target(s)
+     Running unittests src/lib.rs
+    running 3668 tests
+    test result: FAILED. 3648 passed; 1 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 2.27s
+
+    (+11 r_sys_audit1 pins all pass — every r_sys_audit1::tests::*
+     green; the 1 failure is EXACTLY the expected review-lane fallout
+     the comp-rev-1 cycle documented: a predecessor
+     ledger_row_at_end/position pin whose successor whitelist lacks
+     `| audit-`: r_comp_r1_corr asserts `pos == rows.len()-1` with no
+     whitelist, so any successor row — including the mandated
+     `| audit-syscall-1 |` row at END — displaces it. The architect's
+     merge admits the family; predecessor files untouched.)
+
+$ bash tools/check-abi-freeze.sh
+
+    PASS: frozen surface identical to committed manifest

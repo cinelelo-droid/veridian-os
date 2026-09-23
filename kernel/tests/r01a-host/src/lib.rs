@@ -8994,3 +8994,15 @@ pub mod r_comp_rev1;
 // the named preflight), the re-aimed rev1-pin strength check,
 // ledger-row-END + sidecar fields.
 pub mod r_comp_r1_corr;
+// r_sys_audit1 — audit-syscall-1 (audit/syscall-1): the seventeenth
+// external audit — the syscall dispatch surface. Door census (77
+// allocated numbers over 0..79, 75 arms, reserved-name dual consts,
+// `_`→u64::MAX default, no dropped return word), per-door argument
+// validation (armed-window usercopy vs bare `as` narrowing casts,
+// reserved-arg posture), error-encoding discipline (typed SYS_ERR_*
+// vs silent-success — the six same-frame REPLY_RECV consume legs,
+// READ_ISR's clean-0 isr arm), register hygiene (peer-frame r14 echo
+// beside F-22-2's zeroed r13), wire-shape vs the frozen manifest
+// (feature-gated arm set). Finding anchors at HEAD + census needles +
+// verdict cells + ledger-END + sidecar fields + README tally ≥16.
+pub mod r_sys_audit1;
