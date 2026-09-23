@@ -1,0 +1,177 @@
+# audit-vfs-1 — fifth external audit: the file-system *providers* and
+# their shared machinery — tmpfs provider, vfs_server/blk provider,
+# shared D3SessionTable multi-requester machinery, the registry
+# naming authority, wire-level contract edges (prior cycles hit
+# clients; this one hits the serving side)
+# lane: audit/vfs-1 off hoplite/parion-f1e092d0 (head 83b3a269 —
+#        parallel lanes in flight: U14 (shell/ — disjoint), G14
+#        (user/ask/ — disjoint), i1-corr2 (kernel/sched — disjoint,
+#        read-only, never cited as landed))
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-c15e068331a149458126f6a99e0bc0a4)
+BASE: hoplite/parion-f1e092d0 @ 83b3a269
+BRANCH: audit/vfs-1
+COMMITS: audit vfs-1: ×1
+SCOPE: tmpfs/src/main.rs (all 623 lines — arena consts
+       TMPFS_ARENA_BYTES=64KiB/TMPFS_MAX_FILES=8/TMPFS_FILE_CAP=8KiB/
+       TMPFS_WRITE_CAP=40B, FILES/TFDS tables, fd_alloc/fd_get
+       generation-checked triple gate, serve loop + proven-dead sweep
+       + deposit hygiene, CREATE truncate-in-place vs slot-claim
+       generation bump, WRITE bounds chain, contiguous-write-only
+       cursor rule, DELETE name-keyed, SEEK saturate+clamp);
+       vfs_server/src/main.rs (all 1136 lines — registry REGISTER
+       retry loop, both arms (door + agent-mbx share serve_op), HELLO
+       + sessions-full sweep + journals, CLOSE teardown (release +
+       token close + stage fill), NEXT/OPEN/READ/READ_BULK/CLOSE/LS/
+       STAT/SEEK/read-only-trio, domain_read_range pull drain, SESS_
+       STAGE per-session); crates/veridian-vfs-core/src/{client,
+       fd_table,block_transport}.rs (open/close/stat/read/seek
+       transports, FileDescriptorTable 64-slot + index bound, D1
+       mount validators + entry ops + the i128 seek gate);
+       shared/src/d3_session.rs (all 238 — bind/find/release/
+       owns_fd/add_fd/drop_fd/arm_pull/lapse_pull/pull_next);
+       shared/src/d3_contract.rs (all 377 — op alphabet, sentinel
+       set, ERR codes 1-12, d3_vfs_val/err/is_err packing, stage
+       consts); registry/src/main.rs (all 189 — append-only register,
+       first-hit lookup, badge gate, deposit keep/revoke m-U-1,
+       reply-tolerance C1, LOOKUP mint declared WRITE); libveridian/
+       src/ipc.rs (ServiceName from_str/to_str/from_message — the
+       name plane + request decoders); libveridian/src/syscalls.rs
+       (ipc_send/ipc_call/ipc_reply_recv marshal — cptrs[] = object_
+       ref only); kernel/src/cap/space.rs + cnode.rs (resolve_ipc_
+       send_caps verbatim resolve + GRANT gate; deposit_ipc_caps_
+       transactional verbatim clone insert; CNode::insert replace);
+       kernel/src/syscall/mod.rs (SYS_RECV Endpoint+READ gate;
+       resolve_send_caps call sites); kernel/src/sched/tcb.rs
+       (NEXT_TID fetch_add monotonic + PLACEHOLDER_TID=0); init/src/
+       loader.rs (badged registry copy + RW|GRANT door mint +
+       registry_door&&service refusal); userland_rt/src/lib.rs
+       (register_service declared ALL — the dead mirror); userland_
+       rt/src/toolcall.rs (mem_name_ok/MEM_FILES_MAX/exec_write
+       tmpfs-only client fence); assistant/src/main.rs (assist_
+       history_<sid> lineage); Cargo.toml (overflow-check posture —
+       dev panics, release wraps). Read-only lane — report + pins +
+       ledger row + this sidecar only; zero functional edits.
+VERDICT: findings-filed — 0c/1M/4m/3n.
+       A-V1-1 (major): registry LOOKUP mint's WRITE-only narrowing is
+       dead declaration — ABI carries only cap.object_ref (syscalls
+       :95/:177/:275), kernel resolves + clones verbatim (space :1697
+       GRANT gate, :7064 clone, cnode :181 replace), deposited door is
+       RW|GRANT (loader :3142) → every resolver gets READ+WRITE+GRANT
+       on the provider's request door — READ satisfies SYS_RECV's
+       Endpoint+READ gate (:443) → a resolver can ipc_receive the door
+       (steal/spoof other clients' calls) and re-deposit it onward
+       (GRANT). The a-i1-corr record "LOOKUP mint ALL → WRITE" +
+       i-rev-1's "WRITE-only mint faithful" describe a field that
+       never crosses the ABI — the A-I1-5 hazard is live in full.
+       A-V1-2 (minor): vfs's owns_fd(idx, out[5]+1) lacks tmpfs's
+       fd >= MAX_FDS pre-bound on all four arms (:647/:680/:703/:762)
+       — u64::MAX wraps to token 0 = the fds array's empty sentinel →
+       contains(&0) admits any session holding <8 fds → FileDescriptor
+       ::new(-1) → fd_table index None → READ/BULK mistype `io`,
+       CLOSE ACKs a no-op close; dev build: out[5]+1 panics → halt()
+       wedges the provider (workspace has no overflow-checks key).
+       A-V1-3 (minor): vfs send_seek folds positive overflow
+       (>i64::MAX) into the same InvalidInput as underflow
+       (block_transport :596) → serve arm re-seeks 0 + ACKs; tmpfs
+       saturating_add + clamp(0,flen) → flen — same wire request,
+       opposite positions (SEEK_END+i64::MAX). m-U2-1 closed only the
+       underflow side.
+       A-V1-4 (minor): tmpfs generation is u8 + wrapping_add(1) on
+       slot claim (:398) — wraps to a stale fd's snapshot after 256
+       net DELETE→CREATE claims on one slot; fd_get's equality check
+       (:338) re-admits the stale fd → old handle binds the new file
+       (m-U2-2 fix bounded, not closed).
+       A-V1-5 (minor): registry append-only posture — register()
+       appends unconditionally (:30-33), lookup takes first hit
+       (:38), no OP_DELETE/unregister exists, from_message reads
+       words[1..5] with no info.length bound (:55-62/:80-87) → a
+       duplicate REGISTER ACKs OK on a definitionally-unreachable
+       row; a badge-0 domain can burn all 32 slots permanently; a
+       short request mints a garbage name forever. The documented
+       "at worst a duplicate" comment (vfs :404-405) covers the
+       simple retry; the stale-first-hit case (dead registrant
+       shadowing its own respawn) mints dead doors permanently —
+       named, not exercised (no in-tree respawn).
+       A-V1-6 (note): first-NUL truncation aliases wire names on all
+       three resolvers (tmpfs name_len :293, vfs :619/:744, registry
+       to_str :22-23) + non-UTF8 collapses to "" — `a\0x`≡`a\0y`≡`a`,
+       every non-UTF8 name aliases the empty key; needs a raw-wire
+       caller (ServiceName::from_str can't author interior NULs).
+       A-V1-7 (note): tmpfs CLOSE releases + clears TFDS but never
+       fills SESS_STAGE[idx] (:257-269) — vfs does both teardowns
+       (:532, :571, the m-U-6 invariant) — residue-only, unreachable
+       by pull (fresh pull_len=0 → DONE), a latent posture gap.
+       A-V1-8 (note): assist_mem_*/assist_history_<sid> are
+       convention not authority — one shared FILES table, name-keyed
+       DELETE with no owner gate (:604); MEM_FILES_MAX/mem_name_ok
+       live in the toolcall client (:919/:934-950) — the provider
+       enforces only TMPFS_MAX_FILES globally.
+
+AXIS EVIDENCE (all anchors re-derived at 83b3a269):
+1. tmpfs arena accounting — STRUCTURAL: per-file 8KiB slice
+   (ARENA[8][8192]), name bytes in the fixed 32-B slot field, never
+   arena-counted; create+write overlap and append growth can't exceed
+   the arena; WRITE malformed on len==0||>40 and cursor>len,
+   file-too-large on cursor+len>cap; contiguous-write-only → no
+   stale-tail arm exists; too-many-files/file-too-large/bad-handle
+   totality verified.
+2. vfs read path — bounded: len=min(wire_len, 512)/min(·,4096),
+   transport avail=byte_len-offset saturating; D1 mount validators
+   complete except member-vs-device-capacity (degrades typed io,
+   recorded §F); O_RDONLY structural (OpenFlags::READ only + write
+   trio → read-only typed); per-session stage/pull/fds verified;
+   fd-bound absence + seek-overflow fold filed (A-V1-2/A-V1-3).
+3. D3SessionTable — CONFORMANT: bind find-first idempotent even at
+   full; find(tid) can't see recycled tids (NEXT_TID monotonic,
+   kernel-authored sender_tid, PLACEHOLDER_TID=0); release total;
+   owns_fd/add_fd/drop_fd token model correct for all real tokens;
+   pull_next OOB unreachable (off≤4088→+8≤4096); per-session lapse
+   isolation on non-NEXT at both providers.
+4. registry — findings-filed: badge gate (M-U-2a) live and
+   unforgeable (badged copy has no GRANT; registry_door && service
+   refused at :2480); deposit hygiene verified; but LOOKUP's mint
+   narrowing is dead declaration (A-V1-1) and the table is
+   append-only with no dedup/unregister/length bound (A-V1-5).
+5. Wire edges — sentinel-set restriction documented (28.8/F-7,
+   carried not re-filed); bulk requests carry len not off (no wrap
+   exists); 0-byte STAT serves size=0 cleanly; fd 0/u32::MAX typed
+   bad-handle; cross-session fd theft unforgeable (per-session token
+   sets); HELLO already-bound tid re-ACKs own slot (per-provider
+   tables); the two filed edges are A-V1-2's u64::MAX fd and
+   A-V1-3's SEEK_END+overflow.
+
+PINS: kernel/tests/r01a-host/src/r_v_audit1.rs ×13 — report presence
+  + sections + verdict + count; findings' field blocks ×8; A-V1-1's
+  dead-rights chain (declared WRITE anchor, cptrs-only marshal ×3,
+  verbatim resolve + clone + insert, RW|GRANT door mint, READ recv
+  gate, ledger-claim pins) + host-side delivered-vs-declared model;
+  A-V1-2's owns_fd wrap anchors + host wrap reproducer + dev-panic
+  posture; A-V1-3's seek-split anchors + host reproducer (0 vs flen);
+  A-V1-4's u8-wrap anchors + 256-cycle reproducer; A-V1-5's
+  append-only + no-length-bound anchors; A-V1-6's collapse anchors +
+  to_str reproducer; A-V1-7's stage-clear parity (tmpfs 1×, vfs 2×,
+  CLOSE-arm absence); A-V1-8's shared-table + client-fence anchors;
+  conformant anchors (both sweeps + d3sessionreaped journal,
+  monotonic tids, mount validators, O_RDONLY, badge gate, wire
+  consts, no-0x4B, tmpfs bounds); coverage-matrix rows + bound
+  classes; ledger-row-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3117 passed; 0 failed; 19 ignored
+      (3104 at-HEAD baseline + this lane's 13 r_v_audit1 pins)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0) — read-only lane, zero wire changes
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed (0c/1M/4m/3n).
+  No fabricated severities; CONFORMANT only where evidence stands at
+  anchor; parallel-lane files read-only, deltas excluded; in-flight
+  work never cited as landed. TCG-only evidence, never hardware —
+  deterministic arms proved by host arithmetic (pins); no TCG leg
+  mints u64::MAX fd / SEEK_END+i64::MAX / dup-REGISTER today (named
+  gap); A-V1-1's consequence verified structurally through the
+  marshal path (lookup→ipc_receive(door) is a two-syscall sequence —
+  not yet TCG-exercised, named gap).

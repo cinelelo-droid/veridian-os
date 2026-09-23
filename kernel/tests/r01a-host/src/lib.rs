@@ -8330,4 +8330,22 @@ pub mod r_s_audit1;
 // pull_bounded corpus reproducer; ledger-row-END + sidecar fields.
 pub mod r_s1_corr;
 
+// Lane `audit/vfs-1` (audit-vfs-1): the fifth external adversarial
+// audit cycle — the file-system providers and their shared machinery
+// (tmpfs, vfs_server/blk, D3SessionTable, the registry naming
+// authority, wire-level contract edges). Report presence + required
+// sections + verdict token at docs/audits/; every finding's field
+// block; A-V1-1's dead-rights-declaration chain across the IPC ABI
+// (declared rights never marshaled; verbatim RW|GRANT door clone);
+// A-V1-2's owns_fd u64::MAX→0 wrap + missing fd bound;
+// A-V1-3's InvalidInput-folds-overflow re-seek-0 vs tmpfs clamp;
+// A-V1-4's u8 generation wrap; A-V1-5's append-only register;
+// A-V1-6's first-NUL name aliasing; A-V1-7's missing tmpfs stage
+// clear; A-V1-8's convention-only assist namespace; conformant
+// anchors (both sweeps, monotonic tids, mount validators, O_RDONLY,
+// badge gate); coverage-matrix rows + bound classes; ledger-row-END
+// + sidecar fields. Audit lane — report + pins + ledger row +
+// sidecar only.
+pub mod r_v_audit1;
+
 
