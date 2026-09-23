@@ -8186,6 +8186,13 @@ pub mod r_i1_corr;
 // frozen grammar/bounds + zero-op wire, ledger row at END, sidecar.
 pub mod r_g13;
 
+// ─── Phase 10 / G14: assistant memory auto-injection (source pins) ───
+// The `[memory]` block prepended inside `assist_turn` — verbatim
+// format + 192/384 bounds, the injection-site anchor, the
+// history-then-memory eviction ordering, the single-drain census
+// reuse, ledger row at END, sidecar.
+pub mod r_g14;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

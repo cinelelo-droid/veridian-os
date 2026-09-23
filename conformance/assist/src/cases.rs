@@ -1439,10 +1439,167 @@ fn c_tool_write_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     Ok(())
 }
 
+// ── G.14: the `[memory]` inject block's composition ────────────────
+// The legs pin the composer as a pure function — the byte format
+// verbatim, the ordering, and the two bounds' eviction order.
+
+fn c_mem_line_render<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // One inject line: `<slug>: <text>`, the `+? more` mark when the
+    // file outgrew MEM_INJECT_FILE_MAX.
+    let mut buf = [0u8; 256];
+    let n = tc::push_mem_line(&mut buf, 0, b"notes", b"beep likes pie", false);
+    if &buf[..n] != b"notes: beep likes pie" {
+        return Err("inject line is not `<slug>: <text>` verbatim");
+    }
+    let n = tc::push_mem_line(&mut buf, 0, b"big", b"abcdef", true);
+    if &buf[..n] != b"big: abcdef+? more" {
+        return Err("a truncated slice does not end `+? more`");
+    }
+    Ok(())
+}
+
+fn c_mem_compose_order<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The ordering verbatim: preamble → `[memory]` block → history →
+    // turn — the block's framing `[memory]\n … [/memory]\n`.
+    let mems: [&[u8]; 2] = [b"a: one", b"b: two"];
+    let mut out = [0u8; 1024];
+    let comp = tc::compose_prompt(&mut out, b"SYS\n", b"h1\nh2\n", b"TURN", &mems);
+    if &out[..comp.len] != b"SYS\n[memory]\na: one\nb: two\n[/memory]\nh1\nh2\nTURN" {
+        return Err("compose order is not preamble→memory→history→turn verbatim");
+    }
+    if comp.block_len == 0 || comp.mem_dropped != 0 || comp.hist_dropped != 0 {
+        return Err("an in-bounds compose dropped or hid the block");
+    }
+    Ok(())
+}
+
+fn c_mem_compose_total_cap<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // Two ~200B lines total >384 — the OLDEST (census order) drops
+    // whole; the newer file's full line stays. Never half-slugs.
+    let a = [b'x'; 200];
+    let b = [b'y'; 200];
+    let mut la = [0u8; 224];
+    let mut lb = [0u8; 224];
+    let na = tc::push_mem_line(&mut la, 0, b"old", &a, true);
+    let nb = tc::push_mem_line(&mut lb, 0, b"new", &b, true);
+    let mems: [&[u8]; 2] = [&la[..na], &lb[..nb]];
+    let mut out = [0u8; 1024];
+    let comp = tc::compose_prompt(&mut out, b"", b"", b"T", &mems);
+    if comp.mem_dropped != 1 {
+        return Err("the total-cap drop was not exactly the oldest line");
+    }
+    if comp.hist_dropped != 0 || comp.block_len == 0 {
+        return Err("history paid a memory-cap drop, or the block vanished");
+    }
+    // The surviving block is exactly the newest line verbatim.
+    let mut expect = [0u8; 256];
+    let mut m = 0usize;
+    for part in [
+        &b"[memory]\n"[..],
+        &lb[..nb],
+        b"\n",
+        &b"[/memory]\n"[..],
+        b"T",
+    ] {
+        expect[m..m + part.len()].copy_from_slice(part);
+        m += part.len();
+    }
+    if &out[..comp.len] != &expect[..m] {
+        return Err("the surviving block is not the newest line verbatim");
+    }
+    if out[..comp.len].windows(3).any(|w| w == b"old") {
+        return Err("a dropped line's bytes leaked into the block");
+    }
+    Ok(())
+}
+
+fn c_mem_compose_hist_first<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // The prompt-bound ordering: `history` pays FIRST, whole
+    // `\n`-records; memory drops only once history can't pay. A
+    // 128B block + 800B turn + 64B history (4 records) over 1024:
+    // history shrinks by whole leading records until it fits — the
+    // block survives untouched.
+    let line = [b'z'; 128];
+    let mut lb = [0u8; 160];
+    let nb = tc::push_mem_line(&mut lb, 0, b"m", &line, false);
+    let mems: [&[u8]; 1] = [&lb[..nb]];
+    let hist = b"r1..............\nr2..............\nr3..............\nr4..............\n";
+    let turn = [b't'; 850];
+    let mut out = [0u8; 1024];
+    let comp = tc::compose_prompt(&mut out, b"", hist, &turn, &mems);
+    if comp.mem_dropped != 0 {
+        return Err("memory dropped while history could still pay");
+    }
+    if comp.hist_dropped == 0 {
+        return Err("history did not shrink first under the bound");
+    }
+    if comp.block_len == 0 || !out[..comp.len].windows(8).any(|w| w == b"[memory]") {
+        return Err("the block did not survive a history-paid overflow");
+    }
+    if comp.len > out.len() {
+        return Err("the composed prompt exceeded the stage bound");
+    }
+    Ok(())
+}
+
+fn c_mem_compose_mem_evict<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // History empty: an over-bound prompt drops memory lines
+    // oldest-first — `mem_dropped` counts them; an all-dropped block
+    // emits nothing (never a bare `[memory]\n[/memory]\n`).
+    let line = [b'z'; 128];
+    let mut lb = [0u8; 160];
+    let nb = tc::push_mem_line(&mut lb, 0, b"m", &line, false);
+    let mems: [&[u8]; 1] = [&lb[..nb]];
+    let turn = [b't'; 900];
+    let mut out = [0u8; 1024];
+    let comp = tc::compose_prompt(&mut out, b"", b"", &turn, &mems);
+    if comp.mem_dropped != 1 || comp.block_len != 0 {
+        return Err("an unpayable block did not drop oldest-first to empty");
+    }
+    if out[..comp.len].windows(8).any(|w| w == b"[memory]") {
+        return Err("an empty block still emitted its framing");
+    }
+    if comp.len > out.len() || &out[..comp.len] != &turn[..] {
+        return Err("a memory-dropped compose did not leave just the turn");
+    }
+    Ok(())
+}
+
+fn c_mem_compose_no_mem<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
+    use veridian_shared::assist_toolcall as tc;
+    // Non-regression: no mem files → no block at all — the compose is
+    // preamble+history+turn untouched.
+    let mems: [&[u8]; 0] = [];
+    let mut out = [0u8; 1024];
+    let comp = tc::compose_prompt(&mut out, b"P", b"H\n", b"T", &mems);
+    if comp.block_len != 0 || comp.mem_dropped != 0 {
+        return Err("an empty census still emitted a memory block");
+    }
+    if &out[..comp.len] != b"PH\nT" {
+        return Err("a no-mem compose is not preamble+history+turn verbatim");
+    }
+    // The named bounds verbatim.
+    if tc::MEM_INJECT_FILE_MAX != 192 || tc::MEM_INJECT_TOTAL_MAX != 384 {
+        return Err("the inject bounds drifted from 192/384");
+    }
+    if tc::MEM_BLOCK_OPEN != b"[memory]\n" || tc::MEM_BLOCK_CLOSE != b"[/memory]\n" {
+        return Err("the block framing drifted");
+    }
+    if tc::MEM_INJECT_TRUNC != b"+? more" {
+        return Err("the truncation mark drifted");
+    }
+    Ok(())
+}
+
 // ── Driver ──────────────────────────────────────────────────────────
 
 /// The leg count — the pin order below is the rendered table order.
-pub const CASE_COUNT: usize = 43;
+pub const CASE_COUNT: usize = 49;
 
 /// Helper so `run_all` stays a plain loop of named invocations — the
 /// verdict order is the table order, pinned by `expected/`.
@@ -1511,6 +1668,13 @@ pub fn run_all<L: AssistLink>(l: &mut L, verdicts: &mut [Verdict]) -> usize {
     run_case!(l, v, "tool-write-grammar", c_tool_write_grammar);
     run_case!(l, v, "tool-write-name-grammar", c_tool_write_name_grammar);
     run_case!(l, v, "tool-write-bounds", c_tool_write_bounds);
+    // ── G.14: the `[memory]` inject composition ──
+    run_case!(l, v, "mem-line-render", c_mem_line_render);
+    run_case!(l, v, "mem-compose-order", c_mem_compose_order);
+    run_case!(l, v, "mem-compose-total-cap", c_mem_compose_total_cap);
+    run_case!(l, v, "mem-compose-hist-first", c_mem_compose_hist_first);
+    run_case!(l, v, "mem-compose-mem-evict", c_mem_compose_mem_evict);
+    run_case!(l, v, "mem-compose-no-mem", c_mem_compose_no_mem);
     v.n
 }
 

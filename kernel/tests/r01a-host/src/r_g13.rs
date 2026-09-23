@@ -86,8 +86,10 @@ mod tests {
         ] {
             assert!(c.contains(m), "contract missing {m}");
         }
-        let a = flat(&read_anchor(USER_ASK));
-        assert!(a.contains("ASK_MAX_NEW:u64=32"), "decode bound moved");
+        // G.14: the decode bound moved with the turn machinery —
+        // verbatim 32 in the shared `assist_turn` path.
+        let u = flat(&read_anchor(URT));
+        assert!(u.contains("ASK_MAX_NEW:u64=32"), "decode bound moved");
     }
 
     /// (iii) The honest verdict machinery is intact: the live leg
@@ -170,9 +172,10 @@ mod tests {
         }
     }
 
-    /// (vii) The lane's row is the last row of `## G-ledger` and it
-    /// carries the bound record verbatim — the honest `tool_live=0`
-    /// measurement and the direction note, not a live claim.
+    /// (vii) The lane's row sits at END in `## G-ledger` — it
+    /// carried the bound record verbatim (the honest `tool_live=0`
+    /// measurement and the direction note, not a live claim), and
+    /// only a successor lane's row may follow it.
     #[test]
     fn ledger_row_at_end_with_bound() {
         let ledger = read_anchor(ASSESSMENT)
@@ -185,10 +188,17 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
+        let g13_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| G13 |"))
+            .expect("G13 row missing");
+        let last = rows[g13_pos];
+        let next_row = rows.get(g13_pos + 1).copied();
         assert!(
-            last.starts_with("| G13 |"),
-            "last G-ledger row is `{last}`, expected `| G13 |`"
+            next_row.is_none()
+                || next_row.unwrap().starts_with("| G")
+                || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows G13: {next_row:?}"
         );
         for needle in [
             "ai/g13-toollive",

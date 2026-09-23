@@ -299,7 +299,7 @@ mod tests {
             "tool-refusal-shape\tPASS",
             "tool-tag-inert-wire\tPASS",
             "tool-turn-persists\tPASS",
-            "summary\tpass=43 fail=0 skip=0",
+            "summary\tpass=49 fail=0 skip=0",
         ] {
             assert!(e.contains(m), "expected table missing {m}");
         }

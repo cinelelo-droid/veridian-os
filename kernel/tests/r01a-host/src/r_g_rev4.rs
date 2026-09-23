@@ -310,7 +310,7 @@ mod tests {
             "tool-write-grammar\tPASS",
             "tool-write-name-grammar\tPASS",
             "tool-write-bounds\tPASS",
-            "summary\tpass=43 fail=0 skip=0",
+            "summary\tpass=49 fail=0 skip=0",
         ] {
             assert!(m.contains(needle), "assist model table missing `{needle}`");
         }

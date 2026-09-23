@@ -252,19 +252,29 @@ mod tests {
             &fetch,
             &["[FETCH]", "ns=", "path=", "bytes=", "[FETCH]", "done\\n\""],
         );
-        // ask: an ASSIST client — HELLO → PROMPT → NEXT pull → CLOSE,
-        // and the lapsed-prompt settle legs the TCG wire needs.
+        // ask: an ASSIST client — HELLO → turn → CLOSE. Since G.14
+        // the turn legs (PROMPT send, the bounded NEXT pull, the
+        // lapsed-prompt settle machinery) live in the shared
+        // `toolcall::assist_turn` path every client rides — the
+        // demo's own main.rs keeps the session frame.
         let ask = flat(&read_anchor("user/ask/src/main.rs"));
         for token in [
             "ASSIST_OP_HELLO",
-            "ASSIST_OP_PROMPT",
-            "ASSIST_OP_NEXT",
             "ASSIST_OP_CLOSE",
             "assist_reply_split",
+            "toolcall::assist_turn(ep,sid,",
+        ] {
+            assert!(ask.contains(token), "ask: missing wire leg {token}");
+        }
+        // The moved legs still exist verbatim — in the shared turn.
+        let urt = flat(&read_anchor("userland_rt/src/toolcall.rs"));
+        for token in [
+            "ASSIST_OP_PROMPT",
+            "ASSIST_OP_NEXT",
             "ASK_SETTLE_SPINS",
             "ASK_STALE_MAX",
         ] {
-            assert!(ask.contains(token), "ask: missing wire leg {token}");
+            assert!(urt.contains(token), "toolcall: missing wire leg {token}");
         }
         assert!(ask.contains("[ASK]emitted=\""), "ask: missing the emitted marker");
         // bench: bounded deterministic loop — the declared iters + a

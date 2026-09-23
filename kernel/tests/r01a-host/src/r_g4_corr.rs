@@ -127,10 +127,12 @@ mod tests {
         let t = read_anchor(URT_TC);
         let f = flat(&t);
         for needle in [
-            "PullDrain::Ambiguous{got,word}ifgot%d3::D3_VFS_DIRENT_WORDS==0&&word==d3::D3_OP_DONE=>{Ok((mem,exists))}",
+            // G.14: the drain triple now carries `filled` — the
+            // mem_census delegate projects the (mem, exists) pair.
+            "PullDrain::Ambiguous{got,word}ifgot%d3::D3_VFS_DIRENT_WORDS==0&&word==d3::D3_OP_DONE=>{Ok((mem,exists,filled))}",
             "PullDrain::Ambiguous{word,..}=>Err(ifd3::d3_vfs_is_err(word){d3::d3_vfs_err_code(word)}else{0})",
             "PullDrain::Overrun{..}|PullDrain::Lapsed{..}=>Err(0)",
-            "PullDrain::Done{..}=>Ok((mem,exists))",
+            "PullDrain::Done{..}=>Ok((mem,exists,filled))",
         ] {
             assert!(f.contains(needle), "census drain arm `{needle}` gone");
         }
@@ -250,8 +252,9 @@ mod tests {
 
     /// n-G4-2: the pipe-in-text check exists — `write|<name>|a|b`
     /// splits at the second pipe, so the text lands `a|b` verbatim
-    /// inside the existing `tool-write-grammar` leg (CASE_COUNT=43
-    /// unchanged — a check row, not a new leg).
+    /// inside the existing `tool-write-grammar` leg (a check row,
+    /// not a leg of its own — CASE_COUNT is 49 after G.14's six
+    /// inject legs appended).
     #[test]
     fn pipe_in_text_check_exists() {
         let c = read_anchor(CASES);
@@ -259,7 +262,7 @@ mod tests {
         for needle in [
             "b\"[[tool:write|assist_mem_a|a|b]]\"",
             "text:\"a|b\",",
-            "CASE_COUNT:usize=43",
+            "CASE_COUNT:usize=49",
         ] {
             assert!(f.contains(needle), "pipe-in-text check missing `{needle}`");
         }

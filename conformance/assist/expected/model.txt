@@ -42,4 +42,10 @@ tool-turn-persists	PASS
 tool-write-grammar	PASS
 tool-write-name-grammar	PASS
 tool-write-bounds	PASS
-summary	pass=43 fail=0 skip=0
+mem-line-render	PASS
+mem-compose-order	PASS
+mem-compose-total-cap	PASS
+mem-compose-hist-first	PASS
+mem-compose-mem-evict	PASS
+mem-compose-no-mem	PASS
+summary	pass=49 fail=0 skip=0
