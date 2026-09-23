@@ -9153,3 +9153,22 @@ pub mod r_cnode_audit1;
 // pin failures on `| vmm-rev-1` are expected fallout for the next
 // corrective's re-aim.
 pub mod r_vmm_rev1;
+// r_iommu_audit1 — audit-iommu-1: the IOMMU/DMAR boundary audit
+// (twenty-first cycle). Pins freeze the report shape + verdict
+// 0c/1M/7m/8n, the per-finding anchors (mid-range `?` no-unwind +
+// `!recorded` asymmetry + `let _ =` swallow; hardcoded did-0 flush;
+// bookkeeping-only dma_domain_map; unconditional leaf write +
+// first-match unmap; in-loop push abandoning the buddy tail; cap_nfr
+// `as u8` wrap; allocating walk on unmap; IRTE-before-attach + the
+// bare selftest caller; two-hold armed read; dead hardware_programmed;
+// debug_assert QI bound; fixed-stride IVHD walk; authority gate on
+// unmap; DRHD-vs-RMRR flag asymmetry + unchecked register_base;
+// map_page_no_flush windows; unbounded irte_index write), the
+// conformant anchors (scope lattice, repoint lattice,
+// did_supported-before-CE, hi-then-lo, note_sid-first,
+// armed_notify_for_bdf single-hold, attach_verdict, drain_order/
+// fsts_ack_mask, authorize, fence-before-flush, detach order),
+// the census cells (file LoC ×14 + dmar/ivrs, 41 strict unsafe sites,
+// bounds constants), the ledger-row-END + sidecar + README-tally
+// fields, and the 248/145,088 recount cell.
+pub mod r_iommu_audit1;
