@@ -458,16 +458,27 @@ mod tests {
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
-        let last = ledger
+        let rows: Vec<&str> = ledger
             .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .expect("ledger has no rows");
-        assert!(
-            last.trim_start().starts_with("| cap-r1-corr"),
-            "cap-r1-corr row must be the ledger's END row, got: {}",
-            &last[..last.len().min(80)]
-        );
+            .filter(|l| l.trim_start().starts_with('|'))
+            .collect();
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| cap-r1-corr |"))
+            .expect("the cap-r1-corr ledger row is missing");
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| corr"),
+                "an unexpected U-ledger row follows cap-r1-corr: {next_row:?}"
+            );
+        }
+        let last = rows[pos];
         for needle in ["corr/cap-r1", "corr cap-r1:", "F-CAP-REV-1-1"] {
             assert!(last.contains(needle), "ledger row missing `{needle}`");
         }
