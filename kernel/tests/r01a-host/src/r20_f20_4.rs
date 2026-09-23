@@ -180,7 +180,7 @@ mod tests {
 
         // Owner vspace destroyed while the record is still pending —
         // its tables (and any stale TLB relevance) died with it.
-        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(vspace, vmm::vspace_generation_of(vspace), &space).expect("destroy_vspace");
         vmm::SHOOTDOWN_WEDGED.store(false, core::sync::atomic::Ordering::Relaxed);
         space.drain_pending_reclaim_for();
         assert!(

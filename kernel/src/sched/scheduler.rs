@@ -279,15 +279,23 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
     let state = tcb.state;
     let owner_cpu = tcb.active_on_cpu.unwrap_or(tcb.assigned_cpu);
     let vspace = tcb.vspace_root;
+    let vspace_gen = tcb.vspace_generation;
     let rip = tcb.context.rip;
     let rsp = tcb.context.rsp;
     drop(guard);
 
+    // F-MEM-REV-1-6: this read-only door walks the STORED root — gate it
+    // on the same liveness consult every other stored-root door takes.
+    // A dead incarnation's tables may be reclaimed and re-issued; the
+    // walk skips instead of inspecting frames it no longer owns.
+    let vspace_live = vspace == crate::mm::vmm::active_pml4()
+        || crate::mm::vmm::vspace_is_registered_at(vspace, vspace_gen);
+
     let code_start = rip & !0xfff;
     let stack_start = rsp.saturating_sub(0x1000) & !0xfff;
-    let code = (rip != 0)
+    let code = (rip != 0 && vspace_live)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
-    let stack = (rsp != 0)
+    let stack = (rsp != 0 && vspace_live)
         .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rsp - 1)));
     let code_leaf = code.and_then(|walk| walk.leaf).unwrap_or(0);
     let stack_leaf = stack.and_then(|walk| walk.leaf).unwrap_or(0);
@@ -1659,6 +1667,9 @@ pub fn init_ap_idle(cpu_id: usize) {
     // torn-down VSpace could never be reclaimed: "active" forever). Idle
     // carries the kernel PML4: the switch reloads CR3 to the kernel root.
     idle_tcb.vspace_root = crate::mm::vmm::active_pml4();
+    // The kernel PML4 is structurally alive and never registry-tracked —
+    // the binding stays phys-only (generation 0) by design.
+    idle_tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(idle_tcb.vspace_root);
 
     let mut threads = THREADS[cpu_id].lock();
     *threads = Some(ThreadEntry {
@@ -1754,6 +1765,7 @@ pub fn create_managed_user_thread(
     tcb.state = ThreadState::Inactive;
     tcb.kernel_stack_top = stack_top;
     tcb.vspace_root = vspace_root;
+    tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace_root);
     tcb.set_cspace(cspace_root);
     tcb.set_user_arg0(user_arg0);
     tcb.assigned_cpu = 0; // Default to Core 0
@@ -3325,6 +3337,9 @@ pub fn configure_user_thread(
     entry_slot.tcb.context =
         super::tcb::CpuContext::new_user(entry, user_stack_top, initial_rdi);
     entry_slot.tcb.vspace_root = vspace;
+    // CREATED_VSPACES is a leaf — re-salt the binding against the live
+    // record (or 0 for an untracked root).
+    entry_slot.tcb.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace);
     let bound_root = cspace_root.as_ref().map(|cap| cap.object_handle());
     if let Some(root_cap) = cspace_root {
         entry_slot.tcb.set_cspace(root_cap);
@@ -3689,6 +3704,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {
             (
                 entry.tcb.vspace_root,
+                entry.tcb.vspace_generation,
                 phys,
                 entry.tcb.provisioned_user_stack_va,
             )
@@ -3730,7 +3746,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             pi_release_at(thread_idx, peer, 0);
         }
 
-        if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
+        if let Some((vspace_root, vspace_gen, stack_phys, stack_va)) = provisioned_stack {
             // NEW-2/C2-N1: if the thread's VSpace is already dead
             // (`destroy_vspace` ran first — the process-teardown order is
             // vspace then threads), the stack leaf and its page tables
@@ -3746,10 +3762,14 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             // root (which reclaims the leaves itself). Fail-closed:
             // the stack frame is retained, never freed under an
             // unproven lifecycle.
+            // F-MEM-REV-1-1/-2: generation-exact consult under the same
+            // CAP_SPACE hold the unmap+free takes — destroy serializes
+            // tombstone+walk there, so the pair is atomic against it.
+            let _cap_space = crate::cap::space::CAP_SPACE.lock();
             let registration = if vspace_root == PhysAddr::ZERO {
                 crate::mm::vmm::VSpaceRegistration::Registered
             } else {
-                crate::mm::vmm::vspace_registration_state(vspace_root)
+                crate::mm::vmm::vspace_registration_state_at(vspace_root, vspace_gen)
             };
             match registration {
                 crate::mm::vmm::VSpaceRegistration::Destroyed => {
@@ -3789,7 +3809,13 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                             }
                         }
                     }
-                    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
+                        crate::serial_println!(
+                            "[SCHED] delete_thread: stack frame {:#x} free refused ({:?})",
+                            stack_phys.as_u64(),
+                            err
+                        );
+                    }
                 }
             }
         }
@@ -3923,6 +3949,8 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 
 /// VSpaces whose owning process exited: the thread index (not yet reaped),
 /// the VSpace root to destroy once that thread is switched out for good,
+/// the VSpace incarnation that root was bound against (F-MEM-REV-1-1 —
+/// the reaper destroys exactly that incarnation, never a re-issued phys),
 /// and `committed` — false while the record is speculative (written by
 /// `record_pending_exit` before `destroy_cspace`; released on its
 /// failure), flipped under the same THREADS hold that writes the exit's
@@ -3934,8 +3962,8 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 /// `alloc_slot` hands out only `4..MAX_THREADS` (the per-core idle
 /// threads own 0-3), so the collision is latent; the sentinel makes
 /// the table correct under the type, not by convention.
-pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, bool); 8]> =
-    Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, false); 8]);
+pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u64, bool); 8]> =
+    Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8]);
 
 /// Record an exiting process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
@@ -3943,11 +3971,15 @@ pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, bo
 /// `destroy_cspace` failure rolls it back via `release_pending_exit`),
 /// so it must not read as exit-committed to a deleter until the mark is
 /// being written — `committed` flips only at the mark, never at record.
-pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
+pub fn record_pending_exit(
+    thread_idx: usize,
+    vspace: crate::mm::address::PhysAddr,
+    vspace_generation: u64,
+) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == usize::MAX {
-            *slot = (thread_idx, vspace, false);
+            *slot = (thread_idx, vspace, vspace_generation, false);
             return true;
         }
     }
@@ -3963,7 +3995,7 @@ pub fn release_pending_exit(thread_idx: usize) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == thread_idx {
-            *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, false);
+            *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
         }
     }
 }
@@ -3986,7 +4018,7 @@ pub fn mark_dying_commit_pending_exit(thread_idx: usize) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == thread_idx {
-            slot.2 = true;
+            slot.3 = true;
         }
     }
 }
@@ -4005,7 +4037,7 @@ fn pending_exit_committed(thread_idx: usize) -> bool {
     let table = PENDING_EXIT_VSPACES.lock();
     table
         .iter()
-        .any(|(idx, _, committed)| *idx == thread_idx && *committed)
+        .any(|(idx, _, _, committed)| *idx == thread_idx && *committed)
 }
 
 /// A3 conservation baseline (bringup evidence only): captured before the
@@ -4026,13 +4058,16 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// interleaving. A non-active destroy error is logged and the record
 /// dropped (that VSpace leaks, visibly, rather than wedging process exit).
 fn reap_exited_thread(thread_idx: usize) {
-    // Find the pending record.
-    let vspace = {
+    // Find the pending record — root AND its bound incarnation: the
+    // destroy below targets exactly the recorded incarnation; a
+    // mismatched one (record is stale for a re-issued phys) is refused
+    // rather than destroying an innocent table (F-MEM-REV-1-1).
+    let (vspace, vspace_gen) = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut found = crate::mm::address::PhysAddr::ZERO;
+        let mut found = (crate::mm::address::PhysAddr::ZERO, 0u64);
         for slot in table.iter() {
             if slot.0 == thread_idx {
-                found = slot.1;
+                found = (slot.1, slot.2);
             }
         }
         found
@@ -4042,7 +4077,7 @@ fn reap_exited_thread(thread_idx: usize) {
     }
 
     // Try the VSpace destroy first. Retry later while it is still active.
-    let destroy_result = crate::mm::vmm::destroy_vspace(vspace);
+    let destroy_result = crate::mm::vmm::destroy_vspace(vspace, vspace_gen);
     let still_active = matches!(
         destroy_result,
         Err("cannot destroy the active VSpace" | "cannot destroy a VSpace active on a CPU")
@@ -4068,7 +4103,7 @@ fn reap_exited_thread(thread_idx: usize) {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
             if slot.0 == thread_idx {
-                *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, false);
+                *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
             }
         }
     }

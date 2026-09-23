@@ -115,7 +115,7 @@ mod tests {
         );
         assert!(
             f.contains(
-                "PENDING_EXIT_VSPACES.lock();table.iter().any(|(idx,_,committed)|*idx==thread_idx&&*committed)"
+                "PENDING_EXIT_VSPACES.lock();table.iter().any(|(idx,_,_,committed)|*idx==thread_idx&&*committed)"
             ),
             "the reader must be a read-only committed-only scan — no writes under the nest"
         );
@@ -167,7 +167,7 @@ mod tests {
         );
         let f = flat(&s);
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"),
+            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]>"),
             "the pending-exit table shape moved"
         );
     }
@@ -202,7 +202,7 @@ mod tests {
     fn m_i1_1_second_deleter_reproducer() {
         // Model the kernel's delete_thread choreography, struct for
         // struct: THREADS as idx -> entry, one core queue's `current`,
-        // and the 8-slot pending-exit table — (idx, vspace, committed)
+        // and the 8-slot pending-exit table — (idx, vspace, generation, committed)
         // rows: the record lands uncommitted; `committed` flips under
         // the same hold that writes `dying` (i2-corr's indivisibility).
         #[derive(Clone, Copy, PartialEq)]
@@ -464,7 +464,7 @@ mod tests {
     fn loader_unchecked_survivors_recorded_verbatim() {
         let l = flat(&read_anchor(LOADER));
         for needle in [
-            "letend_page=(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF;",
+            "phdr.p_vaddr.checked_add(phdr.p_memsz).and_then(|end|end.checked_add(0xFFF))",
             "letfile_off_base=phdr.p_offset+(page_vaddr-phdr.p_vaddr);",
         ] {
             assert!(l.contains(needle), "residual anchor `{needle}` changed — re-aim");

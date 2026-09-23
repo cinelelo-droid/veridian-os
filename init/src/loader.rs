@@ -795,7 +795,20 @@ fn agent_staged_pages(
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
         if phdr.p_type == 1 {
             let start_page = phdr.p_vaddr & !0xFFF;
-            let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+            // m-I1-2 carry-forward (mem-r1-corr): the same checked-end
+            // shape F-MEM-1-7 dispositioned in the sibling counting
+            // paths — an overflowing vaddr+memsz names a malformed phdr
+            // and contributes nothing (the staging loop refuses it),
+            // never a wrapped page span silently inflating/deflating the
+            // budget.
+            let Some(mem_end) = phdr
+                .p_vaddr
+                .checked_add(phdr.p_memsz)
+                .and_then(|end| end.checked_add(0xFFF))
+            else {
+                continue;
+            };
+            let end_page = mem_end & !0xFFF;
             pages += (end_page - start_page) / 4096;
         }
     }

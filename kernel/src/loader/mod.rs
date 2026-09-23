@@ -197,7 +197,10 @@ pub fn spawn_user_process(
     // live VSpace. Without this the stored-root doors' tri-state consult
     // sees its root as NeverRegistered and fail-closed refuses init's own
     // mapping-record doors (scratch-frame map/unmap during agent spawn).
-    crate::mm::vmm::register_vspace_record(pml4_frame, cspace_root.object_handle());
+    // F-MEM-REV-1-1/-4: the hand-built root predates generation minting —
+    // passing 0 mints a fresh birth generation for the record; a
+    // tombstone naming an equal-or-newer incarnation still refuses it.
+    crate::mm::vmm::register_vspace_record(pml4_frame, cspace_root.object_handle(), 0);
 
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]

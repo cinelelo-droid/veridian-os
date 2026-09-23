@@ -213,7 +213,7 @@ mod tests {
         for needle in [
             "phdr.p_type==1",
             "p_vaddr&!0xFFF",
-            "p_memsz+0xFFF",
+            "checked_add(phdr.p_memsz)",
             "AGENT_STACK_PAGES",
             "safetensors.len()",
         ] {

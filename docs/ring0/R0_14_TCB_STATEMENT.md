@@ -45,11 +45,13 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **142,546** | **+2,162** |
+| `kernel/src` LoC | 140,384 | **143,071** | **+2,687** |
 | lexical unsafe sites | 556 | **557** | +1 |
 | `asm!` invocations | 132 | **132** | 0 |
 
 **Drift explained verbatim:** the +1,795 LoC lands in twelve hops, all
+**Drift explained verbatim:** the +1,499 LoC lands in ten hops, all
+**Drift explained verbatim:** the +1,996 LoC lands in eleven hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -121,8 +123,16 @@ quad probe tuple), `virtio/` +196 (`transport.rs` +63,
 +7, `queue/chain.rs` +4, `boot_selftest.rs` +4 — the grant-bound
 `checked_mmio_addr`, cap validation, per-position wrap, indirect
 `check_metadata`, heapsort sweep, `cap_len` honoring) — 142,179
-carried to 142,546. Hops (i)–(ix), (xi) and (xii) carry no
-`unsafe`/`asm!` delta — the counts reproduce exactly; hop (x)
+carried to 142,546. (xiii) +525 — `mem-r1-corr` (the mem-rev-1
+corrective): `mm/` +237, `syscall/` +113, `arch/` +90, `sched/`
++45, `cap/space.rs` +20, `component/` +15, `loader/` +3,
+`iommu/` +2 (the VSpace incarnation/generation plumbing —
+`(root, generation)` records, tombstones, doors, bound-TCB
+grants — the CAP_SPACE-held consult+walk on TCB_CONFIGURE /
+MAP_FRAME-decoded / release_provisioned_user_stack, the
+DetectorOffline parked-free degrade, the honored frees) —
+142,546 carried to 143,071. Hops (i)–(ix) and (xi)–(xiii) carry
+no `unsafe`/`asm!` delta — the counts reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
 `unsafe {}` walk block, mm `vmm` 20→21) and no asm delta.
 
@@ -130,30 +140,29 @@ carries the first unsafe delta (+1 — `unmap_page_expect`'s
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,920 | **278** | **87** | splits in §3.1 |
-| `mm/` | 10 | 5,004 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 7,842 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `iommu/` | 14 | 7,919 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,766 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
-| `syscall/` | 5 | 7,966 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `loader/` | 4 | 754 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,010 | **278** | **87** | splits in §3.1 |
+| `mm/` | 10 | 5,241 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
+| `syscall/` | 5 | 8,079 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `iommu/` | 14 | 7,921 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `sched/` | 8 | 6,811 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,174 | 9 | 0 | `space` 9 |
+| `cap/` | 8 | 12,194 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,245 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
-| `component/` | 58 | 17,870 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
+| `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **142,546** | **557** | **132** | sums re-derived in-pin |
+| **total** | **248** | **143,071** | **557** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
 | sub-cluster | file set | unsafe | asm |
 | --- | --- | ---: | ---: |
-| VMX (kept mechanism) | `x86_64/vmx.rs` (1,608 lines) | **82** | **17** |
-| SVM (kept mechanism) | `x86_64/svm.rs` (1,602 lines) | **40** | **6** |
+| VMX (kept mechanism) | `x86_64/vmx.rs` (1,656 lines) | **82** | **17** |
+| SVM (kept mechanism) | `x86_64/svm.rs` (1,644 lines) | **40** | **6** |
 | SMP / AP bootstrap | `smp.rs` (2,483) 58/10; `bootstrap_slot.rs` 4/0; `bootstrap_deadline.rs` 3/1; `smp_bootstrap_model.rs` 0/0 | 65 | 11 |
 | IDT / interrupts / PIC / GDT / TSS | `idt.rs` 9/5; `interrupts.rs` 21/10; `pic.rs` 3/1; `gdt.rs` 1/4; `tss.rs` 5/0 | 39 | 20 |
 | context switch / FPU | `context.rs` | 11 | 15 |
@@ -161,7 +170,7 @@ carries the first unsafe delta (+1 — `unmap_page_expect`'s
 | IOAPIC | `ioapic.rs` | 5 | 0 |
 | syscall entry (arch side) | `x86_64/syscall.rs` | 10 | 8 |
 | module roots + hypervisor façade | `arch/mod.rs` 1/0; `x86_64/mod.rs` 12/5; `hypervisor/{mod,backend,cpu}.rs` 0/0 | 13 | 5 |
-| **arch total** | 24 files, 15,920 LoC | **278** | **87** |
+| **arch total** | 24 files, 16,010 LoC | **278** | **87** |
 
 ## 4. Ring-0 device knowledge vs the roadmap's whitelist
 
@@ -194,7 +203,7 @@ device knowledge.
 | (a) | `framebuffer.rs` (338 lines) | display writer | `kernel/src/framebuffer.rs` | UEFI-GOP-sourced pixel writes through the physmap (5 volatile sites + the tree's single `unsafe impl` at :110). Headless evidence never uses it — the fb+PS/2 profile is the QEMU-side display fixture; no PS/2 driver exists in Ring 0. |
 | (b) | `virtio/transport.rs` (396 lines) | boot transport | `kernel/src/virtio/transport.rs` (+ `boot_selftest.rs`) | The `pci-program`-gated virtio-blk boot transport's MMIO surface — `read_volatile`/`write_volatile` on the physmap'd BAR window (all 7 virtio-cluster unsafe); the surviving in-kernel device consumer — the `[PHASE4]` boot binding's carrier. |
 | (c) | `pic.rs` (27 lines) | boot hygiene | `kernel/src/arch/x86_64/pic.rs` | Legacy-8259 masking — `PIC1_DATA` `0x21` / `PIC2_DATA` `0xA1` ← `0xFF` on the APIC switch-over. |
-| (d) | `svm.rs` / `vmx.rs` | privileged CPU-extension mechanism — TCB-relevant, not a "device" in the whitelist's sense (named so the statement is exact) | `x86_64/svm.rs` (1,602), `x86_64/vmx.rs` (1,608) | The kept R0.5 hypervisor mechanism: VMXON lifecycle, VMCB/VMCS setup, EPT/NPT machinery, MSR bitmaps, exit dispatch — 40+82 unsafe, 6+17 `asm!`, the 21/61 MSR sites. |
+| (d) | `svm.rs` / `vmx.rs` | privileged CPU-extension mechanism — TCB-relevant, not a "device" in the whitelist's sense (named so the statement is exact) | `x86_64/svm.rs` (1,644), `x86_64/vmx.rs` (1,656) | The kept R0.5 hypervisor mechanism: VMXON lifecycle, VMCB/VMCS setup, EPT/NPT machinery, MSR bitmaps, exit dispatch — 40+82 unsafe, 6+17 `asm!`, the 21/61 MSR sites. |
 | (e) | `acpi/` (9 files, 2,869 lines) | firmware-table parsing | `acpi/{rsdp,sdt,mcfg,madt,fadt,hpet,dmar,ivrs,mod}.rs` | Parses firmware tables (RSDP/XSDT, MCFG, MADT, FADT, HPET, DMAR, IVRS) — reads firmware tables, not devices; zero MMIO sites in the set. |
 
 ### 4.3 Flagged — exceeds a member's literal bound (finding for the architect)
@@ -273,9 +282,12 @@ tail (`RING0_COMPONENT_INVENTORY` :149–178):
 - `kernel/build.rs` — REMOVED (159 lines, the embedded-payload generator).
 - `kernel/src/main.rs` — 1773→1716.
 - `kernel/src/arch/x86_64/hypervisor/mod.rs` — 152→97.
-- **`svm.rs` 4160→1602** at this HEAD (1604 at the removal commit; the
-  −2 is `be0b2ed4` 39-rev-corr's dead-MTRR-const removal per backend).
-- **`vmx.rs` 4096→1608** at this HEAD (1610 at removal; −2 same cause).
+- **`svm.rs` 4160→1602** pre-mem-r1-corr, **1644** at this HEAD (1604 at
+  the removal commit; the −2 is `be0b2ed4` 39-rev-corr's dead-MTRR-const
+  removal per backend; +42 the mem-r1-corr generation/bound-grant
+  plumbing).
+- **`vmx.rs` 4096→1608** pre-mem-r1-corr, **1656** at this HEAD (1610 at
+  removal; −2 same cause; +48 same plumbing).
 - Removed features: `guest-control`, `linux-guest-debug`,
   `linux-guest-embedded-payload`, `hypervisor-linux-smoke`,
   `hypervisor-smoke`. Kept: `hypervisor{,-common,-svm,-vmx}`.
@@ -326,7 +338,7 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry the post-merge count: 248 files / **142,546 LoC** / 557 unsafe / 132 `asm!` re-derived post-a-virt-corr-merge (+663 over the a-mem-corr-merge 141,883 — the sch-r1-corr +296 and a-virt-corr +367 deltas).
+The figures since carry the post-merge count: 248 files / **143,071 LoC** / 557 unsafe / 132 `asm!` re-derived post-mem-r1-corr-merge (+1,188 over the a-mem-corr-merge 141,883 — sch-r1-corr +296, a-virt-corr +367, mem-r1-corr +525 deltas).
 
 a-mem-corr `mm/` +231, `syscall/` +116, `cap/space.rs` +11,
 `component/consumer.rs` +8, `loader/mod.rs` +7 with +1 unsafe —

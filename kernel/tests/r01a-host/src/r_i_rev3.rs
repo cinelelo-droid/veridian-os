@@ -5,7 +5,7 @@
 //! tmpfs u32 generation + saturating_add + CLOSE stage-fill, registry
 //! `info.length >= 5` + dup-REGISTER status=6 + wire-name bound ×3)
 //! and `i2-corr` (the i-rev-2 corrective — `PENDING_EXIT_VSPACES`
-//! `(idx, vspace, committed)` triples, record-lands-uncommitted,
+//! `(idx, vspace, generation, committed)` quads, record-lands-uncommitted,
 //! `mark_dying_commit_pending_exit` under one THREADS hold, the
 //! committed-only reader, `was_dying || pending_exit_committed` on
 //! ×3 gates, reaper `dying && Inactive`, grep ordering +
@@ -32,7 +32,7 @@
 //!   * n-REV-3-1 note evidence: `if let Some(mut narrowed) =
 //!     slot.mint(...)` leaves the verbatim cap on `None` — fail-open,
 //!     unreachable while the GRANT gate stands upstream;
-//!   * axis 2 SOUND: the table is `(usize, PhysAddr, bool)[8]`,
+//!   * axis 2 SOUND: the table is `(usize, PhysAddr, u64, bool)[8]`,
 //!     `record_pending_exit` writes `false`, `release_pending_exit`
 //!     clears idx-scoped to `(usize::MAX, ZERO, false)` (re-aimed
 //!     a-sch-corr — the empty sentinel is `usize::MAX`), the mark+commit land
@@ -329,7 +329,7 @@ mod tests {
     // ── Surface B (i2-corr) ────────────────────────────────────────
 
     /// (axis 2 — SOUND evidence) the table is `(idx, vspace,
-    /// committed)` triples; `record_pending_exit` writes `committed =
+    /// committed)` quads; `record_pending_exit` writes `committed =
     /// false`; `release_pending_exit` clears the row to
     /// `(usize::MAX, ZERO, false)` idx-scoped (a recycled index inherits
     /// no stale flag; re-aimed a-sch-corr — `usize::MAX` sentinel); the
@@ -340,19 +340,19 @@ mod tests {
         let f = flat(&s);
         assert!(
             f.contains(
-                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]>"
             ),
             "the pending-exit table lost its committed field"
         );
         let record = between(&s, "pub fn record_pending_exit", "return true;");
         assert!(
-            record.contains("(thread_idx,vspace,false)"),
+            record.contains("(thread_idx,vspace,vspace_generation,false)"),
             "record_pending_exit no longer lands uncommitted"
         );
         let release = between(&s, "pub fn release_pending_exit", "\n}\n");
         // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the empty-sentinel
         // is `usize::MAX`, never a live index.
-        for needle in ["slot.0==thread_idx", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,false)"] {
+        for needle in ["slot.0==thread_idx", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false)"] {
             assert!(release.contains(needle), "release_pending_exit lost `{needle}`");
         }
         let reader = between(&s, "fn pending_exit_committed", "\n}\n");
@@ -370,7 +370,7 @@ mod tests {
     /// `dying = true` write AND the `PENDING_EXIT_VSPACES.lock()` take
     /// — mark⇔commit is indivisible to the only reader, and PENDING
     /// stays innermost (THREADS→PENDING, no inverse). n-REV-3-2
-    /// evidence: `slot.2 = true` runs on idx match even when
+    /// evidence: `slot.3 = true` runs on idx match even when
     /// `*thread` is `None` (the `if let` guards only the dying write).
     #[test]
     fn axis2_mark_commit_one_hold_indivisible() {
@@ -379,7 +379,7 @@ mod tests {
         let thread_lock = pos(&body, "letmutthread=THREADS[thread_idx].lock()");
         let dying = pos(&body, "entry.tcb.dying=true;");
         let table_take = pos(&body, "PENDING_EXIT_VSPACES.lock()");
-        let commit = pos(&body, "slot.2=true;");
+        let commit = pos(&body, "slot.3=true;");
         assert!(
             thread_lock < dying && dying < table_take && table_take < commit,
             "the mark+commit choreography broke — dying must precede the \
@@ -393,7 +393,7 @@ mod tests {
             "the entry-absent shape changed — re-aim n-REV-3-2"
         );
         assert!(
-            body.contains("ifslot.0==thread_idx{slot.2=true;}"),
+            body.contains("ifslot.0==thread_idx{slot.3=true;}"),
             "the commit lost its idx match — re-aim n-REV-3-2"
         );
     }
@@ -449,7 +449,7 @@ mod tests {
     }
 
     /// (axis 3 — SOUND evidence) the lib.rs mock mirrors: the
-    /// `(idx, vspace, committed)` triple, uncommitted record, idx-scoped
+    /// `(idx, vspace, generation, committed)` triple, uncommitted record, idx-scoped
     /// release, one-hold mark+commit (`guard` encloses the table take),
     /// committed-only reader, and the delete gate's
     /// `was_dying || pending_exit_committed` restore.
@@ -460,18 +460,18 @@ mod tests {
         // The mock declaration carries a trailing comma inside the
         // generic (`; 8],>`) — match on the row shape, not the close.
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]"),
+            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]"),
             "the mock table diverged from the real triple"
         );
         let record = between(&l, "pub fn record_pending_exit(", "return true;");
         assert!(
-            record.contains("(thread_idx,vspace,false)"),
+            record.contains("(thread_idx,vspace,vspace_generation,false)"),
             "the mock record no longer lands uncommitted"
         );
         let mark = between(&l, "pub fn mark_dying_commit_pending_exit", "\n}\n");
         let guard = pos(&mark, "guard.as_mut()");
         let table = pos(&mark, "PENDING_EXIT_VSPACES.lock()");
-        let commit = pos(&mark, "slot.2=true;");
+        let commit = pos(&mark, "slot.3=true;");
         assert!(
             guard < table && table < commit,
             "the mock lost the one-hold mark+commit shape"

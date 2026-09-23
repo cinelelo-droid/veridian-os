@@ -198,7 +198,7 @@ mod tests {
         let flat_arm = flat(arm);
         for needle in [
             "caller_root==owner_root",
-            "vspace_registration_state(mapping.vspace_root)",
+            "vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)",
             "VSpaceRegistration::Destroyed=>",
             "VSpaceRegistration::NeverRegistered=>",
             "PageTableManager::new_for_process(mapping.vspace_root)",
@@ -211,7 +211,7 @@ mod tests {
         // The liveness consult precedes the door's walk; the phys-match
         // is inside the conditional unmap (no post-clear check remains).
         let consult_pos = flat_arm
-            .find("vspace_registration_state(mapping.vspace_root)")
+            .find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)")
             .unwrap();
         let walk_pos = flat_arm
             .find("PageTableManager::new_for_process(mapping.vspace_root)")
@@ -249,7 +249,7 @@ mod tests {
         let flat_arm = flat(arm);
         for needle in [
             "caller_root==owner_root",
-            "vspace_registration_state(mapping.vspace_root)",
+            "vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)",
             "PageTableManager::new_for_process(mapping.vspace_root)",
             "vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())",
             "vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)",
@@ -258,7 +258,7 @@ mod tests {
         }
         // Consult → conditional unmap → re-map: ordering must hold.
         let consult_pos = flat_arm
-            .find("vspace_registration_state(mapping.vspace_root)")
+            .find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)")
             .unwrap();
         let unmap_pos = flat_arm
             .find("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
@@ -301,7 +301,7 @@ mod tests {
             .find("fn write_recv_output_to_vspace")
             .expect("write_recv_output_to_vspace missing");
         let out = &helpers[out_start..out_start + 4000.min(helpers.len() - out_start)];
-        assert!(out.contains("copy_to_user_in_vspace(vspace_root, user_ptr, bytes)"));
+        assert!(out.contains("copy_to_user_in_vspace(\n        vspace_root,\n        vspace_generation,\n        user_ptr,\n        bytes,\n    )"));
     }
 
     /// F-MEM-1-1 — the CONFIGURE door. Re-aim (a-mem-corr): resolved —
@@ -327,7 +327,7 @@ mod tests {
         assert!(flat_arm.contains("tcb.vspace_root"));
         assert!(flat_arm.contains("PageTableManager::new_for_process(vspace_root)"));
         assert!(
-            flat_arm.contains("vspace_is_registered(vspace_root)"),
+            flat_arm.contains("vspace_is_registered_at(vspace_root,vspace_generation,)"),
             "the CONFIGURE door lost its liveness gate — re-aim"
         );
         let space = flat(&read_anchor(SPACE));
@@ -335,11 +335,11 @@ mod tests {
             .find("pubfncaller_has_tcb_write_cap_for_vspace")
             .expect("caller_has_tcb_write_cap_for_vspace missing");
         let body = &space[fn_start..fn_start + 3000.min(space.len() - fn_start)];
-        // The match keys on the TCB's recorded root — and now consults
-        // that the root is still registered.
-        assert!(body.contains("tcb.vspace_root==target_vspace"));
+        // The match keys on the TCB's bound (root, generation) — the
+        // grant holds only while the SAME incarnation is live.
+        assert!(body.contains("bound.0==target_vspace"));
         assert!(
-            body.contains("vspace_is_registered(target_vspace)"),
+            body.contains("vspace_is_registered_at(target_vspace,bound.1,)"),
             "the TCB-vspace match lost its consult — re-aim"
         );
     }
@@ -360,13 +360,19 @@ mod tests {
             .map(|e| fn_start + e)
             .unwrap_or(vmm_src.len());
         let body = &vmm_src[fn_start..fn_end];
-        assert!(body.contains("note_vspace_destroyed(root)"));
+        assert!(body.contains("note_vspace_destroyed(root, tombstone_generation"));
         assert!(body.contains("entry.root == root"));
-        // The function body never consults the frame's mapping ledger.
+        // The function body never consults the frame's mapping ledger
+        // (re-aim mem-r1-corr: doc lines may NAME the ledger — scan the
+        // code lines only).
+        let code = body
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("///") && !l.trim_start().starts_with("//!"))
+            .collect::<String>();
         assert!(
-            !body.contains("unmap_frame_translations")
-                && !body.contains("FrameMapping")
-                && !body.contains(".mappings"),
+            !code.contains("unmap_frame_translations")
+                && !code.contains("FrameMapping")
+                && !code.contains(".mappings"),
             "destroy_vspace gained a mapping-record scrub — re-aim"
         );
         let flat_body = flat(body);
@@ -396,7 +402,7 @@ mod tests {
             .expect("unmap_frame_translations missing");
         let body = &space[fn_start..fn_start + 9000.min(space.len() - fn_start)];
         for needle in [
-            "vspace_registration_state(m.vspace_root)",
+            "vspace_registration_state_at(m.vspace_root,m.vspace_generation,)",
             "VSpaceRegistration::Destroyed=>",
             "frame.remove_mapping_exact(m)",
             "VSpaceRegistration::NeverRegistered=>",
@@ -409,22 +415,25 @@ mod tests {
         let tr = body.find("vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr))");
         let un = body.find(".unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))");
         assert!(tr.is_some() && un.is_some() && tr.unwrap() < un.unwrap());
-        // Census (re-aim a-mem-corr): `vspace_registration_state(`
-        // appears at the reference site (space.rs:1), the two re-gated
-        // frame doors + the pre-existing last-binder consult
-        // (syscall/mod.rs:3), and the scheduler's stack-release leg
-        // (scheduler.rs:1) = 5. (helpers.rs/usercopy.rs consult too —
-        // the census predates them and only spans these three files.)
+        // Census (re-aim mem-r1-corr): the generation-exact
+        // `vspace_registration_state_at(` appears at the reference site
+        // (space.rs:1), the two re-gated frame doors + the pre-existing
+        // last-binder consult (syscall/mod.rs:3), and the scheduler's
+        // stack-release leg (scheduler.rs:1) = 5. (helpers.rs/usercopy.rs
+        // consult too — the census predates them and only spans these
+        // three files.)
         let syscall = read_anchor(SYSCALL);
         let sched = read_anchor("kernel/src/sched/scheduler.rs");
-        let total = space.matches("vspace_registration_state(").count()
-            + syscall.matches("vspace_registration_state(").count()
-            + sched.matches("vspace_registration_state(").count();
+        let total = space.matches("vspace_registration_state_at(").count()
+            + syscall.matches("vspace_registration_state_at(").count()
+            + sched.matches("vspace_registration_state_at(").count();
         assert_eq!(total, 5, "the consult census drifted — re-audit the doors");
-        // `vspace_is_registered(` gate sites: CONFIGURE + MAP_FRAME
+        // `vspace_is_registered(_at)(` gate sites: CONFIGURE + MAP_FRAME
         // decoded arm (syscall:2) + the stale-binding decode (space:1).
         let is_reg = space.matches("vspace_is_registered(").count()
-            + syscall.matches("vspace_is_registered(").count();
+            + space.matches("vspace_is_registered_at(").count()
+            + syscall.matches("vspace_is_registered(").count()
+            + syscall.matches("vspace_is_registered_at(").count();
         assert_eq!(is_reg, 3, "the is_registered gate census drifted");
     }
 
@@ -478,42 +487,50 @@ mod tests {
         assert!(flag_pos < store_pos, "the flag check must precede the store");
     }
 
-    /// F-MEM-1-3 — the detector is optional: every validation inside
-    /// `free()` sits behind `if self.alloc_map != 0`; three
-    /// `detector_disabled` exits leave frees unchecked; `mark_frames`
-    /// computes `addr - self.span_base` unchecked (guarded only by the
-    /// gate it lives behind).
+    /// F-MEM-1-3 — the detector is optional. Re-aim (mem-r1-corr):
+    /// F-MEM-REV-1-3 resolved — `alloc_map == 0 && !detector_disabled`
+    /// still refuses `DetectorOffline`; under `detector_disabled` the
+    /// uncoverable free is PARKED (named, counted, leak-bounded) and
+    /// recorded-region frees still check the free lists for double-free
+    /// evidence — never a silent skip, never a refuse-all wedge.
     #[test]
     fn f_mem_1_3_free_validation_is_conditional_on_the_bitmap() {
         let pmm = flat(&read_anchor(PMM));
         let free_start = pmm.find("pubfnfree(").expect("free missing");
         let body = &pmm[free_start..free_start + 4000.min(pmm.len() - free_start)];
-        // Re-aim (a-mem-corr): F-MEM-1-3 resolved — the detector-off
-        // case is fail-CLOSED: `alloc_map == 0 || detector_disabled`
-        // refuses typed (`DetectorOffline`) BEFORE the bitmap-backed
-        // gate. The gate + checks below are unchanged; a free the
-        // detector cannot check no longer slips through unchecked.
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-3 resolved — the refuse-all
+        // wedge became structural degradation. `alloc_map == 0 &&
+        // !detector_disabled` still refuses typed (`DetectorOffline`);
+        // once the detector's state is decided, a free it cannot cover
+        // is PARKED (counted, logged, named — a bounded leak) while
+        // recorded-region frees still check the free lists for
+        // double-free evidence. Refusals still precede the bitmap write.
         let offline = body
-            .find("ifself.alloc_map==0||self.detector_disabled{returnErr(PmmError::DetectorOffline);}")
+            .find("ifself.alloc_map==0&&!self.detector_disabled{returnErr(PmmError::DetectorOffline);}")
             .expect("the DetectorOffline refusal moved");
         let gate = body
             .find("ifself.alloc_map!=0{")
             .expect("the alloc_map gate moved");
         assert!(offline < gate, "DetectorOffline must precede the bitmap gate");
         for needle in [
+            "self.parked_frees+=1;",
+            "returnErr(PmmError::Parked);",
             "returnErr(PmmError::NotOwned);",
             "returnErr(PmmError::DoubleFree);",
+            "self.free_list_contains(addr.as_u64())",
             "self.mark_frames(addr.as_u64(),Self::frames_in_order(order),false);",
         ] {
             assert!(body.contains(needle), "free() missing `{needle}`");
         }
-        // Both refusals and the bitmap write live inside the gate.
+        // The unmanaged-range arm (park-or-NotOwned) precedes the
+        // bitmap gate; every refusal still precedes the bitmap write.
         let not_owned = body.find("returnErr(PmmError::NotOwned);").unwrap();
         let double = body.find("returnErr(PmmError::DoubleFree);").unwrap();
         let mark = body
             .find("self.mark_frames(addr.as_u64(),Self::frames_in_order(order),false);")
             .unwrap();
-        assert!(gate < not_owned && gate < double);
+        assert!(offline < not_owned && not_owned < gate);
+        assert!(gate < double);
         assert!(
             mark > not_owned && mark > double,
             "mark_frames must still follow the refusal arms"
@@ -542,7 +559,7 @@ mod tests {
             .expect("destroy_vspace missing");
         let body = &vmm_src[fn_start..];
         let tombstone = body
-            .find("note_vspace_destroyed(root);")
+            .find("note_vspace_destroyed(root,tombstone_generation")
             .expect("tombstone moved");
         let first_free = body
             .find("pmm.lock().free(leaf_phys,0)")
@@ -574,11 +591,12 @@ mod tests {
     /// error silently discarded).
     /// OVERLAP (a-mem-corr): the ordering fix is owned by lane
     /// cap-r1-corr as F-CAP-REV-1-2 — a-mem-corr records the overlap
-    /// verbatim and does NOT touch `free_frame_object`. This pin
-    /// intentionally still asserts the pre-corrective ordering until
-    /// that lane lands and re-aims it.
+    /// verbatim and does NOT touch `free_frame_object`.
+    /// Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — the pin's name
+    /// and doc claimed the pre-corrective ordering while asserting the
+    /// landed cap-r1-corr truth; renamed to match what it asserts.
     #[test]
-    fn f_mem_1_5_frame_arm_keeps_pre_corrective_ordering() {
+    fn f_mem_1_5_frame_arm_post_corrective_ordering() {
         let space = flat(&read_anchor(SPACE));
         // Untyped arm: the free precedes the clear.
         let untyped_start = space

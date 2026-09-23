@@ -603,7 +603,9 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| sch")
-                    || next_row.starts_with("| corr"),
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
                 "an unexpected U-ledger row follows sch-r1-corr: {next_row:?}"
             );
         }

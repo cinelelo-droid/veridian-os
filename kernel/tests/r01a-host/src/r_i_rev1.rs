@@ -111,7 +111,7 @@ mod tests {
             "the reaper `ready` predicate moved"
         );
         assert!(
-            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"),
+            f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]>"),
             "the pending-exit table shape moved"
         );
         // The exit path's own failure arm still releases the record —
@@ -241,7 +241,7 @@ mod tests {
             "letfile_off_base=phdr.p_offset+(page_vaddr-phdr.p_vaddr);",
             "letcopy_file_end=phdr.p_offset+phdr.p_filesz;",
             "file_pos<copy_file_end&&file_pos<elf_data.len()asu64",
-            "letend_page=(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF;",
+            "phdr.p_vaddr.checked_add(phdr.p_memsz).and_then(|end|end.checked_add(0xFFF))",
             "print(\"[loader]malformedprogramheader\\n\")",
         ] {
             assert!(f.contains(needle), "axis-3 anchor `{needle}` gone");

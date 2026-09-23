@@ -222,6 +222,13 @@ pub struct Tcb {
     /// Root page table physical address — the thread's virtual address space.
     pub vspace_root: PhysAddr,
 
+    /// F-MEM-REV-1-1: the vspace incarnation `vspace_root` was bound
+    /// against. Salts every stored-root consult this binding feeds
+    /// (decode grants, last-binder destroy, pending-exit records) so a
+    /// recycled phys can never alias the incarnation this thread ran
+    /// under. 0 = unbound or phys-only binding.
+    pub vspace_generation: u64,
+
     /// Thread state.
     pub state: ThreadState,
 
@@ -480,6 +487,7 @@ impl Tcb {
             context: CpuContext::zero(),
             cspace_root: None,
             vspace_root: PhysAddr::ZERO,
+            vspace_generation: 0,
             state: ThreadState::Inactive,
             dying: false,
             switch_out_pending: None,
@@ -549,6 +557,7 @@ impl Tcb {
     pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
         self.context = CpuContext::new_kernel(entry, stack_top);
         self.vspace_root = vspace;
+        self.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace);
         self.state = ThreadState::Ready;
     }
 
@@ -562,6 +571,7 @@ impl Tcb {
     ) {
         self.context = CpuContext::new_user(entry, stack_top, initial_rdi);
         self.vspace_root = vspace;
+        self.vspace_generation = crate::mm::vmm::vspace_generation_of(vspace);
         self.state = ThreadState::Ready;
     }
 

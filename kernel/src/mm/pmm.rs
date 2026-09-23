@@ -31,10 +31,13 @@ const MAX_ORDER: usize = 11;
 /// `PMM::free`. `NotOwned`/`DoubleFree` are returned once
 /// `finalize_detector` has brought the allocated-frame bitmap online
 /// (Direct-Map-ready on target; explicit call on host).
-/// `DetectorOffline` covers every other state — pre-finalize,
-/// never-finalized, or `detector_disabled` (managed-list overflow,
-/// oversized span, carve failure): a free that the detector cannot
-/// check is refused, never silently unchecked.
+/// `DetectorOffline` covers the pre-finalize / never-finalized state —
+/// before the bitmap can exist there is no recorded evidence to check
+/// against at all, so the free is refused outright.
+/// F-MEM-REV-1-3: `Parked` is the degraded-mode answer for frees the
+/// remaining detector coverage cannot check — the block is NOT
+/// reclaimed (leak-bounded), the refusal is named and counted
+/// (`parked_frees`), never a silent skip and never a wedge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PmmError {
     NotInitialised,
@@ -42,6 +45,7 @@ pub enum PmmError {
     NotOwned,
     DoubleFree,
     DetectorOffline,
+    Parked,
 }
 
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
@@ -110,9 +114,15 @@ pub struct BuddyAllocator {
     /// `NotOwned` membership oracle for `free`.
     managed: [(u64, u64); MAX_MANAGED_RANGES],
     managed_count: usize,
-    /// Segment list overflowed or the carve failed — detector inactive.
-    /// Fail-open for bookkeeping only: the memory is still managed.
+    /// Segment list overflowed, the span was too large, or the carve
+    /// failed — detector coverage is incomplete. F-MEM-REV-1-3: this is
+    /// a DEGRADED mode, not an off switch — frees into recorded segments
+    /// stay checked (bitmap when carved, free-list walk otherwise) and
+    /// uncoverable frees park instead of wedging the allocator.
     detector_disabled: bool,
+    /// F-MEM-REV-1-3: count of frees parked because the detector could
+    /// not cover them — the honest bound on the degraded-mode leak.
+    parked_frees: usize,
 }
 
 /// F-20-10: bound on recorded managed segments. Overflow disables the
@@ -143,6 +153,7 @@ impl BuddyAllocator {
             managed: [(0, 0); MAX_MANAGED_RANGES],
             managed_count: 0,
             detector_disabled: false,
+            parked_frees: 0,
         }
     }
 
@@ -663,6 +674,12 @@ impl BuddyAllocator {
     /// free lists is cleared — blocks handed out before this point
     /// (early-boot page tables, kernel structures) correctly read as
     /// allocated, so a later free of them is not a false `DoubleFree`.
+    ///
+    /// F-MEM-REV-1-3: `detector_disabled` still skips the carve — the
+    /// bitmap is span-indexed (`addr - span_base`) and cannot safely
+    /// cover a partially-recorded region set. Degraded mode then checks
+    /// frees structurally instead (`range_managed` + `free_list_contains`
+    /// in `free`), never a halt.
     pub fn finalize_detector(&mut self) {
         if !self.initialized
             || self.detector_disabled
@@ -789,18 +806,29 @@ impl BuddyAllocator {
     /// free, both are merged into a block of order+1, and coalescing
     /// continues recursively.
     ///
-    /// R-19-2 §2.7(a) + F-20-10/F-MEM-1-3: `NotInitialised`/
+    /// R-19-2 §2.7(a) + F-20-10/F-MEM-1-3 + F-MEM-REV-1-3: `NotInitialised`/
     /// `OrderOutOfRange` when structurally invalid; `DetectorOffline`
-    /// whenever the double-free detector is not live — the bitmap cannot
-    /// be carved before the Direct Physical Map exists, and a managed-
-    /// list overflow or carve failure leaves it permanently off, so a
-    /// free that cannot be checked is refused rather than silently
-    /// unchecked. Once `finalize_detector` has run, `NotOwned` when the
-    /// block is misaligned or outside every managed segment,
-    /// `DoubleFree` when its frames already read free. Both run before
-    /// any mutation. Residual: a free with the right base but the WRONG
-    /// order is not order-verified (the bitmap tracks allocation, not
+    /// while the detector has never run (`finalize_detector` has not
+    /// fired — no recorded evidence exists to check against). Once the
+    /// detector is live, `NotOwned` when the block is misaligned or
+    /// outside every managed segment, `DoubleFree` when its frames
+    /// already read free. Both run before any mutation.
+    ///
+    /// DEGRADED MODE (`detector_disabled`): the detector's coverage is
+    /// incomplete — a managed-list overflow, oversized span, or carve
+    /// failure. The allocator DEGRADES instead of wedging: frees into
+    /// recorded segments stay checked (`NotOwned`/`DoubleFree` via the
+    /// bitmap when it was carved, `range_managed` + a `free_list_contains`
+    /// walk when it was not), and a free the remaining coverage cannot
+    /// check is PARKED — refused with `PmmError::Parked`, counted in
+    /// `parked_frees`, logged — a named, leak-bounded outcome, never a
+    /// silent skip and never a halt.
+    ///
+    /// Residual: a free with the right base but the WRONG order is not
+    /// order-verified (the checks track allocation/membership, not
     /// allocation order) — order mismatches remain a caller contract.
+    /// And the leak bound is honest: every parked block is lost until
+    /// reboot; `parked_frees` is the observability channel for it.
     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
         if !self.initialized {
             return Err(PmmError::NotInitialised);
@@ -809,25 +837,41 @@ impl BuddyAllocator {
             return Err(PmmError::OrderOutOfRange);
         }
 
-        // F-MEM-1-3: fail-closed — a free the detector cannot check is a
-        // typed refusal, never an unchecked mutation. The detector comes
-        // online exactly once (`finalize_detector` at
-        // `set_direct_map_ready`); before that point no in-tree free
-        // exists, and after it a detector-off state means corruption
-        // checking is impossible — leaking the block is the fail-closed
-        // answer.
-        if self.alloc_map == 0 || self.detector_disabled {
+        // F-MEM-1-3: before `finalize_detector` runs there is no recorded
+        // evidence at all — the free is refused, never unchecked. Once
+        // the detector state is decided, `detector_disabled` degrades
+        // instead of refusing (F-MEM-REV-1-3): recorded segments stay
+        // checkable, only uncoverable frees park.
+        if self.alloc_map == 0 && !self.detector_disabled {
             return Err(PmmError::DetectorOffline);
         }
 
-        if self.alloc_map != 0 {
-            let size = Self::block_size(order);
-            if addr.as_u64() & (size - 1) != 0 || !self.range_managed(addr.as_u64(), size) {
-                return Err(PmmError::NotOwned);
+        let size = Self::block_size(order);
+        if addr.as_u64() & (size - 1) != 0 || !self.range_managed(addr.as_u64(), size) {
+            if self.detector_disabled {
+                // Coverage is incomplete: an unrecorded-but-managed free
+                // cannot be told from a foreign phys — park it (named,
+                // counted, bounded leak).
+                self.parked_frees += 1;
+                crate::serial_println!(
+                    "[PMM] free parked (detector-uncoverable): {} order {} total {}",
+                    addr,
+                    order,
+                    self.parked_frees,
+                );
+                return Err(PmmError::Parked);
             }
+            return Err(PmmError::NotOwned);
+        }
+        if self.alloc_map != 0 {
             if !self.frames_marked_allocated(addr.as_u64(), Self::frames_in_order(order)) {
                 return Err(PmmError::DoubleFree);
             }
+        } else if self.detector_disabled && self.free_list_contains(addr.as_u64()) {
+            // No bitmap (span too large / carve failed): the recorded
+            // free lists are the only double-free evidence — a free of a
+            // block already on a list is refused at diagnostic cost.
+            return Err(PmmError::DoubleFree);
         }
 
         let mut current_addr = addr.as_u64();
@@ -867,6 +911,12 @@ impl BuddyAllocator {
     /// Returns the current number of free frames.
     pub fn free_frames(&self) -> usize {
         self.free_frames
+    }
+
+    /// F-MEM-REV-1-3: frees parked because degraded detector coverage
+    /// could not check them — the count IS the leak bound.
+    pub fn parked_frees(&self) -> usize {
+        self.parked_frees
     }
 
     /// Returns the total managed memory in bytes.
@@ -943,7 +993,13 @@ impl FrameAllocator for BuddyAllocator {
     }
 
     unsafe fn deallocate_frame(&mut self, frame: PhysFrame) {
-        let _ = self.free(frame.start_address(), 0);
+        if let Err(err) = self.free(frame.start_address(), 0) {
+            crate::serial_println!(
+                "[PMM] FrameAllocator deallocate refused: {} {:?}",
+                frame.start_address(),
+                err,
+            );
+        }
     }
 
     fn allocate_contiguous(&mut self, count: usize) -> Option<PhysFrame> {
@@ -968,7 +1024,13 @@ impl FrameAllocator for BuddyAllocator {
             // underlying `free` would refuse, so skip the call.
             return;
         }
-        let _ = self.free(frame.start_address(), order);
+        if let Err(err) = self.free(frame.start_address(), order) {
+            crate::serial_println!(
+                "[PMM] FrameAllocator deallocate_contiguous refused: {} {:?}",
+                frame.start_address(),
+                err,
+            );
+        }
     }
 }
 

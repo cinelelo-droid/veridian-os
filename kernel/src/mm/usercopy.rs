@@ -169,8 +169,11 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
 }
 
 /// Copy bytes from a kernel buffer into a user pointer in an explicit VSpace.
+/// `vspace_generation` binds the consult to the incarnation the stored
+/// root was taken against (0 = untracked/phys-only).
 pub fn copy_to_user_in_vspace(
     vspace_root: PhysAddr,
+    vspace_generation: u64,
     user_ptr: u64,
     src: &[u8],
 ) -> Result<(), UserCopyError> {
@@ -198,7 +201,7 @@ pub fn copy_to_user_in_vspace(
     // root is structurally live (in CR3): structural roots predate the
     // registry, and a stale record can never name one.
     if vspace_root != crate::mm::vmm::active_pml4()
-        && crate::mm::vmm::vspace_registration_state(vspace_root)
+        && crate::mm::vmm::vspace_registration_state_at(vspace_root, vspace_generation)
             != crate::mm::vmm::VSpaceRegistration::Registered
     {
         return Err(UserCopyError::VSpaceNotLive);

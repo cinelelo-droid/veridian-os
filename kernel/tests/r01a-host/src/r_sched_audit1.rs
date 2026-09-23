@@ -701,7 +701,7 @@ mod tests {
             .find("ifdelete_thread(thread_idx).is_err(){return;}")
             .expect("the delete-first gate moved");
         let consume_at = reap_body
-            .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
+            .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
             .expect("the record-consume arm moved");
         assert!(
             delete_at < consume_at,

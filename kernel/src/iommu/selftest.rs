@@ -131,7 +131,9 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
     }
     crate::serial_println!("[PHASE3] iommu roundtrip post-unmap fail-closed ok");
 
-    let _ = PMM.lock().free(hpa, 0);
+    if let Err(err) = PMM.lock().free(hpa, 0) {
+        crate::serial_println!("[PHASE3] iommu fixture free refused: {:?}", err);
+    }
     Ok(())
 }
 

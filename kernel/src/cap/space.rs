@@ -240,6 +240,11 @@ static DESTROY_CANDIDATES: Mutex<
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameMapping {
     pub vspace_root: PhysAddr,
+    /// F-MEM-REV-1-1: the vspace incarnation this record was minted
+    /// against. Consults match on (root, generation) — a record salted
+    /// with an older generation can never resurrect as live bookkeeping
+    /// on a re-issued phys.
+    pub vspace_generation: u64,
     pub user_vaddr: u64,
     pub map_flags: u64,
     pub mapper_cspace_root: ObjectHandle,
@@ -313,6 +318,9 @@ impl FrameObject {
     ) -> Result<(), &'static str> {
         let mapping = FrameMapping {
             vspace_root,
+            // CREATED_VSPACES is a leaf — safe under the CAP_SPACE hold
+            // every caller already carries.
+            vspace_generation: crate::mm::vmm::vspace_generation_of(vspace_root),
             user_vaddr,
             map_flags,
             mapper_cspace_root,
@@ -7755,22 +7763,27 @@ impl CapabilitySpace {
                 if cap.cap_type == CapType::Tcb && cap.has_right(CapRights::WRITE) {
                     if let Some(tcb_obj) = self.tcb(cap.object_ref) {
                         if let Some(thread_idx) = tcb_obj.bound_thread_idx() {
-                            let has_matching_vspace =
+                            let bound =
                                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                                    tcb.vspace_root == target_vspace
+                                    (tcb.vspace_root, tcb.vspace_generation)
                                 })
-                                .unwrap_or(false);
-                            // F-MEM-1-1: a bound TCB whose stored vspace
-                            // root no longer names a live VSpace must not
-                            // authorize the decode — a recycled phys would
-                            // otherwise inherit the stale binding's grant.
+                                .unwrap_or((PhysAddr::ZERO, 0));
+                            // F-MEM-1-1 + F-MEM-REV-1-1: a bound TCB whose
+                            // stored (root, generation) no longer names a
+                            // live VSpace must not authorize the decode —
+                            // a recycled phys would otherwise inherit the
+                            // stale binding's grant. Generation-exact: the
+                            // grant survives only while the SAME
+                            // incarnation it was taken against is live.
                             // The kernel's own root is exempt: spawn-door
                             // threads bind against `active_pml4()` —
                             // structurally alive, never registry-tracked,
                             // and no mapping record can name it.
-                            if has_matching_vspace
-                                && (crate::mm::vmm::vspace_is_registered(target_vspace)
-                                    || target_vspace == crate::mm::vmm::active_pml4())
+                            if bound.0 == target_vspace
+                                && (crate::mm::vmm::vspace_is_registered_at(
+                                    target_vspace,
+                                    bound.1,
+                                ) || target_vspace == crate::mm::vmm::active_pml4())
                             {
                                 return true;
                             }
@@ -9222,7 +9235,14 @@ impl CapabilitySpace {
             }
         }
         for &m in pending.iter() {
-            match crate::mm::vmm::vspace_registration_state(m.vspace_root) {
+            // F-MEM-REV-1-1: generation-exact — a stale record salted with
+            // a dead incarnation classifies Destroyed and is dropped
+            // without unmapping, even when the phys recycled into a NEW
+            // live VSpace the record never described.
+            match crate::mm::vmm::vspace_registration_state_at(
+                m.vspace_root,
+                m.vspace_generation,
+            ) {
                 crate::mm::vmm::VSpaceRegistration::Destroyed => {
                     // Dead owner — the page tables died with it; the
                     // record is stale bookkeeping, dropped without an

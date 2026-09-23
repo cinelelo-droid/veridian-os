@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(vmm::vspace_registration_state(live), VSpaceRegistration::Registered);
         assert_eq!(vmm::vspace_registration_state(virgin), VSpaceRegistration::NeverRegistered);
 
-        vmm::destroy_vspace(dying, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(dying, vmm::vspace_generation_of(dying), &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(dying), VSpaceRegistration::Destroyed);
         assert_eq!(vmm::vspace_registration_state(virgin), VSpaceRegistration::NeverRegistered);
 
@@ -127,10 +127,10 @@ mod tests {
         PageTableManager::new_for_process(root)
             .map_page(VirtAddr::new(0x4000_0000), PhysAddr::new(0x0C00_0000));
 
-        vmm::destroy_vspace(root, &space).expect("first destroy");
+        vmm::destroy_vspace(root, vmm::vspace_generation_of(root), &space).expect("first destroy");
         let _ = PMM.lock().take_free_log();
         assert_eq!(
-            vmm::destroy_vspace(root, &space),
+            vmm::destroy_vspace(root, vmm::vspace_generation_of(root), &space),
             Err("vspace already destroyed"),
             "serialized second destroy must refuse at the tombstone re-check"
         );
@@ -168,13 +168,13 @@ mod tests {
 
         let first = PhysAddr::new(0x0600_0000);
         vmm::register_vspace(first, crate::cap::capability::ObjectHandle::NONE);
-        vmm::destroy_vspace(first, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(first, vmm::vspace_generation_of(first), &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(first), VSpaceRegistration::Destroyed);
 
         for i in 0..vmm::DESTROYED_VSPACE_TOMBSTONES as u64 {
             let r = PhysAddr::new(0x0700_0000 + i * 0x1000);
             vmm::register_vspace(r, crate::cap::capability::ObjectHandle::NONE);
-            vmm::destroy_vspace(r, &space).expect("destroy_vspace");
+            vmm::destroy_vspace(r, vmm::vspace_generation_of(r), &space).expect("destroy_vspace");
         }
         assert_eq!(
             vmm::vspace_registration_state(first),
@@ -246,7 +246,7 @@ mod tests {
             .add_mapping(vspace, va.as_u64(), 0, root_h).expect("add_mapping");
 
         // VSpace dies first: tables walked, leaf unmapped, tombstoned.
-        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(vspace, vmm::vspace_generation_of(vspace), &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(vspace), VSpaceRegistration::Destroyed);
 
         space
@@ -285,7 +285,7 @@ mod tests {
             },
         });
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(v_d, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(v_d, vmm::vspace_generation_of(v_d), &space).expect("destroy_vspace");
         scheduler::delete_thread(5).expect("delete destroyed-vspace thread");
 
         // Thread 6: stack in a VSpace that was never registered.
@@ -370,7 +370,7 @@ mod tests {
 
         let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
         assert!(
-            vmm_src.contains("note_vspace_destroyed(root)"),
+            vmm_src.contains("note_vspace_destroyed(root, tombstone_generation"),
             "destroy_vspace tombstones the root"
         );
     }
