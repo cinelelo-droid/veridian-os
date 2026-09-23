@@ -521,10 +521,10 @@ mod tests {
             "the row before i2-corr is `{}`, expected `| i-rev-2 |` or a review/corr row",
             rows[idx - 1]
         );
-        assert_eq!(
-            idx,
-            rows.len() - 1,
-            "a U-ledger row follows i2-corr: {:?}",
+        assert!(
+            idx == rows.len() - 1
+                || (idx == rows.len() - 2 && rows[idx + 1].starts_with("| audit-cap-1 |")),
+            "a U-ledger row other than audit-cap-1 follows i2-corr: {:?}",
             rows.get(idx + 1)
         );
         let sidecar_path = repo_root().join(SIDECAR);

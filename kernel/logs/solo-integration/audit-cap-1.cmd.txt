@@ -1,0 +1,86 @@
+# audit-cap-1 — seventh external audit: the kernel capability heart —
+# cap-space + CARL rights lattice + mint/copy/move machinery, the CDT
+# (derivation tree, revoke worklist bound, orphan handling, arena
+# exhaustion), transfer/mint preconditions, generation/epoch counters,
+# and untyped retype-vs-existing-mappings. Prior cycles hit userland
+# providers + sched/vfs surfaces; this one audits the authority
+# substrate they all stand on.
+# lane: audit/cap-1 off hoplite/parion-f1e092d0 (head c48e21a6)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-92f277136ea74f80a10e0dd21fd43234)
+BASE: hoplite/parion-f1e092d0 @ c48e21a6
+BRANCH: audit/cap-1
+COMMITS: audit cap-1: ×1
+SCOPE: kernel/src/cap/capability.rs (CapRights bit map R/W/X/G/V,
+       Capability::mint rights∩ only + GRANT precondition + Authority
+       unconditional reject + IoPort/Interrupt badge subrange order-
+       and-containment + authored-record mask/preserve,
+       created_cap_rights R/W/G∩authority REVOKE-always EXECUTE-from-
+       family-mask ruling-3 arm), kernel/src/cap/space.rs (the whole
+       10066-line file: registry allocs with checked_add→GEN_RETIRED
+       permanent retire, insert_cap_slot funnel with EXECUTE ban +
+       Authority≤R|W + CDT root stamping + debug-only gen tripwire,
+       cptr walk + resolve_dest_cnode/resolve_source_grantable +
+       delegation_binding_gate + pack_owner_root confinement,
+       copy/mint/move arms, retype_into_slot whitelist + count=1 +
+       in_usable polarity, device_claim anchor cascade, gmem_map/
+       gmem_map_range/gmem_map_iomem, ioport_ranges_for_root,
+       revoke_cap_in_slot + reclaim_pass phases + total foreign sweep
+       + ranked teardown + resolve_swept_claims/kill_claim_edges,
+       deposit_ipc_caps_transactional + ipc_deposit_and_commit,
+       free_untyped/frame/cnode residual frees + orphan sweep,
+       dma_ref_count/cap_owns_phys/frame_id_covering_phys authorities),
+       kernel/src/cap/cdt.rs (MAX_CDT_NODES=2048 arena,
+       NODE_GEN_RETIRED permanent edge retirement, is_valid_at
+       gen-exact, iterative post-order revoke over two [u32;2048]
+       worklists ≈16KiB of the 128KiB stacks — fail-closed, truncation
+       unreachable absent corruption), kernel/src/cap/untyped.rs
+       (monotonic watermark, PmmOwned/Foreign provenance, reset()
+       self-test-only), kernel/src/cap/cnode.rs + mod.rs +
+       transfer_policy.rs, kernel/src/syscall/mod.rs arms (SYS_RETYPE,
+       SYS_CNODE_COPY/MINT/MOVE/REVOKE, SYS_FRAME_MAP/UNMAP owner-or-
+       REVOKE gate, SYS_REPLY_RECV resolve→narrow→deposit pipeline,
+       SYS_GMEM_MAP/IOMEM/RANGE doors, SYS_VIRTIO_BIND fixed rights),
+       kernel/src/syscall/helpers.rs (current_cspace_root revalidation,
+       lookup_typed_cptr, resolve_send_caps GRANT, narrow_reply_caps
+       mint-to-WRITE), kernel/src/mm/vmm.rs destroy_vspace cap_owns_phys
+       leaf walk, kernel/src/sched/mod.rs in-kernel deposit test.
+VERDICT: findings-filed — 0c/1M/1m/9n + 1 amendment-class marker.
+         F-CAP-1-1 major: gmem_map + gmem_map_range admit a foreign-
+         owned Frame cap on WRITE alone — the owner-or-REVOKE share
+         gate every sibling enforces (SYS_FRAME_MAP :871, deposit
+         :6923, gmem_map_iomem :6042) is absent on both doors.
+         F-CAP-1-2 minor: test_create_notification ungated #[cfg(test)]
+         — dead test_ symbol in production, zero callers. 9 notes:
+         narrow_reply_caps widen-on-error direction (latent), dead
+         cdt.available()>MAX arm, debug-only stale-gen tripwire,
+         untyped object-cleared-before-free + pinned mislabel,
+         ioport recompute root-slot scope, dead-cap containment
+         attribution, dead untyped.reset(), inert EXECUTE on claim
+         mints, three non-funnel insert sites. 1 amendment-class:
+         unintersected EXECUTE in created_cap_rights (ruling 3).
+CLEAN: mint() is intersection-only (can never widen), Authority
+       non-delegable on every transfer path, generations never wrap
+       (checked_add→permanent retire), CDT derive always parent-
+       gen-gated under one hold, retype-vs-mapping impossible by
+       construction (parent pinning + watermark + no nested untyped +
+       full mapping-ledger coverage), deposit is all-or-nothing with
+       commit-time revalidation, revoke needs no REVOKE bit
+       (holder-revokes-own-tree, seL4-consistent).
+SUITE: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+       → 3196 passed / 0 failed / 19 ignored (failures: section empty —
+       checked explicitly); +18 r_cap_audit1 pins (report shape +
+       verdict row + sections; finding ids ×12; F-CAP-1-1 absence/gate
+       asymmetry + decision-table reproducer; F-CAP-1-2 ungated+zero-
+       callers; F-CAP-1-3..6 anchor pins; mint-site census 3 prod + 5
+       self-test; insert_cap_slot funnel census 24 + three bypass
+       sites; GEN_RETIRED/NODE_GEN_RETIRED fail-closed anchors; CDT
+       2048 bound + both derive gates; retype whitelist count=1 + no
+       Untyped arm; deposit precondition anchors in order; conformant
+       anchor sweep; coverage matrix rows/axes; ledger-END + sidecar).
+ABI-FREEZE: tools/check-abi-freeze.sh → PASS.
+EVIDENCE: TCG-only, never hardware; F-CAP-1-1 trigger is a source
+       trace (mint R|W-no-V cross-root → SYS_GMEM_MAP admits) — no TCG
+       guest-boot leg exists for it (named gap in report §G).

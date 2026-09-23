@@ -8437,3 +8437,12 @@ pub mod r_v1_corr;
 pub mod r_i2_corr;
 
 
+
+// Lane `audit/cap-1` (audit-cap-1): the seventh external audit cycle
+// — the kernel capability heart: CARL rights lattice + mint, CSpace/CNode
+// machinery, CDT/revoke bound, transfer preconditions, generation/epoch,
+// and retype-vs-mapping. F-CAP-1-1 missing share gate on the gmem doors,
+// F-CAP-1-2 ungated test hook, notes on narrow_reply direction / dead
+// capacity arm / debug-only tripwire / untyped free ordering; mint
+// call-site + funnel census pins; ledger-row-at-END + sidecar fields.
+pub mod r_cap_audit1;
