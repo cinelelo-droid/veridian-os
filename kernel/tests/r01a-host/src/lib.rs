@@ -9139,3 +9139,17 @@ pub mod r_tcb_audit1;
 // ledger-row-END + sidecar + README-tally fields, and the 248/144,763
 // recount cell.
 pub mod r_cnode_audit1;
+// r_vmm_rev1 — vmm-rev-1 (review/vmm-1): adversarial + fidelity review
+// of merged `a-vmm-corr` (merge `160df111`, reviewed at `01c4ab26`).
+// Pins freeze the post-review truth: the bound census (4 door + 2
+// record + 4 strict + 2 extent per walker), bound-before-descent-
+// before-write orderings + PS-descent refusals + never-mask absence,
+// the inject latch census (one pending_vector writer, held-Vec
+// acquire-before-writes, 3+4 dying census all latch-held,
+// pause-fold/cpu-bound/lapic-probe/SAFETY+r-m-w needles), the
+// carry-named F-VMM-1-6, the evasion census cells, and the report +
+// END-of-ledger-row + sidecar fields. Prior lanes' pins untouched per
+// the review-lane convention — the 38 prior-lane U-ledger END/whitelist
+// pin failures on `| vmm-rev-1` are expected fallout for the next
+// corrective's re-aim.
+pub mod r_vmm_rev1;
