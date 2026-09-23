@@ -343,12 +343,14 @@ mod tests {
 
     // ── the bound: no in-tree consumer of row 46 ───────────────────────
 
-    /// The TCG leg's named bound, machine-checked: `virtio_dma_unmap`
-    /// exists only as the libveridian wrapper — zero in-tree callers —
-    /// and the virtio-blk teardown deliberately delegates unmap+IOTLB
-    /// to the broker-mediated revoke (`Do not unmap here`). No
-    /// surviving carrier can exercise unmap→re-claim on TCG; the leg is
-    /// recorded as a carry, never fabricated.
+    /// The TCG leg's named bound, machine-checked — **discharged at
+    /// 41-ev**: the census stood at zero in-tree callers when this lane
+    /// ran (libveridian wrapper only; the virtio-blk teardown
+    /// deliberately delegates unmap+IOTLB to the broker-mediated
+    /// revoke, `Do not unmap here`). 41-ev's `vblk_ev_unmap_reclaim`
+    /// arc IS the carry's named consumer — three call sites in the pt
+    /// live leg (the unmap→re-claim arc plus the never-mapped and
+    /// zero-length edge legs).
     #[test]
     fn tcg_leg_bound_no_unmap_consumer() {
         let wrapper = read_anchor("libveridian/src/syscalls.rs");
@@ -356,10 +358,11 @@ mod tests {
             wrapper.contains("pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64)"),
             "the libveridian wrapper drifted"
         );
-        // Zero call sites outside the wrapper definition: every other
-        // occurrence must be a name in a comment/doc, never a call.
+        // Call sites outside the wrapper definition: pt_leg.rs carries
+        // the ev consumer's three (arc + stale edge + zero edge); every
+        // other file must name it only in a comment/doc, never a call.
         for (rel, allow) in [
-            ("vmm_smoke/src/pt_leg.rs", 0usize),
+            ("vmm_smoke/src/pt_leg.rs", 3usize),
             ("crates/virtio-blk-driver/src/main.rs", 0),
             ("init/src/main.rs", 0),
         ] {
@@ -409,7 +412,7 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                matches!(row_id, "41.6" | "41-rev"),
+                matches!(row_id, "41.6" | "41-rev" | "41-ev"),
                 "unexpected ledger row after 41-corr's: {row_id}"
             );
         }

@@ -7952,6 +7952,18 @@ pub mod r41_corr;
 // report↔ledger findings-tally consistency. Review-only lane — the pins
 // are the lane's sole authored surface; structural read_anchor only.
 pub mod r41_rev;
+// ─── Phase 41-ev (p41/ev-unmap): the TCG unmap→re-claim consumer
+// leg's pins ── the first in-tree SYS_VIRTIO_DMA_UNMAP consumer
+// discharges 41-corr's zero-consumer bound and 39.2-corr's
+// retention-release TCG-visibility bound: the wrapper at its cited
+// line, the consumer leg's source shape + call-site census (3), the
+// arm's UNMAP-success ordering anchor (retention release inside the
+// same hold as clear_window_on_unmap), the verbatim marker chain in
+// all three committed iterations, the stage_span 3888..3947
+// relocation (the demand-growth contract's own mechanism — the U.8
+// precedent), the two carry dispositions verbatim, the ledger row at
+// END, and the sidecar's convention fields.
+pub mod r41_ev;
 // ─── Phase 38.2: TCG ptgpu milestone pins (row 38.2) ───────────────────
 // Grown claim span (32..160) + ptgpu request records (0x2000/0x2800/
 // 0x3000 at base_slots ≥128), DDENV v2 chunk-count consumption (the

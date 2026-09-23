@@ -1,0 +1,226 @@
+r41-ev — phase 41-ev lane (p41/ev-unmap)
+
+timestamp=2026-09-22T23:50Z
+runner=devin (lane 41-ev — the TCG unmap→re-claim consumer leg,
+  evidence: discharges 41-corr's "zero in-tree UNMAP consumers" bound
+  and 39.2-corr's "retention release no in-tree TCG visibility" bound)
+base=hoplite/parion-f1e092d0 @ b6dfa430 (41-corr + 41-rev merged;
+  upstream may have advanced — re-pulled before push per P41-R7)
+branch=p41/ev-unmap
+commits=phase41 41-ev: (≤2 — see git log)
+
+scope_walked =
+  The lane text verbatim (the consumer-leg brief) + PLAN-PHASE41.md
+    carries (the two bounds discharged — appended at `## Carries`
+    END verbatim) + P41-R1..R8.
+  kernel/src/syscall/mod.rs :4798–4868 — the UNMAP arm's success
+    path: cap lookup (VirtioDevice+WRITE) → `#[cfg(iommu-program)]`
+    CAP_SPACE.lock() :4809 → VIRTIO_DEVICES.lock() :4810 → idx/active
+    gates → unmap_domain_iova :4828 → flush_iotlb_domain :4840 →
+    `if let Some(m) = removed { space.dma_release_phys_range(
+    m.hpa.0, m.len); }` :4851 → `table[idx].as_mut()` →
+    `e.clear_window_on_unmap(iova, len)` :4862 — release + clear
+    retire inside the arm's single hold; all five `return u64::MAX`
+    failure arms precede :4851 (`None` domain → u64::MAX).
+  kernel/src/iommu/mod.rs :480–522 — unmap_iova: validate → state
+    gates (Blocked/ReadOnlyProbe refuse) → authority-bound gate →
+    unmap_domain_range + backend flush → domain.mappings exact-match
+    removal → `Ok(removed)`; a never-mapped VALID range answers
+    `Ok(None)` → the syscall returns 0 → `Ok(())` — idempotent,
+    NOT a refusal (the kernel's actual answer, recorded verbatim).
+  kernel/src/iommu/bounds.rs — validate_unmap_range: len==0 /
+    unaligned / overflow → `Err(AddressOverflow)` → u64::MAX → the
+    typed refusal — reachable via `virtio_dma_unmap(handle, iova, 0)`.
+  kernel/src/iommu/intel_vtd.rs :682 — slpt_leaf ALLOCATES
+    intermediate SLPT table pages during the unmap walk — a
+    never-mapped unmap still walks the real path.
+  libveridian/src/syscalls.rs :528/:535 — both wrappers frozen
+    (`virtio_dma_map` / `virtio_dma_unmap`); zero new ops, zero ABI
+    rows.
+  vmm_smoke/src/pt_leg.rs :1120+ — the live leg carrier
+    (PT_LIVE_FRAME_SLOT=111 → vspace_map_frame PT_LIVE_VADDR=
+    0x4002_0000 → virtio_dma_map(handle, PT_LIVE_VADDR,
+    PT_LIVE_LEN=0x1000, PT_LIVE_PERMS=3) → queue arm).
+  tools/run-r38-2-tcg.sh — the ptvblk grid cell the leg rides
+    (chains are subsequence-matched — additive lines never break
+    them; the runner runs unmodified).
+  init/src/loader.rs :186/:2602/:1715+ — stage_demand_fits
+    (span.base + demand ≤ span.limit) + the vmm_smoke spec's
+    exact-fit 832..890 (58) + the slot map proving 3888..4096 is
+    the only ≥59 free band (the spawn_pool.rs:62 headroom
+    invariant: "SPAWN_POOL_LIMIT (3888) ≤ next_fence
+    (INIT_ROOT_SLOTS = 4096) — 208 slots of headroom").
+
+the_leg =
+  vmm_smoke/src/pt_leg.rs — `vblk_ev_unmap_reclaim(handle)` —
+    #[inline(never)], invoked inside `vblk_live` between the live
+    `virtio_dma_map` and `virtio_setup_queue`: the binding's
+    downstream posture is unchanged (the arc re-establishes the
+    window before the queue arms).
+    Arc order verbatim:
+      virtio_dma_unmap(handle, PT_LIVE_VADDR, PT_LIVE_LEN) → Ok →
+        "pt vblk ev unmap iova=0x40020000 ok"
+      virtio_dma_map(handle, PT_LIVE_VADDR, PT_LIVE_LEN,
+        PT_LIVE_PERMS) → Ok → "pt vblk ev remap iova=0x40020000 ok"
+      virtio_dma_unmap(handle, PT_EV_STALE_IOVA=0x40021000,
+        PT_LIVE_LEN) → Ok → "pt vblk ev unmap-stale iova=0x40021000
+        ok" — the never-mapped edge: the kernel's actual answer is
+        `Ok` (domain.mappings exact-match removal finds no record —
+        idempotent no-record, NOT a refusal — recorded, never
+        fabricated).
+      virtio_dma_unmap(handle, PT_LIVE_VADDR, 0) → Err →
+        "pt vblk ev unmap-zero refused" — the zero-length edge: the
+        typed AddressOverflow refusal, verbatim.
+    A failed arc-unmap keeps the window live → the leg prints
+      `pt vblk ev unmap refused` and returns before the re-claim —
+      a re-claim never runs over a still-recorded window.
+    Exercises the REAL kernel path: the UNMAP retires the SLPT
+      record + releases the frame retention
+      (dma_release_phys_range(removed.hpa.0, removed.len)) + clears
+      entry.window via clear_window_on_unmap — all inside the arm's
+      single VIRTIO_DEVICES hold; the re-claim's get_or_insert then
+      admits the fresh record — the retire ran live, not just
+      host-pinned.
+  Marker chains (all 3 iterations, in order):
+    :583 pt vblk live map iova=0x40020000
+    :586 pt vblk ev unmap iova=0x40020000 ok
+    :588 pt vblk ev remap iova=0x40020000 ok
+    :591 pt vblk ev unmap-stale iova=0x40021000 ok
+    :592 pt vblk ev unmap-zero refused
+    :594 pt vblk live armed
+
+staging_obstruction =
+  The leg's ~656B .text grew vmm_smoke.elf 53→54 PT_LOAD pages —
+    stage_demand = 54 + DOMAIN_STACK_PAGES(4) + DDENV(1) = 59 > the
+    exact-fit declared stage_span 832..890 (58) → verbatim serial:
+    `[loader] staging demand 59 exceeds declared span 832..890;
+    denied` → vmm_smoke never spawns → zero [vmm_smoke] markers
+    (first attempt's iterations are staging-denied — discarded, not
+    evidence).
+  The band is wedged shut at both ends: the assistant stage tail's
+    declared `limit:832` sits below 832 (832 itself is the one free
+    slot 37.2 took), and the console objects (CPTR 890/891 +
+    endpoints 892..894 + anchor 899 + staging 910..934) sit above;
+    the U.8-vacated 944..999 holds only 55 slots. No ≥59-slot
+    window remains below the pool — the ONLY free band is the root
+    map's top: 3888..4096 (the documented 208-slot headroom past
+    SPAWN_POOL_LIMIT).
+  Narrowest honest remedy (the demand-growth contract's own
+    mechanism — the U.8-relocation precedent, verbatim class):
+    vmm_smoke spec `stage_span` relocated 832..890 → 3888..3947
+    (exact-fit 59) with the provenance comment updated; the
+    contract field exists precisely to bound real demand, and the
+    U.8 shell relocation records the identical scenario ("demand
+    58 outgrew 944..999 → moved to the free top of the root map").
+    Audit re-aims (the audited-numbers-are-declared convention):
+    stage_span:SlotSpan needles r26_2:396/r26_8:389/r29_5:421/
+    r36_2:433; band tuples r26_2:359/r26_8:338/r27_3:381/
+    r28_1:363/r29_5:393/fx_provision:175; the r29_5:194 stage_base
+    model list + :188-192/:335-338 doc texts. Kernel-side
+    agent_frame_budget iterates DRIVER_DOMAINS live — the runtime
+    model is transparent to the move (3888 loses to the 3536/3600
+    floors under idx-3 regardless).
+
+bounds_discharged =
+  41-corr TCG leg (r41-corr.cmd.txt tcg_bound :105–113 +
+    flags :170): "No in-tree consumer calls SYS_VIRTIO_DMA_UNMAP …
+    the TCG leg is a NAMED CARRY for a lane that authors a
+    consumer" → DISCHARGED: vblk_ev_unmap_reclaim IS that consumer —
+    3 call sites in pt_leg.rs (r41_corr's bound pin re-aimed 0→3,
+    doc now records "discharged at 41-ev"; the census is re-aimed,
+    not edited away).
+  39.2-corr retention-release visibility (PLAN-PHASE39 39.2-corr +
+    r39-2-corr.cmd.txt): the retention release path had no in-tree
+    TCG visibility — no consumer ever reached the UNMAP arm →
+    DISCHARGED: the arc exercises the release live under TCG inside
+    the arm's single hold (SLPT record + frame retention +
+    entry.window retire; re-claim admits the fresh record).
+  Both dispositions live verbatim at `## Carries` END
+    (PLAN-PHASE41.md :373–374) — appended rows: neither bound was
+    a dedicated carries-table row (they lived in the lanes'
+    sidecars/ledger text), so the dispositions land as new END
+    rows — recorded, per the lane text's "the two carry rows get
+    their discharge disposition verbatim".
+
+amendment = NONE — both syscalls exist frozen (rows 45/46); the leg
+  is a userland consumer of the frozen wire — no arm touched, no
+  manifest surface authored → tools/check-abi-freeze.sh → PASS
+  exit 0.
+
+marker_lines = see the_leg (verbatim chain per iteration)
+iterations = 3 × cell kernel/logs/r41-ev/ptvblk-ir1
+  (run-r38-2-tcg.sh --init-features ptvblk --intremap 1 --repeat 3;
+   exit_status=0; each iterN_marker_chains=OK)
+
+pins =
+  kernel/tests/r01a-host/src/r41_ev.rs — 8 structural pins
+    (registered `pub mod r41_ev;` in lib.rs):
+    wrapper_at_cited_line (:535 verbatim) +
+    consumer_leg_source_probe (the arc's source shape + position
+    inside vblk_live) + consumer_census_reaimed (3 call sites) +
+    unmap_success_ordering_source_probe (unmap→flush→release→
+    clear; every u64::MAX arm precedes the release — the anchor) +
+    ev_markers_in_committed_log (the 6-marker chain in all 3
+    iteration logs + cmd.txt fields) +
+    staging_span_relocation_probe (3888..3947 + the 41-ev
+    provenance line) + carry_dispositions_verbatim (both
+    dispositions' needles) + ledger_row_at_end_and_sidecar
+    (row-at-END + sidecar fields — the tail set is empty; the next
+    lane re-aims it per the e5206a64 convention).
+  Re-aims: r41_corr::tcg_leg_bound_no_unmap_consumer 0→3 (the
+    bound's discharge is recorded in its doc verbatim); six
+    ledger-tail whitelists gain "41-ev" (r41_2:1128, r41_3:355,
+    r41_4:631, r41_5:506, r41_6:340, r41_corr:415); the stage-span
+    audit sites listed under staging_obstruction.
+
+suite = cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+  (from /tmp; RUST_MIN_STACK=16777216) — 2888/0/19 + 19
+  doctests (0 failures; r41_ev ×8 pins + r41_corr re-aim).
+  tools/check-abi-freeze.sh → PASS exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none → clean.
+  workspace feature check → clean.
+
+commands =
+  git pull (hoplite/parion-f1e092d0)
+  git checkout -b p41/ev-unmap
+  vmm_smoke/src/pt_leg.rs — the vblk_ev_unmap_reclaim arc +
+    PT_EV_STALE_IOVA + the import + the call inside vblk_live
+  init/src/loader.rs — vmm_smoke stage_span 832..890 → 3888..3947
+    (the relocation + provenance comment; mechanism verbatim U.8's)
+  kernel/tests/r01a-host/src/ — r41_ev.rs + lib.rs registration;
+    r41_corr bound-pin re-aim; r41_{2,3,4,5,6,corr} tail whitelists;
+    stage_span audit re-aims (r26_2/r26_8/r27_3/r28_1/r29_5/
+    r36_2/fx_provision)
+  tools/run-r38-2-tcg.sh --init-features ptvblk --intremap 1
+    --repeat 3 --run-root kernel/logs/r41-ev/ptvblk-ir1
+  PLAN-PHASE41.md — TWO carry dispositions at `## Carries` END +
+    ONE `| 41-ev |` ledger row at END
+  RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml (cd /tmp)
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server -p assistant
+    -p userland_rt -p console -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm,hypervisor-vmx
+
+flags_for_next =
+  The stage_span relocation is the demand-contract's own mechanism
+    (U.8 precedent) — recorded here verbatim for the architect:
+    vmm_smoke's band is now exact-fit at 3888..3947; the NEXT lane
+    that grows vmm_smoke.elf hits the same preflight again (the
+    3947..4096 headroom holds 149 slots).
+  The r41-ev log cell rides the r38-2 runner unmodified — its
+    cmd.txt keeps the r38-2 field names (r38-2-pttcg.cmd.txt +
+    iterN_* fields); a dedicated tools/run-r41-ev-tcg.sh was NOT
+    authored — the leg rides the existing cell per the brief's
+    first option.
+  Never-mapped unmap's verdict is `Ok` (idempotent) — the "refusal
+    is evidence" edge the brief anticipated is the ZERO-LENGTH
+    unmap instead (typed AddressOverflow) — both recorded
+    verbatim; no refusal was fabricated.
+  staging-denied first attempt: iteration logs under an earlier
+    kernel/logs/r41-ev/ptvblk-ir1 attempt were discarded and
+    re-run post-relocation — the committed cell's 3 iterations all
+    postdate the fix.

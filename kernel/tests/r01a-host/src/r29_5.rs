@@ -186,11 +186,13 @@ mod tests {
                 }
             }
             // Declared DRIVER_DOMAINS stage-window bases above the
-            // floor (the G3 assistant domain's 704 and the 36.2-
-            // relocated vmm 832 never bind: they sit below every
-            // agent band floor ≥1500 and lose to vfs's 600 under the
-            // idx-0 min).
-            for stage_base in [282, 342, 465, 600, 704, 832] {
+            // floor (the G3 assistant domain's 704 never binds: it
+            // sits below every agent band floor ≥1500 and loses to
+            // vfs's 600 under the idx-0 min; the 41-ev-relocated vmm
+            // 3888 binds only at idx-3 — the llm worker floors
+            // 3536/3600 out-claim it when populated, otherwise it IS
+            // idx-3's nearest claimant).
+            for stage_base in [282, 342, 465, 600, 704, 3888] {
                 if stage_base >= base {
                     limit = limit.min(stage_base);
                 }
@@ -208,8 +210,10 @@ mod tests {
         assert_eq!(budget(1, true, LLM_AT_1), 1000, "idx1 → idx-2 band floor");
         assert_eq!(budget(2, false, LLM_AT_1), 320, "idx2 → virtio window");
         assert_eq!(budget(3, false, LLM_AT_1), 32, "idx3 → Llm@1 TCB floor");
-        // No llm_agent.elf in the initramfs → no bands committed.
-        assert_eq!(budget(3, false, 0), 596, "idx3 → radix top");
+        // No llm_agent.elf in the initramfs → no bands committed —
+        // idx-3's nearest claimant is the 41-ev-relocated vmm stage
+        // base 3888 (was: the radix top 4096 → 596).
+        assert_eq!(budget(3, false, 0), 388, "idx3 → vmm stage base 3888");
         // The declared agents' staged demands (release build, 29.7c:
         // registry 37, llm 46 incl. safetensors, vision 38, vfs 42)
         // fit everywhere except the refusal case the fix exists for.
@@ -332,8 +336,9 @@ mod tests {
     /// (r28_1): every declared init-root slot < 4096, and the nine
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
-    /// values: e1000 282..300, vblk 342..400, vmm_smoke 832..890
-    /// (36.2 relocation), tcg 465..490, vfs 600..643, assistant
+    /// values: e1000 282..300, vblk 342..400, vmm_smoke 3888..3947
+    /// (41-ev relocation — demand 59 outgrew the wedged 832..889
+    /// band), tcg 465..490, vfs 600..643, assistant
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
     /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
@@ -390,7 +395,7 @@ mod tests {
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
-            (832, 890, "vmm_smoke staging (36.2 relocation, 37.2 base-1 grow)"),
+            (3888, 3947, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889)"),
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
@@ -418,7 +423,7 @@ mod tests {
             "stage_span:SlotSpan{base:465,limit:490,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
             "stage_span:SlotSpan{base:282,limit:300,}",
-            "stage_span:SlotSpan{base:832,limit:890,}",
+            "stage_span:SlotSpan{base:3888,limit:3947,}",
             "stage_span:SlotSpan{base:704,limit:832,}",
             "anchor_base:400",
             "anchor_base:408",

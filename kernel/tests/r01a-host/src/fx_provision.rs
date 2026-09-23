@@ -172,7 +172,7 @@ mod tests {
             (450, 460, "choreo slots + VFS_READY_NOTIF"),
             (460, 490, "validate windows + tcg staging band"),
             (490, 499, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE"),
-            (832, 890, "vmm_smoke staging band (36.2 relocation, 37.2 base-1 grow)"),
+            (3888, 3947, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889)"),
         ];
         for (lo, hi, name) in occupied {
             assert!(

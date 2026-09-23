@@ -421,7 +421,11 @@ mod tests {
                 last.contains("Re-dispositioned at 41.5")
                     || last.contains("**Landed**")
                     || last.contains("Carried-to-owner")
-                    || last.contains("Disposition per DQ-41-3 — landed"),
+                    || last.contains("Disposition per DQ-41-3 — landed")
+                    // 41-ev re-aim: the lane's two appended rows carry
+                    // its own discharge marker (the e5206a64
+                    // convention — the next lane extends the set).
+                    || last.contains("Discharged at 41-ev"),
                 "carries row not re-dispositioned at 41.5: {}",
                 row[0]
             );
@@ -503,7 +507,7 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                matches!(row_id, "41.6" | "41-inv" | "41-corr" | "41-rev"),
+                matches!(row_id, "41.6" | "41-inv" | "41-corr" | "41-rev" | "41-ev"),
                 "unexpected ledger row after 41.5's: {row_id}"
             );
         }

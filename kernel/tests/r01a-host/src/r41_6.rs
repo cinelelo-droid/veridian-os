@@ -85,7 +85,11 @@ mod tests {
         for row in &rows {
             let last = row.last().expect("empty carries row");
             assert!(
-                last.contains("Re-dispositioned at 41.6"),
+                last.contains("Re-dispositioned at 41.6")
+                    // 41-ev re-aim: the lane's two appended rows
+                    // carry its own discharge marker — bounds
+                    // discharged post-41.6, never laundered.
+                    || last.contains("Discharged at 41-ev"),
                 "carries row not re-dispositioned at 41.6: {}",
                 row[0]
             );
@@ -337,7 +341,7 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                matches!(row_id, "41-corr" | "41-rev"),
+                matches!(row_id, "41-corr" | "41-rev" | "41-ev"),
                 "unexpected ledger row after 41.6's: {row_id}"
             );
         }
