@@ -194,9 +194,12 @@ mod tests {
     #[test]
     fn fastpath_chain_pairs_both_links() {
         let fastpath = flat(&read_anchor(FASTPATH));
+        // Re-aim (a-ipc-corr): the pairing trio now sits under the
+        // `if next_is_call` leg — plain sends complete to Ready
+        // instead (F-IPC-1-4) — so the window anchors on the gate.
         let chain = flat_between(
             &fastpath,
-            "//NextclientbecomesBlockedOnReceive",
+            "ifnext_is_call{",
             "ep.send_head()",
         );
         assert_in_order(

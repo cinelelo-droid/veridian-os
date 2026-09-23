@@ -104,6 +104,17 @@ impl Notification {
                     entry.tcb.blocked_on = None;
                     return;
                 }
+                // a-ipc-corr (F-IPC-1-1): endpoint parity — a Suspended
+                // mark names a wait that is already cancelled or never
+                // committed, and an armed cancel flag at bind is
+                // instance-true, not stale: leave both standing so the
+                // consume reports the typed error. Never commit this
+                // wait.
+                if entry.tcb.state == ThreadState::Suspended
+                    || entry.tcb.ipc_wait_cancelled
+                {
+                    return;
+                }
                 // a-sch-corr (F-SCH-1-2): bind the links to this
                 // notification's identity before they are written below;
                 // a stale cancel marker from an earlier suspended wait
@@ -185,7 +196,12 @@ impl Notification {
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                    entry.tcb.prev_blocked = None;
+                    // a-ipc-corr (F-IPC-1-9): gate the head-advance write
+                    // on the neighbor's binding — a foreign-bound next's
+                    // prev_blocked is its LIVE link in a foreign queue.
+                    if self.is_bound_here(entry.tcb.blocked_on) {
+                        entry.tcb.prev_blocked = None;
+                    }
                 }
                 self.head = Some(next_idx);
             } else {

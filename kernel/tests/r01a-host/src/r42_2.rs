@@ -90,8 +90,19 @@ mod tests {
     // `sched/` +5 (`scheduler.rs` +3 rebuild, `tcb.rs` +2 Option
     // field), `cap/space.rs` +2 (Option return type + doc) —
     // unsafe/asm unchanged → lane recount 144,330 / 558 / 133.
-    const EXPECT_LOC: usize = 144_330;
-    const EXPECT_UNSAFE: usize = 558;
+    // Re-aim (a-ipc-corr): syscall/mod +122 (the F-IPC-1-2 eight-site
+    // pending_send_error consume + the F-IPC-1-11 non-CALL refuse +
+    // the F-IPC-1-12 migrating-client restore) + arch/x86_64/syscall
+    // +82 (the fastpath chained-arm semantics + reply-thread
+    // revalidation + clears) + sched/scheduler +86 (suspend-window +
+    // fault_reply parity + cancel-flag clears) + ipc/endpoint +45 +
+    // ipc/notification +16 (the F-IPC-1-9 gated head advances +
+    // waiter refusals) + arch/x86_64/interrupts +12 (the queued
+    // fault-forward unlink + badge doc) — lane cut pre-sys-merge
+    // at 144,512/561; over the merged base the delta is +430 LoC,
+    // +1 unsafe → merged recount 144,751 / 559 / 133.
+    const EXPECT_LOC: usize = 144_751;
+    const EXPECT_UNSAFE: usize = 559;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -270,8 +281,9 @@ mod tests {
         // Re-aim (ulib-r1-corr-merge): published figure is now
         // 144,215 / 558 — the historical hop carries still cite
         // 144,099/144,149 / 560.
-        // Re-aim (a-sys-corr): published figure is now 144,330.
-        for s in ["248", "144,330", "558", "133"] {
+        // Re-aim (a-ipc-corr-merge): published figure is now
+        // 144,751 — the historical hop carries still cite 144,096.
+        for s in ["248", "144,751", "559", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

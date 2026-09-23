@@ -331,14 +331,18 @@ mod tests {
         let m = read_anchor(SYS_MOD);
         let flat_m = flat(&m);
         // The CALL-arm struct write — same shape as the sibling arm.
+        // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL
+        // reply arm — the door refuses a non-call target (consume +
+        // MAX) and the plan closure rejects a swapped frame — so the
+        // lone RecvOutput struct write is the CALL arm's.
         let struct_writes = flat_m
             .matches(
                 "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)"
             )
             .count();
         assert!(
-            struct_writes >= 2,
-            "expected the RecvOutput write on both reply-leg arms, found {struct_writes}"
+            struct_writes >= 1,
+            "expected the RecvOutput write on the reply leg's CALL arm, found {struct_writes}"
         );
         // The deposit narrows to what the register arm can name.
         assert!(flat_m.contains("letdeliverable="));
@@ -350,11 +354,14 @@ mod tests {
         assert!(flat_m.contains(
             "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
         ));
+        // Re-aim (a-ipc-corr): the non-call discrimination is now a
+        // REFUSE (`f.rax != SYS_CALL`), not a second arm.
+        assert!(flat_m.contains("f.rax!=SYS_CALL"));
         assert!(flat_m.contains("f.r14==0"));
         assert!(flat_m.contains("msg.info.extra_caps.min(1)"));
-        // Both arms report the deposited count — never the declared
-        // input.
-        assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 2);
+        // Re-aim (a-ipc-corr): the surviving arm reports the
+        // deposited count — never the declared input.
+        assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 1);
         assert!(flat_m.contains("tx_frame.r12=cap_slots[0];"));
         let sys = read_anchor(SYSCALLS);
         let flat_sys = flat(&sys);

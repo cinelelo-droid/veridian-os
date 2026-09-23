@@ -1285,6 +1285,7 @@ pub mod sched {
             BlockedOnSend,
             BlockedOnReceive,
             BlockedOnNotification,
+            Suspended,
         }
 
         /// Mirror of `sched::tcb::BlockedOn` — the object identity a
@@ -9030,3 +9031,16 @@ pub mod r_sys_audit1;
 // arm typed-refused, and allowed_io_ranges Option-occupied so a
 // port-0-only grant records and survives the switch-time rebuild.
 pub mod r_sys_corr1;
+// r_ipc_corr — a-ipc-corr (corr/ipc-1) post-fix pins: the
+// AUDIT-REPORT-IPC-1 findings landed — F-IPC-1-1's closed
+// suspend/pre-block window (refuse + post-hold unlink +
+// mark-preserving block_current leg + resume gate +
+// prepare-refusals), F-IPC-1-2's symmetric consume (9 sites),
+// F-IPC-1-3/-1-4's fastpath↔slowpath semantic parity (badge
+// provenance, is_syscall pairing, cap refuse), F-IPC-1-5's
+// delivery-clear census, F-IPC-1-6's identity revalidation,
+// F-IPC-1-7's fault-forward unlink + parity, F-IPC-1-8's sibling
+// unlink, F-IPC-1-9's gated head-advances, the four notes'
+// dispositions, re-aim bookkeeping, ledger-row-END + sidecar
+// fields.
+pub mod r_ipc_corr;

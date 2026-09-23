@@ -669,14 +669,21 @@ mod tests {
         // Re-aim (a-sys-corr): +115/+0-unsafe → 144,330 / 558 (the
         // F-SYS-1-* fixes — try_from door decodes, r14=0 delivery
         // writes, Option io-range occupancy).
+        // Re-aim (a-ipc-corr-merge): a-ipc-corr +430/+2-unsafe over
+        // the merged base → 144,751 / 559 (lane cut pre-sys-merge at
+        // 144,512/561: syscall/mod +122, arch/x86_64/syscall +82,
+        // sched/scheduler +86, ipc/endpoint +45, ipc/notification +16,
+        // arch/x86_64/interrupts +12; the unsafe delta is the
+        // reply-leg door's `unsafe {}` frame read inside the
+        // gen+state hold — the two reads, syscall `mod` 35→37).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_330, 558, 133),
-            "the post-a-sys-corr recount cells drifted"
+            (248, 144_751, 559, 133),
+            "the post-a-ipc-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 558;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 559;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

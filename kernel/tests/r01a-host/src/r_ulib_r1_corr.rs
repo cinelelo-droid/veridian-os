@@ -279,8 +279,8 @@ mod tests {
         assert_eq!(
             sys.matches("None=>unsafe{core::ptr::read_volatile(&frame.rax)},")
                 .count(),
-            1,
-            "a raw-rax endpoint-gone leg moved (SYS_SEND's pending_send_error sole survivor)"
+            9,
+            "a raw-rax endpoint-gone leg moved (Re-aim a-ipc-corr-merge: the F-IPC-1-2 symmetric consume adds 8 pending_send_error-class legs — the correct echo class ulib-r1 kept; endpoint-gone stays MAX-only)"
         );
         // The survivor's identity: it sits in the pending_send_error
         // match, not the reply_recv receive match.

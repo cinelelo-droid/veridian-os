@@ -1,0 +1,156 @@
+# a-ipc-corr — the audit-ipc-1 corrective: all thirteen findings of
+# docs/audits/AUDIT-REPORT-IPC-1.md (1c/6M/2m/4n) fixed on corr/ipc-1.
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/sched/scheduler.rs (F-IPC-1-1 suspend/resume/block_current
+# legs, F-IPC-1-7 fault_reply parity, F-IPC-1-8/-1-10 consume legs),
+# kernel/src/ipc/endpoint.rs + notification.rs (F-IPC-1-1 prepare
+# refusals, F-IPC-1-9 gated head-advances), kernel/src/syscall/mod.rs
+# (F-IPC-1-2 consume legs, F-IPC-1-5 commit clear, F-IPC-1-11/-1-12/
+# -1-13 door + plan shapes), kernel/src/arch/x86_64/syscall.rs
+# (F-IPC-1-3/-1-4/-1-5/-1-6/-1-12 fastpath arms),
+# kernel/src/arch/x86_64/interrupts.rs (F-IPC-1-7 unlink arm),
+# the recount waterfall (TCB hop (xxii) + §2/§3 + three inventory doc
+# tails + r42_2/r42_6/r_mem_rev1/r_comp_rev1/r_boot_rev1 constants),
+# new pins r_ipc_corr.rs at lib.rs END, re-aimed defect pins in
+# r_ipc_audit1.rs (`// Re-aim (a-ipc-corr):` markers) plus collateral
+# re-aims in r28_4/r_arch_corr/r_ulib_*/r_boot_rev1, the host shadow
+# ThreadState::Suspended variant, this sidecar, and one
+# `| a-ipc-corr |` row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-22e63a9498a44c9f8d78991f3e148478)
+BASE: hoplite/parion-f1e092d0 @ 43582a78
+BRANCH: corr/ipc-1
+COMMITS: corr a-ipc: ×1
+SCOPE: F-IPC-1-1 (critical → FIXED) — suspend/pre-block window closed:
+       suspend_thread refuses `BlockedOn* && q.current == Some(idx)`
+       (a committed IPC is not suspendable inside its own pre-block
+       window), marks+arms settled waits then post-hold unlinks via
+       remove_thread_from_ipc_queues (CAP_SPACE outermost); block_current
+       admits Suspended as a mark-preserving leg; resume_thread refuses
+       a still-`q.current` re-enqueue; prepare_waiter/push_wait refuse
+       Suspended-or-cancelled waiters. F-IPC-1-2 (major → FIXED) — all
+       eight SYS_CALL resume legs consume pending_send_error via the
+       SYS_SEND take() shape (2 arm ↔ 9 consume; fabricated word0=33
+       chain gone). F-IPC-1-3/-1-4 (majors → FIXED) — fastpath chained
+       arm: next_badge provenance (tcb.ipc_badge), next_is_call
+       discrimination (plain sends unblock via push_ready_back_inner,
+       PI donation CALL-only), cap-carrying queued send refuses pre-pop
+       to the slowpath deposit leg. F-IPC-1-5 (major → FIXED) —
+       reply_thread consumed at every delivery leg (commit closure +
+       both fastpath arms; census sched 5 / mod 3 / fastpath 2).
+       F-IPC-1-6 (major → FIXED) — fastpath reply leg revalidates
+       `reply_thread != Some(current_idx)` with reply_owed restore →
+       slowpath's own gate. F-IPC-1-7 (major → FIXED) —
+       handle_user_fault Blocked arm unlinks the just-queued node
+       before the Faulted park; fault_reply_thread clears
+       reply_thread/reply_owed + conditional unlink. F-IPC-1-8/-1-9
+       (minors → FIXED) — cancel consume carries the sibling unlink;
+       all nine head-advance writes is_bound_here-gated. F-IPC-1-10..13
+       (notes → FIXED) — symmetric sibling-flag clears in all three
+       consumes; non-CALL reply arm deleted (door refuse consume+MAX,
+       plan closure Rejected on `f.rax != SYS_CALL`, r14 echo gone);
+       is_migrating in both chained filters (fastpath refuse pre-pop,
+       slowpath push_send_front restore); SYS_WAIT refuses r15 != 0.
+METHOD: corr/ipc-1 branched at hoplite/parion-f1e092d0 HEAD 43582a78;
+        findings re-derived at the current anchors before editing;
+        F-IPC-1-1 chose ruling (a) — refuse the pre-block window
+        (smallest blast radius holding under suspend→cancel and
+        suspend→fault-forward interleavings; the invariant holds by
+        construction: a Suspended mark always names a parked TCB);
+        defect pins re-aimed at equal-or-greater strength with
+        `// Re-aim (a-ipc-corr):` markers; collateral pins whose
+        anchors the sanctioned fixes moved re-aimed with the same
+        markers (r28_4 chain-pair anchor → ifnext_is_call gate;
+        r_arch_corr handlerless window 6000→9000; r_ulib_* six pins
+        re-counted past F-IPC-1-11's non-CALL-arm deletion;
+        r_boot_rev1 recount constant); mechanical recount (per r42_6
+        convention: .rs files, newline bytes, unsafe-fn/block/impl
+        lines, asm! lines) re-derived pre/post edit —
+        248/144,149/560/133 → 248/144,512/561/133 (+363 LoC:
+        syscall/mod +122, arch/syscall +82, sched +86, ipc/endpoint
+        +45, ipc/notification +16, interrupts +12; +1 unsafe syscall
+        mod 37→38); host suite run from neutral cwd;
+        tools/check-abi-freeze.sh.
+PINS: +14 r_ipc_corr — suspend-window closed at every edge (refuse +
+      post-hold unlink + mark-preserving leg + resume gate +
+      prepare/push refusals), arm/consume census 2↔9 + fabricated
+      chain gone, badge-provenance parity (endpoint_cap.badge writes
+      ==1 + next_badge/ipc_badge), pairing discrimination + cap
+      refuse (next_is_call + push_ready + cap_transfer refuse),
+      reply_thread clear-site census (sched 5 / mod 3 / fastpath 2),
+      identity revalidation + reply_owed restore, fault-forward
+      unlink + field parity, cancel-consume unlink, gated
+      head-advance census 4+4+1, notes dispositions (symmetric
+      clears + non-CALL refuse + migrating filters + r15 refuse),
+      fastpath↔slowpath semantic-parity census, re-aim bookkeeping
+      (>=9 `Re-aim (a-ipc-corr)` markers + dead defect asserts
+      absent + 9 tests extant), ledger-row-END + sidecar fields.
+      Re-aimed in-lane: r_ipc_audit1's nine defect pins (defect
+      asserts → fix asserts). Collateral: r28_4 fastpath_chain_pairs,
+      r_arch_corr f_arch_1_4 window, r_ulib_audit1 f_ulib_1_4 +
+      r_ulib_corr cap_count + r_ulib_rev1 ×5 (F-IPC-1-11 deletion:
+      struct_writes ≥2→≥1, copyout logs 8→7, rsi/r12 stale shapes
+      GONE, raw-rax census 2→10, deliverable → r14-narrowed),
+      r_boot_rev1 recount 144,149/560 → 144,512/561.
+GATES:
+──── verbatim gate output ────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+test result: ok. 3669 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.04s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+(3669 = 3638 baseline + 14 r_ipc_corr + collateral growth; 0 failed)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.67s
+    (525 warnings — pre-existing baseline, unchanged class)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ipc-corr-tcg --log /tmp/a-ipc-corr-tcg/serial.log --timeout 420
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=9ebd4bc8387c2554c0447ea01e52485b0255a2d6cd7bb8cc338c252a7c443a6b
+branch serial markers (IPC legs):
+400:[REG] reply-failure tolerated: PASS
+484:[registry] Received IPC! op=OP_REGISTER
+492:[SPAWN] registered as pm
+496:[TCG-DRIVER] PASS
+503:[D2] write+readback: PASS bytes equal
+504:[D3] multisector stream: PASS bytes=768 ops=1
+525:[D3] ERR leg no-hello: PASS
+527:[D3] ERR leg unknown-op: PASS
+531:[D3] ERR leg oversized-range: PASS
+585:[D3] write leg via blk: PASS bytes=512
+597:[registry] Received IPC! op=OP_REGISTER
+600:[D3] blk provider registered
+748:[registry] Received IPC! op=OP_REGISTER
+749:[D3] vfs registered
+807:[D3] FAIL reason=vfs-read-range
+
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ipc-base-tcg --log /tmp/a-ipc-base-tcg/serial.log --timeout 420
+(base worktree detached @ 43582a78, same flags)
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=0f680315772212427a389b372268893d4567cdb5ac9831b3fe3d6670b94a3a97
+base serial markers (IPC legs): identical set — 73 OP_LOOKUP +
+3 OP_REGISTER + reply-failure tolerated: PASS + all D2/D3 legs
+incl. the same pre-existing baseline drift
+([D3] FAIL reason=vfs-read-range, read DONE at received=512 —
+a-ulib-corr established this as pre-existing baseline drift,
+byte-comparable, disjoint from the IPC machinery fixed here).
+marker-set diff branch-vs-base: IDENTICAL (sorted uniq census).
+chains verbatim: A!RB!C on both — exit 124 is the designed
+evidence-complete timeout.
+
+VERDICT: FIXED — 1c/6M/2m/4n landed; no wire change.
+HOLD DISCHARGE: TCG-only evidence throughout — no hardware claims.
+tools/run-r27-svc-tcg.sh exercises call/reply roundtrips carrying
+badges (pm/blk/vfs register through the registry EP via ipc_call —
+the CALL fastpath the F-IPC-1-3/-1-4/-1-6 fixes feed; [REG]
+reply-failure tolerated: PASS exercises the reply-recv arms the
+F-IPC-1-2/-1-5/-1-11 fixes feed). Run on branch AND on base
+43582a78: identical marker sets — the broken chains (chainA
+ordering, chainB downstream, the client-leg vfs-read-range
+512-of-768 short read) are pre-existing baseline drift
+(byte-comparable, disjoint from the IPC delivery path fixed
+here). The suspend/pre-block interpose window (F-IPC-1-1) and
+the queued-but-undeliverable fault-forward (F-IPC-1-7) have no
+TCG leg — the pins assert the arm shapes in source.

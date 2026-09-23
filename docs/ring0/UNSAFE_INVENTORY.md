@@ -325,7 +325,7 @@ the a-arch-corr tree: **248 .rs / 143,377 LoC / 558 lexical unsafe /
 ## arch-r1-corr recount row (2026-09-23 — re-derived post-arch-r1-corr)
 
 Re-derived under the stated convention on the `corr/arch-r1` own-tree:
-**248 .rs / 143,516 LoC / 560 lexical unsafe / 133 `asm!`** — +139
+**248 .rs / 143,516 LoC / 559 lexical unsafe / 133 `asm!`** — +139
 LoC net vs the virt-r1-corr-merge figure (`arch/` +120: `interrupts`
 +82 — the six newly-wired ring-3 doors + kernel-only comments;
 `syscall` +32 — the two fastpath owner-flush mirrors; `ioapic` +4 —
@@ -376,7 +376,7 @@ leg's deliverable-count narrowing + r14 struct report
 ## a-comp-corr recount row (2026-09-23 — re-derived post-a-comp-corr)
 
 Re-derived under the stated convention at the merge tree:
-**248 .rs / 144,096 LoC / 560 lexical unsafe / 133 `asm!`** — +126
+**248 .rs / 144,096 LoC / 559 lexical unsafe / 133 `asm!`** — +126
 LoC net over the a-ulib-corr-merge figure (the lane cut pre-ulib-merge
 at 143,642 — merged truth recomputed mechanically); the a-comp-corr kernel/src delta (`component/` +109: `consumer`
 +109 — the spawn-internal unwind helper + its five rewired failure
@@ -390,7 +390,7 @@ CLAIM_TABLES` lock edge); unsafe and `asm!` unchanged.
 ## boot-r1-corr recount row (2026-09-23 — re-derived post-boot-r1-corr)
 
 Re-derived under the stated convention at the lane tree:
-**248 .rs / 144,099 LoC / 560 lexical unsafe / 133 `asm!`** — +3
+**248 .rs / 144,099 LoC / 559 lexical unsafe / 133 `asm!`** — +3
 LoC net over the a-comp-corr-merge figure; the boot-r1-corr
 kernel/src delta (`framebuffer` +3 — the F-BOOT-REV-1-1 checked-mul
 mirror bound; the loader-side checked chain + the u32-geometry gate
@@ -401,7 +401,7 @@ and `asm!` unchanged.
 ## comp-r1-corr recount row (2026-09-23 — re-derived post-comp-r1-corr)
 
 Re-derived under the stated convention at the lane tree:
-**248 .rs / 144,149 LoC / 560 lexical unsafe / 133 `asm!`** — +50
+**248 .rs / 144,149 LoC / 559 lexical unsafe / 133 `asm!`** — +50
 LoC net over the boot-r1-corr figure; the comp-r1-corr kernel/src
 delta (`component/` +31: `consumer` +31 — the shared
 `teardown_booted_component`/`rollback_spawned` extraction + the two
@@ -439,3 +439,29 @@ record, and their comments; `sched/scheduler.rs` +3 — the flattened
 rebuild loop; `sched/tcb.rs` +2 — the Option-typed field;
 `cap/space.rs` +2 — the Option return type); unsafe and `asm!`
 unchanged.
+
+
+## a-ipc-corr recount row (2026-09-23 — re-derived post-a-ipc-corr)
+
+Re-derived under the stated convention at the merged tree:
+**248 .rs / 144,751 LoC / 559 lexical unsafe / 133 `asm!`** — +421
+LoC net, +1 unsafe over the a-sys-corr figure (the lane's own-tree
+row was 144,512/561 vs its pre-sys-merge cut — merge-chronology
+renumbered); the a-ipc-corr kernel/src
+delta (`syscall/` +180 merged: `mod` +180 net — the
+F-IPC-1-2 `pending_send_error` consume on all eight SYS_CALL
+resume legs + the F-IPC-1-11 non-CALL reply refuse with the
+door's `unsafe {}` frame reads inside the gen+state hold (the +1
+unsafe — `mod` 35→36) + the F-IPC-1-12 migrating-client
+`push_send_front` restore, net over the a-sys-corr arms it
+overlays; `arch/` +94: `x86_64/syscall` +82 — the F-IPC-1-3/-1-4/-1-6
+fastpath chained-arm semantics (sender-badge delivery, is_call
+reply-pairing, cap-carrying refuse, `reply_thread` revalidation)
++ the F-IPC-1-5 delivery clears, `x86_64/interrupts` +12 — the
+F-IPC-1-7 queued fault-forward unlink + the F-IPC-1-13 badge
+provenance doc; `sched/` +86: `scheduler` +86 — the F-IPC-1-1
+suspend-window refusal + post-hold unlink + `fault_reply_thread`
+field-clear parity + the F-IPC-1-8/-1-10 cancel-flag clears;
+`ipc/` +61: `endpoint` +45 + `notification` +16 — the F-IPC-1-9
+gated head advances + the Suspended/cancelled waiter refusals);
+`asm!` unchanged.

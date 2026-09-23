@@ -657,6 +657,9 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
 
     let msg = crate::ipc::message::MessageRegisters {
         info: crate::ipc::message::MessageInfo::new(frame.vector, 4),
+        // a-ipc-corr (F-IPC-1-13): badge names a channel cap — the
+        // kernel is the producer of a fault forward, so 0 is the
+        // correct provenance (no cap badge exists for this leg).
         badge: 0,
         words: [
             frame.rip,
@@ -731,6 +734,15 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             true
         }
         Some(crate::ipc::endpoint::SendResult::Blocked) => {
+            // a-ipc-corr (F-IPC-1-7): the forward queued but no live
+            // receiver exists — a node left linked parks undeliverable
+            // (the revalidation gates can never pass a Faulted mark)
+            // and would ghost-pop a spurious wake into a later peer.
+            // Pop it back out before the Faulted park so a later-armed
+            // handler sees park_faulted-equivalent semantics. Runs
+            // outside every scheduler hold: CAP_SPACE may not nest
+            // under CQ+THREADS.
+            crate::cap::space::remove_thread_from_ipc_queues(current_idx);
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }

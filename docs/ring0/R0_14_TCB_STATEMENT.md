@@ -45,11 +45,8 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **144,149** | **+3,765** |
-| lexical unsafe sites | 556 | **560** | +4 |
-| `kernel/src` LoC | 140,384 | **144,215** | **+3,781** |
-| `kernel/src` LoC | 140,384 | **144,330** | **+3,946** |
-| lexical unsafe sites | 556 | **558** | +2 |
+| `kernel/src` LoC | 140,384 | **144,751** | **+4,367** |
+| lexical unsafe sites | 556 | **559** | +3 |
 | `asm!` invocations | 132 | **133** | +1 |
 
 **Drift explained verbatim:** the +3,765 LoC lands in twenty-one
@@ -209,27 +206,29 @@ Site-A's endpoint-gone leg normalizes to `u64::MAX`) — 144,149
 carried to 144,215 (merge-chronology renumbered — the lane cut
 pre-comp-r1-merge at 144,099). Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
-reproduce exactly; hop (x)
-carries the first unsafe delta (+1 — `unmap_page_expect`'s
-`unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; hop (xiv)
-carries +1 unsafe +1 `asm!` (`context::set_ts`); hop (xvi) carries
-+2 unsafe +0 `asm!` (the two fastpath `unsafe {}` `fpu_save` blocks,
-arch `x86_64/syscall` 10→12); hop (xvii)
-carries −1 unsafe +0 `asm!` (the two-block teardown fold,
-mm `mod` 3→2); hop (xviii) carries +1 unsafe +0 `asm!` (the
-reply-leg plan closure's frame read, syscall `mod` 36→37); hop (xix)
-carries no `unsafe`/`asm!` delta (the spawn unwind + the
-attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted);
-hop (xx) carries no `unsafe`/`asm!` delta (the checked-mul mirror
-adds no `unsafe` site — the assert keeps its single fail-closed arm);
-hop (xxi) carries no `unsafe`/`asm!` delta (the fixes live inside
-`forbid(unsafe_code)`-rooted consumer/broker/authority);
-hop (xxii) carries −2 unsafe +0 `asm!` (the dead `tx_migrating` arm's
-raw-rax resume and Site-A's raw-rax endpoint-gone leg retire,
-syscall `mod` 37→35); hop (xxiii) carries
-+0 unsafe +0 `asm!` (the a-sys-corr fixes — `try_from` door decodes,
-r14=0 delivery writes, Option io-range occupancy — are all
-`forbid(unsafe_code)`-rooted). (xxiii) +115 — `a-sys-corr` (the
+reproduce exactly; hop (x) carries the first unsafe delta (+1 —
+`unmap_page_expect`'s `unsafe {}` walk block, mm `vmm` 20→21) and
+no asm delta; hop (xiv) carries +1 unsafe +1 `asm!`
+(`context::set_ts`); hop (xvi) carries +2 unsafe +0 `asm!` (the two
+fastpath `unsafe {}` `fpu_save` blocks, arch `x86_64/syscall`
+10→12); hop (xvii) carries −1 unsafe +0 `asm!` (the two-block
+teardown fold, mm `mod` 3→2); hop (xviii) carries +1 unsafe +0
+`asm!` (the reply-leg plan closure's frame read, syscall `mod`
+36→37); hop (xix) carries no `unsafe`/`asm!` delta (the spawn
+unwind + the attachment-pair + the doc-only findings are
+`forbid(unsafe_code)`-rooted); hop (xx) carries no `unsafe`/`asm!`
+delta (the checked-mul mirror adds no `unsafe` site — the assert
+keeps its single fail-closed arm); hop (xxi) carries no
+`unsafe`/`asm!` delta (the fixes live inside
+`forbid(unsafe_code)`-rooted consumer/broker/authority); hop (xxii)
+carries −2 unsafe +0 `asm!` (the dead `tx_migrating` arm's raw-rax
+resume and Site-A's raw-rax endpoint-gone leg retire, syscall `mod`
+37→35); hop (xxiii) carries +0 unsafe +0 `asm!` (the a-sys-corr
+fixes — `try_from` door decodes, r14=0 delivery writes, Option
+io-range occupancy — are all `forbid(unsafe_code)`-rooted); hop
+(xxiv) carries +1 unsafe +0 `asm!` (the F-IPC-1-11 reply-leg door's
+`unsafe {}` frame reads inside the gen+state hold, syscall `mod`
+35→37). (xxiii) +115 — `a-sys-corr` (the
 audit-syscall-1 corrective): `syscall/mod.rs` +108 (the seven-door
 `try_from`/`gmap_perms_from_bits` decode sweep + RETYPE's size_bits
 join, the three r14=0 delivery writes beside F-22-2's r13=0, the
@@ -237,30 +236,44 @@ READ_ISR `isr_cfg=None` typed refusal, the Option occupancy record
 loop, and their bound comments), `sched/` +5 (`scheduler.rs` +3 —
 the flattened rebuild loop, `tcb.rs` +2 — the Option-typed field),
 `cap/space.rs` +2 (the Option return type + doc) — 144,215 carried
-to 144,330.
+to 144,330. (xxiv) +421 +1 `unsafe` — `a-ipc-corr` (the
+audit-ipc-1 corrective): `syscall/mod` +180 merged (the F-IPC-1-2
+eight-site `pending_send_error` consume on every SYS_CALL resume +
+the F-IPC-1-11 non-CALL reply refuse + the F-IPC-1-12
+migrating-client restore, net over the a-sys-corr arms it
+overlays), `arch/x86_64/syscall` +82 (the F-IPC-1-3/-1-4/-1-6
+fastpath chained-arm semantics: sender-badge delivery, is_call
+pairing, cap-carrying refuse, `reply_thread` revalidation + the
+F-IPC-1-5 delivery clears), `sched/scheduler` +86 (the F-IPC-1-1
+suspend-window refusal + post-hold unlink + the F-IPC-1-7
+`fault_reply_thread` parity + the F-IPC-1-8/-1-10 cancel-flag
+clears), `ipc/endpoint` +45 + `ipc/notification` +16 (the
+F-IPC-1-9 gated head advances + the Suspended/cancelled waiter
+refusals), `arch/x86_64/interrupts` +12 (the F-IPC-1-7 queued
+fault-forward unlink + the F-IPC-1-13 badge provenance doc) —
+144,330 carried to 144,751 (merge-chronology renumbered — the
+lane cut pre-sys-merge at 144,512/561).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,204 | **281** | **88** | splits in §3.1 |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,298 | **281** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,630 | 46 | 0 | `mod` 35, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,810 | 47 | 0 | `mod` 37, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,866 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 6,952 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,196 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
-| `ipc/` | 4 | 1,623 | 0 | 0 | — |
+| `ipc/` | 4 | 1,684 | 0 | 0 | — |
 | `platform/` | 55 | 41,934 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **144,149** | **560** | **133** | sums re-derived in-pin |
-| **total** | **248** | **144,215** | **558** | **133** | sums re-derived in-pin |
-| **total** | **248** | **144,330** | **558** | **133** | sums re-derived in-pin |
+| **total** | **248** | **144,751** | **559** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

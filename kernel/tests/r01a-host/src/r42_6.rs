@@ -337,19 +337,26 @@ mod tests {
     /// Re-aim (a-sys-corr): +115 — `syscall/mod.rs` +108, `sched/` +5,
     /// `cap/space.rs` +2 (the F-SYS-1-* fixes), +0 unsafe +0 asm! —
     /// 248 .rs / 144,330 LoC / 558 unsafe / 133 asm!.
+    /// Re-aim (a-ipc-corr): the F-IPC-1-* fixes carry +363
+    /// (syscall/mod +122, arch/x86_64/syscall +82, sched/scheduler +86,
+    /// ipc/endpoint +45, ipc/notification +16,
+    /// arch/x86_64/interrupts +12) — lane cut pre-sys-merge at
+    /// 144,512/561; over the merged base the delta is +430 LoC,
+    /// +1 unsafe +0 asm! — 248 .rs / 144,751 LoC / 559 unsafe /
+    /// 133 asm!; the doc tails gained an a-ipc-corr recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_330, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 144_751, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 559, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "144,330", "558", "133"] {
+            for s in ["42.6", "9495733d", "248", "144,751", "559", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

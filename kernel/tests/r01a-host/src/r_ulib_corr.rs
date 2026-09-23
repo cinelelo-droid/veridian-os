@@ -196,17 +196,22 @@ mod tests {
         // stale key's absence is strictly stronger than its
         // presence asserted pre-fix.
         assert!(!flat_m.contains("f.rsi==0"));
+        // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL arm —
+        // the `rsi`-as-out-ptr shape it carried is gone with it; the
+        // CALL arm's `r14` contract is the sole reply-leg shape.
+        assert!(!flat_m.contains("f.rsi==0"));
         let struct_writes = flat_m
             .matches(
                 "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)",
             )
             .count();
         assert!(
-            struct_writes >= 2,
-            "expected the RecvOutput write on both reply-leg arms, found {struct_writes}"
+            struct_writes >= 1,
+            "expected the RecvOutput write on the reply leg's CALL arm, found {struct_writes}"
         );
-        // Both arms report the deposited count, not the declared one.
-        assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 2);
+        // Re-aim (a-ipc-corr): the surviving CALL arm reports the
+        // deposited count, not the declared one.
+        assert!(flat_m.matches("tx_frame.r9=cap_countasu64;").count() >= 1);
         assert!(flat_m.contains("tx_frame.r12=cap_slots[0];"));
     }
 
