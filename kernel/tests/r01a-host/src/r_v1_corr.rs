@@ -488,7 +488,7 @@ mod tests {
                     || next_row.starts_with("| cap-") || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| boot-")
-                    || next_row.starts_with("| comp-"),
+                    || next_row.starts_with("| comp-")
                     || next_row.starts_with("| sys"),
                 "an unexpected U-ledger row follows a-v1-corr: {next_row:?}"
             );

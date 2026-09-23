@@ -322,7 +322,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("144_330"), "{name} recount field drifted");
+            assert!(f.contains("144_751"), "{name} recount field drifted (a-ipc-corr-merge renumber)");
         }
     }
 
@@ -426,7 +426,7 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| ulib-")
-                    || next_row.starts_with("| virt-"),
+                    || next_row.starts_with("| virt-")
                     || next_row.starts_with("| sys"),
                 "an unexpected U-ledger row follows sys-rev-1: {next_row:?}"
             );
