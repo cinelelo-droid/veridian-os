@@ -80,7 +80,8 @@ mod tests {
             )
             .expect("untyped cap");
         let frame_cap = space
-            .retype_into_slot(crate::cnode_h(&*space, root), ut_handle, CapRights::ALL, frame_slot, CapType::Frame, 12, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), ut_handle, CapRights::ALL, frame_slot, CapType::Frame, 12, 1,
+                space.test_untyped_cap_edge(ut_handle.id))
             .expect("retype frame");
         let frame_id = frame_cap.object_ref;
         let phys = space.frame_object(frame_id).expect("frame object").phys_base();

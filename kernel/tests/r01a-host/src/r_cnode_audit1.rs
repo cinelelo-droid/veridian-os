@@ -167,13 +167,22 @@ mod tests {
         let space = read_anchor(CAPSPACE);
 
         // File LoC census.
-        assert_eq!(cnode.lines().count(), 230, "cnode.rs LoC drift");
-        assert_eq!(cdt.lines().count(), 384, "cdt.rs LoC drift");
-        assert_eq!(capability.lines().count(), 657, "capability.rs LoC drift");
-        assert_eq!(untyped.lines().count(), 254, "untyped.rs LoC drift");
+        // Re-aim (a-cnode-corr): the corrective's surgical delta —
+        // cnode +12 (the F-10 merge bound + F-7 typed Result),
+        // cdt +39 (F-2 gen preservation + F-6 logs + F-11 link
+        // clears + F-5/-14 comments), capability +4 (F-8 mask +
+        // doc), untyped +9 (F-4 page-floor check + doc), mod 178
+        // (the F-7 self-test `.unwrap()` is in-line, no net),
+        // space +184 (F-1 derive-under-untyped + F-3 unwind +
+        // F-9 gates + F-4b fb floor-log2 + F-13 flags + F-12
+        // terminal refusal + the test seam).
+        assert_eq!(cnode.lines().count(), 242, "cnode.rs LoC drift");
+        assert_eq!(cdt.lines().count(), 423, "cdt.rs LoC drift");
+        assert_eq!(capability.lines().count(), 661, "capability.rs LoC drift");
+        assert_eq!(untyped.lines().count(), 263, "untyped.rs LoC drift");
         assert_eq!(capmod.lines().count(), 178, "mod.rs LoC drift");
         assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
-        assert_eq!(space.lines().count(), 10493, "space.rs LoC drift");
+        assert_eq!(space.lines().count(), 10677, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -208,9 +217,12 @@ mod tests {
             "space.rs unsafe census drifted"
         );
         // CDT.lock() sites in space.rs.
+        // Re-aim (a-cnode-corr): +1 — the generic retype arm's
+        // `CDT.lock().revoke(new_cap.cdt_node)` on insert failure
+        // (the covered arm's revoke already counted).
         assert_eq!(
             count_occurrences(&space, "CDT.lock()"),
-            26,
+            27,
             "space.rs CDT.lock() census drifted"
         );
     }
@@ -218,18 +230,37 @@ mod tests {
     /// F-CNODE-1-1 — retype products stamp `ensure_root_cdt_node`
     /// (a CDT root) rather than deriving under the carving untyped
     /// edge; the one true-derive install is `insert_derived_cap`.
-    /// Pin the shape, not the fix — audit lane does not fix.
+    /// Re-aim (a-cnode-corr): landed — products now derive under the
+    /// source edge via `derive_cdt_node(source_edge.0, source_edge.1)`;
+    /// `ensure_root_cdt_node` survives only as the edge-less (bootstrap/
+    /// test-seam) fallback. Pin the post-fix shape at equal strength.
     #[test]
     fn f_cnode_1_1_retype_products_are_cdt_roots() {
         let space = read_anchor(CAPSPACE);
         // ensure_root_cdt_node produces a ROOT edge via create_root.
         let ensure = fn_body(&space, "fn ensure_root_cdt_node");
         assert!(ensure.contains("create_root"), "ensure_root shape drifted");
-        // The covered and generic retype arms stamp the root edge.
-        for needle in ["Self::ensure_root_cdt_node(&mut new_cap)?;",
-                       "Self::ensure_root_cdt_node(&mut cap)?;"] {
-            assert!(space.contains(needle), "retype arm lost {}", needle);
-        }
+        // The retype signature carries the caller-resolved source edge.
+        let retype = fn_body(&space, "fn retype_into_slot(");
+        assert!(
+            retype.contains("source_edge: (u32, u32)"),
+            "retype lost the source-edge parameter"
+        );
+        // Products attach under the carving untyped's edge.
+        assert!(
+            retype.contains("Self::derive_cdt_node(source_edge.0, source_edge.1)"),
+            "retype arm lost the derive-under-untyped edge"
+        );
+        assert!(
+            retype.contains("new_cap.cdt_node = node;"),
+            "product edge install drifted"
+        );
+        // The edge-less fallback keeps the root mint for legit
+        // bootstrap/test-seam mints only.
+        assert!(
+            retype.contains("Self::ensure_root_cdt_node(&mut new_cap)"),
+            "edge-less fallback mint removed"
+        );
         // The claim path is the derive-under-anchor twin — the
         // contrast the finding stands on.
         let derived = fn_body(&space, "fn insert_derived_cap");
@@ -244,6 +275,9 @@ mod tests {
 
     /// F-CNODE-1-2 — `cdt.init` rewrites generations with no re-entry
     /// guard; sole caller is boot `cap::init`.
+    /// Re-aim (a-cnode-corr): landed — init now PRESERVES each entry's
+    /// running generation across the re-init (gens only climb), so a
+    /// (node, gen) stamp issued before an `init` can never re-mint.
     #[test]
     fn f_cnode_1_2_init_reentry_unguarded() {
         let cdt = read_anchor(CDT);
@@ -251,17 +285,27 @@ mod tests {
         let main = read_anchor(MAIN);
         let init = fn_body(&cdt, "pub fn init(");
         assert!(init.contains("empty()"), "init no longer resets entries");
-        assert!(!init.contains("count == 0"), "init gained a re-entry guard");
+        // The gen-preservation shape — capture, clear, restore.
+        assert!(
+            init.contains("let generation = self.nodes[i].generation;"),
+            "init lost the generation capture"
+        );
+        assert!(
+            init.contains("self.nodes[i].generation = generation;"),
+            "init lost the generation restore"
+        );
         // Sole caller chain: cap::init at mod.rs, invoked once in main.
         let cap_init = fn_body(&capmod, "pub fn init(");
         assert!(cap_init.contains("CDT.lock()"));
         assert!(main.contains("cap::init()"), "boot call site moved");
-        // The resurrection class needs the gen-reset shape intact.
-        assert!(cdt.contains("generation: 0") || init.contains("empty()"));
     }
 
     /// F-CNODE-1-3 — `retype_into_slot` consumes the watermark before
     /// the fallible install arms; no rewind on Err.
+    /// Re-aim (a-cnode-corr): landed — `pre_watermark` is captured
+    /// before the carve and every post-carve Err arm runs
+    /// `abort_retype` (watermark restore + `clear_registry_object`
+    /// frees the minted-but-uninstalled object + derived-edge revoke).
     #[test]
     fn f_cnode_1_3_retype_failure_leaks_watermark() {
         let space = read_anchor(CAPSPACE);
@@ -272,14 +316,23 @@ mod tests {
             .find("self.watermark = aligned_watermark + total_size")
             .expect("watermark advance moved");
         assert!(wm > 0);
-        // The untyped impl carries no rewind arm — the doc comment
-        // names "rewind" only to deny it (:203-205); the watermark
-        // never decrements.
-        let flat_untyped = flat(&untyped);
-        assert!(!flat_untyped.contains("watermark-=total_size"));
-        assert!(!flat_untyped.contains("watermark-=aligned_watermark"));
-        // The covered arm revokes the stamped edge but returns Err —
-        // the registry object is not freed on that path.
+        // The caller-side rewind shape: pre_watermark capture, the
+        // unwind helper, and the object-free twin.
+        let rslot = fn_body(&space, "fn retype_into_slot(");
+        assert!(
+            rslot.contains("pre_watermark = untyped.watermark;"),
+            "retype lost the pre-carve watermark capture"
+        );
+        let abort = fn_body(&space, "fn abort_retype(");
+        assert!(
+            abort.contains("untyped.watermark = pre_watermark;"),
+            "abort_retype lost the watermark restore"
+        );
+        assert!(
+            space.contains("fn clear_registry_object("),
+            "clear_registry_object missing"
+        );
+        // The covered arm still revokes the stamped edge on Err.
         assert!(
             space.contains("CDT.lock().revoke(node)"),
             "covered-arm revoke moved"
@@ -288,28 +341,41 @@ mod tests {
 
     /// F-CNODE-1-4 — framebuffer untyped rounds up via
     /// `next_power_of_two`; foreign base alignment is never validated.
+    /// Re-aim (a-cnode-corr): landed — the fb arm floor-log2s the real
+    /// size (`checked_ilog2`, never inflates), and retype refuses a
+    /// non-page-aligned base with the now-live `AlignmentError` (the
+    /// page floor keeps the pinned map-layer granule contract: a
+    /// misaligned-for-granule object still mints and `gmem_map_iomem`
+    /// refuses it — r38_3's belt).
     #[test]
     fn f_cnode_1_4_foreign_bounds_inflation() {
         let space = read_anchor(CAPSPACE);
         let untyped = read_anchor(UNTYPED);
         assert!(
-            space.contains("size.next_power_of_two().trailing_zeros()"),
-            "framebuffer size_bits shape changed"
+            !space.contains("size.next_power_of_two().trailing_zeros()"),
+            "framebuffer size_bits still rounds up"
+        );
+        assert!(
+            space.contains("size.checked_ilog2()"),
+            "framebuffer lost the floor-log2 size_bits"
         );
         assert!(space.contains("region.start"), "reserved arm moved");
         assert!(
             space.contains("0xFEC00000"),
             "fallback MMIO base removed"
         );
-        // Alignment is watermark-relative, never base-validated.
+        // The page-floor alignment check is live in retype.
         let retype = fn_body(&untyped, "pub fn retype(");
         assert!(retype.contains("aligned_watermark"));
         assert!(retype.contains("base.as_u64() + aligned_watermark"));
         assert!(
-            untyped.contains("#[allow(dead_code)]"),
-            "AlignmentError is no longer reserved"
+            retype.contains("RetypeError::AlignmentError"),
+            "retype lost the AlignmentError production"
         );
-        assert!(untyped.contains("AlignmentError"));
+        assert!(
+            retype.contains("mm::address::PAGE_SIZE"),
+            "base page-alignment check drifted"
+        );
     }
 
     /// F-CNODE-1-5 — the `checked_add` else-arm in `alloc_node` is
@@ -326,25 +392,44 @@ mod tests {
     }
 
     /// F-CNODE-1-6 — revoke traversal truncation is silent.
+    /// Re-aim (a-cnode-corr): landed — both truncation bounds now
+    /// serial-log the drop (the mark_orphan_work channel stays
+    /// space.rs-scoped, per the audit's minimum).
     #[test]
     fn f_cnode_1_6_revoke_truncation_silent() {
         let cdt = read_anchor(CDT);
         let revoke = fn_body(&cdt, "pub fn revoke(");
         assert!(revoke.contains("post_order_count < MAX_CDT_NODES"));
         assert!(revoke.contains("to_visit_count < MAX_CDT_NODES"));
-        // Neither arm flags orphan work or logs — the drop is silent.
-        assert!(!revoke.contains("mark_orphan_work"));
-        assert!(!revoke.contains("serial_println"));
+        // Both truncation bounds log the dropped subtree.
+        assert!(
+            revoke.contains("[CDT] revoke post-order worklist truncated at"),
+            "post-order bound still silent"
+        );
+        assert!(
+            revoke.contains("[CDT] revoke visit stack truncated at"),
+            "visit-stack bound still silent"
+        );
     }
 
     /// F-CNODE-1-7 — `insert` returns the displaced cap silently and
     /// returns `None` on OOB indistinguishably.
+    /// Re-aim (a-cnode-corr): landed — `insert` now returns
+    /// `Result<Option<Capability>, &'static str>`: `Err` on OOB,
+    /// `Ok(Some(displaced))`/`Ok(None)` inside.
     #[test]
     fn f_cnode_1_7_insert_api_hazard() {
         let cnode = read_anchor(CNODE);
         let insert = fn_body(&cnode, "pub fn insert(");
         assert!(insert.contains("index >= self.num_slots()"));
-        assert!(insert.contains("return None"));
+        assert!(
+            insert.contains("Result<Option<Capability>, &'static str>"),
+            "insert lost the typed Result"
+        );
+        assert!(
+            insert.contains("Err(\"cnode slot index out of range\")"),
+            "insert lost the typed OOB refusal"
+        );
         assert!(insert.contains(".replace(cap)"), "insert no longer overwrites");
     }
 
@@ -356,10 +441,18 @@ mod tests {
         // The masked sibling exists for the contrast.
         assert!(capability.contains("INTERRUPT_AUTHORED_MASK"));
         // The IoPort arm carries `object_ref = badge` verbatim.
+        // Re-aim (a-cnode-corr): the IoPort arm now masks the badge
+        // to the low dword before it lands in `object_ref` — the
+        // Interrupt sibling's authored-encoding contract.
         let flat_cap = flat(&capability);
         assert!(
-            flat_cap.contains("object_ref=badge") || capability.contains("object_ref: badge"),
-            "IoPort badge-in-object_ref shape changed"
+            flat_cap.contains("object_ref=badge&0xFFFF_FFFF;"),
+            "IoPort badge mask drifted"
+        );
+        assert!(
+            !flat_cap.contains("object_ref=badge;")
+                && !capability.contains("object_ref: badge,"),
+            "raw badge-in-object_ref shape survived"
         );
         // Consumers mask <=32 bits — the inertness evidence.
         let space = read_anchor(CAPSPACE);
@@ -374,9 +467,12 @@ mod tests {
         let mov = fn_body(&space, "pub(crate) fn move_cap_between_slots(");
         assert!(mov.contains("usize::try_from(source_cptr)"));
         assert!(mov.contains("CapType::Authority"), "move lost the Authority ban");
+        // Re-aim (a-cnode-corr): the source read is now gated — a
+        // stale-edged or dead-object cap refuses rather than cloning
+        // a corpse into the destination.
         assert!(
-            !mov.contains("cap_edge_valid") && !mov.contains("cap_names_live_object"),
-            "move gained a source liveness gate"
+            mov.contains("cap_edge_valid") && mov.contains("cap_names_live_object"),
+            "move lost the source liveness gate"
         );
         // Destination side still funnels through the WRITE + binding gates.
         assert!(mov.contains("resolve_dest_cnode"));
@@ -384,24 +480,30 @@ mod tests {
     }
 
     /// F-CNODE-1-10 — `free_slots` `blocks_count - 1` underflow shape.
+    /// Re-aim (a-cnode-corr): landed — the merge walk is `j + 1 < n`
+    /// (the `blocks_count - 1` tail survives only on the inner shift
+    /// bound, which cannot underflow inside the merge's else-branch
+    /// since `blocks_count >= 1` there).
     #[test]
     fn f_cnode_1_10_free_slots_underflow_shape() {
         let cnode = read_anchor(CNODE);
         assert!(
-            cnode.contains("pool.blocks_count - 1"),
-            "merge bound rewritten"
+            cnode.contains("while j + 1 < pool.blocks_count"),
+            "merge bound underflow shape survived"
         );
     }
 
     /// F-CNODE-1-11 — `free_node` leaves `parent`/`first_child` stale.
+    /// Re-aim (a-cnode-corr): landed — both free arms now clear
+    /// `parent`/`first_child` (the retired arm also `next_sibling`).
     #[test]
     fn f_cnode_1_11_free_node_stale_links() {
         let cdt = read_anchor(CDT);
         let free = fn_body(&cdt, "fn free_node(");
-        // The link fields are never cleared on free.
-        assert!(!free.contains("parent = CDT_NONE"));
-        assert!(!free.contains("first_child = CDT_NONE"));
-        // But the reuse side rewrites the whole entry (the inertness).
+        assert!(free.contains("parent = CDT_NONE"));
+        assert!(free.contains("first_child = CDT_NONE"));
+        assert!(free.contains("next_sibling = CDT_NONE"));
+        // The reuse side still rewrites the whole entry.
         let alloc = fn_body(&cdt, "fn alloc_node(");
         assert!(alloc.contains("parent: CDT_NONE"));
         assert!(alloc.contains("first_child: CDT_NONE"));
@@ -436,22 +538,40 @@ mod tests {
         // 1 in cnode.rs test — the `, 0, 0)` tail census is the guard
         // census (no other `, 0, 0)` exists in these files today).
         assert_eq!(sites, 5, "CNode::new guard census drifted");
-        // Terminal acceptance: non-CNode returns even with bits left.
+        // Terminal refusal: leftover cptr bits on a non-CNode terminal
+        // refuse the walk — the shape the alias-analysis stands on.
+        // Re-aim (a-cnode-corr): landed — the terminal arm now refuses
+        // trailing bits on non-CNode caps instead of accepting them.
         let lookup = fn_body(&space, "pub(crate) fn lookup_slot_cap(");
         assert!(lookup.contains("cptr_has_remaining_bits(cptr, bit_offset)"));
         assert!(lookup.contains("cap.cap_type != CapType::CNode"));
+        let flat_lookup = flat(lookup);
+        assert!(
+            flat_lookup.contains("if!Self::cptr_has_remaining_bits(cptr,bit_offset){returnSome(cap);}"),
+            "trailing-bits acceptance arm drifted"
+        );
     }
 
     /// F-CNODE-1-13 — `note_swept_cap` swallows `unbind_cap` and
     /// `anchor_dead.push` results.
+    /// Re-aim (a-cnode-corr): landed — both swept-cap arms now flag
+    /// `mark_orphan_work()` on refusal, matching the released arm.
     #[test]
     fn f_cnode_1_13_swept_cap_swallows() {
         let space = read_anchor(CAPSPACE);
         let note = fn_body(&space, "fn note_swept_cap(");
-        assert!(note.contains("let _ = ownership::unbind_cap"));
-        assert!(note.contains("let _ = anchor_dead.push"));
-        // The released arm does flag — the asymmetry the finding names.
-        assert!(note.contains("mark_orphan_work()"));
+        assert!(
+            !note.contains("let _ = ownership::unbind_cap")
+                && !note.contains("let _ = anchor_dead.push"),
+            "swept-cap results still swallowed"
+        );
+        assert!(note.contains("!ownership::unbind_cap"));
+        assert!(note.contains("anchor_dead.push(claim).is_err()"));
+        // Three flag sites now: unbind, released.push, anchor_dead.push.
+        assert!(
+            count_occurrences(note, "mark_orphan_work()") >= 3,
+            "swept-cap orphan flags regressed"
+        );
     }
 
     /// F-CNODE-1-14 — `cap::init`/`test_cdt` mutate the global CDT
@@ -620,6 +740,9 @@ mod tests {
             }
         }
         // At d30f3dde (post-ipc-r1-corr merged truth): 248 / 144,763.
-        assert_eq!((files, loc), (248, 145_088), "kernel/src recount drifted");
+        // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
+        // space +184, cnode +12, untyped +9, capability +4; mod/transfer
+        // unchanged.
+        assert_eq!((files, loc), (248, 145_336), "kernel/src recount drifted");
     }
 }

@@ -236,7 +236,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect_err("declared-window retype must be owner-gated");
         assert!(
             err.contains("declared device window"),
@@ -269,7 +269,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect("owner may retype over its declared window");
     }
 
@@ -294,7 +294,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect("undeclared range stays retype-legal");
     }
 
@@ -321,7 +321,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect_err("no live generation — the declared window is gated again");
     }
 

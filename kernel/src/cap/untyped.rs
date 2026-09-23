@@ -60,8 +60,8 @@ pub enum RetypeError {
     InvalidSizeBits,
     /// Invalid object type for retype.
     InvalidObjectType,
-    /// Alignment error.
-    #[allow(dead_code)]
+    /// The untyped's base is not aligned for the requested object class —
+    /// an aligned watermark cannot repair a misaligned (foreign) base.
     AlignmentError,
 }
 
@@ -172,6 +172,15 @@ impl UntypedMemory {
         }
 
         let object_size = 1u64 << object_size_bits;
+        // F-CNODE-1-4: a phys-bearing untyped's base must be page-aligned —
+        // `aligned_watermark` only preserves the base's alignment, it can
+        // never repair it, and a sub-page (foreign) base would carve
+        // sub-page phys objects. Coarser-than-page objects whose phys
+        // lands off their own granule are still minted: granule alignment
+        // is the MAP layer's refusal (InvalidGpa), never silently clamped.
+        if self.base.as_u64() % crate::mm::address::PAGE_SIZE != 0 {
+            return Err(RetypeError::AlignmentError);
+        }
         // Checked multiply: a `count` whose total size overflows u64 must be
         // rejected rather than wrapping past the space check and corrupting
         // the watermark invariant.

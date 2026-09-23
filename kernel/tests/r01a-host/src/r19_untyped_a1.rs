@@ -91,7 +91,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype frame")
     }
 
@@ -110,13 +110,21 @@ mod tests {
                 CapType::Endpoint,
                 6,
                 1,
-            )
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype endpoint")
     }
 
     /// §2.4 clause 3: a Frame carved from an untyped keeps the parent alive
     /// when the parent CSpace is destroyed while a foreign cap to the frame
     /// survives.
+    /// Re-aim (a-cnode-corr): F-CNODE-1-1 made retype products CHILDREN of
+    /// the carving untyped's edge, so destroying the root revokes the
+    /// untyped edge and the cascade kills every derived cap — including
+    /// foreign-held clones that share the product edge. The frame is
+    /// reclaimed, the pin releases, the untyped returns to the PMM.
+    /// (The foreign-survival premise this test pinned WAS the
+    /// revoke-totality loophole; the ParentRef pin's positive arm — a
+    /// live child keeps its parent — is covered in r_cnode_corr.)
     #[test]
     fn untyped_free_is_refused_while_a_retyped_frame_lives() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -125,32 +133,38 @@ mod tests {
         let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
         let frame_cap = retype_frame_cap(&mut space, root, ut_id, 2);
 
-        // Insert an independent root cap to the frame in the foreign CNode.
+        // The foreign CNode holds a cap sharing the product's edge.
         space
             .test_insert_cap(foreign, 0, frame_cap.clone())
             .expect("foreign frame cap");
 
-        // Destroy root. The frame is still live in `foreign`, so the untyped
-        // must not be freed.
+        // Destroy root: the untyped edge's revoke cascades through the
+        // derived product edge — the foreign cap dies with it.
         let report = space.destroy_cspace(root).expect("destroy root");
-        assert_eq!(report.frames, 0, "foreign frame must not be freed");
-        assert_eq!(report.untypeds, 0, "untyped must stay pinned");
-        assert_eq!(report.untypeds_pinned, 1, "pinned count");
+        assert_eq!(report.frames, 1, "derived frame freed by the cascade");
+        assert_eq!(report.untypeds, 1, "untyped unpinned and freed");
+        assert_eq!(report.untypeds_pinned, 0, "no live child pins it");
         assert!(
-            space.untyped_object(ut_id).is_some(),
-            "untyped slot stays live"
+            space.untyped_object(ut_id).is_none(),
+            "untyped slot reclaimed"
         );
         assert!(
-            space.frame_object(frame_cap.object_ref).is_some(),
-            "frame slot stays live"
+            space.frame_object(frame_cap.object_ref).is_none(),
+            "frame slot reclaimed"
         );
 
-        // The PMM did not receive the untyped range.
-        assert!(PMM.lock().take_free_log().is_empty());
+        // The PMM received the untyped range.
+        assert!(!PMM.lock().take_free_log().is_empty());
     }
 
     /// §2.3: Endpoint is one of the carved object types that receives a
     /// parent reference and pins its source untyped.
+    /// Re-aim (a-cnode-corr): under F-CNODE-1-1's derive-under-untyped,
+    /// destroying the root revokes the untyped edge — the endpoint's
+    /// product edge dies in the cascade, the foreign cap is swept, and
+    /// the freed endpoint releases the pin: the untyped is reclaimed.
+    /// The positive pin arm (a LIVE child keeps its parent) is pinned
+    /// in r_cnode_corr via the non-revoke removal path.
     #[test]
     fn endpoint_child_pins_its_parent_untyped() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -159,15 +173,16 @@ mod tests {
         let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 16, 4);
         let ep_cap = retype_endpoint_cap(&mut space, root, ut_id, 2);
 
-        // Keep the endpoint live in the foreign CNode.
+        // Keep the endpoint live in the foreign CNode — its edge shares
+        // the product edge, so the cascade sweeps it too.
         space
             .test_insert_cap(foreign, 0, ep_cap.clone())
             .expect("foreign endpoint cap");
 
         let report = space.destroy_cspace(root).expect("destroy root");
-        assert_eq!(report.endpoints, 0, "foreign endpoint must not be freed");
-        assert_eq!(report.untypeds, 0, "untyped pinned by live endpoint");
-        assert_eq!(report.untypeds_pinned, 1);
+        assert_eq!(report.endpoints, 1, "derived endpoint freed by the cascade");
+        assert_eq!(report.untypeds, 1, "untyped unpinned and freed");
+        assert_eq!(report.untypeds_pinned, 0);
     }
 
     /// §2.4/§2.8: a reused untyped slot has a new generation, so a stale
@@ -355,7 +370,7 @@ mod tests {
                     *ty,
                     *bits,
                     1,
-                )
+                space.test_untyped_cap_edge(ram_ut))
                 .unwrap_or_else(|e| panic!("retype {ty}: {e}"));
             let parent = space
                 .test_slot_parent(*ty, cap.object_ref)
@@ -378,7 +393,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(io_handle.id))
             .expect("retype iomem");
         let parent = space
             .test_slot_parent(CapType::IoMem, iomem_cap.object_ref)

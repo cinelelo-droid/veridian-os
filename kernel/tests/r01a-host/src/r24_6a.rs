@@ -1264,7 +1264,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut2))
             .expect("the live owner retypes over its window");
 
         let ut1 = install_foreign_untyped(&mut space, t1, 40, DEV0_MMIO_PHYS, 20);
@@ -1277,7 +1277,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut1))
             .expect_err("the gen-1 owner lost the gate with its generation");
         assert!(err.contains("declared device window"), "gate error, got: {err}");
         let _ = (cptr2, gen1);
@@ -1325,7 +1325,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect_err("non-owner retype over a virtio-owned window fails");
         assert!(err.contains("declared device window"), "gate error, got: {err}");
 
@@ -1341,7 +1341,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut2))
             .expect("the virtio-recorded owner may retype its window");
     }
 

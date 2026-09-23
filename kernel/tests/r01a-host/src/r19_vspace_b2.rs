@@ -92,7 +92,7 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut_handle.id))
             .expect("retype frame");
         let frame_id = frame_cap.object_ref;
         let frame_phys = space

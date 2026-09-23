@@ -61,7 +61,7 @@ fn test_cnode() {
 
     // Insert
     let cap = Capability::new(CapType::Frame, CapRights::RW, 0x1000);
-    assert!(cn.insert(3, cap).is_none()); // slot was empty
+    assert!(cn.insert(3, cap).unwrap().is_none()); // slot was empty
 
     // Lookup
     let found = cn.get(3).unwrap();

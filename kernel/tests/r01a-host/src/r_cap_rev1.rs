@@ -458,7 +458,10 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 2, "debug_assert! count drifted in space.rs");
+        // Re-aim (a-cnode-corr): +1 — the move path's typed-insert
+        // `debug_assert!(replaced.is_none())` double-guard (the F-7
+        // typed Result keeps the same guard shape).
+        assert_eq!(count, 3, "debug_assert! count drifted in space.rs");
         let helpers = read_anchor(HELPERS);
         assert!(
             !helpers.contains("debug_assert!"),

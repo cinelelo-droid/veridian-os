@@ -402,8 +402,11 @@ mod tests {
         // The three non-funnel cnode inserts (F-CAP-1-12) are exactly:
         // the funnel's own internal `cnode.insert`, the move path, the
         // IPC deposit, and the sweep reinsert.
-        assert!(flat(&space).contains("letreplaced=receiver.insert(slots[index]asusize,derived);"));
-        assert!(flat(&space).contains("dest_cnode.insert(dest_slot,cap);"));
+        // Re-aim (a-cnode-corr): the typed `insert` Result propagates
+        // with `?` at the move + IPC-deposit sites — same non-funnel
+        // census, new call shape.
+        assert!(flat(&space).contains("letreplaced=receiver.insert(slots[index]asusize,derived)?;"));
+        assert!(flat(&space).contains("letreplaced=dest_cnode.insert(dest_slot,cap)?;"));
         assert!(flat(&space).contains("cnode.insert(i,cap);"));
     }
 

@@ -263,7 +263,7 @@ mod tests {
                 CapType::IoMem,
                 12,
                 1,
-            )
+                space.test_untyped_cap_edge(ut))
             .expect("IoMem retype")
     }
 

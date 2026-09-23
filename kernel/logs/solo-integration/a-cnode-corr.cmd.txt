@@ -1,0 +1,134 @@
+# a-cnode-corr — the audit-cnode-1 corrective: all fourteen findings of
+# docs/audits/AUDIT-REPORT-CNODE-1.md (0c/1M/3m/10n) discharged on
+# corr/cnode-1, cut from hoplite/parion-f1e092d0 tip 01c4ab26 (the
+# audit-cnode-1 merge-fix). Corrective lane: edits confined to the
+# findings' surfaces — kernel/src/cap/space.rs (F-CNODE-1-1 derive-
+# under-untyped + source_edge plumbing + edge-less fallback;
+# F-CNODE-1-3 pre_watermark/abort_retype/clear_registry_object unwind;
+# F-CNODE-1-4 fb floor-log2 arm; F-9 move gates; F-12 trailing-bit
+# refusal; F-13 mark_orphan_work arms), kernel/src/cap/cdt.rs
+# (F-CNODE-1-2 gen-preserving init; F-6 truncation logs; F-5 dead-arm
+# docs; F-11 free_node link clears; F-14 INVARIANT exceptions),
+# kernel/src/cap/untyped.rs (F-CNODE-1-4 page-floor AlignmentError),
+# kernel/src/cap/cnode.rs (F-7 insert Result + F-10 merge bound),
+# kernel/src/cap/capability.rs (F-8 badge mask), kernel/src/cap/mod.rs
+# (F-7 doc call site), the recount waterfall (TCB hop (xxvi) + §2/§3
+# cells + three inventory doc tails + r42_2/r42_6/r_boot_rev1/
+# r_comp_rev1/r_mem_rev1/r_sys_rev1 constants), new pins
+# r_cnode_corr.rs at lib.rs END, re-aimed defect pins in
+# r_cnode_audit1.rs + r19_untyped_a1.rs + sibling-lane cells
+# (`Re-aim (a-cnode-corr)` markers), docs/corr/CNODE-1-CORRECTIVE.md,
+# this sidecar, and one `| a-cnode-corr |` row at the END of
+# `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-f0b0fa5a2b5b460b9d068024a2776731)
+BASE: hoplite/parion-f1e092d0 @ 01c4ab26
+BRANCH: corr/cnode-1
+COMMITS: corr a-cnode-1: ×N
+
+SCOPE: F-CNODE-1-1 (major -> FIXED) — retype products are DERIVED
+       under the carving untyped's (cdt_node, cdt_gen) edge via
+       `derive_cdt_node(source_edge.0, source_edge.1)` — seL4-style
+       children; CNODE_REVOKE/cdt.revoke on the untyped is now total
+       over carved authority. The caller resolves the edge into the
+       new `source_edge: (u32, u32)` parameter (re-entrancy-safe —
+       CDT never locked inside the call site); (CDT_NODE_NONE,
+       GEN_NONE) keeps the legit root mint for edge-less sources
+       (bootstrap/test-seam, the IPC deposit pattern). Consumer
+       census verified before landing: cdt.revoke post-order walks
+       the subtree; the ParentRef::Untyped pin is registry
+       bookkeeping and still holds (behavioral pin); no production
+       consumer assumed products-are-roots; the insert_cap clone
+       shares the source edge per seL4 copy semantics. r19_untyped_a1
+       pins re-aimed to the cascade truth.
+       F-CNODE-1-2 (minor -> FIXED) — cdt.init preserves each entry's
+       running generation across re-init; gens only climb, stale
+       (node, gen) stamps never re-mint (resurrection window closed);
+       re-entrancy intact for the ~20 fixtures + boot path that
+       legitimately re-init.
+       F-CNODE-1-3 (minor -> FIXED) — pre_watermark captured before
+       untyped.retype; every post-carve Err arm routes through
+       abort_retype (watermark restored + clear_registry_object
+       frees the minted-but-uninstalled object): alloc failure,
+       derive failure, covered-arm insert/bind failure, generic
+       insert failure. Refused retype burns zero pool.
+       F-CNODE-1-4 (minor -> FIXED) — untyped.retype produces the
+       reserved RetypeError::AlignmentError when
+       base % PAGE_SIZE != 0 (page floor, NOT the object class —
+       r38_3 pins granule refusal at the MAP layer); the framebuffer
+       arm uses size.checked_ilog2() floor-log2 (never
+       next_power_of_two inflation; drops zero-sized fb).
+       F-CNODE-1-5..14 nits (all FIXED) — documented-dead
+       checked_add arms (registry + cdt); serial_println on both
+       revoke truncation bounds; CNode::insert -> Result with named
+       OOB Err (4 callers); IoPort badge masked to low dword; move
+       source gated on liveness + edge validity; merge bound
+       `j + 1 < n`; free_node clears parent/first_child/(retired)
+       next_sibling; trailing cptr bits refuse on non-CNode
+       terminal; both note_swept_cap arms flag mark_orphan_work();
+       INVARIANT comment names cap::init/test_cdt exceptions.
+       Notes A-CNODE-1-1..5 — all dispositioned (carried-verbatim
+       documented classes; NODE_GEN_RETIRED ambiguity disambiguated
+       by `allocated`).
+
+METHOD: read anchors at the tip; consumer census first (the brief's
+        derive-vs-carry gate); surgical kernel/src edits per finding;
+        test seams exercised for the behavioral pins (reclaim_pins
+        proves UntypedChildren, revoke_cap_in_slot proves the
+        cascade); re-aimed pins at equal-or-greater strength with
+        `Re-aim (a-cnode-corr)` markers; mechanical recount
+        (find/wc -l, lexical-unsafe grep, asm! count) — historical
+        doc figures preserved, hop rows appended per convention;
+        zero `shared/` wire-shape changes; zero `.dying =` writes
+        touched; never cargo fmt --all; Unicode pitfall respected
+        (ASCII-only writes; U+2212/em-dash needles copied byte-exact).
+
+PINS: kernel/tests/r01a-host/src/r_cnode_corr.rs (+`pub mod
+      r_cnode_corr;` at lib.rs END) — 8 pins:
+      retype_products_derive_under_the_carving_untyped_edge
+      (behavioral: product edge distinct+valid and dies with the
+      untyped's subtree), revoke_on_the_untyped_cascades_to_
+      carved_products (door-level: product cap swept + both objects
+      freed + PMM return), parent_ref_untyped_pin_holds_and_
+      releases_with_the_child (reclaim_pins UntypedChildren ->
+      None), cdt_init_preserves_generations_across_reinit (gen
+      climbs, never resets — local CDT), failed_retype_restores_
+      watermark_and_frees_the_object (dead-edge derive arm ->
+      watermark 0 + no install), retype_path_carries_no_root_mint
+      (source census: source_edge param, derive call, no `?`-stamp
+      of ensure_root_cdt_node, ParentRef::Untyped still recorded,
+      init preserve + serial logs live), audit_pins_reaimed_with_
+      marker (>=12 Re-aim markers + residual needle checks),
+      ledger_row_at_end_and_sidecar_fields. Re-aims at
+      equal-or-greater strength: r_cnode_audit1.rs (14 defect pins
+      `Re-aim (a-cnode-corr): FIXED.` + census cells), r19_untyped_a1
+      (2 cascade tests), r_comp_rev1/r_boot_rev1/r_mem_rev1/
+      r_sys_rev1/r42_2/r42_6 (LoC cells -> 145,336), r_cap_rev1
+      (debug_assert 3), r_cap_audit1 (insert-`?` flat needles),
+      r19_*/r20_*/r24_*/r38_* marker touch-ups.
+
+GATES: (a) cargo check -p veridian-kernel --target x86_64-unknown-none
+       -> `Finished dev profile [unoptimized + debuginfo] target(s)`
+       PASS (warnings-only; zero errors).
+       (b) tools/check-abi-freeze.sh -> `PASS: frozen surface
+       identical to committed manifest` (shared/ byte-identical —
+       every refusal reuses an existing code; AlignmentError was
+       dead-reserved for exactly this arm).
+       (c) cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path kernel/tests/r01a-host/Cargo.toml --lib ->
+       `test result: ok. 3812 passed; 0 failed; 19 ignored;
+       0 measured; 0 filtered out` (prior 3804 + 8 r_cnode_corr pins;
+       the earlier 3811-pass interim run carried the ledger pin's
+       single expected failure until the row/sidecar landed).
+       Recount at this lane's tree: kernel/src = 248 .rs / 145,336
+       LoC / 564 lexical unsafe / 133 asm!; cap/ cluster 12,486 LoC /
+       12 unsafe / 0 asm!; space.rs 10,677 LoC / CDT.lock() 27 /
+       debug_assert! 3.
+
+VERDICT: all fourteen findings discharged (14 FIXED, 0 carried);
+       five notes dispositioned; consumer census green -> the
+       derive-under-untyped fix landed per the brief's ruling (no
+       §8 amendment needed); gates green; TCG-only evidence, never
+       hardware; one commit `corr a-cnode-1: ×1`; push corr/cnode-1,
+       the architect merges.

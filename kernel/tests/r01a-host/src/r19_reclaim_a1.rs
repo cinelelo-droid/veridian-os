@@ -231,7 +231,8 @@ mod tests {
 
         let ut_id = install_untyped(&mut space, root);
         let ep_cap = space
-            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1,
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype endpoint");
         let ep_id = ep_cap.object_ref;
 
@@ -279,7 +280,8 @@ mod tests {
 
         let ut_id = install_untyped(&mut space, root);
         let ep_cap = space
-            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1,
+                space.test_untyped_cap_edge(ut_id))
             .expect("retype endpoint");
 
         // Wide destination (radix 9 = 512 slots): 256 endpoint children —

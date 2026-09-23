@@ -103,7 +103,9 @@ fn free_slots(start: usize) {
                 }
                 // Coalesce adjacent free blocks
                 let mut j = 0;
-                while j < pool.blocks_count - 1 {
+                // F-CNODE-1-10: `j + 1 < n` — `blocks_count - 1` underflows
+                // to `usize::MAX` on an empty block list and walks it.
+                while j + 1 < pool.blocks_count {
                     if !pool.blocks[j].used && !pool.blocks[j + 1].used {
                         pool.blocks[j].len += pool.blocks[j + 1].len;
                         for k in j + 1..pool.blocks_count - 1 {
@@ -174,11 +176,21 @@ impl CNode {
 
     /// Insert a capability at the given slot index.
     /// Returns the old capability if the slot was occupied.
-    pub fn insert(&mut self, index: usize, cap: Capability) -> Option<Capability> {
+    /// `Err` when `index` is out of range so an out-of-bounds insert can
+    /// never be mistaken for an empty-slot install (F-CNODE-1-7).
+    pub fn insert(
+        &mut self,
+        index: usize,
+        cap: Capability,
+    ) -> Result<Option<Capability>, &'static str> {
         if index >= self.num_slots() {
-            return None;
+            return Err("cnode slot index out of range");
         }
-        without_interrupts(|| CNODE_POOL.lock().slots[self.pool_index + index].replace(cap))
+        Ok(
+            without_interrupts(|| {
+                CNODE_POOL.lock().slots[self.pool_index + index].replace(cap)
+            }),
+        )
     }
 
     /// Remove and return the capability at the given slot index.
