@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 18 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 19 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -30,6 +30,7 @@ changes).
 | 16 | [AUDIT-REPORT-IPC-1.md](AUDIT-REPORT-IPC-1.md) | 2026-09-23 | the IPC endpoint/queue/deliver machinery — endpoint state machine, CALL/REPLY_RECV legs, pending installs, park/cancel, badge provenance, cap-carrier deposit, the arch fastpath parallel delivery | `findings-filed` | 1c/6M/2m/4n — F-IPC-1-1..13 | 1c + 6M: suspend-in-block-window TCB duplicate, pending_send_error arm/consume mismatch, fastpath chained badge/cap/pairing divergences, reply_thread staleness + missing revalidation, queued fault-forward — 13 findings |
 | 17 | [AUDIT-REPORT-SYSCALL-1.md](AUDIT-REPORT-SYSCALL-1.md) | 2026-09-23 | the syscall dispatch surface — door census, per-door argument validation, error-encoding discipline, register hygiene on return, wire-shape vs manifest | `findings-filed` | 0c/0M/3m/2n — F-SYS-1-1..5 | none — 5 findings |
 | 18 | [AUDIT-REPORT-VMM-1.md](AUDIT-REPORT-VMM-1.md) | 2026-09-23 | the virtual-machine surface — VM/vCPU object lifecycle, SYS_VM_*/SYS_VCPU_*/SYS_GMEM_* doors, nested paging Npt+Ept, interrupt injection, SVM/VMX backends | `findings-filed` | 1c/1M/2m/4n — F-VMM-1-1..8 | 1c + 1M: unbounded gpa width → aliased walk + PS-leaf descent + unconditional PTE write; unlatched inject door racing the run arm's non-atomic consume — 8 findings |
+| 19 | [AUDIT-REPORT-TCB-1.md](AUDIT-REPORT-TCB-1.md) | 2026-09-23 | the TCB object + lifecycle + generation discipline — tcb.rs field census, SYS_TCB_*/PROCESS_EXIT doors, dying/pending_exit post-fix census, migration mailbox, slot-reuse class | `findings-filed` | 0c/3M/4m/0n — F-TCB-1-1..7 | 3M: stale mailbox delivery of a recycled occupant (no slot generation in drain), unconditional Inactive clobber on live states, no dying gate on re-admission — 7 findings |
 
 ## Companion records
 

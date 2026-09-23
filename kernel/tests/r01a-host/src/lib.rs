@@ -9093,3 +9093,15 @@ pub mod r_vmm_audit1;
 // F-IPC-REV-1-3's +14→+16 count-cell restatement census, and the
 // `| ipc-r1-corr |` ledger row at END + sidecar fields.
 pub mod r_ipc_r1_corr;
+// r_tcb_audit1 — audit-tcb-1 lane pins: report shape + verdict cells
+// (0c/3M/4m/0n), the generation-producer census (1/1/4), the `dying`
+// write census (5 sites / 0 `= false` / conditional-restore shape),
+// per-finding anchors (mailbox drain tuple lacks slot generation +
+// delete lacks is_migrating gate; unconditional `state = Inactive`
+// clobber; no `dying` gate on start/resume/unblock/pick_next; the
+// occupancy-only `bound_tcb_thread_idx` + `thread_idx_by_tid` probes;
+// the commit-agnostic `release_pending_exit`; idx-keyed PI records;
+// the mask-blind migrate path), conformant anchors + door
+// enumeration + unsafe census, and the ledger-row-END + sidecar +
+// README-tally pins.
+pub mod r_tcb_audit1;
