@@ -9045,3 +9045,9 @@ pub mod r_sys_corr1;
 // fields.
 pub mod r_ipc_corr;
 pub mod r_sys_rev1;
+// U18 — command chaining (`;`/`&&`/`||` ≤ CHAIN_MAX, `#` comments),
+// `true`/`false`/`:` probes, `basename`/`dirname` pure-string paths,
+// `sed` literal substitution bounded SED_MAX_LINES on the tmpfs write
+// path, the CMD_FAILED success record, and the ledger-row position +
+// sidecar fields.
+pub mod r_u18;

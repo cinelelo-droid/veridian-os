@@ -400,12 +400,19 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| U"))
             .collect();
+        // Re-aim (u18-chaining): U18's `| U` row may follow U17's —
+        // the last row is a `| U` family row; U17's own row still
+        // sits immediately after U16's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U17"),
-            "the last U-ledger U-row must be U17's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
-        assert!(last.contains("u/17-fileops"));
+        let u17 = rows
+            .iter()
+            .find(|r| r.starts_with("| U17"))
+            .expect("the U17 ledger row is gone");
+        assert!(u17.contains("u/17-fileops"));
         let u16_pos = rows
             .iter()
             .position(|r| r.starts_with("| U16"))
