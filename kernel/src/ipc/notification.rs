@@ -4,8 +4,9 @@
 //!
 //! Uses zero-dynamic-allocation intrusive list queue.
 
+use crate::cap::capability::ObjectHandle;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
-use crate::sched::tcb::ThreadState;
+use crate::sched::tcb::{BlockedOn, ThreadState};
 
 /// A notification object for asynchronous bitwise signaling.
 pub struct Notification {
@@ -14,6 +15,12 @@ pub struct Notification {
     /// Queue of thread indices waiting for a signal (intrusive list head/tail).
     head: Option<usize>,
     tail: Option<usize>,
+    /// a-sch-corr (F-SCH-1-2): this notification's own registry handle,
+    /// stamped by `CapabilitySpace::alloc_notification`. Every queued
+    /// waiter's `blocked_on` names this exact (id, generation) — a stale
+    /// or relocated link fails the comparison and refuses delivery.
+    /// `ObjectHandle::NONE` for a not-registry-allocated fixture.
+    self_handle: ObjectHandle,
 }
 
 impl Notification {
@@ -23,7 +30,21 @@ impl Notification {
             word: 0,
             head: None,
             tail: None,
+            self_handle: ObjectHandle::NONE,
         }
+    }
+
+    /// a-sch-corr (F-SCH-1-2): stamp the registry handle this notification
+    /// was allocated under — called once by `alloc_notification`.
+    pub fn set_self_handle(&mut self, handle: ObjectHandle) {
+        self.self_handle = handle;
+    }
+
+    /// a-sch-corr (F-SCH-1-2b): true iff the candidate's blocked links are
+    /// bound to THIS notification — a stale/relocated link refuses
+    /// delivery and is unlinked like a dying peer.
+    fn is_bound_here(&self, bound: Option<BlockedOn>) -> bool {
+        bound == Some(BlockedOn::Notification(self.self_handle))
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
@@ -35,8 +56,16 @@ impl Notification {
                 if entry.tcb.dying {
                     entry.tcb.prev_blocked = None;
                     entry.tcb.next_blocked = None;
+                    entry.tcb.blocked_on = None;
                     return;
                 }
+                // a-sch-corr (F-SCH-1-2): bind the links to this
+                // notification's identity before they are written below;
+                // a stale cancel marker from an earlier suspended wait
+                // must not carry into this wait.
+                entry.tcb.blocked_on =
+                    Some(BlockedOn::Notification(self.self_handle));
+                entry.tcb.ipc_wait_cancelled = false;
             } else {
                 return;
             }
@@ -68,13 +97,32 @@ impl Notification {
         loop {
             let idx = self.head?;
 
-            let (next, is_dying) = if let Some(ref entry) = *THREADS[idx].lock() {
-                (entry.tcb.next_blocked, entry.tcb.dying)
+            let (next, is_dying, bound_here) = if let Some(ref entry) = *THREADS[idx].lock() {
+                (
+                    entry.tcb.next_blocked,
+                    entry.tcb.dying,
+                    self.is_bound_here(entry.tcb.blocked_on),
+                )
             } else {
                 self.head = None;
                 self.tail = None;
                 return None;
             };
+
+            // a-sch-corr (F-SCH-1-2b): a stale/relocated link (bound to
+            // another object) is refused at delivery — this queue's head
+            // cursor is shed past it, but the node's own links are left
+            // untouched: they are its LIVE links in the foreign queue,
+            // and clearing or splicing them would truncate that queue.
+            if !bound_here {
+                if let Some(next_idx) = next {
+                    self.head = Some(next_idx);
+                } else {
+                    self.head = None;
+                    self.tail = None;
+                }
+                continue;
+            }
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -89,6 +137,7 @@ impl Notification {
             if let Some(ref mut entry) = *THREADS[idx].lock() {
                 entry.tcb.prev_blocked = None;
                 entry.tcb.next_blocked = None;
+                entry.tcb.blocked_on = None;
             }
 
             if is_dying {
@@ -99,6 +148,19 @@ impl Notification {
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
+        // a-sch-corr (F-SCH-1-2a): identity match before removal — a
+        // purge may only unlink a node whose `blocked_on` names THIS
+        // notification. A node bound to a different object is never
+        // spliced here; an unbound node (torn legacy state) falls back
+        // to the membership walk.
+        {
+            let thread = THREADS[thread_idx].lock();
+            match thread.as_ref().map(|entry| entry.tcb.blocked_on) {
+                None => return false,
+                Some(Some(bound)) if !self.is_bound_here(Some(bound)) => return false,
+                _ => {}
+            }
+        }
         let mut contains = false;
         let mut current = self.head;
         for _ in 0..MAX_THREADS {
@@ -147,6 +209,7 @@ impl Notification {
         if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
             entry.tcb.prev_blocked = None;
             entry.tcb.next_blocked = None;
+            entry.tcb.blocked_on = None;
         }
 
         true

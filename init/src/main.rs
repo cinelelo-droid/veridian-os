@@ -14,6 +14,7 @@ static R01B3_RUNTIME_MODE: AtomicBool = AtomicBool::new(false);
 // -- Syscall ABI (from shared crate) --
 mod runtime;
 
+use libveridian::ipc::ServiceName;
 use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
@@ -3148,7 +3149,11 @@ const REG_DOOMED_TCB_SLOT: u64 = 141;
 /// lowered-priority server — the deadline fires mid-call.
 #[inline(never)]
 fn reg_doomed_client_entry() -> ! {
-    let name = [0u64; 4];
+    // a-sch-corr: a-v1-corr's wire-name bound (is_wire_formed —
+    // nonempty/NUL-padded/UTF-8) makes the old all-zero name decode
+    // BAD_REQUEST instead of NOT_FOUND. Use a well-formed unregistered
+    // name so the lookup still misses (status 1) and the leg passes.
+    let name = ServiceName::from_str("no-such-svc").into_words();
     let mut out = RecvOutput::new();
     let word0: u64;
     unsafe {
@@ -3191,7 +3196,9 @@ fn reg_doomed_client_entry() -> ! {
 /// deadline keeps the fixture from hanging the boot if the server is
 /// unreachable.
 fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
-    let name = [0u64; 4];
+    // a-sch-corr: wire-formed unregistered name — see
+    // reg_doomed_client_entry.
+    let name = ServiceName::from_str("no-such-svc").into_words();
     let word0: u64;
     unsafe {
         core::arch::asm!(

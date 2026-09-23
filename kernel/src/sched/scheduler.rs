@@ -13,7 +13,7 @@ use spin::Mutex;
 
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
-use super::tcb::{Tcb, ThreadState};
+use super::tcb::{BlockedOn, Tcb, ThreadState};
 use super::timer_rearm;
 use crate::arch::CpuContext;
 use crate::cap::capability::Capability;
@@ -164,10 +164,15 @@ pub struct CoreQueue {
     /// IPC waiters whose deadline fired but whose endpoint/notification
     /// queue purge could not run because CAP_SPACE was held at the time
     /// (a caller blocked mid-syscall may still hold it inside a
-    /// match-scrutinee guard). The purge is retried on each timer tick;
-    /// entries that linger are harmless — pop-time revalidation (T4c.2)
-    /// rejects a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    pub deferred_ipc_purge: [usize; MAX_DEFERRED_IPC_PURGE],
+    /// match-scrutinee guard). The purge is retried on each timer tick.
+    /// a-sch-corr (F-SCH-1-2a): each entry carries the waiter's tid AND
+    /// the `blocked_on` binding captured at mark time — the deferred
+    /// purge re-validates the binding before unlinking, so a purge that
+    /// lands late can never cut a fresh wait on another object. The
+    /// resumed thread's own consume (`take_ipc_timeout`) also unlinks
+    /// its stale links, so a deferred entry is a fast-path, not the
+    /// correctness floor.
+    pub deferred_ipc_purge: [(usize, Option<BlockedOn>); MAX_DEFERRED_IPC_PURGE],
     pub deferred_ipc_purge_len: usize,
     /// Monotonic sequence source for `TimerEvent::wait_seq` — bumped on
     /// every `arm_ipc_timeout` so each armed wait is uniquely named even
@@ -178,6 +183,13 @@ pub struct CoreQueue {
 /// Bound on deferred IPC-queue purges retained per core (see
 /// `CoreQueue::deferred_ipc_purge`).
 pub const MAX_DEFERRED_IPC_PURGE: usize = 16;
+
+/// a-sch-corr (F-SCH-1-2): count of IPC-timeout purge entries dropped
+/// because a collect backlog or the deferred backlog was full — the
+/// audit's "make the bound visible" counter. A dropped entry is never a
+/// lost waiter: the resumed thread's `take_ipc_timeout` consume unlinks
+/// its own stale links on the same frame.
+pub static DROPPED_IPC_PURGES: AtomicU64 = AtomicU64::new(0);
 
 impl CoreQueue {
     pub const fn new(idle_idx: usize) -> Self {
@@ -191,7 +203,7 @@ impl CoreQueue {
             last_programmed_delay: 0,
             fpu_owner: None,
             staged_migration: None,
-            deferred_ipc_purge: [0; MAX_DEFERRED_IPC_PURGE],
+            deferred_ipc_purge: [(0, None); MAX_DEFERRED_IPC_PURGE],
             deferred_ipc_purge_len: 0,
             next_wait_seq: 1,
         }
@@ -1030,10 +1042,9 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
         if let Some(ref mut entry) = *thread {
             entry.tcb.prev_ready = Some(tail_idx);
             entry.tcb.next_ready = None;
-            #[cfg(feature = "pi-inheritance")]
-            {
-                entry.tcb.ready_pri = pri as u8;
-            }
+            // a-sch-corr (F-SCH-1-1): record the insert level
+            // unconditionally — removal consults it in every build.
+            entry.tcb.ready_pri = pri as u8;
         }
         queue.tail = Some(idx);
     } else {
@@ -1041,10 +1052,7 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
         if let Some(ref mut entry) = *thread {
             entry.tcb.prev_ready = None;
             entry.tcb.next_ready = None;
-            #[cfg(feature = "pi-inheritance")]
-            {
-                entry.tcb.ready_pri = pri as u8;
-            }
+            entry.tcb.ready_pri = pri as u8;
         }
         queue.head = Some(idx);
         queue.tail = Some(idx);
@@ -1562,11 +1570,15 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
 }
 
 pub(crate) fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
-    // C2-D4 (feature `pi-inheritance`): the queue level is the one recorded
-    // at insert (`ready_pri`) — a donation may have raised the effective
-    // priority while the thread sat queued. The default arm is byte-for-byte
-    // the pre-gate code: the zero-delta identity gate is literal.
-    #[cfg(feature = "pi-inheritance")]
+    // a-sch-corr (F-SCH-1-1): the queue level is ALWAYS the one recorded
+    // at insert (`ready_pri`) — `set_thread_priority` mutates the live
+    // `priority` before calling this, and under PI a donation may have
+    // raised the effective priority while the thread sat queued. Reading
+    // the live priority here fixes up the NEW level's head while the
+    // node still occupies the OLD level: a stale level head, a wedged
+    // level, and a node grafted into a level it never joined. With the
+    // recorded level the splice repairs exactly the level the node is
+    // linked into — consistent by construction.
     let (prev, next, pri) = {
         let thread = THREADS[thread_idx].lock();
         if let Some(ref entry) = *thread {
@@ -1574,19 +1586,6 @@ pub(crate) fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usiz
                 entry.tcb.prev_ready,
                 entry.tcb.next_ready,
                 entry.tcb.ready_pri as usize,
-            )
-        } else {
-            return;
-        }
-    };
-    #[cfg(not(feature = "pi-inheritance"))]
-    let (prev, next, pri) = {
-        let thread = THREADS[thread_idx].lock();
-        if let Some(ref entry) = *thread {
-            (
-                entry.tcb.prev_ready,
-                entry.tcb.next_ready,
-                entry.tcb.priority as usize,
             )
         } else {
             return;
@@ -2113,12 +2112,12 @@ pub fn timer_tick(_tick: u64) {
     // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
     // expired-timer loop under the queue lock, purged after it is
     // released (CAP_SPACE never under CORE_QUEUES).
-    let mut ipc_timeouts: [usize; 8] = [0; 8];
+    let mut ipc_timeouts: [(usize, Option<BlockedOn>); 8] = [(0, None); 8];
     let mut ipc_timeout_count = 0usize;
     // Deferred backlog plus this tick's expiries: pulled out of the queue
     // lock so the apply phase runs with no run-queue lock held.
-    let mut purge_backlog: [usize; MAX_DEFERRED_IPC_PURGE + 8] =
-        [0; MAX_DEFERRED_IPC_PURGE + 8];
+    let mut purge_backlog: [(usize, Option<BlockedOn>); MAX_DEFERRED_IPC_PURGE + 8] =
+        [(0, None); MAX_DEFERRED_IPC_PURGE + 8];
     let mut purge_backlog_len = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -2155,7 +2154,7 @@ pub fn timer_tick(_tick: u64) {
     // lapsed — the fired leg paired with IPC_TIMEOUT_ARMED in
     // arm_ipc_timeout. Printed post-queue-lock, before the purge.
     for i in 0..ipc_timeout_count {
-        crate::serial_println!("[SCHED] IPC_TIMEOUT_FIRED idx={}", ipc_timeouts[i]);
+        crate::serial_println!("[SCHED] IPC_TIMEOUT_FIRED idx={}", ipc_timeouts[i].0);
     }
 
     // C1 (PLAN-PHASE7 7.4): purge IPC-timed-out waiters from every
@@ -2172,7 +2171,7 @@ pub fn timer_tick(_tick: u64) {
     // pop-time revalidation already rejects stale waiters, so deferral
     // is safe.
     for i in 0..purge_backlog_len {
-        let idx = purge_backlog[i];
+        let (idx, expected) = purge_backlog[i];
         // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
         // ends in the same critical path — release its recorded edge before
         // the queue purge clears the queue-side bookkeeping.
@@ -2183,19 +2182,39 @@ pub fn timer_tick(_tick: u64) {
             // can appear while the IRQ handler runs, and a remote holder
             // always makes progress, so the internal lock() below is a
             // bounded spin rather than a deadlock.
-            crate::cap::space::remove_thread_from_ipc_queues(idx);
+            //
+            // a-sch-corr (F-SCH-1-2a): the purge matches on identity —
+            // `expected` is the `blocked_on` binding captured when the
+            // timeout was marked. `purge_ipc_waiter` re-checks it and the
+            // object's `remove_thread` splices the exact node, never
+            // truncating siblings and never cutting a fresh re-block.
+            crate::cap::space::purge_ipc_waiter(idx, expected);
         } else if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
             let dlen = q.deferred_ipc_purge_len;
             if dlen < MAX_DEFERRED_IPC_PURGE {
-                q.deferred_ipc_purge[dlen] = idx;
+                q.deferred_ipc_purge[dlen] = (idx, expected);
                 q.deferred_ipc_purge_len = dlen + 1;
+            } else {
+                // a-sch-corr: bound made visible — a dropped entry is
+                // still recovered by the resumed thread's own consume
+                // (`take_ipc_timeout` → `remove_thread_from_ipc_queues`).
+                DROPPED_IPC_PURGES.fetch_add(1, Ordering::Relaxed);
+                crate::serial_println!(
+                    "[SCHED] IPC_PURGE_DROPPED idx={} backlog_full total={}",
+                    idx,
+                    DROPPED_IPC_PURGES.load(Ordering::Relaxed)
+                );
             }
-            // Queue full: drop the entry — the waiter's pop-time
-            // revalidation keeps the endpoint correct.
+        } else {
+            // CORE_QUEUES busy: the consume-side unlink still applies —
+            // count the deferral so the bound stays visible.
+            DROPPED_IPC_PURGES.fetch_add(1, Ordering::Relaxed);
+            crate::serial_println!(
+                "[SCHED] IPC_PURGE_DEFERRED_BUSY idx={} total={}",
+                idx,
+                DROPPED_IPC_PURGES.load(Ordering::Relaxed)
+            );
         }
-        // CORE_QUEUES busy: leave for a later tick (entry is lost this
-        // round only if the re-lock failed AND the backlog was empty —
-        // acceptable: revalidation is the correctness floor).
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
@@ -2260,7 +2279,7 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 /// unfiltered steal scan).
 pub(crate) fn drain_expired_timer_events(
     q: &mut CoreQueue,
-    ipc_timeouts: &mut [usize; 8],
+    ipc_timeouts: &mut [(usize, Option<BlockedOn>); 8],
     ipc_timeout_count: &mut usize,
 ) {
     while let Some(evt) = q.timer_queue.peek() {
@@ -2270,6 +2289,11 @@ pub(crate) fn drain_expired_timer_events(
             let evt_wait_seq = evt.wait_seq;
             q.timer_queue.pop();
             let mut is_ipc_timeout = false;
+            // a-sch-corr (F-SCH-1-2a): the waiter's `blocked_on` binding
+            // is captured at mark time — the deferred/queued purge must
+            // name the exact object it intends to unlink, not merely the
+            // thread's presence somewhere.
+            let mut marked_blocked_on: Option<BlockedOn> = None;
             let priority = {
                 let mut thread = THREADS[thread_idx].lock();
                 match thread.as_mut() {
@@ -2288,6 +2312,7 @@ pub(crate) fn drain_expired_timer_events(
                                     && entry.tcb.ipc_wait_seq == evt_wait_seq =>
                             {
                                 is_ipc_timeout = true;
+                                marked_blocked_on = entry.tcb.blocked_on;
                                 entry.tcb.ipc_timed_out = true;
                                 entry.tcb.ipc_deadline = 0;
                                 entry.tcb.state = ThreadState::Ready;
@@ -2299,9 +2324,20 @@ pub(crate) fn drain_expired_timer_events(
                     None => 0,
                 }
             };
-            if is_ipc_timeout && *ipc_timeout_count < 8 {
-                ipc_timeouts[*ipc_timeout_count] = thread_idx;
-                *ipc_timeout_count += 1;
+            if is_ipc_timeout {
+                if *ipc_timeout_count < 8 {
+                    ipc_timeouts[*ipc_timeout_count] = (thread_idx, marked_blocked_on);
+                    *ipc_timeout_count += 1;
+                } else {
+                    // a-sch-corr: collect bound made visible — the
+                    // consume-side unlink still recovers the waiter.
+                    DROPPED_IPC_PURGES.fetch_add(1, Ordering::Relaxed);
+                    crate::serial_println!(
+                        "[SCHED] IPC_PURGE_DROPPED idx={} collect_full total={}",
+                        thread_idx,
+                        DROPPED_IPC_PURGES.load(Ordering::Relaxed)
+                    );
+                }
             }
             if is_ipc_timeout {
                 push_ready_back_inner(q, priority as usize, thread_idx);
@@ -2575,6 +2611,17 @@ pub fn take_ipc_timeout() -> bool {
             entry.tcb.ipc_object_destroyed = false;
         }
     }
+    if timed_out {
+        // a-sch-corr (F-SCH-1-2a): unlink the timed-out waiter's stale
+        // queue links by object identity. The mark-side purge may have
+        // been deferred past the 16-slot backlog or dropped while
+        // CAP_SPACE was busy, leaving the node physically linked — a
+        // later push would splice its live `prev/next_blocked` over the
+        // queue and truncate the siblings. The consume runs on the
+        // resumed caller's own frame, where CAP_SPACE is free and the
+        // links are still honest.
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
+    }
     timed_out
 }
 
@@ -2585,7 +2632,7 @@ pub fn take_ipc_timeout() -> bool {
 /// mutually exclusive; whichever consumes first wins).
 pub fn take_ipc_object_destroyed() -> bool {
     let Some(idx) = current_thread_idx() else { return false };
-    if let Some(entry) = THREADS[idx].lock().as_mut() {
+    let destroyed = if let Some(entry) = THREADS[idx].lock().as_mut() {
         let destroyed = entry.tcb.ipc_object_destroyed;
         if destroyed {
             entry.tcb.ipc_object_destroyed = false;
@@ -2598,6 +2645,36 @@ pub fn take_ipc_object_destroyed() -> bool {
         destroyed
     } else {
         false
+    };
+    if destroyed {
+        // a-sch-corr (F-SCH-1-2a): same identity-gated unlink as the
+        // timeout consume — any stale leftover links die here, not at a
+        // later push.
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
+    }
+    destroyed
+}
+
+/// a-sch-corr (A-SCH-1-1): consume the suspended-IPC cancel flag. True
+/// means the wait ended because `suspend_thread` cancelled it — the
+/// caller returns the typed SYS_ERR_IPC_CANCELLED instead of an
+/// ambiguous success-shaped return. Clears the same leftovers the other
+/// wake consumes do (the classes are mutually exclusive).
+pub fn take_ipc_wait_cancelled() -> bool {
+    let Some(idx) = current_thread_idx() else { return false };
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        let cancelled = entry.tcb.ipc_wait_cancelled;
+        if cancelled {
+            entry.tcb.ipc_wait_cancelled = false;
+            entry.tcb.ipc_timed_out = false;
+            entry.tcb.ipc_deadline = 0;
+            entry.tcb.pending_ipc = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.pending_send_error = None;
+        }
+        cancelled
+    } else {
+        false
     }
 }
 
@@ -2605,7 +2682,13 @@ pub fn take_ipc_object_destroyed() -> bool {
 /// destroyed. The destroyed flag is set BEFORE the unblock so a
 /// cross-CPU schedule can never observe a bare wake.
 pub fn wake_with_object_destroyed(thread_idx: usize) {
-    with_tcb_mut(thread_idx, |tcb| tcb.ipc_object_destroyed = true);
+    // a-sch-corr (F-SCH-1-3): the woken waiter's wait ended — disarm its
+    // armed deadline under the same hold so a queued TimerEvent cannot
+    // later mark a timeout on a wait that already resolved.
+    with_tcb_mut(thread_idx, |tcb| {
+        tcb.ipc_object_destroyed = true;
+        tcb.ipc_deadline = 0;
+    });
     unblock_thread(thread_idx);
 }
 
@@ -2631,6 +2714,10 @@ pub fn commit_pending_ipc(
                 && !entry.tcb.ipc_timed_out =>
         {
             entry.tcb.set_pending_ipc(pending);
+            // a-sch-corr (F-SCH-1-3): the wait ended at commit —
+            // disarm the deadline so the drain cannot mark a timeout
+            // on a delivery that already committed.
+            entry.tcb.ipc_deadline = 0;
             true
         }
         _ => false,
@@ -2657,6 +2744,9 @@ pub fn commit_reply_link(
             if let Some(state) = new_state {
                 entry.tcb.state = state;
             }
+            // a-sch-corr (F-SCH-1-3): this wait resolved at commit —
+            // disarm its deadline under the same hold.
+            entry.tcb.ipc_deadline = 0;
             true
         }
         _ => false,
@@ -2887,9 +2977,16 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
             }
             ThreadState::BlockedOnSend
             | ThreadState::BlockedOnReceive
-            | ThreadState::BlockedOnNotification
-            | ThreadState::Faulted
-            | ThreadState::BlockedOnException => {
+            | ThreadState::BlockedOnNotification => {
+                // a-sch-corr (A-SCH-1-1): suspending a thread mid-IPC
+                // CANCELS the wait — arm the consume flag so the resumed
+                // syscall returns the typed SYS_ERR_IPC_CANCELLED, not an
+                // ambiguous success-shaped value.
+                entry.tcb.ipc_wait_cancelled = true;
+                entry.tcb.state = ThreadState::Suspended;
+                break Ok(());
+            }
+            ThreadState::Faulted | ThreadState::BlockedOnException => {
                 entry.tcb.state = ThreadState::Suspended;
                 break Ok(());
             }
@@ -3552,6 +3649,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         entry.tcb.next_ready = None;
         entry.tcb.prev_blocked = None;
         entry.tcb.next_blocked = None;
+        entry.tcb.blocked_on = None;
+        entry.tcb.ipc_wait_cancelled = false;
         entry.tcb.active_on_cpu = None;
 
         let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {
@@ -3796,8 +3895,14 @@ pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; COR
 /// failure), flipped under the same THREADS hold that writes the exit's
 /// `dying` mark so a deleter observes mark and commit indivisibly.
 /// Consumed by the reaper below.
+///
+/// a-sch-corr (A-SCH-1-2): the empty-slot sentinel is `usize::MAX`,
+/// never a real thread index. `0` collided with index 0 — today
+/// `alloc_slot` hands out only `4..MAX_THREADS` (the per-core idle
+/// threads own 0-3), so the collision is latent; the sentinel makes
+/// the table correct under the type, not by convention.
 pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, bool); 8]> =
-    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO, false); 8]);
+    Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, false); 8]);
 
 /// Record an exiting process's teardown intent. Bounded; a full table
 /// refuses (fail-closed — the process stays blocked, the reaper retries).
@@ -3808,7 +3913,7 @@ pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, bo
 pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
-        if slot.0 == 0 {
+        if slot.0 == usize::MAX {
             *slot = (thread_idx, vspace, false);
             return true;
         }
@@ -3825,7 +3930,7 @@ pub fn release_pending_exit(thread_idx: usize) {
     let mut table = PENDING_EXIT_VSPACES.lock();
     for slot in table.iter_mut() {
         if slot.0 == thread_idx {
-            *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
+            *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, false);
         }
     }
 }
@@ -3913,12 +4018,24 @@ fn reap_exited_thread(thread_idx: usize) {
         return; // record stays; the next clear_last_switched_out retries
     }
 
+    // a-sch-corr (F-SCH-1-4): delete FIRST — a refused erase (a
+    // deferred switch-out save still pending, or a TCB object still
+    // bound) must leave the pending-exit record intact so a later reap
+    // can retry. `delete_thread` releases the record itself on success;
+    // the consume below is the belt for the success path. The old order
+    // consumed the record first and silently ignored the refusal — a
+    // zombie record is better than a zombie thread whose VSpace record
+    // is gone.
+    if delete_thread(thread_idx).is_err() {
+        return;
+    }
+
     // Consume the record and finish the teardown.
     {
         let mut table = PENDING_EXIT_VSPACES.lock();
         for slot in table.iter_mut() {
             if slot.0 == thread_idx {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
+                *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, false);
             }
         }
     }
@@ -3929,7 +4046,6 @@ fn reap_exited_thread(thread_idx: usize) {
             reason
         );
     }
-    let _ = delete_thread(thread_idx);
 
     // Bringup evidence: when the last pending exit is reaped and a
     // baseline exists, assert full conservation (PMM + typed registries).
@@ -3937,7 +4053,7 @@ fn reap_exited_thread(thread_idx: usize) {
     {
         let drained = {
             let table = PENDING_EXIT_VSPACES.lock();
-            table.iter().all(|slot| slot.0 == 0)
+            table.iter().all(|slot| slot.0 == usize::MAX)
         };
         if drained {
             let baseline = *A3_EXIT_BASELINE.lock();
@@ -4038,10 +4154,10 @@ pub extern "C" fn clear_last_switched_out() {
     // while the recorded VSpace is still the active CR3 somewhere.
     let due: [usize; 8] = {
         let table = PENDING_EXIT_VSPACES.lock();
-        let mut idxs = [0usize; 8];
+        let mut idxs = [usize::MAX; 8];
         let mut n = 0usize;
         for slot in table.iter() {
-            if slot.0 != 0 && n < 8 {
+            if slot.0 != usize::MAX && n < 8 {
                 idxs[n] = slot.0;
                 n += 1;
             }
@@ -4049,7 +4165,7 @@ pub extern "C" fn clear_last_switched_out() {
         idxs
     };
     for idx in due.iter() {
-        if *idx == 0 {
+        if *idx == usize::MAX {
             continue;
         }
         let ready = {

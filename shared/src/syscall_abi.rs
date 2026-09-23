@@ -521,6 +521,13 @@ pub const SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17;
 /// source.
 pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 
+// ── a-sch-corr (A-SCH-1-1): typed suspend-cancel error ────────────────
+/// A blocked IPC wait was cancelled by `SYS_TCB_SUSPEND` while the
+/// thread was suspended. Distinct from `SYS_ERR_IPC_TIMEOUT` (the
+/// deadline did not fire) and `SYS_ERR_OBJECT_DESTROYED` (the object
+/// still exists) — the wait was revoked by capability authority.
+pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
 pub const GMAP_PERM_WRITE: u64 = 1 << 1;

@@ -195,7 +195,7 @@ fn test_ipc_timeout_stale_event() {
         });
     }
 
-    let mut ipc_timeouts = [0usize; 8];
+    let mut ipc_timeouts = [(0usize, None); 8];
     let mut ipc_timeout_count = 0usize;
 
     // Scenario A — stale event: the wait was delivered before the
@@ -297,7 +297,7 @@ fn test_ipc_timeout_stale_event() {
             "real IPC timeout must enqueue exactly once"
         );
         assert_eq!(ipc_timeout_count, 1);
-        assert_eq!(ipc_timeouts[0], slot);
+        assert_eq!(ipc_timeouts[0].0, slot);
     }
     {
         let e = scheduler::THREADS[slot].lock();

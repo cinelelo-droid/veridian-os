@@ -1,0 +1,113 @@
+# a-sch-corr — the audit-sched-1 corrective: fixes for
+# docs/audits/AUDIT-REPORT-SCHED-1.md (F-SCH-1-1 reprio stale-head,
+# F-SCH-1-2 lost IPC-timeout purge → stale-link truncation +
+# identity-free revalidation, F-SCH-1-3/4 minors, A-SCH-1-1/2/3
+# notes + sibling-site sweep).
+# lane: corr/sched-1 off hoplite/parion-f1e092d0 (head 54b619d4)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-4c75de178ed04d34bb399b99a9f0fd88)
+BASE: hoplite/parion-f1e092d0 @ 54b619d4
+BRANCH: corr/sched-1
+COMMITS: corr a-sch: ×2
+SCOPE: kernel/src/sched/tcb.rs (BlockedOn kind-tagged enum,
+       ObjectHandle import, ready_pri ungated, blocked_on +
+       ipc_wait_cancelled fields); kernel/src/sched/scheduler.rs
+       (remove_from_ready_queues_inner consults recorded
+       insert level in every build, ready_pri written at every
+       insert incl. PI-placement level, tuple-typed purge entries
+       (tid,Option<BlockedOn>) ×deferred/ipc_timeouts/backlog,
+       DROPPED_IPC_PURGES census, mark captures blocked_on, purge
+       loop → purge_ipc_waiter(idx,expected), take_ipc_timeout +
+       take_ipc_object_destroyed consume-side
+       remove_thread_from_ipc_queues, take_ipc_wait_cancelled,
+       commit_pending_ipc/commit_reply_link/wake_with_object_
+       destroyed disarm ipc_deadline, suspend_thread arms
+       ipc_wait_cancelled on IPC blocks, delete-field-clear adds
+       blocked_on+ipc_wait_cancelled, PENDING_EXIT_VSPACES
+       usize::MAX sentinel at all sites, reap_exited_thread
+       delete-before-consume with Err→return keeping record);
+       kernel/src/sched/mod.rs (self-test drain tuple type);
+       kernel/src/ipc/endpoint.rs (self_handle stamp,
+       is_bound_here, prepare_waiter binds blocked_on+clears
+       cancel flag, push_send_front/push_recv_front, pop_send/
+       pop_recv/pop_send_already_locked/pop_recv_already_locked
+       refuse foreign-bound links WITHOUT touching node links —
+       head-cursor shed only, dying arm unchanged, remove_thread
+       identity gate, remove_from_queue clears blocked_on);
+       kernel/src/ipc/notification.rs (same self_handle/
+       is_bound_here/push_wait-bind/pop_wait-refuse/remove_thread
+       gate); kernel/src/cap/space.rs (allocs stamp self_handle,
+       remove_thread_from_ipc_queues identity-routed fast-path +
+       None-fallback scan, purge_ipc_waiter expected-vs-live
+       gate → kind-resolved remove_thread, ipc_deposit_and_commit
+       disarms ipc_deadline); kernel/src/syscall/mod.rs
+       (ipc_wait_cancelled helper + typed-cancel check on every
+       blocked arm + SYS_WAIT arm, popped-peer requeues →
+       push_*_front ×13 — SYS_CALL current-thread pushes stay
+       tail); kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs
+       (SYS_ERR_IPC_CANCELLED = u64::MAX-19); init/src/main.rs
+       (cross-lane repair — see VERDICT); conformance/
+       abi-freeze-1.0.manifest.txt regenerated + ABI-FREEZE-1.0.md
+       §13 row for the new code.
+METHOD: re-derived every anchor at 54b619d4 before touching code.
+       F-SCH-1-1 resolved by construction — ready_pri records the
+       actual insert level unconditionally (post-PI-placement), so
+       mutate→remove→push splices exactly the level the node sits
+       in: head/tail repair is inherent. F-SCH-1-2(a): identity
+       everywhere — blocked_on binds links at push; purge entries
+       carry (tid,Option<BlockedOn>) from mark; purge_ipc_waiter
+       refuses expected-vs-live mismatch; remove_thread refuses
+       foreign-bound nodes (its walk would splice the LIVE foreign
+       list); consume-side unlink is the floor for dropped/lost
+       purges. F-SCH-1-2(b): every pop refuses blocked_on !=
+       self_handle identically to dying — head cursor sheds the
+       stale fragment, node links untouched (they are the foreign
+       queue's LIVE links). Sweep: all popped-peer requeues to
+       _front; all consult-live-priority removal sites eliminated
+       (insert-side live-priority reads are the correct shape).
+PINS: kernel/tests/r01a-host/src/r_sch_corr.rs ×7 — ready_pri
+       anchors (field ungated, consult, writes after PI placement,
+       mutate-before-remove kept), level-invariant host model
+       (defect replay: head/tail repaired, no graft, no re-serve),
+       purge identity anchors (tuple arrays, is_bound_here ×2,
+       remove_thread gates, purge_ipc_waiter gate, ObjectHandle
+       generation), stale-link refusal anchors (≥6 bound consults,
+       ≥4 refuse arms, arm never clears foreign links),
+       sibling-preservation host model (refusal keeps F-links,
+       identity purge unlinks exactly its target), minors anchors
+       (commit disarms ×3, delete-before-consume, suspend cancel
+       arm + SYS_ERR_IPC_CANCELLED both ABIs, usize::MAX sentinel,
+       front-requeue census), ledger-row-END + sidecar fields;
+       re-aims in r_sched_audit1.rs ×8 (F-SCH-1-1 anchors+model,
+       F-SCH-1-2 anchors+model, F-SCH-1-3, F-SCH-1-4, A-SCH-1-1/2/3
+       — each marked `// Re-aim (a-sch-corr): F-SCH-1-N resolved`).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features "pi-inheritance,pi-inheritance-order,bringup-self-tests"
+VERDICT:
+  fixed — all four findings + all three notes resolved on source.
+  TCG: tools/run-r28-svc-tcg.sh DOES drive the defect class —
+    run-root /tmp/r28-svc-a-sch-corr, iter1: [SCHED]
+    IPC_TIMEOUT_ARMED/FIRED observed and [REG] reply-failure
+    tolerated: PASS (:393 — the doomed-client IPC-timeout leg,
+    chainAr present_in_order). Clean-base control run
+    (/tmp/r28-svc-base @ 54b619d4) reproduces the same residual
+    legs: reason=vfs-lookup (base :1732 / mine :1730) +
+    chainA/B/CP marker gaps — byte-identical pre-existing
+    breakage, NOT a-sch-corr regression (the only delta is the
+    REG leg itself going green).
+  Cross-lane repair (recorded verbatim): the doomed fixture's
+    reg_doomed_client_entry/reg_lookup_call sent name=[0u64;4]
+    — all-zero names now decode BAD_REQUEST under a-v1-corr's
+    A-V1-6 wire-name bound (7a15b435, landed in base), breaking
+    the leg's intended NOT_FOUND. Both sites now send
+    ServiceName::from_str("no-such-svc") — wire-formed and
+    unregistered — restoring the designed miss. Bound on the
+    remaining vfs-lookup failure: identical at clean base; prime
+    suspect is the same commit's A-V1-1 reply-cap narrowing
+    (a-v1-corr surface — root-cause belongs to that lane's
+    corrective, not re-litigated here).

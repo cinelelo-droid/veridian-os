@@ -238,15 +238,24 @@ per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no component added or removed; the
 phase-history row stays `pending-signoff` until 42-rev.
 
-## cap-r1-corr recount tail (2026-09-23 — re-derived post-cap-r1-corr)
+## a-sch-corr recount row (2026-09-23 — re-derived post-a-sch-corr)
 
 Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
-140,997 LoC / 556 lexical unsafe / 132 `asm!`** — +137 LoC vs the
-a-cap-corr recount, the cap-r1-corr kernel/src delta (`cap/space.rs`
-+186 net, `syscall/helpers.rs` −55 net, `syscall/mod.rs` +6 net; the
-reply narrowing moved into the deposit — `reply_leg_delivered_cap`
-+ `IpcDepositLeg`/`ipc_reply_deposit_and_commit`, resident-GRANT
-gate unchanged — plus `free_frame_object`'s PMM-free-before-clear
-mirror + `frames_pinned`). No `unsafe`/`asm!` delta; no component
-added or removed; the phase-history row stays `pending-signoff`
-until 42-rev.
+141,373 LoC / 556 unsafe / 132 `asm!`** — +513 LoC vs the a-cap-corr
+recount, the a-sch-corr kernel/src delta (`ipc/endpoint.rs` +189,
+`sched/scheduler.rs` +116, `cap/space.rs` +95, `ipc/notification.rs`
++63, `sched/tcb.rs` +31, `syscall/mod.rs` +12, `syscall/abi.rs` +7; the
+audit-sched-1 corrective's recorded-insert-level reprio fix,
+identity-bound wait links + stale-link delivery refusal, and the
+disposition sweep). No `unsafe`/`asm!` delta; no component added or
+removed; the phase-history row stays `pending-signoff` until 42-rev.
+
+
+### a-sch-corr-merge recount row (2026-09-23 — re-derived post-merge)
+
+The a-sch-corr lane's own figure (141,373) carried +137 by the
+cap-r1-corr merge (`9bd07e0d`: `cap/space.rs` +186, `syscall/helpers.rs`
+−55, `syscall/mod.rs` +6 — the reply-narrowing moved into the deposit +
+`free_frame_object` mirrored): **248 .rs / 141,510 LoC / 556 lexical
+unsafe / 132 `asm!`** re-derived under the stated convention. No
+`unsafe`/`asm!` delta.

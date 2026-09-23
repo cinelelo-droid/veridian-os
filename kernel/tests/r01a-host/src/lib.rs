@@ -1153,6 +1153,14 @@ pub mod sched {
             BlockedOnReceive,
             BlockedOnNotification,
         }
+
+        /// Mirror of `sched::tcb::BlockedOn` — the object identity a
+        /// blocked link is bound to, kind-tagged (a-sch-corr).
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum BlockedOn {
+            Endpoint(crate::cap::capability::ObjectHandle),
+            Notification(crate::cap::capability::ObjectHandle),
+        }
     }
 
     pub mod scheduler {
@@ -1187,6 +1195,11 @@ pub mod sched {
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
+            /// a-sch-corr mirror fields: the wait-queue link binding,
+            /// the armed IPC deadline, and the suspend-cancel flag.
+            pub blocked_on: Option<crate::sched::tcb::BlockedOn>,
+            pub ipc_deadline: u64,
+            pub ipc_wait_cancelled: bool,
         }
 
         impl TestTcb {
@@ -1209,6 +1222,9 @@ pub mod sched {
                     reply_thread: None,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
+                    blocked_on: None,
+                    ipc_deadline: 0,
+                    ipc_wait_cancelled: false,
                 }
             }
         }
@@ -2465,8 +2481,12 @@ mod tests {
         for index in 0..4 {
             install_thread(index);
         }
+        // a-sch-corr: distinct self-handles let the pop-side bound check
+        // tell the two endpoints apart (NONE would collide).
         let mut ep_a = IpcEndpoint::new();
         let mut ep_b = IpcEndpoint::new();
+        ep_a.set_self_handle(crate::cap::capability::ObjectHandle { id: 0xA, generation: 1 });
+        ep_b.set_self_handle(crate::cap::capability::ObjectHandle { id: 0xB, generation: 1 });
 
         // Threads 1 and 2 recv-block on ep_a, in order.
         assert!(matches!(ep_a.receive(1), ReceiveResult::Blocked));
@@ -2482,17 +2502,24 @@ mod tests {
         // pair is overwritten while ep_a's recv_head still names it.
         assert!(matches!(ep_b.receive(1), ReceiveResult::Blocked));
 
-        // A sender on ep_a pops the stale head: returns thread 1, which is
-        // queued on ep_b — the syscall-layer revalidation either rejects it
-        // ("reused before delivery") or, when the state happens to match,
-        // deposits into a waiter on the wrong endpoint.
-        let popped = ep_a.pop_recv().expect("stale head still pops");
-        assert_eq!(popped.idx, 1);
-
-        // The head-pop unlinked 1 using its *current* (ep_b) links: ep_a's
-        // queue now reports empty while thread 2 remains linked behind it —
-        // the waiter is unreachable and its senders can never deliver.
+        // Re-aim (a-sch-corr): F-SCH-1-2 resolved — the pop consults
+        // `blocked_on` before splicing. The stale head is foreign-bound
+        // (to ep_b), so ep_a refuses it: the cursor sheds past the dead
+        // end, the queue heals to empty, and NO thread is delivered to a
+        // sender on the wrong endpoint.
+        assert_eq!(ep_a.pop_recv().map(|p| p.idx), None);
         assert_eq!(ep_a.recv_head(), None);
+
+        // The refusal wrote only ep_a's cursor — thread 1's links are its
+        // LIVE ep_b links and stay intact: ep_b still names 1 as head and
+        // hands it out exactly once, to the right endpoint.
+        assert_eq!(ep_b.recv_head(), Some(1));
+        assert_eq!(ep_b.pop_recv().map(|p| p.idx), Some(1));
+        assert_eq!(ep_b.recv_head(), None);
+
+        // Thread 2 was never touched by either pop: still blocked, still
+        // linked — its own consume paths (timeout / object-destroyed /
+        // cancel) address it by tid, not by queue position.
         assert_eq!(
             THREADS[2].lock().as_ref().unwrap().tcb.prev_blocked,
             Some(1)
@@ -2501,10 +2528,6 @@ mod tests {
             THREADS[2].lock().as_ref().unwrap().tcb.state,
             ThreadState::BlockedOnReceive
         );
-
-        // The same stale pop cleared 1's links in place: ep_b still names 1
-        // as its recv head, so a second pop hands the same thread out again.
-        assert_eq!(ep_b.pop_recv().map(|p| p.idx), Some(1));
     }
 
     #[test]
@@ -8580,3 +8603,8 @@ pub mod r_mem_audit1;
 // r_v1_corr/r_v_audit1/r_i_rev3/r_d3_audit1 re-aimed at equal
 // strength.
 pub mod r_cap_r1_corr;
+// a-sch-corr (audit-sched-1 corrective): post-fix pins — recorded
+// insert-level consult (reprio level invariant), identity-bound purge
+// + consume-side unlink floor, stale-link delivery refusal with
+// sibling preservation, minors dispositions, ledger-row-END + sidecar.
+pub mod r_sch_corr;

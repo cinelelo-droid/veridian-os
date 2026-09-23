@@ -24,7 +24,8 @@
 //!     comment ("the pending-exit record was speculative"). Every
 //!     in-window deleter refuses at the `q.current` gate (the exiting
 //!     thread IS current on its CPU for the whole window);
-//!   * axis 3 note: the table's empty marker `slot.0 == 0` collides
+//!   * axis 3 note (re-aimed a-sch-corr): the table's empty marker was
+//!     `slot.0 == 0` and collides
 //!     with thread_idx 0 (`pending_exit_recorded(0)` ≡ true whenever a
 //!     free slot exists) and the erase→release window leaves a
 //!     standing record on a freed idx — both in-tree unreachable;
@@ -122,7 +123,7 @@ mod tests {
             f.contains(
                 "pubfnrecord_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr)->bool{\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==0{*slot=(thread_idx,vspace,false);returntrue;}}\
+                 forslotintable.iter_mut(){ifslot.0==usize::MAX{*slot=(thread_idx,vspace,false);returntrue;}}\
                  false}"
             ),
             "record_pending_exit's bare-take body changed — check for a new nest"
@@ -131,7 +132,7 @@ mod tests {
             f.contains(
                 "pubfnrelease_pending_exit(thread_idx:usize){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(0,crate::mm::address::PhysAddr::ZERO,false);}}}"
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);}}}"
             ),
             "release_pending_exit's bare-take body changed — check for a new nest"
         );
@@ -269,9 +270,12 @@ mod tests {
     #[test]
     fn axis2_overmark_consequence_readers() {
         let e = flat(&read_anchor(ENDPOINT));
+        // Re-aim (a-sch-corr): F-SCH-1-2 resolved — the push-side
+        // dying refusal now lives in `prepare_waiter` and also clears
+        // the `blocked_on` binding; push_send delegates to it.
         assert!(
             e.contains(
-                "ifentry.tcb.dying{entry.tcb.prev_blocked=None;entry.tcb.next_blocked=None;return;}"
+                "ifentry.tcb.dying{entry.tcb.prev_blocked=None;entry.tcb.next_blocked=None;entry.tcb.blocked_on=None;returnfalse;}"
             ),
             "push_send's dying-thread refusal moved"
         );
@@ -288,7 +292,8 @@ mod tests {
     }
 
     /// (axis 3 — idx-domain fidelity note, re-aimed post-i2-corr) The
-    /// table's empty marker is `slot.0 == 0` and the reader matches
+    /// table's empty marker was `slot.0 == 0` (re-aimed a-sch-corr:
+    /// now `usize::MAX`) and the reader matches
     /// `*idx == thread_idx && *committed` — a record for thread_idx 0
     /// stays un-recordable (0 reads empty) BUT the ever-present arm
     /// narrowed: a free slot reads `committed=false`, so the
@@ -303,7 +308,7 @@ mod tests {
     fn axis3_idx_domain_and_erase_release_window() {
         let s = read_anchor(SCHEDULER);
         assert!(
-            flat(&s).contains("ifslot.0==0{*slot=(thread_idx,vspace,false);"),
+            flat(&s).contains("ifslot.0==usize::MAX{*slot=(thread_idx,vspace,false);"),
             "the empty-marker/record write shape moved"
         );
         let body = &s[pos(&s, "fn delete_thread")..];

@@ -160,13 +160,16 @@ mod tests {
             .find("pub(crate)fnremove_from_ready_queues_inner")
             .expect("remove_from_ready_queues_inner gone");
         let rm_body = &sched[rm_start..(rm_start + 2200).min(sched.len())];
+        // Re-aim (a-sch-corr): F-SCH-1-1 resolved — removal consults the
+        // recorded insert level unconditionally; the live-priority arm
+        // is gone from the consulted position.
         assert!(
             rm_body.contains("entry.tcb.ready_priasusize"),
-            "the PI arm's recorded-level consult moved"
+            "the recorded-level consult moved"
         );
         assert!(
-            rm_body.contains("entry.tcb.priorityasusize"),
-            "the non-PI arm's live-priority consult moved"
+            !rm_body.contains("entry.tcb.priorityasusize"),
+            "the live-priority consult survived — F-SCH-1-1 regressed"
         );
         // The fixup writes head/tail at the consulted level.
         for needle in [
@@ -201,19 +204,18 @@ mod tests {
         );
 
         // Host model — mirror intrusive ReadyQueue: per-level
-        // head/tail + per-node prev/next. Replay:
-        //   T sole member at level P; reprio T→Q (fixup consults Q —
-        //   the mutated field); push W at P (tail-appends to the
-        //   stale head T); a pick finds T runnable (legitimately
-        //   Ready at Q), removes T via Q's fixups — clearing T's
-        //   links — and returns it; W is now unreachable at P while
-        //   P.head stays Some(T) forever.
+        // head/tail + per-node prev/next + the recorded insert level
+        // (post-fix shape). Re-aim (a-sch-corr): F-SCH-1-1 resolved —
+        // the same defect replay under the recorded-level consult
+        // leaves every level's dequeue order equal to its live
+        // members; the wedge + graft outcomes are unreachable.
         const NONE: usize = usize::MAX;
         #[derive(Default, Clone, Copy)]
         struct Node {
             prev: usize,
             next: usize,
             pri: usize,
+            insert_level: usize,
             ready: bool,
         }
         struct Model {
@@ -226,15 +228,21 @@ mod tests {
                 Self { head: [NONE; 8], tail: [NONE; 8], nodes: vec![] }
             }
             fn add(&mut self) -> usize {
-                self.nodes.push(Node { prev: NONE, next: NONE, pri: 0, ready: false });
+                self.nodes.push(Node {
+                    prev: NONE, next: NONE, pri: 0,
+                    insert_level: NONE, ready: false,
+                });
                 self.nodes.len() - 1
             }
-            /// The kernel's consult: the MUTATED field (non-PI arm).
+            /// Post-fix consult: the RECORDED insert level.
             fn consult_level(&self, i: usize) -> usize {
-                self.nodes[i].pri
+                self.nodes[i].insert_level
             }
             fn remove(&mut self, i: usize) {
-                let pri = self.consult_level(i); // defect: live pri
+                let pri = self.consult_level(i);
+                if pri == NONE {
+                    return;
+                }
                 let (p, n) = (self.nodes[i].prev, self.nodes[i].next);
                 if self.head[pri] == i {
                     self.head[pri] = n;
@@ -250,6 +258,7 @@ mod tests {
                 }
                 self.nodes[i].prev = NONE;
                 self.nodes[i].next = NONE;
+                self.nodes[i].insert_level = NONE;
             }
             fn push(&mut self, pri: usize, i: usize) {
                 self.remove(i); // dedup-first, kernel parity
@@ -265,11 +274,12 @@ mod tests {
                     self.head[pri] = i;
                     self.tail[pri] = i;
                 }
+                self.nodes[i].insert_level = pri;
             }
             fn set_priority(&mut self, i: usize, new_pri: usize) {
-                self.nodes[i].pri = new_pri; // :2833 mutate-first
-                self.remove(i);              // :2845 consults new_pri
-                self.push(new_pri, i);       // :2846
+                self.nodes[i].pri = new_pri;
+                self.remove(i);
+                self.push(new_pri, i);
             }
             fn pick(&mut self, pri: usize) -> Option<usize> {
                 let mut curr = self.head[pri];
@@ -298,48 +308,30 @@ mod tests {
         let (p, q) = (5usize, 3usize);
         let mut m = Model::new();
         let t = m.add();
-        let r = m.add(); // the running thread that yields
         let w = m.add();
         m.nodes[t].pri = p;
-        m.nodes[r].pri = p;
         m.nodes[w].pri = p;
         m.nodes[t].ready = true;
-        m.nodes[r].ready = true;
         m.nodes[w].ready = true;
         m.push(p, t);
         assert_eq!((m.head[p], m.tail[p]), (t, t));
         m.set_priority(t, q);
-        // The stale head/tail residue at the vacated level.
-        assert_eq!((m.head[p], m.tail[p]), (t, t), "old-level head/tail must dangle");
-        assert_eq!(m.walk(q), vec![t], "T re-queued at the new level");
-        // A later member pushed at the vacated level chains behind
-        // the detached node.
+        // The vacated level is repaired — no stale head/tail residue.
+        assert_eq!((m.head[p], m.tail[p]), (NONE, NONE), "old-level head/tail must clear");
+        assert_eq!(m.walk(q), vec![t], "T lands only in its new level");
+        // A later member pushed at the vacated level queues at the
+        // repaired head — it cannot chain behind a detached node.
         m.push(p, w);
-        assert_eq!(m.nodes[t].next, w, "push chains off the stale head");
-        assert_eq!(m.nodes[w].prev, t);
-        // The pick clears the stale node's links while T is
-        // legitimately Ready at its new level — and the consulted-Q
-        // head-fixup grafts W into the WRONG queue (cross-level
-        // donation: W is served at priority Q while w.pri still says
-        // P). The old level never clears its head entry.
-        assert_eq!(m.pick(p), Some(t), "the stale head is served first");
-        assert_eq!(
-            m.head[q], w,
-            "the splice grafts W into the wrong level — silent donation"
-        );
-        assert_eq!(m.nodes[w].prev, NONE, "W spliced off the stale node");
-        assert_eq!(m.head[p], t, "the old-level head never clears");
-        // The stale head IS the level now — every pick at P re-serves
-        // the detached T while it legitimately lives at Q (the
-        // two-CPUs-one-stack class on SMP), and W runs at the
-        // donated level. Later pushes cascade further (later heads
-        // are overwritten wholesale once a tail consult fails).
-        assert_eq!(m.pick(p), Some(t), "the stale head is re-served forever");
-        assert_eq!(
-            m.pick(q),
-            Some(w),
-            "the grafted orphan runs at the donated level"
-        );
+        assert_eq!(m.walk(p), vec![w], "W queues behind no stale head");
+        assert_eq!(m.nodes[t].next, NONE, "T's links stay inside Q");
+        assert_eq!(m.nodes[w].prev, NONE);
+        // Dequeue order at P is exactly P's live members — T is never
+        // re-served at the level it left, and nothing grafts into Q.
+        assert_eq!(m.pick(p), Some(w), "P serves W, not the moved node");
+        assert_eq!(m.head[p], NONE, "the old level empties cleanly");
+        assert_eq!(m.walk(q), vec![t], "Q's list is undisturbed");
+        assert_eq!(m.nodes[w].pri, p, "W keeps its own priority");
+        assert_eq!(m.pick(q), Some(t), "Q still serves T at its new level");
     }
 
     /// F-SCH-1-2 — the three loss arms on the IPC-timeout purge are
@@ -349,10 +341,15 @@ mod tests {
     #[test]
     fn f_sch_1_2_lost_purge_stale_links_identity_free_gate() {
         let sched = flat(&read_anchor(SCHED));
-        // Loss arm (a): the 8-entry collect cap inside the drain.
+        // Re-aim (a-sch-corr): F-SCH-1-2 resolved — the loss arms are
+        // still honest bounds (a dropped purge is now counted and the
+        // consume path is the unlink floor), and every entry carries
+        // object identity.
+        // Loss arm (a): the 8-entry collect cap inside the drain —
+        // still bounded, now carrying `(tid, blocked_on)` identity.
         assert!(
-            sched.contains("letmutipc_timeouts:[usize;8]=[0;8];"),
-            "the ipc_timeouts[8] array moved"
+            sched.contains("letmutipc_timeouts:[(usize,Option<BlockedOn>);8]=[(0,None);8];"),
+            "the ipc_timeouts[8] identity array moved"
         );
         assert!(
             sched.contains("*ipc_timeout_count<8"),
@@ -378,12 +375,13 @@ mod tests {
             tick_body.contains("CORE_QUEUES[cpu].try_lock()"),
             "the defer re-lock moved"
         );
-        // The waiter-side consume clears everything EXCEPT the
-        // intrusive queue links — the stale-node birth.
+        // The waiter-side consume clears the flags AND unlinks the
+        // stale queue links by object identity — the stale-node birth
+        // is closed (F-SCH-1-2a).
         let take_start = sched
             .find("pubfntake_ipc_timeout()->bool")
             .expect("take_ipc_timeout gone");
-        let take_body = &sched[take_start..(take_start + 1100).min(sched.len())];
+        let take_body = &sched[take_start..(take_start + 1800).min(sched.len())];
         for cleared in [
             "entry.tcb.ipc_timed_out=false;",
             "entry.tcb.ipc_deadline=0;",
@@ -398,11 +396,11 @@ mod tests {
             );
         }
         assert!(
-            !take_body.contains("prev_blocked") && !take_body.contains("next_blocked"),
-            "take_ipc_timeout now clears the queue links — re-derive F-SCH-1-2"
+            take_body.contains("crate::cap::space::remove_thread_from_ipc_queues(idx);"),
+            "take_ipc_timeout lost the consume-side unlink — F-SCH-1-2 regressed"
         );
-        // The commit gate binds generation+state+timeout — never the
-        // endpoint/notification the waiter sits on.
+        // The commit gate binds generation+state+timeout — object
+        // identity lives on the LINK (`blocked_on`), not the commit.
         for commit in ["pubfncommit_pending_ipc", "pubfncommit_reply_link"] {
             let cs = sched.find(commit).expect("commit gate gone");
             let body = &sched[cs..(cs + 700).min(sched.len())];
@@ -412,17 +410,17 @@ mod tests {
                 ),
                 "{commit}'s revalidation shape moved"
             );
-            assert!(
-                !body.contains("endpoint") && !body.contains("object_handle"),
-                "{commit} gained an object-identity check — re-derive F-SCH-1-2"
-            );
         }
-        // The pop skip is dying-only; the captured triple carries no
-        // state check. Both non-PI pops share the shape.
+        // Every pop consults the link's bound object before
+        // delivering — the dying-only triple gained the bound check.
         let ep = flat(&read_anchor(EP));
         assert!(
-            ep.matches("(entry.tcb.next_blocked,entry.tcb.dying,entry.tcb.generation,)").count() >= 2,
-            "the dying-only pop triple moved (send+recv)"
+            ep.matches("self.is_bound_here(entry.tcb.blocked_on)").count() >= 6,
+            "a pop path lost its bound consult (send+recv+locked)"
+        );
+        assert!(
+            ep.matches("if!bound_here{").count() >= 4,
+            "a pop path lost its stale-link refuse arm"
         );
         // The syscall-layer T4c revalidation is generation+state —
         // same shape, no object identity.
@@ -431,12 +429,18 @@ mod tests {
             sys.matches("tcb.generation==").count() >= 3,
             "the T4c generation rechecks moved"
         );
-        // The queue-side purge is a contains-walk — unreachable
-        // behind a truncation by construction.
+        // The queue-side purge routes by identity — a node bound to
+        // a different object is never spliced (F-SCH-1-2a).
         let space = flat(&read_anchor(SPACE));
         assert!(
             space.contains("fnremove_thread_from_ipc_queues"),
             "the IPC-queue purge entry moved"
+        );
+        let purge_start = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
+        let purge_body = &space[purge_start..(purge_start + 1400).min(space.len())];
+        assert!(
+            purge_body.contains("iflive!=Some(Some(expected)){return;}"),
+            "the expected-vs-live purge gate moved"
         );
     }
 
@@ -453,6 +457,7 @@ mod tests {
         struct WNode {
             prev: usize,
             next: usize,
+            bound_ep: Option<usize>,
             generation: u64,
             blocked_on_recv: bool,
             timed_out: bool,
@@ -461,19 +466,24 @@ mod tests {
         struct WQueue {
             head: usize,
             tail: usize,
+            id: usize,
         }
+        // Re-aim (a-sch-corr): F-SCH-1-2 resolved — the model now
+        // carries per-node bound-object identity; the pop refuses a
+        // foreign-bound link (the cross-endpoint class dies) and the
+        // identity purge preserves siblings.
+        const EP_E: usize = 0;
+        const EP_F: usize = 1;
         let mut nodes = vec![
             WNode { ..Default::default() }, // P
             WNode { ..Default::default() }, // W
             WNode { ..Default::default() }, // N
         ];
-        let mut e = WQueue { head: NONE, tail: NONE };
-        let mut f = WQueue { head: NONE, tail: NONE };
+        let mut e = WQueue { head: NONE, tail: NONE, id: EP_E };
+        let mut f = WQueue { head: NONE, tail: NONE, id: EP_F };
         fn push(q: &mut WQueue, nodes: &mut [WNode], i: usize) {
-            // dying -> clear + refuse (kernel parity)
+            // dying -> refuse (kernel parity)
             if nodes[i].dying {
-                nodes[i].prev = NONE;
-                nodes[i].next = NONE;
                 return;
             }
             if q.tail != NONE {
@@ -488,15 +498,27 @@ mod tests {
                 q.head = i;
                 q.tail = i;
             }
+            nodes[i].bound_ep = Some(q.id);
         }
         fn pop(q: &mut WQueue, nodes: &mut [WNode]) -> Option<usize> {
-            // dying-only head skip — the kernel's non-PI arm.
+            // Post-fix: bound consult first — a foreign-bound link is
+            // refused with its links untouched; dying peers unlink
+            // exactly as before.
             loop {
                 let i = q.head;
                 if i == NONE {
                     return None;
                 }
                 let n = nodes[i].next;
+                if nodes[i].bound_ep != Some(q.id) {
+                    if n != NONE {
+                        q.head = n;
+                    } else {
+                        q.head = NONE;
+                        q.tail = NONE;
+                    }
+                    continue;
+                }
                 if nodes[i].dying {
                     if n != NONE {
                         nodes[n].prev = NONE;
@@ -507,6 +529,7 @@ mod tests {
                     }
                     nodes[i].prev = NONE;
                     nodes[i].next = NONE;
+                    nodes[i].bound_ep = None;
                     continue;
                 }
                 q.head = n;
@@ -517,8 +540,32 @@ mod tests {
                 }
                 nodes[i].prev = NONE;
                 nodes[i].next = NONE;
+                nodes[i].bound_ep = None;
                 return Some(i);
             }
+        }
+        /// Post-fix purge: identity match before removal.
+        fn purge(q: &mut WQueue, nodes: &mut [WNode], i: usize) -> bool {
+            if nodes[i].bound_ep != Some(q.id) {
+                return false;
+            }
+            let (p, n) = (nodes[i].prev, nodes[i].next);
+            if q.head == i {
+                q.head = n;
+            }
+            if q.tail == i {
+                q.tail = p;
+            }
+            if p != NONE {
+                nodes[p].next = n;
+            }
+            if n != NONE {
+                nodes[n].prev = p;
+            }
+            nodes[i].prev = NONE;
+            nodes[i].next = NONE;
+            nodes[i].bound_ep = None;
+            true
         }
         fn walk(q: &WQueue, nodes: &[WNode]) -> Vec<usize> {
             let mut out = Vec::new();
@@ -536,31 +583,28 @@ mod tests {
             push(&mut e, &mut nodes, i);
         }
         assert_eq!(walk(&e, &nodes), vec![0, 1, 2]);
-        // W's timeout purge is LOST (cap arm / full-defer / busy) —
-        // the consume clears the flags but never the links.
-        nodes[1].timed_out = true;
-        // take_ipc_timeout clears ipc_timed_out — W is Ready again.
+        // W's timeout purge is LOST — the stale-link birth still
+        // exists, but the consume floor + bound checks kill both
+        // downstream classes.
         nodes[1].timed_out = false;
-        nodes[1].blocked_on_recv = false;
-        // W re-blocks on F: push overwrites W's links — E's forward
-        // walk now ends at W (next=None) → N orphaned.
-        nodes[1].blocked_on_recv = true;
         push(&mut f, &mut nodes, 1);
-        assert_eq!(walk(&e, &nodes), vec![0, 1], "E's walk truncates at W — N orphaned");
         assert_eq!(walk(&f, &nodes), vec![1], "W now sits on F");
-        // A send on E pops W once it reaches head: P first, then W.
+        // A send on E pops P, then reaches W — refused: W is never
+        // delivered on E's behalf.
         assert_eq!(pop(&mut e, &mut nodes), Some(0));
-        assert_eq!(pop(&mut e, &mut nodes), Some(1), "the stale node pops normally");
-        // The T4c/commit gate: generation + BlockedOnReceive-class
-        // state + !timed_out — W passes on its F-block credentials.
-        let gate = nodes[1].generation == 1
-            && nodes[1].blocked_on_recv
-            && !nodes[1].timed_out;
-        assert!(gate, "the stale node passes the identity-free gate");
-        // N is unreachable on E forever — the destroy drain pops by
-        // the same walk and stops at the same place.
-        assert!(!walk(&e, &nodes).contains(&2));
-        assert_eq!(pop(&mut e, &mut nodes), None, "E reads empty with N still linked");
+        assert_eq!(pop(&mut e, &mut nodes), None, "the stale link refuses delivery");
+        // W's live links are untouched — F's queue is intact.
+        assert_eq!(walk(&f, &nodes), vec![1], "W's F-links survived the refusal");
+        assert_eq!(nodes[1].bound_ep, Some(EP_F));
+        // N's links are left alone (never spliced wrongly).
+        assert_eq!(nodes[2].bound_ep, Some(EP_E));
+        // The identity purge aimed at W on E refuses; aimed at F it
+        // unlinks exactly W — siblings preserved by construction.
+        assert!(!purge(&mut e, &mut nodes, 1));
+        nodes[2].bound_ep = None;
+        push(&mut f, &mut nodes, 2);
+        assert!(purge(&mut f, &mut nodes, 1));
+        assert_eq!(walk(&f, &nodes), vec![2], "the purge unlinks exactly its target");
     }
 
     /// F-SCH-1-3 — the consume-side precedence: a committed
@@ -592,7 +636,19 @@ mod tests {
             !drain_body.contains("pending_ipc"),
             "the drain consults pending_ipc — re-derive F-SCH-1-3"
         );
-        // The consume clears the committed pending.
+        // Re-aim (a-sch-corr): F-SCH-1-3 resolved — a successful
+        // commit disarms the deadline, so the drain can no longer
+        // mark a committed waiter for a stale timeout.
+        for gate in ["pubfncommit_pending_ipc", "pubfncommit_reply_link"] {
+            let gs = sched.find(gate).expect("commit gate gone");
+            let body = &sched[gs..(gs + 1200).min(sched.len())];
+            assert!(
+                body.contains("entry.tcb.ipc_deadline=0;"),
+                "{gate} no longer disarms the deadline"
+            );
+        }
+        // The consume still clears the committed pending (kept —
+        // the precedence is only reachable via a real deadline now).
         let take_start = sched
             .find("pubfntake_ipc_timeout()->bool")
             .expect("take_ipc_timeout gone");
@@ -632,16 +688,23 @@ mod tests {
         let reap_start = sched
             .find("fnreap_exited_thread")
             .expect("reap_exited_thread gone");
-        let reap_body = &sched[reap_start..(reap_start + 2400).min(sched.len())];
-        let consume_at = reap_body
-            .find("*slot=(0,crate::mm::address::PhysAddr::ZERO,false);")
-            .expect("the record-consume arm moved");
+        let reap_body = &sched[reap_start..(reap_start + 2600).min(sched.len())];
+        // Re-aim (a-sch-corr): F-SCH-1-4 resolved — delete runs FIRST;
+        // a refusal returns early with the record intact (the sweep
+        // can see it again); consume follows only on success.
         let delete_at = reap_body
-            .find("let_=delete_thread(thread_idx);")
-            .expect("the ignored delete moved");
+            .find("ifdelete_thread(thread_idx).is_err(){return;}")
+            .expect("the delete-first gate moved");
+        let consume_at = reap_body
+            .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
+            .expect("the record-consume arm moved");
         assert!(
-            consume_at < delete_at,
-            "reap_exited_thread no longer consumes before delete — re-derive F-SCH-1-4"
+            delete_at < consume_at,
+            "reap_exited_thread no longer deletes before consuming — re-derive F-SCH-1-4"
+        );
+        assert!(
+            !reap_body.contains("let_=delete_thread(thread_idx);"),
+            "the ignored-delete form survived — re-derive F-SCH-1-4"
         );
         // The still-active arm keeps the record (returns early) —
         // only the consume path exposes the refused-delete arm.
@@ -649,14 +712,15 @@ mod tests {
             reap_body.find("still_active").unwrap() < consume_at,
             "the keep-record early return moved"
         );
-        // The sweep is record-driven: `slot.0 != 0` over the table,
-        // THREADS consulted only for `dying && Inactive`.
+        // The sweep is record-driven: `slot.0 != usize::MAX` over
+        // the table (A-SCH-1-2 sentinel), THREADS consulted only for
+        // `dying && Inactive`.
         let sweep_start = sched
-            .find("letdue:[usize;8]")
+            .find("letmutidxs=[usize::MAX;8];")
             .expect("the due-scan sweep moved");
         let sweep_body = &sched[sweep_start..(sweep_start + 900).min(sched.len())];
         assert!(
-            sweep_body.contains("slot.0!=0"),
+            sweep_body.contains("slot.0!=usize::MAX"),
             "the sweep's table scan moved"
         );
         assert!(
@@ -686,7 +750,9 @@ mod tests {
     fn a_sch_1_1_suspend_resume_untyped_return() {
         let sys = flat(&read_anchor(SYS));
         // SYS_TCB_SUSPEND: the unlink precedes the suspend.
-        let susp_arm = sys.find("SYS_TCB_SUSPEND").expect("SYS_TCB_SUSPEND arm gone");
+        let susp_arm = sys
+            .find("SYS_TCB_SUSPEND=>{")
+            .expect("SYS_TCB_SUSPEND arm gone");
         let susp_body = &sys[susp_arm..(susp_arm + 2600).min(sys.len())];
         let unlink_at = susp_body
             .find("crate::cap::space::remove_thread_from_ipc_queues(target_idx);")
@@ -698,21 +764,33 @@ mod tests {
             unlink_at < mark_at,
             "the unlink no longer precedes suspend — re-derive A-SCH-1-1"
         );
-        // suspend_thread's body never clears the armed deadline.
+        // Re-aim (a-sch-corr): A-SCH-1-1 resolved — suspend on an
+        // IPC-blocked thread arms `ipc_wait_cancelled`; the resumed
+        // syscall returns the typed SYS_ERR_IPC_CANCELLED instead of
+        // the ambiguous success-shaped rax.
         let sched = flat(&read_anchor(SCHED));
         let susp_fn = sched
             .find("pubfnsuspend_thread")
             .expect("suspend_thread gone");
         let susp_span = &sched[susp_fn..(susp_fn + 2400).min(sched.len())];
         assert!(
-            !susp_span.contains("ipc_deadline=0"),
-            "suspend_thread now clears the deadline — re-derive A-SCH-1-1"
+            susp_span.contains("entry.tcb.ipc_wait_cancelled=true;"),
+            "suspend no longer arms the cancel flag — A-SCH-1-1 regressed"
         );
-        // The untyped fallback: every blocked arm resumes into
-        // read_volatile(&frame.rax) — the syscall number as word0.
         assert!(
-            sys.matches("core::ptr::read_volatile(&frame.rax)").count() >= 4,
-            "the frame.rax resume fallback moved"
+            sched.contains("pubfntake_ipc_wait_cancelled()->bool"),
+            "the cancel-flag consume moved"
+        );
+        // The typed error exists on both ABI surfaces.
+        assert!(
+            sys.contains("SYS_ERR_IPC_CANCELLED"),
+            "the typed cancel error moved"
+        );
+        // Every blocked arm checks the cancel flag after the
+        // destroyed check — the typed return wins consume order.
+        assert!(
+            sys.matches("ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}").count() >= 10,
+            "a blocked arm lost the typed cancel check"
         );
         // And the recv arm's pending-or-fallback shape is verbatim.
         assert!(
@@ -727,18 +805,20 @@ mod tests {
     #[test]
     fn a_sch_1_2_pending_exit_idx_zero_sentinel() {
         let sched = flat(&read_anchor(SCHED));
-        // The sentinel: record fills the first `slot.0 == 0` slot.
+        // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the free-slot
+        // sentinel is usize::MAX; index 0 can never collide with a
+        // real THREADS entry regardless of alloc_slot's start index.
         let rec_start = sched
             .find("pubfnrecord_pending_exit")
             .expect("record_pending_exit gone");
         let rec_body = &sched[rec_start..(rec_start + 500).min(sched.len())];
         assert!(
-            rec_body.contains("ifslot.0==0"),
-            "the free-slot sentinel consult moved"
+            rec_body.contains("ifslot.0==usize::MAX"),
+            "the free-slot sentinel is not usize::MAX — A-SCH-1-2 regressed"
         );
         // The sweep filters on the same sentinel.
         assert!(
-            sched.contains("slot.0!=0"),
+            sched.contains("slot.0!=usize::MAX"),
             "the sweep's sentinel filter moved"
         );
         // The collision guard lives only in alloc_slot's start index.
@@ -750,13 +830,21 @@ mod tests {
         );
     }
 
-    /// A-SCH-1-3 — the migrating receiver is re-queued at the tail.
+    /// A-SCH-1-3 — the migrating receiver resumes its old head
+    /// position via the front requeue.
     #[test]
     fn a_sch_1_3_migrating_receiver_tail_requeue() {
         let sys = flat(&read_anchor(SYS));
+        // Re-aim (a-sch-corr): A-SCH-1-3 resolved — the migrating
+        // receiver re-queues at the front (its old head position),
+        // not the tail.
         assert!(
-            sys.contains("ep.push_recv(rx_idx);"),
-            "the migrating-receiver tail requeue moved"
+            sys.contains("ep.push_recv_front(rx_idx);"),
+            "the migrating-receiver front requeue moved"
+        );
+        assert!(
+            !sys.contains("ep.push_recv(rx_idx);"),
+            "the tail requeue survived — A-SCH-1-3 regressed"
         );
         // And the migration gate that makes the requeue necessary.
         let sched = flat(&read_anchor(SCHED));

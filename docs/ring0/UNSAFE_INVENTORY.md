@@ -154,22 +154,29 @@ the audit-cap-1 corrective's owner-or-REVOKE share gate on both
 gmem doors, the per-type `narrow_reply_caps` mask, and the notes
 sweep); no `unsafe`/`asm!` delta.
 
-### cap-r1-corr recount row (2026-09-23 — re-derived post-cap-r1-corr)
-
-Lexical recount under the declared convention:
+## a-sch-corr recount row (2026-09-23 — re-derived post-a-sch-corr)
 
 ```
 find kernel/src -name '*.rs' | wc -l                                  -> 248
-cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,997
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 141,373
 rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
 rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 ```
 
-+137 LoC vs the a-cap-corr row — the cap-r1-corr kernel/src delta
-(`cap/space.rs` +186 net, `syscall/helpers.rs` −55 net,
-`syscall/mod.rs` +6 net; the cap-rev-1 corrective — the reply
-narrowing moved into the deposit as `reply_leg_delivered_cap` +
-`IpcDepositLeg`/`ipc_reply_deposit_and_commit` with the resident
-cap's GRANT gate unchanged, `free_frame_object` mirrored on the
-untyped sibling + `frames_pinned`, and `narrow_reply_caps` deleted
-from helpers); no `unsafe`/`asm!` delta.
++513 LoC vs the a-cap-corr row — the a-sch-corr kernel/src delta
+(`ipc/endpoint.rs` +189, `sched/scheduler.rs` +116, `cap/space.rs` +95,
+`ipc/notification.rs` +63, `sched/tcb.rs` +31, `syscall/mod.rs` +12,
+`syscall/abi.rs` +7; the audit-sched-1 corrective's recorded-insert-level
+reprio fix, identity-bound wait links + stale-link delivery refusal,
+deadline-disarm/cancel-arm/sentinel/`push_*_front` dispositions); no
+`unsafe`/`asm!` delta.
+
+
+### a-sch-corr-merge recount row (2026-09-23 — re-derived post-merge)
+
+The a-sch-corr lane's own figure (141,373) carried +137 by the
+cap-r1-corr merge (`9bd07e0d`: `cap/space.rs` +186, `syscall/helpers.rs`
+−55, `syscall/mod.rs` +6 — the reply-narrowing moved into the deposit +
+`free_frame_object` mirrored): **248 .rs / 141,510 LoC / 556 lexical
+unsafe / 132 `asm!`** re-derived under the stated convention. No
+`unsafe`/`asm!` delta.
