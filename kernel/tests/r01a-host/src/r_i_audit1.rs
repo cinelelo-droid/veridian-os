@@ -754,11 +754,13 @@ mod tests {
             .expect("the a-i1-corr ledger row is gone");
         let last = rows[corr_pos];
         // Successor audit lanes append at END after a-i1-corr.
+        // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
         for next_row in &rows[corr_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-"),
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }

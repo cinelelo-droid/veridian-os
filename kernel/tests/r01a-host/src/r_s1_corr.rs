@@ -489,11 +489,13 @@ mod tests {
             "the row before a-s1-corr is `{}`, expected an audit-family row",
             rows[idx - 1]
         );
+        // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
         for next_row in &rows[idx + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-"),
                 "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
             );
         }

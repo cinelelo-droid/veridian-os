@@ -560,11 +560,13 @@ mod tests {
             "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
             rows[rev_pos - 1]
         );
+        // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
         for next_row in &rows[rev_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-"),
                 "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
             );
         }

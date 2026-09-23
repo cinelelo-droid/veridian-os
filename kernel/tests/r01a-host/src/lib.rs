@@ -8513,3 +8513,13 @@ pub mod r_llm_audit1;
 // README.md index with the findings-filed/clean tally, docs/README.md
 // entries, ledger-row-END + sidecar fields.
 pub mod r_contrib4;
+
+// Lane `cap-rev-1` (review/cap-1): adversarial + fidelity review pins
+// for a-cap-corr (audit-cap-1 corrective, merge 8189c4e3 + pin
+// re-anchor 9f868439) — share-gate parity on both gmem doors +
+// before-mutation ordering, cfg(test) exclusion, per-type mask +
+// None-drop + loud fault, CDT bound intact, stale-gen release refusal,
+// PMM free order, the F-CAP-REV-1-1 functional deposit refusal and the
+// F-CAP-REV-1-2 frame-free sibling shape, re-aim marker needles,
+// mint/debug_assert evasion sweeps, ledger END.
+pub mod r_cap_rev1;

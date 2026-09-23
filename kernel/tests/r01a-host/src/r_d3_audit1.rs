@@ -595,11 +595,13 @@ mod tests {
             .position(|l| l.starts_with("| audit-d3-1 |"))
             .expect("the audit-d3-1 ledger row is gone");
         let last = rows[my_pos];
+        // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
         for next_row in &rows[my_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-"),
                 "an unexpected U-ledger row follows audit-d3-1: {next_row:?}"
             );
         }
