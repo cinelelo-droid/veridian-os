@@ -8878,3 +8878,4 @@ pub mod r_u16;
 // narrowness note, and the ledger-row position +
 // successor-family whitelist + sidecar fields.
 pub mod r_virt_r1_corr;
+pub mod r_arch_rev1;

@@ -350,17 +350,17 @@ mod tests {
     /// convention path carrying its fields.
     #[test]
     fn position_ledger_and_sidecar() {
-        // lib.rs: this module's decl exists and is the LAST `pub mod`
-        // decl in the file.
+        // lib.rs: this module's decl exists (Re-aim arch-rev-1-merge:
+        // END convention is position-based — successor lane mods may
+        // append after it).
         let lib = read_anchor(LIB);
         let mod_lines: Vec<&str> = lib
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mod_lines.last().map(|l| l.trim()),
-            Some("pub mod r_virt_r1_corr;"),
-            "r_virt_r1_corr is not the last mod decl of lib.rs"
+        assert!(
+            mod_lines.iter().any(|l| l.trim() == "pub mod r_virt_r1_corr;"),
+            "r_virt_r1_corr mod decl missing from lib.rs"
         );
 
         // Ledger: the virt-r1-corr row is the LAST row — successors
@@ -398,7 +398,8 @@ mod tests {
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| sch")
                     || next_row.starts_with("| mem-")
-                    || next_row.starts_with("| virt-"),
+                    || next_row.starts_with("| virt-")
+                    || next_row.starts_with("| arch-"),
                 "an unexpected U-ledger row follows virt-r1-corr: {next_row:?}"
             );
         }
