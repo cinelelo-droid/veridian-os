@@ -1,0 +1,65 @@
+name: Improvement
+description: Propose a value-add on an already-evidenced surface — hardening, fidelity, evidence upgrades. Not a defect, not a new feature venue.
+title: "[improvement] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An improvement sharpens something the tree already evidences — a
+        fail-closed arm that could be tighter, an evidence class that
+        could be upgraded (host-model → TCG leg), a documented bound
+        that could be measured. It is not a defect (use `finding` or
+        `bug_report`) and not new scope (use `feature_request` — a
+        feature rides a named venue: roadmap phase, D-row, gated leg).
+
+        Every proposal is checked against the directions corpus before
+        review: the boundary's §5 refused rows
+        ([docs/ring0/R0_14_BOUNDARY_1.0.md](../docs/ring0/R0_14_BOUNDARY_1.0.md))
+        and the P42 rulings the boundary carries. A proposal that touches
+        one is amendment-class — it rides the §8 amendment gate
+        ([docs/ring0/ABI-FREEZE-1.0.md](../docs/ring0/ABI-FREEZE-1.0.md)),
+        not this form.
+  - type: input
+    id: surface
+    attributes:
+      label: Surface
+      description: The existing surface this improves — crate/module/door, evidence leg, or doc path.
+      placeholder: "shared/src/d3_contract.rs codecs — the can't-know arm"
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Rationale
+      description: Why this is a value-add — what it hardens, which evidence class it upgrades, the bound it measures. Reference the contract or record it derives from.
+    validations:
+      required: true
+  - type: textarea
+    id: rules_touched
+    attributes:
+      label: R-/P-rules touched
+      description: Cite every rule the proposal touches — boundary §5 refused rows (R-1..R-6) and P42 rulings (P42-R1..R7) — or write "none". A non-empty citation means the proposal is amendment-class and rides the §8 gate instead.
+      placeholder: "none — or e.g. touches R-6 (SMP profile bound), rerouting via §8"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence_path
+    attributes:
+      label: Evidence path
+      description: How the improvement would be evidenced once landed — which runner, host pin, or log carries the claim. "Evidence is a log or a pin, never prose" (CONTRIBUTING.md).
+    validations:
+      required: false
+  - type: checkboxes
+    id: directions_compliance
+    attributes:
+      label: Directions compliance
+      options:
+        - label: The change does not touch a §5 refused row (R-1..R-6 of docs/ring0/R0_14_BOUNDARY_1.0.md) — or it is rerouted as amendment-class.
+          required: true
+        - label: The change is consistent with the P42 rulings (P42-R1..R7 — supported = under-emulation only, parked-leg discipline, lane discipline).
+          required: true
+        - label: If it touches the frozen ABI (a shared/ wire or the 74-row manifest), it is proposed as amendment-class under the §8 gate — not as a silent drift.
+          required: true
+        - label: I named the R-/P-rules this change touches above (or wrote "none").
+          required: true

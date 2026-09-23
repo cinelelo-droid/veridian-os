@@ -40,6 +40,17 @@ what it is and who it's for.
 - [SECURITY.md](SECURITY.md) — the security policy: scope, what counts
   as a security issue, what's out of scope, how to report, the audit
   lineage. For anyone reporting a vulnerability.
+- [GOVERNANCE.md](GOVERNANCE.md) — how a finding becomes a fix: the
+  audit → corrective → review pipeline, the defect-evidence pin
+  lifecycle, the merge convention, the §8 amendment gate. For anyone
+  filing or routing a defect.
+- [../.github/ISSUE_TEMPLATE/finding.yml](../.github/ISSUE_TEMPLATE/finding.yml)
+  — the audit-style finding form: surface, anchor, reproducer, impact,
+  severity. For anyone filing a routable defect.
+- [../.github/ISSUE_TEMPLATE/improvement.yml](../.github/ISSUE_TEMPLATE/improvement.yml)
+  — the improvement form: a value-add on an evidenced surface, with the
+  directions-compliance checklist (which R-/P- rules it touches). For
+  anyone proposing hardening.
 
 ## Normative / internal
 
@@ -53,7 +64,11 @@ what it is and who it's for.
 - [ring0/ABI-FREEZE-1.0.md](ring0/ABI-FREEZE-1.0.md) — the frozen
   74-row ABI: rows, wire-structure verdicts, the §13 amendment gate.
   For anyone touching `shared/` or a door.
-- `audits/` — audit briefs + reports (Phase 39–41). For reviewers and
+- [audits/README.md](audits/README.md) — the audits index: every
+  `AUDIT-REPORT-*` in cycle order (date / surface / verdict / majors),
+  with the `findings-filed` vs `clean` tally pinned. `audits/` itself
+  holds the reports, the commissioning briefs, and the
+  `REVIEW-INTERNAL-*` re-verification records. For reviewers and
   corrective lanes.
 - `../PLAN-PHASE*.md`, `../TRACK-U-NATIVE-USERLAND.md`,
   `../AI-PILLAR-ASSESSMENT.md` — phase plans + track ledgers: the

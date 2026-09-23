@@ -40,3 +40,21 @@
      bookkeeping: sidecar at kernel/logs/solo-integration/<lane>.cmd.txt
      and the ledger row appended at END. Write "none" if the change
      rides no carry. -->
+
+## Lane checklist
+
+- [ ] Suite gate: host pin suite re-derived at HEAD from a neutral cwd —
+      the `test result: ok. NNNN passed; 0 failed` line is pasted in
+      Evidence (a docs/pins-only lane still reruns and pastes it).
+- [ ] Freeze gate: `tools/check-abi-freeze.sh` PASS — or the change
+      carries its §8 amendment record (`docs/ring0/decisions/` file or
+      §13 record row).
+- [ ] Sidecar written at
+      `kernel/logs/solo-integration/<lane>.cmd.txt` with the required
+      fields (TIMESTAMP / RUNNER / BASE / BRANCH / COMMITS / SCOPE,
+      gates re-derived at HEAD).
+- [ ] Ledger row appended at END of its ledger — one row, earlier rows
+      untouched.
+- [ ] Lane discipline: branch + commit prefix carry the lane; only the
+      lane's own files touched; no `cargo fmt --all`; `docs/ring0/`
+      normative text untouched unless this lane owns it.
