@@ -470,9 +470,6 @@ mod tests {
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| G"),
-                next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-")
-                    || next_row.starts_with("| G15 "),
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }
