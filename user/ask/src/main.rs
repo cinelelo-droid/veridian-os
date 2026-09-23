@@ -53,6 +53,7 @@ use userland_rt::{
     print_hex, toolcall,
 };
 use veridian_shared::assist_contract as ac;
+use veridian_shared::assist_toolcall as tc;
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
 
 #[panic_handler]
@@ -117,13 +118,104 @@ fn pack_prompt(w: &mut [u64; 8], bytes: &[u8]) {
     }
 }
 
-/// The tool loop's user-facing sink — utf8 chunk or the named
-/// non-utf8 marker, the same shape the pull prints.
-fn print_bytes(b: &[u8]) {
-    match core::str::from_utf8(b) {
-        Ok(s) => print(s),
-        Err(_) => print("<nutf8>"),
-    };
+
+/// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
+/// unit, but a multibyte sequence split across the pull's 8-byte
+/// word boundary is reassembled first: pending tail bytes join the
+/// next chunk so the printed text is the wire's bytes — the
+/// doc's "the parse and the user see the same bytes" claim holds
+/// here, not just on the shell's raw con_write sink (m-G3-4).
+struct Utf8Sink {
+    pending: [u8; 4],
+    plen: usize,
+}
+
+impl Utf8Sink {
+    const fn new() -> Self {
+        Self { pending: [0; 4], plen: 0 }
+    }
+
+    fn write(&mut self, mut v: &[u8]) {
+        // Close out a held partial sequence first: feed it enough of
+        // this chunk to finish (a UTF-8 sequence is ≤4 bytes).
+        while self.plen > 0 {
+            if v.is_empty() {
+                return;
+            }
+            let take = (4 - self.plen).min(v.len());
+            self.pending[self.plen..self.plen + take].copy_from_slice(&v[..take]);
+            self.plen += take;
+            v = &v[take..];
+            match core::str::from_utf8(&self.pending[..self.plen]) {
+                Ok(s) => {
+                    print(s);
+                    self.plen = 0;
+                }
+                Err(e) => {
+                    let good = e.valid_up_to();
+                    if good > 0 {
+                        print(core::str::from_utf8(&self.pending[..good]).unwrap_or(""));
+                    }
+                    match e.error_len() {
+                        // The dead bytes are one decode unit — one
+                        // marker — and the residue may be a fresh
+                        // sequence start, so it re-holds.
+                        Some(l) => {
+                            print("<nutf8>");
+                            let rest = self.plen - (good + l);
+                            self.pending.copy_within(good + l..self.plen, 0);
+                            self.plen = rest;
+                        }
+                        // Still incomplete — re-hold the tail and
+                        // let the next chunk decide it.
+                        None => {
+                            let tail = self.plen - good;
+                            self.pending.copy_within(good..self.plen, 0);
+                            self.plen = tail;
+                        }
+                    }
+                }
+            }
+        }
+        // The rest of the chunk decodes in order — each non-UTF-8
+        // unit is one marker; a trailing incomplete tail holds for
+        // the next word (≤3 bytes — a sequence is ≤4).
+        while !v.is_empty() {
+            match core::str::from_utf8(v) {
+                Ok(s) => {
+                    print(s);
+                    return;
+                }
+                Err(e) => {
+                    let good = e.valid_up_to();
+                    if good > 0 {
+                        print(core::str::from_utf8(&v[..good]).unwrap_or(""));
+                    }
+                    match e.error_len() {
+                        Some(l) => {
+                            print("<nutf8>");
+                            v = &v[good + l..];
+                        }
+                        None => {
+                            let tail = &v[good..];
+                            self.pending[..tail.len()].copy_from_slice(tail);
+                            self.plen = tail.len();
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Flush a held tail that never completed — one marker for the
+    /// undecodable remnant, never silent.
+    fn flush(&mut self) {
+        if self.plen > 0 {
+            print("<nutf8>");
+            self.plen = 0;
+        }
+    }
 }
 
 /// One turn: inline PROMPT (≤40B) then the NEXT drain with the
@@ -181,28 +273,44 @@ fn ask_turn(
                 yield_now();
             }
         }
+        let mut utf8 = Utf8Sink::new();
+        // DONE-tail rule (contract :102-105): inside the armed
+        // length a staged word equal to DONE/ERR is data — the pull
+        // bounds by TOKEN's len and only the terminal reply
+        // classifies. A lapsed prompt declared no length — its
+        // recovery drain stays sentinel-bound (bounded retries,
+        // same as the shell).
+        let bound: u64 = if armed { staged as u64 } else { u64::MAX };
         let mut stale = 0u32;
         loop {
             let w = call_words(
                 ep,
                 &[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0],
             );
-            if w == ac::ASSIST_OP_DONE {
+            if got >= bound {
+                // Past the armed length this reply is the terminal
+                // one — DONE normally; the pull is drained either
+                // way.
                 break;
             }
-            if is_err_word(w) {
-                stale += 1;
-                if stale > ASK_STALE_MAX {
-                    print("[ASK] ");
-                    print(tag);
-                    print(" pull-stale\n");
+            if !armed {
+                if w == ac::ASSIST_OP_DONE {
                     break;
                 }
-                yield_now();
-                continue;
+                if is_err_word(w) {
+                    stale += 1;
+                    if stale > ASK_STALE_MAX {
+                        print("[ASK] ");
+                        print(tag);
+                        print(" pull-stale\n");
+                        break;
+                    }
+                    yield_now();
+                    continue;
+                }
             }
             let b = w.to_le_bytes();
-            print_bytes(&b);
+            utf8.write(&b);
             for byte in b {
                 if let Some(slot) = emit.get_mut(captured) {
                     *slot = byte;
@@ -212,6 +320,7 @@ fn ask_turn(
             got += 8;
             stale = 0;
         }
+        utf8.flush();
     }
     // A lapsed prompt that never armed reports the door-side length
     // as unknown — the pulled bytes are still the wire's truth.
@@ -227,7 +336,9 @@ fn ask_turn(
     print("\n");
     // The emission — pulled verbatim, tags and all — drives the
     // client-executed tool loop; a chat-only model just sinks prose.
-    let mut sink: &mut dyn FnMut(&[u8]) = &mut print_bytes;
+    let mut utf8 = Utf8Sink::new();
+    let mut sink_fn = |b: &[u8]| utf8.write(b);
+    let mut sink: &mut dyn FnMut(&[u8]) = &mut sink_fn;
     let out = toolcall::tool_loop(
         ep,
         sid,
@@ -240,6 +351,7 @@ fn ask_turn(
         turn,
         &mut sink,
     );
+    utf8.flush();
     got += out.pulled;
     // The live-model verdict: whether the model's own emission
     // carried a call the loop could execute. `prose` is the honest
@@ -277,13 +389,16 @@ fn tool_leg(
         print(s);
     }
     print("\"\n");
-    let mut sink: &mut dyn FnMut(&[u8]) = &mut print_bytes;
+    let mut utf8 = Utf8Sink::new();
+    let mut sink_fn = |b: &[u8]| utf8.write(b);
+    let mut sink: &mut dyn FnMut(&[u8]) = &mut sink_fn;
     let mode = if repeat {
         toolcall::Emit::Every(script)
     } else {
         toolcall::Emit::Once(script)
     };
     let out = toolcall::tool_loop(ep, sid, 0, &mode, "ASK", emit, res, callb, turn, &mut sink);
+    utf8.flush();
     print("\n[ASK] ");
     print(tag);
     print(" emitted=");
@@ -347,10 +462,12 @@ pub extern "C" fn rust_entry() -> ! {
     print_dec(sid);
     print("\n");
 
+    // Const-provenance buffers (n-G3-1) — the tool convention's
+    // named bounds, never literals that drift when the consts move.
     let mut emit = [0u8; ac::ASSIST_MAX_OUT_BYTES as usize];
-    let mut res = [0u8; 896];
-    let mut callb = [0u8; 96];
-    let mut turn = [0u8; 1024];
+    let mut res = [0u8; tc::TOOL_RESULT_MAX];
+    let mut callb = [0u8; tc::TOOL_CALL_MAX];
+    let mut turn = [0u8; ac::ASSIST_MAX_PROMPT_BYTES as usize];
 
     // Turn 1 plants the fact; turn 2 reads it back — the domain's
     // SPLICE marker carries both into turn 2's decode verbatim.

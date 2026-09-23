@@ -78,9 +78,21 @@ use crate::assist_contract::ASSIST_MAX_PROMPT_BYTES;
 pub const TOOL_TAG_OPEN: &[u8] = b"[[tool:";
 /// The closing delimiter — `]]` ends the span.
 pub const TOOL_TAG_CLOSE: &[u8] = b"]]";
-/// Whole-tag bound (open..close inclusive) — an over-long span is
-/// malformed, i.e. prose.
+/// The `]]`-search-window bound, measured from the inner start (one
+/// byte past `[[tool:`): `find_tag` looks for the close inside
+/// `text[inner_start..inner_start + TOOL_TAG_MAX]`, so `]]` must
+/// START within this many bytes — an absent or distant close is
+/// prose. The well-formed inner span therefore binds at
+/// `TOOL_TAG_INNER_MAX` (94), and the maximal whole tag
+/// (open..close inclusive) is `7 + 94 + 2 = 103` — TOOL_TAG_MAX is
+/// the window, not the whole-tag length (m-G3-2).
 pub const TOOL_TAG_MAX: usize = 96;
+/// The inner-span bound the window semantics derive: `]]` at offset
+/// `inner_start + TOOL_TAG_INNER_MAX` is the last start the
+/// `windows(2)` search still reaches, so arg bytes past this never
+/// parse — the gate refuses them typed rather than admitting a dead
+/// input band (m-G3-2).
+pub const TOOL_TAG_INNER_MAX: usize = TOOL_TAG_MAX - TOOL_TAG_CLOSE.len();
 
 /// Per-ask executed-call bound — the ruling's named budget (2..=4).
 pub const TOOL_BUDGET: u32 = 4;
@@ -210,6 +222,16 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             _ => ToolParse::Prose,
         },
         "lookup" => match arg {
+            // Bound layering (n-G3-2, recorded): parse-level bounds
+            // reject shapes the GRAMMAR itself owns — arg count, the
+            // numeric pid shape — and the registry name's own
+            // ServiceName capacity: a `lookup` arg >32 could never
+            // bind a service name, so it is prose, not a call.
+            // `cat`'s arg is a namespace-prefixed path whose length
+            // rule belongs to the ROUTED provider, so it parses and
+            // refuses typed at exec (`refused code=1` spliced
+            // verbatim) — each bound refuses at the layer that owns
+            // it.
             Some(name) if !name.is_empty() && name.len() <= 32 => {
                 ToolParse::Call(ToolCall::Lookup(name))
             }

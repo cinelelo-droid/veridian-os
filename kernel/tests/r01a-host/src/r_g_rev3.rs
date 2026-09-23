@@ -231,44 +231,60 @@ mod tests {
         );
     }
 
-    /// (m-G3-1 evidence anchors) The DONE-tail reader rule is declared
-    /// in the contract, and the client's NEXT drain today terminates
-    /// by sentinel match — the deviation the finding records. A fix
-    /// updates this pin.
+    /// (m-G3-1 — dispositioned by G-corr-3) The DONE-tail reader rule
+    /// is still declared in the contract, and the client's NEXT drain
+    /// now bounds by TOKEN's staged length: the armed path pulls to the
+    /// declared bound and classifies only the terminal reply; the
+    /// sentinel break survives only on the lapsed (un-armed) recovery.
     #[test]
-    fn done_tail_rule_and_current_drain_shape() {
+    fn done_tail_rule_and_len_bound_drain() {
         let cf = flat(&read_anchor(CONTRACT));
         assert!(
             cf.contains("boundthepullby") && cf.contains("DONE-tail"),
             "the contract's DONE-tail reader rule text moved"
         );
         let uf = flat(&read_anchor(URT));
-        assert!(
-            uf.contains("ifw==ac::ASSIST_OP_DONE{break;}"),
-            "the sentinel-matched drain shape moved — m-G3-1 disposition?"
-        );
+        for m in [
+            "letbound:u64=ifarmed{out.staged}else{u64::MAX};",
+            "ifout.pulled>=bound{",
+        ] {
+            assert!(uf.contains(m), "the len-bound drain shape missing {m}");
+        }
     }
 
-    /// (M-G3-1 evidence anchors) tmpfs is a fixed 8-file table inside
-    /// a 64 KiB arena, and the transcript persist path issues no
-    /// `D3_VFS_DELETE` — persisted `assist_history_<sid>` files are
-    /// never reclaimed; each minted sid consumes a slot permanently.
-    /// The corrective owner updates this pin.
+    /// (M-G3-1 — dispositioned by G-corr-3) tmpfs is a fixed 8-file
+    /// table inside a 64 KiB arena, and the persist path is now
+    /// ring-bounded by construction: `MAX_HISTORY_FILES` own-namespace
+    /// files, `hist_reclaim` issuing `D3_VFS_DELETE` on the oldest own
+    /// file BEFORE the new CREATE, the lineage-gap typed refuse on a
+    /// gapped ring entry. Foreign names are never reclaim candidates.
     #[test]
-    fn transcripts_death_blind_evidence() {
+    fn transcripts_namespace_bounded_evidence() {
         let tf = flat(&read_anchor(TMPFS));
         assert!(tf.contains("TMPFS_MAX_FILES:usize=8"), "tmpfs table moved");
         assert!(
             tf.contains("TMPFS_ARENA_BYTES:usize=64*1024"),
             "tmpfs arena moved"
         );
-        let af = flat(&read_anchor(ASSISTANT));
+        let src = read_anchor(ASSISTANT);
+        let f = flat(&src);
+        for m in [
+            "MAX_HISTORY_FILES:usize=4",
+            "D3_VFS_DELETE",
+            "XSCR_RECLAIM",
+            "XSCR_SAVE_REFUSEDcause=lineage-gap",
+            "fnhist_reclaim(ep:u64,sid:u32)->Result<(),u32>",
+        ] {
+            assert!(f.contains(m), "namespace-bound shape missing {m}");
+        }
+        // The reclaim runs BEFORE the write inside persist_transcript.
+        let persist = pos(&src, "fn persist_transcript");
+        let reclaim = pos(&src, "hist_reclaim(ep, s.sid)?;");
+        let write = pos(&src, "tmpfs_write_file(ep, &xscr_name(s.sid)");
         assert!(
-            !af.contains("D3_VFS_DELETE"),
-            "persist path gained a delete — M-G3-1 disposition?"
+            persist < reclaim && reclaim < write,
+            "hist_reclaim must precede tmpfs_write_file inside persist"
         );
-        // The transcript name carries the ever-incremented sid.
-        assert!(af.contains("assist_history_"), "xscr prefix moved");
     }
 
     /// (axis 8) The conformance table carries the six tool legs and
@@ -315,22 +331,22 @@ mod tests {
         }
     }
 
-    /// The `G-rev-3` row is the LAST row of `## G-ledger` — the ledger
-    /// is the file's final section, so the row runs to EOF with no `| `
-    /// row after it.
+    /// The `G-corr-3` corrective row is now the LAST row of
+    /// `## G-ledger` — exactly one row follows `G-rev-3` and it is
+    /// `G-corr-3`, running to EOF with no `| ` row after it.
     #[test]
-    fn rev_row_is_the_ledgers_last() {
+    fn corr3_row_is_the_ledgers_last() {
         let ledger = g_ledger();
         let after = ledger
             .split("| G-rev-3 |")
             .nth(1)
             .expect("ledger missing the G-rev-3 row");
-        for row_id in after
+        let mut rows = after
             .lines()
-            .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
-        {
-            panic!("a ledger row follows G-rev-3: {row_id}");
-        }
+            .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()));
+        let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
+        assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
+        assert!(rows.next().is_none(), "a ledger row follows G-corr-3");
     }
 
     /// The `G-rev-3` row itself is complete: verdict + counts + the

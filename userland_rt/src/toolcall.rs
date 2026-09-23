@@ -106,6 +106,51 @@ fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
     n + take
 }
 
+/// The `+N more` truncation marker — always lands INSIDE the result
+/// budget: trailing rows are dropped to make room and each drop
+/// counts into `more`, so the model never reads a truncated listing
+/// as complete (m-G3-3). `starts` records each emitted row's start
+/// offset so drops reclaim the row's whole span.
+fn emit_more_rows(
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    more: &mut u32,
+    starts: &[usize; tc::TOOL_ROW_MAX as usize],
+) {
+    while *more > 0 {
+        let mut m = [0u8; 24];
+        m[0] = b'+';
+        let mut l = push_dec(&mut m, 1, *more as u64);
+        l = push_str(&mut m, l, b" more\n");
+        if *n + l <= out.len() {
+            *n = push_str(out, *n, &m[..l]);
+            return;
+        }
+        *rows -= 1;
+        *n = starts[*rows as usize];
+        *more += 1;
+    }
+}
+
+/// The byte-counted variant for `cat` — `more` counts file bytes
+/// the window couldn't carry; tail bytes drop one at a time until
+/// the marker fits (≤ ~15 bytes, always lands).
+fn emit_more_bytes(out: &mut [u8], n: &mut usize, mut more: u64) {
+    while more > 0 {
+        let mut m = [0u8; 24];
+        m[0] = b'+';
+        let mut l = push_dec(&mut m, 1, more);
+        l = push_str(&mut m, l, b" more\n");
+        if *n + l <= out.len() {
+            *n = push_str(out, *n, &m[..l]);
+            return;
+        }
+        *n -= 1;
+        more += 1;
+    }
+}
+
 // ── the ask turn (prompt + armed pull, captured and streamed) ──────
 
 /// One turn's outcome — `pulled` counts drained wire bytes
@@ -222,22 +267,38 @@ pub fn assist_turn(
                 yield_now();
             }
         }
+        // DONE-tail rule (contract :102-105): inside the armed
+        // length a staged word that happens to equal DONE or an ERR
+        // word is data, never a status — the pull is bounded by
+        // TOKEN's len and only the terminal reply classifies. A
+        // lapsed prompt declared no length — its recovery drain
+        // stays sentinel-bound (pre-arm NEXTs still land the
+        // instant bad-state ERR — bounded retries, verbatim).
+        let bound: u64 = if armed { out.staged } else { u64::MAX };
         let mut stale = 0u32;
         loop {
             let w = call_words(
                 ep,
                 &[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0],
             );
-            if w == ac::ASSIST_OP_DONE {
+            if out.pulled >= bound {
+                // Past the armed length this reply is the terminal
+                // one — DONE normally; the pull is drained either
+                // way.
                 break;
             }
-            if is_err_word(w) {
-                stale += 1;
-                if stale > ASK_STALE_MAX {
+            if !armed {
+                if w == ac::ASSIST_OP_DONE {
                     break;
                 }
-                yield_now();
-                continue;
+                if is_err_word(w) {
+                    stale += 1;
+                    if stale > ASK_STALE_MAX {
+                        break;
+                    }
+                    yield_now();
+                    continue;
+                }
             }
             let b = w.to_le_bytes();
             sink(&b);
@@ -322,7 +383,14 @@ fn fs_is_err(w: u64) -> bool {
 /// `out`, bounded by `TOOL_ROW_MAX` and the result buffer. The pull
 /// always drains to DONE even once `out` fills (the honest cursor
 /// shape — a mid-pull bail leaves the pull armed).
-fn ls_rows(ep: u64, out: &mut [u8], n: &mut usize, rows: &mut u32) -> Result<(), u64> {
+fn ls_rows(
+    ep: u64,
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    more: &mut u32,
+    starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+) -> Result<(), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
         return Err(d3::d3_vfs_err_code(r));
@@ -341,6 +409,7 @@ fn ls_rows(ep: u64, out: &mut [u8], n: &mut usize, rows: &mut u32) -> Result<(),
         if i == d3::D3_VFS_DIRENT_WORDS {
             i = 0;
             if *rows < tc::TOOL_ROW_MAX {
+                starts[*rows as usize] = *n;
                 *rows += 1;
                 let mut nameb = [0u8; 32];
                 for j in 0..4 {
@@ -355,6 +424,11 @@ fn ls_rows(ep: u64, out: &mut [u8], n: &mut usize, rows: &mut u32) -> Result<(),
                 *n = push_str(out, *n, b" ");
                 *n = push_dec(out, *n, row[5]);
                 *n = push_str(out, *n, b"\n");
+            } else {
+                // Past the row bound — the pull still drains the
+                // cursor honestly, and the suppression counts so
+                // the `+N more` marker names it (m-G3-3).
+                *more += 1;
             }
         }
     }
@@ -408,7 +482,21 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
             }
         }
     }
+    // `more` = the file bytes the result window couldn't carry —
+    // SEEK-END names the remainder exactly and the `+N more`
+    // marker lands inside the budget (m-G3-3); a SEEK failure
+    // leaves `more=0` — the content printed IS the complete pull.
+    let mut w2 = [0u64; 8];
+    w2[0] = d3::D3_VFS_SEEK;
+    w2[1] = fd;
+    w2[2] = d3::D3_VFS_SEEK_END;
+    let r2 = call_words(ep, &w2);
+    let mut more = 0u64;
+    if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
+        more = d3::d3_vfs_val_payload(r2).saturating_sub(n as u64);
+    }
     vfs_release(ep, Some(fd));
+    emit_more_bytes(out, &mut n, more);
     ExecOut::Ok(n)
 }
 
@@ -422,6 +510,8 @@ fn exec_ls(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
     };
     let mut n = 0usize;
     let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
     for (svc, tag) in svcs {
         let Some(ep) = vfs_bind(svc) else {
             n += tc::push_refusal_absent(&mut out[n..]);
@@ -431,13 +521,14 @@ fn exec_ls(sel: tc::NsSel, out: &mut [u8]) -> ExecOut {
             n = push_str(out, n, tag);
             n = push_str(out, n, b":\n");
         }
-        let res = ls_rows(ep, out, &mut n, &mut rows);
+        let res = ls_rows(ep, out, &mut n, &mut rows, &mut more, &mut starts);
         vfs_release(ep, None);
         if let Err(code) = res {
             n += tc::push_refusal_code(&mut out[n..], code);
             return ExecOut::RefusedCode(code, n);
         }
     }
+    emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
     ExecOut::Ok(n)
 }
 
@@ -536,6 +627,8 @@ fn exec_ps(out: &mut [u8]) -> ExecOut {
     let mut got = 0u64;
     let mut row = [0u64; 6];
     let mut rows = 0u32;
+    let mut more = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
     while got < total {
         let w = call_words(ep, &[sc::SPAWN_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
         if w == u64::MAX {
@@ -547,12 +640,18 @@ fn exec_ps(out: &mut [u8]) -> ExecOut {
         }
         row[(got % sc::SPAWN_ROW_WORDS as u64) as usize] = w;
         got += 1;
-        if got % sc::SPAWN_ROW_WORDS as u64 == 0 && rows < tc::TOOL_ROW_MAX {
-            rows += 1;
-            n = pm_row_line(&row, out, n);
+        if got % sc::SPAWN_ROW_WORDS as u64 == 0 {
+            if rows < tc::TOOL_ROW_MAX {
+                starts[rows as usize] = n;
+                rows += 1;
+                n = pm_row_line(&row, out, n);
+            } else {
+                more += 1;
+            }
         }
     }
     pm_release(ep);
+    emit_more_rows(out, &mut n, &mut rows, &mut more, &starts);
     ExecOut::Ok(n)
 }
 

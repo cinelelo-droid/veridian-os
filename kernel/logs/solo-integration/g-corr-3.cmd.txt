@@ -1,0 +1,122 @@
+# g-corr-3 — REVISE corrective for the G-rev-3 review (0c/1M/5m/4n)
+# lane: ai/g-corr-3 off hoplite/parion-f1e092d0 (the review merged)
+
+TIMESTAMP: 2026-09-22
+RUNNER: devin (session devin-a130aa18d9444bf7a337c2b343128b90)
+BASE: hoplite/parion-f1e092d0 (G-rev-3 merged)
+BRANCH: ai/g-corr-3
+COMMITS: ai g-corr-3: ×2
+SCOPE: assistant/src/main.rs (hist ring + reclaim + witness + T20/T21
+       legs + mbx drain), shared/src/assist_contract.rs (bound + prov
+       doc), shared/src/assist_toolcall.rs (window doc + INNER_MAX +
+       layering comment), userland_rt/src/toolcall.rs (drain + +N more
+       rows/bytes + SEEK-END cat tail), shell/src/main.rs (INNER_MAX
+       gate), user/ask/src/main.rs (Utf8Sink + drain + named consts),
+       tools/run-g11-tcg.sh (T20/T21 chain + census fix), r_g_corr3
+       pins + r_g_rev3 defect-evidence updates, ledger row + this.
+
+VERDICT: CLOSED — all ten findings dispositioned.
+M-G3-1 (major) closed by construction: MAX_HISTORY_FILES=4 ring
+       retention; persist's CREATE is preceded by hist_reclaim —
+       D3_VFS_DELETE on the ring's oldest own-namespace file
+       (XSCR_RECLAIM). Bound is per assist_history_ prefix only:
+       foreign tmpfs files are never reclaim candidates; a foreign
+       CREATE still lands at bound+1. Gapped lineage (foreign delete
+       of the oldest recorded file) refuses typed
+       XSCR_SAVE_REFUSED cause=lineage-gap — the dead entry is
+       dropped so the retry heals (no liveness hole); other reclaim
+       failures refuse cause=reclaim. Invariant: the assistant can
+       never exhaust tmpfs for the rest of the boot; CREATE beyond
+       the namespace bound either reclaims own-namespace or refuses
+       typed. TCG: XSCR_SAVE sid=7, XSCR_RECLAIM assist_history_4,
+       XSCR_SAVE sid=8, T20c foreign-create ok, XSCR_SAVE_REFUSED
+       cause=lineage-gap, XSCR_SAVE sid=9, T20d refused+healed ok,
+       XSCR_RECLAIM assist_history_6, XSCR_SAVE sid=10, T20e
+       foreign-untouched ok, T20 namespace-bound ok; T21
+       XSCR_RESUME_REFUSED cause=forgery + forged-refused ok.
+m-G3-1 closed: all three NEXT drains bound by TOKEN's staged len
+       (bound = armed ? staged : u64::MAX; pull to bound, classify
+       terminal reply — DONE-tail rule made real; sentinel survives
+       only on the lapsed recovery). Sites: userland_rt assist_turn,
+       user/ask ask_turn, assistant mbx_turn.
+m-G3-2 closed: TOOL_TAG_MAX documented as the `]]`-search window;
+       TOOL_TAG_INNER_MAX=94; the dead 95-96 arg band refuses typed.
+m-G3-3 closed: `+N more` markers inside the 896B budget — ls/ps
+       drop-last-row loop, cat byte drops with SEEK-END tail count.
+m-G3-4 closed: Utf8Sink reassembles split sequences across the 8B
+       pull boundary (pending≤4B + flush marker); <nutf8> is per
+       decode unit.
+m-G3-5 closed: provenance witness — xscr_tag (splitmix64-style mix
+       over sid + canonical bytes) committed in the persist Ok arm;
+       RESUME verifies the ring witness → XSCR_RESUME_REFUSED
+       cause=forgery (T21 forged file refused verbatim). Residual
+       collision class recorded in the contract doc — the tag is a
+       provenance witness, not a MAC; boundary = isolation of
+       persisted artifacts, not of principals.
+n-G3-1..4: ask buffers named consts (TOOL_RESULT_MAX /
+       TOOL_CALL_MAX / ASSIST_MAX_PROMPT_BYTES); parse-vs-exec
+       bound-layering comment in assist_toolcall; runner census
+       `[ASK] tN TOOL_LIVE tag=` fixed + count greps the two halves;
+       non-reg census echoes committed in this sidecar.
+
+## TCG evidence — run-g11-tcg.sh iter1 --timeout 4200
+#  (timeout-124 by design; chains=ARBVGCPXTSG11O all
+#  present_in_order; iter1_marker_chains=all_present_in_order;
+#  exit_status=0). The bound→bound+1 epoch sequence verbatim
+#  (kernel/logs/solo-integration/g-corr3-run/logs/):
+    [ASSIST] XSCR_SAVE sid=7 turns=1 bytes=49 file=assist_history_7
+    [ASSIST] XSCR_RECLAIM file=assist_history_4
+    [ASSIST] XSCR_SAVE sid=8 turns=1 bytes=49 file=assist_history_8
+    [ASSIST] T20b reclaim-oldest ok
+    [ASSIST] T20c foreign-create ok
+    [D3] ERR op=0000000000000049 reason=not-found
+    [ASSIST] XSCR_SAVE_REFUSED cause=lineage-gap file=assist_history_5
+    [ASSIST] ERR op=000000000000005e reason=fault
+    [ASSIST] XSCR_SAVE sid=9 turns=1 bytes=43 file=assist_history_9
+    [ASSIST] T20d lineage-gap refused+healed ok
+    [ASSIST] XSCR_RECLAIM file=assist_history_6
+    [ASSIST] XSCR_SAVE sid=10 turns=1 bytes=45 file=assist_history_10
+    [ASSIST] T20e foreign-untouched ok
+    [ASSIST] T20 namespace-bound ok
+    [ASSIST] XSCR_RESUME_REFUSED cause=forgery file=assist_history_10
+    [ASSIST] ERR op=0000000000000050 reason=malformed
+    [ASSIST] T21 forged-transcript refused ok
+    [ASSIST] XSCR_RECLAIM file=assist_history_7
+    [ASSIST] XSCR_SAVE sid=11 turns=1 bytes=60 file=assist_history_11
+    [ASSIST] ASSIST_EVIDENCE_PASS
+#  organic reclaim in the scripted session too: the spawned ask
+#  program's close-persist printed XSCR_RECLAIM file=assist_history_8
+#  on sid=12 (ring held 4 own files).
+#  [ASK] t6 prompt-lapsed — the un-armed (lapsed) recovery drain
+#  exercised in production.
+#
+## tool-convention census echoes (iter1):
+#  ask: call=6 exec=5 refused=1 spliced=6 budget=1 live=3 exit=1
+#       save=1
+#  shell: call=6 exec=5 refused=1 spliced=6 budget=1 live=1 done=3
+#  xscr_resume_none=2 xscr_save=12 shell_ask_save=4 shell_cmd=8
+#  manifest=18 tar=0
+#  detail_found=[ASK] t1 TOOL_LIVE tag=  (the fixed census detail —
+#  the two-half grep counts 3 live legs; pre-fix it matched zero)
+#
+## non-regression — run-userland-tcg.sh iter1
+#  runner: tools/run-userland-tcg.sh --run-root /tmp/g-corr3-nonreg
+#          --repeat 1 --timeout 2400
+#  evidence: kernel/logs/solo-integration/g-corr3-nonreg/logs/
+#            track-u7-userland-tcg.log (+ .cmd.txt sibling)
+#  iter1 chains=ARBVGCPXTSD1D2D3YFHKO  marker_chains=all_present_in_order
+#       order_pairs=all_honored  exit_status=0  iter1_exit_status=124
+#       iter1_timeout_status=timed_out  log_sha256=434a30d5089ba344...
+#
+## non-reg census echoes (iter1):
+#  spawned_run=6 shell_cmd=21 prompt=21 rx_bytes=234 busy_err=55
+#  prompt_lapsed=4 manifest=18 tar=17
+#  fetch_exit=1 ask_exit=1 bench_exit=1 shell_ask_done=1
+#  hello_done=1 killed_pid=1 bands_used=3 bye_exit=1 fr_parking=1
+#  no_such_program=2 read_only_err=1 not_found=1 ls_vfs=1 ls_tmpfs=1
+#  fetch_ns_vfs=1 ask_emitted=1 bench_done=1
+#
+## non-reg typed refusals exercised organically (iter1_fail_pattern):
+#  [ASSIST] ERR op=0x53 reason=malformed  (NEXT on a dead/lapsed turn)
+#  [ASSIST] ERR op=0x5e reason=fault     (SAVE refused typed — the new
+#       lineage-gap reclaim arm; honest ERR, not a silent hang)

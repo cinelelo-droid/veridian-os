@@ -1625,7 +1625,9 @@ mod d3b {
         // Dead-window observation 1: the claim-minted handle is dead
         // under us (the anchor cascade killed it).
         match virtio_get_status(handle_slot) {
-            Err(()) => print("[D3] svc probe: claim handle dead\n"),
+            Err(()) => {
+                print("[D3] svc probe: claim handle dead\n");
+            }
             Ok(_) => {
                 print("[D3] FAIL reason=svc-handle-survived\n");
                 park();
@@ -1662,7 +1664,9 @@ mod d3b {
         // Gen-2 observation 1: a fresh handle cap is live at the same
         // slot — the re-claim re-minted the window.
         match virtio_get_status(handle_slot) {
-            Ok(_) => print("[D3] svc probe: gen-2 handle live\n"),
+            Ok(_) => {
+                print("[D3] svc probe: gen-2 handle live\n");
+            }
             Err(()) => {
                 print("[D3] FAIL reason=svc-gen2-handle-dead\n");
                 park();

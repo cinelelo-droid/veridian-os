@@ -427,6 +427,28 @@ CHAIN_G=(
     "[ASSIST] T18 resume ok"
     "XSCR_RESUME_REFUSED cause=malformed"
     "[ASSIST] T19 malformed-transcript refused ok"
+    # T20 (M-G3-1): the namespace bound — fill to MAX_HISTORY_FILES,
+    # then bound+1 persist reclaims the oldest own file; a foreign
+    # CREATE still lands at bound+1; a foreign-deleted lineage
+    # refuses typed and the retry heals; foreign pads survive a
+    # reclaim under a full tmpfs.
+    "XSCR_SAVE sid=7"
+    "XSCR_RECLAIM file=assist_history_4"
+    "XSCR_SAVE sid=8"
+    "[ASSIST] T20c foreign-create ok"
+    "XSCR_SAVE_REFUSED cause=lineage-gap"
+    "XSCR_SAVE sid=9"
+    "[ASSIST] T20d lineage-gap refused+healed ok"
+    "XSCR_RECLAIM file=assist_history_6"
+    "XSCR_SAVE sid=10"
+    "[ASSIST] T20e foreign-untouched ok"
+    "[ASSIST] T20 namespace-bound ok"
+    # T21 (m-G3-5): a well-formed forged ASCR on the lineage name —
+    # the provenance witness refuses it typed.
+    "XSCR_RESUME_REFUSED cause=forgery"
+    "[ASSIST] T21 forged-transcript refused ok"
+    "XSCR_RECLAIM file=assist_history_7"
+    "XSCR_SAVE sid=11"
     "[ASSIST] ASSIST_EVIDENCE_PASS"
     "[ASSIST] ASSIST_REGISTERED name=assistant"
     "[ASSIST] serving door=97"
@@ -856,7 +878,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
 
     # Corroboration detail: the wire bytes the script produced.
-    for detail in "[ASK] sid=" "[ASK] t1 emitted=" "[ASK] t2 emitted=" "[ASK] TOOL_CALL call=" "[ASK] TOOL_EXEC bytes=" "[ASK] TOOL_RESULT bytes=" "[ASK] TOOL_SPLICED sid=" "[ASK] TOOL_REFUSED code=" "[ASK] TOOL_BUDGET exhausted" "[ASK] TOOL_LIVE tag=" "[ASK] save bytes=" "[ASK] emitted=" "[SHELL] TOOL_EMIT scripted tag=" "[SHELL] TOOL_CALL call=" "[SHELL] TOOL_REFUSED code=" "[SHELL] TOOL_BUDGET exhausted" "[SHELL] TOOL_LIVE tag=" "[SHELL] tool done calls=" "XSCR_RESUME none" "XSCR_SAVE sid=" "XSCR_AUTO_SAVE sid=" "[TMPFS] serving door=97"; do
+    for detail in "[ASK] sid=" "[ASK] t1 emitted=" "[ASK] t2 emitted=" "[ASK] TOOL_CALL call=" "[ASK] TOOL_EXEC bytes=" "[ASK] TOOL_RESULT bytes=" "[ASK] TOOL_SPLICED sid=" "[ASK] TOOL_REFUSED code=" "[ASK] TOOL_BUDGET exhausted" "[ASK] t1 TOOL_LIVE tag=" "[ASK] save bytes=" "[ASK] emitted=" "[SHELL] TOOL_EMIT scripted tag=" "[SHELL] TOOL_CALL call=" "[SHELL] TOOL_REFUSED code=" "[SHELL] TOOL_BUDGET exhausted" "[SHELL] TOOL_LIVE tag=" "[SHELL] tool done calls=" "XSCR_RESUME none" "XSCR_SAVE sid=" "XSCR_AUTO_SAVE sid=" "[TMPFS] serving door=97"; do
         line="$(grep -anF "$detail" "$scan_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
@@ -872,7 +894,9 @@ for ((i = 1; i <= repeat_n; i++)); do
     echo "iter${i}_ask_tool_refused_count=$(grep -acF '[ASK] TOOL_REFUSED code=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_ask_tool_spliced_count=$(grep -acF '[ASK] TOOL_SPLICED sid=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_ask_tool_budget_count=$(grep -acF '[ASK] TOOL_BUDGET exhausted' "$scan_log" || true)" >> "$cmd_side"
-    echo "iter${i}_ask_tool_live_count=$(grep -acF '[ASK] TOOL_LIVE tag=' "$scan_log" || true)" >> "$cmd_side"
+    # n-G3-3: real lines are `[ASK] tN TOOL_LIVE tag=` — the leg tag
+    # breaks the substring, so the census greps the two halves.
+    echo "iter${i}_ask_tool_live_count=$(grep -aF '[ASK]' "$scan_log" | grep -acF 'TOOL_LIVE tag=' || true)" >> "$cmd_side"
     echo "iter${i}_shell_tool_call_count=$(grep -acF '[SHELL] TOOL_CALL call=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_shell_tool_exec_count=$(grep -acF '[SHELL] TOOL_EXEC bytes=' "$scan_log" || true)" >> "$cmd_side"
     echo "iter${i}_shell_tool_refused_count=$(grep -acF '[SHELL] TOOL_REFUSED code=' "$scan_log" || true)" >> "$cmd_side"
