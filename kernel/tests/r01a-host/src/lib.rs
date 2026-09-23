@@ -8457,3 +8457,14 @@ pub mod r_i_rev3;
 // capacity arm / debug-only tripwire / untyped free ordering; mint
 // call-site + funnel census pins; ledger-row-at-END + sidecar fields.
 pub mod r_cap_audit1;
+
+
+// Lane `audit/d3-1` (audit-d3-1): the sixth external audit — the D3
+// session/framing backbone: client pull core, d3_contract alphabet +
+// codecs, D3SessionTable, provider plumbing, the v1 blk door, cross-
+// service pull consistency, TOCTOU. Report/field-block pins, per-
+// finding anchors (ride-along reach chain, Lapsed-set vs kernel
+// alphabet, ERR mask vs exact set, unconverted legs, unbounded
+// arm_pull, codecs, harness drift), conformant anchors incl. the
+// pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
+pub mod r_d3_audit1;
