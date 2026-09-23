@@ -591,11 +591,16 @@ mod tests {
         ] {
             assert!(last.contains(needle), "i-rev-3 row missing `{needle}`");
         }
-        assert_eq!(
-            rev_pos,
-            rows.len() - 1,
-            "the i-rev-3 row is not the last `## U-ledger` row"
-        );
+        // Re-aimed post-audit-cap-1: successor rows append at END —
+        // END relaxed to the successor-family whitelist convention.
+        for next_row in &rows[rev_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows i-rev-3: {next_row:?}"
+            );
+        }
         for prev_row in &rows[..rev_pos] {
             assert!(
                 prev_row.starts_with("| i2-corr |")
