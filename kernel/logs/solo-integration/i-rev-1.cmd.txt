@@ -1,0 +1,104 @@
+# i-rev-1 — internal adversarial + fidelity review of a-i1-corr
+# lane: i/rev-1 off hoplite/parion-f1e092d0 (head 6b045a41 — the
+#        a-i1-corr merge, e24a9795 + 072829d8; review-lane discipline:
+#        report + pins + ledger row + sidecar only, never fix;
+#        parallel lanes G13/U14/audit-shell-1 disjoint)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-c4cd21a5b75741e3a46bb22938fae726)
+BASE: hoplite/parion-f1e092d0 @ 6b045a41
+BRANCH: i/rev-1
+COMMITS: i-rev-1: ×1
+SCOPE: docs/audits/REVIEW-INTERNAL-I1-2026-09-23.md (the report —
+       findings C/M/m/n with file:line + repro, per-axis verdicts,
+       dispositions, evidence reproduction, refusal-path audit,
+       suite honesty, diff hygiene, exit recommendation + discharge
+       matrix); kernel/tests/r01a-host/src/r_i_rev1.rs ×9 pins +
+       lib.rs registration; TRACK-U-NATIVE-USERLAND.md `## U-ledger`
+       row at END; this sidecar. Reviewed surface (read-only):
+       kernel/src/cap/space.rs, kernel/src/sched/scheduler.rs,
+       kernel/src/syscall/mod.rs, init/src/spawn_door.rs,
+       init/src/loader.rs, init/src/loader/spawn_pool.rs,
+       registry/src/main.rs, shared/src/spawn_contract.rs,
+       docs/ring0/ABI-FREEZE-1.0.md, conformance manifest,
+       kernel/tests/r01a-host/src/{r_i1_corr,r_i_audit1,u_corr2,
+       track_u8}.rs.
+VERDICT: REVISE — 0 critical / 1 major / 2 minor / 4 notes
+       (compact 0c/1M/2m/4n).
+
+AXIS VERDICTS:
+1. Ordering proof under adversarial timing — FINDINGS-FILED.
+   Single-deleter mark→capture→gates→erase→sweep ordering verified
+   airtight (bind pre-capture swept, post-capture the in-hold dying
+   check refuses, post-erase None refuses; CAP_SPACE→THREADS nest
+   legal — the inverse is the banned order). Two defeats:
+   M-I1-1 — `dying` is non-monotonic: the three fail-closed gates
+   (:3486/:3496/:3506) write `dying = false` unconditionally against
+   a mark SYS_PROCESS_EXIT authored (:1271). Kill×exit: undo in the
+   mark→switch window strands a never-reaped corpse — reaper
+   ready=dying&&Inactive never refires → band reads live forever
+   (A-I1-1 consequence class, second mechanism) + pending-exit
+   record + recorded VSpace stranded forever (delete_thread has no
+   release_pending_exit arm) + ×8 exhausts the 8-slot table → exit
+   refused system-wide; a third actor can re-survive a stale
+   (probe-class) binding post-capture/pre-erase; and a kill inside
+   the unreaped Inactive-window strands the record with NO clobber
+   at all. m-I1-1 — thread_idx_by_tid resolves BEFORE
+   with_tcb_object_mut's hold: the checked flag and the bound object
+   can describe different occupants across erase+recycle.
+2. Stale-identity refusal — SOUND with n-I1-2. Probe binds the
+   RECORDED tid (monotonic NEXT_TID — never an innocent); never-bound
+   band → PLACEHOLDER refusal → typed stale-binding (retry-legal);
+   stale band cap → cap-no-longer-resolves → kill-failed, never a
+   wrong victim; ordering already-exited < stale-check < delete
+   verified. The verdict folds stale/dying/never-bound into one
+   label (outcome correct, label coarse — HELLO epoch probe shares).
+3. Phdr validator — FINDINGS-FILED. All three arithmetic classes
+   checked at both anchors; every staged page zero-filled incl.
+   padding (per-page write_bytes + the stack/DDENV arms) — A-I1-3
+   dead. Survivors: agent_staged_pages' unchecked end-page (m-I1-2 —
+   fail-closed demand count), file_off_base unchecked-but-
+   unreachable-to-wrap under the stage bound (n-I1-1).
+4. WRITE-only LOOKUP mint — SOUND with n-I1-3. No in-tree caller
+   receives on a resolved EP; ambient WRITE to every named EP is the
+   sanctioned residual (the class-gate is the fence).
+5. Amendment — SOUND. code 16 contiguous, V2 [u64;5]→[u64;6], §13
+   row verbatim, manifest regenerated (guard PASS).
+6. Pins/suite honesty — SOUND with n-I1-4. r_i1_corr pins assert
+   shapes+behavior; the re-aimed reproducer proves the fix in a
+   single-deleter model (can't express the undo clobber — named for
+   the corrective's reproducer arm).
+
+FINDINGS (anchors in the report):
+  M-I1-1 Major — scheduler.rs:3486/:3496/:3506 + syscall/mod.rs:1271
+    + scheduler.rs:3982 + PENDING_EXIT_VSPACES[8] — non-monotonic
+    dying → permanent corpse + stranded record/VSpace + exhaustion.
+  m-I1-1 minor — syscall/mod.rs:1427-1503 — resolution outside hold.
+  m-I1-2 minor — loader.rs:743 — unchecked agent_staged_pages sum.
+  n-I1-1 note — loader.rs:2788 — unchecked file_off_base (unreachable).
+  n-I1-2 note — spawn_door.rs:522-527 + scheduler.rs:1806 +
+    spawn_pool.rs:272 — three-way stale-binding fold.
+  n-I1-3 note — registry/src/main.rs:155-160 — ambient-WRITE residual.
+  n-I1-4 note — r_i_audit1.rs:248-352 — single-deleter-only fixture.
+
+PINS: kernel/tests/r01a-host/src/r_i_rev1.rs ×9 — undo-count + no-
+  was_dying + ready predicate + release-site absence + mark ordering;
+  resolution-before-hold ordering; stale-identity verbatim + band_tid
+  + placeholder + monotonic tids; phdr checks ×2 anchors + zero-fill
+  arms + unchecked survivors; WRITE mint; amendment verbatim; report
+  fields; ledger-row-at-END + a-i1-corr predecessor; sidecar fields;
+  report↔ledger tally consistency.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3077 passed; 0 failed; 19 ignored
+      (+ 19 doctests) — 3068 base at merge head + r_i_rev1 ×9
+  tools/check-abi-freeze.sh → PASS (exit 0) — manifest byte-identical,
+      the §13 amendment row verbatim.
+
+HOLD DISCHARGE: review lane — findings reported, never fixed; report +
+  pins + ledger row + sidecar only. Observability: the M-I1-1
+  interleavings need ≥2 CPUs — mechanism-pinned at source, same class
+  as the audit's own A-I1-1 chain (no TCG leg exists); host reproducer
+  is single-deleter by design (n-I1-4 names the missing arm).

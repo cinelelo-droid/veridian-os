@@ -344,7 +344,9 @@ mod tests {
         );
     }
 
-    /// The lane's row is the last row of `## U-ledger` and the
+    /// The lane's row stands in `## U-ledger` immediately before the
+    /// i-rev-1 review row (the ledger-position re-anchor convention —
+    /// the review's own pin owns the END assertion now) and the
     /// sidecar carries the convention fields at the lane path.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
@@ -354,14 +356,19 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
-        assert!(
-            last.starts_with("| a-i1-corr |"),
-            "last U-ledger row is `{last}`, expected `| a-i1-corr |`"
-        );
+        let idx = rows
+            .iter()
+            .position(|l| l.starts_with("| a-i1-corr |"))
+            .expect("the a-i1-corr row is gone");
+        let row = rows[idx];
         for needle in ["corr/a-i1", "corr a-i1:", "stale-binding"] {
-            assert!(last.contains(needle), "a-i1-corr row missing `{needle}`");
+            assert!(row.contains(needle), "a-i1-corr row missing `{needle}`");
         }
+        assert!(
+            rows[idx + 1].starts_with("| i-rev-1 |"),
+            "the row after a-i1-corr is `{}`, expected `| i-rev-1 |`",
+            rows[idx + 1]
+        );
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
         let sidecar =

@@ -8179,6 +8179,13 @@ pub mod r_g4_corr;
 // re-aimed audit pins, the ledger row at END, the sidecar fields.
 pub mod r_i1_corr;
 
+// ─── Lane i-rev-1: review of a-i1-corr — defect-evidence pins ──────
+// The non-monotonic `dying` undo + stranded pending-exit record
+// (M-I1-1), the resolution-before-hold bind seam (m-I1-1), the
+// unchecked phdr survivors (m-I1-2/n-I1-1), stale-identity refusal
+// verbatim, WRITE mint, amendment verbatim, report+ledger+sidecar.
+pub mod r_i_rev1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

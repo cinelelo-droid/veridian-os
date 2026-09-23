@@ -734,9 +734,11 @@ mod tests {
         }
     }
 
-    /// The audit lane's row stands and the corrective's row is the
-    /// last row of `## U-ledger`; the audit's sidecar still exists at
-    /// the convention path with the required fields.
+    /// The audit lane's row stands, the corrective's row stands
+    /// immediately before the i-rev-1 review row (the ledger-position
+    /// re-anchor convention — the review's own pin owns the END
+    /// assertion now); the audit's sidecar still exists at the
+    /// convention path with the required fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
@@ -745,18 +747,22 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("no U-ledger rows").to_string();
-        assert!(
-            last.starts_with("| a-i1-corr |"),
-            "a-i1-corr is not the END row of ## U-ledger: {last}"
-        );
+        let idx = rows
+            .iter()
+            .position(|l| l.starts_with("| a-i1-corr |"))
+            .expect("a-i1-corr's U-ledger row is gone");
         assert!(
             rows.iter().any(|r| r.starts_with("| audit-init-1 |")),
             "the audit-init-1 row is gone"
         );
         for needle in ["corr/a-i1"] {
-            assert!(last.contains(needle), "a-i1-corr row missing `{needle}`");
+            assert!(rows[idx].contains(needle), "a-i1-corr row missing `{needle}`");
         }
+        assert!(
+            rows[idx + 1].starts_with("| i-rev-1 |"),
+            "the row after a-i1-corr is `{}`, expected `| i-rev-1 |`",
+            rows[idx + 1]
+        );
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
         let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
