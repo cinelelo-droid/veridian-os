@@ -38,7 +38,10 @@ mod tests {
     /// leaf-flagged direct-map copy, DetectorOffline, tombstone-first
     /// destroy, roottask registration, running-root exemptions — and
     /// +1 unsafe (the unmap_page_expect unsafe-walk block, mm 61->62,
-    /// the first hop to carry an unsafe delta); asm unchanged.
+    /// the first hop to carry an unsafe delta); asm unchanged;
+    /// arch-r1-corr adds +139 (arch +120: interrupts +82, syscall +32,
+    /// ioapic +4, context +2; sched +19) and +2 unsafe (the two
+    /// fastpath fpu_save mirrors, arch syscall 10->12); asm unchanged.
     const EXPECT_FILES: usize = 248;
     // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
     // +137 carried by the cap-r1-corr merge — published figure is
@@ -48,8 +51,8 @@ mod tests {
     // Re-aim (virt-r1-corr-merge): a-arch-corr +144 → 143,215;
     // virt-r1-corr +162 (CAP_SPACE umbrella, extent probe, armed-record
     // retire, typed refusals) → merged recount 143,377 / 558 / 133.
-    const EXPECT_LOC: usize = 143_377;
-    const EXPECT_UNSAFE: usize = 558;
+    const EXPECT_LOC: usize = 143_516;
+    const EXPECT_UNSAFE: usize = 560;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -223,7 +226,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,377", "558", "133"] {
+        for s in ["248", "143,516", "560", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

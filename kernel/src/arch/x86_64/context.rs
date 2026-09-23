@@ -431,6 +431,8 @@ pub fn clear_ts() {
 
 /// Set CR0.TS bit — re-arms the lazy-FPU trap after a scoped clear.
 /// The same `or cr0, 8` sequence `switch_to` and the user trampolines use.
+/// F-ARCH-REV-1-4 (arch-r1-corr): `or` writes SF/ZF/PF — `preserves_flags`
+/// is not claimed.
 #[inline]
 pub fn set_ts() {
     unsafe {
@@ -439,7 +441,7 @@ pub fn set_ts() {
             "or rax, 8",
             "mov cr0, rax",
             out("rax") _,
-            options(nomem, nostack, preserves_flags)
+            options(nomem, nostack)
         );
     }
 }

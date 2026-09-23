@@ -641,14 +641,16 @@ mod tests {
         // Re-aim (mem-r1-corr-merge): merged count 143,071.
         // Re-aim (virt-r1-corr-merge): merged recount 143,377
         // (a-arch-corr +144 → 143,215; virt-r1 +162).
+        // Re-aim (arch-r1-corr): arch-r1-corr +139/+2-unsafe →
+        // 143,516 / 560.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_377, 558, 133),
-            "the post-virt-r1-corr-merge recount cells drifted"
+            (248, 143_516, 560, 133),
+            "the post-arch-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 558;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 560;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

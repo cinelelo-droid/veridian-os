@@ -3718,6 +3718,23 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         drop(thread);
         drop(q);
 
+        // F-ARCH-REV-1-2 (arch-r1-corr): retire the deleted index's FPU
+        // owner record on EVERY core's queue — the record lives on
+        // whichever CPU the thread last ran FPU state on, which is not
+        // necessarily its assigned_cpu after migration. A stale record
+        // would refuse a remote `ensure_fpu_saved` indefinitely (the
+        // migrate/affinity doors stay fail-closed while the owner CPU
+        // stays FPU-quiet) and let the next #NM on that CPU write the
+        // dead thread's live registers into the recycled occupant's
+        // save area. Each queue lock is taken bare — no scheduler lock
+        // is held here.
+        for queue in CORE_QUEUES.iter() {
+            let mut guard = queue.lock();
+            if guard.fpu_owner == Some(thread_idx) {
+                guard.fpu_owner = None;
+            }
+        }
+
         // i1-corr2/M-I1-1 (ii): a successful erase releases the erased
         // index's pending-exit record. A kill landing inside the unreaped
         // Inactive window (exit marked dying, blocked, reaper not yet
@@ -4345,10 +4362,12 @@ fn execute_switch(pending: PendingSwitch) {
     // F-ARCH-1-2 + F-ARCH-1-3 (a-arch-corr): if the outgoing thread owns
     // this CPU's FPU, capture its live registers HERE — the only CPU that
     // can — before switch_to re-arms CR0.TS. The owner record then never
-    // survives a switch, so `ensure_fpu_saved` from a foreign CPU can
-    // never snapshot the wrong registers into a migrated TCB; a lingering
-    // record (contended try-lock) is deferred-correct — the owning CPU's
-    // next #NM flushes it.
+    // survives a switch into migration reach — on the slowpath via this
+    // flush, and on the syscall fastpath via its inline mirror
+    // (F-ARCH-REV-1-2, arch-r1-corr) — so `ensure_fpu_saved` from a
+    // foreign CPU can never snapshot the wrong registers into a migrated
+    // TCB; a lingering record (contended try-lock) is deferred-correct —
+    // the owning CPU's next #NM flushes it.
     {
         let mut q = CORE_QUEUES[cpu].lock();
         ensure_fpu_saved_in_queue(&mut q, cpu, old_idx);

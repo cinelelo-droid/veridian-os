@@ -1,0 +1,98 @@
+# arch-r1-corr — the arch-rev-1 corrective: land every finding of
+# docs/reviews/REV-ARCH-1.md (REVISE 0c/1M/2m/3n) on corr/arch-r1;
+# nothing beyond the review's scope moved.
+# lane: corr/arch-r1 off hoplite/parion-f1e092d0 (base head 29ee7bca,
+# the review/arch-1 merge)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-36de4cd973fb4041997f87996d33d73f)
+BASE: hoplite/parion-f1e092d0 @ 29ee7bca
+BRANCH: corr/arch-r1
+COMMITS: corr arch-r1: ×1
+SCOPE: kernel/src/arch/x86_64/interrupts.rs (six unwired ring-3 doors
+       routed through handle_user_fault — #DB debug, #BP breakpoint,
+       #NP segment_not_present, #SS stack_segment, #AC
+       alignment_check, #XM simd_fp; kernel-only #BR/#TS/#MF/#VE keep
+       halt_loop + `kernel-only` comments; NMI/#DF/#MC carry
+       hardware-door comments; #NM keeps the lazy-FPU service door;
+       new shared park_faulted() helper — snapshot-equivalent serial
+       record + block_current(Faulted) + true; the stale-cap None arm
+       parks identically — F-ARCH-REV-1-1/-1-3);
+       kernel/src/sched/scheduler.rs (delete_thread sweeps all four
+       CORE_QUEUES' fpu_owner records post-erase — F-ARCH-REV-1-2;
+       execute_switch invariant comment names the fastpath mirror —
+       F-ARCH-REV-1-6); kernel/src/arch/x86_64/syscall.rs (two inline
+       fpu_owner flush mirrors ahead of the CALL and REPLY arm
+       `q.current` repoints — clear_ts/fpu_save/set_ts bracket +
+       record clear, while THREADS + queue locks are held —
+       F-ARCH-REV-1-2); kernel/src/arch/x86_64/context.rs (set_ts
+       drops preserves_flags — `or rax,8` writes SF/ZF/PF —
+       F-ARCH-REV-1-4); kernel/src/arch/x86_64/ioapic.rs
+       (write_register/read_register narrowed to file-private
+       unsafe fn — the IOAPIC_LOCK wrapper is the only door —
+       F-ARCH-REV-1-5); pins re-aimed in-lane (r_arch_rev1 test1-5,
+       r_arch_corr f_arch_1_4 — `// Re-aim (arch-r1-corr):`);
+       host pins r_arch_r1_corr.rs ×6 at lib.rs END; recount
+       248/143,516/560/133 (+139/+2-unsafe); TCB statement §2/§3 +
+       hop (xvi); three inventory doc recount rows; r42_2/r42_6/
+       r_mem_rev1 constants; one `| arch-r1-corr |` row at END of
+       ## U-ledger.
+METHOD: F-ARCH-REV-1-1 — the door census enumerates every vector the
+       IDT installs; each ring-3-raisable one leads with
+       `if handle_user_fault(frame, 0) { return; }` (#PF keeps its
+       faulting_address arg) so a ring-3 origin takes
+       snapshot→park→handler-dispatch and a kernel origin falls
+       through to the kept halt/print disposition; the claim
+       "halt_loop unreachable from ring-3 faults" is now literally
+       true for all ten routed vectors; #DB routes identically — the
+       livelock dies because the thread parks, not because the event
+       is masked. F-ARCH-REV-1-2 — the owner record dies with the
+       index on every queue at delete time, and the two fastpath
+       repoints flush inline (the shared helper can't run there —
+       it try_locks a TCB already held); the a-arch-corr invariant
+       "a live owner record never survives a switch into migration
+       reach" now holds on fastpath AND slowpath. F-ARCH-REV-1-3 —
+       `with_endpoint_mut`'s None (stale/dead cap) takes the same
+       park_faulted path as the never-registered case; a dead
+       handler ≡ no handler; only `cs&3!=3` keeps return false.
+       F-1-4 — options(nomem, nostack), preserves_flags dropped.
+       F-1-5 — visibility narrowed; the mutual-exclusion contract
+       sentence survives contiguous. F-1-6 — the invariant comment
+       names the inline mirror so claim ≡ code.
+PINS:
+  kernel/tests/r01a-host/src/r_arch_r1_corr.rs (new, at lib.rs END):
+    every_ring3_raisable_vector_routes_to_fault_dispatch
+    fpu_owner_clear_on_delete_and_fastpath_mirrors
+    stale_cap_none_parks_faulted
+    notes_asm_contract_visibility_and_claim_precision
+    stale_review_pins_re_aimed
+    ledger_row_at_end_and_sidecar_fields
+  re-aimed in-lane: r_arch_rev1 (rev1_f_arch_rev_1_1 census 10
+    doors + kernel-only set; rev1_f_arch_rev_1_2 delete sweep +
+    fastpath mirrors; rev1_f_arch_rev_1_3 None→park_faulted;
+    rev1_f_arch_rev_1_4 !preserves_flags; rev1_f_arch_1_5 private
+    regsel primitives); r_arch_corr (f_arch_1_4 None arm →
+    park_faulted marker).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+VERDICT:
+  Corrective landed — all six findings dispositioned on
+  corr/arch-r1; pins + docs + ledger + sidecar carried.
+  Concurrency findings mechanism-pinned (TCG can't express the
+  interleavings).
+
+== host suite (r01a-host) ==
+SUITE RESULT:
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+exit=0
+test result: ok. 3536 passed; 0 failed; 19 ignored; 0 measured;
+             0 filtered out
+
+== check-abi-freeze ==
+ABI FREEZE:
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)

@@ -45,17 +45,21 @@ pub const MAX_IRQ_LINE: u16 = (0x100 - IOREDTBL_BASE as u16) / 2;
 ///
 /// Selects the register using IOREGSEL, then writes 32-bit data to IOWIN.
 /// # Safety
-/// Must be called with a valid base address. Only one CPU should program
-/// the I/O APIC at a time (caller must ensure mutual exclusion).
-pub unsafe fn write_register(base: *mut u8, reg: u8, data: u32) {
+/// Must be called with a valid base address; the caller must ensure mutual exclusion —
+/// F-ARCH-REV-1-5 (arch-r1-corr): the contract is now ENFORCED by file
+/// privacy, so every caller is inside the `without_interrupts` +
+/// `IOAPIC_LOCK` wrapper hold.
+unsafe fn write_register(base: *mut u8, reg: u8, data: u32) {
     write_volatile(base.add(IOREGSEL) as *mut u32, reg as u32);
     write_volatile(base.add(IOWIN) as *mut u32, data);
 }
 
 /// Read from an I/O APIC register.
 /// # Safety
-/// Must be called with a valid base address.
-pub unsafe fn read_register(base: *mut u8, reg: u8) -> u32 {
+/// Must be called with a valid base address, inside the
+/// `without_interrupts` + `IOAPIC_LOCK` hold — file-private for the
+/// same reason as `write_register`.
+unsafe fn read_register(base: *mut u8, reg: u8) -> u32 {
     write_volatile(base.add(IOREGSEL) as *mut u32, reg as u32);
     read_volatile(base.add(IOWIN) as *mut u32)
 }

@@ -372,3 +372,16 @@ Re-derived under the stated convention after merging `corr/virt-r1` onto
 the a-arch-corr tree: **248 .rs / 143,377 LoC / 558 lexical unsafe /
 133 `asm!`** — +162 LoC net vs the a-arch-corr-merge figure; unsafe and
 `asm!` unchanged.
+
+## arch-r1-corr recount row (2026-09-23 — re-derived post-arch-r1-corr)
+
+Re-derived under the stated convention on the `corr/arch-r1` own-tree:
+**248 .rs / 143,516 LoC / 560 lexical unsafe / 133 `asm!`** — +139
+LoC net vs the virt-r1-corr-merge figure (`arch/` +120: `interrupts`
++82 — the six newly-wired ring-3 doors + kernel-only comments;
+`syscall` +32 — the two fastpath owner-flush mirrors; `ioapic` +4 —
+file-private regsel primitives + doc; `context` +2 — the honest
+`set_ts` options; `sched/` +19: `scheduler` +19 — the delete-time
+all-queue `fpu_owner` sweep + claim-precision comment); +2 unsafe
+(the two fastpath `unsafe {}` `fpu_save` mirrors, arch
+`x86_64/syscall` 10→12); `asm!` unchanged.

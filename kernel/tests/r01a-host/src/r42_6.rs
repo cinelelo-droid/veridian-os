@@ -305,19 +305,23 @@ mod tests {
     /// +144 LoC net, +1 unsafe +1 asm! (`context::set_ts`) —
     /// 248 .rs / 142,690 LoC / 558 unsafe / 133 asm!; the doc tails
     /// gained an a-arch-corr recount section each.
+    /// Re-aim (arch-r1-corr): the six F-ARCH-REV-1-1..6 fixes carry
+    /// +139 LoC net, +2 unsafe (the fastpath `unsafe {}` fpu_save
+    /// mirrors), +0 asm! — 248 .rs / 143,516 LoC / 560 unsafe /
+    /// 133 asm!.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_377, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 143_516, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "143,377", "558", "133"] {
+            for s in ["42.6", "9495733d", "248", "143,516", "560", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }
