@@ -8879,3 +8879,11 @@ pub mod r_u16;
 // successor-family whitelist + sidecar fields.
 pub mod r_virt_r1_corr;
 pub mod r_arch_rev1;
+
+// arch-r1-corr — REV-ARCH-1.md corrective post-fix pins: the
+// ring-3-raisable door census (F-ARCH-REV-1-1), the delete-time
+// fpu_owner sweep + fastpath flush mirrors (F-ARCH-REV-1-2), the
+// stale-cap shared park (F-ARCH-REV-1-3), the set_ts/ioapic note
+// anchors (F-ARCH-REV-1-4/-5), the claim-precision anchor (-1-6),
+// re-aimed review pins, and the ledger-row position + sidecar fields.
+pub mod r_arch_r1_corr;

@@ -20,7 +20,11 @@
 //!     `halt_loop`), -1-4 (`set_ts` declares `preserves_flags` while
 //!     `or rax,8` writes EFLAGS), -1-5 (the raw regsel primitives stay
 //!     `pub unsafe`), -1-6 (claim-vs-code precision on the merge
-//!     recount + the fastpath exception);
+//!     recount + the fastpath exception) — Re-aim (arch-r1-corr): the
+//!     finding pins now assert post-fix truth at equal-or-greater
+//!     strength (full door coverage, delete-time owner sweep +
+//!     fastpath flush mirrors, shared `park_faulted`, honest asm
+//!     options, file-private regsel primitives);
 //!   * the report's shape and the `| arch-rev-1 |` ledger position —
 //!     the successor-family whitelist admits `| arch-` for the next
 //!     arch-* lane (prior lanes' pins untouched per the review-lane
@@ -227,74 +231,76 @@ mod tests {
         );
     }
 
-    /// F-ARCH-REV-1-1 — the unwired ring-3 exception doors still halt or
-    /// livelock: #XM, #AC halt; #DB print+returns under TF; #NP/#SS halt.
-    /// The pin asserts the *finding's* anchors — the four wired doors are
-    /// the only ones reaching handle_user_fault.
+    /// F-ARCH-REV-1-1 — Re-aim (arch-r1-corr): the coverage is now
+    /// complete — every ring-3-raisable door routes through
+    /// `handle_user_fault`'s shared dispatch (handler-registered →
+    /// forward; none → snapshot + `Faulted` park + handled). The door
+    /// census is TEN call sites: the four originally-wired doors
+    /// (#DE/#UD/#GP/#PF) plus #DB/#BP/#NP/#SS/#AC/#XM. Kernel-only
+    /// vectors keep their halt with a recorded kernel-only reason.
     #[test]
     fn rev1_f_arch_rev_1_1_uncovered_ring3_doors_still_halt() {
         let int = flat(&read_anchor(INT));
-        // The wired doors: exactly four call sites for handle_user_fault.
+        // Re-aim (arch-r1-corr): ten call sites now — #DE/#DB/#BP/#UD/
+        // #NP/#SS/#GP/#PF/#AC/#XM. (#NM stays the lazy-FPU service door:
+        // it is already handled by the switch, not a parkable fault.)
         assert_eq!(
             int.matches("handle_user_fault(frame,").count(),
-            4,
-            "the wired-door count drifted — re-run the door census"
+            10,
+            "the ring-3 door census drifted — re-run it"
         );
-        // #XM handler is untouched by the corrective — still halts.
+        // Re-aim (arch-r1-corr): every newly-wired ring-3-raisable door
+        // leads with the dispatch call; its kernel-context disposition
+        // (the surviving print or halt) follows only when
+        // handle_user_fault declines the frame.
         // (Body windows bound at the next `pubextern"C"fn` so a
         // following function's name can't satisfy or trip a needle.)
-        let xm = int
-            .find("fnsimd_fp_handler")
-            .expect("simd_fp_handler gone");
-        let xm_end = int[xm + 20..]
-            .find("pubextern\"C\"fn")
-            .map(|p| xm + 20 + p)
-            .unwrap_or(xm + 1200);
-        let xm_body = &int[xm..xm_end.min(int.len())];
-        assert!(
-            xm_body.contains("halt_loop()") && !xm_body.contains("handle_user_fault(frame"),
-            "#XM now forwards to handle_user_fault — re-aim this pin"
-        );
-        // #AC handler halts.
-        let ac = int
-            .find("fnalignment_check_handler")
-            .expect("alignment_check_handler gone");
-        let ac_end = int[ac + 20..]
-            .find("pubextern\"C\"fn")
-            .map(|p| ac + 20 + p)
-            .unwrap_or(ac + 1200);
-        let ac_body = &int[ac..ac_end.min(int.len())];
-        assert!(
-            ac_body.contains("halt_loop()") && !ac_body.contains("handle_user_fault(frame"),
-            "#AC now forwards to handle_user_fault — re-aim this pin"
-        );
-        // #DB handler print+returns — no park, no halt (TF livelock).
-        let db = int
-            .find("fndebug_handler")
-            .expect("debug_handler gone");
-        let db_end = int[db + 20..]
-            .find("pubextern\"C\"fn")
-            .map(|p| db + 20 + p)
-            .unwrap_or(db + 1200);
-        let db_body = &int[db..db_end.min(int.len())];
-        assert!(
-            !db_body.contains("handle_user_fault(frame") && !db_body.contains("block_current"),
-            "#DB changed disposition — re-aim this pin"
-        );
-        // #NP/#SS handlers halt (conditional ring-3 reach).
         for name in [
+            "fndebug_handler",
+            "fnbreakpoint_handler",
             "fnsegment_not_present_handler",
             "fnstack_segment_handler",
+            "fnalignment_check_handler",
+            "fnsimd_fp_handler",
         ] {
-            let p = int.find(name).expect("{name} gone");
+            let p = int.find(name).unwrap_or_else(|| panic!("{name} gone"));
             let end = int[p + 20..]
                 .find("pubextern\"C\"fn")
                 .map(|e| p + 20 + e)
                 .unwrap_or(p + 1200);
             let b = &int[p..end.min(int.len())];
             assert!(
-                b.contains("halt_loop()"),
-                "{name} no longer halts — re-aim this pin"
+                b.contains("handle_user_fault(frame,0)"),
+                "{name} no longer routes through the fault dispatch"
+            );
+            assert!(
+                b.contains("F-ARCH-REV-1-1(arch-r1-corr)"),
+                "{name} lost its arch-r1-corr reach comment"
+            );
+        }
+        // Re-aim (arch-r1-corr): kernel-only vectors keep their halt —
+        // each carries the recorded kernel-only reason so the
+        // "halt_loop unreachable from ring-3 faults" claim reads
+        // literally: no ring-3-raisable door falls through here.
+        for name in [
+            "fnbound_range_handler",
+            "fninvalid_tss_handler",
+            "fnx87_fpu_handler",
+            "fnvirtualization_handler",
+        ] {
+            let p = int.find(name).unwrap_or_else(|| panic!("{name} gone"));
+            let end = int[p + 20..]
+                .find("pubextern\"C\"fn")
+                .map(|e| p + 20 + e)
+                .unwrap_or(p + 1200);
+            let b = &int[p..end.min(int.len())];
+            assert!(
+                b.contains("halt_loop()") && !b.contains("handle_user_fault(frame"),
+                "{name} changed disposition — kernel-only census drifted"
+            );
+            assert!(
+                b.contains("kernel-only"),
+                "{name} lost its kernel-only comment"
             );
         }
         // The dispatch table still routes vectors 1/11/12/17/19 to them.
@@ -319,19 +325,22 @@ mod tests {
         );
     }
 
-    /// F-ARCH-REV-1-2 — the `fpu_owner` record survives fastpath
-    /// switch-outs and is never cleared on delete; the flush's result is
-    /// discarded.
+    /// F-ARCH-REV-1-2 — Re-aim (arch-r1-corr): the owner record now
+    /// dies with both endpoints — `delete_thread` sweeps every core's
+    /// queue for the deleted idx, and both fastpath switch arms mirror
+    /// `execute_switch`'s flush inline while their locks are already
+    /// held.
     #[test]
     fn rev1_f_arch_rev_1_2_stale_owner_lifecycle() {
         let sched = flat(&read_anchor(SCHED));
-        // The flush runs but its bool is discarded — a contended try-lock
-        // leaves the record standing.
+        // The slowpath flush is unchanged.
         assert!(
             sched.contains("letmutq=CORE_QUEUES[cpu].lock();ensure_fpu_saved_in_queue(&mutq,cpu,old_idx);"),
             "the execute_switch flush changed shape — re-aim"
         );
-        // delete_thread never touches fpu_owner (the body is bounded by
+        // Re-aim (arch-r1-corr): delete_thread now retires the deleted
+        // idx's owner record on EVERY core's queue — post-erase, locks
+        // dropped, one queue lock at a time (the body is bounded by
         // the next function, fastpath_switch).
         let del = sched
             .find("pubfndelete_thread(thread_idx:usize)")
@@ -341,28 +350,60 @@ mod tests {
             .expect("fastpath_switch gone — rebind the delete_thread window");
         let del_body = &sched[del..next_fn];
         assert!(
-            !del_body.contains("fpu_owner"),
-            "delete_thread now clears fpu_owner — re-aim F-ARCH-REV-1-2"
+            del_body.contains("forqueueinCORE_QUEUES.iter()")
+                && del_body.contains("guard.fpu_owner==Some(thread_idx)")
+                && del_body.contains("guard.fpu_owner=None;"),
+            "delete_thread lost its all-queue fpu_owner sweep — re-aim"
         );
-        // The fastpath performs a real switch without execute_switch
-        // (the `q.current` re-point + `active_on_cpu` stamp live in the
-        // extern fn; the cr3/rsp/sysretq tail lives in the asm stub).
+        // The sweep must sit after the erase + lock drops, before the
+        // pending-exit release — the post-erase window.
+        let erase_at = del_body
+            .find("*thread=None;")
+            .expect("the erase moved");
+        let sweep_at = del_body
+            .find("forqueueinCORE_QUEUES.iter()")
+            .expect("the sweep moved");
+        let release_at = del_body
+            .find("release_pending_exit(thread_idx)")
+            .expect("the pending-exit release moved");
+        assert!(
+            erase_at < sweep_at && sweep_at < release_at,
+            "the fpu_owner sweep left its post-erase window"
+        );
+        // Re-aim (arch-r1-corr): the fastpath's real switch still
+        // bypasses execute_switch — but each arm now mirrors the flush
+        // inline: owner-record check on the current idx → bracketed
+        // clear_ts/fpu_save/set_ts → record cleared, immediately before
+        // `q.current` repoints.
         let sys = flat(&read_anchor(SYSCALL_X86));
         let fp = sys
             .find("fntry_fastpath_lookup")
             .expect("try_fastpath_lookup gone");
-        let fp_body = &sys[fp..(fp + 14000).min(sys.len())];
+        let fp_body = &sys[fp..(fp + 16000).min(sys.len())];
         assert!(
             fp_body.contains("q.current=Some(receiver_idx);")
                 && fp_body.contains("active_on_cpu=Some(cpuasu8)")
                 && sys.contains("sysretq"),
             "the fastpath no longer switches — re-aim F-ARCH-REV-1-2"
         );
-        assert!(
-            !fp_body.contains("ensure_fpu_saved_in_queue")
-                && !fp_body.contains("execute_switch"),
-            "the fastpath now flushes the owner record — re-aim"
+        assert_eq!(
+            fp_body
+                .matches("ifq.fpu_owner==Some(current_idx){")
+                .count(),
+            2,
+            "a fastpath arm lost its inline owner flush"
         );
+        for needle in [
+            "context::clear_ts();",
+            "context::fpu_save(&mutcurrent_entry.tcb.fpu_state)",
+            "context::set_ts();",
+            "q.fpu_owner=None;",
+        ] {
+            assert!(
+                fp_body.contains(needle),
+                "the fastpath flush lost `{needle}`"
+            );
+        }
         // Fresh slots always take the fninit arm — the pollution is
         // inert today (recorded bound).
         let tcb = flat(&read_anchor(TCB));
@@ -372,9 +413,11 @@ mod tests {
         );
     }
 
-    /// F-ARCH-REV-1-3 — a registered-but-dead handler cap still reaches
-    /// `halt_loop`: the park arm keys on `is_none()`, while the
-    /// `with_endpoint_mut` `None` arm returns false to the halt callers.
+    /// F-ARCH-REV-1-3 — Re-aim (arch-r1-corr): the stale-cap `None` arm
+    /// no longer bails to `halt_loop` — it takes the SAME `park_faulted`
+    /// path as the handlerless arm (a registered-but-dead handler ≡ no
+    /// handler for safety); only a kernel-context fault keeps
+    /// `return false`.
     #[test]
     fn rev1_f_arch_rev_1_3_dead_handler_cap_still_halts() {
         let int = flat(&read_anchor(INT));
@@ -382,40 +425,68 @@ mod tests {
             .find("fnhandle_user_fault")
             .expect("handle_user_fault gone");
         let body = &int[huf..(huf + 14000).min(int.len())];
-        // Park only on absent cap.
+        // Both failure arms park: absent cap and dead cap alike.
         assert!(
-            body.contains("None=>") && body.contains("ThreadState::Faulted"),
-            "the handlerless park arm changed shape"
+            body.contains("None=>") && body.contains("park_faulted("),
+            "a handlerless/dead-cap park arm changed shape"
         );
-        // The send's None arm still returns false.
+        // Re-aim (arch-r1-corr): the stale-cap arm now delegates to the
+        // shared park — no `None => false` survives inside the dispatch.
         assert!(
-            body.contains("None=>false"),
-            "the stale-cap arm no longer returns false — re-aim F-ARCH-REV-1-3"
+            !body.contains("None=>false"),
+            "a stale-cap `None => false` bail survives — re-aim"
+        );
+        assert!(
+            body.contains("None=>park_faulted("),
+            "the stale-cap arm lost its park_faulted delegate"
+        );
+        // The shared helper carries the park + handled tail — the same
+        // path the handlerless arm takes.
+        let pf = int
+            .find("fnpark_faulted(")
+            .expect("park_faulted helper gone");
+        let pf_body = &int[pf..(pf + 1600).min(int.len())];
+        assert!(
+            pf_body
+                .contains("block_current(crate::sched::tcb::ThreadState::Faulted);true}"),
+            "park_faulted lost its Faulted-block → handled tail"
         );
         // The resolution gate is cap_usable — revoked/freed fails it.
         assert!(
             body.contains("with_endpoint_mut(&fault_handler,"),
             "the handler resolution no longer goes through with_endpoint_mut"
         );
-        // The parked-on-registered shape: all three arms (handlerless /
-        // delivered / queued) park on Faulted — one call-site spells it
-        // with a trailing comma.
+        // The parked-on-registered shape: the delivered and queued arms
+        // still park on Faulted directly inside the dispatch window.
         assert!(
-            body.matches("ThreadState::Faulted").count() >= 3,
+            body.matches("ThreadState::Faulted").count() >= 2,
             "a forward arm lost its Faulted park"
+        );
+        // The only `return false` left gates kernel-context faults —
+        // the cs&3 check still precedes every park.
+        assert!(
+            body.contains("cs&3!=3{returnfalse;"),
+            "the kernel-context-only false return moved"
         );
     }
 
-    /// F-ARCH-REV-1-4 — `set_ts` declares `preserves_flags` while its
-    /// `or rax, 8` writes EFLAGS (latent asm-contract violation).
+    /// F-ARCH-REV-1-4 — Re-aim (arch-r1-corr): `set_ts` still `or`s
+    /// rax but no longer claims `preserves_flags` — the asm contract
+    /// now admits the flags `or rax,8` writes.
     #[test]
     fn rev1_f_arch_rev_1_4_set_ts_flag_contract() {
         let ctx = flat(&read_anchor(CTX));
         let st = ctx.find("fnset_ts()").expect("set_ts gone");
         let body = &ctx[st..(st + 1200).min(ctx.len())];
+        // Re-aim (arch-r1-corr): the false flag-preservation claim is
+        // dropped; the options are exactly nomem+nostack.
         assert!(
-            body.contains("orrax,8") && body.contains("preserves_flags"),
-            "set_ts no longer both `or`s rax and claims preserves_flags — re-aim"
+            body.contains("orrax,8") && !body.contains("preserves_flags"),
+            "set_ts regained preserves_flags or lost its or — re-aim"
+        );
+        assert!(
+            body.contains("options(nomem,nostack)"),
+            "set_ts's asm options changed shape"
         );
         // clear_ts stays honest (clts does not touch flags; no claim).
         assert!(
@@ -424,9 +495,11 @@ mod tests {
         );
     }
 
-    /// F-ARCH-REV-1-5 + verified-good F-ARCH-1-5 — every regsel→IOWIN
-    /// sequence runs inside `without_interrupts(|| { IOAPIC_LOCK.lock();
-    /// ... })`, and the raw primitives remain `pub unsafe`.
+    /// F-ARCH-REV-1-5 + verified-good F-ARCH-1-5 — Re-aim
+    /// (arch-r1-corr): every regsel→IOWIN sequence still runs inside
+    /// `without_interrupts(|| { IOAPIC_LOCK.lock(); ... })`, and the
+    /// raw primitives are now file-private — the wrapper is the only
+    /// door.
     #[test]
     fn rev1_f_arch_1_5_ioapic_lock_covers_every_sequence() {
         let io = flat(&read_anchor(IOAPIC));
@@ -454,12 +527,26 @@ mod tests {
                 "{name} lost its single-hold read-modify-write"
             );
         }
-        // The raw primitives stay `pub unsafe` — the finding's anchor.
+        // Re-aim (arch-r1-corr): the raw primitives are file-private
+        // now — the serialized wrapper is the only door; no caller
+        // outside the without_interrupts+IOAPIC_LOCK hold can run a
+        // regsel→IOWIN pair.
         assert!(
-            io.contains("pubunsafefnwrite_register")
-                && io.contains("pubunsafefnread_register"),
-            "the raw regsel primitives lost their `pub` — re-aim F-ARCH-REV-1-5"
+            !io.contains("pubunsafefnwrite_register")
+                && !io.contains("pubunsafefnread_register")
+                && !io.contains("pub(crate)unsafefn")
+                && !io.contains("pubsafefnwrite_register"),
+            "a raw regsel primitive regained visibility — re-aim"
         );
+        assert!(
+            io.contains("unsafefnwrite_register(base:*mutu8")
+                && io.contains("unsafefnread_register(base:*mutu8"),
+            "write_register/read_register's shape moved"
+        );
+        // The only callers live inside the lock hold: every
+        // write_register/read_register call site sits within a
+        // without_interrupts closure (verified by the per-op scan
+        // above) — no bare `ioapic::write_register` door remains.
     }
 
     /// Verified-good — F-ARCH-1-6/F-ARCH-1-7: the redirect scans all

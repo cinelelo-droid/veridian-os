@@ -206,17 +206,23 @@ mod tests {
         let marker = flat_b
             .find("nofault_handler")
             .expect("the handlerless marker is gone");
-        let park = flat_b[marker..]
-            .find("ThreadState::Faulted")
+        // Re-aim (arch-r1-corr): the park is now the shared
+        // `park_faulted` helper — the handlerless arm delegates
+        // (marker → call ordering), and the helper's own body carries
+        // the Faulted block + handled=true tail.
+        let park_call = flat_b[marker..]
+            .find("park_faulted(")
             .map(|p| marker + p)
-            .expect("the Faulted park is gone from the None arm");
-        let handled = flat_b[park..]
-            .find("returntrue;")
-            .map(|p| park + p)
-            .expect("the None arm no longer reports handled");
+            .expect("the handlerless arm no longer calls park_faulted");
+        assert!(marker < park_call, "handlerless arm: marker → park call moved");
+        let flat_i = flat(&intr);
+        let pf = flat_i
+            .find("fnpark_faulted(")
+            .expect("park_faulted helper gone");
+        let pf_body = &flat_i[pf..(pf + 1600).min(flat_i.len())];
         assert!(
-            marker < park && park < handled,
-            "handlerless arm: park → handled ordering moved"
+            pf_body.contains("block_current(crate::sched::tcb::ThreadState::Faulted);true}"),
+            "park_faulted lost its Faulted-block → handled tail"
         );
         // The fault snapshot is recorded for postmortem on both arms.
         assert!(body.contains("fault_snapshot = Some("));

@@ -63,6 +63,15 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
 
 /// Debug Exception (#DB, vector 1)
 pub extern "C" fn debug_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): a ring-3 `popfq` can set TF — every
+    // following instruction then raises #DB and a print+return disposition
+    // livelocks the CPU on serial output. Route identically to the other
+    // wired doors: the livelock dies because the thread parks on Faulted,
+    // not because the event is masked. A kernel-context #DB keeps the
+    // print+return disposition (no halt, no park).
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
 }
 
@@ -70,10 +79,20 @@ pub extern "C" fn debug_handler(frame: &InterruptFrame) {
 pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] NMI at RIP={:#018x}", frame.rip);
     // NMI can indicate hardware failure — log but continue
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — NMI is hardware-
+    // sourced; no ring-3 instruction raises it.
 }
 
 /// Breakpoint (#BP, vector 3)
 pub extern "C" fn breakpoint_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): `int3` is ring-3-raisable at any CPL
+    // (it skips the gate DPL check) — the same fault dispatch covers it:
+    // a registered handler receives the breakpoint; a handlerless thread
+    // parks on Faulted. Kernel-context #BP (the boot self-check) keeps
+    // the non-fatal print+return.
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!("[EXCEPTION] #BP Breakpoint at RIP={:#018x}", frame.rip);
     // Breakpoints are non-fatal — used for debugging
 }
@@ -81,6 +100,8 @@ pub extern "C" fn breakpoint_handler(frame: &InterruptFrame) {
 /// Overflow (#OF, vector 4)
 pub extern "C" fn overflow_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #OF Overflow at RIP={:#018x}", frame.rip);
+    // #OF is not ring-3-raisable in long mode (`into` is #UD in 64-bit);
+    // the non-fatal print+return is correct.
 }
 
 /// Bound Range Exceeded (#BR, vector 5)
@@ -89,6 +110,10 @@ pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
         "[EXCEPTION] #BR Bound Range Exceeded at RIP={:#018x}",
         frame.rip
     );
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — `bound` is #UD in
+    // 64-bit mode, so this is a dead vector ring-3 cannot raise; the
+    // Faulted park's "halt_loop unreachable from ring-3 faults" claim
+    // never had a door here.
     halt_loop();
 }
 
@@ -215,6 +240,11 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
     crate::serial_println!("╚══════════════════════════════════════════╝");
     crate::serial_println!("[FATAL] Double Fault is unrecoverable — halting.");
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only door — #DF is a
+    // compound exception delivered while dispatching a prior fault,
+    // so the pushed frame's cs is already kernel; by the time we are
+    // here, parking can't safely run (the fault delivery mechanism
+    // itself faulted). halt_loop stands.
     halt_loop();
 }
 
@@ -225,11 +255,22 @@ pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
         frame.rip,
         frame.error_code
     );
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — hardware task
+    // switching is disabled in long mode, so no ring-3 instruction
+    // raises #TS; a delivery here means a corrupt TSS/IST (a kernel
+    // bug), which halt_loop rightly treats as fatal.
     halt_loop();
 }
 
 /// Segment Not Present (#NP, vector 11)
 pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): a ring-3 `mov ds/es` (or iretq)
+    // naming a non-present descriptor raises #NP — conditional on a
+    // GDT/LDT entry existing, but ring-3-raisable all the same. Same
+    // dispatch as the other wired doors.
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!(
         "[EXCEPTION] #NP Segment Not Present at RIP={:#018x}, selector={:#x}",
         frame.rip,
@@ -240,6 +281,12 @@ pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
 
 /// Stack-Segment Fault (#SS, vector 12)
 pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): ring-3 `mov ss`/`iretq` against a
+    // non-present or bad stack descriptor raises #SS — same conditional
+    // reach as #NP; route identically.
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!(
         "[EXCEPTION] #SS Stack Fault at RIP={:#018x}, error={:#x}",
         frame.rip,
@@ -481,11 +528,21 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
 /// x87 FPU Error (#MF, vector 16)
 pub extern "C" fn x87_fpu_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only in practice —
+    // `init_fpu` never sets CR0.NE (context.rs leaves bit 5 clear), so
+    // x87 errors route to legacy IRQ13, not this vector. A delivery
+    // means kernel state changed out from under that assumption.
     halt_loop();
 }
 
 /// Alignment Check (#AC, vector 17)
 pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): a ring-3 `popfq` can set AC, after
+    // which any misaligned access raises #AC — ring-3-raisable, same
+    // dispatch as the other wired doors.
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!(
         "[EXCEPTION] #AC Alignment Check at RIP={:#018x}, error={:#x}",
         frame.rip,
@@ -498,11 +555,20 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
 pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MC Machine Check at RIP={:#018x}", frame.rip);
     crate::serial_println!("[FATAL] Machine Check — possible hardware failure. Halting.");
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #MC is hardware-
+    // sourced (MCE banks), never a ring-3 instruction's exception.
     halt_loop();
 }
 
 /// SIMD Floating-Point (#XM/#XF, vector 19)
 pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
+    // F-ARCH-REV-1-1 (arch-r1-corr): the #NM first-touch arm seeds
+    // MXCSR 0x1F80 (all exceptions masked) but a ring-3 `ldmxcsr` can
+    // re-unmask at will — the next faulting SSE op raises #XM. Same
+    // dispatch as the other wired doors.
+    if handle_user_fault(frame, 0) {
+        return;
+    }
     crate::serial_println!(
         "[EXCEPTION] #XM SIMD Floating-Point at RIP={:#018x}",
         frame.rip
@@ -513,6 +579,9 @@ pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
 /// Virtualization Exception (#VE, vector 20)
 pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
+    // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #VE is produced by
+    // VT-x machinery (EPT violations exit to the VMM, not the host IDT);
+    // native ring-3 cannot raise it.
     halt_loop();
 }
 
@@ -526,6 +595,21 @@ pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
 }
 
 // ─── Userland Exception Routing ──────────────────────────────────────────
+
+/// Park the faulting ring-3 thread on `ThreadState::Faulted` and report
+/// the exception handled. The door every ring-3-raised vector takes when
+/// no forward can run: no registered handler, a registered-but-dead
+/// handler cap (F-ARCH-REV-1-3), or a forward the endpoint queued.
+fn park_faulted(current_idx: usize, frame: &InterruptFrame, why: &'static str) -> bool {
+    crate::serial_println!(
+        "[USERFAULT] ring-3 fault, {why} — parking thread {} as Faulted (vector={} rip={:#x})",
+        current_idx,
+        frame.vector,
+        frame.rip
+    );
+    crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+    true
+}
 
 fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // Only route exceptions originating from Ring 3
@@ -567,16 +651,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 // comment promised — while the CPU keeps scheduling.
                 // halt_loop stays reserved for faults in kernel context
                 // (cs&3==0 returns false above, before this point).
-                crate::serial_println!(
-                    "[USERFAULT] ring-3 fault, no fault_handler — parking thread {} as Faulted (vector={} rip={:#x})",
-                    current_idx,
-                    frame.vector,
-                    frame.rip
-                );
-                crate::sched::scheduler::block_current(
-                    crate::sched::tcb::ThreadState::Faulted,
-                );
-                return true;
+                return park_faulted(current_idx, frame, "no fault_handler");
             }
         };
 
@@ -659,7 +734,14 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
-        None => false,
+        // F-ARCH-REV-1-3 (arch-r1-corr): `with_endpoint_mut` returned
+        // `None` — the registered handler cap is stale or dead (revoked
+        // derivation edge, freed endpoint). A registered-but-dead handler
+        // is indistinguishable from no handler for safety purposes: take
+        // the same Faulted park. `return false` here would fall through
+        // to the caller's `halt_loop` — F-ARCH-1-4's consequence on the
+        // stale-cap trigger.
+        None => park_faulted(current_idx, frame, "fault_handler cap dead"),
     }
 }
 

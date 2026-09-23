@@ -497,6 +497,22 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         receiver_entry.tcb.state = ThreadState::Running;
         receiver_entry.tcb.active_on_cpu = Some(cpu as u8);
 
+        // F-ARCH-REV-1-2 (arch-r1-corr): the fastpath switch bypasses
+        // `execute_switch`'s owner flush — mirror it here while
+        // THREADS[current] and CORE_QUEUES[cpu] are both already held
+        // (the in-queue helper's own try_lock would fail on the held
+        // TCB). The save brackets clear_ts/set_ts so no FPU-class
+        // instruction runs under TS=1 inside the queue hold — a live
+        // owner record never survives this switch either.
+        if q.fpu_owner == Some(current_idx) {
+            crate::arch::x86_64::context::clear_ts();
+            unsafe {
+                crate::arch::x86_64::context::fpu_save(&mut current_entry.tcb.fpu_state);
+            }
+            crate::arch::x86_64::context::set_ts();
+            q.fpu_owner = None;
+        }
+
         q.current = Some(receiver_idx);
         receiver_entry.sched_ctx.replenish(q.local_ticks);
 
@@ -710,6 +726,22 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                             current_entry.tcb.priority,
                             current_entry.tcb.donated_by,
                         );
+                }
+
+                // F-ARCH-REV-1-2 (arch-r1-corr): same mirror as the CALL
+                // arm — this switch also bypasses `execute_switch`'s
+                // owner flush, so the live owner record is captured on
+                // the owning CPU before `q.current` repoints, while
+                // THREADS[current] and the queue lock are already held.
+                if q.fpu_owner == Some(current_idx) {
+                    crate::arch::x86_64::context::clear_ts();
+                    unsafe {
+                        crate::arch::x86_64::context::fpu_save(
+                            &mut current_entry.tcb.fpu_state,
+                        );
+                    }
+                    crate::arch::x86_64::context::set_ts();
+                    q.fpu_owner = None;
                 }
 
                 q.current = Some(reply_idx);
