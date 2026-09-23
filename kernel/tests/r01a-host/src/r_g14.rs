@@ -192,8 +192,9 @@ mod tests {
         }
     }
 
-    /// (vii) The lane's row is the last row of `## G-ledger`, after
-    /// `| G13 |`, carrying the inject bounds + the marker evidence.
+    /// (vii) The lane's row sits at the END of `## G-ledger` after
+    /// `| G13 |` carrying the inject bounds + the marker evidence;
+    /// successor-lane rows (audit / G / corrective) may follow it.
     #[test]
     fn ledger_row_at_end() {
         let ledger = read_anchor(ASSESSMENT)
@@ -207,19 +208,31 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
-        assert!(
-            last.starts_with("| G14 |"),
-            "last G-ledger row is `{last}`, expected `| G14 |`"
-        );
+        // G14's row holds its position; successor lanes (audit-llm-1
+        // appended at END, then any `| G` / `| a-` corrective) may
+        // follow it — the merge-fix convention re-aims the tail pin
+        // instead of blocking the next lane's row.
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| G14 |"))
+            .expect("the G14 ledger row is gone");
+        let row = rows[pos];
         for needle in [
             "ai/g14-meminject",
             "ai g14:",
             "mem_inject",
             "g14.cmd.txt",
         ] {
-            assert!(last.contains(needle), "G14 row missing `{needle}`");
+            assert!(row.contains(needle), "G14 row missing `{needle}`");
         }
+        let next_row = rows.get(pos + 1).copied();
+        assert!(
+            next_row.is_none()
+                || next_row.unwrap().starts_with("| audit-")
+                || next_row.unwrap().starts_with("| G")
+                || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows G14: {next_row:?}"
+        );
     }
 
     /// (viii) The sidecar exists at the convention path carrying the

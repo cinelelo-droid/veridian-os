@@ -1,0 +1,105 @@
+# audit-llm-1 — eighth external audit: the llm_agent inference core —
+# the bench domain (llm_agent main + microtensor), the real engine
+# layer (assist_engine model reader + ggml dequant blocks,
+# tokenizer, decode engine + forward impls + sampler), the
+# microtensor-kv-cache crates (ring/paged/multi/layout/planner), the
+# prompt/memory/transcript splice path (assist_toolcall, toolcall,
+# assistant), and the G6 quant migrator (tools/gguf_quantize.py).
+# lane: audit/llm-1 off hoplite/parion-f1e092d0 (head 477f4447)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-7584aaafb2614332a81a341911da5025)
+BASE: hoplite/parion-f1e092d0 @ 477f4447
+BRANCH: audit/llm-1
+COMMITS: audit llm-1: ×1
+SCOPE: llm_agent/src (all 714 + 681 — _start, SMP job protocol,
+       run_microtensor_validation, from_safetensors_ptr,
+       signed_nibble/scale_for/from_int4_parts, scalar + AVX2
+       int4/f32 kernels, register + vision-wait + idle);
+       assist_engine/model/src (reader.rs 402, ggml.rs 303,
+       value.rs 328 — GGUF v3 parse, five ggml block types,
+       byte_size fail-closed); assist_engine/decode/src
+       (engine.rs 140, gguf_model.rs 586, stub.rs 436,
+       sampler.rs 25, scratch.rs 97, model.rs 78 — generate
+       bounds, dequant_row strides, forward impls, Greedy);
+       assist_engine/tokenizer/src (bpe/spm/pretok/bytes/vocab —
+       bounded merge loops, sorted-index vocab);
+       crates/microtensor-kv-cache/src (ring.rs 175, paged.rs 217,
+       multi.rs 830, layout.rs 117, planner.rs 289 — wrap
+       machinery + contract comments); crates/microtensor-core/
+       src/quant/int4.rs (313 — core int4 convention);
+       shared/src/assist_toolcall.rs (619 — verb alphabet,
+       compose_prompt, tool_turn bounds); userland_rt/src/
+       toolcall.rs (assist_turn, mem_collect/inject_compose,
+       tool_loop); assistant/src/main.rs (load_real_model carve,
+       new_engine fail_on_context_full, generate_v2 engine-
+       per-turn, turn_record_len walk, hist_witness, RESUME);
+       init/src/loader.rs + init/src/main.rs (weights staging
+       Option arm); tools/gguf_quantize.py (339 — G6 pack
+       conventions).
+METHOD: source-level re-derivation of every anchor at 477f4447;
+       host-arithmetic reproduction of the filed arms (the `8+n`
+       wrap lands an aligned base+4; i8 `nibble − zp` wraps at
+       the extremes; len_tokens saturates while head_token wraps
+       — the pos freeze); the ctx=36 carve re-derived against
+       load_real_model + the G10 bound analysis. No TCG leg —
+       the filed arms are byte-shape/arithmetic, on-metal fires
+       named as gaps (prior-cycle convention).
+PINS: kernel/tests/r01a-host/src/r_llm_audit1.rs — report
+       presence + sections + verdict + count; findings' field
+       blocks ×8; F-LLM-1-1 wrap anchors (read_unaligned,
+       add(8+n), alignment-only gate, unconditional caller,
+       loader Option staging) + host wrap model; F-LLM-1-2
+       pos=len_tokens at gguf_model+stub vs ring contract comment
+       + saturating len + engine gate + domain pin + freeze
+       model; F-LLM-1-3 done-bits/generation/clear/proceed-
+       timeout + stale JOB_C_PTR anchors; F-LLM-1-4 scalar+AVX2
+       i8 subtract + host wrap model; F-LLM-1-5 absent-blob arm;
+       F-LLM-1-6 honesty anchors (header-skip parse, Greedy-only
+       vs G5 doc, register-then-idle tail, dead unwrap arms,
+       GGUF extent bounds, f16 inf/NaN, untrimmed compose);
+       F-LLM-1-7 llm_agent even→HIGH vs core even→LOW vs GGML
+       pack + asymmetric-byte model; F-LLM-1-8 paged return +
+       planner +1023; dequant block census (5 blocks × parse +
+       dequantize + byte sizes + byte_size fail-closed +
+       dequant_row 7 arms + fail-closed default + 5 checked
+       strides + 7 extent bounds); bound-check census (ggml
+       parse/dequantize ×5 each, engine bounds, ring push
+       bounds, QuantizedTensor asserts); conformant anchors
+       (witness, record walk, whole-turn evict, kv_total.max
+       carve bound, tokenizer bounds, reader checked_add);
+       coverage-matrix rows + columns; ledger-row-END + sidecar
+       fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → see report verdict (suite run at commit)
+  tools/check-abi-freeze.sh → PASS (read-only lane: zero wire
+    change by construction)
+
+VERDICT:
+  findings-filed — 0c/2M/2m/4n. F-LLM-1-1 (major):
+    from_safetensors_ptr `8+n` wraps usize + no extent bound —
+    crafted header len lands the tensor inside header bytes
+    (silent) or past staged pages (fault). F-LLM-1-2 (major):
+    pos=kv.len_tokens() under wrap → frozen RoPE post-capacity
+    in the advertised sliding-window mode (both real forward
+    impls; shipped domain safe via fail_on_context_full:true).
+    F-LLM-1-3 (minor): SMP JOB_DONE_BITS not generation-
+    stamped + proceed-on-timeout → stale-bit premature-done +
+    stale JOB_C_PTR write. F-LLM-1-4 (minor): i8 nibble−zp
+    wrap ([−135,135]) in scalar+AVX2 dequant. Notes: absent-
+    weights boot fault; claims-honesty cluster; inverted
+    nibble convention; paged return wart + planner display
+    wrap. KV/transcript desync impossible by construction
+    (engine-per-turn); ctx=36 carve bound fail-closed;
+    GGUF/tokenizer/dequant strides all bounded.
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/2M/2m/4n). No fabricated severities; CONFORMANT only
+  where evidence stands at anchor; parallel-lane files
+  read-only; in-flight work never cited as landed. TCG-only
+  evidence, never hardware — every filed arm is a byte shape
+  or host-checkable arithmetic; the majors' on-metal fires
+  (crafted staged blob, wrap-mode logits) are named gaps.
