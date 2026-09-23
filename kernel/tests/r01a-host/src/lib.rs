@@ -8146,6 +8146,13 @@ pub mod r_g12;
 // at END, and the lane's sidecar fields.
 pub mod r_i_audit1;
 
+// Track G.13 (ai/g13-toollive): the LIVE tool-use leg — avenue-A
+// prompt shaping measured on the real 260k model, honest bound
+// recorded (`[` never reaches argmax — `[[tool:` unreachable), the
+// authored few-shot prompt on the live leg, verdict machinery,
+// frozen grammar/bounds + zero-op wire, ledger row at END, sidecar.
+pub mod r_g13;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

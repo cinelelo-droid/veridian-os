@@ -363,8 +363,9 @@ mod tests {
         }
     }
 
-    /// The lane's row is the last row of `## G-ledger` and the
-    /// sidecar carries the convention fields at the lane path.
+    /// The lane's row stays verbatim in `## G-ledger` (successors
+    /// append after it — G13 holds END) and the sidecar carries the
+    /// convention fields at the lane path.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = g_ledger();
@@ -375,11 +376,17 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().copied().unwrap_or("");
         assert!(
-            last.starts_with("| a-g1-corr |"),
-            "last G-ledger row is `{last}`, expected `| a-g1-corr |`"
+            last.starts_with("| G13 |"),
+            "last G-ledger row is `{last}`, expected `| G13 |`"
         );
+        // This lane's row stays — successor rows append after it.
+        let own = rows
+            .iter()
+            .find(|l| l.starts_with("| a-g1-corr |"))
+            .copied()
+            .unwrap_or("");
         for needle in ["corr/a-g1", "corr a-g1:", "wire-ambiguity", "CLOSED"] {
-            assert!(last.contains(needle), "a-g1-corr row missing `{needle}`");
+            assert!(own.contains(needle), "a-g1-corr row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

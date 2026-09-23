@@ -1,0 +1,140 @@
+# g13 — Track G.13: the assistant's LIVE tool-use leg. Lane
+# ai/g13-toollive off hoplite/parion-f1e092d0.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-18ca075a21d6446f99d48fddf27896c0)
+BASE: hoplite/parion-f1e092d0 @3971a96f (audit-init-1 merged)
+BRANCH: ai/g13-toollive
+COMMITS: ai g13: x1
+SCOPE: user/ask/src/main.rs (ASK_T6 -> the one-example few-shot
+       `files? [[tool:ls tmp:]] files?` — 30B <= ASSIST_CHUNK_BYTES=40,
+       the ordinary inline PROMPT verbatim; +3B vs the G11 shape,
+       zero wire-contract bytes), kernel/tests/r01a-host (new
+       r_g13.rs pins; re-aimed r_g1_corr + r_g_audit1 ledger-tail
+       pins — G13 holds END), the ledger row + this sidecar.
+       ZERO wire/grammar/bounds edits: shared/assist_toolcall.rs,
+       shared/assist_contract.rs, userland_rt/toolcall.rs,
+       assistant/ all untouched.
+
+VERDICT: BOUND — avenue C. Avenue A executed honestly (the shaped
+       few-shot prompt went onto the real TCG leg; the 260k model
+       emitted story prose again — `TOOL_LIVE tag=prose calls=0`).
+       The measured reason: `[` (id 508, the only open-bracket piece
+       in the 512-token vocab) never reaches argmax in any primed
+       context, so `[[tool:` is unreachable under prompt shaping.
+       Avenue B is closed by the lane's own precondition: the model
+       is the external HF checkpoint klosax/tinyllamas-stories-260k —
+       no in-tree corpus or trainer exists (gguf_quantize.py only
+       re-quantizes; make_tiny_llama_gguf.py fabricates weights —
+       an always-tag fabricated model would be a staged demo,
+       refused); the gguf_stories byte-pins bar a swap.
+outcome=bound
+tool_live=0
+measure=host-probe (assist_engine/decode harness — same tokenizer,
+       SPM bos=true, KV-per-turn, greedy argmax as
+       assistant::generate_v2)
+lbracket_rank=255-260/512 (id 508; never argmax in 9 reach contexts)
+argmax_gap=18.079-24.328 logits (min measured 18.079 on the
+       v2-primed t6 context; id-508 logit is -6.058..-13.061)
+prompt_bytes=30 (ASK_T6; +3B over the G11 shape — inside the 40B
+       inline stage; zero wire-contract bytes added)
+best_variant=`files? [[tool:ls tmp:]] files?` — one-example few-shot
+       (the semantically strongest teaching shape that fits inline)
+variants=7 emission variants + 4 <=40B candidates + 9 reach
+       contexts = 20 measurements, all story prose
+
+AVENUE-A PROBE TABLE (host harness, verbatim — rank = sorted-logit
+       position of id 508 `[`, gap = argmax_logit - lbracket_logit):
+       reach v2ctx (t6 splice + v2 prime)      rank 257  gap 18.079
+       reach bare  (bare `ls tmp:` ask)        rank 256  gap 19.936
+       reach logged (the real G12 t6 splice)   rank 256  gap 23.129
+       reach ascii-z                           rank 255  gap 20.216
+       reach ascii-open (context ends on `[`)  rank 256  gap 19.855
+       reach c1 `[[tool:ls tmp:]] [[tool:ls tmp:]]` (33B)
+                                             rank 256  gap 22.875
+       reach c2 `files? [[tool:ls tmp:]] files?` (30B)
+                                             rank 257  gap 24.328
+       reach c3 `say [[tool:ls tmp:]] again` (26B)
+                                             rank 260  gap 23.911
+       reach c4 `ls tmp: [[tool:ls tmp:]]` (26B)
+                                             rank 256  gap 22.794
+       Emission probes (7 prompts, 12-32 new ids each — v1 two-
+       example few-shot 49B, v2 repetition 51B, v3 echo 58B,
+       v4 instruct-wrap 84B, v5 no-history 34B, v6 bare tag 10B,
+       t6-logged 27B): every emission is TinyStories prose —
+       TOOL_TAG_IN_EMIT=false on all seven; no `[`/`]` id (508/509)
+       was ever sampled.
+
+TCG EVIDENCE — tools/run-g12-tcg.sh iter1 --run-root /tmp/g13-run
+#  (committed copies: g13-run/logs/ under this directory)
+#  The shaped ASK_T6 few-shot rode the ordinary inline PROMPT path —
+#  verbatim in the SPLICE text below — and the t6 leg is the
+#  live-model verdict.
+
+verbatim legs (track-g12-tcg.log; serial transcript, nulls stripped):
+
+  [ASSIST] HIST_EVICT reason=ctx sid=12 turns=5->4 bytes=577
+  [ASSIST] SPLICE turns=4 ids=483 ctx=512 text="t
+  ls tmp:
+  assist_history_8 49 1
+  assist_history_9 43 1
+  assist_history_10 14 1
+  assist_history_11 60 1
+  +? more
+  ...            (4 spliced t-records verbatim — the G11/G12
+                  machinery legs that precede t6)
+  files? [[tool:ls tmp:]] files?"     <-- the G13 few-shot, verbatim
+                                          on the ordinary inline
+                                          PROMPT wire (30B <= 40B)
+  [ASK] t6 prompt-lapsed              (armed pull lapsed mid-generate
+                                          — TCG pacing, the designed
+                                          settle-spin recovery path)
+  "" asked Lily.
+  "One day, Lily and her mommy went to the park. They saw a
+  [ASK] t6 emitted=72 bytes=72        <-- the model's real bytes:
+                                          TinyStories prose, no
+                                          `[[` ever sampled
+  [ASK] t6 TOOL_LIVE tag=prose calls=0   <-- the honest bound on the
+                                          real TCG leg — the shaped
+                                          prompt changed nothing
+  [ASK] t7..t9 scripted legs all green (write -> ls -> cat recall);
+  [ASK] save bytes=676; shell sid=13 tool cat second-session recall
+  verbatim (`TOOL_SPLICED sid=13 bytes=41`); write scratch ok;
+  write third refused mem-bound; write boot.log / assist_history_9
+  refused bad-name x2; overwrite ok. The other live-model legs
+  (t1/t2) likewise printed `TOOL_LIVE tag=prose calls=0`; the
+  shell's legs this run are the scripted-emitter `tool` legs —
+  the only live-model legs are the spawned `run ask` t1/t2/t6.
+
+  (the prompt-lapsed -> emitted path is the designed armed-lapse
+  recovery: the domain's generate outran the pull window under TCG,
+  the client settle-spun ASK_SETTLE_SPINS and drained the real 72
+  bytes — same posture as t1/t2 on this boot and as the G12 run's
+  verbatim legs.)
+
+runner verdicts (track-g12-tcg.cmd.txt, verbatim):
+  iter1_chainG12=present_in_order (+ A/R/B/V/G/C/P/X/T/S all in
+    order); iter1_order_pairs=all_honored; iter1_mem_crosscheck=
+    matched; iter1_marker_chains=all_present_in_order;
+    iter1_ask_tool_live_count=3 (t1/t2/t6 — all tag=prose
+    calls=0); exit_status=0; log sha256=f0d541b9…ec9ec0.
+
+GATES: r01a-host suite 3031/0/19 (r_g13 pins x8 + re-aimed
+       r_g1_corr/r_g_audit1 ledger-tail pins; 0 failures);
+       assist_engine/decode g13_probe 1/1 (the bound instrument
+       committed — asserts `[` rank >= 200 + gap > 10 in every
+       context and zero `[[tool:` in every emission);
+       tools/check-abi-freeze.sh PASS (byte-identical — zero wire
+       change); cargo check clean on touched crates
+       (user/ask x86_64-unknown-none, r01a-host host).
+
+DIRECTION NOTE (minimum model where this flips): the grammar is
+       ~15 ids — the blocker is capacity, not context (ctx=512 held
+       the tag in-window at every primed position). Live emission
+       needs a model whose prior places the 7-byte `[[tool:` opener
+       at argmax under instruction — instruct-class models >=135M
+       emit taught inline formats reliably. The in-tree staged
+       SmolLM2-135M's blocker is a separate one (ctx=36 under the
+       96MiB kv carve — a memory-profile bound, not capacity). On a
+       GiB-class profile a 0.5-1B instruct model emits the tag
+       trivially — the honest floor, recorded not faked.

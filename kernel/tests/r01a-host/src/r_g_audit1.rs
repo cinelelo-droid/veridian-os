@@ -539,8 +539,10 @@ mod tests {
         );
     }
 
-    /// This lane's own row is the last row of `## G-ledger`, and the
-    /// sidecar exists at the convention path with the required fields.
+    /// The corrective lane's row stays verbatim in `## G-ledger`
+    /// (successors append after it — G13 holds END), and the
+    /// sidecar exists at the convention path with the required
+    /// fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = g_ledger();
@@ -552,11 +554,17 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().copied().unwrap_or("");
         assert!(
-            last.starts_with("| a-g1-corr |"),
-            "last G-ledger row is `{last}`, expected `| a-g1-corr |`"
+            last.starts_with("| G13 |"),
+            "last G-ledger row is `{last}`, expected `| G13 |`"
         );
+        // The corrective row stays verbatim — successors append at END.
+        let own = rows
+            .iter()
+            .find(|l| l.starts_with("| a-g1-corr |"))
+            .copied()
+            .unwrap_or("");
         for needle in ["a-g1-corr", "corr/a-g1", "corr a-g1:"] {
-            assert!(last.contains(needle), "a-g1-corr row missing `{needle}`");
+            assert!(own.contains(needle), "a-g1-corr row missing `{needle}`");
         }
         // The audit's own row stays — the disposition appends.
         assert!(
