@@ -92,6 +92,28 @@ case("d3_wire", "store-range-huge-count",
      + msg(SR, 1, a2=4)
      + msg(SR, 1, a2=0))
 
+# A-G1-1 (a-g1-corr): the armed-window sentinel-in-data class. ST
+# plants the staged word a hypothetical server serves; the pull
+# model classifies every served word — a DONE/ERR-class word INSIDE
+# the window (before `want` words arrive) is `pull:ambiguity`,
+# never a silent hole; chunks after the refusal keep serving raw
+# (the wire state is the server's).
+ST, DONE, E = 0xFE, 0x35, 0x37
+TYPED_ERR = E | (5 << 32)
+
+case("d3_wire", "armed-sentinel-done",
+     msg(H, 1) + msg(ST, 1, a2=2, a3=DONE) + msg(R, 1, a2=64)
+     + msg(N, 1) + msg(N, 1) + msg(N, 1) + msg(N, 1))
+case("d3_wire", "armed-sentinel-err",
+     msg(H, 1) + msg(ST, 1, a2=1, a3=TYPED_ERR) + msg(R, 1, a2=24)
+     + msg(N, 1) + msg(N, 1) + msg(N, 1) + msg(N, 1) + msg(N, 1))
+case("d3_wire", "armed-sentinel-short",
+     msg(H, 1) + msg(ST, 1, a2=1, a3=E) + msg(R, 1, a2=24)
+     + msg(N, 1) + msg(N, 1) + msg(N, 1))
+case("d3_wire", "armed-clean-close",
+     msg(H, 1) + msg(ST, 1, a2=0, a3=0xAA55) + msg(R, 1, a2=16)
+     + msg(N, 1) + msg(N, 1) + msg(N, 1) + msg(N, 1))
+
 # ── n1-vb-wire ───────────────────────────────────────────────────────
 # VB1 frame: magic u32 0x00314256 | len u32 | class u16 | op u16 | tag u32 | payload
 # classes: 0=CTL 1=FUNC 2=DATA ; CTL ops HELLO=1 HELLO_ACK=2 PING=3 PONG=4

@@ -44,14 +44,64 @@
 //! then single-word corruption — epoch=0/MAX, tid=0, downgrade
 //! shapes) land in `sweep`.
 
+use std::collections::BTreeMap;
+
 use crate::corpus;
 use crate::d3_contract as d3;
 use crate::d3_session::D3SessionTable;
 use crate::g3_contract as g3;
 use crate::prng::SplitMix64;
 
+/// A-G1-1's corpus extension: the `0xFE` pseudo-op plants the staged
+/// word values a hypothetical server would serve — `[0xFE, tid,
+/// word_idx, value, ..]` stages `value` at index `word_idx` of tid's
+/// NEXT armed pull. That is the only way a `.hex` case can place a
+/// DONE/ERR-shaped data word INSIDE an armed window — the audit's
+/// defect shape — since `pull_next` itself only yields `(off, len)`.
+const FUZZ_STAGE: u64 = 0xFE;
+
+/// Benign fill for staged-but-unplanted word indices.
+const DEFAULT_WORD: u64 = 0xA5A5_A5A5_A5A5_A5A5;
+
+/// The client-side bounded pull's per-window state — `want` is the
+/// word bound `pull_bounded` computes (`ceil(armed_len / 8)` — the
+/// session's `pull_next` serves exactly that many words), `got` the
+/// words the pull stored, `stage` the planted values.
+struct PullModel {
+    want: usize,
+    got: usize,
+    stage: BTreeMap<u64, u64>,
+}
+
+/// Per-run pull state: stages not yet armed (`pending`, by tid) and
+/// live armed-window models (`models`, by session index).
+#[derive(Default)]
+struct PullTrace {
+    pending: BTreeMap<u64, BTreeMap<u64, u64>>,
+    models: BTreeMap<usize, PullModel>,
+}
+
+/// Word classes — the mirror of `userland_rt::d3_pull_word`: the
+/// call sentinels first (a transport lapse), then the wire's
+/// DONE/ERR terminator classes, then data.
+enum PullWord {
+    Data,
+    Sentinel,
+    Lapsed,
+}
+
+fn d3_pull_classify(w: u64) -> PullWord {
+    if w == u64::MAX || w == u64::MAX - 1 {
+        PullWord::Lapsed
+    } else if w == d3::D3_OP_DONE || d3::d3_vfs_is_err(w) {
+        PullWord::Sentinel
+    } else {
+        PullWord::Data
+    }
+}
+
 /// One 8-word wire message dispatched against the session machinery.
-fn step(t: &mut D3SessionTable, w: &[u64; 8]) -> String {
+fn step(t: &mut D3SessionTable, tr: &mut PullTrace, w: &[u64; 8]) -> String {
     let op = w[0];
     let tid = w[1];
     match op {
@@ -62,24 +112,88 @@ fn step(t: &mut D3SessionTable, w: &[u64; 8]) -> String {
             Ok(i) => format!("hello:ack:{i}"),
             Err(c) => format!("hello:err:{c}"),
         },
+        FUZZ_STAGE => {
+            tr.pending.entry(tid).or_default().insert(w[2], w[3]);
+            format!("stage:plant:{}:{:#x}", w[2], w[3])
+        }
         d3::D3_OP_CLOSE => match t.find(tid) {
             Some(i) => {
                 t.release(i);
-                format!("close:ack:{i}")
+                match tr.models.remove(&i) {
+                    Some(m) => format!("close:ack:{i};pull:abandoned:{}", m.got),
+                    None => format!("close:ack:{i}"),
+                }
             }
             None => "close:no-session".into(),
         },
         d3::D3_OP_NEXT => match t.find(tid) {
             Some(i) => match t.pull_next(i) {
-                Some((off, len)) => format!("next:chunk:{off}:{len}"),
-                None => "next:done".into(),
+                Some((off, len)) => {
+                    let mut v = format!("next:chunk:{off}:{len}");
+                    if let Some(m) = tr.models.get_mut(&i) {
+                        let wv = m
+                            .stage
+                            .get(&(off / 8))
+                            .copied()
+                            .unwrap_or(DEFAULT_WORD);
+                        match d3_pull_classify(wv) {
+                            PullWord::Data => {
+                                m.got += 1;
+                                v += &format!(";pull:data:{}", m.got);
+                            }
+                            // A-G1-1's fix, asserted: a
+                            // terminator-class word INSIDE the armed
+                            // window is the typed `wire-ambiguity`
+                            // refusal — never a silent hole.
+                            PullWord::Sentinel => {
+                                v += &format!(";pull:ambiguity:{}", m.got);
+                                tr.models.remove(&i);
+                            }
+                            PullWord::Lapsed => {
+                                v += &format!(";pull:lapsed:{}", m.got);
+                                tr.models.remove(&i);
+                            }
+                        }
+                    }
+                    v
+                }
+                None => {
+                    let mut v = "next:done".to_string();
+                    if let Some(m) = tr.models.remove(&i) {
+                        // A DONE word lands cleanly only at the armed
+                        // bound — one earlier and it was a sentinel
+                        // inside the window: ambiguity, never a hole.
+                        v += &if m.got == m.want {
+                            format!(";pull:done:{}", m.got)
+                        } else {
+                            format!(";pull:ambiguity:{}", m.got)
+                        };
+                    }
+                    v
+                }
             },
             None => "next:no-session".into(),
         },
         d3::D3_VFS_READ | d3::D3_OP_LOAD_RANGE => match t.find(tid) {
             Some(i) => {
                 t.arm_pull(i, w[2]);
-                format!("read:arm:{}", w[2])
+                let mut v = format!("read:arm:{}", w[2]);
+                if let Some(stage) = tr.pending.remove(&tid) {
+                    if let Some(old) = tr.models.remove(&i) {
+                        v += &format!(";pull:abandoned:{}", old.got);
+                    }
+                    let want = (w[2] as usize).div_ceil(8);
+                    tr.models.insert(
+                        i,
+                        PullModel {
+                            want,
+                            got: 0,
+                            stage,
+                        },
+                    );
+                    v += &format!(";pull:arm:{want}");
+                }
+                v
             }
             None => "read:no-session".into(),
         },
@@ -130,7 +244,10 @@ fn step(t: &mut D3SessionTable, w: &[u64; 8]) -> String {
         | d3::D3_VFS_DELETE => match t.find(tid) {
             Some(i) => {
                 t.lapse_pull(i);
-                "op:lapse".into()
+                match tr.models.remove(&i) {
+                    Some(m) => format!("op:lapse;pull:abandoned:{}", m.got),
+                    None => "op:lapse".into(),
+                }
             }
             None => "op:no-session".into(),
         },
@@ -156,6 +273,7 @@ fn step(t: &mut D3SessionTable, w: &[u64; 8]) -> String {
 /// The corpus verdict for one case: each message's verdict joined.
 pub fn run(input: &[u8]) -> String {
     let mut t = D3SessionTable::new();
+    let mut tr = PullTrace::default();
     let mut verdicts = Vec::new();
     let mut tail = false;
     for msg in input.chunks(64) {
@@ -167,7 +285,7 @@ pub fn run(input: &[u8]) -> String {
         for (i, b) in msg.chunks(8).enumerate() {
             w[i] = u64::from_le_bytes(b.try_into().unwrap());
         }
-        verdicts.push(step(&mut t, &w));
+        verdicts.push(step(&mut t, &mut tr, &w));
     }
     if tail {
         verdicts.push("tail:short".into());

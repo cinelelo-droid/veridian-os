@@ -368,18 +368,25 @@ mod tests {
                 "D3_VFS_HELLO",
                 "D3_VFS_OPEN",
                 "ServiceName::from_str(WGT_FILE)",
+                // a-g1-corr: the over-budget verdict is the upfront
+                // ceil8(file_len) > cap — the same verdict the per-word
+                // off+8>cap bound produced, now before the pull.
+                "(file_lenasusize).div_ceil(8).saturating_mul(8)>cap",
+                "WGT_REFUSEDreason=over-budget",
                 "D3_VFS_READ",
                 "D3_OP_NEXT",
-                "off+8>cap",
-                "WGT_REFUSEDreason=over-budget",
                 "D3_VFS_CLOSE",
                 "GgufFile::parse",
             ],
         );
         // The refuse arm bound-checks BEFORE the store and abandons the
         // stream — close + report, never a partial parse.
-        let chk = leg.find("off+8>cap").expect("bound check present");
-        let store = leg.find("(base+off)as*mutu64").expect("the staged write");
+        let chk = leg
+            .find("saturating_mul(8)>cap")
+            .expect("bound check present");
+        let store = leg
+            .find("(base+off+i*8)as*mutu64")
+            .expect("the staged write");
         assert!(chk < store, "the bound check precedes the store");
         // Declared-budget and band consts come from the shared contract —
         // the domain never redeclares them.

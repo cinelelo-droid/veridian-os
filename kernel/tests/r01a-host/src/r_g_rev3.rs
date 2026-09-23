@@ -347,11 +347,13 @@ mod tests {
         let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
         assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
         // audit-g1 (the second external audit's row) appends after the
-        // corrective row — the row still sits second-to-last with only
-        // `audit-g1` following.
+        // corrective row; a-g1-corr (that audit's corrective row)
+        // appends after it — the row still ends the ledger.
         let succ = rows.next().expect("the audit-g1 row must follow G-corr-3");
         assert_eq!(succ, "audit-g1", "a different row follows G-corr-3");
-        assert!(rows.next().is_none(), "a ledger row follows audit-g1");
+        let corr = rows.next().expect("the a-g1-corr row must follow audit-g1");
+        assert_eq!(corr, "a-g1-corr", "a different row follows audit-g1");
+        assert!(rows.next().is_none(), "a ledger row follows a-g1-corr");
     }
 
     /// The `G-rev-3` row itself is complete: verdict + counts + the
