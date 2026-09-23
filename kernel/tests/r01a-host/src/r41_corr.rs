@@ -175,7 +175,8 @@ mod tests {
     /// same lifecycle discipline `unmap_iova` applies to the domain's
     /// own `mappings` ledger — and the `record_window`/`get_or_insert`
     /// first-wins contract is unchanged (the needle stays at
-    /// handoff.rs:327, the r40_rev_corr pin's anchor).
+    /// handoff.rs:362, the r40_rev_corr pin's anchor — re-aim
+    /// a-virt-corr: the F-VIRT-1-2 caps-validation block shifted it).
     #[test]
     fn clear_method_exact_match_and_first_wins_intact_source_probe() {
         let handoff = read_anchor(HANDOFF);
@@ -189,8 +190,8 @@ mod tests {
         // The first-wins writer is untouched: the residual's *creation*
         // shape is unchanged; the corrective adds the removal path.
         assert!(
-            handoff.lines().nth(326).unwrap().contains("get_or_insert"),
-            "the entry.window get_or_insert needle drifted off :327"
+            handoff.lines().nth(361).unwrap().contains("get_or_insert"),
+            "the entry.window get_or_insert needle drifted off :362"
         );
         // The iommu layer's own ledger still removes on exact
         // (iova, len) match — the predicate the corrective mirrors.
@@ -335,7 +336,7 @@ mod tests {
             "F-40-1-5",
             "known divergence",
             "entry.window",
-            "handoff.rs:327",
+            "handoff.rs:362",
         ] {
             assert!(doc.contains(needle), "freeze doc missing: {needle}");
         }

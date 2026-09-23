@@ -31,8 +31,10 @@
 //!     claimed; copy leaf-flag check inside one EDIT hold;
 //!     DetectorOffline precedes the bitmap gate; tombstone precedes
 //!     every free + honored frees; spawn registration at both sites;
-//!     minors anchors; recount re-derives 248/141,883/557/132; no
-//!     allow/cfg evasion; `| mem-rev-1 |` at ledger END.
+//!     minors anchors; recount re-derives 248/142,250/557/132 (re-aim
+//!     a-virt-corr: the F-VIRT-1-1..8 net +354 code + 13 note-document
+//!     lines); no allow/cfg evasion; `| mem-rev-1 |` still pinned
+//!     once with the successor-family whitelist after it.
 
 #[cfg(test)]
 mod tests {
@@ -585,12 +587,11 @@ mod tests {
                 }
             }
         }
-        // Re-aim (sch-r1-corr-merge): the corrective's +296 kernel/src
-        // delta carried the published figure to 142,179.
+        // Re-aim (a-virt-corr-merge): merged count 142,546.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 142_179, 557, 132),
-            "the post-sch-r1-corr recount cells drifted"
+            (248, 142_546, 557, 132),
+            "the post-a-virt-corr-merge recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
@@ -639,12 +640,12 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        // Re-aim (sch-r1-corr-merge): the corrective's `| sch` row may
-        // follow — position + successor-family whitelist.
+        // Re-aim (a-virt-corr-merge): successor lanes may append —
+        // position + successor-family whitelist.
         let pos = rows
             .iter()
             .position(|l| l.starts_with("| mem-rev-1 |"))
-            .expect("mem-rev-1 row missing");
+            .expect("the mem-rev-1 ledger row is missing");
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| mem-rev-1 |"))

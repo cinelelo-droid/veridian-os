@@ -141,12 +141,47 @@ impl From<TransportError> for HandoffError {
 /// [`MMIOGrant`](crate::platform::broker::resource::MMIOGrant) — never as a
 /// raw physical address; holding the grant is proof the region passed
 /// broker validation (lifecycle, range shape, global non-overlap).
+///
+/// F-VIRT-1-2/1-8: before the entry goes live, every recorded cap must
+/// name the common-cfg BAR index (the grant covers exactly one BAR — a
+/// cap pointing elsewhere can never be served) and satisfy
+/// `offset + length <= bar_len`. A cap escaping the grant refuses
+/// registration typed, so every door can trust the recorded offsets.
+fn validate_caps_against_grant(device: &VirtioPciDevice, bar_len: u64) -> Result<(), HandoffError> {
+    let Some(common) = device.common_cfg else {
+        // A notify/isr/device cap with no common-cfg to anchor the BAR
+        // index is unresolvable — refuse rather than record.
+        if device.notify_cfg.is_some() || device.isr_cfg.is_some() || device.device_cfg.is_some() {
+            return Err(TransportError::MissingCommonCfg.into());
+        }
+        return Ok(());
+    };
+    for cap in [
+        device.common_cfg,
+        device.notify_cfg,
+        device.isr_cfg,
+        device.device_cfg,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if cap.bar != common.bar {
+            return Err(TransportError::BarNotMapped(cap.bar).into());
+        }
+        if u64::from(cap.offset) + u64::from(cap.length) > bar_len {
+            return Err(TransportError::MmioOutsideGrant.into());
+        }
+    }
+    Ok(())
+}
+
 pub fn register_device(
     device: VirtioPciDevice,
     authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
     mmio: crate::platform::broker::resource::MMIOGrant,
     bdf: Bdf,
 ) -> Result<u64, HandoffError> {
+    validate_caps_against_grant(&device, mmio.length())?;
     let mut table = VIRTIO_DEVICES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {
@@ -407,11 +442,16 @@ pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Op
 /// hold — the drain's provability gate reads a single snapshot, never
 /// a split pair that could tear mid-handshake.
 #[cfg(any(feature = "iommu-program", test))]
-pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>, u16)> {
+pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>, u16, u64)> {
     let table = VIRTIO_DEVICES.lock();
     for slot in table.iter().flatten() {
         if slot.bdf == bdf && slot.active && slot.queue_armed {
-            return Some((slot.bar_phys, slot.queue_notify_offset, slot.armed_queue_idx));
+            return Some((
+                slot.bar_phys,
+                slot.queue_notify_offset,
+                slot.armed_queue_idx,
+                slot.bar_len,
+            ));
         }
     }
     None
@@ -486,11 +526,12 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
                 e.armed_queue_idx,
                 e.device.common_cfg.map(|c| c.offset),
                 e.bdf,
+                e.bar_len,
             )
         });
         match info {
-            Some((true, bar_phys, Some(notify_off), queue_idx, _common, bdf)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, queue_idx)?;
+            Some((true, bar_phys, Some(notify_off), queue_idx, _common, bdf, bar_len)) => {
+                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, queue_idx, bar_len)?;
                 let mut observed = false;
                 // m-35-1: a nonzero fault record admits only when its
                 // FRCD requester-id names THIS device — a foreign or
@@ -549,15 +590,28 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
 }
 
 fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
+    // A-VIRT-1-4: the reset write's result is captured first — teardown
+    // then ALWAYS retires the entry's live surface (active + the armed
+    // record) so a refused reset cannot leave the cap live and the
+    // queue armed on a de-mapped device.
     #[cfg(feature = "pci-program")]
-    {
+    let reset_result = {
         let info = with_entry(device_handle, |e| {
-            (e.device.common_cfg.map(|c| c.offset), e.bar_phys)
+            (
+                e.device.common_cfg.map(|c| c.offset),
+                e.bar_phys,
+                e.bar_len,
+            )
         });
-        if let Some((Some(common_off), bar_phys)) = info {
-            crate::virtio::transport::mmio::reset_device(bar_phys, common_off)?;
+        match info {
+            Some((Some(common_off), bar_phys, bar_len)) => {
+                crate::virtio::transport::mmio::reset_device(bar_phys, common_off, bar_len)
+            }
+            _ => Ok(()),
         }
-    }
+    };
+    #[cfg(not(feature = "pci-program"))]
+    let reset_result: Result<(), TransportError> = Ok(());
 
     let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
@@ -566,6 +620,10 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
     }
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
     entry.active = false;
+    entry.queue_armed = false;
+    entry.queue_notify_offset = None;
+    entry.armed_queue_idx = 0;
+    reset_result?;
     Ok(())
 }
 

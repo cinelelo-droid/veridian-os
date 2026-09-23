@@ -145,108 +145,170 @@ mod tests {
         }
     }
 
-    /// F-VIRT-1-1 — the commit order. `mmio::setup_queue` writes the
-    /// driver-chosen ring IOVAs + `queue_enable` into the BAR; the
-    /// epilogue then stamps `mark_queue_armed_indexed` BEFORE the
-    /// `TRANSLATION_LOGGED` early-return, which precedes the
-    /// `iommu_domain` consult — the verification runs at most once.
+    /// F-VIRT-1-1 — the commit order. Re-aim (a-virt-corr): resolved —
+    /// the arm consults `entry.iommu_domain` → `verify_domain_translation`
+    /// → per-IOVA `verify_iova_translation` on all three ring bases
+    /// BEFORE any BAR write/arm (check→translate→arm, one ordering);
+    /// the once-ever `TRANSLATION_LOGGED` latch is deleted outright;
+    /// every post-enable failure unwinds `queue_enable = 0` before
+    /// returning — a failed call leaves NOTHING armed.
     #[test]
     fn f_virt_1_1_commit_before_check_and_once_latch() {
         let syscall = read_anchor(SYSCALL);
         let arm_start = syscall
             .find("SYS_VIRTIO_SETUP_QUEUE =>")
             .expect("SYS_VIRTIO_SETUP_QUEUE arm missing");
-        let arm = &syscall[arm_start..arm_start + 4000.min(syscall.len() - arm_start)];
-        // The BAR programming happens inside the arm, before the
-        // epilogue that would check the domain.
-        assert!(arm.contains("mmio::setup_queue("));
+        let arm_end = syscall[arm_start..]
+            .find("SYS_VIRTIO_NOTIFY =>")
+            .map(|e| arm_start + e)
+            .expect("SYS_VIRTIO_NOTIFY must follow SETUP_QUEUE");
+        let arm = &syscall[arm_start..arm_end];
         let flat_arm = flat(arm);
-        let setup_pos = flat_arm
-            .find("mmio::setup_queue(")
-            .expect("setup_queue call moved");
-        let epilogue_pos = flat_arm
+        // Domain consult → domain-level readback → per-IOVA proof — all
+        // precede the first BAR write (`mmio::setup_queue`).
+        for (name, needle) in [
+            ("domain-consult", "letdomain=matchentry.iommu_domain{"),
+            ("domain-verify", "crate::iommu::verify_domain_translation(domain)"),
+            ("iova-verify", "crate::iommu::verify_iova_translation(domain,iova)"),
+            ("first-bar-write", "mmio::setup_queue("),
+            ("epilogue", "setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)"),
+        ] {
+            assert!(
+                flat_arm.contains(needle),
+                "SETUP_QUEUE arm missing `{name}` ({needle})"
+            );
+        }
+        let domain = flat_arm.find("letdomain=matchentry.iommu_domain{").unwrap();
+        let dv = flat_arm.find("crate::iommu::verify_domain_translation(domain)").unwrap();
+        let iova = flat_arm.find("crate::iommu::verify_iova_translation(domain,iova)").unwrap();
+        let setup = flat_arm.find("mmio::setup_queue(").unwrap();
+        let epi = flat_arm
             .find("setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)")
-            .expect("epilogue call moved");
-        assert!(setup_pos < epilogue_pos, "setup_queue no longer precedes the epilogue");
-        // `queue_enable` inside setup_queue (transport side).
+            .unwrap();
+        assert!(
+            domain < dv && dv < iova && iova < setup && setup < epi,
+            "check→translate→arm→epilogue ordering moved"
+        );
+        assert!(flat_arm.contains("no-domain-bound"));
+        // The ring-IOVA proof iterates all three ring bases.
+        assert!(flat_arm.contains("foriovain[frame.r10,frame.r8,frame.r9]"));
+        // Without the iommu gate the arm refuses outright.
+        assert!(flat_arm.contains("iommu-gate-absent"));
+        // Every post-enable failure unwinds queue_enable=0 bounded by
+        // the grant — setup refusal, notify-window refusal (typed BAR
+        // mismatch AND doorbell-past-grant), all return MAX.
+        let setup_call = flat_arm
+            .find("mmio::setup_queue(entry.bar_phys,common.offset,frame.rsiasu16,frame.rdxasu16,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
+            .expect("setup_queue lost the bar_len bound");
+        let tail = &flat_arm[setup_call..];
+        assert!(
+            tail.matches("common.offset+28,0,entry.bar_len").count() >= 3,
+            "the queue_enable=0 unwind is missing on a post-enable failure path"
+        );
+        // The notify-window check honors the cap BAR index and the grant.
+        assert!(flat_arm.contains("Ok((bar,off))=>{"));
+        assert!(flat_arm.contains("bar!=common.bar"));
+        assert!(flat_arm.contains("end>entry.bar_len"));
+
+        // `queue_enable` stays the LAST write inside setup_queue
+        // (transport side, grant-bounded).
         let transport = flat(&read_anchor(TRANSPORT));
         let sq = transport
             .find("pubfnsetup_queue(")
             .expect("mmio::setup_queue missing");
         let sq_body = &transport[sq..sq + 1500.min(transport.len() - sq)];
-        assert!(sq_body.contains("common_offset+28,1"));
+        assert!(sq_body.contains("common_offset+28,1,bar_len"));
+        assert!(sq_body.contains("common_offset+30,bar_len"));
 
+        // The epilogue marks armed and unwinds queue_enable on a mark
+        // failure — no consult remains in it.
         let ep_start = syscall
             .find("fn setup_queue_epilogue")
             .expect("setup_queue_epilogue missing");
-        let epilogue = &syscall[ep_start..ep_start + 4000.min(syscall.len() - ep_start)];
-        let flat_ep = flat(epilogue);
-        let arm_pos = flat_ep
-            .find("mark_queue_armed_indexed(handle,notify_off,queue_idx)")
-            .expect("mark_queue_armed_indexed moved");
-        let latch_pos = flat_ep
-            .find("TRANSLATION_LOGGED.load(Ordering::Acquire)")
-            .expect("TRANSLATION_LOGGED latch moved");
-        let domain_pos = flat_ep
-            .find("e.iommu_domain")
-            .expect("iommu_domain consult moved");
+        let epilogue = flat(&syscall[ep_start..ep_start + 3000.min(syscall.len() - ep_start)]);
+        assert!(epilogue.contains("mark_queue_armed_indexed(handle,notify_off,queue_idx)"));
+        assert!(epilogue.contains("common_off+28,0,bar_len"));
         assert!(
-            arm_pos < latch_pos && latch_pos < domain_pos,
-            "the arm→latch→domain-check ordering moved"
+            !epilogue.contains("verify_domain_translation"),
+            "the epilogue regained a domain consult — re-aim"
         );
-        // The latch short-circuits BEFORE any domain consult on
-        // subsequent calls.
-        let early = &flat_ep[latch_pos..];
+        // The once-ever latch is deleted from consumer AND producer.
         assert!(
-            early.contains("returnnotify_off;"),
-            "the latched early return is gone — re-aim"
+            !syscall.contains("TRANSLATION_LOGGED.load"),
+            "the once-ever latch survived — re-aim"
         );
-        assert!(flat_ep.contains("no-domain-bound"));
+        assert!(
+            !read_anchor("kernel/src/virtio/boot_selftest.rs")
+                .contains("TRANSLATION_LOGGED"),
+            "the producer latch survived — re-aim"
+        );
     }
 
-    /// F-VIRT-1-2 — the four doors all consume cap-declared offsets
-    /// through `checked_mmio_addr`'s overflow-only bound; `bar_len`
-    /// exists on the entry and is never consulted; `Ok((_bar, off))`
-    /// drops the notify cap's BAR index.
+    /// F-VIRT-1-2 — the four doors. Re-aim (a-virt-corr): resolved —
+    /// `checked_mmio_addr` is a 4-arg bound (`offset + span <= bar_len`
+    /// → `MmioOutsideGrant`) and EVERY MMIO door + handoff probe +
+    /// teardown reset passes `entry.bar_len`; `Ok((bar, off))` honors
+    /// the cap's BAR index and bounds the doorbell inside the grant;
+    /// registration itself validates every recorded cap against the
+    /// granted window (`validate_caps_against_grant`).
     #[test]
     fn f_virt_1_2_unbounded_cap_offsets_and_dropped_bar() {
         let syscall = flat(&read_anchor(SYSCALL));
-        // NOTIFY: armed offset → doorbell write at bar_phys + off.
+        // NOTIFY: armed offset → doorbell write bounded by the grant.
         let notify_arm = syscall
             .find("SYS_VIRTIO_NOTIFY=>")
             .expect("SYS_VIRTIO_NOTIFY arm missing");
         let notify = &syscall[notify_arm..notify_arm + 3000.min(syscall.len() - notify_arm)];
         assert!(notify.contains("entry.queue_notify_offset"));
-        assert!(notify.contains("notify_queue(entry.bar_phys,off,frame.rsiasu16,)"));
-        // The compute result drops the cap BAR selector.
-        assert!(syscall.contains("Ok((_bar,off))=>off"));
-        // READ_ISR: isr.offset verbatim → byte read to userspace.
+        assert!(
+            notify.contains("notify_queue(entry.bar_phys,off,frame.rsiasu16,entry.bar_len,)"),
+            "NOTIFY lost the bar_len bound"
+        );
+        // The compute result honors the cap BAR selector.
+        assert!(syscall.contains("Ok((bar,off))=>{"));
+        assert!(syscall.contains("bar!=common.bar"));
+        assert!(
+            !syscall.contains("Ok((_bar,off))=>off"),
+            "the dropped-BAR-selector path survived — re-aim"
+        );
+        // READ_ISR: grant-bound read to userspace.
         let isr_arm = syscall
             .find("SYS_VIRTIO_READ_ISR=>")
             .expect("SYS_VIRTIO_READ_ISR arm missing");
         let isr = &syscall[isr_arm..isr_arm + 3500.min(syscall.len() - isr_arm)];
-        assert!(isr.contains("isr.offset") || isr.contains("(e.bar_phys,isr.offset)"));
-        assert!(isr.contains("read_isr_status(bar_phys,isr_off)"));
-        // GET/SET_STATUS: common.offset verbatim → byte R/W.
-        assert!(syscall.contains("get_device_status(entry.bar_phys,common.offset,)"));
-        assert!(syscall.contains("set_device_status(entry.bar_phys,common.offset,status|0x08,)"));
-        // Transport: the only bound is arithmetic overflow.
+        assert!(isr.contains("(e.bar_phys,isr.offset,e.bar_len)"));
+        assert!(isr.contains("read_isr_status(bar_phys,isr_off,bar_len,)"));
+        // GET/SET_STATUS: grant-bound byte R/W.
+        assert!(syscall.contains("get_device_status(entry.bar_phys,common.offset,entry.bar_len,)"));
+        assert!(syscall.contains("set_device_status(entry.bar_phys,common.offset,status|0x08,entry.bar_len,)"));
+        assert!(syscall.contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
+        // Transport: overflow AND grant-extent bound, new typed refusal.
         let transport = read_anchor(TRANSPORT);
         let flat_t = flat(&transport);
-        assert!(flat_t.contains("pubfnchecked_mmio_addr(bar_base_phys:u64,offset:u64)"));
+        assert!(flat_t.contains(
+            "pubfnchecked_mmio_addr(bar_base_phys:u64,offset:u64,span:u64,bar_len:u64,)"
+        ));
+        assert!(flat_t.contains("MmioOutsideGrant"));
+        assert!(flat_t.contains("ifend>bar_len"));
         assert!(flat_t.contains("write_volatile(virt,queue_idx)"));
-        // handoff: grant length recorded; probe + reset reuse the
-        // unchecked offsets.
+        // handoff: grant length recorded AND enforced — registration
+        // validates every recorded cap against the granted window; the
+        // probe + teardown reset carry the bound.
         let handoff = flat(&read_anchor(HANDOFF));
         assert!(handoff.contains("pubbar_len:u64"));
-        assert!(handoff.contains("notify_queue(bar_phys,notify_off,queue_idx)?"));
-        assert!(handoff.contains("reset_device(bar_phys,common_off)"));
+        assert!(handoff.contains("fnvalidate_caps_against_grant(device:&VirtioPciDevice,bar_len:u64)"));
+        assert!(handoff.contains("cap.bar!=common.bar"));
+        assert!(handoff.contains("TransportError::BarNotMapped(cap.bar)"));
+        assert!(handoff.contains("TransportError::MmioOutsideGrant"));
+        assert!(handoff.contains("notify_queue(bar_phys,notify_off,queue_idx,bar_len)?"));
+        assert!(handoff.contains("reset_device(bar_phys,common_off,bar_len)"));
     }
 
-    /// F-VIRT-1-3 — packed completion: one `avail_used_bits` computed
-    /// from `self.head.wrap()` is applied to EVERY secondary position
-    /// via `mark_slot_used` — a lap-crossing chain mis-marks its
-    /// post-boundary slots.
+    /// F-VIRT-1-3 — packed completion. Re-aim (a-virt-corr): resolved
+    /// — the head keeps `avail_used_bits` (its own wrap), and the
+    /// secondary loop derives EACH element's wrap from its own ring
+    /// position (`pos.wrap()` → `bits`), so a lap-crossing chain
+    /// publishes correct used marks past the boundary.
     #[test]
     fn f_virt_1_3_head_wrap_mark_applied_to_all_secondaries() {
         let packed = flat(&read_anchor(PACKED_CHAIN));
@@ -257,23 +319,28 @@ mod tests {
             .find("foriin1..ring_len")
             .map(|p| bits_pos + p)
             .expect("secondary mark loop missing");
-        let mark_pos = packed[loop_pos..]
-            .find("mark_slot_used(layout,memory,pos.offset(),avail_used_bits)")
+        // Each secondary derives its wrap from ITS position.
+        let pos_wrap = packed[loop_pos..]
+            .find("letbits=ifpos.wrap()==PackedWrapCounter::One{PACKED_DESC_F_AVAIL|PACKED_DESC_F_USED}else{0};")
             .map(|p| loop_pos + p)
+            .expect("per-position wrap derivation missing");
+        let mark_pos = packed[pos_wrap..]
+            .find("mark_slot_used(layout,memory,pos.offset(),bits)")
+            .map(|p| pos_wrap + p)
             .expect("mark_slot_used call moved");
-        assert!(bits_pos < loop_pos && loop_pos < mark_pos);
-        // The same `avail_used_bits` reaches `publish_head_used` too —
-        // the per-position wrap is never consulted in the marks.
+        assert!(bits_pos < loop_pos && loop_pos < pos_wrap && pos_wrap < mark_pos);
+        // The head's `avail_used_bits` never reaches a secondary mark.
         let span = &packed[bits_pos..mark_pos];
         assert!(
-            !span.contains("pos.wrap()"),
-            "a per-position wrap consult appeared — re-aim the finding"
+            !span.contains("mark_slot_used(layout,memory,pos.offset(),avail_used_bits)"),
+            "the head's bits reached a secondary mark — re-aim"
         );
     }
 
-    /// F-VIRT-1-4 — split `walk_indirect` validates the table's shape
-    /// and read access but never `check_metadata`s the table range;
-    /// the packed walker does.
+    /// F-VIRT-1-4 — split `walk_indirect`. Re-aim (a-virt-corr):
+    /// resolved — the validated table range is `check_metadata`'d (the
+    /// same table-intersection / index-overlap audit the packed walker
+    /// runs) before `st.indirect` is recorded.
     #[test]
     fn f_virt_1_4_split_indirect_table_skips_metadata_check() {
         let split = flat(&read_anchor(SPLIT_CHAIN));
@@ -283,10 +350,15 @@ mod tests {
         let body = &split[wi..wi + 6000.min(split.len() - wi)];
         assert!(body.contains("validate_range(table_addr,u64::from(table_len),MemoryAccess::Read)"));
         assert!(body.contains("MAX_INDIRECT_ENTRIES"));
-        assert!(body.contains("st.indirect=Some("));
+        let check_pos = body
+            .find("check_metadata(table_addr,table_len,outer_index,&st.layout)?")
+            .expect("split walk_indirect lost its metadata check — re-aim");
+        let rec_pos = body
+            .find("st.indirect=Some(")
+            .expect("st.indirect record moved");
         assert!(
-            !body.contains("check_metadata"),
-            "split walk_indirect gained a metadata check — re-aim"
+            check_pos < rec_pos,
+            "the metadata check must precede the indirect record"
         );
         let packed = flat(&read_anchor(PACKED_CHAIN));
         assert!(
@@ -295,8 +367,11 @@ mod tests {
         );
     }
 
-    /// F-VIRT-1-5 — the packed overlap sweep sorts its event buffer
-    /// by insertion sort (O(n²)) where the split side heapsorts.
+    /// F-VIRT-1-5 — the packed overlap sweep. Re-aim (a-virt-corr):
+    /// resolved — the event buffer now heapsorts (`heapsort_events`,
+    /// the split-side algorithm ported to `PackedIntervalSlot`), still
+    /// counting comparisons; no insertion-sort leg remains in
+    /// `detect_packed_overlaps`.
     #[test]
     fn f_virt_1_5_packed_overlap_sweep_is_quadratic() {
         let packed = read_anchor(PACKED_CHAIN);
@@ -304,11 +379,25 @@ mod tests {
             .find("fn detect_packed_overlaps")
             .expect("detect_packed_overlaps missing");
         let body = &packed[ds..ds + 4000.min(packed.len() - ds)];
-        assert!(body.contains("Insertion sort"), "the sort shape changed — re-aim");
         let flat_body = flat(body);
-        assert!(flat_body.contains("foriin1..ev_needed"));
-        assert!(flat_body.contains("whilej>0"));
-        // The split counterpart uses heapsort.
+        assert!(
+            flat_body.contains("heapsort_events(&mutscratch.event_buf_mut()[..ev_needed],&mutcomparisons,)"),
+            "the heapsort call is missing — re-aim"
+        );
+        assert!(
+            !flat_body.contains("foriin1..ev_needed"),
+            "an insertion-sort leg survived — re-aim"
+        );
+        assert!(
+            !body.contains("Insertion sort"),
+            "the insertion-sort comment survived — re-aim"
+        );
+        // The helper trio exists (sift-down heap build + pop loop, the
+        // start-ordered event key).
+        assert!(packed.contains("fn heapsort_events"));
+        assert!(packed.contains("fn sift_down"));
+        assert!(packed.contains("fn event_less"));
+        // The split counterpart keeps heapsort.
         let split = read_anchor(SPLIT_CHAIN);
         assert!(
             split.contains("heapsort"),
@@ -316,9 +405,12 @@ mod tests {
         );
     }
 
-    /// F-VIRT-1-6 — the SET_STATUS door's DRIVER_OK leg writes
-    /// features + `status | 0x08` in one shot and returns without a
-    /// status re-read; the other leg writes the byte verbatim.
+    /// F-VIRT-1-6 — the SET_STATUS door. Re-aim (a-virt-corr):
+    /// resolved — the negotiated leg (DRIVER_OK or FEATURES_OK set)
+    /// writes the negotiated features, then FEATURES_OK WITHOUT
+    /// DRIVER_OK, then re-reads the status echo (`echo & 0x08`)
+    /// failing closed on a device that cleared it, and only then
+    /// writes `status | 0x08`; the plain leg stays a verbatim write.
     #[test]
     fn f_virt_1_6_set_status_collapses_features_ok_roundtrip() {
         let syscall = read_anchor(SYSCALL);
@@ -331,32 +423,45 @@ mod tests {
             .expect("SYS_VIRTIO_DMA_MAP must follow SET_STATUS");
         let arm = &syscall[arm_start..arm_end];
         let flat_arm = flat(arm);
-        assert!(flat_arm.contains("ifstatus&0x04!=0"));
-        assert!(flat_arm.contains("status|0x08"));
-        // After the `status | 0x08` write the arm returns — no
-        // `get_device_status` echo re-read anywhere in the DRIVER_OK leg.
-        let ok_leg_start = flat_arm
-            .find("set_device_status(entry.bar_phys,common.offset,status|0x08,)")
-            .expect("the FEATURES_OK-or write moved");
-        let ok_leg = &flat_arm[ok_leg_start..];
-        assert!(
-            !ok_leg.contains("get_device_status"),
-            "a status echo re-read appeared — re-aim"
-        );
-        // The verbatim write leg exists.
-        assert!(flat_arm.contains("set_device_status(entry.bar_phys,common.offset,status,)"));
+        assert!(flat_arm.contains("ifstatus&(0x04|0x08)!=0"));
+        // Negotiated leg: features → FEATURES_OK alone → echo re-read →
+        // final status | FEATURES_OK — ordering pinned.
+        let feats = flat_arm
+            .find("write_driver_features(entry.bar_phys,common.offset,supported,entry.bar_len,)")
+            .expect("the negotiated-features write moved");
+        let fok = flat_arm[feats..]
+            .find("set_device_status(entry.bar_phys,common.offset,(status&!0x04)|0x08,entry.bar_len,)")
+            .map(|p| feats + p)
+            .expect("the FEATURES_OK-only write moved");
+        let echo = flat_arm[fok..]
+            .find("get_device_status(entry.bar_phys,common.offset,entry.bar_len,)")
+            .map(|p| fok + p)
+            .expect("the status echo re-read is missing");
+        let final_write = flat_arm[echo..]
+            .find("set_device_status(entry.bar_phys,common.offset,status|0x08,entry.bar_len,)")
+            .map(|p| echo + p)
+            .expect("the final status|FEATURES_OK write moved");
+        assert!(feats < fok && fok < echo && echo < final_write);
+        // The echo must gate on FEATURES_OK visible — typed refusal.
+        assert!(flat_arm.contains("echo&0x08==0"));
+        assert!(flat_arm.contains("features-ok-not-set"));
+        // The verbatim write leg exists for non-negotiated statuses.
+        assert!(flat_arm.contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
     }
 
-    /// F-VIRT-1-7 — the round-trip latch is consumed BEFORE the
-    /// verdict code is validated, and the kernel "independent"
-    /// reads target the driver's own recorded-HPA pages.
+    /// F-VIRT-1-7 — the round-trip latch. Re-aim (a-virt-corr):
+    /// resolved — the verdict check precedes the `ROUNDTRIP_LATCHED`
+    /// CAS (a bad verdict can no longer burn the latch), the latch
+    /// lands just before the PASS print, and the verify comment names
+    /// the reads honestly as the driver's own DMA frames — not
+    /// device-published evidence.
     #[test]
     fn f_virt_1_7_latch_before_verdict_and_driver_owned_verify() {
         let syscall = read_anchor(SYSCALL);
         let f_start = syscall
             .find("fn virtio_roundtrip_result")
             .expect("virtio_roundtrip_result missing");
-        let body = &syscall[f_start..f_start + 6000.min(syscall.len() - f_start)];
+        let body = &syscall[f_start..f_start + 8000.min(syscall.len() - f_start)];
         let flat_body = flat(body);
         let latch_pos = flat_body
             .find("ROUNDTRIP_LATCHED.compare_exchange(")
@@ -365,23 +470,41 @@ mod tests {
             .find("frame.rsi!=g3::G3_VERDICT_OK")
             .expect("verdict check moved");
         assert!(
-            latch_pos < verdict_pos,
-            "the latch now lands after the verdict check — re-aim"
+            verdict_pos < latch_pos,
+            "the latch must land after the verdict check — re-aim"
         );
+        // The latch lands immediately ahead of the PASS print.
+        let pass_pos = flat_body
+            .find("singleround-tripPASS")
+            .expect("PASS print moved");
+        assert!(latch_pos < pass_pos, "the latch must precede the PASS print");
         // The verification reads the recorded window's pages via the
-        // direct map — driver-owned physical frames.
+        // direct map — honestly labelled driver-owned frames.
         assert!(flat_body.contains("win.hpa+crate::mm::address::DIRECT_MAP_OFFSET"));
+        assert!(flat_body.contains("NOTindependentdevice-published"));
         assert!(flat_body.contains("duplicate-result-report"));
     }
 
-    /// F-VIRT-1-8 — the capability parser takes `bar`/`offset`/`length`
-    /// verbatim, discards `cap_len`, and `compute_notify_offset`
-    /// normalizes a missing multiplier to 0.
+    /// F-VIRT-1-8 — the capability parser. Re-aim (a-virt-corr):
+    /// resolved — `cap_len` is honored (`< 16` → `InvalidCapList`;
+    /// the notify multiplier reads only at `cap_len >= 20`, else the
+    /// cap stays multiplier-less), `offset + length` wrap is rejected,
+    /// and `compute_notify_offset` fails typed `MissingNotifyCfg`
+    /// instead of normalizing the multiplier to 0.
     #[test]
     fn f_virt_1_8_cap_fields_stored_verbatim() {
         let transport = flat(&read_anchor(TRANSPORT));
-        assert!(transport.contains("let_cap_len=config_space[cap_ptr+2];"));
-        assert!(transport.contains("letmult=notify.notify_off_multiplier.unwrap_or(0);"));
+        assert!(transport.contains("letcap_len=config_space[cap_ptr+2];"));
+        assert!(transport.contains("ifcap_len<16{returnErr(TransportError::InvalidCapList);}"));
+        assert!(transport.contains("cap_len>=20"));
+        assert!(transport.contains("offset.checked_add(length).is_none()"));
+        assert!(transport.contains(
+            "notify.notify_off_multiplier.ok_or(TransportError::MissingNotifyCfg)?"
+        ));
+        assert!(
+            !transport.contains("unwrap_or(0)"),
+            "a zero-default multiplier survived — re-aim"
+        );
         // The parser refuses non-virtio vendors (fail-closed shape).
         assert!(transport.contains("ifself.vendor_id!=VIRTIO_PCI_VENDOR_ID"));
         assert!(transport.contains("TransportError::NotVirtioDevice"));
@@ -456,9 +579,18 @@ mod tests {
         assert!(drv.contains("g3::VIRTIO_BLK_S_OK"));
         assert!(drv.contains("DriverError::BlockStatus"));
         // A-VIRT-1-8 shape: no capacity consult anywhere in the driver.
+        // Re-aim (a-virt-corr): the note is dispositioned CARRY — the
+        // driver's A-VIRT-1-8 doc comment names the bound honestly;
+        // `capacity` may appear exactly once, in that comment. Any
+        // code consult (a second occurrence) fires the pin.
         assert!(
-            !drv.contains("capacity"),
-            "a capacity bound appeared — re-aim the note"
+            drv.contains("A-VIRT-1-8(carry)"),
+            "the carry disposition comment vanished"
+        );
+        assert_eq!(
+            drv.matches("capacity").count(),
+            1,
+            "a capacity consult appeared beyond the disposition comment"
         );
     }
 

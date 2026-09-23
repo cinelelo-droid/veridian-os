@@ -2,8 +2,9 @@
 //! n-35-1 probe-index fix plus the carries-table dispositions, doc-only
 //! plus structural pins (the r35_5/r37_5 pattern).
 //!
-//! (i) n-35-1 landed: `armed_notify_for_bdf` now returns
-//! `Option<(u64, Option<u64>, u16)>` — `armed_queue_idx` recorded
+//! (i) n-35-1 landed (re-aim a-virt-corr): `armed_notify_for_bdf` now
+//! returns `Option<(u64, Option<u64>, u16, u64)>` — `armed_queue_idx`
+//! recorded AND `bar_len` carried so the probe doorbell stays inside
 //! verbatim at arm time by `mark_queue_armed_indexed` (the SETUP_QUEUE
 //! rsi through `setup_queue_epilogue`; the pinned `mark_queue_armed`
 //! survives as the queue-0 delegate). Both deterministic fault-probe
@@ -74,11 +75,16 @@ mod tests {
         assert_eq!(armed_notify_for_bdf(target), None);
 
         mark_queue_armed_indexed(handle, 0x44, 7).expect("arm queue 7");
-        let (bar, notify_off, queue_idx) =
+        let (bar, notify_off, queue_idx, bar_len) =
             armed_notify_for_bdf(target).expect("armed leg present");
         assert_eq!(notify_off, Some(0x44), "the doorbell surface verbatim");
         assert_eq!(queue_idx, 7, "the arm-time index reaches the reader");
         assert_eq!(with_entry(handle, |e| e.bar_phys), Some(bar));
+        assert_eq!(
+            with_entry(handle, |e| e.bar_len),
+            Some(bar_len),
+            "the grant bound rides the one-hold snapshot"
+        );
 
         // A second active entry on a different index keeps its own
         // record — the reader returns the armed entry's own index.
@@ -121,7 +127,7 @@ mod tests {
             "pub armed_queue_idx: u16",
             "pub fn mark_queue_armed_indexed(",
             "entry.armed_queue_idx = queue_idx;",
-            "pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>, u16)>",
+            "pub fn armed_notify_for_bdf(bdf: Bdf) -> Option<(u64, Option<u64>, u16, u64)>",
             "slot.armed_queue_idx",
             // the pinned legacy writer survives verbatim — queue-0 delegate
             "pub fn mark_queue_armed(handle: u64, notify_offset: u64)",
@@ -149,18 +155,19 @@ mod tests {
     }
 
     /// (i) — structural: both deterministic fault-probe legs doorbell
-    /// the returned/recorded index, never the unconditional 0 — the
-    /// drain's program arm (`notify_queue(bar, notify_off, queue_idx)`)
-    /// and `revoke_device` (`notify_queue(bar_phys, notify_off,
-    /// queue_idx)`); the provability refusal keeps its typed shape on
-    /// the widened tuple (`Some((_bar, None, _))`).
+    /// the returned/recorded index inside the grant window, never the
+    /// unconditional 0 — the drain's program arm (`notify_queue(bar,
+    /// notify_off, queue_idx, bar_len)`) and `revoke_device`
+    /// (`notify_queue(bar_phys, notify_off, queue_idx, bar_len)`); the
+    /// provability refusal keeps its typed shape on the widened tuple
+    /// (`Some((_bar, None, _, _))`).
     #[test]
     fn probe_legs_doorbell_the_armed_index_not_zero() {
         let iommu = flat(&read_anchor(IOMMU_MOD));
         for needle in [
-            "Some((bar,Some(notify_off),queue_idx))=>Some((bar,notify_off,queue_idx))",
-            "Some((_bar,None,_))=>returnErr(IommuError::UnsafeToEnable),",
-            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx)",
+            "Some((bar,Some(notify_off),queue_idx,bar_len))=>{Some((bar,notify_off,queue_idx,bar_len))",
+            "Some((_bar,None,_,_))=>returnErr(IommuError::UnsafeToEnable),",
+            "crate::virtio::transport::mmio::notify_queue(bar,notify_off,queue_idx,bar_len)",
         ] {
             assert!(iommu.contains(needle), "iommu/mod.rs missing `{needle}`");
         }
@@ -173,7 +180,7 @@ mod tests {
         let flat_h = flat(&handoff);
         assert!(
             flat_h.contains(
-                "crate::virtio::transport::mmio::notify_queue(bar_phys,notify_off,queue_idx)"
+                "crate::virtio::transport::mmio::notify_queue(bar_phys,notify_off,queue_idx,bar_len)"
             ),
             "revoke_device's probe must doorbell the recorded index"
         );

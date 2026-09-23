@@ -497,3 +497,22 @@ anchors, pi-order skip-not-stop, fault-forward commit routing,
 committed-state cancel gates, and the wait-instance `ipc_block_seq`
 purge tuples). No `unsafe`/`asm!` delta; no invariant gained or lost
 evidence this lane.
+
+## a-virt-corr recount row (2026-09-23 — re-derived post-a-virt-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+142,250 LoC / 557 lexical unsafe / 132 `asm!`** — +367 LoC vs the
+a-mem-corr-merge figure, the a-virt-corr kernel/src delta
+(`syscall/` +124: `mod.rs` +124; `iommu/` +47: `mod.rs` +47;
+`virtio/` +196: `transport.rs` +63, `handoff.rs` +58,
+`queue/packed/chain.rs` +60, `queue/ring.rs` +7, `queue/chain.rs` +4,
+`boot_selftest.rs` +4, `mod.rs` ±0 — the audit-virt-1 corrective's
+F-VIRT-1-1..8 fixes + note dispositions). No `unsafe`/`asm!` delta; no invariant gained or
+lost evidence this lane.
+
+## Recount — a-virt-corr merge (`corr/virt-1`)
+
+Re-derived under the stated convention after merging `corr/virt-1`:
+**248 .rs / 142,546 LoC / 557 lexical unsafe / 132 `asm!`** — +663 LoC
+vs the a-mem-corr-merge figure (the sch-r1-corr +296 and a-virt-corr
++367 deltas); unsafe and `asm!` unchanged.

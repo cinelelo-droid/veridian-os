@@ -117,7 +117,10 @@ pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
         .unwrap();
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<16>(id).unwrap();
-    let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x1000).unwrap();
+    // The grant now bounds every recorded cap at registration
+    // (F-VIRT-1-2): the mock device's caps span BAR4 offsets
+    // 0x0..=0x2000, so the window covers them.
+    let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x4000).unwrap();
     broker.release_provisioned(session);
     grant
 }

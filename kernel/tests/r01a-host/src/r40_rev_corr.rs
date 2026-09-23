@@ -175,27 +175,29 @@ mod tests {
         }
     }
 
-    /// n-40rev-2: the `entry.window` needle is cited at :327 in both the
-    /// freeze doc and the carries table (substance verified there —
-    /// `entry.window.get_or_insert(window)`, first window wins).
+    /// n-40rev-2 (re-aim a-virt-corr): the `entry.window` needle is
+    /// cited at :362 in both the freeze doc and the carries table —
+    /// the F-VIRT-1-2 `validate_caps_against_grant` block above it
+    /// shifted the line; substance verified there
+    /// (`entry.window.get_or_insert(window)`, first window wins).
     #[test]
     fn citation_refreshed_to_handoff_327() {
         let handoff = read_anchor("kernel/src/virtio/handoff.rs");
         assert!(
-            handoff.lines().nth(326).unwrap().contains("get_or_insert"),
-            "the entry.window needle no longer sits at handoff.rs:327"
+            handoff.lines().nth(361).unwrap().contains("get_or_insert"),
+            "the entry.window needle no longer sits at handoff.rs:362"
         );
         for rel in [FREEZE_DOC, PLAN] {
             let text = read_anchor(rel);
             assert!(
-                text.contains("handoff.rs:327"),
-                "{rel} must cite handoff.rs:327"
+                text.contains("handoff.rs:362"),
+                "{rel} must cite handoff.rs:362"
             );
         }
         let doc = read_anchor(FREEZE_DOC);
         assert!(
-            !doc.contains("handoff.rs:317"),
-            "freeze doc still cites the drifted line 317"
+            !doc.contains("handoff.rs:327"),
+            "freeze doc still cites the drifted line 327"
         );
     }
 

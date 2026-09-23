@@ -1290,7 +1290,7 @@ impl IommuManager {
         #[cfg(feature = "virtio")]
         let armed = crate::virtio::handoff::armed_notify_for_bdf(bdf);
         #[cfg(not(feature = "virtio"))]
-        let armed: Option<(u64, Option<u64>, u16)> = None;
+        let armed: Option<(u64, Option<u64>, u16, u64)> = None;
         let has_mappings = !self.domain(live_did)?.mappings.is_empty();
         if armed.is_none() && !has_mappings {
             // Idle — the release lattice's own case; identical tail.
@@ -1303,11 +1303,16 @@ impl IommuManager {
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         let probe = match armed {
             None => None,
-            Some((bar, Some(notify_off), queue_idx)) => Some((bar, notify_off, queue_idx)),
-            Some((_bar, None, _)) => return Err(IommuError::UnsafeToEnable),
+            // The probe's doorbell write is bounded by the grant the arm
+            // recorded (F-VIRT-1-2) — `bar_len` travels in the armed
+            // tuple's single table-lock hold, never a split second read.
+            Some((bar, Some(notify_off), queue_idx, bar_len)) => {
+                Some((bar, notify_off, queue_idx, bar_len))
+            }
+            Some((_bar, None, _, _)) => return Err(IommuError::UnsafeToEnable),
         };
         #[cfg(not(all(feature = "virtio", feature = "pci-program")))]
-        let probe: Option<(u64, u64, u16)> = {
+        let probe: Option<(u64, u64, u16, u64)> = {
             if armed.is_some() {
                 return Err(IommuError::UnsafeToEnable);
             }
@@ -1347,9 +1352,11 @@ impl IommuManager {
         // never the unconditional 0.
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         let probe_ok = match probe {
-            Some((bar, notify_off, queue_idx)) => {
+            Some((bar, notify_off, queue_idx, bar_len)) => {
                 let mut observed = false;
-                if crate::virtio::transport::mmio::notify_queue(bar, notify_off, queue_idx).is_ok() {
+                if crate::virtio::transport::mmio::notify_queue(bar, notify_off, queue_idx, bar_len)
+                    .is_ok()
+                {
                     // m-35-1: the poll admits only a fault recorded
                     // against THIS device's requester-id — a foreign or
                     // stale record keeps polling within the same budget.
@@ -1454,7 +1461,7 @@ impl IommuManager {
         if armed.is_none() && !has_mappings {
             return self.release_held_binding(bdf, expected_did);
         }
-        if matches!(armed, Some((_, None, _))) {
+        if matches!(armed, Some((_, None, _, _))) {
             return Err(IommuError::UnsafeToEnable);
         }
         let disarmed = crate::virtio::handoff::disarm_queue_for_bdf(bdf);
@@ -2297,6 +2304,46 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
                 return Err(IommuError::ProgramGuardFailed);
             }
         }
+    }
+    Ok(())
+}
+
+/// F-VIRT-1-1: per-IOVA leaf proof — resolve `iova`'s SLPT leaf on the
+/// backend `domain`'s devices resolve to (the GAP-25-7 backend dispatch,
+/// same as [`verify_domain_translation`]), requiring the leaf present and
+/// non-identity. Called once per programmed ring base at SETUP_QUEUE so
+/// every setup verifies ITS IOVAs — the replacement for the once-ever
+/// `TRANSLATION_LOGGED` latch.
+#[cfg(feature = "iommu-program")]
+pub fn verify_iova_translation(domain: DmaDomainId, iova: u64) -> Result<(), IommuError> {
+    let manager = SMOKE_MANAGER.lock();
+    let backend = manager.domain_table_backend(manager.domain(domain)?)?;
+    let aw = match backend {
+        IommuBackendKind::IntelVtd => manager.domain_intel_aw(manager.domain(domain)?)?,
+        IommuBackendKind::AmdVi => 0,
+    };
+    let root = manager
+        .domain(domain)?
+        .second_level_root
+        .ok_or(IommuError::DomainNotFound)?;
+    let iova_page = iova & !(PAGE_SIZE - 1);
+    let leaf = match backend {
+        IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova_page, aw)?,
+        IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova_page)?,
+    };
+    if leaf & 1 == 0 {
+        crate::serial_println!(
+            "[IOMMU] verify queue-iova FAIL reason=leaf-absent iova={:#x}",
+            iova_page
+        );
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    if leaf & 0x000F_FFFF_FFFF_F000 == iova_page {
+        crate::serial_println!(
+            "[IOMMU] verify queue-iova FAIL reason=leaf-identity iova={:#x}",
+            iova_page
+        );
+        return Err(IommuError::ProgramGuardFailed);
     }
     Ok(())
 }

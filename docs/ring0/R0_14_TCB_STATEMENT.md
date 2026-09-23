@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **142,179** | **+1,795** |
+| `kernel/src` LoC | 140,384 | **142,546** | **+2,162** |
 | lexical unsafe sites | 556 | **557** | +1 |
 | `asm!` invocations | 132 | **132** | 0 |
 
-**Drift explained verbatim:** the +1,795 LoC lands in eleven hops, all
+**Drift explained verbatim:** the +1,795 LoC lands in twelve hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -111,13 +111,20 @@ exemptions) — 141,510 carried to 141,883. (xi) +296 — `sch-r1-corr`
 +11 (the append-side cursor identity gates + refuse-and-scan
 anchors, pi-order skip-not-stop, fault-forward commit routing,
 committed-state cancel gates, and the wait-instance `ipc_block_seq`
-purge tuples) — 141,883 carried to 142,179. Hops (i)–(ix) and (xi)
-carry no
+purge tuples) — 141,883 carried to 142,179. (xii) +367 —
+`a-virt-corr` (the audit-virt-1 corrective): `syscall/` +124
+(`mod.rs` — check→translate→arm SETUP_QUEUE rewrite, SET_STATUS
+FEATURES_OK echo leg, latch-after-verdict reorder, per-door
+`bar_len` plumbing), `iommu/` +47 (`verify_iova_translation`, the
+quad probe tuple), `virtio/` +196 (`transport.rs` +63,
+`handoff.rs` +58, `queue/packed/chain.rs` +60, `queue/ring.rs`
++7, `queue/chain.rs` +4, `boot_selftest.rs` +4 — the grant-bound
+`checked_mmio_addr`, cap validation, per-position wrap, indirect
+`check_metadata`, heapsort sweep, `cap_len` honoring) — 142,179
+carried to 142,546. Hops (i)–(ix), (xi) and (xii) carry no
 `unsafe`/`asm!` delta — the counts reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
-`unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; the
-other touched clusters' unsafe/asm cells are byte-identical
-(syscall 47/0, iommu 41/0, cap 9/0, sched 20/13).
+`unsafe {}` walk block, mm `vmm` 20→21) and no asm delta.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -126,19 +133,20 @@ other touched clusters' unsafe/asm cells are byte-identical
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,920 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 5,004 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
 | `syscall/` | 5 | 7,842 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `iommu/` | 14 | 7,919 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,766 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `syscall/` | 5 | 7,966 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `loader/` | 4 | 754 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,174 | 9 | 0 | `space` 9 |
-| `virtio/` | 35 | 15,049 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
+| `virtio/` | 35 | 15,245 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,870 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **142,179** | **557** | **132** | sums re-derived in-pin |
+| **total** | **248** | **142,546** | **557** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -153,7 +161,7 @@ other touched clusters' unsafe/asm cells are byte-identical
 | IOAPIC | `ioapic.rs` | 5 | 0 |
 | syscall entry (arch side) | `x86_64/syscall.rs` | 10 | 8 |
 | module roots + hypervisor façade | `arch/mod.rs` 1/0; `x86_64/mod.rs` 12/5; `hypervisor/{mod,backend,cpu}.rs` 0/0 | 13 | 5 |
-| **arch total** | 24 files, 15,897 LoC | **278** | **87** |
+| **arch total** | 24 files, 15,920 LoC | **278** | **87** |
 
 ## 4. Ring-0 device knowledge vs the roadmap's whitelist
 
@@ -318,7 +326,7 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry the post-merge count: 248 files / **142,179 LoC** / 557 unsafe / 132 `asm!` re-derived post-sch-r1-corr-merge (+296 over the a-mem-corr-merge 141,883 — the sch-rev-1 corrective's append-side identity + skip-not-stop + commit-routed fault-forward deltas).
+The figures since carry the post-merge count: 248 files / **142,546 LoC** / 557 unsafe / 132 `asm!` re-derived post-a-virt-corr-merge (+663 over the a-mem-corr-merge 141,883 — the sch-r1-corr +296 and a-virt-corr +367 deltas).
 
 a-mem-corr `mm/` +231, `syscall/` +116, `cap/space.rs` +11,
 `component/consumer.rs` +8, `loader/mod.rs` +7 with +1 unsafe —
