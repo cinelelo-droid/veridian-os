@@ -24,6 +24,16 @@ what it is and who it's for.
 - [phase-11_5-linux-guest-payload.md](phase-11_5-linux-guest-payload.md)
   — the Linux-guest payload experiment record. For readers tracing the
   K-class gated legs.
+- [../.github/ISSUE_TEMPLATE/bug_report.yml](../.github/ISSUE_TEMPLATE/bug_report.yml)
+  — the bug-report issue form: environment, the TCG leg verbatim,
+  expected/actual. For anyone filing a defect.
+- [../.github/ISSUE_TEMPLATE/feature_request.yml](../.github/ISSUE_TEMPLATE/feature_request.yml)
+  — the feature-request form: the proposal rides a named venue
+  (roadmap phase, 1.x direction row, gated leg, amendment). For anyone
+  proposing work.
+- [../.github/PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md)
+  — the PR gate checklist: summary / evidence / boundary check /
+  carries. For anyone opening a PR.
 
 ## Normative / internal
 

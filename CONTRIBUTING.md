@@ -83,7 +83,9 @@ Five rules, every lane follows them:
 A command that fails on the documented path is a finding — report it,
 don't document around it. Claims about CI must exist:
 `.github/workflows/` currently carries only `abi-freeze.yml` (the
-freeze guard + the abi-gates pin job). Hardware support claims are
+freeze guard + the abi-gates pin job) — CI is minimal-by-design here;
+the gates a lane owes are the local checks in this file, re-derived at
+HEAD and recorded in the sidecar. Hardware support claims are
 owned by the boundary doc — zero invention here.
 
 ## Contribution mechanics
@@ -151,3 +153,4 @@ is rejected.
 | Lane | Branch | Commits | What landed | Pins | Sidecar |
 |------|--------|---------|-------------|------|---------|
 | contrib-1 — the contribution experience | `contrib/1` | `contrib-1:` ×2 | `CONTRIBUTING.md` (this file: what/build/run + honesty doctrine + mechanics + repo map + this ledger), `docs/README.md` (two-level doc index: user-facing vs normative/internal, pinned vs living marked), README pointer block (≤15 lines, no rewrite) | `r_contrib` pins — doc presence, every documented command exists verbatim in-repo, doc-map entries resolve, ledger row at END, sidecar fields | `kernel/logs/solo-integration/contrib-1.cmd.txt` |
+| contrib-2 — contribution experience wave 2 | `contrib/2` | `contrib-2:` ×2 | `.github/ISSUE_TEMPLATE/` (`bug_report.yml` + `feature_request.yml` form schemas), `.github/PULL_REQUEST_TEMPLATE.md` (summary / evidence / boundary check / carries gate), README Kernel-1.0 status line, `docs/README.md` index entries, this file's minimal-CI clause | `r_contrib2` pins — template name fields + PR section heads verbatim, README status line, ledger row at END, doc-map entries resolve, sidecar fields | `kernel/logs/solo-integration/contrib-2.cmd.txt` |
