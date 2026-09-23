@@ -300,7 +300,14 @@ mod tests {
             !flat_bl.contains("_=>PixelFormat::Bgr"),
             "the non-Bgr/Rgb collapse-to-Bgr arm is back"
         );
-        assert!(flat_bl.contains("stride_px*heightasu64*4>fb_size"));
+        // Re-aim (boot-r1-corr): the contract bound is exact — a
+        // checked_mul chain feeds the aperture bound (overflow
+        // refuses), and the `> u32::MAX` gate sits ahead of the
+        // `as u32` handoff stores; the bare multiply is gone.
+        assert!(flat_bl.contains("stride_px.checked_mul(heightasu64)"));
+        assert!(flat_bl.contains("raster_bytes.map_or(true,"));
+        assert!(flat_bl.contains("stride>u32::MAXasusize"));
+        assert!(!flat_bl.contains("stride_px*heightasu64*4>fb_size"));
         // read count honored.
         assert!(flat_bl.contains("letOk(read)=file.read(&mutdata)"));
         assert!(flat_bl.contains("data.truncate(read)"));

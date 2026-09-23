@@ -652,10 +652,14 @@ mod tests {
         // Re-aim (a-comp-corr-merge): a-comp-corr +126/+0-unsafe →
         // 144,096 / 560 (lane cut pre-ulib-merge at 143,642 —
         // mechanically recomputed).
+        // Re-aim (boot-r1-corr): boot-r1-corr +3/+0-unsafe →
+        // 144,099 / 560 (the F-BOOT-REV-1-1 checked-mul mirror in
+        // framebuffer.rs — the loader-side half lives in
+        // bootloader/src).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_096, 560, 133),
-            "the post-a-comp-corr-merge recount cells drifted"
+            (248, 144_099, 560, 133),
+            "the post-boot-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **144,096** | **+3,712** |
+| `kernel/src` LoC | 140,384 | **144,099** | **+3,715** |
 | lexical unsafe sites | 556 | **560** | +4 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,712 LoC lands in nineteen hops, all
+**Drift explained verbatim:** the +3,715 LoC lands in twenty hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -154,11 +154,16 @@ doc; `context` +2 — the honest `set_ts` options) and `sched/` +19
 (`scheduler` +19 — the delete-time all-queue `fpu_owner` sweep + the
 claim-precision comment) — 143,377 carried to 143,516. (xvii) +209 —
 `a-boot-corr` (the audit-boot-1 corrective): `mm/` +175
-(`mod.rs` — `finalize_identity_teardown` lifted out of `mm::init` +
-the >4 GiB two-phase import; `paging.rs` bounded PT frames),
-`main.rs` +24 (the call-sequence + BOOT_INFO alias routing),
-`syscall/` +0 — twelve findings closed incl. the HANDOFF_STUB
-switch page and the bounded handoff allocs; −1 unsafe (the two
+(`mod` +36 — `finalize_identity_teardown` lifted out of `mm::init` +
+the >4 GiB two-phase import; `pmm` +114 — the gated identity arm,
+the overlap assert + fail-closed verify; `vmm` +19 — the direct-map
+extent publication; `address` +6 — `IDENTITY_WINDOW_TOP`),
+`framebuffer` +18 (the F-BOOT-1-7 contract assert), `acpi` +10
+(the bounded `phys_slice`), `main` +6 (the call-sequence + BOOT_INFO
+alias routing), `syscall/` +0 — twelve findings closed incl. the
+HANDOFF_STUB switch page and the bounded handoff allocs (the
+`paging.rs` bounded-PT-frames half lives bootloader-side, outside
+this `kernel/src` tally); −1 unsafe (the two
 step-4.5 teardown blocks fold into one) — 143,516 carried to
 143,725. (xviii) +245 — `a-ulib-corr` (the audit-ulib-1
 corrective): `syscall/` +245 (`mod.rs` +245 — the F-ULIB-1-1
@@ -174,7 +179,12 @@ pre-boot-merge at 143,622 — merge-chronology renumbered). (xix) +126
 generation re-derivation + the F-16 vacuity doc) and `platform/`
 +17 (`broker` +11 — the symmetric attachment pair; `ownership` +6
 — the named lock edge) — 143,970 carried to 144,096 (the lane cut
-pre-ulib-merge at 143,642 — merge-chronology renumbered). Hops (i)–(ix)
+pre-ulib-merge at 143,642 — merge-chronology renumbered). (xx) +3 —
+`boot-r1-corr` (the boot-rev-1 corrective): `framebuffer` +3 — the
+F-BOOT-REV-1-1 checked-mul mirror bound (a u32-space product
+reaching ≈2^66 refuses instead of wrapping; the loader-side checked
+chain + the u32-geometry gate live in `bootloader/src`, outside this
+`kernel/src` tally) — 144,096 carried to 144,099. Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
@@ -186,7 +196,9 @@ carries −1 unsafe +0 `asm!` (the two-block teardown fold,
 mm `mod` 3→2); hop (xviii) carries +1 unsafe +0 `asm!` (the
 reply-leg plan closure's frame read, syscall `mod` 36→37); hop (xix)
 carries no `unsafe`/`asm!` delta (the spawn unwind + the
-attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted).
+attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted);
+hop (xx) carries no `unsafe`/`asm!` delta (the checked-mul mirror
+adds no `unsafe` site — the assert keeps its single fail-closed arm).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -206,8 +218,8 @@ attachment-pair + the doc-only findings are `forbid(unsafe_code)`-rooted).
 | `platform/` | 55 | 41,915 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,994 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
-| top-level (`kernel/src/*.rs`) | 7 | 5,285 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **144,096** | **560** | **133** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **248** | **144,099** | **560** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -252,7 +264,7 @@ device knowledge.
 
 | # | delta | class | file set | substance |
 | --- | --- | --- | --- | --- |
-| (a) | `framebuffer.rs` (338 lines) | display writer | `kernel/src/framebuffer.rs` | UEFI-GOP-sourced pixel writes through the physmap (5 volatile sites + the tree's single `unsafe impl` at :110). Headless evidence never uses it — the fb+PS/2 profile is the QEMU-side display fixture; no PS/2 driver exists in Ring 0. |
+| (a) | `framebuffer.rs` (359 lines) | display writer | `kernel/src/framebuffer.rs` | UEFI-GOP-sourced pixel writes through the physmap (5 volatile sites + the tree's single `unsafe impl` at :110). Headless evidence never uses it — the fb+PS/2 profile is the QEMU-side display fixture; no PS/2 driver exists in Ring 0. |
 | (b) | `virtio/transport.rs` (396 lines) | boot transport | `kernel/src/virtio/transport.rs` (+ `boot_selftest.rs`) | The `pci-program`-gated virtio-blk boot transport's MMIO surface — `read_volatile`/`write_volatile` on the physmap'd BAR window (all 7 virtio-cluster unsafe); the surviving in-kernel device consumer — the `[PHASE4]` boot binding's carrier. |
 | (c) | `pic.rs` (27 lines) | boot hygiene | `kernel/src/arch/x86_64/pic.rs` | Legacy-8259 masking — `PIC1_DATA` `0x21` / `PIC2_DATA` `0xA1` ← `0xFF` on the APIC switch-over. |
 | (d) | `svm.rs` / `vmx.rs` | privileged CPU-extension mechanism — TCB-relevant, not a "device" in the whitelist's sense (named so the statement is exact) | `x86_64/svm.rs` (1,649), `x86_64/vmx.rs` (1,656) | The kept R0.5 hypervisor mechanism: VMXON lifecycle, VMCB/VMCS setup, EPT/NPT machinery, MSR bitmaps, exit dispatch — 40+82 unsafe, 6+17 `asm!`, the 21/61 MSR sites. |

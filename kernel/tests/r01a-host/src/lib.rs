@@ -8942,3 +8942,8 @@ pub mod r_comp_corr;
 // mechanical recount re-derived in-pin, the re-aimed-pin strength
 // check, report shape, ledger-row-END + sidecar fields.
 pub mod r_boot_rev1;
+// boot-r1-corr — REV-BOOT-1.md corrective landed (the fb-contract
+// checked-mul bound + the u32-geometry gate both sides of the handoff;
+// the hop (xvii) + ledger recount prose restated); the file pins the
+// post-fix truth.
+pub mod r_boot_r1_corr;
