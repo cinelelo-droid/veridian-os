@@ -363,7 +363,8 @@ mod tests {
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| i")
-                    || next_row.starts_with("| cap-") || next_row.starts_with("| mem-"),
+                    || next_row.starts_with("| cap-") || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
                 "an unexpected U-ledger row follows i-rev-1: {next_row:?}"
             );
         }

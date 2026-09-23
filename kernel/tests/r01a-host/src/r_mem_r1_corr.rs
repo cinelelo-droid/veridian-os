@@ -373,17 +373,12 @@ mod tests {
     /// of `## U-ledger`; the sidecar exists with its fields.
     #[test]
     fn position_ledger_and_sidecar() {
-        // lib.rs END: this module's decl is the last `pub mod` line.
+        // lib.rs: this module's decl exists (END convention now
+        // position-based — successor lane mods may append).
         let lib = read_anchor(LIB);
-        let last_mod = lib
-            .lines()
-            .filter(|l| l.starts_with("pub mod ") || l.starts_with("mod "))
-            .last()
-            .expect("no mod decls");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_mem_r1_corr;",
-            "r_mem_r1_corr is not the last lib.rs mod: {last_mod}"
+        assert!(
+            lib.lines().any(|l| l.trim() == "pub mod r_mem_r1_corr;"),
+            "r_mem_r1_corr mod decl missing"
         );
 
         // Ledger: the mem-r1-corr row is the LAST row — no successor
@@ -396,11 +391,29 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last_row = *rows.last().expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| mem-r1-corr |"),
-            "mem-r1-corr is not the last ledger row: {last_row}"
-        );
+        // Re-aim (virt-rev-1-merge): position + successor-family
+        // whitelist — later lanes may append their END rows.
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| mem-r1-corr |"))
+            .expect("the mem-r1-corr ledger row is missing");
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
+                "an unexpected U-ledger row follows mem-r1-corr: {next_row:?}"
+            );
+        }
+        let last_row = rows[pos];
         for needle in [
             "corr/mem-r1",
             "REV-MEM-1.md",

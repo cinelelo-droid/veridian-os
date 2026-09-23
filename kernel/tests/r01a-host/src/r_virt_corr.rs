@@ -505,7 +505,8 @@ mod tests {
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| sch")
-                    || next_row.starts_with("| mem-"),
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
                 "an unexpected U-ledger row follows a-virt-corr: {next_row:?}"
             );
         }

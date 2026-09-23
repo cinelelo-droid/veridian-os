@@ -524,7 +524,8 @@ mod tests {
                     || r.starts_with("| U")
                     || r.starts_with("| sch")
                     || r.starts_with("| corr")
-                    || r.starts_with("| mem-"),
+                    || r.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
                 "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
             );
         }
