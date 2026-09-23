@@ -262,12 +262,12 @@ mod tests {
     }
 
     /// (viii) The conformance suite: the three write-arm legs +
-    /// CASE_COUNT=43 and the regenerated expected table.
+    /// CASE_COUNT=49 and the regenerated expected table.
     #[test]
     fn conformance_write_legs_pinned() {
         let c = flat(&read_anchor(CASES));
         for m in [
-            "CASE_COUNT:usize=43",
+            "CASE_COUNT:usize=49",
             "c_tool_write_grammar",
             "c_tool_write_name_grammar",
             "c_tool_write_bounds",
@@ -284,7 +284,7 @@ mod tests {
         assert!(e.contains("tool-write-grammar\tPASS"));
         assert!(e.contains("tool-write-name-grammar\tPASS"));
         assert!(e.contains("tool-write-bounds\tPASS"));
-        assert!(e.contains("summary\tpass=43 fail=0"));
+        assert!(e.contains("summary\tpass=49 fail=0"));
     }
 
     /// (ix) The TCG runner: the scripted session drives

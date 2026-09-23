@@ -310,14 +310,14 @@ mod tests {
 
     /// (vii) The conformance suite: six new legs (grammar, hostile
     /// prose, bounds, refusal shape, inert wire, per-sid persist),
-    /// CASE_COUNT=43 since G.12 appended its three write-arm legs,
+    /// CASE_COUNT=49 since G.14 appended its six inject legs,
     /// the DropToolTurns mutation, its self-check, and
     /// the regenerated expected table.
     #[test]
     fn conformance_legs_pinned() {
         let c = flat(&read_anchor(CASES));
         for m in [
-            "CASE_COUNT:usize=43",
+            "CASE_COUNT:usize=49",
             "c_tool_tag_grammar",
             "c_tool_tag_hostile_prose",
             "c_tool_bounds",
@@ -341,7 +341,7 @@ mod tests {
         let e = read_anchor(EXPECTED);
         assert!(e.contains("tool-tag-grammar\tPASS"));
         assert!(e.contains("tool-turn-persists\tPASS"));
-        assert!(e.contains("summary\tpass=43 fail=0"));
+        assert!(e.contains("summary\tpass=49 fail=0"));
     }
 
     /// (viii) The TCG runner: the scripted session drives machinery +

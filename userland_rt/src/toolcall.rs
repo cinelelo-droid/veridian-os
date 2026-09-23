@@ -183,6 +183,15 @@ pub fn assist_turn(
     emit_buf: &mut [u8],
     sink: &mut dyn FnMut(&[u8]),
 ) -> TurnOut {
+    // G.14 — the turn's PROMPT bytes compose `preamble + [memory] +
+    // history + turn` on one tmpfs census epoch. The callers carry
+    // no preamble/history sections today (the transcript history is
+    // the domain's own — its whole-turn eviction is the "existing
+    // eviction" the bound ordering names); the rendered block rides
+    // the ordinary PROMPT path as opaque bytes — zero wire change.
+    let mut composed = [0u8; ac::ASSIST_MAX_PROMPT_BYTES as usize];
+    let clen = inject_compose(&mut composed, &[], &[], text);
+    let text = &composed[..clen];
     let mut out = TurnOut {
         pulled: 0,
         captured: 0,
@@ -831,14 +840,29 @@ fn exec_status(pid: u64, out: &mut [u8]) -> ExecOut {
 }
 
 /// `assist_mem_*` census on one bound tmpfs epoch: LS dirents are
-/// pulled bounded, counting names under `TOOL_WRITE_PREFIX` and
-/// answering whether `name` already owns a slot. Runs BEFORE the
+/// pulled bounded, counting names under `TOOL_WRITE_PREFIX`,
+/// answering whether `name` already owns a slot, and copying up to
+/// `names.len()` mem dirents' raw name words for the caller's own
+/// follow-on ops (the inject leg's per-file pulls — census order is
+/// the dirent's own slot order, so the collected names read
+/// oldest-first). Returns `(mem, exists, filled)`. Runs BEFORE the
 /// create leg inside the same epoch — the epoch binds this session,
+/// The write arm's mem census — `mem_drain` without name collection
+/// (the G.12 census answer: count + exists). Same ONE bounded drain;
+/// declared ahead so the census→drain text stays contiguous.
+fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
+    mem_drain(ep, name, &mut []).map(|(mem, exists, _)| (mem, exists))
+}
+
 /// not the file table, so the hold orders only this caller's own
 /// LS→CREATE legs; a foreign bound session's CREATE can still slip
 /// between the census snapshot and ours. The provider's typed
 /// `too-many-files` ERR is the real last bound, not the hold (m-G4-1).
-fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
+fn mem_drain(
+    ep: u64,
+    name: &str,
+    names: &mut [[u64; 4]],
+) -> Result<(u64, bool, usize), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
         return Err(d3::d3_vfs_err_code(r));
@@ -846,6 +870,7 @@ fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
     let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
     let mut mem = 0u64;
     let mut exists = false;
+    let mut filled = 0usize;
     // M-G4-1: the `usize::MAX` can't-know arm, same shape as
     // `ls_rows` — the LS armed length is never told, so every
     // terminator is ambiguous by position. A DONE at a row boundary
@@ -879,6 +904,10 @@ fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
                 }
                 if nstr.starts_with(tc::TOOL_WRITE_PREFIX) {
                     mem += 1;
+                    if let Some(slot) = names.get_mut(filled) {
+                        slot.copy_from_slice(&row[..4]);
+                        filled += 1;
+                    }
                 }
             }
         },
@@ -891,7 +920,7 @@ fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
         PullDrain::Ambiguous { got, word }
             if got % d3::D3_VFS_DIRENT_WORDS == 0 && word == d3::D3_OP_DONE =>
         {
-            Ok((mem, exists))
+            Ok((mem, exists, filled))
         }
         // Every other sentinel — mid-row (proven collision) or
         // ERR-class at a boundary — refuses typed: a real ERR
@@ -903,8 +932,206 @@ fn mem_census(ep: u64, name: &str) -> Result<(u64, bool), u64> {
             0
         }),
         PullDrain::Overrun { .. } | PullDrain::Lapsed { .. } => Err(0),
-        PullDrain::Done { .. } => Ok((mem, exists)),
+        PullDrain::Done { .. } => Ok((mem, exists, filled)),
     }
+}
+
+/// The inject census's name bound — tmpfs's own file bound caps the
+/// `assist_mem_*` dirents any epoch can deliver.
+const MEM_NAMES_MAX: usize = 8;
+/// The inject line scratch — one rendered line is `slug + ": " +
+/// MEM_INJECT_FILE_MAX + "+? more"` (~215B), times the dirent bound.
+const MEM_SCRATCH_MAX: usize = MEM_NAMES_MAX * 224;
+
+/// G.14 — collect + render the `[memory]` inject lines on ONE bound
+/// tmpfs epoch: `mem_drain` runs the single LS pull, then each
+/// collected dirent opens on its own raw name words and pulls its
+/// text through a SEEK_END-armed window bounded to
+/// `MEM_INJECT_FILE_MAX` (`+? more` when the file outgrows the cap —
+/// the slice is honest about what it didn't carry). Lines render
+/// into `scratch` census-order (oldest-first); `offs`/`lens` index
+/// them for the composer. A census-leg refusal aborts the whole
+/// leg (`[MEM] MEM_FAIL census=<code>`); a per-file fault skips
+/// just that file (`[MEM] MEM_SKIP code=<n>`). Returns the line
+/// count — the compose itself is never refused.
+fn mem_collect(
+    scratch: &mut [u8],
+    offs: &mut [usize; MEM_NAMES_MAX],
+    lens: &mut [usize; MEM_NAMES_MAX],
+) -> usize {
+    // The resolved-svc bind — the same surface the read ops take
+    // (the literal `"tmpfs"` call site stays exec_write's alone).
+    let svc = "tmpfs";
+    let Some(ep) = vfs_bind(svc) else {
+        mark("MEM", &["MEM_FAIL census=absent"]);
+        return 0;
+    };
+    let mut names = [[0u64; 4]; MEM_NAMES_MAX];
+    let found = match mem_drain(ep, "", &mut names) {
+        Ok((_, _, got)) => got,
+        Err(code) => {
+            vfs_release(ep, None);
+            print("[MEM] MEM_FAIL census=");
+            print_dec(code);
+            print("\n");
+            return 0;
+        }
+    };
+    let mut n = 0usize;
+    let mut cur = 0usize;
+    for name in names.iter().take(found) {
+        // OPEN on the dirent's own name words — no re-encode.
+        let mut w = [0u64; 8];
+        w[0] = d3::D3_VFS_OPEN;
+        w[1..5].copy_from_slice(name);
+        let fd = call_words(ep, &w);
+        if fs_is_err(fd) {
+            print("[MEM] MEM_SKIP code=");
+            print_dec(d3::d3_vfs_err_code(fd));
+            print("\n");
+            continue;
+        }
+        // SEEK_END answers the file's length out-of-band — the
+        // pull's armed window; the text cap binds it further. The
+        // cursor lands at append position, so rewind before the read.
+        w[0] = d3::D3_VFS_SEEK;
+        w[1] = fd;
+        w[2] = d3::D3_VFS_SEEK_END;
+        w[3] = 0;
+        let r2 = call_words(ep, &w);
+        let flen = if !fs_is_err(r2) && r2 & 0xffff_ffff == d3::D3_OP_ACK {
+            d3::d3_vfs_val_payload(r2)
+        } else {
+            print("[MEM] MEM_SKIP code=");
+            print_dec(d3::d3_vfs_err_code(r2));
+            print("\n");
+            let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            continue;
+        };
+        w[2] = d3::D3_VFS_SEEK_SET;
+        w[3] = 0;
+        let r3 = call_words(ep, &w);
+        if fs_is_err(r3) || r3 & 0xffff_ffff != d3::D3_OP_ACK {
+            print("[MEM] MEM_SKIP code=");
+            print_dec(d3::d3_vfs_err_code(r3));
+            print("\n");
+            let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            continue;
+        }
+        let cap = (flen as usize).min(tc::MEM_INJECT_FILE_MAX);
+        // READ_BULK arms the window; the pull is word-granular like
+        // the chunked path (the tail word's pad bytes never count —
+        // the slice's used bytes are `min(got*8, cap)`).
+        w[0] = d3::D3_VFS_READ_BULK;
+        w[1] = fd;
+        w[2] = cap as u64;
+        let reply = call_words(ep, &w);
+        if reply != d3::D3_OP_CHUNK {
+            print("[MEM] MEM_SKIP code=");
+            print_dec(d3::d3_vfs_err_code(reply));
+            print("\n");
+            let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            continue;
+        }
+        let mut text = [0u8; tc::MEM_INJECT_FILE_MAX + 8];
+        let mut skip = false;
+        let mut lapsed = false;
+        let tlen = match d3_pull_bounded(ep, cap.div_ceil(8), &mut text)
+        {
+            PullDrain::Done { got, tail } if tail == d3::D3_OP_DONE => {
+                (got * 8).min(cap)
+            }
+            PullDrain::Done { tail, .. } => {
+                // The window delivered but the terminator was a
+                // refusal, not DONE — typed.
+                print("[MEM] MEM_SKIP code=");
+                print_dec(d3::d3_vfs_err_code(tail));
+                print("\n");
+                skip = true;
+                0
+            }
+            PullDrain::Lapsed { got } => {
+                // Transport fault after a partial window — the
+                // landed bytes are honest, the `+? more` mark names
+                // the unknowable remainder.
+                lapsed = true;
+                (got * 8).min(cap)
+            }
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+                print("[MEM] MEM_SKIP code=wire-ambiguity\n");
+                skip = true;
+                0
+            }
+        };
+        let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+        if skip {
+            continue;
+        }
+        // The slice's name — strip `assist_mem_` for the line.
+        let mut nameb = [0u8; 32];
+        for (i, word) in name.iter().enumerate() {
+            nameb[i * 8..i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+        }
+        let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+        let slug = if nameb[..nlen].starts_with(tc::TOOL_WRITE_PREFIX.as_bytes())
+        {
+            &nameb[tc::TOOL_WRITE_PREFIX.len()..nlen]
+        } else {
+            &nameb[..nlen]
+        };
+        offs[n] = cur;
+        cur += tc::push_mem_line(
+            &mut scratch[cur..],
+            0,
+            slug,
+            &text[..tlen],
+            flen > tlen as u64 || lapsed,
+        );
+        lens[n] = cur - offs[n];
+        n += 1;
+    }
+    vfs_release(ep, None);
+    n
+}
+
+/// G.14 — compose `preamble + [memory] + history + turn` into `out`:
+/// `mem_collect` renders the inject lines on one census epoch, then
+/// `tc::compose_prompt` applies the bounds (`MEM_INJECT_TOTAL_MAX`,
+/// the prompt cap) with the lane's eviction ordering — history
+/// pays first, memory drops oldest-first after. Markers:
+/// `[MEM] mem_inject=<0|1> inject_bytes=<n>` and, only when the
+/// bound actually evicted, `[MEM] MEM_INJECT_EVICT files=<d>
+/// hist=<h>` — the absence of a block is `mem_inject=0`, never
+/// silently. Returns the composed length.
+fn inject_compose(
+    out: &mut [u8],
+    preamble: &[u8],
+    history: &[u8],
+    turn: &[u8],
+) -> usize {
+    let mut scratch = [0u8; MEM_SCRATCH_MAX];
+    let mut offs = [0usize; MEM_NAMES_MAX];
+    let mut lens = [0usize; MEM_NAMES_MAX];
+    let n = mem_collect(&mut scratch, &mut offs, &mut lens);
+    let mut lines: [&[u8]; MEM_NAMES_MAX] = [&[]; MEM_NAMES_MAX];
+    for (i, line) in lines.iter_mut().enumerate().take(n) {
+        *line = &scratch[offs[i]..offs[i] + lens[i]];
+    }
+    let comp =
+        tc::compose_prompt(out, preamble, history, turn, &lines[..n]);
+    print("[MEM] mem_inject=");
+    print_dec(if comp.block_len > 0 { 1 } else { 0 });
+    print(" inject_bytes=");
+    print_dec(comp.block_len as u64);
+    print("\n");
+    if comp.mem_dropped > 0 || comp.hist_dropped > 0 {
+        print("[MEM] MEM_INJECT_EVICT files=");
+        print_dec(comp.mem_dropped as u64);
+        print(" hist=");
+        print_dec(comp.hist_dropped as u64);
+        print("\n");
+    }
+    comp.len
 }
 
 /// `write|<name>|<text>` — the alphabet's one write arm (G.12). The

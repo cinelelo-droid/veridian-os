@@ -481,3 +481,139 @@ pub const fn tool_turn_within_prompt() -> bool {
     TOOL_TURN_PREFIX.len() + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX
         <= ASSIST_MAX_PROMPT_BYTES as usize
 }
+
+// ── The `[memory]` inject block's bounds (G.14) ──────────────────
+/// Per-file text cap inside the `[memory]` block — the pull's armed
+/// window is `min(file_len, MEM_INJECT_FILE_MAX)`; a longer file's
+/// slice ends on `MEM_INJECT_TRUNC`, never mid-word guessing.
+pub const MEM_INJECT_FILE_MAX: usize = 192;
+/// Whole-block byte bound — open + every rendered line + close. A
+/// file whose line can't fit the bound contributes nothing: drops
+/// are whole lines, oldest-first in census order — never half-slugs.
+pub const MEM_INJECT_TOTAL_MAX: usize = 384;
+/// Block framing, verbatim in the composed bytes.
+pub const MEM_BLOCK_OPEN: &[u8] = b"[memory]\n";
+pub const MEM_BLOCK_CLOSE: &[u8] = b"[/memory]\n";
+/// Truncation mark appended to a slice whose file outgrew
+/// `MEM_INJECT_FILE_MAX` (the `+? more` convention — can't-know
+/// remainder like the unarmed-window case).
+pub const MEM_INJECT_TRUNC: &[u8] = b"+? more";
+
+/// Byte-slice append at cursor `n` — bounded by remaining room,
+/// no panic site on a spent buffer.
+fn push_slice(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
+    let take = buf.len().saturating_sub(n).min(s.len());
+    buf[n..n + take].copy_from_slice(&s[..take]);
+    n + take
+}
+
+/// One inject line, rendered census-order: `<slug>: <text>` plus the
+/// trunc mark when armed — no trailing newline (the composer joins
+/// lines). Returns the end cursor (bounded by `buf`).
+pub fn push_mem_line(
+    buf: &mut [u8],
+    at: usize,
+    slug: &[u8],
+    text: &[u8],
+    truncated: bool,
+) -> usize {
+    let mut n = at;
+    n = push_slice(buf, n, slug);
+    n = push_slice(buf, n, b": ");
+    n = push_slice(buf, n, text);
+    if truncated {
+        n = push_slice(buf, n, MEM_INJECT_TRUNC);
+    }
+    n
+}
+
+/// A rendered `[memory]` block's byte length for `mems[first..]`
+/// (open + lines + one newline each + close; 0 when empty).
+fn mem_block_bytes(mems: &[&[u8]], first: usize) -> usize {
+    if first >= mems.len() {
+        return 0;
+    }
+    let mut b = MEM_BLOCK_OPEN.len() + MEM_BLOCK_CLOSE.len();
+    for line in mems[first..].iter() {
+        b += line.len() + 1;
+    }
+    b
+}
+
+/// Outcome of [`compose_prompt`].
+pub struct ComposeOut {
+    /// Composed prompt bytes in `out`.
+    pub len: usize,
+    /// The rendered `[memory]` block bytes inside (0 = no block).
+    pub block_len: usize,
+    /// Memory lines dropped oldest-first (total-cap + prompt-bound).
+    pub mem_dropped: u32,
+    /// `history` leading records dropped to pay the bound.
+    pub hist_dropped: u32,
+}
+
+/// Compose one turn's PROMPT bytes — `preamble + [memory] + history
+/// + turn`, the ordering verbatim. `mems` are the rendered inject
+/// lines in census order (oldest-first). The block itself is bounded
+/// by `MEM_INJECT_TOTAL_MAX` (whole-line drops from the front); the
+/// composition by `out.len()` — on overflow `history` pays first,
+/// dropping leading `\n`-terminated records (the domain's
+/// whole-record eviction convention mirrored), then memory lines
+/// drop oldest-first and `mem_dropped` records it. `turn` and
+/// `preamble` are never trimmed — an over-sized one emits buf-bound.
+pub fn compose_prompt(
+    out: &mut [u8],
+    preamble: &[u8],
+    history: &[u8],
+    turn: &[u8],
+    mems: &[&[u8]],
+) -> ComposeOut {
+    let mut first = 0usize;
+    let mut mem_dropped = 0u32;
+    // The block's own bound: whole lines leave from the front.
+    let mut blk = mem_block_bytes(mems, first);
+    while blk > MEM_INJECT_TOTAL_MAX {
+        first += 1;
+        mem_dropped += 1;
+        blk = mem_block_bytes(mems, first);
+    }
+    // The prompt bound: `history` pays first, whole `\n`-records.
+    let mut hist = history;
+    let mut hist_dropped = 0u32;
+    while preamble.len() + blk + hist.len() + turn.len() > out.len()
+        && !hist.is_empty()
+    {
+        let rec = match hist.iter().position(|&b| b == b'\n') {
+            Some(i) => i + 1,
+            None => hist.len(),
+        };
+        hist = &hist[rec..];
+        hist_dropped += 1;
+    }
+    // History can't pay further — memory drops, oldest-first.
+    while preamble.len() + blk + hist.len() + turn.len() > out.len()
+        && blk > 0
+    {
+        first += 1;
+        mem_dropped += 1;
+        blk = mem_block_bytes(mems, first);
+    }
+    let mut n = 0usize;
+    n = push_slice(out, n, preamble);
+    if blk > 0 {
+        n = push_slice(out, n, MEM_BLOCK_OPEN);
+        for line in mems[first..].iter() {
+            n = push_slice(out, n, line);
+            n = push_slice(out, n, b"\n");
+        }
+        n = push_slice(out, n, MEM_BLOCK_CLOSE);
+    }
+    n = push_slice(out, n, hist);
+    n = push_slice(out, n, turn);
+    ComposeOut {
+        len: n,
+        block_len: blk,
+        mem_dropped,
+        hist_dropped,
+    }
+}

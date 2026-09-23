@@ -105,12 +105,13 @@ mod tests {
             assert!(uf.contains(m), "URT len-bound drain missing {m}");
         }
         let af = flat(&read_anchor(ASK));
-        for m in [
-            "letbound:u64=ifarmed{stagedasu64}else{u64::MAX};",
-            "ifgot>=bound{",
-        ] {
-            assert!(af.contains(m), "ask len-bound drain missing {m}");
-        }
+        // G.14: the ask client's drain IS the shared `assist_turn`
+        // pull (the URT anchors above are its verbatim text) — the
+        // demo delegates its whole turn to the shared path.
+        assert!(
+            af.contains("toolcall::assist_turn(ep,sid,"),
+            "ask no longer rides the shared len-bound turn"
+        );
         let df = flat(&read_anchor(ASSISTANT));
         for m in [
             "letbound=olenasusize;",
@@ -167,7 +168,7 @@ mod tests {
             "fnwrite(&mutself,mutv:&[u8])",
             "fnflush(&mutself)",
             "letmututf8=Utf8Sink::new()",
-            "utf8.write(&b)",
+            "utf8.write(b)",
             "utf8.flush()",
         ] {
             assert!(f.contains(m), "utf8-sink shape missing {m}");
