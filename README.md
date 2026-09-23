@@ -6,6 +6,7 @@
 > **Kernel 1.0** — tag `r0_14-kernel-1.0`; host pin suite 3050+ green / 0
 > failed. Supported = under-emulation (TCG) only; hardware legs gated —
 > the contract verbatim: [docs/ring0/R0_14_BOUNDARY_1.0.md](docs/ring0/R0_14_BOUNDARY_1.0.md).
+> Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 VeridianOS is an x86_64 capability-based microkernel (`no_std` Rust) with a
 native service-domain userland — registry, virtio-blk driver, vfs/tmpfs

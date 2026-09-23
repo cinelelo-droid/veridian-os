@@ -169,8 +169,10 @@ mod tests {
     }
 
     /// `## Contrib ledger` is still the LAST section of CONTRIBUTING.md,
-    /// carries exactly one `contrib-2` row at END (the contrib-1 row
-    /// untouched), and the minimal-CI clause is recorded.
+    /// carries exactly one `contrib-2` row (appended at END; every
+    /// successor row belongs to the `| contrib-` family — re-aimed
+    /// post-contrib-3), the contrib-1 row untouched, and the
+    /// minimal-CI clause is recorded.
     #[test]
     fn contrib_ledger_row_at_end() {
         let doc = read_anchor(CONTRIBUTING);
@@ -186,16 +188,20 @@ mod tests {
         assert_eq!(c2_rows, 1, "expected exactly one contrib-2 row, got {c2_rows}");
         let c1_rows = after.lines().filter(|l| l.contains("contrib-1")).count();
         assert_eq!(c1_rows, 1, "contrib-1 row must remain, got {c1_rows}");
-        // contrib-2's row is the last line of the table — appended at END.
-        let last_row = after
-            .lines()
-            .filter(|l| l.starts_with('|'))
-            .last()
-            .expect("no ledger rows");
-        assert!(
-            last_row.contains("contrib-2"),
-            "last ledger row is not contrib-2's: {last_row}"
-        );
+        // contrib-2's row was appended at END; successor contrib lanes
+        // append after it — every row following contrib-2's belongs to
+        // the contrib successor family, and contrib-2's row is verbatim.
+        let rows: Vec<&str> = after.lines().filter(|l| l.starts_with('|')).collect();
+        let c2_pos = rows
+            .iter()
+            .position(|l| l.contains("contrib-2"))
+            .expect("contrib-2 row missing");
+        for next_row in &rows[c2_pos + 1..] {
+            assert!(
+                next_row.starts_with("| contrib-"),
+                "an unexpected Contrib-ledger row follows contrib-2: {next_row}"
+            );
+        }
         assert!(
             doc.contains("CI is minimal-by-design"),
             "minimal-CI clause missing"

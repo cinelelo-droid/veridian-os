@@ -34,6 +34,12 @@ what it is and who it's for.
 - [../.github/PULL_REQUEST_TEMPLATE.md](../.github/PULL_REQUEST_TEMPLATE.md)
   — the PR gate checklist: summary / evidence / boundary check /
   carries. For anyone opening a PR.
+- [../CHANGELOG.md](../CHANGELOG.md) — the `r0_14-kernel-1.0` release
+  notes: highlights, supported/gated/refused from the boundary doc,
+  known limitations, the amendment policy. For readers of the release.
+- [SECURITY.md](SECURITY.md) — the security policy: scope, what counts
+  as a security issue, what's out of scope, how to report, the audit
+  lineage. For anyone reporting a vulnerability.
 
 ## Normative / internal
 
