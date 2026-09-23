@@ -8541,3 +8541,13 @@ pub mod r_llm_corr;
 // F-CAP-REV-1-2 frame-free sibling shape, re-aim marker needles,
 // mint/debug_assert evasion sweeps, ledger END.
 pub mod r_cap_rev1;
+
+// Lane `audit/sched-1` (audit-sched-1): the ninth external audit —
+// scheduler + rendezvous-IPC core (sched lifecycle/run queues,
+// endpoint/notification machinery, syscall gate classes, SMP/timer
+// edges): report shape + verdict + finding field blocks, per-finding
+// defect-evidence anchors + host-model reproducers (reprio stale-head
+// orphan; lost-purge stale-link truncate/orphan/misdeliver),
+// conformant anchors (dying census, commit gates, destroy drain,
+// narrowing, gate census), coverage matrix, ledger-row-END + sidecar.
+pub mod r_sched_audit1;
