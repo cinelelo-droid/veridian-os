@@ -367,11 +367,28 @@ mod tests {
             .iter()
             .position(|l| l.starts_with("| comp-r1-corr |"))
             .expect("the comp-r1-corr ledger row is missing");
-        assert_eq!(
-            pos,
-            rows.len() - 1,
-            "comp-r1-corr must be the last U-ledger row"
-        );
+        // Re-aim (merge): comp-r1-corr was END at lane time —
+        // successor-family rows may follow.
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-")
+                    || next_row.starts_with("| arch-")
+                    || next_row.starts_with("| ulib-")
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| comp-"),
+                "an unexpected U-ledger row follows comp-r1-corr: {next_row:?}"
+            );
+        }
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| comp-r1-corr |"))
