@@ -639,14 +639,12 @@ mod tests {
             }
         }
         // Re-aim (mem-r1-corr-merge): merged count 143,071.
-        // Re-aim (a-virt-corr-merge): merged count 142,546.
-        // Re-aim (a-virt-corr-merge): merged count 142,546.
-        // Re-aim (a-arch-corr): the F-ARCH-1-1..9 fixes carry +144
-        // LoC net, +1 unsafe +1 asm! (context::set_ts) → 142,690/558/133.
+        // Re-aim (virt-r1-corr-merge): merged recount 143,377
+        // (a-arch-corr +144 → 143,215; virt-r1 +162).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_215, 558, 133),
-            "the post-a-arch-corr-merge recount cells drifted"
+            (248, 143_377, 558, 133),
+            "the post-virt-r1-corr-merge recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

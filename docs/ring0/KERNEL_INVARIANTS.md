@@ -558,3 +558,24 @@ F-ARCH-1-1..9 fixes). No component added or removed.
 Re-derived under the stated convention after merging `corr/arch-1` onto
 the mem-r1-corr tree: **248 .rs / 143,215 LoC / 558 lexical unsafe /
 133 `asm!`** — +144 LoC net, +1 unsafe +1 `asm!` (`context::set_ts`).
+
+## virt-r1-corr recount row (2026-09-23 — re-derived post-virt-r1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+143,233 LoC / 557 unsafe / 132 `asm!`** — +162 LoC vs the
+mem-r1-corr-merge figure, the virt-r1-corr kernel/src delta
+(`syscall/` +132: `mod.rs` +132 — the SETUP_QUEUE CAP_SPACE
+umbrella, the armed-record retire on the post-enable unwind legs,
+the different-queue arm refusal, the NOTIFY armed-record gate, and
+the typed `!pci-program`/`common_cfg`-absent refusals; `iommu/` +27:
+`mod.rs` +27 — the per-IOVA extent walk + the F-VIRT-REV-1-8
+narrowness note; `virtio/` +3: `boot_selftest.rs` +3 — the claim
+grant's honest tail). No `unsafe`/`asm!` delta; no invariant gained
+or lost evidence this lane.
+
+## Recount — virt-r1-corr merge (`corr/virt-r1`)
+
+Re-derived under the stated convention after merging `corr/virt-r1` onto
+the a-arch-corr tree: **248 .rs / 143,377 LoC / 558 lexical unsafe /
+133 `asm!`** — +162 LoC net vs the a-arch-corr-merge figure; unsafe and
+`asm!` unchanged.

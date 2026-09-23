@@ -389,13 +389,16 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
         if bar_phys == 0 {
             continue;
         }
-        // The grant's honest extent: the authored MMIO window containing
-        // the cfg BAR — the inventory's own bound, never a guessed span.
+        // The grant's honest extent: the bytes of the authored MMIO
+        // window AT or ABOVE the cfg BAR — F-VIRT-REV-1-7: a window
+        // starting below `bar_phys` must claim only `end - bar_phys`,
+        // never the full span (the excess mapped bytes below the BAR
+        // would silently extend the grant the caller asked for).
         let Some(bar_len) = record
             .resources()
             .mmio_windows()
             .find(|w| w.phys() <= bar_phys && bar_phys < w.end())
-            .map(|w| w.len())
+            .map(|w| w.end() - bar_phys)
         else {
             continue;
         };

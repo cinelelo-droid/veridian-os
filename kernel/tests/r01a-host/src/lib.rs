@@ -8867,3 +8867,14 @@ pub mod r_boot_audit1;
 // flags, echo >|>> redirect) over the existing D3 ops; zero wire
 // changes, bounded pulls, typed refusals, ledger row at END.
 pub mod r_u16;
+
+// Lane `virt-r1-corr` (corr/virt-r1): pins for the virt-rev-1
+// corrective — the SETUP_QUEUE CAP_SPACE umbrella
+// (F-VIRT-REV-1-1), the per-IOVA extent probe (F-VIRT-REV-1-2),
+// the armed-record retire on post-enable failures + the typed
+// refusals (F-VIRT-REV-1-3/-4), the different-queue arm refusal +
+// the NOTIFY armed-record gate (F-VIRT-REV-1-5/-6), the claim
+// grant's honest tail (F-VIRT-REV-1-7), the F-VIRT-REV-1-8
+// narrowness note, and the ledger-row position +
+// successor-family whitelist + sidecar fields.
+pub mod r_virt_r1_corr;

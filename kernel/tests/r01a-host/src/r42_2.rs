@@ -45,10 +45,10 @@ mod tests {
     // now 141,883 (post-a-mem-corr-merge).
     // Re-aim (a-virt-corr-merge): sch-r1-corr +296 → 142,179;
     // a-virt-corr +367 → 142,546 merged.
-    // Re-aim (a-arch-corr-merge): the F-ARCH-1-1..9 fixes carry +144
-    // LoC net, +1 unsafe +1 asm! (context::set_ts) → merged recount
-    // 143,215 / 558 / 133.
-    const EXPECT_LOC: usize = 143_215;
+    // Re-aim (virt-r1-corr-merge): a-arch-corr +144 → 143,215;
+    // virt-r1-corr +162 (CAP_SPACE umbrella, extent probe, armed-record
+    // retire, typed refusals) → merged recount 143,377 / 558 / 133.
+    const EXPECT_LOC: usize = 143_377;
     const EXPECT_UNSAFE: usize = 558;
     const EXPECT_ASM: usize = 133;
 
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,215", "558", "133"] {
+        for s in ["248", "143,377", "558", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

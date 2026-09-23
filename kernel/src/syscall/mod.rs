@@ -4753,7 +4753,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            // F-VIRT-REV-1-1: under iommu-program the arm carries
+            // CAP_SPACE ahead of the device table — the documented
+            // CAP_SPACE → VIRTIO_DEVICES → SMOKE_MANAGER order the
+            // DMA_UNMAP arm and the claim-release drain both follow —
+            // so the verify legs' VIRTIO→SMOKE consults run under the
+            // umbrella that serializes against the drain's own
+            // CAP_SPACE hold (a bare VIRTIO→SMOKE nesting ABBA-deadlocks
+            // the drain's SMOKE→VIRTIO).
+            #[cfg(feature = "iommu-program")]
+            let _cap_space = crate::cap::space::CAP_SPACE.lock();
+            let mut table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
             let idx = cap.object_ref as usize;
             if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
@@ -4762,115 +4772,181 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
+            // F-VIRT-REV-1-4: without the PCI capability surface there
+            // is no config space to program — refuse typed, never a
+            // `0` that reads as armed-success. `cfg!` keeps the arm's
+            // #[cfg]-block set frozen (the A-VIRT-1-5 shape DMA_UNMAP
+            // carries).
+            if !cfg!(feature = "pci-program") {
+                crate::serial_println!(
+                    "[VIRTIO] SETUP_QUEUE FAIL reason=pci-program-absent"
+                );
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
-                if let Some(common) = entry.device.common_cfg {
-                    // F-VIRT-1-1 — check → translate → arm, one ordering:
-                    // the domain consult precedes ANY BAR write/arm, and
-                    // every call proves translation (the once-ever
-                    // TRANSLATION_LOGGED latch is gone).
-                    #[cfg(feature = "iommu-program")]
-                    {
-                        let domain = match entry.iommu_domain {
-                            Some(d) => d,
-                            None => {
-                                crate::serial_println!(
-                                    "[PHASE4] dma translation FAIL reason=no-domain-bound"
-                                );
-                                return u64::MAX;
-                            }
-                        };
-                        if let Err(err) = crate::iommu::verify_domain_translation(domain) {
-                            crate::serial_println!(
-                                "[PHASE4] dma translation FAIL reason=hardware-readback {:?}",
-                                err
-                            );
-                            return u64::MAX;
-                        }
-                        // Per-queue proof: THIS setup's three ring IOVAs
-                        // must each resolve a present non-identity leaf.
-                        for iova in [frame.r10, frame.r8, frame.r9] {
-                            if let Err(err) =
-                                crate::iommu::verify_iova_translation(domain, iova)
-                            {
-                                crate::serial_println!(
-                                    "[PHASE4] dma translation FAIL reason=queue-iova-untranslated {:?} iova={:#x}",
-                                    err,
-                                    iova
-                                );
-                                return u64::MAX;
-                            }
-                        }
-                        crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
-                    }
-                    #[cfg(not(feature = "iommu-program"))]
-                    {
+                // F-VIRT-REV-1-5: the armed record is one slot per
+                // device — a second queue's setup would overwrite the
+                // live arm's notify offset and route every later
+                // NOTIFY to the wrong doorbell. A DIFFERENT queue's arm
+                // while one is live refuses typed (a same-queue
+                // re-setup re-programs its own queue — record and
+                // hardware enable die together on any post-enable
+                // failure, F-VIRT-REV-1-3).
+                if entry.queue_armed && entry.armed_queue_idx != frame.rsi as u16 {
+                    crate::serial_println!(
+                        "[VIRTIO] SETUP_QUEUE FAIL reason=other-queue-armed"
+                    );
+                    return u64::MAX;
+                }
+                let common = match entry.device.common_cfg {
+                    Some(c) => c,
+                    None => {
+                        // F-VIRT-REV-1-4: a registered device with no
+                        // parsed common cap cannot program a queue —
+                        // refuse typed, never the fallthrough `0` that
+                        // read as armed-success.
                         crate::serial_println!(
-                            "[PHASE4] dma translation FAIL reason=iommu-gate-absent"
+                            "[VIRTIO] SETUP_QUEUE FAIL reason=no-common-cfg"
                         );
                         return u64::MAX;
                     }
-                    // Every write bounded by the granted window
-                    // (`bar_len`, F-VIRT-1-2).
-                    let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
-                        entry.bar_phys,
-                        common.offset,
-                        frame.rsi as u16,
-                        frame.rdx as u16,
-                        frame.r10,
-                        frame.r8,
-                        frame.r9,
-                        entry.bar_len,
-                    ) {
-                        Ok(off) => off,
-                        Err(_) => {
-                            // Nothing stays armed on a refused setup —
-                            // queue_enable is the last write; a partial
-                            // program unwinds the enable best-effort.
-                            let _ = crate::virtio::transport::mmio::write_bar16(
-                                entry.bar_phys,
-                                common.offset + 28,
-                                0,
-                                entry.bar_len,
+                };
+                // F-VIRT-1-1 — check → translate → arm, one ordering:
+                // the domain consult precedes ANY BAR write/arm, and
+                // every call proves translation (the once-ever
+                // TRANSLATION_LOGGED latch is gone).
+                #[cfg(feature = "iommu-program")]
+                {
+                    let domain = match entry.iommu_domain {
+                        Some(d) => d,
+                        None => {
+                            crate::serial_println!(
+                                "[PHASE4] dma translation FAIL reason=no-domain-bound"
                             );
                             return u64::MAX;
                         }
                     };
-                    let notify_off = match entry.device.compute_notify_offset(queue_notify_off) {
-                        Ok((bar, off)) => {
-                            // The cap's BAR index is honored — a notify
-                            // cap naming a BAR other than the granted
-                            // (common-cfg) one refuses typed; and the
-                            // doorbell must land inside the grant
-                            // (F-VIRT-1-2).
-                            if bar != common.bar
-                                || off
-                                    .checked_add(2)
-                                    .map_or(true, |end| end > entry.bar_len)
-                            {
-                                let _ = crate::virtio::transport::mmio::write_bar16(
-                                    entry.bar_phys,
-                                    common.offset + 28,
-                                    0,
-                                    entry.bar_len,
-                                );
-                                return u64::MAX;
-                            }
-                            off
-                        }
-                        Err(_) => {
-                            let _ = crate::virtio::transport::mmio::write_bar16(
-                                entry.bar_phys,
-                                common.offset + 28,
-                                0,
-                                entry.bar_len,
+                    if let Err(err) = crate::iommu::verify_domain_translation(domain) {
+                        crate::serial_println!(
+                            "[PHASE4] dma translation FAIL reason=hardware-readback {:?}",
+                            err
+                        );
+                        return u64::MAX;
+                    }
+                    // Per-queue proof: THIS setup's three ring EXTENTS
+                    // each resolve present non-identity leaves on every
+                    // page (F-VIRT-REV-1-2 — the spans derive from the
+                    // same driver-supplied queue_size the program
+                    // consumes: desc 16·q, avail 6+2·q, used 6+8·q).
+                    let queue_size = frame.rdx as u64;
+                    for (iova, len) in [
+                        (frame.r10, 16u64.saturating_mul(queue_size)),
+                        (frame.r8, 6u64.saturating_add(2u64.saturating_mul(queue_size))),
+                        (frame.r9, 6u64.saturating_add(8u64.saturating_mul(queue_size))),
+                    ] {
+                        if let Err(err) =
+                            crate::iommu::verify_iova_translation(domain, iova, len)
+                        {
+                            crate::serial_println!(
+                                "[PHASE4] dma translation FAIL reason=queue-iova-untranslated {:?} iova={:#x} len={:#x}",
+                                err,
+                                iova,
+                                len
                             );
                             return u64::MAX;
                         }
-                    };
-                    drop(table);
-                    return setup_queue_epilogue(cap.object_ref, notify_off, frame.rsi as u16);
+                    }
+                    crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
                 }
+                #[cfg(not(feature = "iommu-program"))]
+                {
+                    crate::serial_println!(
+                        "[PHASE4] dma translation FAIL reason=iommu-gate-absent"
+                    );
+                    return u64::MAX;
+                }
+                // Every write bounded by the granted window
+                // (`bar_len`, F-VIRT-1-2).
+                let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
+                    entry.bar_phys,
+                    common.offset,
+                    frame.rsi as u16,
+                    frame.rdx as u16,
+                    frame.r10,
+                    frame.r8,
+                    frame.r9,
+                    entry.bar_len,
+                ) {
+                    Ok(off) => off,
+                    Err(_) => {
+                        // Nothing stays armed on a refused setup —
+                        // queue_enable is the last write; a partial
+                        // program unwinds the enable best-effort.
+                        let _ = crate::virtio::transport::mmio::write_bar16(
+                            entry.bar_phys,
+                            common.offset + 28,
+                            0,
+                            entry.bar_len,
+                        );
+                        // F-VIRT-REV-1-3: the armed record dies with
+                        // the hardware enable — a failed re-setup never
+                        // leaves a stale armed tuple for NOTIFY or the
+                        // drain's provability read.
+                        if let Some(e) = table[idx].as_mut() {
+                            e.queue_armed = false;
+                            e.queue_notify_offset = None;
+                            e.armed_queue_idx = 0;
+                        }
+                        return u64::MAX;
+                    }
+                };
+                let notify_off = match entry.device.compute_notify_offset(queue_notify_off) {
+                    Ok((bar, off)) => {
+                        // The cap's BAR index is honored — a notify
+                        // cap naming a BAR other than the granted
+                        // (common-cfg) one refuses typed; and the
+                        // doorbell must land inside the grant
+                        // (F-VIRT-1-2).
+                        if bar != common.bar
+                            || off
+                                .checked_add(2)
+                                .map_or(true, |end| end > entry.bar_len)
+                        {
+                            let _ = crate::virtio::transport::mmio::write_bar16(
+                                entry.bar_phys,
+                                common.offset + 28,
+                                0,
+                                entry.bar_len,
+                            );
+                            // F-VIRT-REV-1-3: record dies with enable.
+                            if let Some(e) = table[idx].as_mut() {
+                                e.queue_armed = false;
+                                e.queue_notify_offset = None;
+                                e.armed_queue_idx = 0;
+                            }
+                            return u64::MAX;
+                        }
+                        off
+                    }
+                    Err(_) => {
+                        let _ = crate::virtio::transport::mmio::write_bar16(
+                            entry.bar_phys,
+                            common.offset + 28,
+                            0,
+                            entry.bar_len,
+                        );
+                        // F-VIRT-REV-1-3: record dies with enable.
+                        if let Some(e) = table[idx].as_mut() {
+                            e.queue_armed = false;
+                            e.queue_notify_offset = None;
+                            e.armed_queue_idx = 0;
+                        }
+                        return u64::MAX;
+                    }
+                };
+                drop(table);
+                return setup_queue_epilogue(cap.object_ref, notify_off, frame.rsi as u16);
             }
             0
         }
@@ -4889,8 +4965,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
+            // F-VIRT-REV-1-4: typed refusal when the PCI surface is
+            // compiled out — `cfg!` keeps the arm's #[cfg]-block set
+            // frozen (the cfg'd `0` tail below is unreachable on this
+            // build).
+            if !cfg!(feature = "pci-program") {
+                crate::serial_println!("[VIRTIO] NOTIFY FAIL reason=pci-program-absent");
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
+                // F-VIRT-REV-1-6/-5: the door serves the ARMED record —
+                // `disarm_queue_for_bdf` clears `queue_armed` while the
+                // offset stamp survives for the drain's own probe, so
+                // this door closes on the record's own bit; and the
+                // single-slot record names only its armed queue (a rsi
+                // naming another queue would ring the wrong doorbell —
+                // refuse, never misroute).
+                if !entry.queue_armed || entry.armed_queue_idx != frame.rsi as u16 {
+                    return u64::MAX;
+                }
                 let off = match entry.queue_notify_offset {
                     Some(off) => off,
                     None => return u64::MAX,
@@ -4932,6 +5026,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     _ => return u64::MAX,
                 }
             };
+            // F-VIRT-REV-1-4: with the PCI surface compiled out there is
+            // no ISR register to read — refuse typed, never a `0` that
+            // reads as a clean ISR byte. `cfg!` keeps the arm's
+            // #[cfg]-block set frozen.
+            if !cfg!(feature = "pci-program") {
+                crate::serial_println!("[VIRTIO] READ_ISR FAIL reason=pci-program-absent");
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
                 #[cfg(feature = "storage-d1")]
@@ -4975,18 +5077,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
+            // F-VIRT-REV-1-4: refuse typed when the PCI surface is
+            // compiled out — `cfg!` keeps the arm's #[cfg]-block set
+            // frozen (the `0` tail is unreachable on this build).
+            if !cfg!(feature = "pci-program") {
+                crate::serial_println!(
+                    "[VIRTIO] GET_STATUS FAIL reason=pci-program-absent"
+                );
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
-                if let Some(common) = entry.device.common_cfg {
-                    return match crate::virtio::transport::mmio::get_device_status(
-                        entry.bar_phys,
-                        common.offset,
-                        entry.bar_len,
-                    ) {
-                        Ok(v) => v as u64,
-                        Err(_) => u64::MAX,
-                    };
-                }
+                // F-VIRT-REV-1-4: a device with no parsed common cap
+                // cannot answer status — typed refusal, never the
+                // fallthrough `0` that read as a clean status byte.
+                let common = match entry.device.common_cfg {
+                    Some(c) => c,
+                    None => return u64::MAX,
+                };
+                return match crate::virtio::transport::mmio::get_device_status(
+                    entry.bar_phys,
+                    common.offset,
+                    entry.bar_len,
+                ) {
+                    Ok(v) => v as u64,
+                    Err(_) => u64::MAX,
+                };
             }
             0
         }
@@ -5005,9 +5121,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(e) if e.active => e,
                 _ => return u64::MAX,
             };
+            // F-VIRT-REV-1-4: refuse typed when the PCI surface is
+            // compiled out — `cfg!` keeps the arm's #[cfg]-block set
+            // frozen (the `0` tail is unreachable on this build).
+            if !cfg!(feature = "pci-program") {
+                crate::serial_println!(
+                    "[VIRTIO] SET_STATUS FAIL reason=pci-program-absent"
+                );
+                return u64::MAX;
+            }
             #[cfg(feature = "pci-program")]
             {
-                if let Some(common) = entry.device.common_cfg {
+                // F-VIRT-REV-1-4: a device with no parsed common cap
+                // cannot take a status write — typed refusal, never the
+                // fallthrough `0` that read as a successful write.
+                let common = match entry.device.common_cfg {
+                    Some(c) => c,
+                    None => return u64::MAX,
+                };
+                {
                     // Feature negotiation must precede DRIVER_OK: a modern
                     // (disable-legacy) device refuses to process queues until
                     // VIRTIO_F_VERSION_1 is acknowledged, and behind the

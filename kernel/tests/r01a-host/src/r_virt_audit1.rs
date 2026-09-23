@@ -169,7 +169,9 @@ mod tests {
         for (name, needle) in [
             ("domain-consult", "letdomain=matchentry.iommu_domain{"),
             ("domain-verify", "crate::iommu::verify_domain_translation(domain)"),
-            ("iova-verify", "crate::iommu::verify_iova_translation(domain,iova)"),
+            // Re-aim (virt-r1-corr): the probe verifies the ring's
+            // full extent — signature takes `len` (F-VIRT-REV-1-2).
+            ("iova-verify", "crate::iommu::verify_iova_translation(domain,iova,len)"),
             ("first-bar-write", "mmio::setup_queue("),
             ("epilogue", "setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)"),
         ] {
@@ -180,7 +182,7 @@ mod tests {
         }
         let domain = flat_arm.find("letdomain=matchentry.iommu_domain{").unwrap();
         let dv = flat_arm.find("crate::iommu::verify_domain_translation(domain)").unwrap();
-        let iova = flat_arm.find("crate::iommu::verify_iova_translation(domain,iova)").unwrap();
+        let iova = flat_arm.find("crate::iommu::verify_iova_translation(domain,iova,len)").unwrap();
         let setup = flat_arm.find("mmio::setup_queue(").unwrap();
         let epi = flat_arm
             .find("setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)")
@@ -190,8 +192,9 @@ mod tests {
             "check→translate→arm→epilogue ordering moved"
         );
         assert!(flat_arm.contains("no-domain-bound"));
-        // The ring-IOVA proof iterates all three ring bases.
-        assert!(flat_arm.contains("foriovain[frame.r10,frame.r8,frame.r9]"));
+        // Re-aim (virt-r1-corr): the ring-IOVA proof iterates all
+        // three ring EXTENTS as (iova, len) pairs (F-VIRT-REV-1-2).
+        assert!(flat_arm.contains("for(iova,len)in[(frame.r10,"));
         // Without the iommu gate the arm refuses outright.
         assert!(flat_arm.contains("iommu-gate-absent"));
         // Every post-enable failure unwinds queue_enable=0 bounded by
