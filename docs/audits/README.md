@@ -21,6 +21,7 @@ changes).
 | 7 | [AUDIT-REPORT-CAP-1.md](AUDIT-REPORT-CAP-1.md) | 2026-09-23 | the kernel capability heart — cap-space, CARL rights lattice, CDT/revoke | `findings-filed` | 0c/1M/1m/9n + 1 amendment-class marker — F-CAP-1-1..12 | 1M: F-CAP-1-1 gmem authority gate |
 | 8 | [AUDIT-REPORT-LLM-1.md](AUDIT-REPORT-LLM-1.md) | 2026-09-23 | the `llm_agent` inference core — GGUF/weights parse, dequant, SMP job protocol | `findings-filed` | 0c/2M/2m/4n — F-LLM-1-1..8 | 2M: header-wrap + KV pos-freeze — 8 findings |
 | 9 | [AUDIT-REPORT-SCHED-1.md](AUDIT-REPORT-SCHED-1.md) | 2026-09-23 | the scheduler + rendezvous-IPC heart — run queues, dying/pending-exit, endpoint/notification machinery, syscall gates, SMP/timer edges | `findings-filed` | 0c/2M/2m/3n — F-SCH-1-1..4 + A-SCH-1-1..3 | 2M: reprio stale-head level wedge + lost-purge stale-link corruption — 7 findings |
+| 10 | [AUDIT-REPORT-MEM-1.md](AUDIT-REPORT-MEM-1.md) | 2026-09-23 | the physical/virtual memory core — PMM/buddy, vspace ops + C2-N1 registry, direct map, untyped lifecycle, frame-record doors, spawn pressure | `findings-filed` | 1c/3M/3m/7n — F-MEM-1-1..7 | 1c + 3M: stale-record doors, direct-map write, detector fail-open, mid-walk destroy — 7 findings |
 
 ## Companion records
 

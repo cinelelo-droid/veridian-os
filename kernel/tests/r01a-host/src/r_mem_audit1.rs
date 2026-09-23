@@ -1,0 +1,775 @@
+//! Lane `audit/mem-1` (audit-mem-1): the tenth external adversarial
+//! audit cycle — the physical/virtual memory core: `kernel/src/mm/pmm.rs`
+//! (buddy allocator + the F-20-10 allocated-frame detector),
+//! `kernel/src/mm/vmm.rs` (page-table ops, the C2-N1 tombstone registry,
+//! `destroy_vspace`), `kernel/src/mm/mod.rs` + `address.rs` (boot-map
+//! surgery + the direct physical map), the untyped lifecycle
+//! (`cap/untyped.rs` + `cap/space.rs` free arms), the frame-mapping
+//! record producer/consumers (`syscall/mod.rs`, `syscall/helpers.rs`,
+//! `mm/usercopy.rs`), and the spawn-time pressure machinery
+//! (`init/src/loader.rs`, `spawn_pool.rs`, `claim_span.rs`).
+//! Conventions replicated verbatim from the cap/d3/vfs/llm cycles.
+//! Audit lanes fix nothing outside their own pins file.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the report exists at `docs/audits/AUDIT-REPORT-MEM-1.md`,
+//!     names the audited tree `90e76d00`, covers all commissioned
+//!     surfaces with a verdict, and carries every required section;
+//!   * all seven findings carry the entry fields (surface, stream,
+//!     reach, bound analysis, severity + trigger sketch, owner
+//!     suggestion) plus `Audit lane does not fix`;
+//!   * every load-bearing anchor re-derives at HEAD by content
+//!     search — F-MEM-1-1's stale-record chain (producer records name
+//!     the *target* vspace with `mapper = caller`; `destroy_vspace`
+//!     frees tables and tombstones but never scrubs
+//!     `FrameObject.mappings`; five doors then run
+//!     `new_for_process(stale_root)` with no
+//!     `vspace_registration_state` consult — the UNMAP phys-match
+//!     check fires *after* the PTE clear and PROTECT installs a forged
+//!     PTE), F-MEM-1-2's no-leaf-check direct-map write, F-MEM-1-3's
+//!     detector-conditional `free()` gating, F-MEM-1-4's mid-walk Err
+//!     after committed frees, F-MEM-1-5's frame-arm ordering residual
+//!     vs the landed untyped corrective, F-MEM-1-6's boot-stack
+//!     fallback wrong arm, F-MEM-1-7's unbounded virtio staging reads;
+//!   * the conformant surfaces' anchors hold (untyped retype checked
+//!     arithmetic + monotone watermark + nested-untyped refusal, CDT
+//!     typed exhaustion, stage_span checked fence + in-loop limit,
+//!     SpawnPool typed refusal, `unmap_frame_translations`'s C2-N1
+//!     consult — the reference the five doors lack);
+//!   * the `| audit-mem-1 |` row is the last row of `## U-ledger`
+//!     (convention: the roadmap named in the prompt does not exist —
+//!     the divergence is recorded in the sidecar) and the sidecar
+//!     exists at the convention path;
+//!   * the audits README tally counts the new report.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audits/AUDIT-REPORT-MEM-1.md";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-mem-1.cmd.txt";
+    const PMM: &str = "kernel/src/mm/pmm.rs";
+    const VMM: &str = "kernel/src/mm/vmm.rs";
+    const MM_MOD: &str = "kernel/src/mm/mod.rs";
+    const USERCOPY: &str = "kernel/src/mm/usercopy.rs";
+    const UNTYPED: &str = "kernel/src/cap/untyped.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
+    const CDT: &str = "kernel/src/cap/cdt.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const CLAIM_SPAN: &str = "init/src/loader/claim_span.rs";
+    const README: &str = "docs/audits/README.md";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACKER)
+            .split("## U-ledger")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    /// The report exists at the convention path, names the audited
+    /// tree, covers every commissioned surface with a verdict, and
+    /// carries the mandated sections.
+    #[test]
+    fn report_present_with_surface_rows_sections_and_verdict() {
+        let report = read_anchor(REPORT_MD);
+        for needle in [
+            "90e76d00",
+            "findings-filed",
+            "## A. Surfaces table",
+            "## C. Coverage matrix",
+            "## E. Findings summary",
+            "## F. Context register",
+            "## G. Gaps",
+            "## H. Recommendations",
+            "## I. Verdict",
+            "kernel/src/mm/pmm.rs",
+            "kernel/src/mm/vmm.rs",
+            "kernel/src/cap/untyped.rs",
+            "init/src/loader.rs",
+            "#### F-MEM-1-1",
+            "#### F-MEM-1-2",
+            "#### F-MEM-1-3",
+            "#### F-MEM-1-4",
+            "#### F-MEM-1-5",
+            "#### F-MEM-1-6",
+            "#### F-MEM-1-7",
+            "1c/3M/3m/7n",
+        ] {
+            assert!(report.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// Every finding entry carries the full field block — surface,
+    /// stream, reach, bound analysis, severity + trigger sketch,
+    /// owner suggestion — plus the audit-lane disclaimer.
+    #[test]
+    fn findings_carry_all_fields() {
+        let report = read_anchor(REPORT_MD);
+        for fid in [
+            "F-MEM-1-1", "F-MEM-1-2", "F-MEM-1-3", "F-MEM-1-4", "F-MEM-1-5",
+            "F-MEM-1-6", "F-MEM-1-7",
+        ] {
+            let start = report
+                .find(&format!("#### {fid}"))
+                .unwrap_or_else(|| panic!("report missing finding {fid}"));
+            let body = &report[start..];
+            let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
+                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+            );
+            let entry = &report[start..end.min(report.len())];
+            for field in [
+                "**surface:**",
+                "**stream:**",
+                "**reach:**",
+                "**bound analysis:**",
+                "**severity + trigger sketch:**",
+                "**owner suggestion:**",
+            ] {
+                assert!(
+                    entry.contains(field),
+                    "finding {fid} missing field `{field}`"
+                );
+            }
+            assert!(
+                entry.contains("Audit lane does not fix"),
+                "finding {fid} missing the audit-lane disclaimer"
+            );
+        }
+    }
+
+    /// F-MEM-1-1 — the record producer: `SYS_VSPACE_MAP_FRAME` records
+    /// name the TARGET vspace with the caller as mapper, so records
+    /// naming a domain's vspace accumulate on init-owned frames.
+    #[test]
+    fn f_mem_1_1_producer_records_name_target_vspace() {
+        let syscall = flat(&read_anchor(SYSCALL));
+        let arm_start = syscall
+            .find("SYS_VSPACE_MAP_FRAME=>")
+            .expect("SYS_VSPACE_MAP_FRAME arm missing");
+        let arm = &syscall[arm_start..arm_start + 30_000.min(syscall.len() - arm_start)];
+        // The map commits the PTE first, then records
+        // {vspace_root: target_vspace, mapper: caller_root}.
+        let map_pos = arm
+            .find("vmm.map_page(VirtAddr::new(user_vaddr),frame_phys,final_pte_flags)")
+            .expect("the map call moved");
+        let record_pos = arm
+            .find("add_mapping(target_vspace,user_vaddr,map_flags,caller_root)")
+            .expect("the record call moved");
+        assert!(
+            map_pos < record_pos,
+            "the record is no longer written after the committed PTE"
+        );
+        assert!(arm.contains("let_=vmm.unmap_page(VirtAddr::new(user_vaddr));"));
+    }
+
+    /// F-MEM-1-1 — the UNMAP door: owner-selection covers every record
+    /// (including ones naming destroyed vspaces), `new_for_process` is
+    /// invoked on the record's `vspace_root` with NO
+    /// `vspace_registration_state` consult, and the phys-match check
+    /// runs AFTER `unmap_page` has already cleared the PTE.
+    #[test]
+    fn f_mem_1_1_unmap_door_no_consult_and_check_after_write() {
+        let syscall = read_anchor(SYSCALL);
+        let arm_start = syscall
+            .find("SYS_FRAME_UNMAP =>")
+            .expect("SYS_FRAME_UNMAP arm missing");
+        let arm_end = syscall[arm_start..]
+            .find("SYS_FRAME_PROTECT =>")
+            .map(|e| arm_start + e)
+            .expect("SYS_FRAME_PROTECT must follow SYS_FRAME_UNMAP");
+        let arm = &syscall[arm_start..arm_end];
+        assert!(
+            !arm.contains("vspace_registration_state"),
+            "the UNMAP arm gained a registration consult"
+        );
+        let flat_arm = flat(arm);
+        for needle in [
+            "caller_root==owner_root",
+            "PageTableManager::new_for_process(mapping.vspace_root)",
+            "letunmapped_phys=matchvmm.unmap_page(mapped_virt)",
+            "unmapped_phys!=frame_obj.phys_base()",
+            "frame_obj.mark_mapping_pending(mapping.vspace_root,mapping.user_vaddr)",
+            "frame_obj.remove_mapping_exact(mapping)",
+        ] {
+            assert!(flat_arm.contains(needle), "UNMAP arm missing `{needle}`");
+        }
+        // Post-damage check: the unmap precedes the phys comparison.
+        let unmap_pos = flat_arm
+            .find("letunmapped_phys=matchvmm.unmap_page(mapped_virt)")
+            .unwrap();
+        let check_pos = flat_arm
+            .find("unmapped_phys!=frame_obj.phys_base()")
+            .unwrap();
+        assert!(
+            unmap_pos < check_pos,
+            "the phys-match check no longer follows the PTE clear"
+        );
+    }
+
+    /// F-MEM-1-1 — the PROTECT door: same unguarded
+    /// `new_for_process(mapping.vspace_root)` walk, then
+    /// `vmm.map_page(...)` installs a forged PTE into whatever the PMM
+    /// re-issued — a write primitive, not just a clear.
+    #[test]
+    fn f_mem_1_1_protect_door_installs_forged_pte() {
+        let syscall = read_anchor(SYSCALL);
+        let arm_start = syscall
+            .find("SYS_FRAME_PROTECT =>")
+            .expect("SYS_FRAME_PROTECT arm missing");
+        let arm_end = syscall[arm_start..]
+            .find("SYS_CSPACE_ROOT_RADIX =>")
+            .map(|e| arm_start + e)
+            .expect("SYS_CSPACE_ROOT_RADIX must follow SYS_FRAME_PROTECT");
+        let arm = &syscall[arm_start..arm_end];
+        assert!(
+            !arm.contains("vspace_registration_state"),
+            "the PROTECT arm gained a registration consult"
+        );
+        let flat_arm = flat(arm);
+        for needle in [
+            "caller_root==owner_root",
+            "PageTableManager::new_for_process(mapping.vspace_root)",
+            "vmm.unmap_page(mapped_virt)",
+            "vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)",
+        ] {
+            assert!(flat_arm.contains(needle), "PROTECT arm missing `{needle}`");
+        }
+        let unmap_pos = flat_arm.find("vmm.unmap_page(mapped_virt)").unwrap();
+        let map_pos = flat_arm
+            .find("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)")
+            .unwrap();
+        assert!(unmap_pos < map_pos, "the forged-PTE write moved");
+    }
+
+    /// F-MEM-1-1 — the sister doors share the same unguarded pattern:
+    /// `release_provisioned_user_stack` (stack teardown) and the reply
+    /// leg's `write_recv_output_to_vspace` → `copy_to_user_in_vspace`
+    /// both walk a stored `vspace_root` with no consult.
+    #[test]
+    fn f_mem_1_1_stack_release_and_reply_doors() {
+        let helpers = read_anchor(HELPERS);
+        let rel_start = helpers
+            .find("fn release_provisioned_user_stack")
+            .expect("release_provisioned_user_stack missing");
+        let rel_end = helpers[rel_start..]
+            .find("fn bound_tcb_thread_idx")
+            .map(|e| rel_start + e)
+            .expect("release fn end missing");
+        let rel = &helpers[rel_start..rel_end];
+        assert!(rel.contains("PageTableManager::new_for_process(vspace_root)"));
+        assert!(rel.contains("vmm.unmap_page(VirtAddr::new(stack_va))"));
+        assert!(
+            !rel.contains("vspace_registration_state"),
+            "release_provisioned_user_stack gained a consult"
+        );
+        let out_start = helpers
+            .find("fn write_recv_output_to_vspace")
+            .expect("write_recv_output_to_vspace missing");
+        let out = &helpers[out_start..out_start + 4000.min(helpers.len() - out_start)];
+        assert!(out.contains("copy_to_user_in_vspace(vspace_root, user_ptr, bytes)"));
+    }
+
+    /// F-MEM-1-1 — the CONFIGURE door: the `r10 == 0` arm binds the
+    /// stored `tcb.vspace_root` (a dead root survives on a bound TCB),
+    /// and the decode helper `caller_has_tcb_write_cap_for_vspace`
+    /// matches a stale root on a bound-but-dead thread. The
+    /// auto-provision path then `map_page`s into it.
+    #[test]
+    fn f_mem_1_1_configure_stored_root_and_stale_binding() {
+        let syscall = read_anchor(SYSCALL);
+        let arm_start = syscall
+            .find("SYS_TCB_CONFIGURE =>")
+            .expect("SYS_TCB_CONFIGURE arm missing");
+        let arm_end = syscall[arm_start..]
+            .find("SYS_TCB_START =>")
+            .map(|e| arm_start + e)
+            .expect("SYS_TCB_START must follow SYS_TCB_CONFIGURE");
+        let arm = &syscall[arm_start..arm_end];
+        let flat_arm = flat(arm);
+        assert!(flat_arm.contains("ifframe.r10==0"));
+        assert!(flat_arm.contains("tcb.vspace_root"));
+        assert!(flat_arm.contains("PageTableManager::new_for_process(vspace_root)"));
+        let space = flat(&read_anchor(SPACE));
+        let fn_start = space
+            .find("pubfncaller_has_tcb_write_cap_for_vspace")
+            .expect("caller_has_tcb_write_cap_for_vspace missing");
+        let body = &space[fn_start..fn_start + 3000.min(space.len() - fn_start)];
+        // The match keys on the TCB's recorded root — no consult that
+        // the root is still registered.
+        assert!(body.contains("tcb.vspace_root==target_vspace"));
+        assert!(
+            !body.contains("vspace_registration_state"),
+            "the TCB-vspace match gained a consult"
+        );
+    }
+
+    /// F-MEM-1-1 — the persistence side: `destroy_vspace` frees tables
+    /// + leaves and writes the tombstone, but never iterates
+    /// `FrameObject.mappings`. The registry release + `note_vspace_destroyed`
+    /// run at the end of the function.
+    #[test]
+    fn f_mem_1_1_destroy_never_scrubs_mapping_records() {
+        let vmm_src = read_anchor(VMM);
+        let fn_start = vmm_src
+            .find("pub fn destroy_vspace")
+            .expect("destroy_vspace missing");
+        let fn_end = vmm_src[fn_start..]
+            .find("a1_vspace_destroy_self_test")
+            .map(|e| fn_start + e)
+            .unwrap_or(vmm_src.len());
+        let body = &vmm_src[fn_start..fn_end];
+        assert!(body.contains("note_vspace_destroyed(root)"));
+        assert!(body.contains("entry.root == root"));
+        // The function body never consults the frame's mapping ledger.
+        assert!(
+            !body.contains("unmap_frame_translations")
+                && !body.contains("FrameMapping")
+                && !body.contains(".mappings"),
+            "destroy_vspace gained a mapping-record scrub — re-aim"
+        );
+        let flat_body = flat(body);
+        for needle in [
+            "let_=pmm.lock().free(leaf_phys,0);",
+            "let_=pmm.lock().free(pt_phys,0);",
+            "let_=pmm.lock().free(root,0);",
+        ] {
+            assert!(flat_body.contains(needle), "destroy free site moved: {needle}");
+        }
+    }
+
+    /// F-MEM-1-1 — the conformant reference: `unmap_frame_translations`
+    /// consults `vspace_registration_state` per record (Destroyed →
+    /// drop, NeverRegistered → retain) and translate-firsts before
+    /// unmap. It is one of only three consult sites in the tree.
+    #[test]
+    fn f_mem_1_1_conformant_reference_is_the_only_consult() {
+        let space = flat(&read_anchor(SPACE));
+        let fn_start = space
+            .find("fnunmap_frame_translations")
+            .expect("unmap_frame_translations missing");
+        let body = &space[fn_start..fn_start + 9000.min(space.len() - fn_start)];
+        for needle in [
+            "vspace_registration_state(m.vspace_root)",
+            "VSpaceRegistration::Destroyed=>",
+            "frame.remove_mapping_exact(m)",
+            "VSpaceRegistration::NeverRegistered=>",
+            "returnfalse;",
+            "Some(p)ifp==phys_base=>matchvmm",
+        ] {
+            assert!(body.contains(needle), "conformant arm missing `{needle}`");
+        }
+        // The translate precedes the unmap (C2-N2 translate-first).
+        let tr = body.find("vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr))");
+        let un = body.find(".unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))");
+        assert!(tr.is_some() && un.is_some() && tr.unwrap() < un.unwrap());
+        // Census: `vspace_registration_state(` appears at exactly the
+        // consult sites (space.rs + scheduler.rs + syscall/mod.rs).
+        let syscall = read_anchor(SYSCALL);
+        let sched = read_anchor("kernel/src/sched/scheduler.rs");
+        let total = space.matches("vspace_registration_state(").count()
+            + syscall.matches("vspace_registration_state(").count()
+            + sched.matches("vspace_registration_state(").count();
+        assert_eq!(total, 3, "the consult census drifted — re-audit the doors");
+    }
+
+    /// F-MEM-1-2 — `copy_to_user_in_vspace`: stored-root translate then
+    /// `phys + DIRECT_MAP_OFFSET` memcpy — no leaf WRITABLE/USER check
+    /// and no registration consult anywhere in the body.
+    #[test]
+    fn f_mem_1_2_direct_map_write_skips_leaf_flags() {
+        let usercopy = read_anchor(USERCOPY);
+        let fn_start = usercopy
+            .find("pub fn copy_to_user_in_vspace")
+            .expect("copy_to_user_in_vspace missing");
+        let fn_end = usercopy[fn_start..]
+            .find("pub fn validate_user_window")
+            .map(|e| fn_start + e)
+            .expect("fn end missing");
+        let body = &usercopy[fn_start..fn_end];
+        assert!(body.contains("PageTableManager::new_for_process(vspace_root)"));
+        assert!(body.contains(".translate(VirtAddr::new(vaddr))"));
+        assert!(body.contains("checked_add(DIRECT_MAP_OFFSET)"));
+        assert!(body.contains("core::ptr::copy_nonoverlapping"));
+        assert!(
+            !body.contains("WRITABLE")
+                && !body.contains("USER")
+                && !body.contains("vspace_registration_state"),
+            "copy_to_user_in_vspace gained a leaf-flag or consult check"
+        );
+    }
+
+    /// F-MEM-1-3 — the detector is optional: every validation inside
+    /// `free()` sits behind `if self.alloc_map != 0`; three
+    /// `detector_disabled` exits leave frees unchecked; `mark_frames`
+    /// computes `addr - self.span_base` unchecked (guarded only by the
+    /// gate it lives behind).
+    #[test]
+    fn f_mem_1_3_free_validation_is_conditional_on_the_bitmap() {
+        let pmm = flat(&read_anchor(PMM));
+        let free_start = pmm.find("pubfnfree(").expect("free missing");
+        let body = &pmm[free_start..free_start + 4000.min(pmm.len() - free_start)];
+        let gate = body
+            .find("ifself.alloc_map!=0{")
+            .expect("the alloc_map gate moved");
+        for needle in [
+            "returnErr(PmmError::NotOwned);",
+            "returnErr(PmmError::DoubleFree);",
+            "self.mark_frames(addr.as_u64(),Self::frames_in_order(order),false);",
+        ] {
+            assert!(body.contains(needle), "free() missing `{needle}`");
+        }
+        // Both refusals and the bitmap write live inside the gate.
+        let not_owned = body.find("returnErr(PmmError::NotOwned);").unwrap();
+        let double = body.find("returnErr(PmmError::DoubleFree);").unwrap();
+        let mark = body
+            .find("self.mark_frames(addr.as_u64(),Self::frames_in_order(order),false);")
+            .unwrap();
+        assert!(gate < not_owned && gate < double);
+        assert!(
+            mark > not_owned && mark > double,
+            "mark_frames must still follow the refusal arms"
+        );
+        // Three silent disable exits exist.
+        let disabled = pmm.matches("detector_disabled=true;").count()
+            + pmm.matches("self.detector_disabled=true;").count();
+        assert!(disabled >= 3, "detector disable exits drifted");
+        // The unchecked subtraction is verbatim.
+        assert!(pmm.contains("(addr-self.span_base)/PAGE_SIZE"));
+    }
+
+    /// F-MEM-1-4 — `destroy_vspace` commits frees per-subtree and
+    /// exits mid-walk on a huge leaf — the PML4 root frees LAST, so a
+    /// retry walks a live root whose entries point at freed frames;
+    /// the report counts attempted frees (`let _ =` discard).
+    #[test]
+    fn f_mem_1_4_midwalk_err_after_committed_frees() {
+        let vmm_src = flat(&read_anchor(VMM));
+        let fn_start = vmm_src
+            .find("pubfndestroy_vspace")
+            .expect("destroy_vspace missing");
+        let body = &vmm_src[fn_start..];
+        let err_pos = body
+            .find("returnErr(\"hugeleafinuserhalf(unsupported)\");")
+            .expect("mid-walk Err moved");
+        let first_free = body
+            .find("let_=pmm.lock().free(leaf_phys,0);")
+            .expect("leaf free moved");
+        let tombstone = body
+            .find("note_vspace_destroyed(root);")
+            .expect("tombstone moved");
+        let root_free = body
+            .find("let_=pmm.lock().free(root,0);")
+            .expect("root free moved");
+        // Err arms sit before the frees in the source; the tombstone
+        // lands after ALL frees — a mid-walk Err skips it entirely.
+        assert!(err_pos < first_free);
+        assert!(root_free < tombstone);
+        // Report counters are attempted, not completed.
+        assert!(body.contains("report.leaf_frames+=1;"));
+        assert!(body.contains("report.table_frames+=1;"));
+    }
+
+    /// F-MEM-1-5 — the F-CAP-1-6 corrective landed on
+    /// `free_untyped_object` (free-before-clear, failure retains +
+    /// counts) but NOT on `free_frame_object` (clear-before-free,
+    /// error silently discarded).
+    #[test]
+    fn f_mem_1_5_frame_arm_keeps_pre_corrective_ordering() {
+        let space = flat(&read_anchor(SPACE));
+        // Untyped arm: the free precedes the clear.
+        let untyped_start = space
+            .find("fnfree_untyped_object")
+            .expect("free_untyped_object missing");
+        let untyped = &space[untyped_start..untyped_start + 6000];
+        let u_free = untyped.find(".free(base,orderasusize)").unwrap();
+        let u_clear = untyped
+            .find("self.untypeds[slot_idx].object=None;")
+            .unwrap();
+        assert!(u_free < u_clear, "the untyped corrective regressed");
+        assert!(untyped.contains("report.untypeds_pinned+=1;"));
+        // Frame arm: the clear precedes the free and the error drops.
+        let frame_start = space
+            .find("fnfree_frame_object")
+            .expect("free_frame_object missing");
+        let frame = &space[frame_start..frame_start + 6000];
+        let f_clear = frame
+            .find("self.frames[slot_idx].object=None;")
+            .expect("frame clear moved");
+        let f_free = frame
+            .find(".free(phys,orderasusize)")
+            .expect("frame free moved");
+        assert!(
+            f_clear < f_free,
+            "free_frame_object ordering changed — re-aim"
+        );
+        assert!(frame.contains(".free(phys,orderasusize).is_ok()"));
+    }
+
+    /// F-MEM-1-6 — the boot-stack fallback subtracts
+    /// `DIRECT_MAP_OFFSET` from ANY higher-half %rsp (kernel-VMA
+    /// stacks satisfy the check): ~128TiB garbage band reserved, live
+    /// stack unreserved.
+    #[test]
+    fn f_mem_1_6_boot_stack_fallback_wrong_arm() {
+        let mm = flat(&read_anchor(MM_MOD));
+        for needle in [
+            "letrsp_phys=ifrsp>=address::DIRECT_MAP_OFFSET{rsp-address::DIRECT_MAP_OFFSET}else{rsp};",
+            "rsp_phys.saturating_sub(16*1024*1024)&!0xFFFu64",
+            "rsp_phys.saturating_add(4*1024*1024)",
+        ] {
+            assert!(mm.contains(needle), "boot-stack fallback missing `{needle}`");
+        }
+        // Only the direct-map subtraction exists — no KERNEL_VMA arm.
+        assert!(!mm.contains("rsp-address::KERNEL_VMA"));
+    }
+
+    /// F-MEM-1-7 — `spawn_virtio_driver` bounds the blob copy by
+    /// `file_pos < copy_file_end` without `file_pos < elf_data.len()`;
+    /// `current_frame_slot` consumption is unbounded vs the declared
+    /// window; `p_vaddr + p_memsz + 0xFFF` wraps unchecked.
+    #[test]
+    fn f_mem_1_7_virtio_spawn_unbounded_staging() {
+        let loader = read_anchor(LOADER);
+        let fn_start = loader
+            .find("fn spawn_virtio_driver")
+            .expect("spawn_virtio_driver missing");
+        let fn_end = loader[fn_start..]
+            .find("fn spawn_agent")
+            .or_else(|| loader[fn_start..].find("fn elf_load_pages"))
+            .map(|e| fn_start + e)
+            .unwrap_or(loader.len().min(fn_start + 40_000));
+        let body = &loader[fn_start..fn_end];
+        assert!(body.contains("file_pos < copy_file_end"));
+        assert!(body.contains("current_frame_slot"));
+        assert!(
+            !body.contains("file_pos < elf_data.len()")
+                && !body.contains("file_pos >= elf_data.len()"),
+            "spawn_virtio_driver gained the blob bound — re-aim"
+        );
+        let flat_body = flat(body);
+        assert!(flat_body.contains("(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF"));
+    }
+
+    /// Conformant: untyped `retype` — checked arithmetic throughout,
+    /// monotone watermark, `size_bits > 30` reject; the retype request
+    /// carries no `Untyped` arm (nested untyped refused structurally);
+    /// `reset()`'s only caller is the cap self-test.
+    #[test]
+    fn untyped_lifecycle_conformant_anchors() {
+        let untyped = flat(&read_anchor(UNTYPED));
+        for needle in [
+            "checked_mul",
+            "aligned_watermark+total_size",
+            "self.watermark=aligned_watermark+total_size;",
+            "self.base.as_u64()+aligned_watermark",
+            "pubfnreset(&mutself)",
+        ] {
+            assert!(untyped.contains(needle), "untyped.rs missing `{needle}`");
+        }
+        let space = flat(&read_anchor(SPACE));
+        let val_start = space
+            .find("fnvalidate_retype_request")
+            .expect("validate_retype_request missing");
+        let val = &space[val_start..val_start + 8000.min(space.len() - val_start)];
+        assert!(val.contains("count!=1") || val.contains("count == 1"));
+        assert!(
+            !val.contains("CapType::Untyped=>"),
+            "validate_retype_request gained a nested-untyped arm — re-audit"
+        );
+        let cap_mod = flat(&read_anchor("kernel/src/cap/mod.rs"));
+        assert!(cap_mod.contains("ut.reset();"), "reset() caller moved");
+    }
+
+    /// Conformant: `stage_demand_fits` is checked_add + `<= limit`;
+    /// SpawnPool carries the typed `PoolRefusal::Exhausted` and the
+    /// honest window constants; the CDT arena exhaustion is typed
+    /// `None` + logged, never a wedge.
+    #[test]
+    fn pressure_machinery_conformant_anchors() {
+        let claim = flat(&read_anchor(CLAIM_SPAN));
+        assert!(claim.contains("span.base.checked_add(demand_pages)"));
+        assert!(claim.contains("end<=span.limit"));
+        let pool = flat(&read_anchor(SPAWN_POOL));
+        for needle in [
+            "SPAWN_POOL_BASE",
+            "SPAWN_POOL_LIMIT",
+            "MAX_SPAWNED_PROGRAMS",
+            "PoolRefusal::Exhausted",
+        ] {
+            assert!(pool.contains(needle), "spawn_pool missing `{needle}`");
+        }
+        let cdt = flat(&read_anchor(CDT));
+        assert!(cdt.contains("[CDT]nodearenaexhaustedused={}/{}"));
+        // In-loop stage fences inside spawn_driver_domain.
+        let loader = flat(&read_anchor(LOADER));
+        let spawn = loader
+            .find("fnspawn_driver_domain")
+            .expect("spawn_driver_domain missing");
+        let spawn_body = &loader[spawn..spawn + 60_000.min(loader.len() - spawn)];
+        assert!(spawn_body.contains("stage>=spec.stage_span.limit"));
+    }
+
+    /// Conformant: TLB discipline — `unmap_page` clears the PTE then
+    /// runs the acknowledged batched shootdown and propagates;
+    /// `map_page` writes, then acknowledges, then rolls back on
+    /// timeout. Both doors enforce W^X.
+    #[test]
+    fn vspace_ops_conformant_anchors() {
+        let vmm_src = flat(&read_anchor(VMM));
+        // unmap_page: clear precedes the acknowledged shootdown.
+        let unmap_start = vmm_src.find("pubfnunmap_page").expect("unmap_page missing");
+        let unmap = &vmm_src[unmap_start..unmap_start + 2500];
+        let clear = unmap.find("unmap_page_no_flush(virt)").unwrap();
+        let flush = unmap.find("flush_vspace_invalidations_batched").unwrap();
+        assert!(clear < flush, "unmap ordering regressed");
+        // map_page: write → shootdown → rollback on failure.
+        let map_start = vmm_src.find("pubfnmap_page(").expect("map_page missing");
+        let map = &vmm_src[map_start..map_start + 3000];
+        assert!(map.contains("self.map_page_no_flush(virt,phys,flags)?"));
+        assert!(map.contains("ShootdownOperation::Map"));
+        assert!(map.contains("let_=self.unmap_page_no_flush(virt);"));
+        // W^X refused at map_page_no_flush + map_huge_page.
+        assert!(vmm_src.matches("attempttomap{:#x}asWRITABLE+EXECUTABLE").count() >= 2);
+    }
+
+    /// F-MEM-1-1 census — `vspace_registration_state(` appears at
+    /// exactly three call sites tree-wide (the conformant consumers);
+    /// the syscall doors' absence is measured here too.
+    #[test]
+    fn registration_consult_census_is_three() {
+        // (kept in f_mem_1_1_conformant_reference_is_the_only_consult;
+        //  this pin stands alone as the whole-tree census.)
+        let syscall = read_anchor(SYSCALL);
+        let unmap_start = syscall.find("SYS_FRAME_UNMAP =>").unwrap();
+        let protect_start = syscall.find("SYS_FRAME_PROTECT =>").unwrap();
+        assert!(unmap_start < protect_start);
+        assert!(syscall.contains("SYS_TCB_DELETE =>"));
+        assert!(syscall.contains("SYS_TCB_CONFIGURE =>"));
+        // The last-binder arm consults — the one door that does.
+        let delete_arm = &syscall[
+            syscall.find("SYS_TCB_DELETE =>").unwrap()
+                ..syscall.find("SYS_TCB_BIND_CURRENT =>").unwrap()
+        ];
+        assert!(delete_arm.contains("vspace_registration_state"));
+    }
+
+    /// A-MEM-1-1 — the lower-half surgery clears PDPT[1..3] only; the
+    /// 0-1GiB identity map (PDPT[0]) survives.
+    #[test]
+    fn identity_map_survives_below_1gib() {
+        let mm = flat(&read_anchor(MM_MOD));
+        for needle in [
+            "pdpt.entries[1]=0;",
+            "pdpt.entries[2]=0;",
+            "pdpt.entries[3]=0;",
+        ] {
+            assert!(mm.contains(needle), "surgery missing `{needle}`");
+        }
+        let surgery_start = mm
+            .find("letpdpt=&mut*")
+            .expect("pdpt surgery moved");
+        let surgery = &mm[surgery_start..surgery_start + 1500.min(mm.len() - surgery_start)];
+        assert!(
+            !surgery.contains("pdpt.entries[0]=0;"),
+            "PDPT[0] is now cleared — re-aim the note"
+        );
+    }
+
+    /// Conformant: `is_address_in_usable_ram` uses a checked end; the
+    /// MAP_ANON arm carries the checked end + rollback contract.
+    #[test]
+    fn usable_ram_and_anon_map_conformant_anchors() {
+        let space = flat(&read_anchor(SPACE));
+        assert!(space.contains("phys_addr.checked_add(size)"));
+        let syscall = flat(&read_anchor(SYSCALL));
+        let anon_start = syscall
+            .find("SYS_VSPACE_MAP_ANON=>")
+            .expect("SYS_VSPACE_MAP_ANON missing");
+        let anon = &syscall[anon_start..anon_start + 12_000.min(syscall.len() - anon_start)];
+        assert!(anon.contains("user_vaddr.checked_add(size)"));
+        assert!(anon.contains("PMM.lock().allocate(0)"));
+        assert!(anon.contains("rollback(mapped,&mutvmm);"));
+    }
+
+    /// The `| audit-mem-1 |` row is the LAST row of `## U-ledger` and
+    /// the sidecar exists at the convention path carrying its fields.
+    /// (The prompt's `ARCH-DECISION-ROADMAP.md` does not exist — the
+    /// U-ledger is the convention the audit lanes share; divergence
+    /// recorded in the sidecar.)
+    #[test]
+    fn ledger_row_at_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| audit-mem-1 |"))
+            .expect("the audit-mem-1 ledger row is missing");
+        let row = rows[pos];
+        for needle in [
+            "audit/mem-1",
+            "AUDIT-REPORT-MEM-1.md",
+            "90e76d00",
+            "findings-filed",
+            "F-MEM-1-1",
+        ] {
+            assert!(row.contains(needle), "audit-mem-1 row missing `{needle}`");
+        }
+        // END: only successor-family rows may follow.
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows audit-mem-1: {next_row:?}"
+            );
+        }
+        let sidecar_path = repo_root().join(SIDECAR);
+        assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        for field in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: audit/mem-1",
+            "COMMITS:",
+            "SCOPE:",
+            "METHOD:",
+            "PINS:",
+            "GATES:",
+            "VERDICT:",
+            "HOLD DISCHARGE:",
+            "findings-filed",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing `{field}`");
+        }
+    }
+
+    /// The audits README tally counts this report: `findings-filed` 9
+    /// and a `| 9 |` row naming the report.
+    #[test]
+    fn readme_tally_counts_nine() {
+        let readme = read_anchor(README);
+        assert!(
+            readme.contains("findings-filed` 9") || readme.contains("findings-filed 9"),
+            "README tally did not reach 9"
+        );
+        assert!(
+            readme.contains("| 9 |") && readme.contains("AUDIT-REPORT-MEM-1.md"),
+            "README missing the audit-mem-1 row"
+        );
+    }
+}

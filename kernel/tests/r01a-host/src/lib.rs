@@ -8551,3 +8551,10 @@ pub mod r_cap_rev1;
 // conformant anchors (dying census, commit gates, destroy drain,
 // narrowing, gate census), coverage matrix, ledger-row-END + sidecar.
 pub mod r_sched_audit1;
+
+// Lane `audit/mem-1` (audit-mem-1): the tenth external audit — the
+// memory core (PMM/buddy + F-20-10 detector, vspace ops + C2-N1
+// registry + destroy_vspace, direct map, untyped lifecycle arms,
+// frame-mapping record doors, spawn pressure machinery). Read-only
+// lane: report + pins + ledger row + sidecar fields.
+pub mod r_mem_audit1;
