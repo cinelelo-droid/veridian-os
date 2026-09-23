@@ -521,12 +521,17 @@ mod tests {
             "the row before i2-corr is `{}`, expected `| i-rev-2 |` or a review/corr row",
             rows[idx - 1]
         );
-        assert_eq!(
-            idx,
-            rows.len() - 1,
-            "a U-ledger row follows i2-corr: {:?}",
-            rows.get(idx + 1)
-        );
+        // Re-aimed post-i-rev-3: the review lane's row landed after
+        // this one — END relaxed to a successor-family whitelist,
+        // the same shape this lane's own predecessors use.
+        for next_row in &rows[idx + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows i2-corr: {next_row:?}"
+            );
+        }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
         let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
