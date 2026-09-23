@@ -9030,3 +9030,4 @@ pub mod r_sys_audit1;
 // arm typed-refused, and allowed_io_ranges Option-occupied so a
 // port-0-only grant records and survives the switch-time rebuild.
 pub mod r_sys_corr1;
+pub mod r_sys_rev1;
