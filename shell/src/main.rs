@@ -1167,6 +1167,565 @@ fn cmd_rm(con: u64, name: Option<&str>) {
     let _ = cnode_revoke(ep);
 }
 
+// ─── U13: cp / mv / grep — client-side file utilities ─────────────
+// (A-U13-UTILS): every verb runs on the D3 ops the shell already
+// carries — bulk-read U12 (`userland_rt::vfs_read_bulk`), CREATE/WRITE
+// from U6, DELETE — zero wire changes. Each verb opens its own fresh
+// door epochs per command (the `cat` shape) and closes them on every
+// exit arm; a cross-provider copy holds one epoch per provider (the
+// filereader shape — both providers' sessions coexist).
+
+/// `cp`/`mv` copy bound — the write provider's own per-file bound,
+/// verified in-repo: tmpfs's `TMPFS_FILE_CAP` = 64 KiB arena / 8 slots
+/// = 8192 (tmpfs/src/main.rs); the blk provider never accepts a write
+/// (ro), so tmpfs's bound is the copy bound. `STAT` reports the
+/// source's real length first and a source past the bound refuses
+/// BEFORE dst is created — never a silent truncated copy.
+const COPY_MAX_BYTES: u64 = 8192;
+/// `grep` pattern bound in bytes — the refusal is typed before any
+/// door is opened.
+const GREP_PAT_MAX: usize = 64;
+/// `grep` printed-row bound — matches past the bound count into one
+/// `+N more` marker line (the m-G3-3 idiom: the marker names the
+/// remainder, never a silent tail).
+const GREP_ROW_MAX: u32 = 16;
+/// Staged echo for one matched line — a longer line still matches
+/// (the scan never stops at the stage) but prints ` +trunc`.
+const GREP_LINE_MAX: usize = 160;
+
+/// The cp/mv copy verdict — `Err(code)` carries the decoded err code
+/// (malformed=1 .. io=12), the same alphabet `fs_err_tag` prints.
+enum CopyVerdict {
+    Copied(u64),
+    NoSuchFile,
+    Exists,
+    Err(u64),
+}
+
+/// Two-operand split at the first space — the `write`-verb arg shape
+/// (`verb <a> <b>`), the second operand trimmed (it is a single
+/// token, never free text).
+fn split_two(arg: Option<&str>) -> Option<(&str, &str)> {
+    let arg = arg?;
+    let sp = arg.find(' ')?;
+    Some((&arg[..sp], arg[sp + 1..].trim()))
+}
+
+/// Print a typed refusal from a decoded code — `fs_err_show`'s shape
+/// for callers that hold the code rather than the raw word.
+#[inline(never)]
+fn u13_err(con: u64, verb: &str, code: u64) {
+    let tag = fs_err_tag(code);
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// fd-level CLOSE on a bound epoch — `vfs_bye`'s fd arm standalone,
+/// for verbs that hold two fds on one session.
+#[inline(never)]
+fn fs_close_fd(ep: u64, fd: u64) {
+    let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+}
+
+/// STAT `name` keeping the first reply word's typed verdict —
+/// `fs_stat`'s twin for callers that distinguish `not-found` (the
+/// only ERR that means "safe to create") from every other refusal.
+#[inline(never)]
+fn fs_stat_typed(ep: u64, name: &str) -> Result<u64, u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_STAT;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let r = call_words(ep, &w);
+    if fs_is_err(r) {
+        return Err(r);
+    }
+    if r != D3_OP_CHUNK {
+        return Err(D3_OP_ERR);
+    }
+    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    // Drain to DONE so the pull disarms before the next op.
+    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    if fs_is_err(len) {
+        Err(len)
+    } else {
+        Ok(len)
+    }
+}
+
+/// The cp/mv copy core — bulk-read `spath` on `sep`, CREATE+WRITE
+/// `dpath` on `dep` (`dep` may equal `sep` — a same-provider copy
+/// holds both fds on one session). Every fd the core opens is CLOSEd
+/// on every exit arm; the doors themselves are the caller's.
+#[inline(never)]
+fn fs_copy(sep: u64, spath: &str, dep: u64, dpath: &str) -> CopyVerdict {
+    let sfd = match fs_open_name(sep, spath) {
+        Ok(fd) => fd,
+        Err(w) => {
+            return if d3_vfs_err_code(w)
+                == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+            {
+                CopyVerdict::NoSuchFile
+            } else {
+                CopyVerdict::Err(d3_vfs_err_code(w))
+            };
+        }
+    };
+    // The source's real length before dst is touched — a file that
+    // can't land whole refuses as the provider's own bound class.
+    let flen = match fs_stat_typed(sep, spath) {
+        Ok(n) => n,
+        Err(w) => {
+            fs_close_fd(sep, sfd);
+            return CopyVerdict::Err(d3_vfs_err_code(w));
+        }
+    };
+    if flen > COPY_MAX_BYTES {
+        fs_close_fd(sep, sfd);
+        return CopyVerdict::Err(
+            veridian_shared::d3_contract::D3_VFS_ERR_FILE_TOO_LARGE,
+        );
+    }
+    // No clobber, ever: tmpfs's CREATE truncates an existing name in
+    // place, so the gate is this exists-check — `not-found` is the
+    // only verdict that proceeds.
+    match fs_stat_typed(dep, dpath) {
+        Ok(_) => {
+            fs_close_fd(sep, sfd);
+            return CopyVerdict::Exists;
+        }
+        Err(w) => {
+            if d3_vfs_err_code(w)
+                != veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+            {
+                fs_close_fd(sep, sfd);
+                return CopyVerdict::Err(d3_vfs_err_code(w));
+            }
+        }
+    }
+    let dfd = match fs_create(dep, dpath) {
+        Ok(fd) => fd,
+        Err(w) => {
+            fs_close_fd(sep, sfd);
+            return CopyVerdict::Err(d3_vfs_err_code(w));
+        }
+    };
+    // The copy: bulk windows ≤`D3_BULK_MAX` at the src fd's cursor.
+    // The wire pads the pull's tail word to 8B, so each window writes
+    // exactly `want` of the STAT'd length — never the pad.
+    let mut buf = [0u8; D3_BULK_MAX];
+    let mut copied = 0u64;
+    let mut verdict = None;
+    while copied < flen {
+        let want = core::cmp::min(D3_BULK_MAX as u64, flen - copied);
+        let n = match userland_rt::vfs_read_bulk(sep, sfd, want, &mut buf) {
+            Ok(n) => n,
+            Err(code) => {
+                // A refused mid-copy read leaves the partial dst —
+                // same honesty class: delete it before the verdict.
+                let _ = fs_delete(dep, dpath);
+                verdict = Some(CopyVerdict::Err(code));
+                break;
+            }
+        };
+        if n < want {
+            // The file didn't deliver its STAT'd length — never a
+            // silent truncated copy: the partial dst is deleted and
+            // the verdict is the wire's io class.
+            let _ = fs_delete(dep, dpath);
+            verdict = Some(CopyVerdict::Err(
+                veridian_shared::d3_contract::D3_VFS_ERR_IO,
+            ));
+            break;
+        }
+        match fs_write_all(dep, dfd, &buf[..want as usize]) {
+            Ok(_) => copied += want,
+            Err(w) => {
+                // Same partial-dst honesty: a refused write mid-copy
+                // leaves the file's head — delete it too.
+                let _ = fs_delete(dep, dpath);
+                verdict = Some(CopyVerdict::Err(d3_vfs_err_code(w)));
+                break;
+            }
+        }
+    }
+    fs_close_fd(sep, sfd);
+    fs_close_fd(dep, dfd);
+    match verdict {
+        Some(v) => v,
+        None => CopyVerdict::Copied(copied),
+    }
+}
+
+/// `cp <src> <tmp:|blk:dst>` — copy a file: bulk-read src, create+write
+/// dst. `cp: no-such-file` / `cp: exists` (no clobber, ever) / every
+/// other refusal is the wire's typed class.
+#[inline(never)]
+fn cmd_cp(con: u64, arg: Option<&str>) {
+    let Some((sname, dname)) = split_two(arg) else {
+        con_line(con, "usage: cp <src> <tmp:|blk:dst>");
+        return;
+    };
+    let (ssvc, spath) = resolve_ns(sname);
+    let (dsvc, dpath) = resolve_ns(dname);
+    if dsvc == "vfs" && !dname.starts_with("blk:") {
+        con_line(con, "cp: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    if spath.len() > VFS_NAME_CAP
+        || spath.is_empty()
+        || dpath.len() > VFS_NAME_CAP
+        || dpath.is_empty()
+    {
+        con_line(con, "cp: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(sep) = fs_open(ssvc) else {
+        con_write(con, b"cp: ");
+        con_write(con, ssvc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let dep = if dsvc == ssvc {
+        sep
+    } else {
+        match fs_open(dsvc) {
+            Some(e) => e,
+            None => {
+                con_write(con, b"cp: ");
+                con_write(con, dsvc.as_bytes());
+                con_line(con, " not registered");
+                vfs_bye(sep, None);
+                let _ = cnode_revoke(sep);
+                return;
+            }
+        }
+    };
+    print("[SHELL] cp src=");
+    print(sname);
+    print(" dst=");
+    print(dname);
+    match fs_copy(sep, spath, dep, dpath) {
+        CopyVerdict::Copied(n) => {
+            print(" bytes=");
+            print_dec(n);
+            print("\n");
+            con_write(con, b"cp: copied ");
+            con_write(con, sname.as_bytes());
+            con_write(con, b" -> ");
+            con_write(con, dname.as_bytes());
+            con_write(con, b" bytes=");
+            print_dec_sid(con, n as u32);
+            con_write(con, b"\r\n");
+        }
+        CopyVerdict::NoSuchFile => {
+            print(" verdict=no-such-file\n");
+            con_line(con, "cp: no-such-file");
+        }
+        CopyVerdict::Exists => {
+            print(" verdict=exists\n");
+            con_line(con, "cp: exists");
+        }
+        CopyVerdict::Err(code) => {
+            print(" refused\n");
+            u13_err(con, "cp", code);
+        }
+    }
+    vfs_bye(sep, None);
+    let _ = cnode_revoke(sep);
+    if dep != sep {
+        vfs_bye(dep, None);
+        let _ = cnode_revoke(dep);
+    }
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `mv <src> <tmp:|blk:dst>` — copy then DELETE src; reports the
+/// honest end state: `mv: moved` or `mv: copied-but-not-moved
+/// <reason>` when the delete refuses (never a silent partial).
+#[inline(never)]
+fn cmd_mv(con: u64, arg: Option<&str>) {
+    let Some((sname, dname)) = split_two(arg) else {
+        con_line(con, "usage: mv <src> <tmp:|blk:dst>");
+        return;
+    };
+    let (ssvc, spath) = resolve_ns(sname);
+    let (dsvc, dpath) = resolve_ns(dname);
+    if dsvc == "vfs" && !dname.starts_with("blk:") {
+        con_line(con, "mv: bare names are read-path - use tmp:<file>");
+        return;
+    }
+    if spath.len() > VFS_NAME_CAP
+        || spath.is_empty()
+        || dpath.len() > VFS_NAME_CAP
+        || dpath.is_empty()
+    {
+        con_line(con, "mv: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(sep) = fs_open(ssvc) else {
+        con_write(con, b"mv: ");
+        con_write(con, ssvc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let dep = if dsvc == ssvc {
+        sep
+    } else {
+        match fs_open(dsvc) {
+            Some(e) => e,
+            None => {
+                con_write(con, b"mv: ");
+                con_write(con, dsvc.as_bytes());
+                con_line(con, " not registered");
+                vfs_bye(sep, None);
+                let _ = cnode_revoke(sep);
+                return;
+            }
+        }
+    };
+    print("[SHELL] mv src=");
+    print(sname);
+    print(" dst=");
+    print(dname);
+    match fs_copy(sep, spath, dep, dpath) {
+        CopyVerdict::Copied(n) => {
+            // The honest end state: the copy landed — the src DELETE's
+            // own verdict decides `moved` vs `copied-but-not-moved`.
+            match fs_delete(sep, spath) {
+                Ok(()) => {
+                    print(" bytes=");
+                    print_dec(n);
+                    print(" moved\n");
+                    con_write(con, b"mv: moved ");
+                    con_write(con, sname.as_bytes());
+                    con_write(con, b" -> ");
+                    con_write(con, dname.as_bytes());
+                    con_write(con, b" bytes=");
+                    print_dec_sid(con, n as u32);
+                    con_write(con, b"\r\n");
+                }
+                Err(w) => {
+                    let code = d3_vfs_err_code(w);
+                    print(" copied-but-not-moved code=");
+                    print_dec(code);
+                    print(" tag=");
+                    print(
+                        core::str::from_utf8(fs_err_tag(code))
+                            .unwrap_or("err"),
+                    );
+                    print("\n");
+                    con_write(con, b"mv: copied-but-not-moved ");
+                    con_write(con, fs_err_tag(code));
+                    con_write(con, b"\r\n");
+                }
+            }
+        }
+        CopyVerdict::NoSuchFile => {
+            print(" verdict=no-such-file\n");
+            con_line(con, "mv: no-such-file");
+        }
+        CopyVerdict::Exists => {
+            print(" verdict=exists\n");
+            con_line(con, "mv: exists");
+        }
+        CopyVerdict::Err(code) => {
+            print(" refused\n");
+            u13_err(con, "mv", code);
+        }
+    }
+    vfs_bye(sep, None);
+    let _ = cnode_revoke(sep);
+    if dep != sep {
+        vfs_bye(dep, None);
+        let _ = cnode_revoke(dep);
+    }
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// Write `bytes` to the console through the Utf8Sink decode class:
+/// valid runs print verbatim; each undecodable unit emits one
+/// `<nutf8>` marker (an incomplete tail is one unit — the user/ask
+/// sink's shape; `cat`'s own path writes raw bytes undecoded).
+fn con_write_utf8(con: u64, mut bytes: &[u8]) {
+    while !bytes.is_empty() {
+        match core::str::from_utf8(bytes) {
+            Ok(s) => {
+                con_write(con, s.as_bytes());
+                return;
+            }
+            Err(e) => {
+                let good = e.valid_up_to();
+                if good > 0 {
+                    con_write(con, &bytes[..good]);
+                }
+                con_write(con, b"<nutf8>");
+                match e.error_len() {
+                    Some(bad) => bytes = &bytes[good + bad..],
+                    None => return,
+                }
+            }
+        }
+    }
+}
+
+/// One matching grep row to the console — the staged echo plus the
+/// ` +trunc` marker when the line outgrew `GREP_LINE_MAX`.
+fn grep_row(con: u64, line: &[u8], truncated: bool) {
+    con_write_utf8(con, line);
+    if truncated {
+        con_write(con, b" +trunc");
+    }
+    con_write(con, b"\r\n");
+}
+
+/// `grep <pat> <name>` — client-side substring match over the bulk-
+/// read stream. Each matching line prints (bounded `GREP_ROW_MAX`,
+/// the rest counted into one `+N more` line); `grep: no-match` is the
+/// non-substring exit; binary file units print `<nutf8>`.
+#[inline(never)]
+fn cmd_grep(con: u64, arg: Option<&str>) {
+    let Some((pat, name)) = split_two(arg) else {
+        con_line(con, "usage: grep <pat> <name>");
+        return;
+    };
+    if pat.is_empty() || pat.len() > GREP_PAT_MAX {
+        con_line(con, "grep: pattern exceeds the 64-byte bound");
+        return;
+    }
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "grep: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"grep: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] grep name=");
+    print(name);
+    print(" pat=");
+    print(pat);
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "grep", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    // The scan: bulk windows at the fd's own cursor; per-line state
+    // crosses window edges — `tail` holds the live line's last ≤64
+    // bytes so a ≤64-B pattern can't miss a match that straddles a
+    // `D3_BULK_MAX` boundary.
+    let pat = pat.as_bytes();
+    let mut buf = [0u8; D3_BULK_MAX];
+    let mut lbuf = [0u8; GREP_LINE_MAX];
+    let mut llen = 0usize;
+    let mut ltrunc = false;
+    let mut tail = [0u8; GREP_PAT_MAX];
+    let mut tlen = 0usize;
+    let mut line_hit = false;
+    let mut matched = 0u32;
+    let mut shown = 0u32;
+    let mut read_err = 0u64;
+    loop {
+        let n = match userland_rt::vfs_read_bulk(
+            ep,
+            fd,
+            D3_BULK_MAX as u64,
+            &mut buf,
+        ) {
+            Ok(n) => n,
+            Err(code) => {
+                read_err = code;
+                break;
+            }
+        };
+        if n == 0 {
+            break;
+        }
+        for &b in &buf[..n as usize] {
+            if b == b'\n' {
+                if line_hit {
+                    matched += 1;
+                    if shown < GREP_ROW_MAX {
+                        grep_row(con, &lbuf[..llen], ltrunc);
+                        shown += 1;
+                    }
+                }
+                llen = 0;
+                ltrunc = false;
+                tlen = 0;
+                line_hit = false;
+                continue;
+            }
+            if llen < GREP_LINE_MAX {
+                lbuf[llen] = b;
+                llen += 1;
+            } else {
+                ltrunc = true;
+            }
+            if tlen < GREP_PAT_MAX {
+                tail[tlen] = b;
+                tlen += 1;
+            } else {
+                tail.copy_within(1.., 0);
+                tail[GREP_PAT_MAX - 1] = b;
+            }
+            if !line_hit
+                && tlen >= pat.len()
+                && &tail[tlen - pat.len()..tlen] == pat
+            {
+                line_hit = true;
+            }
+        }
+    }
+    // A last line without a trailing newline still counts.
+    if read_err == 0 && line_hit {
+        matched += 1;
+        if shown < GREP_ROW_MAX {
+            grep_row(con, &lbuf[..llen], ltrunc);
+            shown += 1;
+        }
+    }
+    if read_err != 0 {
+        print(" refused\n");
+        u13_err(con, "grep", read_err);
+    } else {
+        print(" matched=");
+        print_dec(matched as u64);
+        print(" shown=");
+        print_dec(shown as u64);
+        print("\n");
+        if matched == 0 {
+            con_line(con, "grep: no-match");
+        } else if matched > shown {
+            con_write(con, b"+");
+            print_dec_sid(con, matched - shown);
+            con_line(con, " more");
+        }
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
 /// `stat <name>` — STAT on the routed namespace.
 fn cmd_stat(con: u64, name: Option<&str>) {
     let Some(name) = name else {
@@ -1483,13 +2042,15 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm ask tool toolrep run kill status ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
     con_line(con, "  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)");
     con_line(con, "  cat/stat/tail <name> - read path (bare=blk, tmp:=tmpfs)");
     con_line(con, "  write/append/rm tmp:<file> - tmpfs write path (blk:=ro)");
+    con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
+    con_line(con, "  grep <pat> <name> - substring match over bulk read");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -1593,6 +2154,10 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "write" => cmd_write(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "append" => cmd_append(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "rm" => cmd_rm(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U13 file-utility verbs (A-U13-UTILS) ───
+        "cp" => cmd_cp(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "mv" => cmd_mv(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "grep" => cmd_grep(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {

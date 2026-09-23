@@ -7862,6 +7862,17 @@ pub mod r40_wfix;
 // the U12 runner's interleave ORDER_PAIRS.
 pub mod u12_bulkread;
 
+// ─── Track U.13 (track/u13-utils): A-U13-UTILS — the client-side
+// file utilities on the existing D3 alphabet (zero wire changes):
+// `cp`/`mv`/`grep` verb arms in a NEW shell region, the refusal
+// lattice verbatim (no-such-file / exists / copied-but-not-moved /
+// no-match / pattern+name bounds / bare-name gate), the bounds'
+// honest arithmetic (COPY_MAX_BYTES = TMPFS_FILE_CAP, GREP_ROW_MAX's
+// `+N more` m-G3-3 idiom, the <nutf8> decode class, the ≤64-B
+// straddle-safe tail), per-command door epochs, the is_err idiom,
+// and the ledger-row-at-END + sidecar + runner conventions.
+pub mod r_u13;
+
 // ─── Phase 41.1 (p41/1-inventory): the parity-inventory pins ──────────
 // The machine-derived census of AUDIT-BRIEF-PHASE41-41.1.md asserted
 // structurally: the 55 hypervisor `#[cfg]` decision points in vm.rs,
