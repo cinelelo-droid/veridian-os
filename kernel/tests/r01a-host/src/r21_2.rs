@@ -488,7 +488,11 @@ mod tests {
             "every mark resolved"
         );
         // No lost wakeup: once marking stops, bounded drains reach a
-        // clean revolution and the pending bit clears.
+        // clean revolution and the pending bit clears. The background
+        // drainer may consume the marker's last pend before its exit,
+        // so re-arm the bit here — the bound below then witnesses a
+        // drain that actually runs a revolution, deterministically.
+        CapabilitySpace::test_set_orphan_work_pending(true);
         let mut n = 0;
         while CapabilitySpace::test_orphan_work_pending() && n < 64 {
             let _ = space::drain_pending_reclaim();
