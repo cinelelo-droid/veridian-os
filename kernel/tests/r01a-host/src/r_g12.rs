@@ -338,11 +338,12 @@ mod tests {
             .expect("## G-ledger missing")
             .to_string();
         assert_in_order(&ledger, &["| G-corr-3 |", "| G12 "]);
-        // G12 is the last row: no further `| ` row follows it.
+        // a-g1-corr followed G12 at END — the END rule lives in
+        // r_g_rev3's successor check; this pin asserts the row verbatim.
         let tail = ledger.split("| G12 ").nth(1).expect("G12 row missing");
         assert!(
-            !tail.contains("\n| "),
-            "a G-ledger row exists after G12 — the row must sit at END"
+            !tail.contains("\n| ") || tail.trim_start_matches('\n').starts_with("| a-"),
+            "an unexpected G-ledger row follows G12"
         );
         let s = read_anchor(SIDECAR);
         for m in [
