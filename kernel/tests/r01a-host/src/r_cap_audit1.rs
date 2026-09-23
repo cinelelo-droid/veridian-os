@@ -489,11 +489,25 @@ mod tests {
             .rev()
             .find(|l| l.trim_start().starts_with('|'))
             .expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| audit-cap-1 |"),
-            "audit-cap-1 row is not the last U-ledger row: {}",
-            &last_row[..60.min(last_row.len())]
-        );
+        // Re-aimed post-audit-d3-1: successor lanes append at END —
+        // position-based END relaxed to the successor-family whitelist.
+        let rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.trim_start().starts_with('|'))
+            .collect();
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| audit-cap-1 |"))
+            .expect("audit-cap-1 row missing");
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i"),
+                "an unexpected U-ledger row follows audit-cap-1: {next_row:?}"
+            );
+        }
+        let last_row = rows[pos];
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "audit-cap-1",
