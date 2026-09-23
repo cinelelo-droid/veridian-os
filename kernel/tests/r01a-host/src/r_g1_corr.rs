@@ -144,9 +144,11 @@ mod tests {
         for gone in ["fd == D3_OP_ERR", "w == D3_OP_ERR"] {
             assert!(!a.contains(gone), "bare compare survives: `{gone}`");
         }
+        // re-aimed post-a-d3-corr: the request-level gate uses the
+        // mask predicate (err_reply); `is_err` is pull-wire-exact.
         assert!(
-            a.contains("if d3_vfs_is_err(fd) {"),
-            "vfs-open is not the typed classifier"
+            a.contains("if d3_vfs_err_reply(fd) {"),
+            "vfs-open is not the request-level err predicate"
         );
         assert!(
             a.contains("WGT_SKIP reason=vfs-open"),

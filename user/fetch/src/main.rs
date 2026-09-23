@@ -29,11 +29,11 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, process_exit, thread_arg0};
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, park, print_dec,
-    print_hex,
+    call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, lookup_service, park,
+    print_dec, print_hex, pull_bounded,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR,
+    d3_vfs_err_code, d3_vfs_err_reply, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_ERR,
     D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
 };
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
@@ -101,7 +101,7 @@ fn read_all(ep: u64, path: &str, stage: &mut [u64; STAGE_WORDS]) -> u64 {
     let fd = call_words(ep, &[D3_VFS_OPEN, nw[0], nw[1], nw[2], nw[3], 0, 0, 0]);
     if err(fd) {
         print("[FETCH] open err code=");
-        print_dec(d3_vfs_err_code(fd));
+        print_dec(if d3_vfs_err_reply(fd) { d3_vfs_err_code(fd) } else { u64::MAX });
         print("\n");
         return 0;
     }
@@ -112,16 +112,26 @@ fn read_all(ep: u64, path: &str, stage: &mut [u64; STAGE_WORDS]) -> u64 {
             break;
         }
         let mut window_words = 0u64;
-        loop {
-            let v = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-            if v == D3_OP_DONE || err(v) {
-                break;
-            }
-            if let Some(slot) = stage.get_mut(words as usize) {
-                *slot = v;
-            }
-            words += 1;
-            window_words += 1;
+        {
+            // a-d3-corr/F-D3-A-4: the drain is the bounded can't-know
+            // pull (`want = usize::MAX` — the armed window is declared
+            // nowhere on the reply path), same store semantics as the
+            // hand-rolled leg: overlong streams count words past the
+            // stage without writing them, a sentinel or lapse ends
+            // the pull.
+            let base = words;
+            pull_bounded(
+                || call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+                usize::MAX,
+                d3_pull_word,
+                |got, v| {
+                    if let Some(slot) = stage.get_mut(base as usize + got) {
+                        *slot = v;
+                    }
+                    window_words = got as u64 + 1;
+                },
+            );
+            words += window_words;
         }
         if window_words == 0 {
             break; // armed window served nothing — EOF

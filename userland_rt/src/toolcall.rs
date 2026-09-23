@@ -429,7 +429,14 @@ fn ls_rows(
 ) -> Result<(), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
-        return Err(d3::d3_vfs_err_code(r));
+        // a-d3-corr/F-D3-A-6: `err_code` only decodes an actual ERR
+        // reply — a lapse or garbage answer folds to the typed IO
+        // fault instead of a fabricated code.
+        return Err(if d3::d3_vfs_err_reply(r) {
+            d3::d3_vfs_err_code(r)
+        } else {
+            d3::D3_VFS_ERR_IO
+        });
     }
     let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
     // A-G1-1: the LS armed length is never told — every row-boundary
@@ -503,7 +510,13 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
     w[1..5].copy_from_slice(&nw);
     let fd = call_words(ep, &w);
     if fs_is_err(fd) {
-        let code = d3::d3_vfs_err_code(fd);
+        // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR reply —
+        // a lapsed/garbage answer is the typed IO fault class.
+        let code = if d3::d3_vfs_err_reply(fd) {
+            d3::d3_vfs_err_code(fd)
+        } else {
+            d3::D3_VFS_ERR_IO
+        };
         vfs_release(ep, None);
         n += tc::push_refusal_code(&mut out[n..], code);
         return ExecOut::RefusedCode(code, n);
@@ -535,7 +548,11 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
         w3[2] = d3::D3_VFS_SEEK_SET;
         let r3 = call_words(ep, &w3);
         if fs_is_err(r3) || r3 & 0xffff_ffff != d3::D3_OP_ACK {
-            let code = d3::d3_vfs_err_code(r3);
+            let code = if d3::d3_vfs_err_reply(r3) {
+                d3::d3_vfs_err_code(r3)
+            } else {
+                d3::D3_VFS_ERR_IO
+            };
             vfs_release(ep, Some(fd));
             n += tc::push_refusal_code(&mut out[n..], code);
             return ExecOut::RefusedCode(code, n);
@@ -545,7 +562,13 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
             &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
         );
         if r != d3::D3_OP_CHUNK {
-            let code = d3::d3_vfs_err_code(r);
+            // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR
+            // reply — a lapse/garbage answer is the IO fault class.
+            let code = if d3::d3_vfs_err_reply(r) {
+                d3::d3_vfs_err_code(r)
+            } else {
+                d3::D3_VFS_ERR_IO
+            };
             vfs_release(ep, Some(fd));
             n += tc::push_refusal_code(&mut out[n..], code);
             return ExecOut::RefusedCode(code, n);
@@ -558,8 +581,13 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
             }
             PullDrain::Done { tail, .. } => {
                 // The window delivered but the terminator was a
-                // refusal, not DONE — typed.
-                let code = d3::d3_vfs_err_code(tail);
+                // refusal, not DONE — typed. a-d3-corr/F-D3-A-6:
+                // `err_code` only on an actual ERR-class word.
+                let code = if d3::d3_vfs_err_reply(tail) {
+                    d3::d3_vfs_err_code(tail)
+                } else {
+                    d3::D3_VFS_ERR_IO
+                };
                 vfs_release(ep, Some(fd));
                 n += tc::push_refusal_code(&mut out[n..], code);
                 return ExecOut::RefusedCode(code, n);
@@ -582,7 +610,13 @@ fn exec_cat(path: &str, out: &mut [u8]) -> ExecOut {
             &[d3::D3_VFS_READ_BULK, fd, out.len() as u64, 0, 0, 0, 0, 0],
         );
         if r != d3::D3_OP_CHUNK {
-            let code = d3::d3_vfs_err_code(r);
+            // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR
+            // reply — a lapse/garbage answer is the IO fault class.
+            let code = if d3::d3_vfs_err_reply(r) {
+                d3::d3_vfs_err_code(r)
+            } else {
+                d3::D3_VFS_ERR_IO
+            };
             vfs_release(ep, Some(fd));
             n += tc::push_refusal_code(&mut out[n..], code);
             return ExecOut::RefusedCode(code, n);
@@ -865,7 +899,12 @@ fn mem_drain(
 ) -> Result<(u64, bool, usize), u64> {
     let r = call_words(ep, &[d3::D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
     if r != d3::D3_OP_CHUNK {
-        return Err(d3::d3_vfs_err_code(r));
+        // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR reply.
+        return Err(if d3::d3_vfs_err_reply(r) {
+            d3::d3_vfs_err_code(r)
+        } else {
+            d3::D3_VFS_ERR_IO
+        });
     }
     let mut row = [0u64; d3::D3_VFS_DIRENT_WORDS];
     let mut mem = 0u64;
@@ -987,7 +1026,7 @@ fn mem_collect(
         let fd = call_words(ep, &w);
         if fs_is_err(fd) {
             print("[MEM] MEM_SKIP code=");
-            print_dec(d3::d3_vfs_err_code(fd));
+            print_dec(if d3::d3_vfs_err_reply(fd) { d3::d3_vfs_err_code(fd) } else { u64::MAX });
             print("\n");
             continue;
         }
@@ -1028,7 +1067,13 @@ fn mem_collect(
         let reply = call_words(ep, &w);
         if reply != d3::D3_OP_CHUNK {
             print("[MEM] MEM_SKIP code=");
-            print_dec(d3::d3_vfs_err_code(reply));
+            // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR
+            // reply — a lapse/garbage answer prints the IO fault.
+            print_dec(if d3::d3_vfs_err_reply(reply) {
+                d3::d3_vfs_err_code(reply)
+            } else {
+                d3::D3_VFS_ERR_IO
+            });
             print("\n");
             let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
             continue;
@@ -1184,7 +1229,13 @@ fn exec_write(name: &str, text: &str, out: &mut [u8]) -> ExecOut {
     w[1..5].copy_from_slice(&nw);
     let fd = call_words(ep, &w);
     if fs_is_err(fd) {
-        let code = d3::d3_vfs_err_code(fd);
+        // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR reply —
+        // a lapsed/garbage answer is the typed IO fault class.
+        let code = if d3::d3_vfs_err_reply(fd) {
+            d3::d3_vfs_err_code(fd)
+        } else {
+            d3::D3_VFS_ERR_IO
+        };
         vfs_release(ep, None);
         n += tc::push_refusal_code(&mut out[n..], code);
         return ExecOut::RefusedCode(code, n);

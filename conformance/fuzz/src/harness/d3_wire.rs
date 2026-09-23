@@ -9,9 +9,11 @@
 //! compilable; this harness drives the surviving host-compilable
 //! surface those dispatches all ride: `bind`/`find`/`release`,
 //! `arm_pull`/`lapse_pull`/`pull_next`, `add_fd`/`drop_fd`/`owns_fd`,
-//! plus the reply-word codecs `d3_vfs_err`/`d3_vfs_is_err`/
+//! plus the reply-word codecs `d3_vfs_err`/`d3_vfs_err_reply`/
 //! `d3_vfs_err_code`/`d3_vfs_val`/`d3_vfs_val_payload` (the LDD's
-//! reply direction — R-LDD-4).
+//! reply direction — R-LDD-4; a-d3-corr renamed the request-level
+//! mask predicate `d3_vfs_err_reply` when `d3_vfs_is_err` became the
+//! pull wire's exact `==0x37` — F-D3-A-3).
 //!
 //! **Input encoding** (documented in `README.md`): the case bytes are
 //! LE u64 words; each 8-word group is one wire message
@@ -20,18 +22,24 @@
 //! in-scope. The dispatch:
 //!
 //! - `D3_VFS_HELLO` (0x40) → `bind(tid)` — ACK slot or
-//!   `ERR:sessions-full`.
+//!   `ERR:sessions-full`. `D3_OP_HELLO` (0x30, the v1 blk alphabet)
+//!   does NOT bind — a-d3-corr/F-D3-A-7: the real v2 dispatch lands
+//!   it in `_`; the pre-corrective model's 0x30-bind was drift.
 //! - `D3_OP_CLOSE` (0x39) → `find`+`release` — idempotent teardown.
 //! - `D3_OP_NEXT` (0x38) → `pull_next` — staged CHUNK or DONE.
-//! - `D3_VFS_READ` (0x42) / `D3_OP_LOAD_RANGE` (0x31) → `arm_pull(len=a2)`.
+//! - `D3_VFS_READ` (0x42) / `D3_OP_LOAD_RANGE` (0x31) →
+//!   `arm_pull(min(avail, len=a2))` — a-d3-corr/F-D3-A-7: `avail` is
+//!   the planted stage's byte extent, so a shorter arm is modeled
+//!   (the Ambiguous-producing shape) where the pre-corrective model
+//!   armed the request verbatim.
 //! - `D3_VFS_OPEN` (0x41) / `D3_VFS_CREATE` (0x47) → `add_fd(fd=a2)`.
 //! - `D3_VFS_CLOSE` (0x43) → `owns_fd`+`drop_fd(fd=a2)`.
 //! - `STAT/SEEK/WRITE/LS/DELETE` → `lapse_pull` (non-NEXT ops lapse
 //!   staged pulls — the session rule).
 //! - Any other op word → the wire's ERR answer: `d3_vfs_err`
-//!   composed then re-decoded through `d3_vfs_is_err`/`err_code` —
-//!   and `a2` itself decoded as a reply word (`is_err`/`err_code`/
-//!   `val_payload`), the hostile-reply leg.
+//!   composed then re-decoded through `d3_vfs_err_reply`/`err_code`
+//!   — and `a2` itself decoded as a reply word
+//!   (`err_reply`/`err_code`/`val_payload`), the hostile-reply leg.
 //!
 //! **Slot-index precondition**: `release`/`pull_next`/`arm_pull`/
 //! `lapse_pull`/`drop_fd`/`add_fd`/`owns_fd` all index
@@ -91,7 +99,11 @@ enum PullWord {
 }
 
 fn d3_pull_classify(w: u64) -> PullWord {
-    if w == u64::MAX || w == u64::MAX - 1 {
+    // a-d3-corr/F-D3-A-2: the lapse band is the kernel's full error
+    // alphabet (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX`), not the
+    // two-word set — COPYOUT/OBJECT_DESTROYED and every typed error
+    // lapse the modeled pull like the real classifier.
+    if w >= crate::syscall_abi::SYS_ERR_MSI_KIND_ABSENT {
         PullWord::Lapsed
     } else if w == d3::D3_OP_DONE || d3::d3_vfs_is_err(w) {
         PullWord::Sentinel
@@ -105,10 +117,12 @@ fn step(t: &mut D3SessionTable, tr: &mut PullTrace, w: &[u64; 8]) -> String {
     let op = w[0];
     let tid = w[1];
     match op {
-        // D3_OP_HELLO (0x30, the core channel) and D3_VFS_HELLO
-        // (0x40, the VFS service) both bind sessions in the Ring-3
-        // mains — the table itself is hello-op-agnostic.
-        d3::D3_OP_HELLO | d3::D3_VFS_HELLO => match t.bind(tid) {
+        // a-d3-corr/F-D3-A-7: only `D3_VFS_HELLO` (0x40) binds —
+        // `D3_OP_HELLO` (0x30, the v1 alphabet) takes the real v2
+        // dispatch's `_` arm like every other unknown op; the
+        // pre-corrective model bound both, a fidelity drift that
+        // over-counted cross-tid coverage.
+        d3::D3_VFS_HELLO => match t.bind(tid) {
             Ok(i) => format!("hello:ack:{i}"),
             Err(c) => format!("hello:err:{c}"),
         },
@@ -176,13 +190,27 @@ fn step(t: &mut D3SessionTable, tr: &mut PullTrace, w: &[u64; 8]) -> String {
         },
         d3::D3_VFS_READ | d3::D3_OP_LOAD_RANGE => match t.find(tid) {
             Some(i) => {
-                t.arm_pull(i, w[2]);
-                let mut v = format!("read:arm:{}", w[2]);
                 if let Some(stage) = tr.pending.remove(&tid) {
+                    // a-d3-corr/F-D3-A-7: the arm is
+                    // `min(avail, len)` — `avail` = the planted
+                    // stage's byte extent — never the request
+                    // verbatim (the shorter-arm window the real
+                    // providers serve). `served` reads back the
+                    // table's post-clamp `pull_len` (the A-5 bound
+                    // included), and `want` is what `pull_next`
+                    // actually serves.
+                    let avail = stage
+                        .keys()
+                        .max()
+                        .map(|k| (k + 1) * 8)
+                        .unwrap_or(0);
+                    t.arm_pull(i, w[2].min(avail));
+                    let served = t.sessions[i].map(|s| s.pull_len).unwrap_or(0);
+                    let mut v = format!("read:arm:{served}");
                     if let Some(old) = tr.models.remove(&i) {
                         v += &format!(";pull:abandoned:{}", old.got);
                     }
-                    let want = (w[2] as usize).div_ceil(8);
+                    let want = (served as usize).div_ceil(8);
                     tr.models.insert(
                         i,
                         PullModel {
@@ -192,8 +220,12 @@ fn step(t: &mut D3SessionTable, tr: &mut PullTrace, w: &[u64; 8]) -> String {
                         },
                     );
                     v += &format!(";pull:arm:{want}");
+                    v
+                } else {
+                    t.arm_pull(i, w[2]);
+                    let served = t.sessions[i].map(|s| s.pull_len).unwrap_or(0);
+                    format!("read:arm:{served}")
                 }
-                v
             }
             None => "read:no-session".into(),
         },
@@ -256,14 +288,18 @@ fn step(t: &mut D3SessionTable, tr: &mut PullTrace, w: &[u64; 8]) -> String {
             // word itself gets decoded as a hostile reply word.
             let rep = d3::d3_vfs_err(d3::D3_VFS_ERR_MALFORMED);
             let rw = w[2];
-            let decoded = if d3::d3_vfs_is_err(rw) {
+            // Request-level decode → the mask predicate (a coded
+            // `0x37|code<<32` is an ERR reply); the pull wire's
+            // exact `d3_vfs_is_err` is for stream words only
+            // (a-d3-corr/F-D3-A-3).
+            let decoded = if d3::d3_vfs_err_reply(rw) {
                 format!("rep:err:{}", d3::d3_vfs_err_code(rw))
             } else {
                 format!("rep:val:{}", d3::d3_vfs_val_payload(rw))
             };
             format!(
                 "unknown:{op:#x}:{}:{}",
-                d3::d3_vfs_is_err(rep),
+                d3::d3_vfs_err_reply(rep),
                 decoded
             )
         }

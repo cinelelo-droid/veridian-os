@@ -24,6 +24,7 @@ line read "105 000".)
 | virtq-desc `022-avail-slot-oob` | avail ring pointing at an unwritten (zero) desc yields `pop:h7:n1:t0` — an empty-but-valid chain. Zero-desc decode is in-RAM by definition; nothing consumed unsafely. | not a defect — pinned |
 | virtq-desc `029-layout-wrap` | `0xFFFF_FFFF_FFFF_F000` desc base reports `AreaOutOfRange{Desc}`, not `AreaOverflow` — the area-range check subsumes the wrap at this ordering. The `AreaOverflow` variant exists for other orderings. | not a defect — pinned |
 | pci-cfg-write `006-bar64` | writing the LO dword of a Mem64 BAR commits the base folded with the shadow's already-stored HI dword (`0x200000004000`) — the shadow's documented 64-bit base semantics. | not a defect — pinned |
+| d3-wire `010/014/022/023/024/025/026/027` | a-d3-corr realigned the harness (F-D3-A-7): v1 `0x30` HELLO no longer binds (only `D3_VFS_HELLO`), `want` models `min(avail, len)` off the planted stage, Lapsed spans the kernel error band, and the ERR sentinel is exact. Eight rows regenerated per P39-R8 — intentional semantics, not drift. | not a defect — regenerated |
 
 ## Transfers mined from `kernel/src/guest_control/fuzz_harness.rs`
 

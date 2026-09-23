@@ -360,9 +360,13 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
-                Some((off, _)) => {
+                Some((off, len)) => {
                     let mut b = [0u8; 8];
-                    b.copy_from_slice(&stages[idx][off as usize..off as usize + 8]);
+                    // a-d3-corr/F-D3-A-5: the word-granular tail pad is
+                    // zeros past `pull_len`, not the stage's residue
+                    // (possibly an earlier fd's bytes).
+                    let take = ((len - off).min(8)) as usize;
+                    b[..take].copy_from_slice(&stages[idx][off as usize..off as usize + take]);
                     u64::from_le_bytes(b)
                 }
                 None => D3_OP_DONE,

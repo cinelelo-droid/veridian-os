@@ -1,0 +1,161 @@
+timestamp_start=2026-09-23T08:39:10+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/logs/track-u12-bulkread-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/logs/track-u12-bulkread-tcg.com1.in, guest TX drained from /home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/logs/track-u12-bulkread-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: mounts, ls, write tmp:hello.tmp, cat tmp:hello.tmp, append, cat, stat, write blk:ro.tmp (read-only), tail multisector.bin (SEEK), run bulkread (refusals + same-fd + armed-pull pause), cat tmp:br_big.tmp INSIDE the pause (independent windows), cat tmp:br_big.tmp + cat multisector.bin (bulk_reads=1 counts), run filereader (concurrent bind + arena exhaustion), cat hello.txt + ls tmp: while filereader holds epochs, rm, cat (not-found), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 08:39:10 up 28 min,  0 users,  load average: 0.84, 0.30, 0.14
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/logs/track-u12-bulkread-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/esp -drive file=/home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/disks/u12_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/repos/veridian-os/kernel/logs/solo-integration/u12-d3corr/ovmf/OVMF_VARS-u12.fd -display none
+note=TCG emulated-evidence for Track U.12 — 'D3_VFS_READ_BULK arms a ≤D3_BULK_MAX pull in one request; per-session stages give requesters independent windows; one fd cursor serves chunked+bulk alike; refusals are typed on the wire'; not hardware, not a performance claim
+iter1_chainA_marker_missing='vfs' plumbed
+iter1_chainA=broken
+iter1_chainR_marker_missing=[REG] reply-failure tolerated: PASS
+iter1_chainR=broken
+iter1_chainB=present_in_order
+iter1_chainV_marker_missing=[VFS] blk provider endpoint ok
+iter1_chainV_marker_missing=[D3] vfs server: mount ok
+iter1_chainV_marker_missing=[D3] vfs registered
+iter1_chainV_marker_missing=[VFS] serving
+iter1_chainV=broken
+iter1_chainG_marker_missing=[ASSIST] WGT_OPEN name=model.gguf
+iter1_chainG_marker_missing=[ASSIST] WGT_STAGED bytes=
+iter1_chainG_marker_missing=[ASSIST] ASSIST_REGISTERED name=assistant
+iter1_chainG_marker_missing=[ASSIST] serving door=97
+iter1_chainG=broken
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainU_marker_missing=[BR] alive
+iter1_chainU_marker_missing=[BR] domain-arm corroborated
+iter1_chainU_marker_missing=[BR] lookup vfs=
+iter1_chainU_marker_missing=[BR] refusal pre-session code=3
+iter1_chainU_marker_missing=[BR] bound vfs=1 tmpfs=1
+iter1_chainU_marker_missing=[BR] fill wrote=4096
+iter1_chainU_marker_missing=[BR] refusal len0 code=1
+iter1_chainU_marker_missing=[BR] refusal bad-handle code=6
+iter1_chainU_marker_missing=[BR] samefd chunked=64 bulk=448 verified=1
+iter1_chainU_marker_missing=[BR] pull-armed half=256
+iter1_chainU_marker_missing=[BR] resumed-pull words=256 verified=1
+iter1_chainU_marker_missing=[BR] clamp requested=8192 served=4096 verified=1
+iter1_chainU_marker_missing=[BR] blk-door hello=0
+iter1_chainU_marker_missing=[BR] refusal blk-door code=0
+iter1_chainU_marker_missing=[BR] vfs samefd chunked=64 bulk=32
+iter1_chainU_marker_missing=[BR] epochs-released
+iter1_chainU_marker_missing=[BR] parked
+iter1_chainU=broken
+iter1_chainF_marker_missing=[FR] alive
+iter1_chainF_marker_missing=[FR] domain-arm corroborated
+iter1_chainF_marker_missing=[FR] lookup vfs=
+iter1_chainF_marker_missing=[FR] bound vfs=1 tmpfs=1
+iter1_chainF_marker_missing=[FR] vfs hello.txt bytes=
+iter1_chainF_marker_missing=[FR] exhaust write err code=11
+iter1_chainF_marker_missing=[FR] exhaust create err code=9
+iter1_chainF_marker_missing=[FR] parking epochs-held vfs+tmpfs
+iter1_chainF=broken
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=mounts
+iter1_chainS_marker_missing=[SHELL] cmd=ls
+iter1_chainS_marker_missing=[SHELL] cmd=write
+iter1_chainS_marker_missing=[SHELL] cmd=cat
+iter1_chainS_marker_missing=[SHELL] cmd=append
+iter1_chainS_marker_missing=[SHELL] cmd=stat
+iter1_chainS_marker_missing=[SHELL] cmd=tail
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=rm
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_order_pair_ok=[CONSOLE] irq4 armed@539 -> [CONSOLE] irq4 fired@784
+iter1_order_pair_unresolved=[CONSOLE] close ack -> [SHELL] console hello ack ver=1 (a@791 b@missing)
+iter1_order_pair_unresolved=[SHELL] prompt up -> [SHELL] cmd=mounts (a@missing b@missing)
+iter1_order_pair_unresolved=[D3] blk provider registered -> [VFS] blk provider endpoint ok (a@446 b@missing)
+iter1_order_pair_unresolved=[D3] vfs registered -> [ASSIST] WGT_OPEN name=model.gguf (a@missing b@missing)
+iter1_order_pair_ok=[SPAWN] door thread armed@552 -> [SPAWN] registered as pm@577
+iter1_order_pair_unresolved=[TMPFS] serving door=97 -> [SHELL] cmd=mounts (a@564 b@missing)
+iter1_order_pair_unresolved=[TMPFS] tmpfs registered -> [SHELL] cmd=ls (a@563 b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=run -> [BR] alive (a@missing b@missing)
+iter1_order_pair_unresolved=[BR] pull-armed half=256 -> chunked_equiv=8 (a@missing b@missing)
+iter1_order_pair_unresolved=chunked_equiv=8 -> [BR] resumed-pull words=256 verified=1 (a@missing b@missing)
+iter1_order_pair_unresolved=[BR] parked -> [FR] alive (a@missing b@missing)
+iter1_order_pair_unresolved=[FR] parking epochs-held vfs+tmpfs -> [SHELL] cmd=quit (a@missing b@missing)
+iter1_order_pair_unresolved=[SHELL] cmd=quit -> [SHELL] parked (a@missing b@missing)
+iter1_fail_pattern=FAIL:392:[REG] reply-failure tolerated: FAIL
+iter1_fail_pattern=reason=fault:8414542:[ASSIST] ERR op=0000000000000050 reason=fault
+iter1_fail_pattern=WGT_SKIP:8414534:[ASSIST] WGT_SKIP reason=vfs-absent
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_missing=[SHELL] write name=tmp:hello.tmp bytes=8
+iter1_detail_missing=[SHELL] append name=tmp:hello.tmp bytes=8
+iter1_detail_missing=bytes type=file
+iter1_detail_missing=seek-off=256
+iter1_detail_missing=read-only
+iter1_detail_missing=tag=read-only
+iter1_detail_missing=[SHELL] ls ns=vfs
+iter1_detail_missing=[SHELL] ls ns=tmpfs
+iter1_detail_missing=[FR] bound vfs=1 tmpfs=1
+iter1_detail_missing=exhaust write err code=
+iter1_detail_missing=exhaust create err code=
+iter1_detail_missing=file-too-large
+iter1_detail_missing=too-many-files
+iter1_detail_missing=not-found
+iter1_detail_missing=epochs-held
+iter1_detail_missing=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_missing=bulk_reads=
+iter1_detail_missing=chunked_equiv=
+iter1_detail_missing=[BR] fill wrote=4096
+iter1_detail_missing=[BR] resumed-pull
+iter1_detail_missing=[BR] clamp
+iter1_detail_missing=[BR] refusal
+iter1_detail_missing=reason=short-args
+iter1_detail_missing=reason=bad-handle
+iter1_detail_found=reason=unknown-op
+iter1_detail_missing=[BR] epochs-released
+iter1_verbatim16_count=0
+iter1_verbatim_write_count=0
+iter1_verbatim_append_count=0
+iter1_read_only_err_count=0
+iter1_file_too_large_count=0
+iter1_too_many_files_count=0
+iter1_not_found_count=0
+iter1_fr_bound_count=0
+iter1_fr_parked_count=0
+iter1_ls_vfs_count=0
+iter1_ls_tmpfs_count=0
+iter1_tmpfs_serving_count=1
+iter1_tail_seek_count=0
+iter1_session_err_count=0
+iter1_shell_cmd_count=0
+iter1_prompt_count=0
+iter1_rx_byte_count=1
+iter1_busy_err_count=0
+iter1_br_no_session_count=0
+iter1_br_short_args_count=0
+iter1_br_bad_handle_count=0
+iter1_br_unknown_op_count=1
+iter1_bulk_reads1_count=0
+iter1_chunked_equiv8_count=0
+iter1_chunked_equiv2_count=0
+iter1_chunked_fallback_count=0
+iter1_br_parked_count=0
+iter1_shell_cmd_count=0
+iter1_registered_probe_count=11
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=6fcc1bbfd3b66320a45f228da94ac27d052333e5b467d47cb0dbf8e7c822b896
+timestamp_end=2026-09-23T09:04:56+00:00
+exit_status=1

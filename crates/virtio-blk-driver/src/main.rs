@@ -1143,7 +1143,7 @@ mod d3b {
     use super::*;
     use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
     use libveridian::syscalls::{
-        print, signal, tcb_configure, tcb_create, tcb_start, wait, yield_now,
+        print, signal, tcb_configure, tcb_create, tcb_start, thread_id, wait, yield_now,
     };
     use libveridian::types::{
         CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
@@ -1170,6 +1170,18 @@ mod d3b {
     /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
     static mut STREAM_LEN: usize = 0;
     static mut STREAM_OFF: usize = 0;
+    /// F-D3-A-1 (a-d3-corr): the recorded ride-along tid — the domain's
+    /// own probing thread. `door_probe` publishes itself here before
+    /// its first op (kernel-delivered `out[0]` can't be forged, and
+    /// only the domain's own thread writes this in-vspace slot), so
+    /// the door's stream gate can name exactly `{session_tid,
+    /// BLK_PROBE_TID}` as the legal sender set. `u64::MAX` = unset —
+    /// never a real `sender_tid`, so an unprobed epoch carries no
+    /// second rider.
+    static mut BLK_PROBE_TID: u64 = u64::MAX;
+    fn blk_probe_tid() -> u64 {
+        unsafe { BLK_PROBE_TID }
+    }
 
     /// 27.4 (P27-R5 consumer): the four-cap service set the spawn door
     /// minted. The legacy `spawn_virtio_driver` injection lands on the
@@ -1567,7 +1579,14 @@ mod d3b {
     /// domain's own threads sharing its door, not requesters; they ride
     /// the requester's open session (the choreo mounts vfs before any
     /// probe runs) and never touch the requester binding.
+    /// a-d3-corr / F-D3-A-1: the ride-along is now the door's RECORDED
+    /// second rider — this thread publishes its kernel-delivered tid
+    /// into `BLK_PROBE_TID` before probing, and the stream gate admits
+    /// exactly `{session_tid, BLK_PROBE_TID}`.
     fn door_probe(s: ServiceSlots) -> u64 {
+        unsafe {
+            BLK_PROBE_TID = thread_id();
+        }
         let req = [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0];
         for _ in 0..16 {
             let first = call_words(s.service_ep, &req);
@@ -2045,13 +2064,17 @@ mod d3b {
         // dropped ACK must not wedge the bound requester). There is no
         // session-close op — one requester per door epoch.
         //
-        // 28.8 (28-rev F-6): the binding is single-*opener*, not
-        // per-op. Once a session is open, only the HELLO arm enforces
-        // `out[0] == session_tid` — ops from other tids ride the open
-        // session deliberately: `door_probe` (the broker's liveness
-        // probe) is exactly such a ride-along, and per-op tid checks
-        // would break it by design. The session tid names who opened
-        // the door epoch, not who may issue ops inside it.
+        // 28.8 (28-rev F-6) — amended a-d3-corr / F-D3-A-1: the
+        // binding is single-*opener* on the boundary ops and a
+        // RECORDED two-tid rider set on the stream arms:
+        // `{session_tid, BLK_PROBE_TID}`. `door_probe` (the broker's
+        // liveness probe) is exactly such a ride-along — it publishes
+        // its own tid into the recorded slot before probing, so it
+        // keeps working; every OTHER tid now takes the same typed
+        // `busy` refusal a foreign HELLO/CLOSE takes. The pre-
+        // corrective doctrine let ANY tid ride the open session — the
+        // WRITE-mint reach the audit filed; the recorded set is the
+        // real one.
         // 31.7 (A-31-BLK v1.1): the session boundary ops are HELLO and
         // the appended D3_OP_CLOSE — teardown lapses the armed pull,
         // clears the binding, and ACKs (idempotent on a dead epoch); a
@@ -2108,6 +2131,20 @@ mod d3b {
                 }
                 _ if !session_open => {
                     err_marker(w0, "no-hello");
+                    d3::D3_OP_ERR
+                }
+                // F-D3-A-1 (a-d3-corr): the stream arms carry the
+                // boundary ops' own check — a stream op from a tid
+                // outside the recorded rider set `{session_tid,
+                // BLK_PROBE_TID}` is the same typed `busy` refusal a
+                // foreign HELLO/CLOSE takes.
+                d3::D3_OP_LOAD_RANGE
+                | d3::D3_OP_NEXT
+                | d3::D3_OP_STORE_CHUNK
+                | d3::D3_OP_STORE_RANGE
+                    if out[0] != session_tid && out[0] != blk_probe_tid() =>
+                {
+                    err_marker(w0, "busy");
                     d3::D3_OP_ERR
                 }
                 d3::D3_OP_LOAD_RANGE => {

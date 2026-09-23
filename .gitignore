@@ -128,3 +128,14 @@ kernel/logs/p39-corr-2/**/disks/
 
 # Phase 42.3 release-engineering evidence logs are tracked (release + --verify reproducibility proof).
 !kernel/logs/r42-3/**/*.log
+
+# a-d3-corr u12 bulkread TCG evidence (arena-bound wedge — named bound; gate legs pass).
+!kernel/logs/solo-integration/u12-d3corr/**/*.log
+!kernel/logs/solo-integration/u12-d3corr/**/*.log.gz
+# run-root build/staging outputs are not evidence.
+kernel/logs/solo-integration/u12-d3corr/**/build-stage/
+kernel/logs/solo-integration/u12-d3corr/**/esp/
+kernel/logs/solo-integration/u12-d3corr/**/ovmf/
+kernel/logs/solo-integration/u12-d3corr/**/disks/
+kernel/logs/solo-integration/u12-d3corr/**/target/
+kernel/logs/solo-integration/u12-d3corr/**/serial/

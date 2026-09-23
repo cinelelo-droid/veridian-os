@@ -33,8 +33,13 @@
 //! A CLOSE from a sender other than the bound `session_tid` on an open
 //! epoch is the typed `busy`/`D3_OP_ERR` — the epoch dies only by its
 //! opener's hand; session-boundary ops (HELLO, CLOSE) are the
-//! tid-checked set, and the 28.8 ride-along doctrine applies to stream
-//! ops only. There is no in-flight work to drain — every request on
+//! tid-checked set, and the stream arms bind to the RECORDED rider
+//! set `{session_tid, BLK_PROBE_TID}` — the a-d3-corr/F-D3-A-1
+//! doctrine: `door_probe` publishes its own tid into the second slot
+//! before probing, and every other tid takes the same `busy` refusal
+//! the boundary ops hand out (the pre-corrective 28.8 ride-along let
+//! ANY tid ride the open session — the audit's filed reach). There is
+//! no in-flight work to drain — every request on
 //! the reply-bound door is a synchronous call/reply — so teardown is
 //! immediate. Uncommitted staged bytes are stage state, not epoch
 //! state: they persist verbatim into the next epoch under the
@@ -337,8 +342,23 @@ pub const fn d3_vfs_err(code: u64) -> u64 {
 pub const fn d3_vfs_err_code(word: u64) -> u64 {
     word >> 32
 }
-/// True when the reply's low word is `D3_OP_ERR` (typed or untyped).
+/// True when the word IS the bare `D3_OP_ERR` — the pull wire's ERR
+/// sentinel exactly (a-d3-corr/F-D3-A-3: the provider pull legs'
+/// four-exact set — DONE, ERR, and the kernel lapse band — is the
+/// whole stream-control alphabet; a word `≡0x37 mod 2³²` with set
+/// high bits is staged DATA, not a terminator). Request-level
+/// replies, where `D3_OP_ERR | code<<32` also answers, want
+/// `d3_vfs_err_reply`.
 pub const fn d3_vfs_is_err(word: u64) -> bool {
+    word == D3_OP_ERR
+}
+/// True when the reply's low word is `D3_OP_ERR` (typed or untyped) —
+/// the request-level class: any reply an op can answer in the
+/// `D3_OP_ERR | code<<32` shape. NOT the pull-wire alphabet — on a
+/// staged stream word this mask names ~2³² aliases as ERR where the
+/// providers' exact set names one (F-D3-A-3); only `d3_vfs_is_err`
+/// classifies a pulled word.
+pub const fn d3_vfs_err_reply(word: u64) -> bool {
     word & 0xffff_ffff == D3_OP_ERR
 }
 /// Pack a value reply `class | (payload << 32)` (SEEK offset, WRITE
