@@ -451,15 +451,28 @@ mod tests {
             .split("## U-ledger")
             .nth(1)
             .expect("## U-ledger missing");
-        let last = ledger
+        // Re-aim (merge-fix): position + successor-family — later
+        // lanes append their own rows after cap-rev-1's.
+        let rows: Vec<&str> = ledger
             .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .expect("ledger has no rows");
-        assert!(
-            last.trim_start().starts_with("| cap-rev-1"),
-            "cap-rev-1 row must be the ledger's END row, got: {}",
-            &last[..last.len().min(80)]
-        );
+            .filter(|l| l.trim_start().starts_with("| "))
+            .collect();
+        let pos = rows
+            .iter()
+            .position(|l| l.trim_start().starts_with("| cap-rev-1"))
+            .expect("the cap-rev-1 ledger row is missing");
+        for next_row in &rows[pos + 1..] {
+            let r = next_row.trim_start();
+            assert!(
+                r.starts_with("| audit-")
+                    || r.starts_with("| a-")
+                    || r.starts_with("| cap-")
+                    || r.starts_with("| i")
+                    || r.starts_with("| u")
+                    || r.starts_with("| contrib")
+                    || r.starts_with("| corr"),
+                "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
+            );
+        }
     }
 }
