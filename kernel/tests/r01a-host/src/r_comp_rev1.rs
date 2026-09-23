@@ -452,7 +452,7 @@ mod tests {
         }
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_215, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_330, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }

@@ -505,6 +505,8 @@ mod tests {
     /// propagation on the six arms, the dead `tx_migrating` arm
     /// deleted, the dead non-CALL arm aligned, Site-A endpoint-gone
     /// normalized) — lane truth 248 / 144,215 / 558 / 133.
+    /// Re-aim (a-sys-corr): +115/+0-unsafe → lane truth
+    /// 248 / 144,330 / 558 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -535,7 +537,7 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_215, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_330, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 558, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }

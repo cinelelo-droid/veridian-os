@@ -59,6 +59,8 @@ mod tests {
     const MANIFEST: &str = "shared/src/syscall_abi.rs";
     const ARCH_SYSCALL: &str = "kernel/src/arch/x86_64/syscall.rs";
     const SCHEDULER: &str = "kernel/src/sched/scheduler.rs";
+    const TCB: &str = "kernel/src/sched/tcb.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
     const VM: &str = "kernel/src/vm.rs";
     const LIBVERIDIAN: &str = "libveridian/src/syscalls.rs";
     const README: &str = "docs/audits/README.md";
@@ -141,14 +143,15 @@ mod tests {
         }
     }
 
-    /// F-SYS-1-1 — the six same-frame SYS_REPLY_RECV consume legs run
-    /// `write_recv_output` and only serial-log the Err before writing
-    /// the register report and returning `words[0]`; the typed
-    /// `SYS_ERR_IPC_COPYOUT` the manifest promises at "EVERY copyout
-    /// site" appears at the SYS_RECV sites and the CALL/REPLY_RECV
-    /// peer-frame legs — never in the six consume legs.
+    /// F-SYS-1-1 — Re-aim (a-sys-corr): DUPLICATE-OF-LANDED. The six
+    /// same-frame SYS_REPLY_RECV consume legs were already fixed by
+    /// `ulib-r1-corr` (merge `4c599ebb`): each logs the copyout Err
+    /// AND propagates the typed `SYS_ERR_IPC_COPYOUT` before the
+    /// `words[0]` fallthrough — the manifest's "EVERY copyout site"
+    /// promise now holds in the consume legs too. This pin asserts the
+    /// fixed shape persists.
     #[test]
-    fn f_sys_1_1_consume_legs_log_only_then_succeed() {
+    fn f_sys_1_1_consume_legs_propagate_typed_copyout() {
         let syscall = read_anchor(SYSCALL);
         let flat_s = flat(&syscall);
         // The six same-frame consume legs — exactly six sites take the
@@ -158,7 +161,9 @@ mod tests {
             6,
             "expected six same-frame REPLY_RECV consume legs"
         );
-        // Each logs the copyout failure to serial only.
+        // Each still serial-logs the copyout failure — then returns
+        // the typed code (the fixed leg's comment ends "...unwritten
+        // RecvOutput." immediately ahead of the return; six copies).
         assert!(
             flat_s.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:{}")
                 .count()
@@ -167,10 +172,14 @@ mod tests {
                     >= 1,
             "consume-leg copyout failure is serial-logged"
         );
-        // The typed contract lives at the sibling sites: SYS_RECV's two
-        // copyout sites return it, and the peer-frame legs write it into
-        // the woken frame's rax — the consume legs do neither (they
-        // return words[0] after writing the register report).
+        assert_eq!(
+            flat_s.matches("RecvOutput.returnSYS_ERR_IPC_COPYOUT;").count(),
+            6,
+            "a consume leg lost its typed SYS_ERR_IPC_COPYOUT return"
+        );
+        // The typed contract lives at the sibling sites too: SYS_RECV's
+        // two copyout sites return it, and the peer-frame legs write it
+        // into the woken frame's rax.
         assert!(
             flat_s.matches("SYS_RECV:copyoutfailedaftercommit:{}")
                 .count()
@@ -185,7 +194,7 @@ mod tests {
             flat_s.contains("tx_frame.rax=SYS_ERR_IPC_COPYOUT"),
             "REPLY_RECV-delivery typed copyout error missing"
         );
-        // The manifest's ratified sentence the six legs violate.
+        // The manifest's ratified sentence the six legs now honour.
         let manifest = read_anchor(MANIFEST);
         assert!(
             manifest.contains("EVERY copyout site")
@@ -194,20 +203,30 @@ mod tests {
         );
     }
 
-    /// F-SYS-1-2 — three delivery legs echo the caller's r14 into the
-    /// woken peer's frame while the same blocks zero r13 under F-22-2;
-    /// the asm fastpath never touches r14 (the divergence).
+    /// F-SYS-1-2 — Re-aim (a-sys-corr): FIXED. No delivery leg echoes
+    /// the caller's r14 into the woken peer's frame — each of the
+    /// three legs writes `0` beside the r13=0 line (the F-22-2
+    /// "pass 0, do not echo the caller's stale register" precedent),
+    /// matching the asm fastpath which never touches r14.
     #[test]
-    fn f_sys_1_2_peer_frame_r14_echo() {
+    fn f_sys_1_2_peer_frame_r14_zeroed() {
         let syscall = flat(&read_anchor(SYSCALL));
+        // The echoes are gone — zero peer-frame r14 writes of the
+        // caller's register anywhere in the file.
         assert!(
-            syscall.contains("rx_frame.r14=frame.r14;"),
-            "CALL→reply_recv r14 echo missing (mod.rs ~3513)"
+            !syscall.contains("rx_frame.r14=frame.r14;")
+                && !syscall.contains("tx_frame.r14=frame.r14;"),
+            "a peer-frame r14 echo survives"
+        );
+        // All three legs write the ratified 0 beside r13=0.
+        assert!(
+            syscall.contains("rx_frame.r14=0;"),
+            "CALL→reply_recv r14=0 missing"
         );
         assert_eq!(
-            syscall.matches("tx_frame.r14=frame.r14;").count(),
+            syscall.matches("tx_frame.r14=0;").count(),
             2,
-            "REPLY_RECV reply legs' r14 echoes missing (~3895, ~3947)"
+            "REPLY_RECV reply legs' r14=0 writes missing"
         );
         // The provenance shape one field over — r13 explicitly zeroed.
         assert!(
@@ -215,60 +234,75 @@ mod tests {
             "F-22-2 r13=0 writes missing"
         );
         // The fastpath's reply delivery writes only rax/rsi/rdi/rdx —
-        // it never writes a target r14, so slowpath and fastpath
-        // disagree on the peer's r14.
+        // it never writes a target r14, so slowpath and fastpath now
+        // agree on the peer's r14 (both leave it 0/untouched).
         let arch = flat(&read_anchor(ARCH_SYSCALL));
         assert!(arch.contains("target_rax=frame.rsi"));
         assert!(!arch.contains("target_r14"), "fastpath grew an r14 write");
     }
 
-    /// F-SYS-1-3 — the bare-`as` narrowing census on door arguments:
-    /// each site truncates a frame register with no range check, while
-    /// the in-family decoders (`u8::try_from`, `usize::try_from`,
-    /// `gmap_perms_from_bits`, `decode_priority`) refuse.
+    /// F-SYS-1-3 — Re-aim (a-sys-corr): FIXED. The bare-`as` narrowing
+    /// census on door arguments is empty: the seven doors decode via
+    /// `try_from`/typed refusal (or `gmap_perms_from_bits` for
+    /// MAP_RANGE perms) in each arm's existing refusal vocabulary, and
+    /// SETUP_QUEUE's `queue_size` is one canonical u16 feeding both the
+    /// IOVA leaf proof and the hardware program.
     #[test]
-    fn f_sys_1_3_narrowing_cast_census() {
+    fn f_sys_1_3_narrowing_casts_decoded() {
         let syscall = flat(&read_anchor(SYSCALL));
-        // GMEM_MAP_RANGE takes r10 perms as u8 — siblings route
-        // through gmap_perms_from_bits (reserved-bit rejection).
-        assert!(
-            syscall.contains("frame.r9,frame.r10asu8,"),
-            "GMEM_MAP_RANGE perms cast not found (~5976)"
+        // No bare `as` narrowing survives on a door argument.
+        for needle in [
+            "frame.r9,frame.r10asu8,",
+            "letstatus=frame.rsiasu8;",
+            "frame.rsiasu16",
+            "frame.rdxasu16",
+            "letqueue_size=frame.rdxasu64;",
+            "letvector=frame.rsiasu8;",
+            "frame.rsiasu32",
+            "frame.rdxasu8",
+        ] {
+            assert!(
+                !syscall.contains(needle),
+                "narrowing cast survives: `{needle}`"
+            );
+        }
+        // RETYPE's object_size_bits joined the census: the audit's
+        // post-truncation validation note meant `as u8` aliased a legal
+        // size_bits before the range check — now try_from refuses.
+        assert!(syscall.contains("u8::try_from(frame.r10)"));
+        // The doors now decode checked: SETUP_QUEUE (rsi+rdx), NOTIFY
+        // (rsi), SET_IO_INTERCEPT (rsi port) read u16; SET_STATUS and
+        // INJECT_INTERRUPT read u8 rsi; MSR reads u32 rsi + u8 rdx;
+        // IO intercept reads u8 rdx flags.
+        assert_eq!(
+            syscall.matches("u16::try_from(frame.rsi)").count(),
+            3,
+            "u16 rsi decodes: SETUP_QUEUE + NOTIFY + SET_IO_INTERCEPT"
         );
-        // VIRTIO_SET_STATUS status byte.
-        assert!(
-            syscall.contains("letstatus=frame.rsiasu8;"),
-            "SET_STATUS status cast not found (~5397)"
+        assert!(syscall.contains("u16::try_from(frame.rdx)"));
+        assert_eq!(
+            syscall.matches("u8::try_from(frame.rsi)").count(),
+            2,
+            "u8 rsi decodes: SET_STATUS + INJECT_INTERRUPT"
         );
-        // VIRTIO_SETUP_QUEUE / NOTIFY queue index + size.
-        assert!(
-            syscall.matches("frame.rsiasu16").count() >= 4,
-            "SETUP_QUEUE/NOTIFY queue_idx u16 casts missing"
+        assert!(syscall.contains("u32::try_from(frame.rsi)"));
+        assert_eq!(
+            syscall.matches("u8::try_from(frame.rdx)").count(),
+            2,
+            "u8 rdx flag decodes: MSR + IO intercept"
         );
-        assert!(
-            syscall.contains("frame.rdxasu16,"),
-            "SETUP_QUEUE queue_size u16 cast missing"
+        // MAP_RANGE perms route through the reserved-bit decoder like
+        // the GMEM_MAP/GMEM_MAP_IOMEM siblings (three call sites).
+        assert_eq!(
+            syscall.matches("gmap_perms_from_bits(frame.r10)").count(),
+            3,
+            "GMEM_MAP_RANGE perms bypass the decoder"
         );
-        // Same register read two widths in one arm: the IOVA proof
-        // reads queue_size as u64 while the program truncates to u16.
-        assert!(
-            syscall.contains("letqueue_size=frame.rdxasu64;"),
-            "SETUP_QUEUE u64 queue_size proof read missing"
-        );
-        // VM doors.
-        assert!(
-            syscall.contains("letvector=frame.rsiasu8;"),
-            "VM_INJECT_INTERRUPT vector cast missing (~5823)"
-        );
-        assert!(
-            syscall.contains("frame.rsiasu32,frame.rdxasu8"),
-            "VM_SET_MSR_INTERCEPT casts missing (~5840)"
-        );
-        assert!(
-            syscall.contains("frame.rsiasu16,frame.rdxasu8"),
-            "VM_SET_IO_INTERCEPT casts missing (~5855)"
-        );
-        // The convention the class skipped — checked decodes.
+        // queue_size is the single canonical u16 — the u64 proof read
+        // is gone.
+        assert!(!syscall.contains("letqueue_size=frame.rdxasu64;"));
+        assert!(syscall.contains("u64::from(queue_size)"));
+        // The convention the class joined — checked decodes.
         assert!(syscall.contains("u8::try_from(frame.r8)"));
         assert!(syscall.contains("usize::try_from(frame.rdx)"));
         let helpers = flat(&read_anchor(HELPERS));
@@ -284,44 +318,85 @@ mod tests {
         );
     }
 
-    /// F-SYS-1-4 — SYS_VIRTIO_READ_ISR answers a clean `0` ISR byte
-    /// when the registered device has no parsed isr_cfg, while the
-    /// sibling doors refuse typed.
+    /// F-SYS-1-4 — Re-aim (a-sys-corr): FIXED. SYS_VIRTIO_READ_ISR's
+    /// `isr_cfg=None` arm refuses `u64::MAX`, matching the sibling
+    /// no-common-cfg/pci-program-absent precedent — a device with no
+    /// parsed ISR cap can no longer answer a `0` that reads as a clean
+    /// ISR byte.
     #[test]
-    fn f_sys_1_4_read_isr_silent_zero() {
+    fn f_sys_1_4_read_isr_typed_refusal() {
         let syscall = flat(&read_anchor(SYSCALL));
         assert!(syscall.contains("e.device.isr_cfg"));
+        // The silent-zero shape is gone; the arm now joins the sweep.
         assert!(
-            syscall.contains("Some(isr)=>(e.bar_phys,isr.offset,e.bar_len),_=>return0,"),
-            "READ_ISR isr_cfg None → 0 shape changed"
+            !syscall.contains("Some(isr)=>(e.bar_phys,isr.offset,e.bar_len),_=>return0,"),
+            "READ_ISR isr_cfg None → 0 shape survives"
+        );
+        assert!(
+            syscall.contains("ISRbyte._=>returnu64::MAX,"),
+            "READ_ISR isr_cfg None arm does not return u64::MAX"
         );
         // Sibling typed refusals remain in place (F-VIRT-REV-1-4).
         assert!(syscall.contains("no-common-cfg"));
         assert!(syscall.contains("reason=iommu-gate-absent"));
     }
 
-    /// F-SYS-1-5 — SYS_IOPORT_ENABLE's `(0,0)` empty-slot sentinel is
-    /// also the legal single-port-0 grant shape; and the switch-time
-    /// rebuild's `end > 0` guard would skip a recorded (0,0) anyway.
+    /// F-SYS-1-5 — Re-aim (a-sys-corr): FIXED. `allowed_io_ranges` is
+    /// `[Option<(u16,u16)>; 4]` ��� vacancy is `None`, so the (0,0)
+    /// port-0-only grant records like every other range; the record
+    /// loop, the switch-time rebuild, and `ioport_ranges_for_root` all
+    /// read `Some`/`None`, and the rebuild's `end > 0` guard is gone.
     #[test]
-    fn f_sys_1_5_ioport_zero_sentinel() {
+    fn f_sys_1_5_ioport_option_occupancy() {
         let syscall = flat(&read_anchor(SYSCALL));
+        // The (0,0)-keyed occupancy checks are gone.
         assert!(
-            syscall.contains("ifs==0&&e==0&&found_empty.is_none()"),
-            "IOPORT_ENABLE sentinel scan missing (~2955)"
+            !syscall.contains("ifs==0&&e==0&&found_empty.is_none()")
+                && !syscall.contains("ifs==start&&e==end")
+                && !syscall.contains("tcb.allowed_io_ranges[i]=(start,end);"),
+            "IOPORT_ENABLE still keys vacancy on the (0,0) sentinel"
+        );
+        // The Option occupancy: same-range early-return, vacant-slot
+        // scan, `Some` record.
+        assert!(
+            syscall.contains("slot==Some((start,end))"),
+            "IOPORT_ENABLE same-range early-return missing"
         );
         assert!(
-            syscall.contains("ifs==start&&e==end"),
-            "IOPORT_ENABLE already-present early-return missing"
+            syscall.contains("slot.is_none()&&found_empty.is_none()"),
+            "IOPORT_ENABLE vacant-slot scan missing"
         );
         assert!(
-            syscall.contains("tcb.allowed_io_ranges[i]=(start,end);"),
-            "IOPORT_ENABLE slot record missing"
+            syscall.contains("tcb.allowed_io_ranges[i]=Some((start,end));"),
+            "IOPORT_ENABLE Some slot record missing"
         );
+        // The TCB field itself is Option-typed and vacant-init None.
+        let tcb = flat(&read_anchor(TCB));
+        assert!(
+            tcb.contains("puballowed_io_ranges:[Option<(u16,u16)>;4]"),
+            "TCB allowed_io_ranges is not Option-typed"
+        );
+        assert!(
+            tcb.contains("allowed_io_ranges:[None;4],"),
+            "TCB allowed_io_ranges does not init [None; 4]"
+        );
+        // The switch-time rebuild iterates Some entries — a port-0-only
+        // grant survives: no `end > 0` guard on the range apply.
         let sched = flat(&read_anchor(SCHEDULER));
         assert!(
-            sched.contains("ifstart<=end&&end>0"),
-            "switch-time io-range rebuild's end>0 guard missing"
+            sched.contains("for&(start,end)inentry.tcb.allowed_io_ranges.iter().flatten()"),
+            "switch-time rebuild does not flatten the Option slots"
+        );
+        assert!(
+            sched.contains("ifstart<=end{") && !sched.contains("ifstart<=end&&end>0"),
+            "switch-time io-range rebuild still keys on end > 0"
+        );
+        // The cap-space reader produces Option rows too.
+        let space = flat(&read_anchor(SPACE));
+        assert!(
+            space.contains("fnioport_ranges_for_root(&self,root_cnode_id:u64)->[Option<(u16,u16)>;4]")
+                && space.contains("letmutranges=[None;4];")
+                && space.contains("ifranges[i].is_none(){ranges[i]=Some((start,end));")
         );
     }
 

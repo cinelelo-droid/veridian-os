@@ -6578,9 +6578,11 @@ impl CapabilitySpace {
     /// cap nested inside a deeper CNode is invisible to
     /// `recompute_ioport_ranges`; fail-closed for range loss, bounded
     /// stale until the next recompute. Used to rebuild a thread's
-    /// `allowed_io_ranges` after an IoPort cap is revoked.
-    pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [(u16, u16); 4] {
-        let mut ranges = [(0, 0); 4];
+    /// `allowed_io_ranges` after an IoPort cap is revoked. `None`
+    /// marks a vacant slot — a (0, 0) range is a real port-0-only
+    /// grant, not vacancy (a-sys-corr, F-SYS-1-5).
+    pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [Option<(u16, u16)>; 4] {
+        let mut ranges = [None; 4];
         if let Some(cnode) = self.cnode(root_cnode_id) {
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(cap) = cnode.get(slot_idx) {
@@ -6588,8 +6590,8 @@ impl CapabilitySpace {
                         let start = (cap.object_ref & 0xFFFF) as u16;
                         let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;
                         for i in 0..4 {
-                            if ranges[i] == (0, 0) {
-                                ranges[i] = (start, end);
+                            if ranges[i].is_none() {
+                                ranges[i] = Some((start, end));
                                 break;
                             }
                         }

@@ -1,0 +1,122 @@
+# a-sys-corr — the audit-syscall-1 corrective: AUDIT-REPORT-SYSCALL-1.md's
+# findings (0c/0M/3m/2n + 5 notes) dispositioned on corr/sys-1:
+# F-SYS-1-1 verified DUPLICATE-OF-LANDED (the six reply_recv consume
+# legs propagate SYS_ERR_IPC_COPYOUT since ulib-r1-corr 4c599ebb);
+# F-SYS-1-2..F-SYS-1-5 FIXED; A-SYS-1-1 unreachable-marker +
+# A-SYS-1-2..-1-5 report-only per the architect's dispositions.
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/syscall/mod.rs (the four fixes + bound comments),
+# kernel/src/sched/tcb.rs + scheduler.rs (Option<(u16,u16)> ranges
+# + flattened rebuild), kernel/src/cap/space.rs (Option reader),
+# the recount waterfall (R0_14 hop (xxiii) + §2 headline/§3 table +
+# the three inventory doc tails + r42_2/r42_6/r_boot_rev1/
+# r_comp_rev1/r_mem_rev1 constants + r19_identity_a2 Option
+# asserts), new pins r_sys_corr1.rs at lib.rs END, re-aimed defect
+# pins in r_sys_audit1.rs + collateral in r37_6 / r_virt_audit1 /
+# r_virt_corr / r_virt_r1_corr / r_virt_rev1
+# (`// Re-aim (a-sys-corr):` markers), this sidecar, the report
+# docs/corr/A-SYS-1-CORRECTIVE.md, and one `| a-sys-corr |` row at
+# the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-7d3b4f1075674b45b38e58a91306f3cb)
+BASE: hoplite/parion-f1e092d0 @ 7cdee2f0
+BRANCH: corr/sys-1
+COMMITS: corr sys-1: ×1
+SCOPE: F-SYS-1-1 (minor → DUPLICATE-OF-LANDED) — verified at this
+       cut: all six `let rx_out_ptr = frame.r14;` consume legs in
+       SYS_REPLY_RECV return `SYS_ERR_IPC_COPYOUT` on
+       write_recv_output Err (6/6 typed returns; 8 file-wide incl.
+       the two SYS_RECV sites); no re-fix. F-SYS-1-2 (minor →
+       FIXED) — the three delivery legs (rx_frame.r14 CALL→
+       reply_recv server; tx_frame.r14 in both reply→* legs) write
+       `0` beside the F-22-2 r13=0 line — the caller's out-ptr VA
+       no longer lands in the woken peer's restored r14; slowpath
+       now matches the fastpath shape. F-SYS-1-3 (minor → FIXED) —
+       the bare-`as` narrowing census on door arguments is empty:
+       RETYPE object_size_bits `u8::try_from(frame.r10)` →
+       `u64::MAX` (joined the census — it truncated before
+       validate_retype_request); GMEM_MAP_RANGE perms route
+       `gmap_perms_from_bits(frame.r10)` (reserved-bit rejection
+       matching the GMEM_MAP/IOMEM siblings); VIRTIO_SET_STATUS
+       rsi `u8::try_from` → `u64::MAX`; VIRTIO_SETUP_QUEUE rsi+rdx
+       `u16::try_from` ×2 → `u64::MAX` with queue_size the single
+       canonical u16 (`u64::from(queue_size)` in the IOVA leaf
+       proof — the dual-width read is gone); VIRTIO_NOTIFY rsi
+       `u16::try_from` → `u64::MAX`; VM_INJECT_INTERRUPT rsi
+       `u8::try_from` → `VmmError::InvalidVector.as_return_code()`;
+       VM_SET_MSR_INTERCEPT rsi `u32::try_from` + rdx `u8::try_from`
+       → `VmmError::InvalidMsr.as_return_code()`;
+       VM_SET_IO_INTERCEPT rsi `u16::try_from` + rdx `u8::try_from`
+       → `VmmError::InvalidPort.as_return_code()`. Census
+       survivors, noted-covered: ipc_test::arm `frame.rsi as u8`
+       (test cfg — untouched per the architect's disposition) and
+       `CapRights::from_bits(frame.r10 as u32)` (the `bits & ALL`
+       mask decoder, not narrowing semantics); `as usize` sites are
+       width-preserving on x86_64. F-SYS-1-4 (nit → FIXED) —
+       VIRTIO_READ_ISR `isr_cfg = None` returns `u64::MAX`, joining
+       the F-VIRT-REV-1-4 sweep. F-SYS-1-5 (nit → FIXED) —
+       `allowed_io_ranges` is `[Option<(u16,u16)>; 4]` (vacancy =
+       `None`, so `(0,0)` is a real port-0-only grant): the record
+       loop keys `Some`/`is_none`, the switch-time rebuild iterates
+       `.flatten()` with `start <= end` (the `end > 0` guard is
+       gone), and `ioport_ranges_for_root` returns Option rows —
+       port-0 grants record AND survive the rebuild.
+       A-SYS-1-1 (note → marked): the dead non-CALL reply arm now
+       carries `// unreachable:` with the audit's pairing evidence.
+       A-SYS-1-2..-1-5 (notes → report-only, each dispositioned in
+       docs/corr/A-SYS-1-CORRECTIVE.md); A-SYS-1-4 has no legal
+       comment site (the manifest file is freeze-bound).
+METHOD: corr/sys-1 branched at hoplite/parion-f1e092d0 HEAD
+        7cdee2f0; anchors re-derived by shape post-merge (the audit
+        pins ran at 274ca13c); each fix follows the arm's own
+        refusal vocabulary (u64::MAX on the virtio doors; the typed
+        VmmError codes on the VM doors; err.as_return_code() on the
+        perms decoders); defect pins re-aimed at equal-or-greater
+        strength with `// Re-aim (a-sys-corr):` markers
+        (r_sys_audit1's five finding tests + the nine collateral
+        needles that bound frame.rN-as-uN text: r37_6, r_virt_audit1
+        ×2, r_virt_corr ×2, r_virt_r1_corr ×2, r_virt_rev1 ×2); new
+        pins r_sys_corr1.rs at lib.rs END assert the post-fix
+        truth including a functional port-0-only grant through the
+        real cap-space reader; mechanical recount (per r42_6
+        convention: .rs files, newline bytes, unsafe-fn/block/impl
+        lines, asm! lines) re-derived post-edit — 248/144,215/
+        558/133 → 248/144,330/558/133 (`syscall/mod.rs` +108,
+        `sched/` +5, `cap/space.rs` +2); host suite run from
+        neutral cwd; tools/check-abi-freeze.sh.
+PINS: +7 r_sys_corr1 — the six-leg Err-propagation census
+      (6 rx_out_ptr legs, 6 typed returns in the REPLY_RECV
+      region, 8 file-wide); zero `rx_frame.r14 =`/`tx_frame.r14 =`
+      frame-echo writes + r14=0 beside r13=0 in all three legs;
+      the seven-door decode census (every bare `frame.rN as uN`
+      on door args is gone; survivors noted-covered);
+      READ_ISR isr_cfg=None → u64::MAX (no `_ => return 0` left
+      in the arm); Option occupancy in TCB/SPACE/SCHED + a real
+      `ioport_ranges_for_root` call asserting `Some((0,0))`
+      records for a port-0-only IoPort grant; stale-defect-assert
+      re-aim check (≥5 markers; dead needles `assert!(`-prefixed);
+      report file present; ledger END row + sidecar fields.
+      Re-aimed: r_sys_audit1's five defect tests + collateral
+      needles in r37_6 / r_virt_audit1 / r_virt_corr /
+      r_virt_r1_corr / r_virt_rev1 (decoded `queue_idx`/
+      `queue_size` locals + `u64::from(queue_size)` IOVA
+      arithmetic replace the `frame.rsiasu16`/`frame.rdxasu64`
+      shapes) + the recount pins (r42_2, r42_6, r_boot_rev1,
+      r_comp_rev1, r_mem_rev1) + r19_identity_a2's Option asserts.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+       Cargo.toml — verbatim:
+         test result: ok. 3679 passed; 0 failed; 19 ignored;
+         0 measured; 0 filtered out; finished in 2.09s
+       (up from 3674 on the audit lane via this lane's +7
+       r_sys_corr1 pins net of re-aims; the `| a-sys-corr |` row
+       at END stays every predecessor ledger_row_at_end pin
+       GREEN — the successor-family whitelist already admits
+       `| sys`); tools/check-abi-freeze.sh — verbatim:
+         PASS: frozen surface identical to committed manifest
+       (no repr(C) change — shared/src/syscall_abi.rs
+       byte-identical; all fixes are control-flow/type-shape
+       only).
+VERDICT: FIXED — 3m + 2n dispositioned (1m verified landed);
+       5 notes dispositioned; no wire change.

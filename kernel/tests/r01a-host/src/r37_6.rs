@@ -142,8 +142,11 @@ mod tests {
         // The door-side plumbing: the SETUP_QUEUE rsi reaches the
         // epilogue, and the epilogue arms through the indexed writer.
         let sys = flat(&read_anchor(SYSCALL_MOD_RS));
+        // Re-aim (a-sys-corr): F-SYS-1-3 — the door now hands the
+        // decoded `queue_idx` local (u16::try_from), not frame.rsi
+        // verbatim, to the epilogue.
         for needle in [
-            "setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)",
+            "setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)",
             "fnsetup_queue_epilogue(handle:u64,notify_off:u64,queue_idx:u16)",
             "mark_queue_armed_indexed(handle,notify_off,queue_idx)",
         ] {

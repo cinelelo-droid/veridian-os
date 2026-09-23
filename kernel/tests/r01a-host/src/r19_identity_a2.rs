@@ -238,8 +238,10 @@ mod tests {
         let _delegated = install_derived_cap(&mut space, source_cap, root_b, 5);
 
         let before = space.ioport_ranges_for_root(root_b);
+        // Re-aim (a-sys-corr): ranges are Option<(u16,u16)> — a (0,0)
+        // port-0-only grant is a value, not the vacancy sentinel.
         assert!(
-            before.iter().any(|&r| r == (0, 0xFFFF)),
+            before.iter().any(|&r| r == Some((0, 0xFFFF))),
             "foreign IoPort cap must appear in B's ranges before destroy"
         );
 
@@ -249,7 +251,7 @@ mod tests {
         let after = space.ioport_ranges_for_root(root_b);
         assert_eq!(
             after,
-            [(0, 0); 4],
+            [None; 4],
             "foreign IoPort cap must be removed from B's ranges"
         );
     }

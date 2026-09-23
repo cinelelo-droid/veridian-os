@@ -334,11 +334,14 @@ mod tests {
     /// retire — `mod` 37→35), +0 asm! — 248 .rs / 144,215 LoC / 558
     /// unsafe / 133 asm!; the doc tails gained a ulib-r1-corr recount
     /// row each.
+    /// Re-aim (a-sys-corr): +115 — `syscall/mod.rs` +108, `sched/` +5,
+    /// `cap/space.rs` +2 (the F-SYS-1-* fixes), +0 unsafe +0 asm! —
+    /// 248 .rs / 144,330 LoC / 558 unsafe / 133 asm!.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_215, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_330, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 558, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -346,7 +349,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "144,215", "558", "133"] {
+            for s in ["42.6", "9495733d", "248", "144,330", "558", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

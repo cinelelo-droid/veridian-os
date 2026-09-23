@@ -2051,8 +2051,11 @@ fn do_switch_inner(
                 new_kernel_stack = entry.tcb.kernel_stack_top;
 
                 crate::arch::x86_64::tss::reset_io_ports();
-                for &(start, end) in &entry.tcb.allowed_io_ranges {
-                    if start <= end && end > 0 {
+                // a-sys-corr (F-SYS-1-5): ranges are Option — a
+                // Some((0, 0)) port-0-only grant is a real grant the
+                // old `end > 0` sentinel guard would have dropped.
+                for &(start, end) in entry.tcb.allowed_io_ranges.iter().flatten() {
+                    if start <= end {
                         for port in start..=end {
                             crate::arch::x86_64::tss::enable_io_port(port);
                         }

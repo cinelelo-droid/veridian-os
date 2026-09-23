@@ -48,6 +48,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | `kernel/src` LoC | 140,384 | **144,149** | **+3,765** |
 | lexical unsafe sites | 556 | **560** | +4 |
 | `kernel/src` LoC | 140,384 | **144,215** | **+3,781** |
+| `kernel/src` LoC | 140,384 | **144,330** | **+3,946** |
 | lexical unsafe sites | 556 | **558** | +2 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -225,7 +226,18 @@ hop (xxi) carries no `unsafe`/`asm!` delta (the fixes live inside
 `forbid(unsafe_code)`-rooted consumer/broker/authority);
 hop (xxii) carries −2 unsafe +0 `asm!` (the dead `tx_migrating` arm's
 raw-rax resume and Site-A's raw-rax endpoint-gone leg retire,
-syscall `mod` 37→35).
+syscall `mod` 37→35); hop (xxiii) carries
++0 unsafe +0 `asm!` (the a-sys-corr fixes — `try_from` door decodes,
+r14=0 delivery writes, Option io-range occupancy — are all
+`forbid(unsafe_code)`-rooted). (xxiii) +115 — `a-sys-corr` (the
+audit-syscall-1 corrective): `syscall/mod.rs` +108 (the seven-door
+`try_from`/`gmap_perms_from_bits` decode sweep + RETYPE's size_bits
+join, the three r14=0 delivery writes beside F-22-2's r13=0, the
+READ_ISR `isr_cfg=None` typed refusal, the Option occupancy record
+loop, and their bound comments), `sched/` +5 (`scheduler.rs` +3 —
+the flattened rebuild loop, `tcb.rs` +2 — the Option-typed field),
+`cap/space.rs` +2 (the Option return type + doc) — 144,215 carried
+to 144,330.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -233,12 +245,12 @@ syscall `mod` 37→35).
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,204 | **281** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,522 | 46 | 0 | `mod` 35, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,630 | 46 | 0 | `mod` 35, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,861 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 6,866 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,194 | 9 | 0 | `space` 9 |
+| `cap/` | 8 | 12,196 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
@@ -248,6 +260,7 @@ syscall `mod` 37→35).
 | top-level (`kernel/src/*.rs`) | 7 | 5,288 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
 | **total** | **248** | **144,149** | **560** | **133** | sums re-derived in-pin |
 | **total** | **248** | **144,215** | **558** | **133** | sums re-derived in-pin |
+| **total** | **248** | **144,330** | **558** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

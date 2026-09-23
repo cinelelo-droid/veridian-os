@@ -679,3 +679,17 @@ r14 bound, and Site-A's endpoint-gone leg normalizes to `u64::MAX`);
 −2 unsafe (the dead arm's raw-rax resume + Site-A's raw-rax
 endpoint-gone leg retire — `mod` 37→35); `asm!` unchanged. No invariant gained or lost
 evidence this lane.
+
+## a-sys-corr recount row (2026-09-23 — re-derived post-a-sys-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,330 LoC / 558 lexical unsafe / 133 `asm!`** — +115
+LoC net over the ulib-r1-corr figure; the a-sys-corr kernel/src
+delta (`syscall/mod.rs` +108 — the F-SYS-1-3 `try_from` door decodes
++ RETYPE's size_bits join, the F-SYS-1-2 r14=0 delivery writes, the
+F-SYS-1-4 READ_ISR typed refusal, the F-SYS-1-5 Option occupancy
+record, and their comments; `sched/scheduler.rs` +3 — the flattened
+rebuild loop; `sched/tcb.rs` +2 — the Option-typed field;
+`cap/space.rs` +2 — the Option return type); unsafe and `asm!`
+unchanged. No invariant gained or lost
+evidence this lane.

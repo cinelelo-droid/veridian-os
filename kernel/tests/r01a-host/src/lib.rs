@@ -9022,3 +9022,11 @@ pub mod r_ulib_r1_corr;
 // (feature-gated arm set). Finding anchors at HEAD + census needles +
 // verdict cells + ledger-END + sidecar fields + README tally ≥16.
 pub mod r_sys_audit1;
+// r_sys_corr1 — a-sys-corr (corr/sys-1): the audit-syscall-1
+// corrective. Pins assert the post-fix truth: the six consume legs'
+// landed typed copyout propagation re-verified, zero peer-frame r14
+// echoes (r14=0 beside r13=0 in all three delivery legs), the seven
+// door casts decoded via try_from/decoder, READ_ISR's isr_cfg=None
+// arm typed-refused, and allowed_io_ranges Option-occupied so a
+// port-0-only grant records and survives the switch-time rebuild.
+pub mod r_sys_corr1;
