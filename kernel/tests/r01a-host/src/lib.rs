@@ -9073,3 +9073,15 @@ pub mod r_sys_r1_corr;
 // `| ipc-rev-1 |` ledger row at END, the `| ipc` whitelist
 // propagation, and the sidecar fields.
 pub mod r_ipc_rev1;
+// r_vmm_audit1 — audit-vmm-1: the VM-surface audit (eighteenth
+// cycle). Pins freeze the report shape + verdict 1c/1M/2m/4n, the
+// 14-door census, the per-finding anchors (unbounded gpa width +
+// ensure_table's PS-leaf descent + map_4k_inner's unconditional
+// write; the unlatched inject door vs the run arm's non-atomic
+// consume; unmap_range_reverse's swallowed errors; cpu-as-u8/1u64<<cpu
+// truncation; SVM-unconditional HLT vs ModelOnly-only Pause; the
+// monotone ASID pool; the hardcoded 0xFEE0_0000 LAPIC read; the bare
+// direct-map table derefs + wholesale intercept words), the conformant
+// anchors (gate ordering, checked decoders, exit totality, park gate),
+// and the ledger-row-END + sidecar + README-tally fields.
+pub mod r_vmm_audit1;
