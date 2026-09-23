@@ -2330,14 +2330,42 @@ fn cmd_head(con: u64, arg: Option<&str>) {
 /// non-whitespace run tracked across window edges.
 #[inline(never)]
 fn cmd_wc(con: u64, arg: Option<&str>) {
-    let Some(name) = arg else {
-        con_line(con, "usage: wc <name>");
+    let Some(arg) = arg else {
+        con_line(con, "usage: wc [-lwc] <name>");
         return;
     };
-    let name = name.trim();
+    // U16: the POSIX `-l|-w|-c` selection flags — absent means all
+    // three (the U14 default, kept verbatim). Flag characters are
+    // bounded to the wire alphabet; anything else is the usage arm.
+    let arg = arg.trim();
+    let mut want_l = false;
+    let mut want_w = false;
+    let mut want_c = false;
+    let mut name = arg;
+    if let Some(rest) = arg.strip_prefix('-') {
+        let end = rest.find(' ').unwrap_or(rest.len());
+        let (flags, tail) = rest.split_at(end);
+        if flags.is_empty()
+            || !flags.bytes().all(|b| matches!(b, b'l' | b'w' | b'c'))
+        {
+            con_line(con, "usage: wc [-lwc] <name>");
+            return;
+        }
+        for b in flags.bytes() {
+            want_l |= b == b'l';
+            want_w |= b == b'w';
+            want_c |= b == b'c';
+        }
+        name = tail.trim_start();
+    }
     if name.is_empty() || name.contains(' ') || name.starts_with('-') {
-        con_line(con, "usage: wc <name>");
+        con_line(con, "usage: wc [-lwc] <name>");
         return;
+    }
+    if !(want_l || want_w || want_c) {
+        want_l = true;
+        want_w = true;
+        want_c = true;
     }
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
@@ -2422,12 +2450,19 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
     }
     if !refused {
         let more = (consumed < flen) as u64;
-        con_write(con, b"wc: ");
-        print_dec_sid(con, lines as u32);
-        con_write(con, b" ");
-        print_dec_sid(con, words as u32);
-        con_write(con, b" ");
-        print_dec_sid(con, consumed as u32);
+        con_write(con, b"wc:");
+        if want_l {
+            con_write(con, b" ");
+            print_dec_sid(con, lines as u32);
+        }
+        if want_w {
+            con_write(con, b" ");
+            print_dec_sid(con, words as u32);
+        }
+        if want_c {
+            con_write(con, b" ");
+            print_dec_sid(con, consumed as u32);
+        }
         con_write(con, b" ");
         con_write(con, name.as_bytes());
         if more == 1 {
@@ -2485,13 +2520,48 @@ fn cmd_stat(con: u64, name: Option<&str>) {
     let _ = cnode_revoke(ep);
 }
 
-/// `tail <name>` — SEEK end-minus-one-window then READ: the A-U6-VFS
-/// cursor reposition on the wire (replaces re-open for ranges).
-fn cmd_tail(con: u64, name: Option<&str>) {
-    let Some(name) = name else {
-        con_line(con, "usage: tail <name>");
+/// `tail [-n N] <name>` — the last `N` lines of the routed file
+/// (default `TAIL_LINES`=10, `-n` bound `HEADTAIL_MAX`=64). The
+/// STAT'd `flen` arms the coverage window — only the file's last
+/// `TAIL_MAX_BYTES` bytes stream forward through a fixed ring of `N`
+/// staged lines, so a huge file never slurps (the A-G1-1 class stays
+/// closed); `-? earlier` names the coverage cut honestly. A provider
+/// that refuses STAT drops to the can't-know leg — the old arm
+/// verbatim: one end-window pull at `usize::MAX`, every sentinel
+/// undecidable, `+? more` the honest tail marker.
+#[inline(never)]
+fn cmd_tail(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: tail [-n N] <name>");
         return;
     };
+    // `-n N` / `-nN` / `-n=N` — the `head` parse shape verbatim; the
+    // operand bound-checks before any door opens.
+    let arg = arg.trim();
+    let mut want = TAIL_LINES;
+    let mut name = arg;
+    if let Some(rest) = arg.strip_prefix("-n") {
+        let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
+        let end = rest.find(' ').unwrap_or(rest.len());
+        let (num, tail) = rest.split_at(end);
+        let Ok(n) = num.parse::<u64>() else {
+            con_line(con, "usage: tail [-n N] <name>");
+            return;
+        };
+        if n == 0 || n > HEADTAIL_MAX {
+            con_line(con, "tail: n exceeds the 64-line bound");
+            return;
+        }
+        want = n;
+        name = tail.trim_start();
+    } else if arg.starts_with('-') {
+        con_line(con, "usage: tail [-n N] <name>");
+        return;
+    }
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: tail [-n N] <name>");
+        return;
+    }
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
         con_line(con, "tail: name exceeds the 32-byte wire bound");
@@ -2503,78 +2573,194 @@ fn cmd_tail(con: u64, name: Option<&str>) {
         con_line(con, " not registered");
         return;
     };
+    print("[SHELL] tail name=");
+    print(path);
     let fd = match fs_open_name(ep, path) {
         Ok(fd) => fd,
         Err(w) => {
-            fs_err_show(con, "tail", w);
+            print(" refused\n");
+            u16_err(con, "tail", d3_vfs_err_code(w));
             vfs_bye(ep, None);
             let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
             return;
         }
     };
-    // The STAT'd length arms the window's `want` (the cat shape —
-    // `None` keeps the can't-know arm for a pre-U12 provider).
-    let flen = fs_stat_typed(ep, path).ok().map(|(l, _)| l);
-    match fs_seek(ep, fd, D3_VFS_SEEK_END, -(VFS_READ_WINDOW as i64)) {
-        Ok(off) => {
-            print("[SHELL] tail name=");
-            print(name);
-            print(" seek-off=");
-            print_dec(off);
-            print("\n");
-            // One window from the repositioned cursor, `want`-bounded
-            // against the STAT'd tail — a sentinel inside is a proven
-            // collision, never a silent fold.
-            let r = call_words(ep, &[D3_VFS_READ, fd, VFS_READ_WINDOW, 0, 0, 0, 0, 0]);
-            if r == D3_OP_CHUNK {
-                let want = match flen {
-                    Some(flen) => core::cmp::min(
-                        VFS_READ_WINDOW,
-                        flen.saturating_sub(off),
-                    )
-                    .div_ceil(8) as usize,
-                    None => usize::MAX,
-                };
-                match pull_bounded(
-                    || next_word(ep),
-                    want,
-                    d3_pull_word,
-                    |_, w| {
-                        let b = w.to_le_bytes();
-                        let _ = con_write(con, &b);
-                    },
-                ) {
-                    PullDrain::Done { tail: term, .. } => {
-                        if term != D3_OP_DONE {
-                            fs_err_show(con, "tail", term);
+    // STAT arms `flen`; a STAT refusal is the can't-know leg (the
+    // pre-U12 alphabet — the old tail arm's `None` verbatim).
+    let flen = match fs_stat_typed(ep, path) {
+        Ok((len, ty)) => {
+            if ty == D3_VFS_TYPE_DIR {
+                print(" is-dir\n");
+                con_line(con, "tail: is-dir");
+                vfs_bye(ep, Some(fd));
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+            Some(len)
+        }
+        Err(_) => None,
+    };
+    let start = match flen {
+        Some(flen) => flen.saturating_sub(TAIL_MAX_BYTES),
+        None => 0,
+    };
+    let earlier = start != 0;
+    // A coverage cut can land mid-line: the byte just before `start`
+    // proves whether the first covered row is whole — a fragment
+    // drops (the `-? earlier` marker already said it honestly).
+    let mut skip_first = false;
+    if earlier {
+        skip_first = match fs_seek(ep, fd, D3_VFS_SEEK_SET, start as i64 - 1)
+        {
+            Ok(_) => {
+                let mut probe = [0u8; 8];
+                match userland_rt::vfs_read_bulk(ep, fd, 1, &mut probe) {
+                    Ok(_) => probe[0] != b'\n',
+                    Err(_) => true,
+                }
+            }
+            Err(_) => true,
+        };
+    }
+    let ring = unsafe { &mut *(&raw mut TAIL_RING) };
+    let rlens = unsafe { &mut *(&raw mut TAIL_RING_LENS) };
+    let rtrunc = unsafe { &mut *(&raw mut TAIL_RING_TRUNC) };
+    let lbuf = unsafe { &mut *(&raw mut TAIL_LBUF) };
+    let slots = want as usize;
+    let mut head = 0usize;
+    let mut filled = 0usize;
+    let mut llen = 0usize;
+    let mut ltrunc = false;
+    let mut skip_pending = skip_first;
+    let mut refused = false;
+    let mut off = start;
+    loop {
+        let (w, pull_want) = match flen {
+            Some(flen) => {
+                let w = core::cmp::min(
+                    VFS_READ_WINDOW,
+                    flen.saturating_sub(off),
+                );
+                if w == 0 {
+                    break;
+                }
+                (w, w.div_ceil(8) as usize)
+            }
+            // Can't-know leg: one end window, every sentinel
+            // undecidable — `usize::MAX` arms the pull's bound.
+            None => (VFS_READ_WINDOW, usize::MAX),
+        };
+        // Position the cursor: the armed leg seeks the coverage start
+        // once then windows walk it forward; the can't-know leg
+        // repositions end-minus-one-window (the old arm verbatim).
+        let seek = if pull_want == usize::MAX {
+            fs_seek(ep, fd, D3_VFS_SEEK_END, -(VFS_READ_WINDOW as i64))
+        } else if off == start {
+            fs_seek(ep, fd, D3_VFS_SEEK_SET, off as i64)
+        } else {
+            Ok(off)
+        };
+        if let Err(sw) = seek {
+            fs_err_show(con, "tail", sw);
+            refused = true;
+            break;
+        }
+        let r = call_words(ep, &[D3_VFS_READ, fd, w, 0, 0, 0, 0, 0]);
+        if r != D3_OP_CHUNK {
+            fs_arm_err(con, "tail", r);
+            refused = true;
+            break;
+        }
+        match pull_bounded(
+            || next_word(ep),
+            pull_want,
+            d3_pull_word,
+            |i, word| {
+                let bs = word.to_le_bytes();
+                for j in 0..8usize {
+                    // The request's byte bound trims the armed
+                    // window's pad words; the can't-know leg's `w`
+                    // is a full window so nothing pads.
+                    if (i * 8 + j) as u64 >= w {
+                        break;
+                    }
+                    let b = bs[j];
+                    if b == b'\n' {
+                        if skip_pending {
+                            skip_pending = false;
+                        } else {
+                            tail_ring_push(
+                                ring, rlens, rtrunc, slots, &mut head,
+                                &mut filled, &lbuf[..llen], ltrunc,
+                            );
                         }
-                    }
-                    PullDrain::Ambiguous { got, .. }
-                        if want == usize::MAX =>
-                    {
-                        // Can't-know arm — undecidable sentinel:
-                        // the honest `+? more` tail.
-                        if got != 0 {
-                            let _ = con_write(con, b"+? more");
-                        }
-                    }
-                    PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
-                        con_line(con, "tail: refused wire-ambiguity");
-                        print("[SHELL] tail refused wire-ambiguity\n");
-                    }
-                    PullDrain::Lapsed { .. } => {
-                        u13_err(con, "tail", D3_VFS_ERR_IO);
+                        llen = 0;
+                        ltrunc = false;
+                    } else if llen < TAIL_LINE_LEN {
+                        lbuf[llen] = b;
+                        llen += 1;
+                    } else {
+                        ltrunc = true;
                     }
                 }
-            } else {
-                fs_arm_err(con, "tail", r);
+            },
+        ) {
+            PullDrain::Done { tail: term, .. } => {
+                if term != D3_OP_DONE {
+                    fs_err_show(con, "tail", term);
+                    refused = true;
+                }
             }
-            let _ = con_write(con, b"\r\n");
+            PullDrain::Ambiguous { got, .. } if pull_want == usize::MAX => {
+                // Can't-know arm — undecidable sentinel: the honest
+                // `+? more` tail.
+                if got != 0 {
+                    let _ = con_write(con, b"+? more\r\n");
+                }
+            }
+            PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+                con_line(con, "tail: refused wire-ambiguity");
+                print("[SHELL] tail refused wire-ambiguity\n");
+                refused = true;
+            }
+            PullDrain::Lapsed { .. } => {
+                u16_err(con, "tail", D3_VFS_ERR_IO);
+                refused = true;
+            }
         }
-        Err(w) => fs_err_show(con, "tail", w),
+        if pull_want == usize::MAX {
+            break; // can't-know is the one window
+        }
+        off += w;
+    }
+    if !refused {
+        // The file's unterminated tail row counts (the `wc`/`head`
+        // convention); the coverage-start fragment never does.
+        if (llen > 0 || ltrunc) && !skip_pending {
+            tail_ring_push(
+                ring, rlens, rtrunc, slots, &mut head,
+                &mut filled, &lbuf[..llen], ltrunc,
+            );
+        }
+        if earlier {
+            con_line(con, "-? earlier");
+        }
+        let mut idx = (head + slots - filled) % slots;
+        for _ in 0..filled {
+            grep_row(con, &ring[idx][..rlens[idx] as usize], rtrunc[idx]);
+            idx = (idx + 1) % slots;
+        }
+        print(" lines=");
+        print_dec(filled as u64);
+        print(" earlier=");
+        print_dec(earlier as u64);
+        print("\n");
     }
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
 }
 
 // ─── U15: sort / uniq / du / find / df — wave-3 file utilities ────
@@ -2756,7 +2942,7 @@ fn cmd_sort(con: u64, arg: Option<&str>) {
         }
     };
     let flen = match fs_stat_typed(ep, path) {
-        Ok(flen) => flen,
+        Ok((flen, _)) => flen,
         Err(w) => {
             print(" refused\n");
             u15_err(con, "sort", d3_vfs_err_code(w));
@@ -2857,7 +3043,7 @@ fn cmd_uniq(con: u64, arg: Option<&str>) {
         }
     };
     let flen = match fs_stat_typed(ep, path) {
-        Ok(flen) => flen,
+        Ok((flen, _)) => flen,
         Err(w) => {
             print(" refused\n");
             u15_err(con, "uniq", d3_vfs_err_code(w));
@@ -3407,6 +3593,221 @@ fn cmd_df(con: u64, arg: Option<&str>) {
     }
 }
 
+// ─── U16: tail [-n N] ring / wc [-lwc] / echo >|>> — file-utility
+// wave 4 (A-U16-FILEOPS) ─────────────────────────────────────────
+// The fourth client-side wave: `tail` upgrades from the one-window
+// byte dump to a last-`N` ring over the file's tail end (coverage
+// `TAIL_MAX_BYTES`, `-? earlier` names the cut — never a whole-file
+// slurp; the STAT-refusing provider keeps the can't-know arm
+// verbatim), `wc` learns the `-l|-w|-c` selection flags, and `echo`
+// grows the POSIX `>`/`>>` redirect through `u14_write_gate` — `>>`
+// open-or-creates and SEEKs END (the `append` shape), `>` CREATEs
+// (tmpfs truncates in place — the wire's `>` semantics). Zero wire
+// changes: `D3_VFS_READ_BULK` =0x4A stays the band's top op, R-U-4
+// tmpfs-only writes hold, and every pull is an armed window.
+
+/// `head`/`tail`'s shared `-n` bound — the verb refuses past it
+/// before a door opens (`<verb>: n exceeds the 64-line bound`).
+const HEADTAIL_MAX: u64 = 64;
+/// `tail`'s default line count when `-n` is absent.
+const TAIL_LINES: u64 = 10;
+/// `tail`'s coverage bound — 32 `VFS_READ_WINDOW` arms of the file's
+/// tail end; a longer file earns `-? earlier`, never a silently
+/// miscounted tail (the same bound class `head`/`wc` carry).
+const TAIL_MAX_BYTES: u64 = 16384;
+/// `echo`'s payload bound — refused before a door opens.
+const ECHO_PAYLOAD_MAX: usize = 512;
+/// `tail`'s ring slots — one staged line per possible `-n` row.
+const TAIL_SLOTS: usize = 64;
+/// A staged `tail` line's byte bound — longer earns ` +trunc` (the
+/// grep-row convention).
+const TAIL_LINE_LEN: usize = 128;
+
+/// `tail`'s last-`N` ring — `TAIL_SLOTS` staged lines of ≤
+/// `TAIL_LINE_LEN` bytes: fixed regardless of file length, so the
+/// window bound holds at any `-n`.
+static mut TAIL_RING: [[u8; TAIL_LINE_LEN]; TAIL_SLOTS] =
+    [[0; TAIL_LINE_LEN]; TAIL_SLOTS];
+/// Per-slot staged length + the ` +trunc` flag row.
+static mut TAIL_RING_LENS: [u16; TAIL_SLOTS] = [0; TAIL_SLOTS];
+static mut TAIL_RING_TRUNC: [bool; TAIL_SLOTS] = [false; TAIL_SLOTS];
+/// The line currently accumulating (staged into the ring on `\n`).
+static mut TAIL_LBUF: [u8; TAIL_LINE_LEN] = [0; TAIL_LINE_LEN];
+
+/// U16's typed refusals — the sibling convention verbatim:
+/// `verb: err <tag>` on the console + the COM1 code/tag marker.
+#[inline(never)]
+fn u16_err(con: u64, verb: &str, code: u64) {
+    let tag = fs_err_tag(code);
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// Stage one completed line into `tail`'s last-`N` ring — `slots`
+/// is the requested `-n` (≤ `TAIL_SLOTS`); `head` wraps there and
+/// `filled` saturates, so the oldest slot is always
+/// `(head + slots - filled) % slots`.
+#[inline(never)]
+fn tail_ring_push(
+    ring: &mut [[u8; TAIL_LINE_LEN]; TAIL_SLOTS],
+    rlens: &mut [u16; TAIL_SLOTS],
+    rtrunc: &mut [bool; TAIL_SLOTS],
+    slots: usize,
+    head: &mut usize,
+    filled: &mut usize,
+    line: &[u8],
+    trunc: bool,
+) {
+    let n = core::cmp::min(line.len(), TAIL_LINE_LEN);
+    ring[*head][..n].copy_from_slice(&line[..n]);
+    rlens[*head] = n as u16;
+    rtrunc[*head] = trunc;
+    *head = (*head + 1) % slots;
+    if *filled < slots {
+        *filled += 1;
+    }
+}
+
+/// `echo <text>` / `echo <text> > tmp:<name>` / `>> tmp:<name>` —
+/// the POSIX shape over the wire's write path: bare `echo` prints
+/// verbatim, `>` CREATEs (truncate-in-place), `>>` open-or-creates
+/// then SEEKs END (`append`'s mechanics). `ECHO_PAYLOAD_MAX`
+/// refuses past 512 B before a door opens and `u14_write_gate`
+/// applies the R-U-4 boundary verbatim — only `tmp:` mutates.
+#[inline(never)]
+fn cmd_echo(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        let _ = con_write(con, b"\r\n");
+        return;
+    };
+    // The first `>` splits text from target — `>>` is append.
+    let Some(gt) = arg.find('>') else {
+        let _ = con_write(con, arg.as_bytes());
+        let _ = con_write(con, b"\r\n");
+        return;
+    };
+    let (text, append, target) = if arg[gt..].starts_with(">>") {
+        (&arg[..gt], true, &arg[gt + 2..])
+    } else {
+        (&arg[..gt], false, &arg[gt + 1..])
+    };
+    let text = text.trim_end();
+    let target = target.trim();
+    if target.is_empty() || target.contains(' ') || target.contains('>') {
+        con_line(con, "usage: echo <text> [> tmp:name | >> tmp:name]");
+        return;
+    }
+    if text.len() > ECHO_PAYLOAD_MAX {
+        con_line(con, "echo: text exceeds the 512-byte payload bound");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "echo", target) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"echo: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] echo name=");
+    print(path);
+    print(" op=");
+    print(if append { "append" } else { "write" });
+    if u14_parent_check(con, "echo", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    // `>>` open-or-creates then repositions END — a missing name
+    // CREATEs (the POSIX shape); `>` CREATEs outright (tmpfs's
+    // truncate-in-place IS the `>` semantics the wire expresses).
+    let fd = if append {
+        match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                if d3_vfs_err_code(w)
+                    == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+                {
+                    match fs_create(ep, path) {
+                        Ok(fd) => fd,
+                        Err(w2) => {
+                            print(" refused\n");
+                            u16_err(con, "echo", d3_vfs_err_code(w2));
+                            vfs_bye(ep, None);
+                            let _ = cnode_revoke(ep);
+                            print("[SHELL] vfs epoch released\n");
+                            return;
+                        }
+                    }
+                } else {
+                    print(" refused\n");
+                    u16_err(con, "echo", d3_vfs_err_code(w));
+                    vfs_bye(ep, None);
+                    let _ = cnode_revoke(ep);
+                    print("[SHELL] vfs epoch released\n");
+                    return;
+                }
+            }
+        }
+    } else {
+        match fs_create(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u16_err(con, "echo", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        }
+    };
+    if append {
+        if let Err(w) = fs_seek(ep, fd, D3_VFS_SEEK_END, 0) {
+            print(" refused\n");
+            u16_err(con, "echo", d3_vfs_err_code(w));
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    }
+    // echo's record on the wire: the text plus its newline.
+    let mut payload = [0u8; ECHO_PAYLOAD_MAX + 1];
+    payload[..text.len()].copy_from_slice(text.as_bytes());
+    payload[text.len()] = b'\n';
+    match fs_write_all(ep, fd, &payload[..text.len() + 1]) {
+        Ok(wrote) => {
+            con_write(con, if append { b"appended " } else { b"wrote " });
+            print_dec_sid(con, wrote as u32);
+            con_write(con, b" bytes to ");
+            con_write(con, target.as_bytes());
+            con_write(con, b"\r\n");
+            print(" wrote=");
+            print_dec(wrote);
+            print("\n");
+        }
+        Err(w) => {
+            print(" refused\n");
+            u16_err(con, "echo", d3_vfs_err_code(w));
+        }
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// The shell's conversation sid — one persistent v2 session whose
@@ -3640,19 +4041,17 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc";
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit";
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
     con_line(con, "  ls / ls tmp: / ls blk: - enumerate (D3_VFS v2)");
-    con_line(con, "  cat/stat/tail <name> - read path (bare=blk, tmp:=tmpfs)");
-    con_line(con, "  write/append/rm tmp:<file> - tmpfs write path (blk:=ro)");
+    con_line(con, "  cat/stat <name> / tail [-n N] <name> - read path (bare=blk, tmp:=tmpfs)");
+    con_line(con, "  write/append/rm tmp:<file> / echo <text> [> tmp:f|>> tmp:f] - tmpfs write path (blk:=ro)");
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
-    con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (mkdir=entry-create)");
-    con_line(con, "  head [-n N]/wc <name> - bounded reads (+? more = unread tail)");
+    con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (rmdir refuses non-empty)");
+    con_line(con, "  head [-n N] / wc [-lwc] <name> - bounded reads (+? more = unread tail)");
     con_line(con, "  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)");
     con_line(con, "  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)");
     con_line(con, "  find <path> <substr> - name match (+dir named, hits bounded +? more)");
@@ -3746,12 +4145,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
     print("\n");
     match name {
         "help" | "?" => cmd_help(con),
-        "echo" => {
-            if let Some(rest) = arg {
-                let _ = con_write(con, rest);
-            }
-            let _ = con_write(con, b"\r\n");
-        }
+        "echo" => cmd_echo(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "hello" => con_line(con, "hello from shell.elf - native userland"),
         "ls" => cmd_ls(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "cat" => cmd_cat(con, arg.and_then(|r| core::str::from_utf8(r).ok())),

@@ -521,18 +521,25 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
+        // Re-aim (u16-merge): U16's `| U` wave row follows the
+        // a-mem-corr row — the last row is a `| U` family row; the
+        // a-mem-corr row still exists carrying its dispositions.
         let last = rows.last().expect("no ledger rows");
         assert!(
-            last.starts_with("| a-mem-corr |"),
-            "the a-mem-corr row is not the U-ledger's last: {last:?}"
+            last.starts_with("| U"),
+            "the last U-ledger row is a `| U` wave row (found: {last})"
         );
+        let amem = rows
+            .iter()
+            .find(|r| r.starts_with("| a-mem-corr |"))
+            .expect("the a-mem-corr row is gone");
         for needle in [
             "corr/mem-1",
             "AUDIT-REPORT-MEM-1.md",
             "e88597a2",
             "F-MEM-1-1",
         ] {
-            assert!(last.contains(needle), "a-mem-corr row missing `{needle}`");
+            assert!(amem.contains(needle), "a-mem-corr row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

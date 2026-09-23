@@ -8636,3 +8636,9 @@ pub mod r_u15;
 // F-CAP-REV-1-2 overlap, the minors anchors, the note dispositions,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_corr;
+
+// Track U.16 (u/16-fileops): A-U16-FILEOPS — the shell's wave-4
+// client-side file utilities (tail [-n N] last-N ring, wc -l|-w|-c
+// flags, echo >|>> redirect) over the existing D3 ops; zero wire
+// changes, bounded pulls, typed refusals, ledger row at END.
+pub mod r_u16;
