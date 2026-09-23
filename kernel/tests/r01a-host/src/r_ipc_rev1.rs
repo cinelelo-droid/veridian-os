@@ -582,7 +582,8 @@ mod tests {
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| sys")
                     || next_row.starts_with("| ipc")
-                    || next_row.starts_with("| vmm-"),
+                    || next_row.starts_with("| vmm-")
+                    || next_row.starts_with("| cnode-"),
                 "an unexpected U-ledger row follows ipc-rev-1: {next_row:?}"
             );
         }

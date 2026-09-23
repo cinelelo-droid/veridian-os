@@ -674,7 +674,8 @@ mod tests {
                         || line.starts_with("| boot-")
                         || line.starts_with("| comp-")
                         || line.starts_with("| sys")
-                        || line.starts_with("| vmm-"),
+                        || line.starts_with("| vmm-")
+                        || line.starts_with("| cnode-"),
                     "ledger row after | audit-tcb-1 | not whitelisted: {line}"
                 );
             }

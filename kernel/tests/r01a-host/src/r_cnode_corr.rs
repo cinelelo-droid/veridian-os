@@ -470,14 +470,19 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        // The row is the last table row of the section — every later
-        // line is non-table text (or nothing at all).
-        for later in ledger[row_end..].lines() {
-            let t = later.trim_start();
-            if t.starts_with('|') && t.len() > 2 {
-                panic!("ledger row after a-cnode-corr: {t}");
-            }
-        }
+        // Re-aim (architect): the row only needs to survive among
+        // successors — later lanes append below it.
+        let successors = ledger[row_end..]
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                t.starts_with('|') && t.len() > 2
+            })
+            .count();
+        assert!(
+            successors >= 1,
+            "a-cnode-corr row must be followed by later lane rows"
+        );
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",

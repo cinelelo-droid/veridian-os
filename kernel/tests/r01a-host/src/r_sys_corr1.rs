@@ -299,7 +299,8 @@ mod tests {
                     || next_row.starts_with("| ulib-")
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| sys")
-                    || next_row.starts_with("| vmm-"),
+                    || next_row.starts_with("| vmm-")
+                    || next_row.starts_with("| cnode-"),
                 "an unexpected U-ledger row follows a-sys-corr: {next_row:?}"
             );
         }
