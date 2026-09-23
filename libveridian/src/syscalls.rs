@@ -467,7 +467,7 @@ pub fn virtio_setup_queue(
     desc_iova: u64,
     avail_iova: u64,
     used_iova: u64,
-) -> Result<u16, ()> {
+) -> Result<u64, ()> {
     let ret = unsafe {
         syscall7(
             SYS_VIRTIO_SETUP_QUEUE,
@@ -483,7 +483,10 @@ pub fn virtio_setup_queue(
     if ret == u64::MAX {
         Err(())
     } else {
-        Ok(ret as u16)
+        // a-ulib-corr (F-ULIB-1-5): the door returns a full word —
+        // the u16 return type lied about the bound (a queue count
+        // or index above u16::MAX would truncate silently).
+        Ok(ret)
     }
 }
 
@@ -856,6 +859,12 @@ pub fn retype(
 /// Bits 55:48 must stay zero here — the kernel rejects them.
 #[inline(always)]
 pub const fn device_claim_target(namespace: u64, id: u64) -> u64 {
+    // a-ulib-corr (F-ULIB-1-6): the pack must never alias — a
+    // namespace ≥ 256 or an id ≥ 2^48 would bleed into the
+    // reserved-zero band the kernel rejects, so refuse at pack
+    // time instead of encoding a target the door can never mean.
+    assert!(namespace < 256, "device_claim_target: namespace exceeds the 8-bit field");
+    assert!(id < (1 << 48), "device_claim_target: record id exceeds the 48-bit field");
     (namespace << 56) | (id & 0xFFFF_FFFF_FFFF)
 }
 
@@ -877,7 +886,7 @@ pub fn device_claim(
     base_slot: u64,
     access: u64,
     anchor_slot: u64,
-) -> Result<u32, u64> {
+) -> Result<u64, u64> {
     let mut ret: u64;
     let mut generation: u64 = 0;
     unsafe {
@@ -902,7 +911,11 @@ pub fn device_claim(
         );
     }
     if ret == 0 {
-        Ok(generation as u32)
+        // a-ulib-corr (F-ULIB-1-6): the door writes the claim
+        // generation as a full word in rdx — the u32 return type
+        // asserted a bound the door never declared; report it
+        // honestly and let each u32 wire field bound itself.
+        Ok(generation)
     } else {
         Err(ret)
     }

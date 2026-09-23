@@ -262,11 +262,14 @@ mod tests {
             "one RECLAIMED signal carries every device gen"
         );
         assert!(
-            loader.contains("let mut reclaim_bits = (gen2 as u64) << 8;"),
+            // Re-aim (a-ulib-corr): device_claim reports u64 — the
+            // widening cast is gone; the e1000 gen still lands at bit 8.
+            loader.contains("let mut reclaim_bits = gen2 << 8;"),
             "the e1000 gen lands at bit 8"
         );
         assert!(
-            loader.contains("reclaim_bits |= (g as u64) << (16 + 8 * rpos);"),
+            // Re-aim (a-ulib-corr): reclaim generations arrive u64.
+            loader.contains("reclaim_bits |= g << (16 + 8 * rpos);"),
             "gpu/kbd/tab gens pack at bits {{16,24,32}}"
         );
         let leg = read_anchor(PT_LEG_RS);

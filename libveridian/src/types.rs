@@ -112,6 +112,14 @@ pub struct MessageRegisters {
     pub info: MessageInfo,
     pub words: [u64; 8],
     pub badge: u64,
+    /// Caps the sender delegates alongside the words. Only
+    /// `cap.object_ref` marshals over the wire: the kernel resolves
+    /// the cptr in the sender's CSpace and mints the delivered copy
+    /// itself (narrowed for reply legs). `cap_type`, `rights`, and
+    /// `badge` are construction-side metadata that never reach the
+    /// peer — declaring rights here asserts nothing; the delivered
+    /// cap carries the resident slot's authority as the kernel
+    /// narrows it (a-ulib-corr, F-ULIB-1-8).
     pub cap_transfer: [Option<Capability>; MAX_EXTRA_CAPS],
 }
 
@@ -129,9 +137,12 @@ impl MessageRegisters {
         Self::empty()
     }
 
-    pub fn one_word(word0: u64, label: u64) -> Self {
+    /// Build a one-word message. Argument order matches the kernel
+    /// `MessageRegisters::one_word(label, word)` in
+    /// `kernel/src/ipc/message.rs` (a-ulib-corr, F-ULIB-1-8).
+    pub fn one_word(label: u64, word: u64) -> Self {
         let mut msg = Self::empty();
-        msg.words[0] = word0;
+        msg.words[0] = word;
         msg.info.label = label;
         msg.info.length = 1;
         msg

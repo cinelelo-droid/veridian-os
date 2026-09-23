@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **143,725** | **+3,341** |
-| lexical unsafe sites | 556 | **559** | +3 |
+| `kernel/src` LoC | 140,384 | **143,970** | **+3,586** |
+| lexical unsafe sites | 556 | **560** | +4 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,341 LoC lands in seventeen hops, all
+**Drift explained verbatim:** the +3,586 LoC lands in eighteen hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -160,7 +160,15 @@ the >4 GiB two-phase import; `paging.rs` bounded PT frames),
 `syscall/` +0 — twelve findings closed incl. the HANDOFF_STUB
 switch page and the bounded handoff allocs; −1 unsafe (the two
 step-4.5 teardown blocks fold into one) — 143,516 carried to
-143,725. Hops (i)–(ix)
+143,725. (xviii) +245 — `a-ulib-corr` (the audit-ulib-1
+corrective): `syscall/` +245 (`mod.rs` +245 — the F-ULIB-1-1
+badge-provenance arms: `ipc_badge`-stamped pending installs and
+struct writes, the two former rax-only arms grown into full
+`write_recv_output` copyouts, the chained-block wake's pending
+consume, and the reply leg's deliverable-count narrowing + r14
+struct report; +1 unsafe — the reply-leg plan closure's
+`unsafe {}` frame read) — 143,725 carried to 143,970 (the lane cut
+pre-boot-merge at 143,622 — merge-chronology renumbered). Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
@@ -169,7 +177,8 @@ carries +1 unsafe +1 `asm!` (`context::set_ts`); hop (xvi) carries
 +2 unsafe +0 `asm!` (the two fastpath `unsafe {}` `fpu_save` blocks,
 arch `x86_64/syscall` 10→12); hop (xvii)
 carries −1 unsafe +0 `asm!` (the two-block teardown fold,
-mm `mod` 3→2).
+mm `mod` 3→2); hop (xviii) carries +1 unsafe +0 `asm!` (the
+reply-leg plan closure's frame read, syscall `mod` 36→37).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -177,7 +186,7 @@ mm `mod` 3→2).
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,204 | **281** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,211 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,456 | 48 | 0 | `mod` 37, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,861 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
@@ -190,7 +199,7 @@ mm `mod` 3→2).
 | `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,285 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **143,725** | **559** | **133** | sums re-derived in-pin |
+| **total** | **248** | **143,970** | **560** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -374,7 +383,7 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry the post-merge count: 248 files / **143,725 LoC** / 559 unsafe / 133 `asm!` re-derived post-a-boot-corr-merge (+1,842 over the a-mem-corr-merge 141,883 — sch-r1-corr +296, a-virt-corr +367, mem-r1-corr +525, a-arch-corr +144, virt-r1-corr +162, arch-r1-corr +139, a-boot-corr +209 — the a-boot-corr lane cut pre-arch-r1-corr at 143,424; merged truth recomputed mechanically; +1 unsafe +1 `asm!` from `context::set_ts`, +2 unsafe from the fastpath `fpu_save` mirrors, −1 unsafe from the two step-4.5 teardown blocks folding into one in `mm::finalize_identity_teardown`).
+The figures since carry the post-merge count: 248 files / **143,970 LoC** / 560 unsafe / 133 `asm!` re-derived post-a-ulib-corr-merge (+2,087 over the a-mem-corr-merge 141,883 — sch-r1-corr +296, a-virt-corr +367, mem-r1-corr +525, a-arch-corr +144, virt-r1-corr +162, arch-r1-corr +139, a-boot-corr +209, a-ulib-corr +245 — lane cuts pre-merge recomputed mechanically; +1 unsafe +1 `asm!` from `context::set_ts`, +2 unsafe from the fastpath `fpu_save` mirrors, −1 unsafe from the two step-4.5 teardown blocks folding into one in `mm::finalize_identity_teardown`, +1 unsafe from the reply-leg plan closure's `unsafe {}` frame read).
 
 a-mem-corr `mm/` +231, `syscall/` +116, `cap/space.rs` +11,
 `component/consumer.rs` +8, `loader/mod.rs` +7 with +1 unsafe —

@@ -1,0 +1,187 @@
+LANE: a-ulib-corr — audit-ulib-1 corrective (docs/audits/AUDIT-REPORT-ULIB-1.md)
+TIMESTAMP: 2026-09-23 (UTC)
+RUNNER: Devin session (lane a-ulib-corr)
+BASE: 474e0180 (hoplite/parion-f1e092d0 @ pull — the audit-ulib-1 merge)
+BRANCH: corr/ulib-1
+COMMITS: single commit `corr a-ulib:` (no mid-lane merges observed)
+
+SCOPE: exactly the report's eight findings — F-ULIB-1-1..F-ULIB-1-8 —
+the four majors/minors (badge provenance, rax-only exits, the
+chained-block wake consume, cap_count truthfulness) plus the four
+notes (virtio_setup_queue truncation, device_claim pack aliasing,
+ServiceName truncation, dead cap_transfer metadata + one_word order).
+No wire-shape change — semantic fix only: the badge/message/cap-slot
+fields already exist; this lane fixes which value lands in them.
+
+METHOD:
+1. Read AUDIT-REPORT-ULIB-1.md first; re-derived every line-number
+   anchor against HEAD 474e0180.
+2. Fixed each finding in place:
+   F-ULIB-1-1  syscall/mod.rs — one provenance rule on every
+               SYS_REPLY_RECV/ipc_reply_recv delivery arm: the chained
+               arm reads `tcb.ipc_badge` into `next_msg` (was the
+               always-0 `ipc_message.badge`); the SYS_CALL→SYS_RECV
+               pending install stamps `endpoint_cap.badge` into
+               `pending.message.badge` at deposit and the CALL fastpath
+               stamps the same delivered badge into its struct write;
+               Site-A + Site-B pending arms and both Received arms write
+               `frame.rdi = message.badge` / `pending.message.badge` —
+               the receiver's own `endpoint_cap.badge` never tramples
+               the struct again; the only `endpoint_cap.badge` rdi
+               write left is the fastpath's `rx_frame.rdi` (the
+               caller's own cap — the correct arm). Registry's M-U-2a
+               `out.badge != 0 → REGISTER_DENIED` gate is live again —
+               a badged domain's CALL now reaches the lookup.
+   F-ULIB-1-2  syscall/mod.rs — both rax-only exits grown into the
+               sibling copyout shape: Site-A's Received arm keeps the
+               deposited (cap_slots, cap_count) and captures
+               `sender_tid` inside the commit closure; Site-B's
+               blocked→pending arm runs the full `write_recv_output` +
+               register writes. All six delivery arms now copy the
+               committed message to the caller's RecvOutput before
+               delivering word0 — no stale out.length/words[1..]/
+               cap_slots[1..] replay.
+   F-ULIB-1-3  syscall/mod.rs — the chained-block wake consumes the
+               pending install (take_pending_ipc → pair_pending_call →
+               write_recv_output → rdi = pending.message.badge +
+               rsi/r8/r9/r12 → pending.message.words[0]); the bare
+               `read_volatile(&frame.rax)` survives only as the
+               frame-completed-delivery fallback (a fastpath write
+               already placed the result there).
+   F-ULIB-1-4  syscall/mod.rs — the reply leg's deposit plan narrows
+               `deliverable` to what the target's delivery arm can
+               report (CALL-framed target with r14==0 → min(1), no
+               struct pointer → 0); the CALL arm writes the full
+               RecvOutput through the client's r14 pointer
+               (write_recv_output_to_vspace — the channel ipc_call
+               already exposes), so every deposited slot is reported;
+               r9 carries the DEPOSITED count on both arms
+               (`tx_frame.r9 = cap_count`, was `frame.r9`).
+   F-ULIB-1-5  libveridian/syscalls.rs — virtio_setup_queue returns
+               `Result<u64, ()>` (was `Ok(ret as u16)`): the door's
+               word passes untruncated.
+   F-ULIB-1-6  libveridian/syscalls.rs + init/loader.rs —
+               device_claim reports the u64 generation
+               (`Result<u64, u64>`); the DDENV `claim_generation: u32`
+               wire field bounds itself via `u32::try_from().expect()`
+               at the corroborate call (kernel generations are u32 —
+               the check documents the wire bound, can never fire);
+               device_claim_target asserts `namespace < 256` /
+               `id < 2^48` — the pack can never alias into the
+               reserved band.
+   F-ULIB-1-7  libveridian/ipc.rs — ServiceName::from_str asserts
+               `bytes.len() <= 32` (was silent min() truncation); all
+               literal callers ≤32, runtime callers (shell/vfs) now
+               refuse oversized names at construction.
+   F-ULIB-1-8  libveridian/types.rs + syscalls.rs, vision_agent —
+               `cap_transfer` documented as construction-side metadata
+               (only `cap.object_ref` marshals — the kernel resolves
+               the slot's resident cap); vision's `CapRights::ALL`
+               mint comment no longer claims wire-carried REVOKE;
+               userland `one_word(label, word)` matches the kernel's
+               signature (zero callers existed).
+3. Re-aimed all 8 defect pins in r_ulib_audit1.rs to post-fix truth
+   with `// Re-aim (a-ulib-corr):` markers (equal-or-greater
+   strength).
+4. New host pin file r_ulib_corr.rs registered `pub mod r_ulib_corr;`
+   at lib.rs END — badge-provenance pin (grep-shape per arm),
+   reply-copyout pin, wake-consume pin, cap_count truthfulness pin,
+   notes dispositions, re-aim bookkeeping, ledger-row position +
+   sidecar-fields pin.
+5. Recount kernel/src mechanically:
+   find kernel/src -name '*.rs' -exec cat {} + | wc -l  → 143,622
+   unsafe lexical (unsafe fn|unsafe {|unsafe impl per line) → 559
+   asm! lexical (per line) → 133
+   files → 248
+   Baseline (virt-r1-corr-merge): 143,377 / 558 / 133 → deltas +245
+   net, +1 unsafe (the reply-leg plan closure's `unsafe {}` frame
+   read — syscall/mod.rs 36→37), asm unchanged. syscall/ cluster row
+   → 8,456 / 48; TCB statement hop (xvi) + the three inventory docs
+   gained "a-ulib-corr" recount rows; r42_2/r42_6/r_mem_rev1
+   constants updated.
+6. One `| a-ulib-corr |` row appended at END of ## U-ledger.
+
+PINS: kernel/tests/r01a-host/src/r_ulib_corr.rs — 6 tests
+(badge-provenance per arm, reply-copyout, wake-consume, cap_count
+truthfulness, notes dispositions, re-aim bookkeeping + ledger/sidecar);
+plus 8 re-aimed tests in r_ulib_audit1.rs.
+
+GATES: (verbatim output appended at end of this file)
+
+VERDICT: all four report findings FIXED (F-ULIB-1-1..1-4 — see GATES);
+the four notes F-ULIB-1-5..1-8 FIXED in place (each mechanical and
+safe — no carried-with-owner). Carries: none requiring wire change.
+
+HOLD DISCHARGE: TCG-only evidence throughout — no hardware claims.
+tools/run-r27-svc-tcg.sh DOES exercise call/reply roundtrips carrying
+a badge (blk/vfs register through the registry EP via ipc_call — the
+CALL fastpath the F-ULIB-1-1 fix feeds; registry's M-U-2a
+`out.badge != 0 → REGISTER_DENIED` gate is satisfied — both
+registrations commit, no denial) plus reply-recv arms ([REG]
+reply-failure tolerated: PASS). Run on branch AND on base 474e0180
+(detached worktree, same flags): identical marker sets — the broken
+chains (chainA ordering, chainB downstream, the client-leg
+`vfs-read-range` 512-of-768 short read) are pre-existing baseline
+drift, byte-comparable, disjoint from the IPC delivery path fixed
+here. The badge/no-copyout/SEND-wake arms themselves still have no
+TCG leg (the audit's named gap stands) — the pins assert the arm
+shapes in source.
+
+──── verbatim gate output ────
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+test result: ok. 3552 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.12s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+all doctests ran in 0.15s; merged doctests compilation took 0.09s
+
+$ bash tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.71s
+    (warnings — pre-existing baseline, unchanged by this lane)
+
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ulib-corr-tcg --log /tmp/a-ulib-corr-tcg/serial.log --timeout 420
+[QEMU] iteration 1/1 log=/tmp/a-ulib-corr-tcg/serial.log
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=fc61f9da6141c0e1308b0d041b79e71a5e92309228db8a8c84083334847d8286
+iter1_marker_chains=BROKEN
+iter1_fail_pattern=FAIL:797:[D3] FAIL reason=vfs-read-range
+iter1_exit_status=124 (designed timeout — guest idles after evidence)
+branch serial markers:
+390:[REG] reply-failure tolerated: PASS
+495:[D3] multisector stream: PASS bytes=768 ops=1
+513:[D3] ERR leg no-hello: PASS
+517:[D3] ERR leg unknown-op: PASS
+519:[D3] ERR leg oversized-range: PASS
+575:[D3] write leg via blk: PASS bytes=512
+590:[D3] blk provider registered
+739:[D3] vfs registered
+796:[D3] read DONE at received=512
+797:[D3] FAIL reason=vfs-read-range
+
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ulib-corr-tcg-base --log /tmp/a-ulib-corr-tcg-base/serial.log --timeout 420   # detached worktree @ 474e0180
+[QEMU] iteration 1/1 log=/tmp/a-ulib-corr-tcg-base/serial.log
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=70b701b4b773c6f3ebd0d1bfe6e4f08450377099384116b13367af55641c446f
+iter1_marker_chains=BROKEN
+iter1_fail_pattern=FAIL:736:[D3] FAIL reason=vfs-read-range
+iter1_exit_status=124
+base serial markers (identical set, line numbers shifted):
+390:[REG] reply-failure tolerated: PASS
+494:[D3] multisector stream: PASS bytes=768 ops=1
+513:[D3] ERR leg no-hello: PASS
+517:[D3] ERR leg unknown-op: PASS
+519:[D3] ERR leg oversized-range: PASS
+573:[D3] write leg via blk: PASS bytes=512
+589:[D3] blk provider registered
+732:[D3] vfs registered
+735:[D3] read DONE at received=512
+736:[D3] FAIL reason=vfs-read-range
+
+COMPARISON: base and branch logs agree marker-for-marker — every
+PASS leg identical (registry reply-recv, multisector stream, ERR
+legs, write leg, blk provider registered, vfs registered) and the
+same single FAIL `vfs-read-range` (512-of-768 vfs short read) at the
+same stage. Zero TCG regression attributable to this lane; the
+registry call/reply roundtrips carrying badges committed on the
+fixed kernel (blk provider + vfs registered — the M-U-2a gate
+satisfied, no REGISTER_DENIED).

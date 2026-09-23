@@ -608,3 +608,17 @@ merged truth recomputed mechanically), the a-boot-corr kernel/src delta (`mm/`:
 step-4.5 teardown unsafe blocks folded into one inside
 `finalize_identity_teardown`; `asm!` unchanged (the CR3-reload pair
 moved with the teardown). No component added or removed.
+
+## a-ulib-corr recount row (2026-09-23 — re-derived post-a-ulib-corr)
+
+Counts re-derived machine-side under the stated convention at the merge
+tree: **248 .rs / 143,970 LoC / 560 unsafe / 133 `asm!`** — +245 LoC net
+over the a-boot-corr-merge figure (the lane cut pre-boot-merge at
+143,622/559 — merged truth recomputed mechanically), the a-ulib-corr kernel/src delta
+(`syscall/` +245: `mod.rs` +245 — the F-ULIB-1-1 badge-provenance
+arms, the two former rax-only arms grown into full
+`write_recv_output` copyouts, the chained-block wake's pending
+consume, and the reply leg's deliverable narrowing + r14 struct
+report). +1 unsafe — the reply-leg plan closure's `unsafe {}`
+frame read; no `asm!` delta; no invariant gained or lost evidence
+this lane.

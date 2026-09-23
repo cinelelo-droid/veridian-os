@@ -163,7 +163,9 @@ mod tests {
                 // wait DEATH_OK → bounded re-claim → RECLAIMED|gen<<8
                 "SVC_D2I_DEATH_OK",
                 "device_claim(",
-                "SVC_I2D_RECLAIMED|((gen2asu64)<<8)",
+                // Re-aim (a-ulib-corr): device_claim reports u64 now — the
+                // cast is gone, the gen still lands at bit 8.
+                "SVC_I2D_RECLAIMED|(gen2<<8)",
                 // wait CONTINUITY_OK → complete
                 "SVC_D2I_CONTINUITY_OK",
             ],

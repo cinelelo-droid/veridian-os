@@ -3019,6 +3019,12 @@ pub fn spawn_driver_domain(
             spec.anchor_base + i as u64,
         ) {
             Ok(generation) => {
+                // a-ulib-corr (F-ULIB-1-6): the door reports the
+                // generation as a full word; the DDENV
+                // `claim_generation` wire field is u32 — bound it
+                // explicitly here, the only place the word narrows.
+                let generation32 = u32::try_from(generation)
+                    .expect("claim generation exceeds the DDENV u32 field");
                 env.corroborate(
                     i,
                     inventory,
@@ -3028,7 +3034,7 @@ pub fn spawn_driver_domain(
                     req.class,
                     req.access,
                     req.base_slot,
-                    generation,
+                    generation32,
                 );
                 claimed += 1;
                 // 27.6 (P27-R7): name the delivered claim window — when
@@ -3037,7 +3043,7 @@ pub fn spawn_driver_domain(
                 // an `irq=<line>@<slot>` pair (the authoring slice's
                 // delivery evidence ends at this DDENV view).
                 print("[loader] claim delivered gen=");
-                tcg_print_u64(u64::from(generation));
+                tcg_print_u64(generation);
                 print(" base=");
                 tcg_print_u64(u64::from(req.base_slot));
                 let entry = &env.devices[i];
@@ -3571,9 +3577,9 @@ fn tcg_choreo_thread() -> ! {
     ) {
         Ok(gen2) => {
             print("[init-tcg] re-claim gen=");
-            tcg_print_u64(gen2 as u64);
+            tcg_print_u64(gen2);
             print("\n");
-            sys_signal(sync.init_i2d_slot, TCG_I2D_RECLAIMED | ((gen2 as u64) << 8));
+            sys_signal(sync.init_i2d_slot, TCG_I2D_RECLAIMED | (gen2 << 8));
         }
         Err(_) => {
             print("[init-tcg] re-claim FAILED\n");
@@ -3680,7 +3686,7 @@ fn svc_revoke_choreo_thread() -> ! {
         req.namespace as u64,
         req.record_id,
     );
-    let mut reclaimed: Option<u32> = None;
+    let mut reclaimed: Option<u64> = None;
     for _ in 0..64 {
         match libveridian::syscalls::device_claim(
             packed,
@@ -3702,11 +3708,11 @@ fn svc_revoke_choreo_thread() -> ! {
     match reclaimed {
         Some(gen2) => {
             print("[init-svc] re-claim gen=");
-            tcg_print_u64(gen2 as u64);
+            tcg_print_u64(gen2);
             print("\n");
             sys_signal(
                 sync.init_i2d_slot,
-                SVC_I2D_RECLAIMED | ((gen2 as u64) << 8),
+                SVC_I2D_RECLAIMED | (gen2 << 8),
             );
         }
         None => {
@@ -3855,7 +3861,7 @@ fn pt_choreo_thread() -> ! {
         req.namespace as u64,
         req.record_id,
     );
-    let mut reclaimed: Option<u32> = None;
+    let mut reclaimed: Option<u64> = None;
     for _ in 0..64 {
         match libveridian::syscalls::device_claim(
             packed,
@@ -3877,13 +3883,13 @@ fn pt_choreo_thread() -> ! {
     match reclaimed {
         Some(gen2) => {
             print("[init-pt] re-claim gen=");
-            tcg_print_u64(gen2 as u64);
+            tcg_print_u64(gen2);
             print("\n");
             // Each device's gen-2 packs into the RECLAIMED signal —
             // the vmm's gen-2 legs print their own claim generation,
             // not the spawn-time ddenv env's (which stays gen-1).
             #[allow(unused_mut)]
-            let mut reclaim_bits = (gen2 as u64) << 8;
+            let mut reclaim_bits = gen2 << 8;
             // 35.3 (DQ-35-4(a)): under ptvblk the vblk record re-claims
             // gen-2 into the next free anchor — the fresh claim's
             // working handle is the drain leg's attach vehicle. Same
@@ -3901,7 +3907,7 @@ fn pt_choreo_thread() -> ! {
                     vreq.record_id,
                 );
                 let vblk_anchor = spec.anchor_base + spec.requests.len() as u64 + 1;
-                let mut vgen2: Option<u32> = None;
+                let mut vgen2: Option<u64> = None;
                 for _ in 0..64 {
                     match libveridian::syscalls::device_claim(
                         vpacked,
@@ -3923,7 +3929,7 @@ fn pt_choreo_thread() -> ! {
                 match vgen2 {
                     Some(g) => {
                         print("[init-pt] vblk re-claim gen=");
-                        tcg_print_u64(g as u64);
+                        tcg_print_u64(g);
                         print("\n");
                     }
                     None => {
@@ -3959,7 +3965,7 @@ fn pt_choreo_thread() -> ! {
                     rreq.record_id,
                 );
                 let ranchor = spec.anchor_base + spec.requests.len() as u64 + ridx as u64;
-                let mut rgen2: Option<u32> = None;
+                let mut rgen2: Option<u64> = None;
                 for _ in 0..64 {
                     match libveridian::syscalls::device_claim(
                         rpacked,
@@ -3983,9 +3989,9 @@ fn pt_choreo_thread() -> ! {
                         print("[init-pt] ");
                         print(name);
                         print(" re-claim gen=");
-                        tcg_print_u64(g as u64);
+                        tcg_print_u64(g);
                         print("\n");
-                        reclaim_bits |= (g as u64) << (16 + 8 * rpos);
+                        reclaim_bits |= g << (16 + 8 * rpos);
                     }
                     None => {
                         print("[init-pt] ");

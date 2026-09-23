@@ -60,10 +60,13 @@ mod tests {
             .lines()
             .position(|l| l.contains("pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64)"))
             .expect("the virtio_dma_unmap wrapper is gone");
+        // Re-aim (a-ulib-corr): the device_claim/virtio_setup_queue
+        // widening comments shifted the wrapper +3 — the cited line is
+        // now :538.
         assert_eq!(
             line + 1,
-            535,
-            "virtio_dma_unmap drifted off the cited line :535"
+            538,
+            "virtio_dma_unmap drifted off the cited line :538"
         );
     }
 

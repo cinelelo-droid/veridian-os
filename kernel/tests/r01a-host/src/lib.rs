@@ -8913,3 +8913,10 @@ pub mod r_comp_audit1;
 // ledger-row-END + successor-family whitelist, and the sidecar
 // fields.
 pub mod r_boot_corr;
+
+// a-ulib-corr — the audit-ulib-1 corrective: post-fix pins (the
+// arm-by-arm badge provenance, the reply copyouts, the wake
+// pending-consume, cap_count truthfulness, the four note
+// dispositions), the re-aimed audit pins, ledger-row-END + sidecar
+// fields.
+pub mod r_ulib_corr;

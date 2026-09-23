@@ -142,10 +142,13 @@ mod tests {
             1,
             "resumed-receiver reply links go through reply_owed inside pair_pending_call"
         );
+        // Re-aim (a-ulib-corr): the chained-block wake is a fourth
+        // pending-consume arm (F-ULIB-1-3) — it routes through the same
+        // gate.
         assert_eq!(
             syscall.matches("pair_pending_call(&pending").count(),
-            3,
-            "all three pending-consume arms route through the shared gate"
+            4,
+            "all four pending-consume arms route through the shared gate"
         );
         // The dead-target path drops the binding — it must NOT re-store
         // a reply target that can never accept it.

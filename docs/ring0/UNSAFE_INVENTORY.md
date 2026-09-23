@@ -350,3 +350,25 @@ merged truth recomputed mechanically), the a-boot-corr kernel/src delta (`mm/`:
 step-4.5 teardown unsafe blocks folded into one inside
 `finalize_identity_teardown`; `asm!` unchanged (the CR3-reload pair
 moved with the teardown). No component added or removed.
+
+### a-ulib-corr recount row (2026-09-23 — re-derived post-a-ulib-corr-merge)
+
+Lexical recount under the declared convention at the merge tree:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 143,970
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 560 (48 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 133
+```
+
++245 LoC net over the a-boot-corr-merge row (the lane cut pre-boot-merge
+at 143,622/559 — merged truth recomputed mechanically) — the a-ulib-corr kernel/src
+delta (`syscall/` +245: `mod.rs` +245 — the F-ULIB-1-1
+badge-provenance arms: `ipc_badge`-stamped pending installs and the
+delivered-`badge` rdi writes on every arm, the two former rax-only
+arms grown into full `write_recv_output` copyouts (F-ULIB-1-2), the
+chained-block wake's pending consume (F-ULIB-1-3), and the reply
+leg's deliverable-count narrowing + r14 struct report
+(F-ULIB-1-4)). +1 unsafe — the reply-leg plan closure's
+`unsafe {}` frame read (`syscall/` 47→48); no `asm!` delta.

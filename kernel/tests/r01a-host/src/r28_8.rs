@@ -180,13 +180,15 @@ mod tests {
             "the pair gate must never read the producer's live frame"
         );
 
-        // Exactly three consume sites, each routing through the gate
-        // and containing no live-frame SYS_CALL read of its own.
+        // Re-aim (a-ulib-corr): the chained-block wake consumes the
+        // pending install too (F-ULIB-1-3) — four consume sites, each
+        // routing through the gate and containing no live-frame
+        // SYS_CALL read of its own.
         let arms: Vec<_> = syscalls.match_indices("take_pending_ipc()").collect();
         assert_eq!(
             arms.len(),
-            3,
-            "28-rev F-1 fixes exactly the three pending-consume arms"
+            4,
+            "28-rev F-1 + F-ULIB-1-3 fix exactly the four pending-consume arms"
         );
         for (i, (pos, _)) in arms.iter().enumerate() {
             let mut wend = (*pos + 3_500).min(syscalls.len());
@@ -291,18 +293,22 @@ mod tests {
     fn f4_delivered_identity_is_deposit_time() {
         let syscalls = read_anchor("kernel/src/syscall/mod.rs");
 
-        // Both tid-delivering pending arms read the deposit-time field.
+        // Re-aim (a-ulib-corr): the chained-block wake + Site-A
+        // pending arms deliver the deposit-time field too — four
+        // tid-delivering pending arms now (F-ULIB-1-2/-1-3).
         assert_eq!(
             syscalls.matches("let sender_tid = pending.sender_tid;").count(),
-            2,
+            4,
             "pending arms must deliver pending.sender_tid (deposit-time, infallible)"
         );
 
-        // Both Received arms capture the tid inside the commit closure —
-        // the same hold that revalidates generation+state.
+        // Re-aim (a-ulib-corr): Site-A's Received arm captures the tid
+        // inside the commit closure too — three Received arms now
+        // (F-ULIB-1-2), the same hold that revalidates
+        // generation+state.
         assert_eq!(
             syscalls.matches("sender_tid = tcb.tid;").count(),
-            2,
+            3,
             "Received arms must capture tcb.tid inside ipc_deposit_and_commit"
         );
 

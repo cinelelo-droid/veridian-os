@@ -3346,12 +3346,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 },
                                 |tcb, cap_slots, cap_count| {
                                     tcb.reply_owed = Some(sender_idx);
+                                    // a-ulib-corr (F-ULIB-1-1): a
+                                    // call-sourced pending must carry the
+                                    // same delivered provenance the SEND
+                                    // door stamps — every pending-consume
+                                    // arm reads `pending.message.badge` as
+                                    // the SENDER's badge, and a queued
+                                    // `msg` always carries 0 there.
+                                    let mut delivered = msg.clone();
+                                    delivered.badge = endpoint_cap.badge;
                                     tcb.set_pending_ipc(PendingIpc {
                                         sender_idx,
                                         is_call: true,
                                         sender_tid,
                                         sender_gen,
-                                        message: msg.clone(),
+                                        message: delivered,
                                         cap_slots,
                                         cap_count,
                                     });
@@ -3442,12 +3451,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     let mut copyout_failed = false;
                                     if rx_out_ptr != 0 {
                                         if rx_vspace != PhysAddr::ZERO {
+                                            // a-ulib-corr (F-ULIB-1-1): the
+                                            // delivered message's badge
+                                            // field must carry the sender's
+                                            // minted badge — the same
+                                            // provenance the rdi channel
+                                            // below reports; `msg` (the
+                                            // caller's one_word decode)
+                                            // always carries 0.
+                                            let mut delivered = msg.clone();
+                                            delivered.badge = endpoint_cap.badge;
                                             if let Err(err) = write_recv_output_to_vspace(
                                                 rx_vspace,
                                                 rx_vspace_gen,
                                                 rx_out_ptr,
                                                 sender_tid,
-                                                &msg,
+                                                &delivered,
                                                 &cap_slots,
                                                 cap_count,
                                             ) {
@@ -3796,10 +3815,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             "reply target frame moved before IPC commit"
                                         );
                                     }
-                                    Ok((
-                                        msg.cap_transfer.clone(),
-                                        msg.info.extra_caps,
-                                    ))
+                                    // a-ulib-corr (F-ULIB-1-4): the
+                                    // deposit narrows to what the target's
+                                    // delivery arm can actually report — a
+                                    // CALL-framed target whose r14 carries
+                                    // no RecvOutput pointer has only the
+                                    // r12 register left, so at most one
+                                    // slot is ever nameable there.
+                                    let f = unsafe {
+                                        &*(tcb.syscall_frame as *const SyscallFrame)
+                                    };
+                                    let deliverable = if f.rax == SYS_CALL {
+                                        if f.r14 == 0 {
+                                            msg.info.extra_caps.min(1)
+                                        } else {
+                                            msg.info.extra_caps
+                                        }
+                                    } else if f.rsi == 0 {
+                                        0
+                                    } else {
+                                        msg.info.extra_caps
+                                    };
+                                    Ok((msg.cap_transfer.clone(), deliverable))
                                 },
                                 |tcb, cap_slots, cap_count| {
                                     let tx_frame = unsafe {
@@ -3840,7 +3877,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             // shape over an unwritten buffer; caps stay.
                                             tx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                         } else {
-                                            tx_frame.r9 = frame.r9;
+                                            // a-ulib-corr (F-ULIB-1-4): r9
+                                            // reports the DEPOSITED count,
+                                            // not the server's declared one
+                                            // — the field must never
+                                            // over-report what was
+                                            // installed.
+                                            tx_frame.r9 = cap_count as u64;
                                             tx_frame.r12 = frame.r12;
                                             tx_frame.rdx = frame.rdx;
                                             tx_frame.rax = frame.rsi;
@@ -3852,18 +3895,57 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             tx_frame.r14 = frame.r14;
                                         }
                                     } else {
-                                        tx_frame.r9 = cap_count as u64;
-                                        if cap_count > 0 {
-                                            tx_frame.r12 = cap_slots[0];
-                                        } else {
-                                            tx_frame.r12 = 0;
+                                        // a-ulib-corr (F-ULIB-1-4): the
+                                        // CALL reply leg writes the full
+                                        // RecvOutput through the client's
+                                        // r14 pointer (the channel
+                                        // `ipc_call` already exposes), so
+                                        // every deposited slot is reported
+                                        // — not just cap_slots[0]. r14 == 0
+                                        // keeps the register report, which
+                                        // the narrowed deposit above
+                                        // already bounded to one slot.
+                                        let tx_out_ptr = tx_frame.r14;
+                                        if tx_out_ptr != 0 {
+                                            if tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace(
+                                                    tx_vspace,
+                                                    tx_vspace_gen,
+                                                    tx_out_ptr,
+                                                    0,
+                                                    &msg,
+                                                    &cap_slots,
+                                                    cap_count,
+                                                ) {
+                                                    copyout_failed = true;
+                                                    crate::serial_println!(
+                                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                                        err
+                                                    );
+                                                }
+                                            } else {
+                                                copyout_failed = true;
+                                                crate::serial_println!(
+                                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                                                );
+                                            }
                                         }
-                                        tx_frame.rdx = frame.rdx;
-                                        tx_frame.rax = frame.rsi;
-                                        tx_frame.r8 = frame.r8;
-                                        tx_frame.r10 = frame.r10;
-                                        tx_frame.r13 = 0;
-                                        tx_frame.r14 = frame.r14;
+                                        if copyout_failed {
+                                            tx_frame.rax = SYS_ERR_IPC_COPYOUT;
+                                        } else {
+                                            tx_frame.r9 = cap_count as u64;
+                                            if cap_count > 0 {
+                                                tx_frame.r12 = cap_slots[0];
+                                            } else {
+                                                tx_frame.r12 = 0;
+                                            }
+                                            tx_frame.rdx = frame.rdx;
+                                            tx_frame.rax = frame.rsi;
+                                            tx_frame.r8 = frame.r8;
+                                            tx_frame.r10 = frame.r10;
+                                            tx_frame.r13 = 0;
+                                            tx_frame.r14 = frame.r14;
+                                        }
                                     }
                                 },
                             ) {
@@ -3936,7 +4018,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     next_msg = MessageRegisters {
                                         info: tcb.ipc_message.info,
                                         words: tcb.ipc_message.words,
-                                        badge: tcb.ipc_message.badge,
+                                        // a-ulib-corr (F-ULIB-1-1): the
+                                        // queued message's badge field is
+                                        // always 0 — the sender's
+                                        // committed badge lives in
+                                        // `ipc_badge`, stamped by the send
+                                        // door at queue time.
+                                        badge: tcb.ipc_badge,
                                         cap_transfer: [
                                             tcb.ipc_message.cap_transfer[0].clone(),
                                             tcb.ipc_message.cap_transfer[1].clone(),
@@ -4046,7 +4134,76 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         scheduler::unblock_thread(tx_idx);
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // a-ulib-corr (F-ULIB-1-3): the wake must consume
+                        // the pending install — a producer that deposited
+                        // while we were queued committed its message under
+                        // the same hold, so word0 comes from the message,
+                        // never from the raw frame register (which still
+                        // carries SYS_REPLY_RECV itself).
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                .flatten();
+                        if let Some(pending) = pending {
+                            // 28.8 (28-rev F-1): pair iff the pending's
+                            // deposit-time class carries reply
+                            // capability — the producer's live frame
+                            // is never consulted.
+                            pair_pending_call(&pending, resumed_idx);
+                            // A pending_ipc producer was running when it
+                            // deposited — a delivered send never blocks,
+                            // and a queued sender is woken by the Received
+                            // arm that pops it. There is no waiter to
+                            // unblock here.
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            let sender_tid = pending.sender_tid;
+
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr,
+                                    sender_tid,
+                                    &pending.message,
+                                    &cap_slots,
+                                    cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+
+                            frame.rdx = pending.message.info.label;
+                            frame.rsi = sender_tid;
+                            // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                            // committed badge — the value the send door
+                            // stamped at deposit — never the receiver's
+                            // own cap badge.
+                            frame.rdi = pending.message.badge;
+                            frame.r8 = if pending.message.info.length > 1 {
+                                1
+                            } else {
+                                0
+                            };
+                            frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
+                            pending.message.words[0]
+                        } else {
+                            // A frame-completed delivery wrote the wake
+                            // result directly into the frame — return what
+                            // the frame carries (the sibling arms do the
+                            // same).
+                            unsafe { core::ptr::read_volatile(&frame.rax) }
+                        }
                     }
                 } else {
                     let result =
@@ -4091,55 +4248,61 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                             };
-                            let is_syscall = match crate::cap::space::CAP_SPACE
-                                .lock()
-                                .ipc_deposit_and_commit(
-                                    sender_idx,
-                                    sender_gen,
-                                    ThreadState::BlockedOnSend,
-                                    Some(server_root),
-                                    |_| {
-                                        Ok((
-                                            message.cap_transfer.clone(),
-                                            message.info.extra_caps,
-                                        ))
-                                    },
-                                    |tcb, _slots, _count| {
-                                        let f_addr = tcb.syscall_frame;
-                                        let is_syscall = f_addr != 0
-                                            && unsafe {
-                                                &*(f_addr as *const SyscallFrame)
-                                            }
-                                            .rax
-                                                == SYS_CALL;
-                                        if is_syscall {
-                                            tcb.state = ThreadState::BlockedOnReceive;
-                                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                            tcb.reply_thread = Some(server_idx);
-                                        }
-                                        is_syscall
-                                    },
-                                ) {
-                                Ok((_, _, is_syscall)) => is_syscall,
-                                Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV: sender {} expired in the commit window: {}",
+                            // 28.8 (28-rev F-4): capture the sender's
+                            // tid inside the commit hold — the delivered
+                            // identity is the commit-time identity.
+                            let mut sender_tid = u64::MAX;
+                            let (cap_slots, cap_count, is_syscall) =
+                                match crate::cap::space::CAP_SPACE
+                                    .lock()
+                                    .ipc_deposit_and_commit(
                                         sender_idx,
-                                        err
-                                    );
-                                    return u64::MAX;
-                                }
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                        err.message()
-                                    );
-                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_send_front(sender_idx),
-                                    );
-                                    return u64::MAX;
-                                }
-                            };
+                                        sender_gen,
+                                        ThreadState::BlockedOnSend,
+                                        Some(server_root),
+                                        |_| {
+                                            Ok((
+                                                message.cap_transfer.clone(),
+                                                message.info.extra_caps,
+                                            ))
+                                        },
+                                        |tcb, _slots, _count| {
+                                            sender_tid = tcb.tid;
+                                            let f_addr = tcb.syscall_frame;
+                                            let is_syscall = f_addr != 0
+                                                && unsafe {
+                                                    &*(f_addr as *const SyscallFrame)
+                                                }
+                                                .rax
+                                                    == SYS_CALL;
+                                            if is_syscall {
+                                                tcb.state = ThreadState::BlockedOnReceive;
+                                                // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                                tcb.reply_thread = Some(server_idx);
+                                            }
+                                            is_syscall
+                                        },
+                                    ) {
+                                    Ok(ok) => ok,
+                                    Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV: sender {} expired in the commit window: {}",
+                                            sender_idx,
+                                            err
+                                        );
+                                        return u64::MAX;
+                                    }
+                                    Err(err) => {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                            err.message()
+                                        );
+                                        let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                            |ep| ep.push_send_front(sender_idx),
+                                        );
+                                        return u64::MAX;
+                                    }
+                                };
                             if is_syscall {
                                 scheduler::with_tcb_mut(server_idx, |tcb| {
                                     tcb.reply_owed = Some(sender_idx)
@@ -4153,7 +4316,37 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread(sender_idx);
                             }
 
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            // a-ulib-corr (F-ULIB-1-2): the committed
+                            // reply message copies out like every
+                            // sibling arm — a rax-only exit would replay
+                            // the caller's previous RecvOutput verbatim.
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+
+                            frame.rdx = message.info.label;
+                            frame.rsi = sender_tid;
+                            // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                            // committed badge (its `ipc_badge`, stamped
+                            // into `message.badge` by the receive door),
+                            // never the receiver's own cap badge.
+                            frame.rdi = message.badge;
+                            frame.r8 = if message.info.length > 1 { 1 } else { 0 };
+                            frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
+
                             message.words[0]
                         }
                         Some(ReceiveResult::Blocked) => {
@@ -4203,7 +4396,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 frame.rdx = pending.message.info.label;
                                 frame.rsi = sender_tid;
-                                frame.rdi = endpoint_cap.badge; // Wait, actually pending.message has no badge, it's just endpoint badge
+                                // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                                // committed badge — stamped into
+                                // `pending.message.badge` at deposit
+                                // time — never the receiver's own
+                                // endpoint cap badge.
+                                frame.rdi = pending.message.badge;
                                 frame.r8 = if pending.message.info.length > 1 {
                                     1
                                 } else {
@@ -4344,7 +4542,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         frame.rdx = message.info.label;
                         frame.rsi = sender_tid;
-                        frame.rdi = endpoint_cap.badge;
+                        // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                        // committed badge (its `ipc_badge`, stamped
+                        // into `message.badge` by the receive door),
+                        // never the receiver's own cap badge.
+                        frame.rdi = message.badge;
                         frame.r8 = if message.info.length > 1 { 1 } else { 0 };
                         frame.r9 = cap_count as u64;
                         if cap_count > 0 {
@@ -4373,7 +4575,50 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // deposited — same as the SYS_RECV arm: there is
                             // no waiter to unblock here.
 
-                            // NO usercopy for registers-only SYS_REPLY_RECV return!
+                            // a-ulib-corr (F-ULIB-1-2): the committed
+                            // pending message copies out like every
+                            // sibling arm — a rax-only exit would replay
+                            // the caller's previous RecvOutput verbatim.
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            // 28.8 (28-rev F-4): the delivered identity
+                            // is the deposit-time tid.
+                            let sender_tid = pending.sender_tid;
+
+                            let rx_out_ptr = frame.r14;
+                            if rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output(
+                                    rx_out_ptr,
+                                    sender_tid,
+                                    &pending.message,
+                                    &cap_slots,
+                                    cap_count,
+                                ) {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                        err
+                                    );
+                                }
+                            }
+
+                            frame.rdx = pending.message.info.label;
+                            frame.rsi = sender_tid;
+                            // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                            // committed badge — stamped into
+                            // `pending.message.badge` at deposit time —
+                            // never the receiver's own cap badge.
+                            frame.rdi = pending.message.badge;
+                            frame.r8 = if pending.message.info.length > 1 {
+                                1
+                            } else {
+                                0
+                            };
+                            frame.r9 = cap_count as u64;
+                            if cap_count > 0 {
+                                frame.r12 = cap_slots[0];
+                            } else {
+                                frame.r12 = 0;
+                            }
                             pending.message.words[0]
                         } else {
                             // C3 (PLAN-PHASE9 9.2, found by the ipc_copyout
