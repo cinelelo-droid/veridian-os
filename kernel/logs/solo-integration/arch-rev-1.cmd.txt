@@ -1,0 +1,114 @@
+# arch-rev-1 — the audit-arch-1 corrective review: adversarial +
+# fidelity review of a-arch-corr (corrective e497f52f, merge
+# 126c9551) against docs/audits/AUDIT-REPORT-ARCH-1.md.
+# lane: review/arch-1 off hoplite/parion-f1e092d0 (head 126c9551)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-69e57f5bcbad459395ceee870f4a6adc)
+BASE: hoplite/parion-f1e092d0 @ 126c9551
+BRANCH: review/arch-1
+COMMITS: review arch-1: ×1
+SCOPE: docs/reviews/REV-ARCH-1.md (verdict REVISE 0c/1M/2m/3n —
+       door census + findings table + per-fix verdicts + evidence
+       record); kernel/tests/r01a-host/src/r_arch_rev1.rs x10 pins
+       (verified-good fix shapes + finding anchors + report shape
+       and no-ghost + ledger row at END with `arch-` admitted +
+       sidecar fields); `pub mod r_arch_rev1;` at END of lib.rs;
+       one `| arch-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+METHOD: re-derived every a-arch-corr claim against HEAD code (not
+       the ledger): init-order census — three CPU paths (BSP
+       mod.rs:193-199+main.rs:1429, legacy AP smp.rs:1915-1921, R2
+       AP smp.rs:2144-2146), nothing reloads a segment or the GS
+       MSRs after init_core on any path (no hotplug exists);
+       in-hold TS bracket — clear_ts/fpu_save/set_ts at
+       scheduler.rs:3944-3946, #NM clears TS at interrupts.rs:139
+       before the CQ lock at :159 — the whole-file FPU census found
+       no unbracketed FPU op under a CQ hold; owner-flush —
+       execute_switch :4352-4355 flushes pre-switch under
+       IF=0 on the owning CPU, remote doors fail closed
+       (:3131/:3247 "thread FPU state is busy"); Faulted park —
+       handle_user_fault :530-664 (cs&3 gate :532, snapshot before
+       resolution :541-551, is_none→park :564-580, Delivered/
+       Blocked arms forward-then-park :606-661); state-machine
+       totality — pick_next_inner Ready-gate :1843, timer `_` :2347,
+       unblock `_` :2845, suspend explicit :3034, fault-reply gate
+       :3435-3439, delete explicit arm :3681 with full queue/binding/
+       pending-exit teardown (i-saga precedent holds); IOAPIC —
+       every regsel→IOWIN inside without_interrupts+IOAPIC_LOCK
+       :157-163/:175-181/:193-199 incl. RMW reads; leaf lock, no
+       CAP_SPACE/CORE_QUEUES/BOUND_INTERRUPTS nesting on any caller;
+       all-4-slot redirect scan :263-277; phantom IRQ1 deleted
+       (timer.rs marker :90-92); for_write on all three callers
+       :53/:114/:322; CLGI first byte :1416, exit VMSAVE:1465→
+       VMLOAD:1467→STGI:1468. Deadline/registry axis (5): set_ts
+       after fpu_save leaves the thread unschedulable-remote —
+       the same-CPU guard refuses a foreign save; the owner CPU's
+       own next switch flushes. Findings: F-ARCH-REV-1-1 (major) —
+       unwired ring-3 doors #XM/#AC/#DB(+conditional #NP/#SS)
+       still halt/livelock (dispatch census idt.rs:157-176);
+       F-ARCH-REV-1-2 — fpu_owner survives fastpath switch-outs
+       (syscall.rs:155-199/:500) and contended flushes, never
+       cleared on delete (recycled-slot write inert via
+       fpu_init=false tcb.rs:543); F-ARCH-REV-1-3 — dead
+       fault_handler cap → with_endpoint_mut None →
+       halt_loop (cap/space.rs:1517 gate); F-ARCH-REV-1-4..6
+       (notes) — set_ts preserves_flags vs `or rax,8`; raw
+       pub-unsafe regsel primitives; claim-vs-code precision.
+       Recount re-derived at merge head: 248 .rs / 143,215 LoC /
+       558 lexical unsafe / 133 asm! — matches the merge record;
+       the corrective's own 142,690 at its branch head is honest
+       (+525 = mem-r1 + virt-rev lane content landed between).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+VERDICT:
+  REVISE — results recorded verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+exit=101
+test result: FAILED. 3485 passed; 13 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 2.01s
+failures (all prior-lane U-ledger END whitelists rejecting the new
+`| arch-rev-1 |` row — expected review-lane fallout per convention;
+the next corrective re-aims the whitelists; this lane's own pins
+r_arch_rev1 x10 all PASS):
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+Each panics verbatim 'an unexpected U-ledger row follows <lane>:'
+on this lane's row — the same shape sch-rev-1/mem-rev-1/virt-rev-1
+recorded. (The staging run before this file existed additionally
+listed this lane's own ledger pin plus the then-immature anchor
+fixes — self-resolved; the final verbatim result is above.)
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+== TCG ==
+Read-only evidence only — no TCG leg was re-run for this lane:
+the review is source-anchor + host-pin verification (the corrective
+ran the TCG legs at its own head; the merge head adds no arch-delta
+over e497f52f in the audited surface — the +525 LoC are mem-r1 +
+virt-rev lane files). TCG-only evidence conventions hold; the
+concurrency/config classes (AP-order, torn regsel, cross-CPU FPU)
+a single-CPU TCG leg cannot express are mechanism-pinned at source.
+Never hardware claims.

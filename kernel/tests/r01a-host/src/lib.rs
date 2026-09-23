@@ -8855,3 +8855,4 @@ pub mod r_virt_rev1;
 // (F-ARCH-1-9), plus the re-aim bookkeeping, the ledger-row-END +
 // successor-family whitelist, and the sidecar fields.
 pub mod r_arch_corr;
+pub mod r_arch_rev1;
