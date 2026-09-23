@@ -112,11 +112,20 @@ VERDICT: all four report findings FIXED (F-ULIB-1-1..1-4 — see GATES);
 the four notes F-ULIB-1-5..1-8 FIXED in place (each mechanical and
 safe — no carried-with-owner). Carries: none requiring wire change.
 
-HOLD DISCHARGE: TCG-only evidence throughout — no hardware claims;
-the audit's named gap stands (no TCG leg exercises the badge/no-copyout/
-SEND-wake arms) — the pins assert the arm shapes in source; no
-call/reply roundtrip leg exists in-tree to run (recorded, not
-fabricated).
+HOLD DISCHARGE: TCG-only evidence throughout — no hardware claims.
+tools/run-r27-svc-tcg.sh DOES exercise call/reply roundtrips carrying
+a badge (blk/vfs register through the registry EP via ipc_call — the
+CALL fastpath the F-ULIB-1-1 fix feeds; registry's M-U-2a
+`out.badge != 0 → REGISTER_DENIED` gate is satisfied — both
+registrations commit, no denial) plus reply-recv arms ([REG]
+reply-failure tolerated: PASS). Run on branch AND on base 474e0180
+(detached worktree, same flags): identical marker sets — the broken
+chains (chainA ordering, chainB downstream, the client-leg
+`vfs-read-range` 512-of-768 short read) are pre-existing baseline
+drift, byte-comparable, disjoint from the IPC delivery path fixed
+here. The badge/no-copyout/SEND-wake arms themselves still have no
+TCG leg (the audit's named gap stands) — the pins assert the arm
+shapes in source.
 
 ──── verbatim gate output ────
 $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
@@ -132,8 +141,47 @@ $ cargo check -p veridian-kernel --target x86_64-unknown-none
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.71s
     (warnings — pre-existing baseline, unchanged by this lane)
 
-TCG: no in-tree leg exercises the badge/no-copyout/SEND-wake reply_recv
-arms or a call/reply roundtrip carrying a badge (audit's named gap —
-recorded verbatim, not fabricated). run-r25-11-tcg tiers (iommu-smoke /
-iommu-program / pci-program,iommu-program-confirm) touch none of the
-delivery arms fixed here.
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ulib-corr-tcg --log /tmp/a-ulib-corr-tcg/serial.log --timeout 420
+[QEMU] iteration 1/1 log=/tmp/a-ulib-corr-tcg/serial.log
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=fc61f9da6141c0e1308b0d041b79e71a5e92309228db8a8c84083334847d8286
+iter1_marker_chains=BROKEN
+iter1_fail_pattern=FAIL:797:[D3] FAIL reason=vfs-read-range
+iter1_exit_status=124 (designed timeout — guest idles after evidence)
+branch serial markers:
+390:[REG] reply-failure tolerated: PASS
+495:[D3] multisector stream: PASS bytes=768 ops=1
+513:[D3] ERR leg no-hello: PASS
+517:[D3] ERR leg unknown-op: PASS
+519:[D3] ERR leg oversized-range: PASS
+575:[D3] write leg via blk: PASS bytes=512
+590:[D3] blk provider registered
+739:[D3] vfs registered
+796:[D3] read DONE at received=512
+797:[D3] FAIL reason=vfs-read-range
+
+$ bash tools/run-r27-svc-tcg.sh --run-root /tmp/a-ulib-corr-tcg-base --log /tmp/a-ulib-corr-tcg-base/serial.log --timeout 420   # detached worktree @ 474e0180
+[QEMU] iteration 1/1 log=/tmp/a-ulib-corr-tcg-base/serial.log
+[QEMU] iteration 1 exit=124 chains=A!RB!C log_sha256=70b701b4b773c6f3ebd0d1bfe6e4f08450377099384116b13367af55641c446f
+iter1_marker_chains=BROKEN
+iter1_fail_pattern=FAIL:736:[D3] FAIL reason=vfs-read-range
+iter1_exit_status=124
+base serial markers (identical set, line numbers shifted):
+390:[REG] reply-failure tolerated: PASS
+494:[D3] multisector stream: PASS bytes=768 ops=1
+513:[D3] ERR leg no-hello: PASS
+517:[D3] ERR leg unknown-op: PASS
+519:[D3] ERR leg oversized-range: PASS
+573:[D3] write leg via blk: PASS bytes=512
+589:[D3] blk provider registered
+732:[D3] vfs registered
+735:[D3] read DONE at received=512
+736:[D3] FAIL reason=vfs-read-range
+
+COMPARISON: base and branch logs agree marker-for-marker — every
+PASS leg identical (registry reply-recv, multisector stream, ERR
+legs, write leg, blk provider registered, vfs registered) and the
+same single FAIL `vfs-read-range` (512-of-768 vfs short read) at the
+same stage. Zero TCG regression attributable to this lane; the
+registry call/reply roundtrips carrying badges committed on the
+fixed kernel (blk provider + vfs registered — the M-U-2a gate
+satisfied, no REGISTER_DENIED).
