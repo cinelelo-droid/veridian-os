@@ -114,7 +114,21 @@ impl FramebufferConsole {
     ///
     /// # Safety
     /// The framebuffer address must be a valid, mapped memory region.
+    /// F-BOOT-1-7: the handoff contract is checked here too — the
+    /// bootloader refuses contract-violating modes upstream, but a
+    /// malformed handoff reaching the kernel must never bind: bpp is
+    /// 4, stride covers the width, and stride*height*bpp fits the
+    /// declared aperture.
     pub unsafe fn new(info: FramebufferInfo) -> Self {
+        assert!(
+            info.bytes_per_pixel == 4
+                && info.stride >= info.width
+                && u64::from(info.stride)
+                    * u64::from(info.height)
+                    * u64::from(info.bytes_per_pixel)
+                    <= info.size,
+            "[FB] framebuffer contract violated — refusing to bind (F-BOOT-1-7 fail-closed)"
+        );
         let max_col = info.width as usize / font::GLYPH_WIDTH;
         let max_row = info.height as usize / font::GLYPH_HEIGHT;
 
@@ -270,9 +284,13 @@ impl FramebufferConsole {
     }
 
     /// Update the framebuffer pointer to use the direct physical map offset.
+    /// F-BOOT-1-7: a checked_add — an overflowing alias must not bind.
     pub fn enable_direct_map(&mut self) {
-        let direct_map_ptr =
-            (self.info.address + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+        let direct_map_ptr = self
+            .info
+            .address
+            .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+            .expect("[FB] framebuffer direct-map alias overflowed") as *mut u32;
         self.fb_ptr = direct_map_ptr;
     }
 }

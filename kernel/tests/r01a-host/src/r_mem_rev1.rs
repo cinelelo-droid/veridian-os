@@ -643,14 +643,17 @@ mod tests {
         // Re-aim (a-virt-corr-merge): merged count 142,546.
         // Re-aim (a-arch-corr): the F-ARCH-1-1..9 fixes carry +144
         // LoC net, +1 unsafe +1 asm! (context::set_ts) → 142,690/558/133.
+        // Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +197 LoC
+        // net, −1 unsafe (step-4.5 teardown blocks fold into one in
+        // mm::finalize_identity_teardown) → 143,424/557/133.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_215, 558, 133),
-            "the post-a-arch-corr-merge recount cells drifted"
+            (248, 143_424, 557, 133),
+            "the post-a-boot-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 558;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 557;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

@@ -26,6 +26,12 @@ pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
 /// and `KERNEL_VMA` is the Direct Physical Map.
 pub const KERNEL_VMA: u64 = 0xFFFF_FFFF_8000_0000;
 
+/// Top of the bootloader's lower-half identity window — the boot page
+/// tables identity-map phys `[0, 4 GiB)`; nothing at or above this
+/// bound is reachable through an identity pointer, only through the
+/// Direct Physical Map (F-BOOT-1-3).
+pub const IDENTITY_WINDOW_TOP: u64 = 1 << 32;
+
 // ─── PhysAddr ───────────────────────────────────────────────────────────
 
 /// A physical memory address (up to 52 bits on x86_64).

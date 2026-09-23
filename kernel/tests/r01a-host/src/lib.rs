@@ -8861,3 +8861,13 @@ pub mod r_arch_corr;
 // (report shape, all twelve finding anchors, conformant anchors,
 // ledger-row-END + sidecar fields, README tally).
 pub mod r_boot_audit1;
+
+// Lane `a-boot-corr` (corr/boot-1): the audit-boot-1 corrective —
+// post-fix pins (teardown ordering, bounded handoff allocs +
+// handoff stub, gated phys_to_ptr arms + phase-2 import, claimed
+// kernel image, fail-closed map/self-test arms, fb contract,
+// read-count + handle iteration, is_valid strengthening +
+// phys_slice bound + stride doc), plus the re-aim bookkeeping, the
+// ledger-row-END + successor-family whitelist, and the sidecar
+// fields.
+pub mod r_boot_corr;

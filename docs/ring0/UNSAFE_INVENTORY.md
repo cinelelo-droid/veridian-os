@@ -293,3 +293,18 @@ F-ARCH-1-1..9 fixes). No component added or removed.
 Re-derived under the stated convention after merging `corr/arch-1` onto
 the mem-r1-corr tree: **248 .rs / 143,215 LoC / 558 lexical unsafe /
 133 `asm!`** — +144 LoC net, +1 unsafe +1 `asm!` (`context::set_ts`).
+
+## a-boot-corr recount tail (2026-09-23 — re-derived post-a-boot-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+143,424 LoC / 557 unsafe / 133 `asm!`** — +209 LoC net vs the
+a-arch-corr-merge recount, the a-boot-corr kernel/src delta (`mm/`:
+`pmm.rs` +114 (F-BOOT-1-3 window gate + two-phase Usable import),
+`vmm.rs` +19 (phys_to_ptr derefs + direct-map extent publication),
+`mod.rs` +36 (`finalize_identity_teardown` + fail-closed verify),
+`address.rs` +6 (`IDENTITY_WINDOW_TOP`); `acpi/mod.rs` +10
+(`phys_slice` extent bound); `framebuffer.rs` +18 (contract assert +
+`checked_add`); `main.rs` +6 (the finalize call)). −1 unsafe — the two
+step-4.5 teardown unsafe blocks folded into one inside
+`finalize_identity_teardown`; `asm!` unchanged (the CR3-reload pair
+moved with the teardown). No component added or removed.

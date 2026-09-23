@@ -14,9 +14,19 @@
 
 use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr};
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
-use super::pmm::PMM;
+use super::pmm::{BuddyAllocator, PMM};
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
+
+/// Rounded extent (in phys bytes) covered by the Direct Physical Map.
+/// Set by `setup_direct_map`; `phys_slice`-style readers refuse phys
+/// args beyond it (F-BOOT-1-11).
+static DIRECT_MAP_PHYS_EXTENT: AtomicU64 = AtomicU64::new(0);
+
+/// Phys upper bound covered by the direct map — 0 before it exists.
+pub(crate) fn direct_map_phys_extent() -> u64 {
+    DIRECT_MAP_PHYS_EXTENT.load(Ordering::Acquire)
+}
 
 // ─── Page Table Entry Flags ─────────────────────────────────────────────
 
@@ -338,9 +348,13 @@ impl PageTableManager {
         );
 
         unsafe {
-            // We need to access the PML4 via identity mapping (still active from bootloader)
-            // since the direct map doesn't exist yet.
-            let pml4 = &mut *(self.pml4_phys.as_u64() as *mut PageTable);
+            // We need to access the PML4 via identity mapping (still active
+            // from bootloader) since the direct map doesn't exist yet.
+            // F-BOOT-1-3: the access routes through phys_to_ptr — the
+            // identity arm below the 4 GiB window top, the direct-map
+            // arm (self-built above) above it — never an ungated
+            // `as_u64() as *mut` cast.
+            let pml4 = &mut *BuddyAllocator::phys_to_ptr::<PageTable>(self.pml4_phys.as_u64());
 
             let mut phys_mapped: u64 = 0;
             let mut pdpt_count = 0;
@@ -363,15 +377,15 @@ impl PageTableManager {
                         pmm.allocate_with_color(0, self.cache_color)
                             .expect("[VMM] Failed to allocate PDPT page")
                     };
-                    // Zero the new page table via identity mapping
-                    let ptr = pdpt_frame.as_u64() as *mut u8;
+                    // Zero the new page table (phys_to_ptr arm per F-BOOT-1-3)
+                    let ptr = BuddyAllocator::phys_to_ptr::<u8>(pdpt_frame.as_u64());
                     core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
                     pml4.entries[pml4_idx] = pdpt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
                     pdpt_count += 1;
                 }
 
                 let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
-                let pdpt = &mut *(pdpt_phys.as_u64() as *mut PageTable);
+                let pdpt = &mut *BuddyAllocator::phys_to_ptr::<PageTable>(pdpt_phys.as_u64());
 
                 // Allocate PD for this GiB
                 if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
@@ -380,13 +394,13 @@ impl PageTableManager {
                         pmm.allocate_with_color(0, self.cache_color)
                             .expect("[VMM] Failed to allocate PD page")
                     };
-                    let ptr = pd_frame.as_u64() as *mut u8;
+                    let ptr = BuddyAllocator::phys_to_ptr::<u8>(pd_frame.as_u64());
                     core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
                     pdpt.entries[pdpt_idx] = pd_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
                 }
 
                 let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
-                let pd = &mut *(pd_phys.as_u64() as *mut PageTable);
+                let pd = &mut *BuddyAllocator::phys_to_ptr::<PageTable>(pd_phys.as_u64());
 
                 // Map 512 × 2 MiB huge pages = 1 GiB
                 for pd_idx in 0..512u64 {
@@ -425,6 +439,11 @@ impl PageTableManager {
                 phys_mapped / (1024 * 1024),
                 pdpt_count
             );
+
+            // F-BOOT-1-11: publish the rounded extent so phys-arg
+            // readers (ACPI phys_slice et al.) refuse out-of-extent
+            // requests instead of dereferencing an unmapped alias.
+            DIRECT_MAP_PHYS_EXTENT.store(gib_to_map << 30, Ordering::Release);
 
             // Flush TLB by reloading CR3
             core::arch::asm!("mov cr3, {}", in(reg) self.pml4_phys.as_u64(), options(nostack));

@@ -48,8 +48,12 @@ mod tests {
     // Re-aim (a-arch-corr-merge): the F-ARCH-1-1..9 fixes carry +144
     // LoC net, +1 unsafe +1 asm! (context::set_ts) → merged recount
     // 143,215 / 558 / 133.
-    const EXPECT_LOC: usize = 143_215;
-    const EXPECT_UNSAFE: usize = 558;
+    // Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +197 LoC net,
+    // −1 unsafe (the two step-4.5 teardown blocks fold into one inside
+    // mm::finalize_identity_teardown), asm unchanged (the CR3-reload
+    // pair moved with the teardown) → recount 143,424 / 557 / 133.
+    const EXPECT_LOC: usize = 143_424;
+    const EXPECT_UNSAFE: usize = 557;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -223,7 +227,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,215", "558", "133"] {
+        for s in ["248", "143,424", "557", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
