@@ -381,9 +381,11 @@ mod tests {
             "r_mem_r1_corr mod decl missing"
         );
 
-        // Ledger: the mem-r1-corr row is the LAST row — no successor
-        // may follow it (the family list documents who may append
-        // next, and then it's THEIR pin that re-aims this row).
+        // Ledger: the mem-r1-corr row is the last row of ITS lane —
+        // only successor-family rows may follow it (the family list
+        // documents who may append next, and then it's THEIR pin
+        // that re-aims this row). Re-aimed post-audit-boot-1 to the
+        // same whitelist the audit rows use.
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
@@ -391,12 +393,13 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        // Re-aim (virt-rev-1-merge): position + successor-family
+        // Re-aim (audit-boot-1-merge): position + successor-family
         // whitelist — later lanes may append their END rows.
         let pos = rows
             .iter()
             .position(|l| l.starts_with("| mem-r1-corr |"))
             .expect("the mem-r1-corr ledger row is missing");
+        let row = rows[pos];
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
@@ -413,7 +416,6 @@ mod tests {
                 "an unexpected U-ledger row follows mem-r1-corr: {next_row:?}"
             );
         }
-        let last_row = rows[pos];
         for needle in [
             "corr/mem-r1",
             "REV-MEM-1.md",
@@ -421,7 +423,7 @@ mod tests {
             "142,408",
             "mem-r1-corr.cmd.txt",
         ] {
-            assert!(last_row.contains(needle), "mem-r1-corr row missing `{needle}`");
+            assert!(row.contains(needle), "mem-r1-corr row missing `{needle}`");
         }
         // The row that preceded it is the review's own — exactly once.
         assert_eq!(

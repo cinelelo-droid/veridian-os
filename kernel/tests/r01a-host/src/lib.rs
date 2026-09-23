@@ -8855,3 +8855,9 @@ pub mod r_virt_rev1;
 // (F-ARCH-1-9), plus the re-aim bookkeeping, the ledger-row-END +
 // successor-family whitelist, and the sidecar fields.
 pub mod r_arch_corr;
+
+// Lane `audit-boot-1` (audit/boot-1): the thirteenth external
+// adversarial audit — bootloader + handoff-contract surface pins
+// (report shape, all twelve finding anchors, conformant anchors,
+// ledger-row-END + sidecar fields, README tally).
+pub mod r_boot_audit1;
