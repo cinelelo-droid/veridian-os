@@ -373,22 +373,43 @@ mod tests {
     /// of `## U-ledger`; the sidecar exists with its fields.
     #[test]
     fn position_ledger_and_sidecar() {
-        // lib.rs END: this module's decl is the last `pub mod` line.
+        // lib.rs END: this module's decl is the last `pub mod` line
+        // of ITS lane — successor-family lanes may append after it.
+        // (Re-aimed post-audit-boot-1: the strict last-position check
+        // broke when the audit lane appended `r_boot_audit1`.)
         let lib = read_anchor(LIB);
-        let last_mod = lib
+        let mods: Vec<&str> = lib
             .lines()
             .filter(|l| l.starts_with("pub mod ") || l.starts_with("mod "))
-            .last()
-            .expect("no mod decls");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_mem_r1_corr;",
-            "r_mem_r1_corr is not the last lib.rs mod: {last_mod}"
-        );
+            .collect();
+        let pos = mods
+            .iter()
+            .position(|l| l.trim() == "pub mod r_mem_r1_corr;")
+            .expect("r_mem_r1_corr lib.rs decl missing");
+        for later in &mods[pos + 1..] {
+            let name = later.trim();
+            assert!(
+                name.starts_with("pub mod r_audit")
+                    || name.starts_with("pub mod r_a")
+                    || name.starts_with("pub mod r_cap")
+                    || name.starts_with("pub mod r_i")
+                    || name.starts_with("pub mod r_u")
+                    || name.starts_with("pub mod r_contrib")
+                    || name.starts_with("pub mod r_corr")
+                    || name.starts_with("pub mod r_sch")
+                    || name.starts_with("pub mod r_mem")
+                    || name.starts_with("pub mod r_virt")
+                    || name.starts_with("pub mod r_boot")
+                    || name.contains("audit"),
+                "an unexpected lib.rs mod follows r_mem_r1_corr: {later}"
+            );
+        }
 
-        // Ledger: the mem-r1-corr row is the LAST row — no successor
-        // may follow it (the family list documents who may append
-        // next, and then it's THEIR pin that re-aims this row).
+        // Ledger: the mem-r1-corr row is the last row of ITS lane —
+        // only successor-family rows may follow it (the family list
+        // documents who may append next, and then it's THEIR pin
+        // that re-aims this row). Re-aimed post-audit-boot-1 to the
+        // same whitelist the audit rows use.
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
@@ -396,11 +417,11 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last_row = *rows.last().expect("no ledger rows");
-        assert!(
-            last_row.starts_with("| mem-r1-corr |"),
-            "mem-r1-corr is not the last ledger row: {last_row}"
-        );
+        let mem_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| mem-r1-corr |"))
+            .expect("mem-r1-corr ledger row missing");
+        let row = rows[mem_pos];
         for needle in [
             "corr/mem-r1",
             "REV-MEM-1.md",
@@ -408,7 +429,23 @@ mod tests {
             "142,408",
             "mem-r1-corr.cmd.txt",
         ] {
-            assert!(last_row.contains(needle), "mem-r1-corr row missing `{needle}`");
+            assert!(row.contains(needle), "mem-r1-corr row missing `{needle}`");
+        }
+        for next_row in &rows[mem_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| virt-"),
+                "an unexpected U-ledger row follows mem-r1-corr: {next_row:?}"
+            );
         }
         // The row that preceded it is the review's own — exactly once.
         assert_eq!(

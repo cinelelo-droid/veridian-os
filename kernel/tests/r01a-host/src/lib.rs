@@ -8840,3 +8840,9 @@ pub mod r_arch_audit1;
 // refusal, the minors dispositions + m-I1-2 checked add, the
 // unchanged invariants, and the ledger-row-END + sidecar fields.
 pub mod r_mem_r1_corr;
+
+// Lane `audit-boot-1` (audit/boot-1): the thirteenth external
+// adversarial audit — bootloader + handoff-contract surface pins
+// (report shape, all twelve finding anchors, conformant anchors,
+// ledger-row-END + sidecar fields, README tally).
+pub mod r_boot_audit1;
