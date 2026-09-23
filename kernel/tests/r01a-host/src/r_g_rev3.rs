@@ -331,9 +331,9 @@ mod tests {
         }
     }
 
-    /// The `G-corr-3` corrective row is now the LAST row of
-    /// `## G-ledger` — exactly one row follows `G-rev-3` and it is
-    /// `G-corr-3`, running to EOF with no `| ` row after it.
+    /// The `G-corr-3` corrective row followed `G-rev-3`; the external
+    /// audit's `audit-g1` row now sits last — exactly the two successor
+    /// rows `G-corr-3` then `audit-g1` run to EOF.
     #[test]
     fn corr3_row_is_the_ledgers_last() {
         let ledger = g_ledger();
@@ -346,7 +346,12 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()));
         let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
         assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
-        assert!(rows.next().is_none(), "a ledger row follows G-corr-3");
+        // audit-g1 (the second external audit's row) appends after the
+        // corrective row — the row still sits second-to-last with only
+        // `audit-g1` following.
+        let succ = rows.next().expect("the audit-g1 row must follow G-corr-3");
+        assert_eq!(succ, "audit-g1", "a different row follows G-corr-3");
+        assert!(rows.next().is_none(), "a ledger row follows audit-g1");
     }
 
     /// The `G-rev-3` row itself is complete: verdict + counts + the

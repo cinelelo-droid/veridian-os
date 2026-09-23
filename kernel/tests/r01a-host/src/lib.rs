@@ -8087,6 +8087,14 @@ pub mod r_g_corr3;
 // ─── Lane contrib-1: the contribution docs' structural pins ─────────────
 pub mod r_contrib;
 
+// ─── Lane audit/g-assist-1: the second external audit cycle ─────────────
+// ASSIST wire + G.11 tool-call surface audit (findings-filed 0c/0M/1m/3n):
+// report presence + field shape, per-finding anchors re-derived, the
+// opaque `t\n` ride + SAVE-only v2 alphabet, own-namespace machinery,
+// the coverage matrix, the D3-pull sentinel-hole shape reproducer,
+// pre-G12 toolcall pins, and the lane row/sidecar conventions.
+pub mod r_g_audit1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
