@@ -214,3 +214,13 @@ pending-exit release on erase, the pending-record reader, and
 in-hold tid re-verify). No `unsafe`/`asm!` delta; no component
 added or removed; the phase-history row stays `pending-signoff`
 until 42-rev.
+
+## a-v1-corr recount tail (2026-09-23 — re-derived post-a-v1-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,718 LoC / 556 unsafe / 132 `asm!`** — +39 LoC vs the i1-corr2
+recount, the a-v1-corr kernel/src delta (`syscall/helpers.rs` +34,
+`syscall/mod.rs` +5; the audit-vfs-1 corrective's
+`narrow_reply_caps` SEND-only reply mint and its SYS_REPLY_RECV
+call site). No `unsafe`/`asm!` delta; no component added or
+removed.

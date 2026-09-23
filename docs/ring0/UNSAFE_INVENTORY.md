@@ -118,3 +118,19 @@ rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 corrective's `was_dying || pending_exit_recorded` conditional
 restore, pending-exit release on erase, the pending-record reader,
 and in-hold tid re-verify); no `unsafe`/`asm!` delta.
+
+### a-v1-corr recount row (2026-09-23 — re-derived post-a-v1-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,718
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++39 LoC vs the i1-corr2 row — the a-v1-corr kernel/src delta
+(`syscall/helpers.rs` +34, `syscall/mod.rs` +5; the audit-vfs-1
+corrective's `narrow_reply_caps` SEND-only reply mint and its
+SYS_REPLY_RECV call site). No `unsafe`/`asm!` delta.

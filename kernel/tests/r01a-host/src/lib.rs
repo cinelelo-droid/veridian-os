@@ -8381,4 +8381,15 @@ pub mod r_v_audit1;
 // report fields, ledger-row-at-END, sidecar fields, tally consistency.
 pub mod r_i_rev2;
 
+// Lane `a-v1-corr` (corr/a-v1): the audit-vfs-1 corrective — the
+// reply-path SEND-only mint (narrow_reply_caps on SYS_REPLY_RECV),
+// the vfs owns_fd pre-bound, the send_seek clamp parity, the tmpfs
+// generation widen, the registry length bound + NAME_TAKEN dup
+// refuse, the wire-name bound on all three authorities, the tmpfs
+// CLOSE stage fill; refusal-lattice arms (Endpoint+READ recv, GRANT
+// transfer + mint precondition), ABI-surface-unchanged anchors,
+// ledger-row-at-END + sidecar fields, and the r_v_audit1 re-aim
+// assertions.
+pub mod r_v1_corr;
+
 

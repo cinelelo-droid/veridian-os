@@ -51,13 +51,14 @@ use libveridian::types::{
     VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err, d3_vfs_val, D3_BULK_MAX, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_ACK,
+    d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS,
+    D3_OP_ACK,
     D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO, D3_OP_LOAD_RANGE,
     D3_OP_NEXT, D3_OP_STORE_CHUNK,
     D3_OP_STORE_RANGE, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
     D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_READ_ONLY, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
-    D3_VFS_LS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK,
+    D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK,
     D3_VFS_SEEK, D3_VFS_SEEK_CUR, D3_VFS_SEEK_END, D3_VFS_SEEK_SET, D3_VFS_SESS_STAGE,
     D3_VFS_STAT, D3_VFS_TYPE_FILE, D3_VFS_WRITE,
 };
@@ -616,6 +617,12 @@ fn serve_op(
         }
         D3_VFS_OPEN => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: interior-NUL wire names refuse malformed —
+            // `a\0x`/`a\0y` can never truncate onto `a`'s object.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
             let response = client.open(
                 PathRef::new(name.as_ptr() as u64, name_len as u32),
@@ -644,7 +651,11 @@ fn serve_op(
                 err_marker(op, "short-args");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
-            if !sess.owns_fd(idx, out[5] + 1) {
+            // A-V1-2: tmpfs parity — bound the fd word before the +1
+            // token arithmetic: `u64::MAX` wraps to the table's 0
+            // empty sentinel and `contains(&0)` admits any session
+            // with a free slot.
+            if out[5] >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, out[5] + 1) {
                 err_marker(op, "bad-handle");
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             }
@@ -677,7 +688,8 @@ fn serve_op(
                 err_marker(op, "short-args");
                 return d3_vfs_err(D3_VFS_ERR_MALFORMED);
             }
-            if !sess.owns_fd(idx, out[5] + 1) {
+            // A-V1-2: see READ — bound the fd word before the +1.
+            if out[5] >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, out[5] + 1) {
                 err_marker(op, "bad-handle");
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             }
@@ -700,7 +712,8 @@ fn serve_op(
         }
         D3_VFS_CLOSE => {
             let fdv = out[5];
-            if !sess.owns_fd(idx, fdv + 1) {
+            // A-V1-2: see READ — bound the fd word before the +1.
+            if fdv >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, fdv + 1) {
                 err_marker(op, "bad-handle");
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             }
@@ -741,6 +754,11 @@ fn serve_op(
         // `[byte_len, type]` staged pull; not-found on a path miss.
         D3_VFS_STAT => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: see OPEN — refuse interior-NUL wire names.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
             match client.transport_mut().entry_by_name(&name[..name_len]) {
                 Some((size, _writable)) => {
@@ -759,7 +777,8 @@ fn serve_op(
         // `[op, handle, whence, offset]` — clamped reposition, replies
         // `ACK | new_off << 32`. Replaces re-open for ranged reads.
         D3_VFS_SEEK => {
-            if !sess.owns_fd(idx, out[5] + 1) {
+            // A-V1-2: see READ — bound the fd word before the +1.
+            if out[5] >= D3_VFS_MAX_FDS as u64 || !sess.owns_fd(idx, out[5] + 1) {
                 err_marker(op, "bad-handle");
                 return d3_vfs_err(D3_VFS_ERR_BAD_HANDLE);
             }

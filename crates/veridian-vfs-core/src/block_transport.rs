@@ -592,11 +592,15 @@ where
             SeekWhence::Cur => open.offset as i128,
             SeekWhence::End => entry.byte_len as i128,
         };
+        // A-V1-3: tmpfs parity — the seek target clamps into the
+        // file (`0..=byte_len`) instead of erroring: underflow lands
+        // at 0 and positive overflow (incl. past `i64::MAX`) lands at
+        // `byte_len`, so the wire's `clamped to the file` contract
+        // holds for both signs.
         let new_offset = base + req.offset as i128;
-        if new_offset < 0 || new_offset > i64::MAX as i128 {
-            return fail(VfsError::InvalidInput, open.offset.min(i64::MAX as u64) as i64);
-        }
-        self.handles[index].as_mut().unwrap().offset = new_offset as u64;
+        let clamped =
+            new_offset.clamp(0, entry.byte_len.min(i64::MAX as u64) as i128);
+        self.handles[index].as_mut().unwrap().offset = clamped as u64;
         SeekResponse {
             header: VfsReplyHeader::ok(
                 VfsOpcode::Seek,
@@ -604,7 +608,7 @@ where
                 req.header.pid,
                 SeekResponse::payload_size(),
             ),
-            offset: new_offset as i64,
+            offset: clamped as i64,
         }
     }
 

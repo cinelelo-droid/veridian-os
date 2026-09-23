@@ -3509,7 +3509,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 match resolve_send_caps(&root, extra_caps, frame.r12) {
-                    Ok(caps) => {
+                    Ok(mut caps) => {
+                        // A-V1-1: reply-delivered endpoint caps mint
+                        // SEND-only — READ (the recv gate) and GRANT
+                        // (re-deposit) are dropped kernel-side before
+                        // the reply reaches the waiting caller.
+                        narrow_reply_caps(&mut caps);
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
                     }

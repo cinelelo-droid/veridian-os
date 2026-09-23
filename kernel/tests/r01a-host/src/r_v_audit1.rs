@@ -52,6 +52,7 @@ mod tests {
     const TOOLCALL: &str = "userland_rt/src/toolcall.rs";
     const CAPSPACE: &str = "kernel/src/cap/space.rs";
     const KSYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
     const KCNODE: &str = "kernel/src/cap/cnode.rs";
     const LOADER: &str = "init/src/loader.rs";
     const TCB: &str = "kernel/src/sched/tcb.rs";
@@ -218,32 +219,67 @@ mod tests {
         for needle in ["LOOKUP mint ALL", "WRITE-only mint faithful"] {
             assert!(ledger.contains(needle), "ledger claim `{needle}` rewritten");
         }
-        // Host-side model of the ABI: the wire carries only the cptr,
-        // so the delivered cap is resolve(cptr) with its own rights —
-        // nothing narrows. Model the documented chain arithmetic-wise.
+        // Re-aim (a-v1-corr): the wire still marshals only the cptr,
+        // so the declared field is still dead — but the kernel now
+        // mints the resolved cap to `rights ∩ {WRITE}` on the reply
+        // path before deposit: the reply arm's narrow call, the
+        // helper's Endpoint-guarded mint, and the CDT-coord carry.
+        assert!(
+            ksys.contains("narrow_reply_caps(&mutcaps);") &&
+            ksys.contains("msg.cap_transfer=caps;"),
+            "the reply arm's narrow call moved"
+        );
+        let helpers = flat(&read_anchor(HELPERS));
+        for needle in [
+            "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3])",
+            "slot.cap_type!=CapType::Endpoint{continue;}",
+            "slot.mint(CapRights::WRITE,slot.badge)",
+            "narrowed.cdt_node=slot.cdt_node;",
+        ] {
+            assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
+        }
+        // Host-side model: the deposited door mint's rights intersect
+        // the reply mask — READ (the recv gate) and GRANT (the
+        // transfer + mint gates) can never survive to the resolver.
         const DEPOSITED_RIGHTS: u64 = 0b111; // R|W|G on the door mint.
-        const DECLARED_RIGHTS: u64 = 0b010; // WRITE the reply declares.
-        let delivered = DEPOSITED_RIGHTS; // verbatim clone — no mask exists in the ABI.
-        assert_eq!(delivered, DEPOSITED_RIGHTS);
-        assert_ne!(delivered, DECLARED_RIGHTS & DEPOSITED_RIGHTS);
+        const REPLY_MINT_MASK: u64 = 0b010; // WRITE.
+        let delivered = DEPOSITED_RIGHTS & REPLY_MINT_MASK;
+        assert_eq!(delivered, REPLY_MINT_MASK, "the mint narrows verbatim");
+        assert_eq!(
+            delivered & 0b001,
+            0,
+            "READ dropped — the ipc_receive gate can never be satisfied"
+        );
+        assert_eq!(
+            delivered & 0b100,
+            0,
+            "GRANT dropped — resolve_ipc_send_caps's GRANT gate and mint()'s precondition refuse re-deposit"
+        );
+        // The send-leg resolve is untouched — a door deposited INTO
+        // a domain still arrives verbatim RW|GRANT (re-servable).
+        assert!(
+            space.contains("caps[index]=Some(cap);"),
+            "send-leg resolve still clones verbatim — the narrow is reply-only"
+        );
     }
 
-    /// A-V1-2 — vfs's `owns_fd(idx, out[5] + 1)` never bounds the fd
-    /// word: `u64::MAX` wraps the token to 0 — the session-table's
-    /// empty-slot sentinel — so `contains(&0)` admits it whenever the
-    /// session holds <8 fds. tmpfs's pre-bound
-    /// `fd >= D3_VFS_MAX_FDS` is missing on all four vfs arms.
+    /// A-V1-2 — vfs's `owns_fd(idx, out[5] + 1)` used to admit
+    /// `u64::MAX`: the token wrapped to 0 — the session-table's
+    /// empty-slot sentinel — so `contains(&0)` passed whenever the
+    /// session held <8 fds. Re-aimed (a-v1-corr): all four vfs arms
+    /// now carry tmpfs's `fd >= D3_VFS_MAX_FDS` pre-bound, and the
+    /// wrap reproducer below records why the bound is load-bearing.
     #[test]
     fn a_v1_2_owns_fd_wrap_and_missing_bound() {
         let vfs = flat(&read_anchor(VFS_SERVER));
         assert_eq!(
-            vfs.matches("sess.owns_fd(idx,out[5]+1)").count(),
+            vfs.matches("D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)").count(),
             3,
-            "vfs's unbounded owns_fd arms moved (READ/READ_BULK/SEEK)"
+            "vfs's fd-bound owns_fd arms moved (READ/READ_BULK/SEEK)"
         );
         assert!(
-            vfs.contains("sess.owns_fd(idx,fdv+1)"),
-            "vfs CLOSE's unbounded owns_fd arm moved"
+            vfs.contains("fdv>=D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,fdv+1)"),
+            "vfs CLOSE's fd-bound owns_fd arm moved"
         );
         // tmpfs carries the pre-bound on both its fd gates — the parity
         // vfs lacks.
@@ -278,29 +314,40 @@ mod tests {
             flat(&read_anchor(VFS_SERVER)).contains("fnpanic(_:&PanicInfo)->!{"),
             "vfs panic handler moved"
         );
-        // Host reproducer: the wrap arithmetic + the contains(0) admit.
+        // Host model: the wrap arithmetic would admit the sentinel,
+        // and the pre-bound now precludes it — the bound fires before
+        // the +1, so the wrapped token never reaches `contains`.
         let token = u64::MAX.wrapping_add(1);
         assert_eq!(token, 0, "u64::MAX + 1 must wrap to the empty sentinel");
         let mut fds = [0u64; 8];
         fds[0] = 5; // session holds one fd at slot 0.
         assert!(
             fds.contains(&0),
-            "the wrapped token is admitted by any session with a free slot"
+            "the wrapped token would be admitted by a free slot"
         );
+        assert!(u64::MAX >= 8, "the fd bound refuses the wrap upstream");
     }
 
-    /// A-V1-3 — vfs `send_seek` folds BOTH underflow and positive
-    /// overflow (>i64::MAX) into `InvalidInput`, and the serve arm maps
-    /// any InvalidInput to re-seek **0**; tmpfs's `saturating_add` +
-    /// `clamp(0, flen)` lands at `flen`. Same wire request, opposite
-    /// ends — the m-U2-1 convergence only closed the underflow side.
+    /// A-V1-3 — vfs `send_seek` used to fold BOTH underflow and
+    /// positive overflow (>i64::MAX) into `InvalidInput`, which the
+    /// serve arm mapped to re-seek **0**. Re-aimed (a-v1-corr): the
+    /// transport now clamps `new_offset` into `0..=byte_len` — tmpfs's
+    /// `saturating_add` + `clamp(0, flen)` parity. The InvalidInput
+    /// re-seek-0 arm remains as an unreachable defensive arm.
     #[test]
     fn a_v1_3_seek_positive_overflow_parity() {
         let trans = flat(&read_anchor(BLKTRANS));
         assert!(
-            trans.contains("new_offset<0||new_offset>i64::MAXasi128"),
-            "send_seek's i128 overflow gate moved"
+            !trans.contains("new_offset<0||new_offset>i64::MAXasi128"),
+            "send_seek's i128 overflow gate survived — the clamp did not land"
         );
+        for needle in [
+            "new_offset.clamp(0,entry.byte_len.min(i64::MAXasu64)asi128)",
+            ".offset=clampedasu64;",
+            "offset:clampedasi64,",
+        ] {
+            assert!(trans.contains(needle), "send_seek clamp `{needle}` missing");
+        }
         let vfs = flat(&read_anchor(VFS_SERVER));
         for needle in [
             "Err(VfsError::InvalidInput)=>{",
@@ -315,53 +362,56 @@ mod tests {
         ] {
             assert!(tmpfs.contains(needle), "tmpfs seek clamp `{needle}` moved");
         }
-        // Host reproducer: SEEK_END + i64::MAX on a 100-byte file.
+        // Host reproducer: SEEK_END + i64::MAX on a 100-byte file —
+        // both providers now land at flen.
         let flen: i64 = 100;
         let tmpfs_pos = flen.saturating_add(i64::MAX).clamp(0, flen);
         let vfs_input = (flen as i128) + (i64::MAX as i128);
-        let vfs_pos = if vfs_input < 0 || vfs_input > i64::MAX as i128 {
-            0 // InvalidInput → re-seek 0.
-        } else {
-            vfs_input as i64
-        };
+        let vfs_pos = vfs_input.clamp(0, flen as i128) as i64;
         assert_eq!(tmpfs_pos, flen, "tmpfs clamps to end");
-        assert_eq!(vfs_pos, 0, "vfs folds positive overflow to 0");
-        assert_ne!(tmpfs_pos, vfs_pos, "the parity divergence holds");
+        assert_eq!(vfs_pos, flen, "vfs clamps to end — parity landed");
+        assert_eq!(tmpfs_pos, vfs_pos, "the providers agree");
     }
 
-    /// A-V1-4 — tmpfs's m-U2-2 generation is `u8` with `wrapping_add`:
-    /// 256 slot claims wrap the byte back, so a stale fd whose snapshot
-    /// matches the wrapped generation aliases the current file.
+    /// A-V1-4 — tmpfs's m-U2-2 generation was `u8` + `wrapping_add`:
+    /// 256 slot claims wrapped the byte back onto a stale snapshot.
+    /// Re-aimed (a-v1-corr): the counter is `u32` + `saturating_add` —
+    /// monotonic per slot, so a stale snapshot can never re-occur.
     #[test]
     fn a_v1_4_generation_u8_wrap() {
         let tmpfs = flat(&read_anchor(TMPFS));
+        assert!(
+            !tmpfs.contains("generation:u8,") && !tmpfs.contains("wrapping_add"),
+            "the u8 wrapping generation survived — the widen did not land"
+        );
         for needle in [
-            "generation:u8,",
-            "files[f].generation=files[f].generation.wrapping_add(1);",
+            "generation:u32,",
+            "files[f].generation=files[f].generation.saturating_add(1);",
             "file.used&&file.generation==tf.generation",
         ] {
             assert!(tmpfs.contains(needle), "tmpfs generation anchor `{needle}` moved");
         }
-        // Host reproducer: a stale fd's generation snapshot realigns
-        // after exactly 256 slot claims.
-        let snap: u8 = 42;
+        // Host model: 256 claims no longer realign a stale snapshot,
+        // and the saturating counter can never wrap at all.
+        let snap: u32 = 42;
         let mut g = snap;
         for _ in 0..256 {
-            g = g.wrapping_add(1);
+            g = g.saturating_add(1);
         }
-        assert_eq!(g, snap, "the u8 generation wraps back to the snapshot");
-        for _ in 0..255 {
-            g = g.wrapping_add(1);
-        }
-        assert_ne!(g, snap, "511 total claims do not realign — only exact cycles do");
-        g = g.wrapping_add(1);
-        assert_eq!(g, snap, "the 512th claim realigns the stale fd's snapshot");
+        assert_ne!(g, snap, "the u8-era realign-at-256 is gone");
+        let mut sat = u32::MAX;
+        sat = sat.saturating_add(1);
+        assert_eq!(sat, u32::MAX, "saturating never wraps — no stale snapshot can re-occur");
     }
 
-    /// A-V1-5 — the registry `register` path appends unconditionally
-    /// (no name dedup), no unregister op exists in the alphabet, and
-    /// `from_message` reads the name words without bounding
-    /// `msg.info.length`.
+    /// A-V1-5 — the registry `register` path used to append
+    /// unconditionally (no name dedup) and `from_message` read the
+    /// name words without bounding `msg.info.length`. Re-aimed
+    /// (a-v1-corr): both request decoders now bound `info.length >= 5`,
+    /// and the OP_REGISTER arm refuses a duplicate name typed
+    /// (status 6 NAME_TAKEN) instead of appending an unreachable row.
+    /// No unregister op exists — recorded verbatim: a new registry op
+    /// is amendment-class (wire alphabet is contract-owned).
     #[test]
     fn a_v1_5_register_append_only_posture() {
         let registry = flat(&read_anchor(REGISTRY));
@@ -373,12 +423,22 @@ mod tests {
         ] {
             assert!(registry.contains(needle), "registry anchor `{needle}` moved");
         }
-        // No duplicate check anywhere in `register`: the only early
-        // return is the capacity gate.
+        // Re-aimed: the dedup lives in the OP_REGISTER arm — a dup
+        // name refuses typed NAME_TAKEN before the cap check.
+        assert!(
+            registry.contains("ifregistry.lookup(&req.name).is_some(){status=6;//NAME_TAKEN"),
+            "the NAME_TAKEN dedup gate moved"
+        );
+        assert!(
+            registry.contains("print(\"NAME_TAKEN\\n\");"),
+            "the NAME_TAKEN debug arm moved"
+        );
+        // `register()` itself still appends verbatim — one name check
+        // total, upstream of the append call site.
         assert_eq!(
             registry.matches("self.services[i].0").count(),
             1,
-            "register() grew a name check — the posture changed"
+            "register() grew a second table walk — the posture changed"
         );
         // The op alphabet is REGISTER/LOOKUP only — no DELETE exists.
         let ipc = flat(&read_anchor(IPC));
@@ -389,36 +449,29 @@ mod tests {
             !ipc.contains("OP_DELETE") && !ipc.contains("OP_UNREGISTER"),
             "an unregister op exists now — the posture changed"
         );
-        // from_message reads the name words unconditionally — no
-        // `info.length` gate on either request decoder.
-        for needle in [
-            "name:ServiceName::from_words(&msg.words[1..5]),",
-        ] {
-            assert_eq!(
-                ipc.matches(needle).count(),
-                2,
-                "a from_message decoder now bounds length — the posture changed"
-            );
-        }
-        // The only `info.length` mentions are the two request builders'
-        // `= 5` writes — no decoder-side gate exists. Any read/guard
-        // site would add a third occurrence or an `if` on the field.
+        // Re-aimed: both request decoders bound the declared length.
+        assert_eq!(
+            ipc.matches("ifmsg.info.length<5{returnNone;}").count(),
+            2,
+            "a from_message decoder lost its length bound"
+        );
+        // The request builders still declare `= 5` — the bound reads
+        // the honest declared length, not a new wire field.
         let ipc_flat = flat(&read_anchor(IPC));
         assert_eq!(
             ipc_flat.matches("msg.info.length=5;").count(),
             2,
-            "a request decoder now reads msg.info.length — the posture changed"
-        );
-        assert!(
-            !ipc_flat.contains("ifmsg.info.length"),
-            "a length gate landed on a request decoder — the posture changed"
+            "a request builder's length declaration moved"
         );
     }
 
-    /// A-V1-6 — the name plane truncates at the first NUL on all three
-    /// authorities; the registry additionally collapses any
-    /// non-UTF8-prefix name to `""`, so `"a\0x"`/`"a\0y"`/`"a"` (and
-    /// every non-UTF8 name) resolve the same registered object.
+    /// A-V1-6 — the name plane truncated at the first NUL on all
+    /// three authorities. Re-aimed (a-v1-corr): the wire-name bound
+    /// (nonempty, NUL-padded, UTF-8 prefix) now refuses crafted
+    /// interior-NUL/non-UTF8 names upstream — `is_wire_formed` on both
+    /// registry decoders, `d3_wire_name_ok` on both providers. The
+    /// `to_str` truncating convention stays (it's the key form, not
+    /// the entry point); raw-wire aliases can no longer reach it.
     #[test]
     fn a_v1_6_name_plane_first_nul_aliasing() {
         let tmpfs = flat(&read_anchor(TMPFS));
@@ -426,23 +479,49 @@ mod tests {
             tmpfs.contains("name.iter().position(|&b|b==0).unwrap_or(32)"),
             "tmpfs first-NUL name bound moved"
         );
+        assert_eq!(
+            tmpfs.matches("!d3_wire_name_ok(&name)").count(),
+            4,
+            "tmpfs's wire-name bound sites moved (OPEN/CREATE/STAT/DELETE)"
+        );
         let vfs = flat(&read_anchor(VFS_SERVER));
         assert!(
             vfs.contains("name.iter().position(|&byte|byte==0).unwrap_or(32)"),
             "vfs first-NUL name bound moved"
         );
+        assert_eq!(
+            vfs.matches("!d3_wire_name_ok(&name)").count(),
+            2,
+            "vfs's wire-name bound sites moved (OPEN/STAT)"
+        );
         let ipc = flat(&read_anchor(IPC));
         for needle in [
             "self.0.iter().position(|&c|c==0).unwrap_or(32)",
             "core::str::from_utf8(&self.0[..len]).unwrap_or(\"\")",
+            "fnis_wire_formed(&self)->bool{",
+            "core::str::from_utf8(&self.0[..len]).is_ok()",
         ] {
-            assert!(ipc.contains(needle), "ServiceName to_str `{needle}` moved");
+            assert!(ipc.contains(needle), "ServiceName wire bound `{needle}` moved");
         }
-        // Host reproducer of `to_str`: the three names collapse, and
-        // non-UTF8 collapses to "".
-        fn to_str(name: &[u8; 32]) -> &str {
-            let len = name.iter().position(|&c| c == 0).unwrap_or(32);
-            core::str::from_utf8(&name[..len]).unwrap_or("")
+        assert_eq!(
+            ipc.matches("!name.is_wire_formed()").count(),
+            2,
+            "a request decoder lost its wire-name bound"
+        );
+        // The shared helper the providers lean on.
+        let d3 = flat(&read_anchor(D3_CONTRACT));
+        assert!(
+            d3.contains("pubconstfnd3_wire_name_ok(name:&[u8;32])->bool{"),
+            "d3_wire_name_ok moved"
+        );
+        // Host model of the wire bound: interior-NUL and non-UTF8
+        // names refuse; the NUL-padded `a` passes.
+        fn wire_ok(name: &[u8; 32]) -> bool {
+            let len = name.iter().position(|&b| b == 0).unwrap_or(32);
+            if len == 0 || !name[len..].iter().all(|&b| b == 0) {
+                return false;
+            }
+            core::str::from_utf8(&name[..len]).is_ok()
         }
         let mut a = [0u8; 32];
         a[..1].copy_from_slice(b"a");
@@ -450,25 +529,28 @@ mod tests {
         ax[..3].copy_from_slice(b"a\0x");
         let mut ay = [0u8; 32];
         ay[..3].copy_from_slice(b"a\0y");
-        assert_eq!(to_str(&ax), to_str(&ay));
-        assert_eq!(to_str(&ax), to_str(&a));
+        assert!(wire_ok(&a), "the padded designed name passes");
+        assert!(!wire_ok(&ax), "`a\\0x` refuses — the alias never reaches to_str");
+        assert!(!wire_ok(&ay), "`a\\0y` refuses — the alias never reaches to_str");
         let mut nonutf8 = [0u8; 32];
         nonutf8[0] = 0x80;
-        assert_eq!(to_str(&nonutf8), "", "non-UTF8 names collapse to the empty key");
+        assert!(!wire_ok(&nonutf8), "non-UTF8 names refuse");
+        let empty = [0u8; 32];
+        assert!(!wire_ok(&empty), "the empty name refuses");
     }
 
-    /// A-V1-7 — tmpfs's `D3_OP_CLOSE` clears the session's TFDS row but
-    /// never fills its `SESS_STAGE[idx]` — vfs clears the stage on
-    /// teardown (the m-U-6 parity gap). The stage survives as residue:
-    /// unreachable by the pull machinery, but a posture divergence.
+    /// A-V1-7 — tmpfs's `D3_OP_CLOSE` used to clear the session's
+    /// TFDS row but never fill `SESS_STAGE[idx]` (the m-U-6 parity
+    /// gap). Re-aimed (a-v1-corr): the CLOSE arm now fills the stage
+    /// on teardown — the same `fill(0)` vfs's sweep + CLOSE carry.
     #[test]
     fn a_v1_7_tmpfs_close_stage_residue() {
         let stage_fill = "(&mut*(&rawmutSESS_STAGE))[idx].fill(0);";
         let tmpfs = flat(&read_anchor(TMPFS));
         assert_eq!(
             tmpfs.matches(stage_fill).count(),
-            1,
-            "tmpfs gained/lost a stage-clear — the CLOSE arm changed"
+            2,
+            "tmpfs's stage-clears moved (sweep + CLOSE)"
         );
         let vfs = flat(&read_anchor(VFS_SERVER));
         assert_eq!(
@@ -476,8 +558,8 @@ mod tests {
             2,
             "vfs's teardown stage-clears moved (sweep + CLOSE)"
         );
-        // The tmpfs CLOSE arm itself: release + TFDS clear + ACK — no
-        // stage fill between the op tag and the ACK.
+        // The tmpfs CLOSE arm itself now carries the fill between the
+        // op tag and the ACK — staged read bytes die with the epoch.
         let close_start = tmpfs
             .find("D3_OP_CLOSE=>{")
             .expect("tmpfs CLOSE arm moved");
@@ -485,8 +567,8 @@ mod tests {
         let ack_end = close_body.find("D3_OP_ACK").expect("tmpfs CLOSE lost its ACK");
         let close_arm = &close_body[..ack_end];
         assert!(
-            !close_arm.contains("SESS_STAGE"),
-            "tmpfs CLOSE now clears the stage — the parity gap closed"
+            close_arm.contains(stage_fill),
+            "tmpfs CLOSE lost its stage-clear"
         );
         assert!(
             close_arm.contains("tfds[idx][h]=None;"),

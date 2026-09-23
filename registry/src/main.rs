@@ -89,7 +89,13 @@ pub extern "C" fn _start() -> ! {
                 if out.badge != 0 {
                     status = 5; // REGISTER_DENIED
                 } else if let Some(req) = RegisterRequest::from_message(&msg) {
-                    if out.extra_caps_count > 0 {
+                    // A-V1-5: the registry is one row per name — a
+                    // duplicate REGISTER refuses typed instead of
+                    // appending an unreachable row (LOOKUP takes the
+                    // first hit, so a dup would silently shadow).
+                    if registry.lookup(&req.name).is_some() {
+                        status = 6; // NAME_TAKEN
+                    } else if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
                         if !registry.register(req.name, cap_cptr) {
                             status = 3; // REGISTRY_FULL
@@ -129,6 +135,8 @@ pub extern "C" fn _start() -> ! {
                 print("MISSING_CAPABILITY\n");
             } else if status == 5 {
                 print("REGISTER_DENIED\n");
+            } else if status == 6 {
+                print("NAME_TAKEN\n");
             } else {
                 print("UNKNOWN\n");
             }
@@ -152,13 +160,15 @@ pub extern "C" fn _start() -> ! {
             reply_msg.cap_transfer[0] = Some(Capability {
                 cap_type: CapType::Endpoint, // Assumption for Naming Server
                 object_ref: cptr,
-                // a-i1-corr/A-I1-5: the LOOKUP mint narrows to
-                // WRITE-only — every in-tree resolver need is SEND on
-                // the resolved endpoint, and GRANT/READ were minted
-                // wider than any resolver's use. A service that ever
-                // needs more declares its granted rights as a
-                // registration field at OP_REGISTER, not a blanket
-                // LOOKUP right.
+                // a-v1-corr/A-V1-1: declared WRITE is still marshaled
+                // out only as `object_ref` — the real narrowing now
+                // lives kernel-side (`narrow_reply_caps` on the
+                // reply path): the deposited endpoint cap arrives
+                // SEND-only, so a resolver can send/call but never
+                // receive on the service door nor re-deposit it.
+                // A service that ever needs more declares its granted
+                // rights as a registration field at OP_REGISTER —
+                // a wire shape, not a LOOKUP-rights widening.
                 rights: CapRights::WRITE,
                 badge: 0, // Delegating without a new badge (or keeping the current)
             });
