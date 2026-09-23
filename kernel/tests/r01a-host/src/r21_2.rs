@@ -632,7 +632,7 @@ mod tests {
             scope.spawn(|| {
                 barrier.wait();
                 om::arm();
-                vmm::destroy_vspace(root, &space).expect("destroy_vspace");
+                vmm::destroy_vspace(root, vmm::vspace_generation_of(root), &space).expect("destroy_vspace");
                 om::disarm();
             });
         });
@@ -677,8 +677,9 @@ mod tests {
 
     // ────────────────────────────────────────────────────────────────
     // L-ORD-8: register-vs-destroy interleave — the tri-state never
-    // lies: Registered ⟺ live record ∧ no tombstone; Destroyed ⟺ no
-    // record ∧ tombstone.
+    // lies: Registered ⟺ live record ∧ no tombstone for its OWN
+    // incarnation (a tombstone for a superseded incarnation is legal);
+    // Destroyed ⟺ no record ∧ tombstone.
     // ────────────────────────────────────────────────────────────────
     #[test]
     fn l_ord_8_register_destroy_interleave_tri_state() {
@@ -700,7 +701,7 @@ mod tests {
                 scope.spawn(|| {
                     barrier.wait();
                     om::arm();
-                    let _ = vmm::destroy_vspace(root, &space);
+                    let _ = vmm::destroy_vspace(root, vmm::vspace_generation_of(root), &space);
                     om::disarm();
                 });
             });
@@ -714,11 +715,25 @@ mod tests {
                 .lock()
                 .roots
                 .iter()
-                .any(|r| *r == root);
+                .any(|(r, _)| *r == root);
             match state {
                 VSpaceRegistration::Registered => {
                     assert!(live, "Registered requires a live record");
-                    assert!(!tombstoned, "Registered forbids a tombstone");
+                    // F-MEM-REV-1-1: the tombstone is one-way — a
+                    // superseded incarnation's tombstone MAY persist
+                    // under a re-issued phys; what Registered forbids
+                    // is a tombstone naming the live record's own
+                    // generation (or newer — register refuses those).
+                    let own_gen = vmm::vspace_generation_of(root);
+                    let self_tombstoned = vmm::DESTROYED_VSPACES
+                        .lock()
+                        .roots
+                        .iter()
+                        .any(|(r, g)| *r == root && *g >= own_gen);
+                    assert!(
+                        !self_tombstoned,
+                        "Registered forbids a tombstone for its incarnation"
+                    );
                 }
                 VSpaceRegistration::Destroyed => {
                     assert!(!live, "Destroyed forbids a live record");
@@ -983,12 +998,12 @@ mod tests {
 
         for i in 0..8usize {
             assert!(
-                scheduler::record_pending_exit(i + 1, PhysAddr::new(0x1000 * (i as u64 + 1))),
+                scheduler::record_pending_exit(i + 1, PhysAddr::new(0x1000 * (i as u64 + 1)), 0),
                 "record {i} accepted"
             );
         }
         assert!(
-            !scheduler::record_pending_exit(9, PhysAddr::new(0x9000)),
+            !scheduler::record_pending_exit(9, PhysAddr::new(0x9000), 0),
             "a full table refuses — the exiting thread stays blocked"
         );
         assert_eq!(scheduler::pending_exit_count(), 8);

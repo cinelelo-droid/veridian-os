@@ -280,7 +280,13 @@ pub struct VmxRegion {
 impl Drop for VmxRegion {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
-        let _ = pmm.free(self.phys, 0);
+        if let Err(err) = pmm.free(self.phys, 0) {
+            crate::serial_println!(
+                "[VMX] VmxRegion drop: free of {:#x} refused ({:?}) — frame not reclaimed",
+                self.phys.as_u64(),
+                err
+            );
+        }
     }
 }
 
@@ -435,13 +441,25 @@ impl VmxRegion {
             pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
-            let _ = PMM.lock().free(phys, 0);
+            if let Err(err) = PMM.lock().free(phys, 0) {
+                crate::serial_println!(
+                    "[VMX] alignment rollback free of {:#x} refused ({:?})",
+                    phys.as_u64(),
+                    err
+                );
+            }
             return Err(VmxError::OutOfMemory(kind));
         }
         let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
             Some(v) => v,
             None => {
-                let _ = PMM.lock().free(phys, 0);
+                if let Err(err) = PMM.lock().free(phys, 0) {
+                    crate::serial_println!(
+                        "[VMX] direct-map rollback free of {:#x} refused ({:?})",
+                        phys.as_u64(),
+                        err
+                    );
+                }
                 return Err(VmxError::OutOfMemory(kind));
             }
         };
@@ -489,7 +507,13 @@ impl Ept {
         }
         let mut table_pages = Vec::new();
         if table_pages.push(pml4).is_err() {
-            let _ = PMM.lock().free(pml4, 0);
+            if let Err(err) = PMM.lock().free(pml4, 0) {
+                crate::serial_println!(
+                    "[VMX] tracker-full rollback free of {:#x} refused ({:?})",
+                    pml4.as_u64(),
+                    err
+                );
+            }
             return Err(VmxError::OutOfMemory("ept-table-tracker"));
         }
         Ok(Self {
@@ -779,7 +803,13 @@ impl Ept {
             }
             let child = alloc_zeroed_page(kind)?;
             if self.table_pages.push(child).is_err() {
-                let _ = PMM.lock().free(child, 0);
+                if let Err(err) = PMM.lock().free(child, 0) {
+                    crate::serial_println!(
+                        "[VMX] tracker-full rollback free of {:#x} refused ({:?})",
+                        child.as_u64(),
+                        err
+                    );
+                }
                 return Err(VmxError::OutOfMemory("ept-table-tracker"));
             }
             parent_table[index] = child.as_u64() | EPT_READ | EPT_WRITE | EPT_EXEC;
@@ -797,7 +827,13 @@ impl Drop for Ept {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
         for page in self.table_pages.iter().rev() {
-            let _ = pmm.free(*page, 0);
+            if let Err(err) = pmm.free(*page, 0) {
+                crate::serial_println!(
+                    "[VMX] Ept drop: free of {:#x} refused ({:?}) — frame not reclaimed",
+                    page.as_u64(),
+                    err
+                );
+            }
         }
     }
 }
@@ -1354,13 +1390,25 @@ fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
         pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
     };
     if !phys.is_aligned() {
-        let _ = PMM.lock().free(phys, 0);
+        if let Err(err) = PMM.lock().free(phys, 0) {
+            crate::serial_println!(
+                "[VMX] alignment rollback free of {:#x} refused ({:?})",
+                phys.as_u64(),
+                err
+            );
+        }
         return Err(VmxError::OutOfMemory(kind));
     }
     let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
         Some(v) => v,
         None => {
-            let _ = PMM.lock().free(phys, 0);
+            if let Err(err) = PMM.lock().free(phys, 0) {
+                crate::serial_println!(
+                    "[VMX] direct-map rollback free of {:#x} refused ({:?})",
+                    phys.as_u64(),
+                    err
+                );
+            }
             return Err(VmxError::OutOfMemory(kind));
         }
     };

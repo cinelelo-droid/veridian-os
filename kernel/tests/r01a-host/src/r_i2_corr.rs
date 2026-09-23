@@ -2,7 +2,7 @@
 //! of `docs/audits/REVIEW-INTERNAL-I2-S1-2026-09-23.md`.
 //!
 //! M-I2-1 is closed with the architect's committed-flag discipline:
-//! `PENDING_EXIT_VSPACES` rows carry `(idx, vspace, committed)`; the
+//! `PENDING_EXIT_VSPACES` rows carry `(idx, vspace, generation, committed)`; the
 //! record lands UNCOMMITTED at `record_pending_exit` (speculative —
 //! `destroy_cspace` may still abort the exit); `committed` flips only
 //! inside `mark_dying_commit_pending_exit`, under the same THREADS
@@ -29,7 +29,7 @@
 //!
 //!   * the committed-field anchors at the record site
 //!     (`*slot = (thread_idx, vspace, false)`), the commit site
-//!     (`slot.2 = true` inside the mark's hold), the release site
+//!     (`slot.3 = true` inside the mark's hold), the release site
 //!     (clears to `false`), and the reaper consume (`(0, ZERO,
 //!     false)` — no committed residue after reap);
 //!   * mark+commit are indivisible under ONE THREADS hold, and the
@@ -97,24 +97,24 @@ mod tests {
     }
 
     /// (M-I2-1 anchor 1) The committed-field discipline at every
-    /// write site: the table is `(idx, vspace, committed)` triples;
+    /// write site: the table is `(idx, vspace, generation, committed)` quads;
     /// `record_pending_exit` writes `committed=false` (the record is
     /// speculative — the exit can still abort); `release_pending_exit`
     /// and the reaper's consume clear the whole row to `false`
     /// (idx-scoped: no stale committed flag survives a release); the
-    /// commit site sets `slot.2 = true` on the idx match only.
+    /// commit site sets `slot.3 = true` on the idx match only.
     #[test]
     fn committed_field_anchors_at_record_commit_release() {
         let s = read_anchor(SCHEDULER);
         let f = flat(&s);
         assert!(
             f.contains(
-                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]>"
             ),
             "the pending-exit table lost the committed field"
         );
         assert!(
-            f.contains("*slot=(thread_idx,vspace,false);"),
+            f.contains("*slot=(thread_idx,vspace,vspace_generation,false);"),
             "record_pending_exit no longer lands the record uncommitted"
         );
         // release_pending_exit + the reaper's consume both clear
@@ -122,13 +122,13 @@ mod tests {
         // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the empty-sentinel
         // is `usize::MAX`, never a live index.
         assert!(
-            f.matches("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
+            f.matches("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
                 .count()
                 >= 2,
             "a committed-row clear site (release/consume) is missing"
         );
         assert!(
-            f.contains("ifslot.0==thread_idx{slot.2=true;}"),
+            f.contains("ifslot.0==thread_idx{slot.3=true;}"),
             "the idx-scoped commit write moved"
         );
     }
@@ -137,7 +137,7 @@ mod tests {
     /// THREADS hold: inside `mark_dying_commit_pending_exit` the
     /// `THREADS[thread_idx]` take precedes `entry.tcb.dying = true`
     /// which precedes the `PENDING_EXIT_VSPACES` take which precedes
-    /// `slot.2 = true` — a deleter reading under its own THREADS hold
+    /// `slot.3 = true` — a deleter reading under its own THREADS hold
     /// observes both writes or neither. And the syscall ordering
     /// record→destroy→release→mark→block is intact: the record lands
     /// before destroy, the failure arm releases before any mark, and
@@ -153,7 +153,7 @@ mod tests {
         let t_lock = pos(&body, "THREADS[thread_idx].lock()");
         let mark = pos(&body, "entry.tcb.dying=true");
         let p_lock = pos(&body, "PENDING_EXIT_VSPACES.lock()");
-        let commit = pos(&body, "slot.2=true");
+        let commit = pos(&body, "slot.3=true");
         assert!(
             t_lock < mark && mark < p_lock && p_lock < commit,
             "the mark+commit ordering inside the one hold moved — the indivisibility seam"
@@ -162,7 +162,7 @@ mod tests {
         // release-on-failure → mark+commit → block_current.
         let y = read_anchor(SYSCALL);
         let arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
-        let record_at = pos(arm, "record_pending_exit(self_idx, own_vspace)");
+        let record_at = pos(arm, "record_pending_exit(self_idx, own_vspace, own_vspace_generation)");
         let destroy_at = pos(arm, "destroy_cspace(&own_cspace)");
         let release_at = pos(arm, "release_pending_exit(self_idx)");
         let mark_at = pos(arm, "mark_dying_commit_pending_exit(self_idx)");
@@ -195,7 +195,7 @@ mod tests {
             f.contains(
                 "fnpending_exit_committed(thread_idx:usize)->bool{\
                  lettable=PENDING_EXIT_VSPACES.lock();\
-                 table.iter().any(|(idx,_,committed)|*idx==thread_idx&&*committed)}"
+                 table.iter().any(|(idx,_,_,committed)|*idx==thread_idx&&*committed)}"
             ),
             "pending_exit_committed is no longer a read-only committed-only scan"
         );
@@ -266,7 +266,7 @@ mod tests {
                 "pubfnrelease_pending_exit(thread_idx:usize){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
                  forslotintable.iter_mut(){ifslot.0==thread_idx{\
-                 *slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);}}}"
+                 *slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);}}}"
             ),
             "release_pending_exit's idx-scoped clear body changed"
         );
@@ -277,7 +277,7 @@ mod tests {
         );
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
         assert!(
-            reaper.contains("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
+            reaper.contains("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
                 && reaper.contains("delete_thread(thread_idx)"),
             "the reaper's consume-then-delete drained shape moved"
         );
@@ -322,7 +322,7 @@ mod tests {
     }
 
     /// (M-I2-1 anchor 5.5) `committed` flips ONLY at the mark, never
-    /// at record: `slot.2 = true` occurs exactly once in the scheduler
+    /// at record: `slot.3 = true` occurs exactly once in the scheduler
     /// (inside `mark_dying_commit_pending_exit`), `record_pending_exit`
     /// writes the literal `false` third field, and no other write site
     /// sets the flag — a speculative record can never read committed.
@@ -330,14 +330,14 @@ mod tests {
     fn commit_flips_only_at_mark_never_at_record() {
         let s = read_anchor(SCHEDULER);
         assert_eq!(
-            flat(&s).matches("slot.2=true").count(),
+            flat(&s).matches("slot.3=true").count(),
             1,
             "committed flipped outside the mark's hold — the indivisibility leaked"
         );
         let record = between(&s, "fn record_pending_exit", "fn release_pending_exit");
         assert!(
-            record.contains("*slot=(thread_idx,vspace,false);")
-                && !record.contains("slot.2=true"),
+            record.contains("*slot=(thread_idx,vspace,vspace_generation,false);")
+                && !record.contains("slot.3=true"),
             "record_pending_exit commits at record time — the speculative window reopened"
         );
         // Zero unconditional-false restore survivors — the deleter's

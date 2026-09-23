@@ -988,7 +988,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // UNLESS it is the caller's own running root: the
                     // roottask/kernel PML4s predate the registry, and a
                     // stale record can never name a root still in CR3.
-                    match crate::mm::vmm::vspace_registration_state(mapping.vspace_root) {
+                    match crate::mm::vmm::vspace_registration_state_at(
+                        mapping.vspace_root,
+                        mapping.vspace_generation,
+                    ) {
                         crate::mm::vmm::VSpaceRegistration::Destroyed => {
                             let _ = frame_obj.remove_mapping_exact(mapping);
                             continue;
@@ -1118,7 +1121,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // unproven root is refused outright, never unmapped
                     // and re-mapped into a re-issued table (the forged-
                     // PTE vector the audit describes).
-                    match crate::mm::vmm::vspace_registration_state(mapping.vspace_root) {
+                    match crate::mm::vmm::vspace_registration_state_at(
+                        mapping.vspace_root,
+                        mapping.vspace_generation,
+                    ) {
                         crate::mm::vmm::VSpaceRegistration::Registered => {}
                         crate::mm::vmm::VSpaceRegistration::NeverRegistered
                             if mapping.vspace_root == crate::mm::vmm::active_pml4() =>
@@ -1325,7 +1331,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // Record the teardown intent BEFORE destroying anything: a
             // full pending table refuses with the process fully intact.
-            if !scheduler::record_pending_exit(self_idx, own_vspace) {
+            // F-MEM-REV-1-1: the record carries the binding's incarnation
+            // too — the reaper's destroy stays pinned to THIS vspace even
+            // if the phys is re-issued before it sweeps.
+            let own_vspace_generation = scheduler::with_tcb_mut(self_idx, |tcb| {
+                tcb.vspace_generation
+            })
+            .unwrap_or(0);
+            if !scheduler::record_pending_exit(self_idx, own_vspace, own_vspace_generation) {
                 crate::serial_println!(
                     "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
                 );
@@ -1395,8 +1408,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // P28/28.7 (DQ-28-4): the thread's VSpace is lifecycle-bound
             // to its binders — capture the root before the slot clears so
             // a last-binder delete reclaims it below.
-            let bound_vspace = scheduler::with_tcb_mut(target_idx, |tcb| tcb.vspace_root)
-                .unwrap_or(PhysAddr::ZERO);
+            // F-MEM-REV-1-1: capture the incarnation with the root — the
+            // consult and destroy below name THIS binding, not whatever
+            // the phys later re-issues as.
+            let (bound_vspace, bound_generation) = scheduler::with_tcb_mut(target_idx, |tcb| {
+                (tcb.vspace_root, tcb.vspace_generation)
+            })
+            .unwrap_or((PhysAddr::ZERO, 0));
 
             if let Err(err) = scheduler::delete_thread(target_idx) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
@@ -1417,14 +1435,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // and the destroy leaves a dangling bound reference that the
             // sweepers must (and do) tolerate. Documented residual.
             if bound_vspace != PhysAddr::ZERO
-                && crate::mm::vmm::vspace_registration_state(bound_vspace)
+                && crate::mm::vmm::vspace_registration_state_at(bound_vspace, bound_generation)
                     == crate::mm::vmm::VSpaceRegistration::Registered
                 && !(0..scheduler::MAX_THREADS).any(|idx| {
-                    scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root == bound_vspace)
-                        .unwrap_or(false)
+                    scheduler::with_tcb_mut(idx, |tcb| {
+                        tcb.vspace_root == bound_vspace
+                            && tcb.vspace_generation == bound_generation
+                    })
+                    .unwrap_or(false)
                 })
             {
-                match crate::mm::vmm::destroy_vspace(bound_vspace) {
+                match crate::mm::vmm::destroy_vspace(bound_vspace, bound_generation) {
                     Ok(report) => crate::serial_println!(
                         "[SYSCALL] SYS_TCB_DELETE: last-binder VSpace {:#x} reclaimed ({} leaf + {} table frames)",
                         bound_vspace.as_u64(),
@@ -1823,9 +1844,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let vspace_root = if frame.r10 == 0 {
-                match scheduler::with_tcb_mut(target_idx, |tcb| tcb.vspace_root) {
-                    Some(vspace) if vspace != PhysAddr::ZERO => vspace,
+            let (vspace_root, vspace_generation) = if frame.r10 == 0 {
+                match scheduler::with_tcb_mut(target_idx, |tcb| {
+                    (tcb.vspace_root, tcb.vspace_generation)
+                }) {
+                    Some((vspace, g)) if vspace != PhysAddr::ZERO => (vspace, g),
                     Some(_) => {
                         crate::serial_println!(
                             "[SYSCALL] SYS_TCB_CONFIGURE: target thread has no VSpace root"
@@ -1839,33 +1862,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             } else {
                 match decode_vspace_root_for_caller(frame.r10, caller_root) {
-                    Ok(vspace) => vspace,
+                    Ok(vspace) => (vspace, 0),
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                         return u64::MAX;
                     }
                 }
             };
-
-            // F-MEM-1-1: the resolved root is a stored-root door input —
-            // it must still name a live VSpace before `new_for_process`
-            // and the auto-provision map below touch its tables. Covers
-            // both legs: the stored `tcb.vspace_root` (r10==0) and the
-            // decoded root (r10!=0). A tombstoned or lifecycle-unproven
-            // root refuses typed. The caller's running root is exempt:
-            // spawn door threads legitimately configure against
-            // `active_pml4()` — a root still in CR3 is structurally alive
-            // (the kernel PML4 is never registry-tracked, and a stale
-            // record can never name a live CR3 root).
-            if vspace_root != crate::mm::vmm::active_pml4()
-                && !crate::mm::vmm::vspace_is_registered(vspace_root)
-            {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_TCB_CONFIGURE: vspace root {:#x} is not a live VSpace",
-                    vspace_root.as_u64()
-                );
-                return u64::MAX;
-            }
 
             let cspace_root_override = if frame.r8 == 0 {
                 None
@@ -1879,66 +1882,107 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            // ── Auto-provision user stack when stack_top == 0 ────────
-            let (final_stack_top, provisioned) = if user_stack_top == 0 {
-                // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
-                // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
-                let stack_va_base =
-                    0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
-                let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
+            // F-MEM-REV-1-2 + F-MEM-REV-1-1: the liveness consult and the
+            // auto-provision walk it authorizes run under ONE CAP_SPACE
+            // hold — the same hold `destroy_vspace` serializes
+            // tombstone+walk under — so a destroy can no longer slip
+            // between check and use. Generation-exact on the stored leg
+            // (r10==0): a stale binding can never authorize a walk on the
+            // re-issued incarnation; the decoded leg (r10!=0) carries no
+            // incarnation, so it consults phys-keyed inside the hold.
+            // The caller's running root is exempt: spawn door threads
+            // legitimately configure against `active_pml4()` — a root
+            // still in CR3 is structurally alive (the kernel PML4 is
+            // never registry-tracked, and a stale record can never name
+            // a live CR3 root).
+            let (final_stack_top, provisioned) = {
+                let _cap_space = crate::cap::space::CAP_SPACE.lock();
 
-                // Allocate a physical frame for the stack.
-                let stack_phys = {
-                    let mut pmm = crate::mm::pmm::PMM.lock();
-                    match pmm.allocate(0) {
-                        Some(phys) => phys,
-                        None => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
-                            );
-                            return u64::MAX;
-                        }
-                    }
-                };
-
-                // Map into the target's VSpace.
-                let mut vmm = PageTableManager::new_for_process(vspace_root);
-                if vmm
-                    .map_page(
-                        stack_va,
-                        stack_phys,
-                        PageFlags::PRESENT
-                            | PageFlags::WRITABLE
-                            | PageFlags::USER
-                            | PageFlags::NO_EXECUTE,
+                if vspace_root != crate::mm::vmm::active_pml4()
+                    && !crate::mm::vmm::vspace_is_registered_at(
+                        vspace_root,
+                        vspace_generation,
                     )
-                    .is_err()
                 {
-                    crate::serial_println!("[SYSCALL] stack map: page table OOM");
-                    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: vspace root {:#x} is not a live VSpace",
+                        vspace_root.as_u64()
+                    );
                     return u64::MAX;
                 }
 
-                // Zero the page via direct map.
-                unsafe {
-                    let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
-                }
+                // ── Auto-provision user stack when stack_top == 0 ────────
+                if user_stack_top == 0 {
+                    // Deterministic per-thread stack VA: descending from 0x7FFE_FFFF_0000
+                    // Each thread gets 2 pages of VA spacing (1 page stack + 1 page guard).
+                    let stack_va_base =
+                        0x7FFE_FFFF_0000u64.wrapping_sub((target_idx as u64) * 2 * PAGE_SIZE);
+                    let stack_va = VirtAddr::new(stack_va_base - PAGE_SIZE);
 
-                let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page
-                crate::serial_println!(
-                    "[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA {:#x}, top {:#x}",
-                    stack_va.as_u64(),
-                    provisioned_top,
-                );
-                (provisioned_top, Some((stack_phys, stack_va.as_u64())))
-            } else {
-                (user_stack_top, None)
+                    // Allocate a physical frame for the stack.
+                    let stack_phys = {
+                        let mut pmm = crate::mm::pmm::PMM.lock();
+                        match pmm.allocate(0) {
+                            Some(phys) => phys,
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_TCB_CONFIGURE: out of memory for auto-provisioned stack"
+                                );
+                                return u64::MAX;
+                            }
+                        }
+                    };
+
+                    // Map into the target's VSpace.
+                    let mut vmm = PageTableManager::new_for_process(vspace_root);
+                    if vmm
+                        .map_page(
+                            stack_va,
+                            stack_phys,
+                            PageFlags::PRESENT
+                                | PageFlags::WRITABLE
+                                | PageFlags::USER
+                                | PageFlags::NO_EXECUTE,
+                        )
+                        .is_err()
+                    {
+                        crate::serial_println!("[SYSCALL] stack map: page table OOM");
+                        if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_TCB_CONFIGURE: stack rollback free refused ({:?})",
+                                err
+                            );
+                        }
+                        return u64::MAX;
+                    }
+
+                    // Zero the page via direct map.
+                    unsafe {
+                        let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+                        core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                    }
+
+                    let provisioned_top = stack_va.as_u64() + PAGE_SIZE; // top of the 4 KiB page
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA {:#x}, top {:#x}",
+                        stack_va.as_u64(),
+                        provisioned_top,
+                    );
+                    (provisioned_top, Some((stack_phys, stack_va.as_u64())))
+                } else {
+                    (user_stack_top, None)
+                }
             };
 
             let previous_provisioned = scheduler::with_tcb_mut(target_idx, |tcb| {
-                tcb.provisioned_user_stack
-                    .map(|phys| (tcb.vspace_root, phys, tcb.provisioned_user_stack_va))
+                tcb.provisioned_user_stack.map(|phys| {
+                    (
+                        tcb.vspace_root,
+                        tcb.vspace_generation,
+                        phys,
+                        tcb.provisioned_user_stack_va,
+                    )
+                })
             })
             .unwrap_or(None);
 
@@ -1951,12 +1995,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 frame.r9,
             ) {
                 Ok(()) => {
-                    if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {
+                    if let Some((old_vspace, old_generation, old_phys, old_va)) =
+                        previous_provisioned
+                    {
                         let replaced = provisioned
                             .map(|(new_phys, new_va)| new_phys == old_phys && new_va == old_va)
                             .unwrap_or(false);
                         if !replaced {
-                            release_provisioned_user_stack(old_vspace, old_phys, old_va);
+                            release_provisioned_user_stack(
+                                old_vspace,
+                                old_generation,
+                                old_phys,
+                                old_va,
+                            );
                         }
                     }
 
@@ -1980,7 +2031,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(err) => {
                     // Clean up provisioned stack on configure failure.
                     if let Some((phys, va)) = provisioned {
-                        release_provisioned_user_stack(vspace_root, phys, va);
+                        release_provisioned_user_stack(vspace_root, vspace_generation, phys, va);
                     }
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
@@ -2597,9 +2648,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             let color = crate::sched::scheduler::current_thread_cache_color();
             match crate::mm::vmm::create_new_vspace(color) {
-                Some(pml4_phys) => {
-                    register_created_vspace(pml4_phys, caller_root);
-                    pml4_phys.as_u64()
+                Some(handle) => {
+                    // F-MEM-REV-1-4: registration stamps the handle's
+                    // birth generation and REFUSES when a tombstone
+                    // proves this incarnation died between create and
+                    // register (a create→register race where a reaper
+                    // already freed the tables) — returning the phys
+                    // would hand the caller a VSpace whose tables are
+                    // gone.
+                    match register_created_vspace(handle.root, caller_root, handle.generation) {
+                        Some(_) => handle.root.as_u64(),
+                        None => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_CREATE: vspace destroyed before registration"
+                            );
+                            u64::MAX
+                        }
+                    }
                 }
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: out of memory");
@@ -2657,26 +2722,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             } else {
                 match decode_vspace_root_for_caller(frame.rsi, caller_root) {
-                    Ok(v) => {
-                        // F-MEM-1-1: the decoded root is a stored-root
-                        // door input — install the PTE only when the
-                        // root still names a live VSpace (a dead root's
-                        // phys may have been re-issued as someone else's
-                        // page table). The rsi==0 arm is exempt: it is
-                        // the caller's own live root. A decoded root that
-                        // IS the caller's running root is likewise
-                        // structurally live (it is in CR3 right now).
-                        if v != crate::mm::vmm::active_pml4()
-                            && !crate::mm::vmm::vspace_is_registered(v)
-                        {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_VSPACE_MAP_FRAME: decoded vspace {:#x} is not live",
-                                v.as_u64()
-                            );
-                            return u64::MAX;
-                        }
-                        v
-                    }
+                    Ok(v) => v,
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                         return u64::MAX;
@@ -2718,6 +2764,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
+                // F-MEM-REV-1-2 + F-MEM-REV-1-1: the decoded arm's
+                // liveness consult runs INSIDE the `with_frame_mut`
+                // CAP_SPACE hold — the same serializing hold
+                // `destroy_vspace` takes — so the root cannot be
+                // tombstoned and its tables freed between consult and
+                // the map below. The rsi==0 arm is exempt: it is the
+                // caller's own live root (in CR3 right now); a decoded
+                // root that IS the running root is likewise
+                // structurally live.
+                if frame.rsi != 0
+                    && target_vspace != crate::mm::vmm::active_pml4()
+                    && !crate::mm::vmm::vspace_is_registered(target_vspace)
+                {
+                    return Err("decoded vspace is not a live VSpace");
+                }
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K
                     && frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_2M
                 {
@@ -3376,12 +3437,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                                     };
                                     let rx_vspace = tcb.vspace_root;
+                                    let rx_vspace_gen = tcb.vspace_generation;
                                     let rx_out_ptr = rx_frame.r14;
                                     let mut copyout_failed = false;
                                     if rx_out_ptr != 0 {
                                         if rx_vspace != PhysAddr::ZERO {
                                             if let Err(err) = write_recv_output_to_vspace(
                                                 rx_vspace,
+                                                rx_vspace_gen,
                                                 rx_out_ptr,
                                                 sender_tid,
                                                 &msg,
@@ -3743,6 +3806,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                                     };
                                     let tx_vspace = tcb.vspace_root;
+                                    let tx_vspace_gen = tcb.vspace_generation;
                                     let mut copyout_failed = false;
                                     if tx_frame.rax != SYS_CALL {
                                         let tx_out_ptr = tx_frame.rsi;
@@ -3750,6 +3814,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             if tx_vspace != PhysAddr::ZERO {
                                                 if let Err(err) = write_recv_output_to_vspace(
                                                     tx_vspace,
+                                                    tx_vspace_gen,
                                                     tx_out_ptr,
                                                     0,
                                                     &msg,
@@ -4617,7 +4682,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let rv = user_vaddr + j * PAGE_SIZE;
                     match vmm.unmap_page(VirtAddr::new(rv)) {
                         Ok(old_phys) => {
-                            let _ = crate::mm::pmm::PMM.lock().free(old_phys, 0);
+                            if let Err(err) = crate::mm::pmm::PMM.lock().free(old_phys, 0) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback free refused: {} {:?}",
+                                    old_phys.as_u64(),
+                                    err
+                                );
+                            }
                         }
                         Err(_) => crate::serial_println!(
                             "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
@@ -4656,7 +4727,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
                     // Free the data frame we just allocated but couldn't map.
-                    let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+                    if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
+                            phys.as_u64(),
+                            err
+                        );
+                    }
                     rollback(mapped, &mut vmm);
                     return u64::MAX;
                 }
@@ -5821,7 +5898,9 @@ fn test_dma_window_validation() {
     let a = pmm.allocate(0).expect("PMM frame for T6 test");
     let b = pmm.allocate(0).expect("PMM frame for T6 test");
     let mut second = pmm.allocate(0).expect("PMM frame for T6 test");
-    let _ = pmm.free(b, 0);
+    if let Err(err) = pmm.free(b, 0) {
+        crate::serial_println!("[T6] middle-frame free refused: {:?} — test pair layout degraded", err);
+    }
     // If the allocator still handed an adjacent frame, park it (bounded)
     // and keep drawing until the pair is non-adjacent.
     let mut strays = [PhysAddr::ZERO; 16];
@@ -5903,14 +5982,20 @@ fn test_dma_window_validation() {
     let mut pmm = PMM.lock();
     for i in 0..4u64 {
         if let Ok(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {
-            let _ = pmm.free(phys, 0);
+            if let Err(err) = pmm.free(phys, 0) {
+                crate::serial_println!("[T6] frame free refused: {:?}", err);
+            }
         }
     }
     for i in 0..stray_count {
-        let _ = pmm.free(strays[i], 0);
+        if let Err(err) = pmm.free(strays[i], 0) {
+            crate::serial_println!("[T6] stray-frame free refused: {:?}", err);
+        }
     }
     for i in 0..stray_count2 {
-        let _ = pmm.free(strays2[i], 0);
+        if let Err(err) = pmm.free(strays2[i], 0) {
+            crate::serial_println!("[T6] stray-frame free refused: {:?}", err);
+        }
     }
     drop(pmm);
     crate::serial_println!(

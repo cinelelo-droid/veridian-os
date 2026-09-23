@@ -43,7 +43,10 @@ mod tests {
     // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
     // +137 carried by the cap-r1-corr merge — published figure is
     // now 141,883 (post-a-mem-corr-merge).
-    const EXPECT_LOC: usize = 141_883;
+    // Re-aim (mem-r1-corr): +497 — incarnation/generation plumbing,
+    // CAP_SPACE-held consult+walk doors, parked-free degrade,
+    // honored frees — 142,408.
+    const EXPECT_LOC: usize = 142_408;
     const EXPECT_UNSAFE: usize = 557;
     const EXPECT_ASM: usize = 132;
 
@@ -218,7 +221,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "141,883", "557", "132"] {
+        for s in ["248", "142,408", "557", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }
@@ -269,7 +272,7 @@ mod tests {
     fn arch_subsplits_verbatim_and_rederived() {
         let doc = read_anchor(DOC);
         let sec = section(&doc, "### 3.1", "## 4.");
-        for s in ["**82**", "**17**", "**40**", "**6**", "1,608", "1,602"] {
+        for s in ["**82**", "**17**", "**40**", "**6**", "1,656", "1,644"] {
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [

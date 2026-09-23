@@ -144,7 +144,7 @@ mod tests {
 
         // Destroy the dying VSpace — cap-owned leaves are never freed.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(vspace, vmm::vspace_generation_of(vspace), &space).expect("destroy_vspace");
         let log = PMM.lock().take_free_log();
         assert!(
             !log.iter().any(|(addr, _, _)| *addr == frame_phys),
@@ -211,7 +211,7 @@ mod tests {
         // Reaper order: destroy_vspace frees every non-cap leaf (the
         // stack included), then delete_thread runs — and must skip.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
+        vmm::destroy_vspace(vspace, vmm::vspace_generation_of(vspace), &space).expect("destroy_vspace");
         scheduler::delete_thread(5).expect("delete_thread");
         let stack_frees = PMM
             .lock()
@@ -288,8 +288,9 @@ mod tests {
         // Window covers the whole body incl. the C2-N1 tri-state dispatch.
         // Re-aimed post-i1-corr2: the was_dying capture/restore +
         // release-on-erase arms grew the body; widen the window so it
-        // still covers the stack free.
-        let window = &sched_src[dt..(dt + 13500).min(sched_src.len())];
+        // still covers the stack free. Re-aimed post-mem-r1-corr: the
+        // generation tuple + CAP_SPACE-hold consult grew it further.
+        let window = &sched_src[dt..(dt + 16000).min(sched_src.len())];
         // C2-N1: the dead-vspace check is now the tri-state classifier —
         // `vspace_registration_state` (Destroyed vs NeverRegistered).
         let dead_check = window

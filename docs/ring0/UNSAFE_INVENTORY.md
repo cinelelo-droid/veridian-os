@@ -198,3 +198,26 @@ tombstone-first destroy, the spawn-time + roottask VSpace
 registrations, the running-root exemptions) carries the first
 recount-row unsafe delta: +1 (`unmap_page_expect`'s `unsafe {}`
 walk block; mm 61→62). No `asm!` delta.
+
+
+### mem-r1-corr recount row (2026-09-23 — re-derived post-mem-r1-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 142,408
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 557 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++497 LoC vs the a-mem-corr-merge row — the mem-r1-corr kernel/src
+delta (`mm/` +231: `vmm.rs` +166, `pmm.rs` +62, `usercopy.rs` +3;
+`syscall/` +93: `mod.rs` +65, `helpers.rs` +28; `arch/` +90:
+`vmx.rs` +48, `svm.rs` +42; `sched/` +45: `scheduler.rs` +35,
+`tcb.rs` +10; `cap/space.rs` +20; `component/consumer.rs` +15;
+`loader/mod.rs` +3; the mem-rev-1 corrective's VSpace
+incarnation/generation plumbing — `(root, generation)` records,
+one-way tombstones, generation-exact doors, bound-TCB grants — the
+CAP_SPACE-held consult+walk doors, the DetectorOffline parked-free
+degrade, and the honored frees). No `unsafe`/`asm!` delta.

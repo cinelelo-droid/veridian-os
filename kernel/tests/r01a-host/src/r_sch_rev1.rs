@@ -155,7 +155,7 @@ mod tests {
         let rb2 = &sched[rs2..(rs2 + 2600).min(sched.len())];
         assert!(
             rb2.find("ifdelete_thread(thread_idx).is_err(){return;}").unwrap()
-                < rb2.find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);").unwrap(),
+                < rb2.find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);").unwrap(),
             "reap order changed — re-derive F-SCH-1-4"
         );
         // suspend arms cancel on IPC blocks; typed error on the wire.

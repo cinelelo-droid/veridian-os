@@ -156,9 +156,10 @@ mod tests {
         let arm = &syscalls[arm_start..arm_start + 9000];
 
         // Order inside the arm: capture -> delete -> scan -> destroy.
+        // Re-aim (mem-r1-corr): the capture carries (root, generation).
         let cap_pos = arm
-            .find("with_tcb_mut(target_idx, |tcb| tcb.vspace_root)")
-            .expect("delete arm must capture the bound VSpace root");
+            .find("(tcb.vspace_root, tcb.vspace_generation)")
+            .expect("delete arm must capture the bound VSpace (root, generation)");
         let del_pos = arm
             .find("scheduler::delete_thread(target_idx)")
             .expect("delete arm must call delete_thread");
@@ -166,8 +167,8 @@ mod tests {
             .find("scheduler::MAX_THREADS")
             .expect("delete arm must scan for remaining binders");
         let destroy_pos = arm
-            .find("destroy_vspace(bound_vspace)")
-            .expect("delete arm must destroy the last-binder root");
+            .find("destroy_vspace(bound_vspace, bound_generation)")
+            .expect("delete arm must destroy the last-binder root (gen-exact)");
         assert!(
             cap_pos < del_pos && del_pos < scan_pos && scan_pos < destroy_pos,
             "capture must precede delete, delete must precede the scan+destroy"
@@ -175,7 +176,8 @@ mod tests {
 
         // Registered-only gate + never-fails-the-delete contract.
         for needle in [
-            "vspace_registration_state(bound_vspace)",
+            // mem-r1-corr: the consult is generation-exact now.
+            "vspace_registration_state_at(bound_vspace, bound_generation)",
             "Registered",
             "[SYSCALL] SYS_TCB_DELETE: last-binder VSpace",
             "retained ({})",

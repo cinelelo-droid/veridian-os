@@ -477,8 +477,9 @@ mod spawn {
         // Minimal roots (self CNode + one bootstrap Untyped); authority
         // beyond that arrives only via explicit S6 broker delivery — never
         // by the manifest alone.
-        let vspace =
+        let vspace_handle =
             crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
+        let vspace = vspace_handle.root;
         let root_cap = crate::cap::space::create_minimal_root_cspace()
             .map_err(|_| ManifestError::InternalInvariant)?;
 
@@ -488,7 +489,17 @@ mod spawn {
         // `vspace_registration_state` consult sees this root as
         // Registered rather than lifecycle-unproven (which the doors
         // rightly refuse). Owned by the component's own CSpace root.
-        crate::mm::vmm::register_vspace_record(vspace, root_cap.object_handle());
+        // F-MEM-REV-1-4: registers the handle's birth generation — a
+        // tombstoned incarnation refuses rather than un-tombstoning.
+        if crate::mm::vmm::register_vspace_record(
+            vspace,
+            root_cap.object_handle(),
+            vspace_handle.generation,
+        )
+        .is_none()
+        {
+            return Err(ManifestError::InternalInvariant);
+        }
 
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
@@ -693,9 +704,13 @@ pub fn consume_collection_and_spawn(
                 for booted in set.components.iter() {
                     let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
                     let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
-                    let _ = crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(
-                        booted.vspace_root,
-                    ));
+                    // gen=0: the boot error path holds only the recorded
+                    // phys — destroy the record found there (tracked) or
+                    // the phys (untracked), never a re-issue.
+                    let _ = crate::mm::vmm::destroy_vspace(
+                        crate::mm::address::PhysAddr::new(booted.vspace_root),
+                        0,
+                    );
                 }
                 return Err(err);
             }

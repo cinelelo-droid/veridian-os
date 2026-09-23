@@ -15,6 +15,7 @@
 use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr};
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::PMM;
+use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
 // ─── Page Table Entry Flags ─────────────────────────────────────────────
@@ -1026,7 +1027,8 @@ impl PageTableManager {
 /// (direct physical map, kernel text, etc.).
 ///
 /// Returns the physical address of the new PML4.
-pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
+pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
+    let generation = next_vspace_generation();
     let new_pml4_phys = {
         let mut pmm = PMM.lock();
         pmm.allocate_with_color(0, color)?
@@ -1084,7 +1086,10 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
         kernel_pml4_phys,
     );
 
-    Some(new_pml4_phys)
+    Some(VSpaceHandle {
+        root: new_pml4_phys,
+        generation,
+    })
 }
 
 /// Get the active PML4 address
@@ -1246,6 +1251,12 @@ pub struct VSpaceRecord {
     /// same registry index can never alias VSpace ownership.
     pub owner_cspace_root: crate::cap::capability::ObjectHandle,
     pub affinity: CpuMask,
+    /// F-MEM-REV-1-1: the incarnation this record describes. Set once at
+    /// registration from the creation handle's birth generation and never
+    /// rewritten; a re-issued phys registers a NEW record with a new
+    /// generation, so any stored reference salted with an older
+    /// generation classifies Destroyed against this record.
+    pub generation: u64,
 }
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
@@ -1269,69 +1280,104 @@ pub enum VSpaceRegistration {
     NeverRegistered,
 }
 
-/// C2-N1: bounded tombstone ring of destroyed VSpace roots. Bounded by
-/// design — teardown bookkeeping must not grow unboundedly. When full,
-/// the OLDEST tombstone is overwritten: that root reclassifies as
-/// `NeverRegistered`, which every consumer treats as unproven-lifecycle
-/// (conservative retain). Eviction can only cost precision, never
-/// safety.
+/// C2-N1: bounded tombstone ring of destroyed VSpace incarnations.
+/// Bounded by design — teardown bookkeeping must not grow unboundedly.
+/// When full, the OLDEST tombstone is overwritten: that incarnation
+/// reclassifies as `NeverRegistered`, which every consumer treats as
+/// unproven-lifecycle (conservative retain). Eviction can only cost
+/// precision, never safety.
+///
+/// F-MEM-REV-1-1/-4: a tombstone names a `(root, generation)` pair and
+/// is ONE-WAY — nothing clears a tombstone, ever. A re-issued phys
+/// registers a new-generation record alongside the old tombstones; a
+/// generation-aware consult matches on the pair, and a phys-only
+/// (`generation == 0`) consult reads Destroyed while ANY tombstone on
+/// the root stands (unchanged C2-N1 posture for untracked references).
 const DESTROYED_VSPACE_TOMBSTONES: usize = 64;
 
 struct DestroyedVSpaceRing {
-    roots: [PhysAddr; DESTROYED_VSPACE_TOMBSTONES],
+    roots: [(PhysAddr, u64); DESTROYED_VSPACE_TOMBSTONES],
     cursor: usize,
 }
 
 static DESTROYED_VSPACES: Mutex<DestroyedVSpaceRing> = Mutex::new(DestroyedVSpaceRing {
-    roots: [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES],
+    roots: [(PhysAddr::ZERO, 0); DESTROYED_VSPACE_TOMBSTONES],
     cursor: 0,
 });
 
-/// C2-N1: classify a VSpace root. `Registered` is checked first so a
-/// recycled root (a fresh record on a still-tombstoned phys page) is
-/// live, not destroyed. Lock order: `CREATED_VSPACES` is released before
-/// the tombstone ring is taken; callers that nest must take
-/// `CREATED_VSPACES` first (registration, destroy).
+/// C2-N1: classify a VSpace root (phys-only — equivalent to
+/// `vspace_registration_state_at(root, 0)`). `Registered` is checked
+/// first so a recycled root (a fresh record on a still-tombstoned phys
+/// page) is live, not destroyed. Lock order: `CREATED_VSPACES` is
+/// released before the tombstone ring is taken; callers that nest must
+/// take `CREATED_VSPACES` first (registration, destroy).
 pub fn vspace_registration_state(root: PhysAddr) -> VSpaceRegistration {
+    vspace_registration_state_at(root, 0)
+}
+
+/// F-MEM-REV-1-1: generation-exact classification. `generation == 0`
+/// means the caller only carries the phys (wire-decoded roots, untracked
+/// references) and consults phys-keyed exactly like C2-N1. A nonzero
+/// generation names a specific incarnation: a live record must carry it
+/// to read `Registered` (a mismatch means the phys was re-issued —
+/// `Destroyed`); with no live record, a tombstone stamped at or after
+/// the generation (`g >= generation`) proves THIS incarnation is dead —
+/// destroy mints a fresh generation for an untracked root's tombstone
+/// and stamps the dead record's own generation for a tracked one, so a
+/// victim-of-race generation is always covered while an older
+/// incarnation's tombstone never condemns a re-issue.
+pub fn vspace_registration_state_at(
+    root: PhysAddr,
+    generation: u64,
+) -> VSpaceRegistration {
     {
         let registry = CREATED_VSPACES.lock();
-        if registry.iter().flatten().any(|entry| entry.root == root) {
-            return VSpaceRegistration::Registered;
+        if let Some(entry) = registry.iter().flatten().find(|e| e.root == root) {
+            return if generation == 0 || entry.generation == generation {
+                VSpaceRegistration::Registered
+            } else {
+                VSpaceRegistration::Destroyed
+            };
         }
     }
     let ring = DESTROYED_VSPACES.lock();
-    if ring.roots.iter().any(|r| *r == root) {
+    if ring
+        .roots
+        .iter()
+        .any(|(r, g)| *r == root && (generation == 0 || *g >= generation))
+    {
         VSpaceRegistration::Destroyed
     } else {
         VSpaceRegistration::NeverRegistered
     }
 }
 
-/// C2-N1: tombstone a destroyed root (deduplicated, ring-overwrite on
-/// overflow). Called by `destroy_vspace` while it already holds
-/// `CREATED_VSPACES` — the established order is CREATED_VSPACES →
-/// DESTROYED_VSPACES.
-pub(crate) fn note_vspace_destroyed(root: PhysAddr) {
+/// F-MEM-REV-1-1: the generation of the live record for `root`, or 0
+/// when none exists (never-registered, destroyed, or pending
+/// registration). Bindings minted before a record exists carry 0 and
+/// keep consulting phys-keyed — the untracked-reference posture.
+pub fn vspace_generation_of(root: PhysAddr) -> u64 {
+    CREATED_VSPACES
+        .lock()
+        .iter()
+        .flatten()
+        .find(|entry| entry.root == root)
+        .map(|entry| entry.generation)
+        .unwrap_or(0)
+}
+
+/// C2-N1: tombstone a destroyed `(root, generation)` incarnation
+/// (deduplicated on the pair, ring-overwrite on overflow). Called by
+/// `destroy_vspace` while it already holds `CREATED_VSPACES` — the
+/// established order is CREATED_VSPACES → DESTROYED_VSPACES.
+pub(crate) fn note_vspace_destroyed(root: PhysAddr, generation: u64) {
     let mut ring = DESTROYED_VSPACES.lock();
-    if ring.roots.iter().any(|r| *r == root) {
+    if ring.roots.iter().any(|(r, g)| *r == root && *g == generation) {
         return;
     }
     let cursor = ring.cursor;
-    ring.roots[cursor] = root;
+    ring.roots[cursor] = (root, generation);
     ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
-}
-
-/// C2-N1: a freshly registered root that reused a destroyed phys page
-/// must not keep its tombstone — the live record is authoritative.
-/// Caller holds `CREATED_VSPACES` (order CREATED_VSPACES →
-/// DESTROYED_VSPACES).
-pub(crate) fn clear_vspace_tombstone(root: PhysAddr) {
-    let mut ring = DESTROYED_VSPACES.lock();
-    for slot in ring.roots.iter_mut() {
-        if *slot == root {
-            *slot = PhysAddr::ZERO;
-        }
-    }
 }
 
 /// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
@@ -1345,20 +1391,60 @@ pub fn vspace_is_registered(root: PhysAddr) -> bool {
     )
 }
 
+/// F-MEM-REV-1-1: generation-exact liveness — `Registered` only when the
+/// live record carries the same incarnation the reference names.
+pub fn vspace_is_registered_at(root: PhysAddr, generation: u64) -> bool {
+    matches!(
+        vspace_registration_state_at(root, generation),
+        VSpaceRegistration::Registered
+    )
+}
+
 /// F-MEM-1-1: register a kernel-spawned VSpace the same way
 /// `SYS_VSPACE_CREATE` registers caller-created ones — every live VSpace
 /// carries a record, so `NeverRegistered` only ever classifies genuinely
 /// dead or lifecycle-unproven roots (registry-overflow, evicted
-/// tombstone). Idempotent; logs and leaves the root unregistered when
-/// the 128-slot registry is full (the C2-N1 bounded-leak posture).
-/// `SYS_VSPACE_CREATE` reaches this through the syscall helper.
+/// tombstone). `SYS_VSPACE_CREATE` reaches this through the syscall
+/// helper.
+///
+/// F-MEM-REV-1-4: `generation` is the handle's birth generation (or 0
+/// for hand-allocated roots — the roottask — which are assigned a fresh
+/// one). The tombstone is ONE-WAY: a tombstone stamped at or after the
+/// birth generation (`g >= generation`) proves this incarnation was
+/// destroyed between creation and registration — the register REFUSES
+/// (`None`), it never un-tombstones. Tombstones from earlier
+/// incarnations of a re-issued phys (`g < generation`) stand harmless
+/// beside the new record: generation-exact consults route around them.
+/// Returns the registered record's generation; `None` on refusal
+/// (destroyed incarnation or full registry — logged, the C2-N1
+/// bounded-leak posture).
 pub fn register_vspace_record(
     root: PhysAddr,
     owner_cspace_root: crate::cap::capability::ObjectHandle,
-) {
+    generation: u64,
+) -> Option<u64> {
     let mut registry = CREATED_VSPACES.lock();
-    if registry.iter().flatten().any(|entry| entry.root == root) {
-        return;
+    if let Some(entry) = registry.iter().flatten().find(|e| e.root == root) {
+        return Some(entry.generation);
+    }
+    let generation = if generation == 0 {
+        next_vspace_generation()
+    } else {
+        generation
+    };
+    {
+        let ring = DESTROYED_VSPACES.lock();
+        if ring
+            .roots
+            .iter()
+            .any(|(r, g)| *r == root && *g >= generation)
+        {
+            crate::serial_println!(
+                "[VMM] VSpace registration refused: root {} incarnation destroyed",
+                root,
+            );
+            return None;
+        }
     }
     for slot in registry.iter_mut() {
         if slot.is_none() {
@@ -1366,14 +1452,13 @@ pub fn register_vspace_record(
                 root,
                 owner_cspace_root,
                 affinity: CpuMask::new(0),
+                generation,
             });
-            // C2-N1: a recycled root must not keep its destruction
-            // tombstone — the fresh live record is authoritative.
-            clear_vspace_tombstone(root);
-            return;
+            return Some(generation);
         }
     }
     crate::serial_println!("[VMM] CREATED_VSPACES registry full, cannot register new VSpace!");
+    None
 }
 
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
@@ -1425,12 +1510,23 @@ const PTE_PS_BIT: u64 = 1 << 7;
 /// Fail-closed preconditions: the VSpace must not be the currently-active
 /// one and must not be active on any CPU per the affinity registry.
 ///
+/// F-MEM-REV-1-1: `generation` binds the request to one incarnation. For
+/// a live record a mismatch refuses (`vspace incarnation superseded`) —
+/// a stale reference can never tear down the re-issued incarnation that
+/// recycled the phys — and generation 0 on a tracked root refuses
+/// (`vspace incarnation required`): phys-only destroys only ever apply
+/// to roots the registry never tracked (foreign roots, teardown of a
+/// never-registered VSpace), where generation cannot exist.
+///
 /// R0.1D discipline: reclaim happens after the flush below. For a VSpace
 /// that was never scheduled (bringup evidence) or on the destroying CPU,
 /// the full local flush is complete; a multi-CPU destroyer must first
 /// broadcast an acknowledged shootdown via the TLB coordinator — that
 /// wiring lands with the process-exit path (A3) which is its only caller.
-pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
+pub fn destroy_vspace(
+    root: PhysAddr,
+    generation: u64,
+) -> Result<DestroyVSpaceReport, &'static str> {
     if root.as_u64() == 0 || !root.is_aligned() {
         return Err("invalid VSpace root");
     }
@@ -1449,9 +1545,41 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
 
     // Re-validate under the hold: a second reaper serialized behind the
     // first sees the tombstone and refuses BEFORE touching freed tables.
-    if vspace_registration_state(root) == VSpaceRegistration::Destroyed {
-        return Err("vspace already destroyed");
-    }
+    // F-MEM-REV-1-1: the incarnation check rides the same hold — a record
+    // exists → the generation must match it exactly; no record → a
+    // generation-bearing request must find its tombstone (the request
+    // names an incarnation we can no longer prove live, so refuse;
+    // fail-closed) while a phys-only request proceeds untracked as
+    // before.
+    let tombstone_generation = {
+        let registry = CREATED_VSPACES.lock();
+        match registry.iter().flatten().find(|e| e.root == root) {
+            Some(entry) => {
+                if generation == 0 {
+                    return Err("vspace incarnation required");
+                }
+                if entry.generation != generation {
+                    return Err("vspace incarnation superseded");
+                }
+                Some(entry.generation)
+            }
+            None => {
+                let ring = DESTROYED_VSPACES.lock();
+                if ring
+                    .roots
+                    .iter()
+                    .any(|(r, g)| *r == root && (generation == 0 || *g == generation))
+                {
+                    return Err("vspace already destroyed");
+                }
+                drop(ring);
+                if generation != 0 {
+                    return Err("vspace incarnation unknown");
+                }
+                None
+            }
+        }
+    };
     {
         let registry = CREATED_VSPACES.lock();
         for entry in registry.iter().flatten() {
@@ -1465,13 +1593,22 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
     // the destruction tombstone BEFORE the walk. From here on the root
     // reclassifies `Destroyed`: every stored-root door and any retried
     // `destroy_vspace` refuses instead of re-walking frames this pass
-    // already freed (a mid-walk `Err` below still returns `Err`, but a
-    // retry hits the tombstone and never re-walks freed frames).
+    // already freed.
+    //
+    // F-MEM-REV-1-5 (claim-vs-shape, named honestly): a mid-walk `Err`
+    // returns `Err` with the tombstone already committed — there is no
+    // resumable cursor, and a retried `destroy_vspace` refuses at the
+    // incarnation/tombstone gate above. The un-walked tail LEAKS
+    // (bounded by the VSpace's resident set) — deferred recovery
+    // bookkeeping records the incompleteness instead of a retry that
+    // can never fire.
     // Releasing the record is best-effort — unregistered roots (e.g.
     // VSpaces created before the registry gained a writer for their
-    // spawn path) simply have no record; the root is tombstoned either
-    // way, so later teardown walkers classify it Destroyed, not
-    // NeverRegistered.
+    // spawn path) simply have no record; the incarnation is tombstoned
+    // either way (the record's generation when tracked, a freshly minted
+    // generation when not — minting keeps the tombstone strictly newer
+    // than every birth already issued, so a racing create→register on
+    // the same phys still refuses).
     {
         let mut registry = CREATED_VSPACES.lock();
         for slot in registry.iter_mut() {
@@ -1481,7 +1618,7 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                 }
             }
         }
-        note_vspace_destroyed(root);
+        note_vspace_destroyed(root, tombstone_generation.unwrap_or_else(next_vspace_generation));
     }
 
     let mut report = DestroyVSpaceReport {
@@ -1618,6 +1755,34 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
     Ok(report)
 }
 
+/// F-MEM-REV-1-1: a created VSpace's incarnation token. The PMM re-issues
+/// freed physical frames, so a bare `PhysAddr` root cannot distinguish
+/// the incarnation a stored reference was taken against from a later one
+/// on the same phys. `generation` is that distinguishing salt: minted at
+/// creation, stamped onto the live record at registration, copied onto
+/// every stored reference (TCB bindings, `FrameObject.mappings`, the
+/// pending-exit table), and tombstoned with the root at destroy. A
+/// re-issued phys only ever reads `Registered` for a record carrying its
+/// own generation — stale references read `Destroyed`.
+///
+/// Kernel-internal plumbing only — no syscall ABI carries it (the wire
+/// name for a VSpace stays the phys root).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VSpaceHandle {
+    pub root: PhysAddr,
+    pub generation: u64,
+}
+
+/// Mint a fresh VSpace incarnation generation. Generation 0 is reserved:
+/// it names "untracked/phys-only" (references taken before a record
+/// exists, or on roots that never register), which every consult falls
+/// back to phys-keyed classification for.
+fn next_vspace_generation() -> u64 {
+    NEXT_VSPACE_GENERATION.fetch_add(1, Ordering::Relaxed)
+}
+
+static NEXT_VSPACE_GENERATION: AtomicU64 = AtomicU64::new(1);
+
 /// A1 bringup evidence (PLAN-PHASE7 7.2 exit gate): create a VSpace, map
 /// N frames, destroy it, and assert PMM free-count conservation (every
 /// frame allocated during the test is returned: N leaves + all tables +
@@ -1629,10 +1794,11 @@ pub fn a1_vspace_destroy_self_test() {
     const MAP_BASE: u64 = 0x0000_5000_0000;
 
     let before = PMM.lock().free_frames();
-    let Some(root) = create_new_vspace(None) else {
+    let Some(handle) = create_new_vspace(None) else {
         crate::serial_println!("[A1] vspace destroy: FAIL reason=create");
         return;
     };
+    let root = handle.root;
 
     let mut mapped = 0usize;
     {
@@ -1655,7 +1821,7 @@ pub fn a1_vspace_destroy_self_test() {
         }
     }
 
-    let report = match destroy_vspace(root) {
+    let report = match destroy_vspace(root, handle.generation) {
         Ok(r) => r,
         Err(reason) => {
             crate::serial_println!("[A1] vspace destroy: FAIL reason={}", reason);

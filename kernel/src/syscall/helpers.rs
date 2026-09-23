@@ -174,11 +174,14 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
 pub(super) fn register_created_vspace(
     root: PhysAddr,
     owner_cspace_root: crate::cap::capability::ObjectHandle,
-) {
+    generation: u64,
+) -> Option<u64> {
     // F-MEM-1-1: the registry write lives in `vmm::register_vspace_record`
     // so kernel-spawned VSpaces (component spawn) register identically to
-    // caller-created ones.
-    crate::mm::vmm::register_vspace_record(root, owner_cspace_root);
+    // caller-created ones. F-MEM-REV-1-4: forwards the birth generation —
+    // a tombstone proving this incarnation died refuses the register
+    // (`None`), the tombstone is never un-cleared.
+    crate::mm::vmm::register_vspace_record(root, owner_cspace_root, generation)
 }
 
 pub(super) fn caller_can_use_vspace(
@@ -246,16 +249,22 @@ pub(super) fn ensure_tcb_target_isolation(
 
 pub(super) fn release_provisioned_user_stack(
     vspace_root: PhysAddr,
+    vspace_generation: u64,
     stack_phys: PhysAddr,
     stack_va: u64,
 ) {
-    // F-MEM-1-1: this is a stored-root door — the same tri-state consult
-    // the scheduler's stack-release leg performs. A dead root's tables
-    // are already reclaimed (leaf died with them → nothing to unmap, and
-    // freeing `stack_phys` would double-free); a lifecycle-unproven root
-    // defers rather than walking tables it cannot trust.
+    // F-MEM-REV-1-2 + F-MEM-REV-1-1: consult→walk under ONE CAP_SPACE
+    // hold — the same serializing hold `destroy_vspace` takes — so a
+    // destroy cannot tombstone+reclaim the tables between the liveness
+    // check and the unmap+free. Generation-exact: the consult names the
+    // incarnation the stored stack binding was taken against, so a
+    // re-issued phys can never pass it for a stale record.
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
-        match crate::mm::vmm::vspace_registration_state(vspace_root) {
+        let _cap_space = crate::cap::space::CAP_SPACE.lock();
+        match crate::mm::vmm::vspace_registration_state_at(
+            vspace_root,
+            vspace_generation,
+        ) {
             crate::mm::vmm::VSpaceRegistration::Destroyed => {
                 crate::serial_println!(
                     "[SYSCALL] release_provisioned_user_stack: vspace {:x} destroyed — leaf reclaimed with the tables; skipping unmap+free",
@@ -291,9 +300,22 @@ pub(super) fn release_provisioned_user_stack(
                 return;
             }
         }
+
+        if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
+            crate::serial_println!(
+                "[SYSCALL] release_provisioned_user_stack: stack frame free refused ({:?})",
+                err
+            );
+        }
+        return;
     }
 
-    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+    if let Err(err) = crate::mm::pmm::PMM.lock().free(stack_phys, 0) {
+        crate::serial_println!(
+            "[SYSCALL] release_provisioned_user_stack: stack frame free refused ({:?})",
+            err
+        );
+    }
 }
 
 pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
@@ -344,6 +366,7 @@ pub(crate) fn write_recv_output(
 
 pub(crate) fn write_recv_output_to_vspace(
     vspace_root: PhysAddr,
+    vspace_generation: u64,
     user_ptr: u64,
     sender_tid: u64,
     message: &MessageRegisters,
@@ -370,7 +393,12 @@ pub(crate) fn write_recv_output_to_vspace(
             core::mem::size_of::<RecvOutput>(),
         )
     };
-    crate::mm::usercopy::copy_to_user_in_vspace(vspace_root, user_ptr, bytes)
+    crate::mm::usercopy::copy_to_user_in_vspace(
+        vspace_root,
+        vspace_generation,
+        user_ptr,
+        bytes,
+    )
 }
 
 pub(super) fn write_fault_snapshot_output(

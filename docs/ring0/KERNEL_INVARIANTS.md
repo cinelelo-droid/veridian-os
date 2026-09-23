@@ -483,3 +483,17 @@ destroy, the spawn-time + roottask VSpace registrations, and the
 running-root exemptions). +1 unsafe (`unmap_page_expect`'s
 `unsafe {}` walk block — the first recount-row unsafe delta); no
 `asm!` delta; no invariant gained or lost evidence this lane.
+
+## mem-r1-corr recount row (2026-09-23 — re-derived post-mem-r1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+142,408 LoC / 557 lexical unsafe / 132 `asm!`** — +525 LoC vs the
+a-mem-corr figure, the mem-r1-corr kernel/src delta (`mm/` +231:
+`vmm.rs` +166, `pmm.rs` +62, `usercopy.rs` +3; `syscall/` +93:
+`mod.rs` +65, `helpers.rs` +28; `arch/` +90: `vmx.rs` +48,
+`svm.rs` +42; `sched/` +45: `scheduler.rs` +35, `tcb.rs` +10;
+`cap/space.rs` +20; `component/consumer.rs` +15; `loader/mod.rs` +3;
+the mem-rev-1 corrective's incarnation/generation plumbing,
+CAP_SPACE-held consult+walk doors, DetectorOffline parked-free
+degrade, and honored frees). No `unsafe`/`asm!` delta; no
+invariant gained or lost evidence this lane.

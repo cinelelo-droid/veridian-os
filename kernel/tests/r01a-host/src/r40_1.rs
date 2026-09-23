@@ -228,7 +228,9 @@ mod tests {
         // unconditional; `cfg`/`cfg(not)` pick the impl vs the
         // feature-disabled `u64::MAX` branch).
         let i39 = find_arm("SYS_VSPACE_MAP_ANON");
-        let body: String = lines[i39..i39 + 120].join("\n");
+        // Re-aim (mem-r1-corr): the honored-frees fix grew the arm body
+        // — widen the scan window, same structural assertion.
+        let body: String = lines[i39..i39 + 140].join("\n");
         assert!(
             body.contains("feature = \"vspace-map-anon\"")
                 && body.contains("not(feature = \"vspace-map-anon\")"),

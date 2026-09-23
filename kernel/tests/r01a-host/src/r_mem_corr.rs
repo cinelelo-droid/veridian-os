@@ -95,8 +95,9 @@ mod tests {
 
         // Door 1 — UNMAP.
         let unmap = syscall_arm(&syscall, "SYS_FRAME_UNMAP =>", "SYS_FRAME_PROTECT =>");
+        // Re-aim (mem-r1-corr): generation-exact consult.
         assert!(
-            unmap.contains("vspace_registration_state(mapping.vspace_root)"),
+            unmap.contains("vspace_registration_state_at(\n                        mapping.vspace_root,\n                        mapping.vspace_generation"),
             "UNMAP door lost its liveness consult"
         );
         assert!(unmap.contains("VSpaceRegistration::Destroyed"));
@@ -112,7 +113,7 @@ mod tests {
         // Door 2 — PROTECT.
         let protect = syscall_arm(&syscall, "SYS_FRAME_PROTECT =>", "SYS_CSPACE_ROOT_RADIX =>");
         assert!(
-            protect.contains("vspace_registration_state(mapping.vspace_root)"),
+            protect.contains("vspace_registration_state_at(\n                        mapping.vspace_root,\n                        mapping.vspace_generation"),
             "PROTECT door lost its liveness consult"
         );
         assert!(
@@ -125,15 +126,18 @@ mod tests {
         // against active_pml4(), which is CR3-live by definition).
         let configure = syscall_arm(&syscall, "SYS_TCB_CONFIGURE =>", "SYS_TCB_START =>");
         assert!(
-            configure.contains("vspace_is_registered(vspace_root)"),
+            configure.contains("vspace_is_registered_at(\n                        vspace_root,\n                        vspace_generation,"),
             "CONFIGURE door lost its liveness gate"
         );
         assert!(
             configure.contains("vspace_root != crate::mm::vmm::active_pml4()"),
             "CONFIGURE door lost the running-root exemption"
         );
-        // The gate precedes the auto-provision map.
-        let gate_pos = configure.find("vspace_is_registered(vspace_root)").unwrap();
+        // Re-aim (mem-r1-corr): the CAP_SPACE hold precedes the gate;
+        // gate then walk stay under the one hold.
+        let lock_pos = configure.find("CAP_SPACE.lock()").unwrap();
+        let gate_pos = configure.find("vspace_is_registered_at(").unwrap();
+        assert!(lock_pos < gate_pos, "the CAP_SPACE hold must precede the consult");
         let map_pos = configure.find("PageTableManager::new_for_process(vspace_root)").unwrap();
         assert!(gate_pos < map_pos, "the gate must precede the walk");
 
@@ -147,7 +151,7 @@ mod tests {
             .map(|e| rel_start + e)
             .expect("release fn end missing");
         let rel = &helpers[rel_start..rel_end];
-        assert!(rel.contains("vspace_registration_state(vspace_root)"));
+        assert!(rel.contains("vspace_registration_state_at(\n            vspace_root,\n            vspace_generation,"));
         assert!(rel.contains("VSpaceRegistration::Destroyed"));
         assert!(rel.contains("VSpaceRegistration::NeverRegistered"));
 
@@ -161,7 +165,7 @@ mod tests {
             .map(|e| copy_start + e)
             .expect("fn end missing");
         let copy = &usercopy[copy_start..copy_end];
-        assert!(copy.contains("vspace_registration_state(vspace_root)"));
+        assert!(copy.contains("vspace_registration_state_at(vspace_root, vspace_generation)"));
         assert!(copy.contains("VSpaceRegistration::Registered"));
         assert!(copy.contains("UserCopyError::VSpaceNotLive"));
         assert!(copy.contains("vspace_root != crate::mm::vmm::active_pml4()"));
@@ -174,10 +178,13 @@ mod tests {
             "SYS_VSPACE_MAP_ANON =>",
         );
         assert!(
-            map_frame.contains("vspace_is_registered(v)"),
+            map_frame.contains("vspace_is_registered(target_vspace)"),
             "the MAP_FRAME decoded arm lost its liveness gate"
         );
-        assert!(map_frame.contains("v != crate::mm::vmm::active_pml4()"));
+        assert!(map_frame.contains("target_vspace != crate::mm::vmm::active_pml4()"));
+        // Re-aim (mem-r1-corr): the gate is inside the with_frame_mut
+        // hold — rsi==0 self-map still exempt.
+        assert!(map_frame.find("with_frame_mut").unwrap() < map_frame.find("vspace_is_registered(target_vspace)").unwrap());
 
         // The decode source: a stale bound-TCB root no longer passes
         // (kernel root exempt — spawn doors bind against it).
@@ -186,7 +193,7 @@ mod tests {
             .find("pubfncaller_has_tcb_write_cap_for_vspace")
             .expect("caller_has_tcb_write_cap_for_vspace missing");
         let body = &space[fn_start..fn_start + 3000.min(space.len() - fn_start)];
-        assert!(body.contains("vspace_is_registered(target_vspace)"));
+        assert!(body.contains("vspace_is_registered_at(target_vspace,bound.1,)"));
         assert!(body.contains("target_vspace==crate::mm::vmm::active_pml4()"));
     }
 
@@ -225,7 +232,7 @@ mod tests {
         let arm = &syscall[unmap_start..unmap_end];
         // The consult precedes the conditional unmap; phys-matching is
         // inside the call (frame_obj.phys_base() is the expected phys).
-        let consult = arm.find("vspace_registration_state(mapping.vspace_root)").unwrap();
+        let consult = arm.find("vspace_registration_state_at(mapping.vspace_root,mapping.vspace_generation,)").unwrap();
         let expect = arm
             .find("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
             .unwrap();
@@ -251,7 +258,7 @@ mod tests {
         let body = &usercopy[fn_start..fn_start + 4000.min(usercopy.len() - fn_start)];
         for needle in [
             "PAGE_TABLE_EDIT_LOCK.lock()",
-            "vspace_registration_state(vspace_root)",
+            "vspace_registration_state_at(vspace_root,vspace_generation)",
             "VSpaceRegistration::Registered",
             "inspection.leaf.ok_or(UserCopyError::Unmapped)?",
             "PageFlags::WRITABLE.bits()|PageFlags::USER.bits()",
@@ -263,7 +270,7 @@ mod tests {
         }
         // Hold order: edit lock → consult → flag check → store.
         let lock = body.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
-        let consult = body.find("vspace_registration_state(vspace_root)").unwrap();
+        let consult = body.find("vspace_registration_state_at(vspace_root,vspace_generation)").unwrap();
         let flags = body.find("returnErr(UserCopyError::NotWritable);").unwrap();
         let store = body.find("core::ptr::copy_nonoverlapping").unwrap();
         assert!(lock < consult && consult < flags && flags < store);
@@ -315,7 +322,7 @@ mod tests {
         let pmm_src = flat(&read_anchor(PMM));
         assert!(pmm_src.contains("DetectorOffline,"));
         assert!(pmm_src.contains(
-            "ifself.alloc_map==0||self.detector_disabled{returnErr(PmmError::DetectorOffline);}"
+            "ifself.alloc_map==0&&!self.detector_disabled{returnErr(PmmError::DetectorOffline);}"
         ));
         let disabled = pmm_src.matches("detector_disabled=true;").count();
         assert!(disabled >= 3, "detector disable latches drifted");
@@ -335,7 +342,7 @@ mod tests {
         let body = &vmm[fn_start..];
 
         // Tombstone precedes the first free of the walk.
-        let tombstone = body.find("note_vspace_destroyed(root);").unwrap();
+        let tombstone = body.find("note_vspace_destroyed(root,tombstone_generation").unwrap();
         let first_free = body.find("pmm.lock().free(leaf_phys,0)").unwrap();
         let root_free = body.find("pmm.lock().free(root,0)").unwrap();
         assert!(tombstone < first_free && first_free < root_free);
@@ -376,17 +383,17 @@ mod tests {
         // register it there like every other live VSpace.
         let kloader = flat(&read_anchor(KLOADER));
         assert!(
-            kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle())"),
+            kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle(),0)"),
             "roottask VSpace lost its boot-time registration"
         );
         let consumer = flat(&read_anchor(CONSUMER));
         assert!(
-            consumer.contains("crate::mm::vmm::register_vspace_record(vspace,root_cap.object_handle());"),
+            consumer.contains("crate::mm::vmm::register_vspace_record(vspace,root_cap.object_handle(),vspace_handle.generation,)"),
             "component spawn no longer registers the vspace"
         );
         // The syscall door delegates to the same writer.
         let helpers = flat(&read_anchor(HELPERS));
-        assert!(helpers.contains("register_vspace_record(root,owner_cspace_root)"));
+        assert!(helpers.contains("register_vspace_record(root,owner_cspace_root,generation)"));
     }
 
     /// F-MEM-1-5 — overlap record (verbatim): the `free_frame_object`

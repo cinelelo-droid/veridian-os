@@ -98,7 +98,7 @@ mod tests {
     /// `PENDING_EXIT_VSPACES` is a bare scoped take at every site —
     /// verbatim bodies pinned so any added nest (THREADS→PENDING or
     /// PENDING→THREADS) fails the needle. Rows are
-    /// `(idx, vspace, committed)`: the record lands uncommitted,
+    /// `(idx, vspace, generation, committed)`: the record lands uncommitted,
     /// `committed` flips only inside the mark's own THREADS hold
     /// (`mark_dying_commit_pending_exit` — the one place the table is
     /// taken under a scheduler lock, same one-way THREADS→PENDING
@@ -111,7 +111,7 @@ mod tests {
         let f = flat(&s);
         assert!(
             f.contains(
-                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,bool);8]>"
+                "PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr,u64,bool);8]>"
             ),
             "the pending-exit table shape moved"
         );
@@ -121,9 +121,9 @@ mod tests {
         // row to `false` (idx-scoped — no stale committed flag).
         assert!(
             f.contains(
-                "pubfnrecord_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr)->bool{\
+                "pubfnrecord_pending_exit(thread_idx:usize,vspace:crate::mm::address::PhysAddr,vspace_generation:u64,)->bool{\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==usize::MAX{*slot=(thread_idx,vspace,false);returntrue;}}\
+                 forslotintable.iter_mut(){ifslot.0==usize::MAX{*slot=(thread_idx,vspace,vspace_generation,false);returntrue;}}\
                  false}"
             ),
             "record_pending_exit's bare-take body changed — check for a new nest"
@@ -132,7 +132,7 @@ mod tests {
             f.contains(
                 "pubfnrelease_pending_exit(thread_idx:usize){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);}}}"
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);}}}"
             ),
             "release_pending_exit's bare-take body changed — check for a new nest"
         );
@@ -140,7 +140,7 @@ mod tests {
             f.contains(
                 "fnpending_exit_committed(thread_idx:usize)->bool{\
                  lettable=PENDING_EXIT_VSPACES.lock();\
-                 table.iter().any(|(idx,_,committed)|*idx==thread_idx&&*committed)}"
+                 table.iter().any(|(idx,_,_,committed)|*idx==thread_idx&&*committed)}"
             ),
             "pending_exit_committed is no longer a read-only committed-only scan"
         );
@@ -153,7 +153,7 @@ mod tests {
                  letmutthread=THREADS[thread_idx].lock();\
                  ifletSome(refmutentry)=*thread{entry.tcb.dying=true;}\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
-                 forslotintable.iter_mut(){ifslot.0==thread_idx{slot.2=true;}}}"
+                 forslotintable.iter_mut(){ifslot.0==thread_idx{slot.3=true;}}}"
             ),
             "mark_dying_commit_pending_exit's one-hold body changed — the indivisibility seam"
         );
@@ -218,7 +218,7 @@ mod tests {
     fn axis2_speculative_record_overmark_window() {
         let y = read_anchor(SYSCALL);
         let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
-        let record_at = pos(exit_arm, "record_pending_exit(self_idx, own_vspace)");
+        let record_at = pos(exit_arm, "record_pending_exit(self_idx, own_vspace, own_vspace_generation)");
         let destroy_at = pos(exit_arm, "destroy_cspace(&own_cspace)");
         let release_at = pos(exit_arm, "release_pending_exit(self_idx)");
         let mark_at = pos(exit_arm, "mark_dying_commit_pending_exit(self_idx)");
@@ -242,12 +242,12 @@ mod tests {
             "the reader's `committed record ⇔ exit committed` premise text moved"
         );
         // The commit flips inside the mark's own hold — one THREADS
-        // hold spans `dying = true` and `slot.2 = true`, so a deleter
+        // hold spans `dying = true` and `slot.3 = true`, so a deleter
         // under its own THREADS hold sees both or neither.
         let commit = between(&s, "fn mark_dying_commit_pending_exit", "fn pending_exit_committed");
         assert!(
             commit.contains("entry.tcb.dying=true")
-                && commit.contains("slot.2=true")
+                && commit.contains("slot.3=true")
                 && commit.contains("PENDING_EXIT_VSPACES.lock()")
                 && commit.contains("THREADS[thread_idx].lock()"),
             "the mark+commit indivisibility anchors moved"
@@ -308,7 +308,7 @@ mod tests {
     fn axis3_idx_domain_and_erase_release_window() {
         let s = read_anchor(SCHEDULER);
         assert!(
-            flat(&s).contains("ifslot.0==usize::MAX{*slot=(thread_idx,vspace,false);"),
+            flat(&s).contains("ifslot.0==usize::MAX{*slot=(thread_idx,vspace,vspace_generation,false);"),
             "the empty-marker/record write shape moved"
         );
         let body = &s[pos(&s, "fn delete_thread")..];

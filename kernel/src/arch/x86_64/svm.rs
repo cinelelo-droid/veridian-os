@@ -312,7 +312,13 @@ struct SvmPage {
 impl Drop for SvmPage {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
-        let _ = pmm.free(self.phys, self.order);
+        if let Err(err) = pmm.free(self.phys, self.order) {
+            crate::serial_println!(
+                "[SVM] SvmPage drop: free of {:#x} refused ({:?}) — frame not reclaimed",
+                self.phys.as_u64(),
+                err
+            );
+        }
     }
 }
 
@@ -327,14 +333,26 @@ impl SvmPage {
             pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
-            let _ = PMM.lock().free(phys, order);
+            if let Err(err) = PMM.lock().free(phys, order) {
+                crate::serial_println!(
+                    "[SVM] alignment rollback free of {:#x} refused ({:?})",
+                    phys.as_u64(),
+                    err
+                );
+            }
             return Err(SvmError::BadAlignment(kind));
         }
 
         let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
             Some(v) => v,
             None => {
-                let _ = PMM.lock().free(phys, order);
+                if let Err(err) = PMM.lock().free(phys, order) {
+                    crate::serial_println!(
+                        "[SVM] direct-map rollback free of {:#x} refused ({:?})",
+                        phys.as_u64(),
+                        err
+                    );
+                }
                 return Err(SvmError::BadAlignment(kind));
             }
         };
@@ -436,7 +454,13 @@ impl Npt {
         let pml4 = npt_alloc_zeroed_page("npt-pml4")?;
         let mut table_pages = Vec::new();
         if table_pages.push(pml4).is_err() {
-            let _ = PMM.lock().free(pml4, 0);
+            if let Err(err) = PMM.lock().free(pml4, 0) {
+                crate::serial_println!(
+                    "[SVM] tracker-full rollback free of {:#x} refused ({:?})",
+                    pml4.as_u64(),
+                    err
+                );
+            }
             return Err(NptError::TableTrackerFull);
         }
         crate::serial_println!("[SVM] NPT root allocated pa={:#x}", pml4.as_u64());
@@ -753,7 +777,13 @@ impl Npt {
             }
             let child = npt_alloc_zeroed_page(kind)?;
             if self.table_pages.push(child).is_err() {
-                let _ = PMM.lock().free(child, 0);
+                if let Err(err) = PMM.lock().free(child, 0) {
+                    crate::serial_println!(
+                        "[SVM] tracker-full rollback free of {:#x} refused ({:?})",
+                        child.as_u64(),
+                        err
+                    );
+                }
                 return Err(NptError::TableTrackerFull);
             }
             parent_table[index] = child.as_u64() | NPT_PRESENT | NPT_WRITE | NPT_USER;
@@ -766,7 +796,13 @@ impl Drop for Npt {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
         for page in self.table_pages.iter().rev() {
-            let _ = pmm.free(*page, 0);
+            if let Err(err) = pmm.free(*page, 0) {
+                crate::serial_println!(
+                    "[SVM] Npt drop: free of {:#x} refused ({:?}) — frame not reclaimed",
+                    page.as_u64(),
+                    err
+                );
+            }
         }
     }
 }
@@ -777,7 +813,13 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
         pmm.allocate(0).ok_or(NptError::OutOfMemory(kind))?
     };
     if !phys.is_aligned() {
-        let _ = PMM.lock().free(phys, 0);
+        if let Err(err) = PMM.lock().free(phys, 0) {
+            crate::serial_println!(
+                "[SVM] alignment rollback free of {:#x} refused ({:?})",
+                phys.as_u64(),
+                err
+            );
+        }
         return Err(NptError::BadAlignment);
     }
     let virt = phys

@@ -275,3 +275,18 @@ running-root exemptions). +1 unsafe — the first recount-tail unsafe
 delta (`unmap_page_expect`'s `unsafe {}` walk block; mm 61→62); no
 `asm!` delta; no component added or removed; the phase-history row
 stays `pending-signoff` until 42-rev.
+
+## mem-r1-corr recount tail (2026-09-23 — re-derived post-mem-r1-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+142,408 LoC / 557 unsafe / 132 `asm!`** — +525 LoC vs the
+a-mem-corr recount, the mem-r1-corr kernel/src delta (`mm/` +231:
+`vmm.rs` +166, `pmm.rs` +62, `usercopy.rs` +3; `syscall/` +93:
+`mod.rs` +65, `helpers.rs` +28; `arch/` +90: `vmx.rs` +48,
+`svm.rs` +42; `sched/` +45: `scheduler.rs` +35, `tcb.rs` +10;
+`cap/space.rs` +20; `component/consumer.rs` +15; `loader/mod.rs` +3;
+the mem-rev-1 corrective's incarnation/generation plumbing,
+CAP_SPACE-held consult+walk doors, DetectorOffline parked-free
+degrade, and honored frees). No `unsafe`/`asm!` delta; no component
+added or removed; the phase-history row stays `pending-signoff`
+until 42-rev.

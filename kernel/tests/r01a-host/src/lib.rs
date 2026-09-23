@@ -596,10 +596,12 @@ pub mod mm {
         }
 
         /// Mirror of the kernel `VSpaceRecord` (only the fields the
-        /// reclaim path reads).
+        /// reclaim path reads). F-MEM-REV-1-1: + `generation` — the
+        /// incarnation this record names.
         pub struct VSpaceRecord {
             pub root: PhysAddr,
             pub owner_cspace_root: crate::cap::capability::ObjectHandle,
+            pub generation: u64,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -620,55 +622,97 @@ pub mod mm {
         }
 
         /// C2-N1 mirror of the bounded tombstone ring (same capacity and
-        /// overwrite-oldest eviction as production).
+        /// overwrite-oldest eviction as production). F-MEM-REV-1-1:
+        /// tombstones are (root, generation) pairs — a re-issued phys
+        /// registers a NEW generation and never un-tombstones the old.
         pub const DESTROYED_VSPACE_TOMBSTONES: usize = 64;
 
         pub struct DestroyedVSpaceRing {
-            pub roots: [PhysAddr; DESTROYED_VSPACE_TOMBSTONES],
+            pub roots: [(PhysAddr, u64); DESTROYED_VSPACE_TOMBSTONES],
             pub cursor: usize,
         }
 
         pub static DESTROYED_VSPACES: Mutex<DestroyedVSpaceRing> =
             Mutex::new(DestroyedVSpaceRing {
-                roots: [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES],
+                roots: [(PhysAddr::ZERO, 0); DESTROYED_VSPACE_TOMBSTONES],
                 cursor: 0,
             });
 
-        /// Same semantics as `crate::mm::vmm::vspace_registration_state`.
+        /// Mirror of the kernel's monotonic incarnation counter. Gen 0
+        /// means "untracked / phys-only" — minted generations start at 1.
+        pub static NEXT_VSPACE_GENERATION: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(1);
+
+        pub fn next_vspace_generation() -> u64 {
+            NEXT_VSPACE_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+        }
+
+        /// Mirror of `crate::mm::vmm::vspace_generation_of` — the live
+        /// record's generation, 0 when untracked.
+        pub fn vspace_generation_of(root: PhysAddr) -> u64 {
+            CREATED_VSPACES
+                .lock()
+                .iter()
+                .flatten()
+                .find(|entry| entry.root == root)
+                .map(|entry| entry.generation)
+                .unwrap_or(0)
+        }
+
+        /// Same semantics as `crate::mm::vmm::vspace_registration_state`
+        /// — phys-only consult (generation 0) for legacy doors.
         pub fn vspace_registration_state(root: PhysAddr) -> VSpaceRegistration {
+            vspace_registration_state_at(root, 0)
+        }
+
+        /// Mirror of `crate::mm::vmm::vspace_registration_state_at` — the
+        /// generation-exact consult: a live record registers only at its
+        /// own incarnation; no record means Destroyed iff a tombstone
+        /// `(root, g)` with `g >= generation` exists (gen 0 = any).
+        pub fn vspace_registration_state_at(
+            root: PhysAddr,
+            generation: u64,
+        ) -> VSpaceRegistration {
             {
                 let registry = CREATED_VSPACES.lock();
-                if registry.iter().flatten().any(|entry| entry.root == root) {
-                    return VSpaceRegistration::Registered;
+                if let Some(entry) =
+                    registry.iter().flatten().find(|entry| entry.root == root)
+                {
+                    return if generation == 0 || entry.generation == generation {
+                        VSpaceRegistration::Registered
+                    } else {
+                        // A live record at ANOTHER incarnation: this
+                        // caller's root died and the phys was re-issued.
+                        VSpaceRegistration::Destroyed
+                    };
                 }
             }
             let ring = DESTROYED_VSPACES.lock();
-            if ring.roots.iter().any(|r| *r == root) {
+            if ring
+                .roots
+                .iter()
+                .any(|(r, g)| *r == root && (generation == 0 || *g >= generation))
+            {
                 VSpaceRegistration::Destroyed
             } else {
                 VSpaceRegistration::NeverRegistered
             }
         }
 
-        /// Same semantics as `crate::mm::vmm::note_vspace_destroyed`.
-        pub fn note_vspace_destroyed(root: PhysAddr) {
+        /// Same semantics as `crate::mm::vmm::note_vspace_destroyed` — the
+        /// tombstone names the incarnation; identical pairs dedupe.
+        pub fn note_vspace_destroyed(root: PhysAddr, generation: u64) {
             let mut ring = DESTROYED_VSPACES.lock();
-            if ring.roots.iter().any(|r| *r == root) {
+            if ring
+                .roots
+                .iter()
+                .any(|(r, g)| *r == root && *g == generation)
+            {
                 return;
             }
             let cursor = ring.cursor;
-            ring.roots[cursor] = root;
+            ring.roots[cursor] = (root, generation);
             ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
-        }
-
-        /// Same semantics as `crate::mm::vmm::clear_vspace_tombstone`.
-        pub fn clear_vspace_tombstone(root: PhysAddr) {
-            let mut ring = DESTROYED_VSPACES.lock();
-            for slot in ring.roots.iter_mut() {
-                if *slot == root {
-                    *slot = PhysAddr::ZERO;
-                }
-            }
         }
 
         pub struct PageTableManager {
@@ -763,6 +807,15 @@ pub mod mm {
             )
         }
 
+        /// Mirror of `crate::mm::vmm::vspace_is_registered_at` —
+        /// generation-exact liveness.
+        pub fn vspace_is_registered_at(root: PhysAddr, generation: u64) -> bool {
+            matches!(
+                vspace_registration_state_at(root, generation),
+                VSpaceRegistration::Registered
+            )
+        }
+
         /// NEW-2 mirror of the production `destroy_vspace` leaf rule:
         /// every present leaf naming this root is either cap-owned —
         /// `cap_owns_phys`, skipped so the cap owner manages the page —
@@ -778,11 +831,39 @@ pub mod mm {
         /// refused before it can touch reclaimed tables.
         pub fn destroy_vspace(
             root: PhysAddr,
+            generation: u64,
             space: &crate::cap::space::CapabilitySpace,
         ) -> Result<(), &'static str> {
-            if vspace_registration_state(root) == VSpaceRegistration::Destroyed {
-                return Err("vspace already destroyed");
-            }
+            // F-MEM-REV-1-1 mirror: generation-verified destroy — a live
+            // record requires its own incarnation; a record-less root
+            // requires its matching tombstone or proceeds untracked.
+            let tombstone_gen = {
+                let registry = CREATED_VSPACES.lock();
+                if let Some(entry) =
+                    registry.iter().flatten().find(|entry| entry.root == root)
+                {
+                    if generation == 0 {
+                        return Err("vspace incarnation required");
+                    }
+                    if entry.generation != generation {
+                        return Err("vspace incarnation superseded");
+                    }
+                    Some(entry.generation)
+                } else {
+                    let ring = DESTROYED_VSPACES.lock();
+                    if ring
+                        .roots
+                        .iter()
+                        .any(|(r, g)| *r == root && (*g == generation || generation == 0))
+                    {
+                        return Err("vspace already destroyed");
+                    }
+                    if generation != 0 {
+                        return Err("vspace incarnation unknown");
+                    }
+                    None
+                }
+            };
             // F-20-3 mirror: EDIT held across the whole walk — a
             // concurrent map/unmap cannot interleave between the leaf
             // scan and the removals.
@@ -818,40 +899,78 @@ pub mod mm {
                 }
                 // C2-N1: tombstone the root — destroyed, whether or not a
                 // record existed (mirrors production `destroy_vspace`).
-                note_vspace_destroyed(root);
+                // F-MEM-REV-1-1: the tombstone names the incarnation —
+                // the record's own gen captured before removal, else a
+                // fresh mint (strictly newer than any outstanding birth
+                // for this phys).
+                note_vspace_destroyed(
+                    root,
+                    tombstone_gen.unwrap_or_else(next_vspace_generation),
+                );
             }
             Ok(())
         }
 
-        /// Register a live VSpace in the model registry.
-        pub fn register_vspace(
+        /// Mirror of `crate::mm::vmm::register_vspace_record` — refuses
+        /// (`None`) when a tombstone names an incarnation >= the birth
+        /// (the tombstone is one-way; a new incarnation registers with a
+        /// NEWER generation, never un-tombstones the old).
+        pub fn register_vspace_record(
             root: PhysAddr,
             owner_cspace_root: crate::cap::capability::ObjectHandle,
-        ) {
+            generation: u64,
+        ) -> Option<u64> {
             let mut registry = CREATED_VSPACES.lock();
+            if let Some(entry) =
+                registry.iter_mut().flatten().find(|e| e.root == root)
+            {
+                return Some(entry.generation);
+            }
+            let birth = if generation == 0 {
+                next_vspace_generation()
+            } else {
+                generation
+            };
+            {
+                let ring = DESTROYED_VSPACES.lock();
+                if ring.roots.iter().any(|(r, g)| *r == root && *g >= birth) {
+                    return None;
+                }
+            }
             for slot in registry.iter_mut() {
                 if slot.is_none() {
                     *slot = Some(VSpaceRecord {
                         root,
                         owner_cspace_root,
+                        generation: birth,
                     });
-                    // C2-N1: a recycled root must not keep its tombstone.
-                    clear_vspace_tombstone(root);
-                    return;
+                    return Some(birth);
                 }
             }
-            panic!("CREATED_VSPACES model full");
+            None
+        }
+
+        /// Register a live VSpace in the model registry — mints a fresh
+        /// generation (the test-seed shorthand for create+register).
+        pub fn register_vspace(
+            root: PhysAddr,
+            owner_cspace_root: crate::cap::capability::ObjectHandle,
+        ) {
+            register_vspace_record(root, owner_cspace_root, 0)
+                .expect("CREATED_VSPACES model full or tombstoned root");
         }
 
         /// Test reset: drop every record, every tombstone, every
-        /// translation.
+        /// translation ��� and rewind the generation counter so test
+        /// sequences stay deterministic.
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
             {
                 let mut ring = DESTROYED_VSPACES.lock();
-                ring.roots = [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES];
+                ring.roots = [(PhysAddr::ZERO, 0); DESTROYED_VSPACE_TOMBSTONES];
                 ring.cursor = 0;
             }
+            NEXT_VSPACE_GENERATION.store(1, core::sync::atomic::Ordering::SeqCst);
             TRANSLATIONS.lock().clear();
             EDIT_EVENTS.lock().clear();
             EDIT_SEQ.store(0, core::sync::atomic::Ordering::SeqCst);
@@ -863,12 +982,15 @@ pub mod mm {
         use crate::Mutex;
 
         /// R-19-2 §2.7(a): mirror of the kernel `PmmError` enum.
+        /// F-MEM-REV-1-3: `Parked` — frees into regions the disabled
+        /// detector cannot cover are quarantined, never silently skipped.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum PmmError {
             NotInitialised,
             OrderOutOfRange,
             NotOwned,
             DoubleFree,
+            Parked,
         }
 
         /// Production PMM seam for host tests: deterministic allocation and
@@ -1188,6 +1310,9 @@ pub mod sched {
             pub ipc_badge: u64,
             pub state: ThreadState,
             pub vspace_root: crate::mm::address::PhysAddr,
+            /// F-MEM-REV-1-1 mirror: the vspace incarnation the stored
+            /// root was bound against.
+            pub vspace_generation: u64,
             pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
@@ -1222,6 +1347,7 @@ pub mod sched {
                     ipc_badge: 0,
                     state: ThreadState::Ready,
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
+                    vspace_generation: 0,
                     cspace_root: None,
                     dying: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
@@ -1343,13 +1469,20 @@ pub mod sched {
                 entry
                     .tcb
                     .provisioned_user_stack
-                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va))
+                    .map(|phys| {
+                        (
+                            entry.tcb.vspace_root,
+                            entry.tcb.vspace_generation,
+                            phys,
+                            entry.tcb.provisioned_user_stack_va,
+                        )
+                    })
             };
-            if let Some((vspace_root, stack_phys, stack_va)) = stack {
+            if let Some((vspace_root, vspace_gen, stack_phys, stack_va)) = stack {
                 let registration = if vspace_root == crate::mm::address::PhysAddr::ZERO {
                     crate::mm::vmm::VSpaceRegistration::Registered
                 } else {
-                    crate::mm::vmm::vspace_registration_state(vspace_root)
+                    crate::mm::vmm::vspace_registration_state_at(vspace_root, vspace_gen)
                 };
                 DELETE_THREAD_VSPACE_CLASS
                     .lock()
@@ -1367,22 +1500,24 @@ pub mod sched {
         }
 
         /// §3.10/i2-corr mirror of the real scheduler's
-        /// `PENDING_EXIT_VSPACES`: same 8-slot `(idx, vspace, committed)`
-        /// shape so host tests can exercise the record → destroy-fails →
-        /// release protocol — the record lands uncommitted and commits
-        /// only inside the mark's own hold.
+        /// `PENDING_EXIT_VSPACES`: same 8-slot `(idx, vspace, gen,
+        /// committed)` shape so host tests can exercise the record →
+        /// destroy-fails → release protocol — the record lands
+        /// uncommitted and commits only inside the mark's own hold.
+        /// F-MEM-REV-1-1: the record carries the bound incarnation.
         pub static PENDING_EXIT_VSPACES: Mutex<
-            [(usize, crate::mm::address::PhysAddr, bool); 8],
-        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO, false); 8]);
+            [(usize, crate::mm::address::PhysAddr, u64, bool); 8],
+        > = Mutex::new([(usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false); 8]);
 
         pub fn record_pending_exit(
             thread_idx: usize,
             vspace: crate::mm::address::PhysAddr,
+            vspace_generation: u64,
         ) -> bool {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                if slot.0 == 0 {
-                    *slot = (thread_idx, vspace, false);
+                if slot.0 == usize::MAX {
+                    *slot = (thread_idx, vspace, vspace_generation, false);
                     return true;
                 }
             }
@@ -1393,7 +1528,7 @@ pub mod sched {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
                 if slot.0 == thread_idx {
-                    *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
+                    *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
                 }
             }
         }
@@ -1409,7 +1544,7 @@ pub mod sched {
                 let mut table = PENDING_EXIT_VSPACES.lock();
                 for slot in table.iter_mut() {
                     if slot.0 == thread_idx {
-                        slot.2 = true;
+                        slot.3 = true;
                     }
                 }
             }
@@ -1423,7 +1558,7 @@ pub mod sched {
             PENDING_EXIT_VSPACES
                 .lock()
                 .iter()
-                .any(|(idx, _, committed)| *idx == thread_idx && *committed)
+                .any(|(idx, _, _, committed)| *idx == thread_idx && *committed)
         }
 
         #[cfg(test)]
@@ -1431,7 +1566,7 @@ pub mod sched {
             PENDING_EXIT_VSPACES
                 .lock()
                 .iter()
-                .filter(|slot| slot.0 != 0)
+                .filter(|slot| slot.0 != usize::MAX)
                 .count()
         }
 
@@ -1439,7 +1574,7 @@ pub mod sched {
         pub fn reset_pending_exits() {
             let mut table = PENDING_EXIT_VSPACES.lock();
             for slot in table.iter_mut() {
-                *slot = (0, crate::mm::address::PhysAddr::ZERO, false);
+                *slot = (usize::MAX, crate::mm::address::PhysAddr::ZERO, 0, false);
             }
         }
     }
@@ -8661,3 +8796,13 @@ pub mod r_virt_audit1;
 // cfg'd diagnostic door, doc-drift), the verified-good invariants,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_rev1;
+
+// Lane `mem-r1-corr` (corr/mem-r1): pins for the mem-rev-1 corrective —
+// the generation/incarnation plumbing end to end (VSpaceHandle,
+// VSpaceRecord.generation, TCB + FrameMapping + pending-exit stored
+// references, `_at` consults, one-way (root, generation) tombstones),
+// the CAP_SPACE-held consults on the three flagged doors, the
+// DetectorOffline park-not-wedge degrade, register's tombstone
+// refusal, the minors dispositions + m-I1-2 checked add, the
+// unchanged invariants, and the ledger-row-END + sidecar fields.
+pub mod r_mem_r1_corr;
