@@ -1,0 +1,92 @@
+lane=42-rev — the phase exit gate: internal adversarial + fidelity review
+row=PLAN-PHASE42.md :107 (six verbatim axes) + P42-R8 + DQ-42-2 — this lane produces the taggable state; the ARCHITECT produces the tag
+base=hoplite/parion-f1e092d0@681237db ("merge p42/6-tails") — all anchors pinned here
+lane branch=p42/rev — report + pins + ledger row + sidecar ONLY; never a fix
+in-flight at branch state (recorded, never touched): G12 (userland_rt/, shell/, user/ask/, conformance/assist/), a-g1-corr (assistant/, userland_rt/)
+
+== method ==
+every evidence pointer re-opened FRESH at 681237db — cited doc/log/commit re-read, the cited claim checked against what is there; never the table's own prose. Mechanical resolvers (run on this box, scripts at /home/ubuntu/r42rev/): axis1_roadmap.py (30 roadmap line-range cites), axis13_resolver.py (file:line + existence + marker sweep), axis3_boundary.py (every `path :: needle` in the boundary doc), sha sweep (~80 cited commits via git cat-file), the TCB/count commands re-run verbatim.
+
+== axis dispositions ==
+
+axis(i)=PASS — 13 milestone rows + 23 sub-rows re-derived; 30/30 roadmap line-range cites OK; 75/75 evidence paths exist; ~80 SHAs resolve (2 fail as disclosed recorded-history); matrix stats internally consistent (395 = 38T+10H+267g+15HV+63n+2nvt) and independently re-counted (79×5=395 cells, 15 HV tags); svm.rs=1602 / vmx.rs=1608 / r41-k=3883 / manifest=1014 all exact; lane pin counts ×11/×12/×14/×12/×11/×10/×5 match ledger verbatim.
+
+axis(ii)=PASS — own second build `tools/release.sh --out target/release-42rev` then `--verify` from pinned inputs. Attempt 1 died [ERROR] bison not found at 04:02:51Z (missing host tools — installed bison 2:3.8.2 + flex 2.6.4 this lane via sudo apt, the Buildroot leg's declared host deps). Attempt 2: build 04:06:13→04:28:53Z (22m40s, RC=0), verify clean-rebuild 04:28:53→04:51:24Z (22m31s, RC=0) — total wall-clock 45m11s. [VERIFY] PASS — manifest reproduced byte-identical on the pinned inputs (25 artefacts): artefact lines byte-identical 25/25, input pins identical. Tool's own note verbatim: "source moved between the builds (commit 681237db…->681237db…, dirty no->yes) — artefact comparison above stands on its own" (build-leg dirty eval at 04:06:13 predates this lane's deliverable file materialization at 04:10+). vs committed manifest record (r42-3 sidecar @9a5b7ee8): 21/25 identical; 4 differ — user-ask.elf/shell.elf/assistant.elf/initramfs.tar — fully accounted by +1072 LoC landed in assistant/shell/user-ask mains 9a5b7ee8..681237db (u13 + g-assist-1 landings; initramfs transitive). sha set recorded verbatim below.
+
+axis(iii)=PASS — 157/157 `path :: needle` needles resolve across 36 files (the 4 residual misses were file-existence cites in prose — all those files exist); S-1..S-6 on committed logs with verbatim markers; G-1..G-15 all name class + park; R-1..R-6 normative cites resolve; three lists disjoint both directions (distinct subjects: emulated-VT-d supported / real-VT-d gated); §4.3 carried ⊆ gated verified row-by-row (31/31 — the combined s5.1-ir/XCPU-7/LAST_SWITCHED_OUT/≤4-CPU audit row splits into four §4.3 rows, all covered; every live carry's subject verbatim inside its G-cell).
+
+axis(iv)=PASS — cell-by-cell pointer sweep across the five phase docs: every verifiable claim carries a resolvable pointer or is structural. Spot-verified: §3.2 prose evidence cells carry (:97–105)/(:106–118) roadmap cites; direction §3 venue = 7 rows complete (6 audit carries + m-38-2); "49 nodes (48 huge + 1 store)" verbatim at ai-g8-hugepage.cmd.txt:76; feature triple identical across run-userland-tcg.sh :121 / release.sh :44 / RELEASE-1.0.md :22; TCB counts re-run exact (248/140,584/556/132; VMX 82/17, SVM 40/6); 18 manifest members exact.
+
+axis(v)=PASS — roster complete (audit 23 sub-rows cover all 24 roadmap ## R0.* sub-headings + the unheaded deferred-phase section); zero over-read (S-cells all under-emulation scoped; emulated-VT-d ≠ real-VT-d never blurred); zero prose-pins (asserting pins are functional tests; #[path] anchors compile real cap/cdt.rs, cap/space.rs, ipc/endpoint.rs at lib.rs :944/:948/:1387); zero unverifiable supported-cell logs (all markers in committed logs resolve verbatim; HYPERVISOR_STATE's historical K-box logs rest on nothing in-tree but are relayed "historical evidence only" + A-42-1-2 disclosed — never load-bearing); pending-signoff marker unpromoted at RING0_ROADMAP :1090–1098 — "Never a closed claim unearned", zero R0.14-CLOSED claims in doc body (grep-verified).
+
+axis(vi)=PASS — ~80 SHAs re-resolved (2 fail, both disclosed recorded-history → F-42rev-3/4); every TCG chain marker + cell pointer re-resolved from committed logs; TCB counts + splits re-derived exactly; manifest's own pins re-derived (artefact sha set byte-identical second build; input pins identical; sha256sum -c clean). Zero failed-to-reproduce.
+
+== findings ==
+F-42rev-1 (m): gate audit §4 evidence-column anchors stale at cited line — TWELVE across five rows: capability.rs:282→:318 created_cap_rights, :410→:449 mint, cdt.rs:135→:163 revoke, :204→:232 is_valid_at, space.rs:3260→:6517/:7800 revoke_cap_in_slot, :4455→:8184 reclaim_pass, :5267→:9188 orphan_sweep, :4356→:8057 destroy_cspace, cap_usable :918→:1474, create_new_vspace:749→:931, dma_domain_map/unmap space.rs:1912/2019→:3968/:4090 — relayed verbatim from KERNEL_INVARIANTS; elf.rs:54–84 + :4439+ resolve; named symbols + pin series all resolve (verdicts unaffected).
+F-42rev-2 (m): gate audit §3.1 R0.7 cite `kernel/src/arch/x86_64/intel_vtd.rs:108–189` — wrong directory (real path kernel/src/iommu/intel_vtd.rs; absent at the arch path even at audit head 2b04972b). Range content verified (prepare programmed=false + RMRR deny-list + program_blocked_unit cfg-gated, confirm_te :198).
+F-42rev-3 (n): direction §1 "pushed d05f766e" — unresolvable (pre-rebase push hash superseded by 9a366987 = the pushed+merged commit, bb45b734 second parent); landed SHA named correctly in the same sentence. Echoes r42-5 sidecar :7 (verbatim history).
+F-42rev-4 (n): r42-3 sidecar :2 earlier-run 60965148 unresolvable — self-disclosed "recorded history"; load-bearing source_commit=9a5b7ee8 resolves; sibling 672dcc5d resolves.
+distribution: 0 critical / 0 major / 2 minor / 2 notes
+
+== gates ==
+freeze=PASS (tools/check-abi-freeze.sh exit 0 — this lane, 681237db)
+suite=2998 passed / 0 failed / 19 ignored + 19 doctests — cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml (floor 2990 + r42_rev ×8)
+
+== verify re-run (axis ii — verbatim) ==
+  R42REV_BUILD_START=2026-09-23T04:06:13Z epoch=1790136373
+  R42REV_BUILD_RC=0 at 2026-09-23T04:28:53Z epoch=1790137733
+  R42REV_VERIFY_START=2026-09-23T04:28:53Z epoch=1790137733
+  R42REV_VERIFY_RC=0 at 2026-09-23T04:51:24Z epoch=1790139084
+  [VERIFY] reference=/home/ubuntu/repos/veridian-os/target/release-42rev/MANIFEST.sha256
+  [VERIFY] rebuilt  =/home/ubuntu/repos/veridian-os/target/release-42rev.verify/MANIFEST.sha256
+  [VERIFY] artefacts: byte-identical across the rebuild (25 lines)
+  [VERIFY] input pins: identical (toolchain/lockfile/ovmf/qemu/buildroot/features)
+  [VERIFY] PASS — manifest reproduced byte-identical on the pinned inputs (25 artefacts)
+  wall-clock: build 22m40s + verify 22m31s = 45m11s
+  full run log: kernel/logs/r42-rev/build-verify.log (gitignored *.log — retained on-box)
+
+== this lane's manifest verbatim (target/release-42rev/MANIFEST.sha256 @681237db, dirty=no) ==
+  # VeridianOS MANIFEST.sha256 — tools/release.sh (Phase 42.3; P42-R2 honesty floor, P42-R5 release set)
+  # source_commit=681237db9a6d103b498e25202322eb9bad117fac
+  # source_tree_dirty=no
+  # toolchain_channel=nightly-2026-09-02 (rust-toolchain.toml pin verbatim)
+  # rust_toolchain_toml_sha256=bbd0cb7fcd20cc158cb8329d031c0c69afbb80b81ad3ea8bc55a0a8c0de9d0d7
+  # rustc_version=rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+  # cargo_lock_sha256=8d116247361f1ec15ed00786995794eb839f2c4da2217a11ad10a4074653c3e1
+  # kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+  # init_features=blk-conf-profile
+  # profile=assistant
+  # qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+  # ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd sha256=79809fbf9a39943c576a072df411d3393eb54e9b53dece84ba66c50b4de3d34d
+  # ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd sha256=5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e
+  # buildroot=2026.08 tarball_sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34 reproducible=BR2_REPRODUCIBLE
+  # linux_guest_kernel=7.1.13
+  # host=Linux 6.8.0-1061-aws x86_64
+  # inputs=host-supplied (OVMF firmware, QEMU binary, rust toolchain) pinned by hash/version — never shipped
+  556012f2499e92a69cd3132e0f555932543fcbdac76d2a2e009498c06bd921ab  disks/d1.img
+  664c930f4b401b1e2218bb2e89bc76d29375831d632e8cd5985e60b6361f4823  esp/EFI/BOOT/BOOTX64.EFI
+  b8cdde0e62d7fdc23f9339882f8771587e2c17fafab65d528f22e2eeb75e4e72  esp/EFI/veridian/init.elf
+  089ab768af7b3b16b396b57782abc11c2ec0c7f7098fa53058cef6194a8807e0  esp/EFI/veridian/initramfs.tar
+  1935e6a9a35ec3caf628c187a62b5c1ca8109033a830e88d4b21d30f37366313  esp/EFI/veridian/kernel.bin
+  cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515  linux-guest/bzImage
+  a932d87293893e90f9fd4cc0bb609241d1e1c6dcca373ee83ab13dba080858ac  linux-guest/initramfs.cpio
+  71b35dc77ebc458eb63589a18cb314ecae5f35b0fcaa7a42b13f7c861d314234  userland/assistant.elf
+  33a3197d150baa75ec182ae6636fd05e6aea0c8b3d0c5de998e4d3a30aa56a41  userland/console.elf
+  01a412686f216a7337e14c0877e406f21699808a1c2de4ffb538a7c8594b9cae  userland/registry.elf
+  308b21512c1beb2f67c3552fceb64ec69e7f72c9c68c810d23ba2f5032d415e0  userland/shell.elf
+  cd19db516252ef8a991ec683089c871468c860a3fb3fbb155c50b8ca8948e9b3  userland/tmpfs.elf
+  2615bbfd3e2b80d84053419214f5c86c7f7d77572671a9b5d07c6dda91c1526f  userland/user-ask.elf
+  dfc3b050f0b04ed30f08e88db8598aea795131edb84b9b27aebb6c50184764d5  userland/user-bench.elf
+  9083210def7c08aac44f34c4ef49ca4f50cdebad4c9707b282c9fdf037bc3f3b  userland/user-bulkread.elf
+  1bc4123b1376145b4091c5b83a5f664b976f8d3031c2d00a9f62e052fbef9af6  userland/user-bye.elf
+  98ccdf3d86bb773bde63e1886cb6eb1c31e33b68796c49428fd138cc66f5dbf7  userland/user-fetch.elf
+  1c68376f8ebb2cb5b2c92615ef1a37e837f9a1f47e2248be9cdd209c7d3c3c03  userland/user-filereader.elf
+  f416f35d9b9015ab1eb26e35034543e81bbd34e335a09c7f4a6f1e336dd01267  userland/user-fsbind.elf
+  6007b9c31aee16ad311d5e4f3f4adb529bb69fc431c9a4a6f4a608f5b208e97d  userland/user-fsprobe.elf
+  2f79e203cf123072465992bc44b579f3b103b3b05ad01539a3e0eae63066d293  userland/user-hello.elf
+  1edd52c33476ada1518bc603843181875a157e85930973db83ce8a03bf6f4649  userland/user-pmprobe.elf
+  91ffc9e06336afcb01ee9542e53ba303a9f0ec1e70eee78ff9b1965eeb469618  userland/vfs_server.elf
+  5dafe642305856eb8b7d15b0191b7556234340b69355003a7af9e87459f24ba3  userland/virtio_blk_driver.elf
+  6f325f921436b0af1d28a19e67d6fae25c99bf0fedad21ef1c20a0dbe7230aac  vmm_smoke.elf
+
+verdict=SOUND — all six axes PASS; 0 critical / 0 major / 2 minor / 2 notes
