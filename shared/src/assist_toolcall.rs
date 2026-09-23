@@ -1,12 +1,19 @@
 //! ASSIST-TOOL v1 — the client-executed tool-call convention
-//! (Track G.11, "the assistant learns to act").
+//! (Track G.11, "the assistant learns to act"; Track G.12 grows the
+//! alphabet by exactly one bounded write arm — `assist_mem_<slug>`,
+//! the assistant's persistent-memory namespace on the caller's own
+//! tmpfs door).
 //!
 //! ── What this file is not ────────────────────────────────────────
 //!
 //! This is NOT a wire amendment: nothing here is an op the
 //! `assistant` domain serves. The tool-call protocol is a text-level
 //! convention between the model's emitted bytes and the calling
-//! client. The claims-free domain (R-AI-4 verbatim) never gains doors
+//! client — the one write arm included: `write` executes through the
+//! CALLING client's own tmpfs door by D3 (CREATE+WRITE — the same
+//! surface the shell `write` command uses), never through a new
+//! kernel surface and never an ASSIST op. The claims-free domain
+//! (R-AI-4 verbatim) never gains doors
 //! and never sees tool semantics: a `[[tool:..]]` tag inside a PROMPT
 //! is opaque text on the wire, and the generated answer is pulled and
 //! parsed by the client alone. The domain's history/transcript
@@ -17,8 +24,9 @@
 //!
 //! The whole loop lives client-side: the model emits a tagged call as
 //! ordinary generated text; the client parses it, executes the
-//! read-only tool through the vfs/registry/pm doors it already owns,
-//! and splices the result back as the NEXT turn's user text — a
+//! tool through the vfs/registry/pm doors it already owns (the write
+//! arm rides the caller's own tmpfs CREATE+WRITE), and splices the
+//! result back as the NEXT turn's user text — a
 //! `t\n`-prefixed record riding the ordinary PROMPT/PROMPT_CHUNK/
 //! PROMPT_COMMIT path. The history store carries `(user, assistant)`
 //! pairs of opaque bytes, so the tool turn needs no new record kind:
@@ -35,9 +43,12 @@
 //!
 //!   `[[tool:<verb> <arg>]]` — the whole tag is one bounded span
 //!   (`TOOL_TAG_MAX`); `<verb>` is a single token; `<arg>` is a
-//!   single token and exists only where the verb takes one.
+//!   single token and exists only where the verb takes one. The
+//!   `write` arm is the lone exception: its pipe-separated fields
+//!   (`write|<name>|<text>`) let `<text>` carry spaces verbatim.
 //!
-//!   Permitted (read-only — the client could already do each):
+//!   Permitted (the client could already do each — the alphabet
+//!   never exceeds caller authority):
 //!     `ls`            `[[tool:ls]]` / `[[tool:ls tmp:]]` /
 //!                     `[[tool:ls blk:]]` — enumerate a provider's
 //!                     root (bare = both providers).
@@ -47,11 +58,25 @@
 //!     `lookup`        `[[tool:lookup <service>]]` — registry probe.
 //!     `ps`            `[[tool:ps]]` — pm door LIST.
 //!     `status`        `[[tool:status <pid>]]` — pm door STATUS row.
+//!     `write`         `[[tool:write|<name>|<text>]]` — the G.12
+//!                     memory arm: pipe-separated, `<name>` must be
+//!                     `assist_mem_<slug>` (slug ∈ [a-z0-9_]{1,16},
+//!                     `TOOL_WRITE_PREFIX`/`TOOL_WRITE_SLUG_MAX`),
+//!                     `<text>` ≤ `TOOL_WRITE_TEXT_MAX` bytes, and
+//!                     `assist_mem_*` files bound at `MEM_FILES_MAX`
+//!                     (a re-write overwrites its own slot). Recall
+//!                     needs no new verb: `cat`/`ls` already surface
+//!                     the namespace. Every refused class splices
+//!                     verbatim — `refused bad-name` (foreign file,
+//!                     path, `..`, an `assist_history_*` transcript
+//!                     name), `refused too-large`, `refused mem-bound`.
 //!
 //!   Forbidden by construction — the closed verb alphabet never
-//!   parses: write / create / delete / rm / append / kill / run and
-//!   anything else not in `TOOL_VERBS`. The tool layer narrows, never
-//!   widens, caller authority (the ruling's read-only bound).
+//!   parses: create / delete / rm / append / kill / run, the
+//!   space-formed `write <arg>` shape, and anything else not in
+//!   `TOOL_VERBS`. The tool layer narrows, never widens, caller
+//!   authority — the write arm uses only the CREATE+WRITE surface
+//!   the caller's own tmpfs door already carries.
 //!
 //! ── The loop ─────────────────────────────────────────────────────
 //!
@@ -111,11 +136,36 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 /// result byte bound binds first on realistic rows.
 pub const TOOL_ROW_MAX: u32 = 16;
 /// The closed verb alphabet — every permitted verb, in grammar order.
-pub const TOOL_VERBS: [&str; 5] = ["ls", "cat", "lookup", "ps", "status"];
+pub const TOOL_VERBS: [&str; 6] = ["ls", "cat", "lookup", "ps", "status", "write"];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
 /// The absent-provider refusal text — a lookup miss is not a wire ERR.
 pub const TOOL_REFUSED_ABSENT: &[u8] = b"refused absent";
+
+// ── The write arm's named bounds (G.12) ───────────────────────────
+
+/// The write arm's namespace — the literal name prefix the verb may
+/// ever touch (the "assist memory" class on the caller's tmpfs).
+pub const TOOL_WRITE_PREFIX: &str = "assist_mem_";
+/// Slug grammar bound — `assist_mem_<slug>`, slug ∈ [a-z0-9_]{1,16}.
+pub const TOOL_WRITE_SLUG_MAX: usize = 16;
+/// Per-call text bound — declared under `TOOL_RESULT_MAX` so even a
+/// maximal write's result can never crowd the stage. The wire's own
+/// tag window (`TOOL_TAG_INNER_MAX`) binds far earlier in practice —
+/// the exec check is simply the layer that owns the bound (n-G3-2).
+pub const TOOL_WRITE_TEXT_MAX: usize = 768;
+/// The dedicated namespace bound: `assist_mem_*` files count ≤ 2 of
+/// tmpfs's 8 — transcripts take ≤ 4, memory ≤ 2, and ≥ 2 slots stay
+/// headroom for everything else (the M-G3-1 invariant generalized:
+/// the assistant never starves tmpfs). A re-write of an existing
+/// `assist_mem_<slug>` overwrites its own slot — never a new file.
+pub const MEM_FILES_MAX: u64 = 2;
+/// The write arm's named refusal classes — spliced verbatim into the
+/// t-record: a foreign/path/`..`/transcript name, an over-bound text,
+/// and the namespace bound itself.
+pub const TOOL_REFUSED_BAD_NAME: &[u8] = b"refused bad-name";
+pub const TOOL_REFUSED_TOO_LARGE: &[u8] = b"refused too-large";
+pub const TOOL_REFUSED_MEM_BOUND: &[u8] = b"refused mem-bound";
 
 // ── Parsed call ───────────────────────────────────────────────────
 
@@ -140,6 +190,12 @@ pub enum ToolCall<'a> {
     Ps,
     /// `[[tool:status <pid>]]` — SPAWN_OP_STATUS on one pid.
     Status(u64),
+    /// `[[tool:write|<name>|<text>]]` — the one write arm (G.12):
+    /// D3_VFS_CREATE + D3_VFS_WRITE on the caller's own tmpfs door,
+    /// bounded to `assist_mem_<slug>` by `mem_name_ok`. Both fields
+    /// borrow the emission verbatim; every refused class is typed
+    /// text the splice carries, never fabricated success.
+    Write { name: &'a str, text: &'a str },
 }
 
 /// The parse verdict — a call, or plain prose (no tag, malformed,
@@ -203,6 +259,20 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     let Ok(inner) = core::str::from_utf8(inner) else {
         return ToolParse::Prose;
     };
+    // The write arm parses before the single-token rule: its
+    // pipe-separated fields let `<text>` carry spaces verbatim. The
+    // grammar owns only the shape (`write|<name>|<text>` — a missing
+    // separator or empty name is prose); the name grammar, byte and
+    // file-count bounds refuse typed at exec (n-G3-2 — each bound
+    // refuses at the layer that owns it).
+    if let Some(rest) = inner.strip_prefix("write|") {
+        return match rest.split_once('|') {
+            Some((name, text)) if !name.is_empty() => {
+                ToolParse::Call(ToolCall::Write { name, text })
+            }
+            _ => ToolParse::Prose,
+        };
+    }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
     };
@@ -295,6 +365,12 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             let start = n.min(buf.len());
             n += push_dec_at(&mut buf[start..], *pid);
         }
+        ToolCall::Write { name, text } => {
+            push(b"write|");
+            push(name.as_bytes());
+            push(b"|");
+            push(text.as_bytes());
+        }
     }
     n
 }
@@ -354,6 +430,36 @@ pub fn push_refusal_absent(buf: &mut [u8]) -> usize {
     let take = buf.len().min(TOOL_REFUSED_ABSENT.len());
     buf[..take].copy_from_slice(&TOOL_REFUSED_ABSENT[..take]);
     take
+}
+
+/// `refused <reason>` — the write arm's named bound classes
+/// (`TOOL_REFUSED_*` consts carry the full text; this composes the
+/// `refused ` prefix + a caller-chosen reason for shape parity).
+pub fn push_refusal_reason(buf: &mut [u8], reason: &[u8]) -> usize {
+    let mut n = 0usize;
+    for part in [b"refused " as &[u8], reason] {
+        let room = buf.len().saturating_sub(n);
+        let take = room.min(part.len());
+        buf[n..n + take].copy_from_slice(&part[..take]);
+        n += take;
+    }
+    n
+}
+
+/// The write arm's name grammar: `assist_mem_<slug>` with
+/// slug ∈ [a-z0-9_]{1,16} — anything else (a foreign file, an
+/// absolute path, `..`, an `assist_history_*` transcript name, an
+/// over-long or uppercase slug) fails and the call refuses typed at
+/// exec — never executed.
+pub fn mem_name_ok(name: &str) -> bool {
+    let Some(slug) = name.strip_prefix(TOOL_WRITE_PREFIX) else {
+        return false;
+    };
+    !slug.is_empty()
+        && slug.len() <= TOOL_WRITE_SLUG_MAX
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Route a `tmp:`/`blk:`/bare name to (provider, path) — the shell's

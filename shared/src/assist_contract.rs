@@ -247,6 +247,25 @@
 //! The convention's grammar, budget, and bounds live in
 //! `assist_toolcall.rs`; this file's alphabet, windows, and bounds
 //! are unchanged.
+//!
+//! ── Track G.12 (the one bounded write arm) ───────────────────────
+//!
+//! G.12 grows the client-side alphabet by exactly one write verb:
+//! `[[tool:write|assist_mem_<slug>|<text>]]` — the assistant's
+//! persistent memory, a bounded tmpfs namespace. It is the SAME
+//! client-side convention: the calling client executes CREATE+WRITE
+//! through its own tmpfs door (the surface the shell `write`
+//! command already uses), and the `t\n` u-record carries call and
+//! result — `ok <n>` or `refused <reason>` — as opaque prompt bytes
+//! verbatim. The wire still gains zero new ops: no ASSIST op exists
+//! for it, the claims-free domain (R-AI-4) is byte-identical, and
+//! this file's alphabet, windows, and bounds are unchanged. The
+//! bounds are named constants in `assist_toolcall.rs` — the slug
+//! grammar (`assist_mem_` + [a-z0-9_]{1,16}), the ≤768-byte text,
+//! and `MEM_FILES_MAX=2` against tmpfs's 8-file table (≤4
+//! transcripts + ≤2 memory + ≥2 headroom — the M-G3-1 invariant
+//! generalized: the assistant never starves tmpfs). Recall needs no
+//! new verb — `cat`/`ls` already surface the namespace.
 
 // ── Wire geometry ───────────────────────────────────────────────────
 

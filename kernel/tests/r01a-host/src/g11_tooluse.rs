@@ -2,7 +2,7 @@
 //! assistant grounds answers in real system state via a `[[tool:..]]`
 //! convention between the model's emitted text and the calling
 //! client. The claims-free assistant domain (R-AI-4) never gains a
-//! door; every tool call executes read-only through the CALLER's own
+//! door; every tool call executes through the CALLER's own
 //! vfs/registry/pm doors on ordinary D3 paths, and the tool turn
 //! rides the wire as an ordinary `t\n`-prefixed u-record — zero new
 //! ASSIST ops.
@@ -52,7 +52,8 @@ mod tests {
     }
 
     /// (i) The convention module: the tag grammar is a closed
-    /// alphabet over the permitted read-only verbs, every bound is a
+    /// alphabet over the permitted verbs (read arms plus G.12's one
+    /// bounded write arm), every bound is a
     /// named constant, and the refusal text is typed — the module doc
     /// records that it is NOT a wire amendment and why no v3 exists.
     #[test]
@@ -67,7 +68,7 @@ mod tests {
             "TOOL_CALL_MAX:usize=TOOL_TAG_MAX",
             "TOOL_TURN_PREFIX:&[u8]=b\"t\\n\"",
             "TOOL_ROW_MAX:u32=16",
-            "TOOL_VERBS:[&str;5]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\"]",
+            "TOOL_VERBS:[&str;6]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\"]",
             "TOOL_REFUSED_PREFIX:&[u8]=b\"refusedcode=\"",
             "TOOL_REFUSED_ABSENT:&[u8]=b\"refusedabsent\"",
             "enumNsSel{Both,Tmpfs,Vfs,}",
@@ -101,7 +102,8 @@ mod tests {
     }
 
     /// (ii) The closed alphabet enforces the ruling: permitted verbs
-    /// are exactly ls/cat/lookup/ps/status; write-ish and unknown
+    /// are exactly ls/cat/lookup/ps/status plus G.12's bounded
+    /// `write|` arm (pipe-formed only); space-formed write and unknown
     /// verbs are refused by construction (never parse); a malformed
     /// or over-long span and a hostile tag ahead of a valid one are
     /// all plain prose — never an error path that wedges the session.
@@ -308,13 +310,14 @@ mod tests {
 
     /// (vii) The conformance suite: six new legs (grammar, hostile
     /// prose, bounds, refusal shape, inert wire, per-sid persist),
-    /// CASE_COUNT=40, the DropToolTurns mutation, its self-check, and
+    /// CASE_COUNT=43 since G.12 appended its three write-arm legs,
+    /// the DropToolTurns mutation, its self-check, and
     /// the regenerated expected table.
     #[test]
     fn conformance_legs_pinned() {
         let c = flat(&read_anchor(CASES));
         for m in [
-            "CASE_COUNT:usize=40",
+            "CASE_COUNT:usize=43",
             "c_tool_tag_grammar",
             "c_tool_tag_hostile_prose",
             "c_tool_bounds",
@@ -338,7 +341,7 @@ mod tests {
         let e = read_anchor(EXPECTED);
         assert!(e.contains("tool-tag-grammar\tPASS"));
         assert!(e.contains("tool-turn-persists\tPASS"));
-        assert!(e.contains("summary\tpass=40 fail=0"));
+        assert!(e.contains("summary\tpass=43 fail=0"));
     }
 
     /// (viii) The TCG runner: the scripted session drives machinery +

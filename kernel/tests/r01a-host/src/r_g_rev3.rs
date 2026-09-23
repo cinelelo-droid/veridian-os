@@ -299,7 +299,7 @@ mod tests {
             "tool-refusal-shape\tPASS",
             "tool-tag-inert-wire\tPASS",
             "tool-turn-persists\tPASS",
-            "summary\tpass=40 fail=0 skip=0",
+            "summary\tpass=43 fail=0 skip=0",
         ] {
             assert!(e.contains(m), "expected table missing {m}");
         }
@@ -331,9 +331,9 @@ mod tests {
         }
     }
 
-    /// The `G-corr-3` corrective row is now the LAST row of
-    /// `## G-ledger` — exactly one row follows `G-rev-3` and it is
-    /// `G-corr-3`, running to EOF with no `| ` row after it.
+    /// The `G-corr-3` corrective row follows `G-rev-3` — the ledger
+    /// then grows by feature rows appended at END (G.12 is the one
+    /// row after it today).
     #[test]
     fn corr3_row_is_the_ledgers_last() {
         let ledger = g_ledger();
@@ -346,7 +346,13 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()));
         let next = rows.next().expect("the G-corr-3 row must follow G-rev-3");
         assert_eq!(next, "G-corr-3", "a different row follows G-rev-3");
-        assert!(rows.next().is_none(), "a ledger row follows G-corr-3");
+        // Only the G12 feature row may follow it (appended at END).
+        for later in rows {
+            assert!(
+                later.starts_with("G12"),
+                "unexpected ledger row after G-corr-3: {later}"
+            );
+        }
     }
 
     /// The `G-rev-3` row itself is complete: verdict + counts + the

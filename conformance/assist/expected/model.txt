@@ -39,4 +39,7 @@ tool-bounds	PASS
 tool-refusal-shape	PASS
 tool-tag-inert-wire	PASS
 tool-turn-persists	PASS
-summary	pass=40 fail=0 skip=0
+tool-write-grammar	PASS
+tool-write-name-grammar	PASS
+tool-write-bounds	PASS
+summary	pass=43 fail=0 skip=0

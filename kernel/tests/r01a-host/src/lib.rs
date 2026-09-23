@@ -8084,6 +8084,13 @@ pub mod r39_2_corr;
 // sidecar conventions.
 pub mod r_g_corr3;
 
+// Track G.12 (ai/g12-mem): the one bounded write arm
+// `[[tool:write|assist_mem_<slug>|<text>]]` — pipe grammar,
+// slug/bounds/namespace caps, the same-hold census-before-create
+// ordering, verbatim refusals, claims-free domain, conformance
+// legs, runner/ledger/sidecar conventions.
+pub mod r_g12;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
