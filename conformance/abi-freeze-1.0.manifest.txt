@@ -119,6 +119,7 @@ SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15
 SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16
 SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17
 SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18
+SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -353,6 +354,7 @@ SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15
 SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16
 SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17
 SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18
+SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -1001,6 +1003,7 @@ F-40-1-6 discharge | Phase 40.4 | §3.6 row 74 text — A-32-1 + A-38-1 verbatim
 F-40-1-7 discharge | Phase 40.4 | shared/src/syscall_abi.rs //! register-map | record-class: doc-hygiene; no const change
 m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: tools/freeze_manifest.py watch-set extension (§7 wire .rs pub const surface now extracted; FIELD_RE non-pub fields watched; //-comment const swallow fixed) + .github/workflows/abi-freeze.yml abi_gates CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched
 a-i1-corr (A-I1-1) | corr/a-i1 | shared/src/spawn_contract.rs — SPAWN_ERR_STALE_BINDING 16 adjoined; SPAWN_ERR_CODES_V2 [u64; 5] → [u64; 6] | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed
+a-sch-corr (A-SCH-1-1) | corr/sched-1 | kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs — SYS_ERR_IPC_CANCELLED u64::MAX - 19 adjoined under the SYS_ERR_* tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by SYS_TCB_SUSPEND now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed
 
 [decisions docs/ring0/decisions]
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md

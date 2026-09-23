@@ -394,6 +394,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | F-40-1-7 discharge | Phase 40.4 | `shared/src/syscall_abi.rs` `//!` register-map | record-class: doc-hygiene; no const change |
 | m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: `tools/freeze_manifest.py` watch-set extension (§7 wire `.rs` `pub const` surface now extracted; `FIELD_RE` non-`pub` fields watched; `//`-comment const swallow fixed) + `.github/workflows/abi-freeze.yml` `abi_gates` CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched |
 | a-i1-corr (A-I1-1) | corr/a-i1 | `shared/src/spawn_contract.rs` — `SPAWN_ERR_STALE_BINDING` `16` adjoined; `SPAWN_ERR_CODES_V2` `[u64; 5]` → `[u64; 6]` | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed |
+| a-sch-corr (A-SCH-1-1) | corr/sched-1 | `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — `SYS_ERR_IPC_CANCELLED` `u64::MAX - 19` adjoined under the `SYS_ERR_*` tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by `SYS_TCB_SUSPEND` now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed |
 
 ---
 

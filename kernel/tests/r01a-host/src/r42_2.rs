@@ -34,7 +34,9 @@ mod tests {
     /// gates, the per-type reply mask, and the notes sweep — still
     /// zero unsafe/asm delta.
     const EXPECT_FILES: usize = 248;
-    const EXPECT_LOC: usize = 140_860;
+    // Re-aim (a-sch-corr): kernel/src drifted +513 LoC (scheduler/IPC
+    // fixes + comments) — published figure is now 141,373.
+    const EXPECT_LOC: usize = 141_373;
     const EXPECT_UNSAFE: usize = 556;
     const EXPECT_ASM: usize = 132;
 
@@ -209,7 +211,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "140,860", "556", "132"] {
+        for s in ["248", "141,373", "556", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

@@ -34,7 +34,8 @@
 //!     unreachable while the GRANT gate stands upstream;
 //!   * axis 2 SOUND: the table is `(usize, PhysAddr, bool)[8]`,
 //!     `record_pending_exit` writes `false`, `release_pending_exit`
-//!     clears idx-scoped to `(0, ZERO, false)`, the mark+commit land
+//!     clears idx-scoped to `(usize::MAX, ZERO, false)` (re-aimed
+//!     a-sch-corr — the empty sentinel is `usize::MAX`), the mark+commit land
 //!     under ONE THREADS hold (the `thread` guard encloses the table
 //!     take), the reader is a committed-only `.iter().any()`, all
 //!     three gates restore `was_dying || pending_exit_committed`,
@@ -296,8 +297,9 @@ mod tests {
     /// (axis 2 — SOUND evidence) the table is `(idx, vspace,
     /// committed)` triples; `record_pending_exit` writes `committed =
     /// false`; `release_pending_exit` clears the row to
-    /// `(0, ZERO, false)` idx-scoped (a recycled index inherits no
-    /// stale flag); the reader is a committed-only `.iter().any()`.
+    /// `(usize::MAX, ZERO, false)` idx-scoped (a recycled index inherits
+    /// no stale flag; re-aimed a-sch-corr — `usize::MAX` sentinel); the
+    /// reader is a committed-only `.iter().any()`.
     #[test]
     fn axis2_pending_table_triple_shape() {
         let s = read_anchor(SCHEDULER);
@@ -314,7 +316,9 @@ mod tests {
             "record_pending_exit no longer lands uncommitted"
         );
         let release = between(&s, "pub fn release_pending_exit", "\n}\n");
-        for needle in ["slot.0==thread_idx", "(0,crate::mm::address::PhysAddr::ZERO,false)"] {
+        // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the empty-sentinel
+        // is `usize::MAX`, never a live index.
+        for needle in ["slot.0==thread_idx", "(usize::MAX,crate::mm::address::PhysAddr::ZERO,false)"] {
             assert!(release.contains(needle), "release_pending_exit lost `{needle}`");
         }
         let reader = between(&s, "fn pending_exit_committed", "\n}\n");

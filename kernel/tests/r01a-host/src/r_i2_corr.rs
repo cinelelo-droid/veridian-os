@@ -119,8 +119,10 @@ mod tests {
         );
         // release_pending_exit + the reaper's consume both clear
         // committed rows to `false` — ≥2 clear sites.
+        // Re-aim (a-sch-corr): A-SCH-1-2 resolved — the empty-sentinel
+        // is `usize::MAX`, never a live index.
         assert!(
-            f.matches("*slot=(0,crate::mm::address::PhysAddr::ZERO,false);")
+            f.matches("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
                 .count()
                 >= 2,
             "a committed-row clear site (release/consume) is missing"
@@ -264,7 +266,7 @@ mod tests {
                 "pubfnrelease_pending_exit(thread_idx:usize){\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\
                  forslotintable.iter_mut(){ifslot.0==thread_idx{\
-                 *slot=(0,crate::mm::address::PhysAddr::ZERO,false);}}}"
+                 *slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);}}}"
             ),
             "release_pending_exit's idx-scoped clear body changed"
         );
@@ -275,7 +277,7 @@ mod tests {
         );
         let reaper = between(&s, "fn reap_exited_thread", "fn clear_last_switched_out");
         assert!(
-            reaper.contains("*slot=(0,crate::mm::address::PhysAddr::ZERO,false);")
+            reaper.contains("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,false);")
                 && reaper.contains("delete_thread(thread_idx)"),
             "the reaper's consume-then-delete drained shape moved"
         );

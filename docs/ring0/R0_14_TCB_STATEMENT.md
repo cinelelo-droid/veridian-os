@@ -92,20 +92,20 @@ clusters' unsafe/asm cells are byte-identical (syscall 47/0, iommu
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 15,897 | **278** | **87** | splits in §3.1 |
 | `mm/` | 10 | 4,773 | 61 | 17 | `vmm` 20/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
-| `syscall/` | 5 | 7,756 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 7,775 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,872 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,573 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 6,720 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 747 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 11,871 | 9 | 0 | `space` 9 |
+| `cap/` | 8 | 11,966 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,049 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
-| `ipc/` | 4 | 1,155 | 0 | 0 | — |
+| `ipc/` | 4 | 1,407 | 0 | 0 | — |
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,862 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **140,860** | **556** | **132** | sums re-derived in-pin |
+| **total** | **248** | **141,373** | **556** | **132** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -285,12 +285,15 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry later lanes' kernel/src deltas (248 / 140,860 /
-556 / 132 re-derived post-a-cap-corr — a-i1-corr `cap/space.rs` +27,
+The figures since carry later lanes' kernel/src deltas (248 / 141,373 /
+556 / 132 re-derived post-a-sch-corr — a-i1-corr `cap/space.rs` +27,
 `sched/scheduler.rs` +10, `syscall/mod.rs` +15; i1-corr2
 `sched/scheduler.rs` +35, `syscall/mod.rs` +8; i2-corr
 `sched/scheduler.rs` +41, `syscall/mod.rs` +7; a-cap-corr
 `cap/space.rs` +60, `syscall/helpers.rs` +31, `cap/untyped.rs` +3;
+a-sch-corr `ipc/endpoint.rs` +189, `sched/scheduler.rs` +116,
+`cap/space.rs` +95, `ipc/notification.rs` +63, `sched/tcb.rs` +31,
+`syscall/mod.rs` +12, `syscall/abi.rs` +7;
 no unsafe/asm delta);
 the amendment was amended openly, never silently widened.
 

@@ -446,3 +446,15 @@ i2-corr figure, the a-cap-corr kernel/src delta (`cap/space.rs` +60,
 corrective's owner-or-REVOKE share gate on both gmem doors, the
 per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no invariant gained or lost evidence this lane.
+
+## a-sch-corr recount row (2026-09-23 — re-derived post-a-sch-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+141,373 LoC / 556 lexical unsafe / 132 `asm!`** — +513 LoC vs the
+a-cap-corr figure, the a-sch-corr kernel/src delta (`ipc/endpoint.rs`
++189, `sched/scheduler.rs` +116, `cap/space.rs` +95,
+`ipc/notification.rs` +63, `sched/tcb.rs` +31, `syscall/mod.rs` +12,
+`syscall/abi.rs` +7; the audit-sched-1 corrective's recorded-insert-level
+reprio fix, identity-bound wait links + stale-link delivery refusal,
+and the disposition sweep). No `unsafe`/`asm!` delta; no invariant
+gained or lost evidence this lane.
