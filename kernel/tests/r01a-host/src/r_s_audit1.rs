@@ -501,8 +501,10 @@ mod tests {
             !shell.contains("fnfs_stat(ep:u64,name:&str)"),
             "the lossy fs_stat is still linked — A-S1-5 not fixed"
         );
+        // Re-aimed post-U14: the typed arm widened to `(len, ty)` —
+        // still the same no-squash contract (Err flows verbatim).
         assert!(
-            shell.contains("fnfs_stat_typed(ep:u64,name:&str)->Result<u64,u64>{")
+            shell.contains("fnfs_stat_typed(ep:u64,name:&str)->Result<(u64,u64),u64>{")
                 && shell.contains("iffs_is_err(r){returnErr(r);}"),
             "fs_stat_typed is gone"
         );
