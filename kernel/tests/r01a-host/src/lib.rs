@@ -8476,3 +8476,17 @@ pub mod r_cap_audit1;
 // arm_pull, codecs, harness drift), conformant anchors incl. the
 // pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
 pub mod r_d3_audit1;
+
+
+// Lane `audit/llm-1` (audit-llm-1): the eighth external audit — the
+// llm_agent inference surface: the bench domain + the real engine
+// layer (assist_engine reader/dequant/tokenizer/decode, microtensor-
+// kv-cache, the prompt/memory/transcript splice, the G6 quant
+// migrator). Report/field-block pins, per-finding anchors (the `8+n`
+// header wrap + no-extent safetensors parse, wrap-mode RoPE pos
+// freeze at both real forward impls, ungenerationed SMP done bits,
+// i8 zero-point wrap, absent-weights arm, claims-honesty cluster,
+// inverted nibble convention, paged return wart), dequant block +
+// bound-check census, conformant anchors, coverage matrix, ledger-
+// row-END + sidecar fields.
+pub mod r_llm_audit1;
