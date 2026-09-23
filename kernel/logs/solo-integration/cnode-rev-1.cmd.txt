@@ -1,0 +1,194 @@
+# cnode-rev-1 — the audit-cnode-1 corrective review: adversarial +
+# fidelity review of a-cnode-corr (corr 231aeb60, merged 4013f953,
+# reviewed at hoplite/parion-f1e092d0 tip 498f6ebd — the merge-fix
+# recount commit) against docs/audits/AUDIT-REPORT-CNODE-1.md
+# (findings-filed 0c/1M/3m/10n + 5 notes).
+# lane: review/cnode-1 off hoplite/parion-f1e092d0 (head 498f6ebd)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-2f5b1794acf646fd938844a008ff9f55)
+BASE: hoplite/parion-f1e092d0 @ 498f6ebd
+BRANCH: review/cnode-1
+COMMITS: review cnode-rev-1: ×1
+SCOPE: docs/reviews/REV-CNODE-1.md (verdict REVISE — 0c/0M/0m/1n —
+       the major F-CNODE-1-1 verified TOTAL on merged source, 13/14
+       findings FIXED at claimed shape or stronger, 5 notes
+       dispositioned, 7/7 axes closed, ONE nit filed:
+       F-CNODE-REV-1-1, the F-5 twin-documentation overclaim);
+       kernel/tests/r01a-host/src/r_cnode_rev1.rs ×8 pins (derive-
+       under-untyped totality needles + ordering, abort-unwind
+       census 6/6 + ParentRef stamp, cdt/cnode/untyped mechanics,
+       nit set + the F-5 residual FROZEN (twins undocumented — a
+       fix trips the pin for re-aim), closed mint-path census
+       counts, recount/cluster cells, report-shape + ledger-END +
+       sidecar fields); `pub mod r_cnode_rev1;` at END of lib.rs;
+       one `| cnode-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+PINS: kernel/tests/r01a-host/src/r_cnode_rev1.rs ×8 —
+       derive_under_untyped_totality_needles,
+       abort_unwind_and_parent_ref_total, cdt_cnode_untyped_mechanics,
+       nits_verified_and_f5_residual_frozen, mint_path_census_closed,
+       recount_and_cluster_cells, report_shape_and_verdict_cells,
+       ledger_row_at_end_and_sidecar_fields (8 tests);
+       `pub mod r_cnode_rev1;` at END of lib.rs.
+METHOD: every a-cnode-corr claim re-derived against HEAD code, not
+       the corrective doc. F-CNODE-1-1 (major): product-path census —
+       retype_into_slot is the sole producer, validate_retype_request
+       admits only Endpoint/Notification/CNode/Tcb/Frame/IoMem, the
+       six retype_alloc arms funnel into ONE derive arm
+       (space.rs:2177-2192 `if source_edge.0 != CDT_NODE_NONE →
+       derive_cdt_node(source_edge.0, source_edge.1) → stamp`); a
+       dead source edge refuses gen-exact (derive_cdt_node :1432-1438
+       `is_valid_at(parent,parent_gen)` then `cdt.derive`) — never a
+       root-mint fallback; the covered arm's ensure_root :2203 no-ops
+       on a derived edge and fires only for edge-less sources.
+       Cascade: cdt.revoke (:176-256) is iterative post-order —
+       worklist, not recursion, so no escape depth; truncation bounds
+       serial-logged. Clone fate: verbatim copies/moves keep the
+       stamp (move :6767 edge+gen verbatim), cap_edge_valid consults
+       is_valid_at on every door, the global sweep removes dead-edge
+       caps in the same hold — clones die with the edge per seL4
+       semantics; fresh copies/mints derive their own children;
+       r19_untyped_a1 proves a foreign test_insert_cap clone dies in
+       the destroy cascade. Exemption census: every retype_into_slot
+       caller passes lookup-resolved caps (SYS_RETYPE :788→pub door
+       :8358-8385, self-test seams :7295/:7304, :10682; the
+       cfg(test)-only test_untyped_cap_edge :7713) — no production
+       path mints edge-less sources, so the (NONE,GEN_NONE) root-mint
+       arm is unreachable as an evasion door. Axis 3: ParentRef::
+       Untyped {index,generation} still stamped per product
+       (:2149-2152); reclaim_pins :9737-9749 reports UntypedChildren
+       while has_live_child_with_parent :10138-10149 finds a product —
+       r_cnode_corr's pin proves Some→None across product death.
+       Axis 4: cdt.init preserves `let generation =
+       self.nodes[i].generation;` across CdtEntry::empty() then
+       restores (:111-144); pre_watermark :2124 precedes the carve
+       :2125 and all six post-carve Err arms route through
+       abort_retype (:2169/:2182/:2204/:2214/:2232/:2250) which
+       clear_registry_object's (gen-guarded) and restores the
+       watermark — the only non-abort exit is untyped.retype's own
+       failure before any consumption; CNode Drop→free_slots covers
+       the alloc arm. AlignmentError page-floor untyped.rs:181-183 +
+       fb checked_ilog2 space.rs:1966-1969 (r38_3 belts the map
+       layer). Nits: F-6 both bounds serial-log; F-7 typed Result +
+       named OOB Err + 4 callers updated; F-8 flat `badge & 0xFFFF_
+       FFFF` mask :489; F-9 move gate :6729-6732; F-10 `j + 1 <
+       pool.blocks_count`; F-11 free_node clears parent/first_child/
+       next_sibling; F-12 trailing-bits refuse non-CNode terminal
+       :1719-1721; F-13 mark_orphan_work on both note_swept_cap arms;
+       F-14 INVARIANT names the exceptions :10-19. F-5 PARTIAL →
+       F-CNODE-REV-1-1 (nit, filed): the F-CNODE-1-5 documented-dead
+       comment landed at cdt.rs:334-337 ONLY — the space.rs twins
+       (alloc_object :1285, alloc_dma_domain :1393,
+       test_materialize_object::place :7628) keep the dead arm
+       uncommented; the re-aimed audit pin asserts arm ordering only,
+       so the gap is suite-invisible. Fidelity: r_cnode_corr's 8 pins
+       are behavioral (revoke→!is_valid_at membership, door cascade
+       frees frame+untyped+PMM, pin transitions, re-mint+stale-never,
+       dead-edge refusal+watermark0+noinstall); re-aimed
+       r_cnode_audit1 ×15 / r19_untyped_a1 ×2 assert post-fix truth.
+       Evasion: derive_cdt_node 9 sites (8 production + test seam
+       :7977), ensure_root_cdt_node 3 (funnel :1583, covered no-op
+       :2203, virtio handoff :2740 — edge-less BY CONSTRUCTION and
+       claim-bound :2742), direct create_root 2 (funnel helper :1422,
+       IPC deposit edge-less arm :7359 with all-or-nothing unwind
+       :7363-7372); insert_derived_cap's unrevoked-on-Err edge
+       verified bounded — claim anchor cascade :3250-3252 collects it,
+       MSI arm unreachable behind destination_slot_is_empty :3594 +
+       funnel gates; not filed.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+VERDICT:
+  REVISE — 0c/0M/0m/1n (F-CNODE-REV-1-1 nit: F-5 twin comments).
+  Results recorded verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+exit=101
+test result: FAILED. 3795 passed; 41 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 2.17s
+failures (all prior-lane U-ledger END/whitelist pins rejecting the new
+`| cnode-rev-1 |` row — the same expected review-lane fallout class
+every review lane recorded; `| cnode-` is a first-of-family prefix the
+whitelists never needed, same class `| vmm-` was; the next corrective
+re-aims the whitelists; this lane's own pins r_cnode_rev1 ×8 all PASS):
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_cnode_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+Each panics verbatim 'an unexpected U-ledger row follows <lane>:' or
+'ledger row after <lane> not whitelisted: | cnode-rev-1 |' on this
+lane's row — the same shape vmm-rev-1 recorded.
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+== cargo check ==
+cargo check -p veridian-kernel --target x86_64-unknown-none
+Finished `dev` profile target x86_64-unknown-none
+(exit=0; 524 warnings, all pre-existing)
+
+== mechanical recount (kernel/src) ==
+find kernel/src -name '*.rs' | wc -l            -> 248
+find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 145828
+grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l -> 564
+grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc -> 133
+cap/ cluster: 12530 LoC / 12 unsafe / 0 asm!
+space.rs 10721 LoC / CDT.lock() 27 / debug_assert! 3
+Matches the merged-truth constants exactly (the corrective claimed
+145,336 at its own lane tip; the merge added the vmm/tcb content —
+this reviewed tree's recount is authoritative).
+
+== TCG ==
+None — a review lane samples nothing that would change the verdict;
+host-suite + source-census evidence only. TCG-only evidence, never
+hardware claims.

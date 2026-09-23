@@ -9182,3 +9182,11 @@ pub mod r_tcb_corr;
 // preserves generations (resurrection closed), refused retypes
 // restore the watermark, and the ledger-row-END + sidecar fields.
 pub mod r_cnode_corr;
+// r_cnode_rev1 — cnode-rev-1 review lane: adversarial + fidelity
+// review of merged a-cnode-corr. Pins freeze the post-review truth —
+// the source_edge derive arm's totality over every retype product,
+// the abort_retype unwind census (6/6 Err arms), the closed
+// derive/root-mint caller census, cdt.init gen-preserve, the nit set,
+// the frozen F-CNODE-REV-1-1 residual (twins' undocumented dead arms),
+// and this lane's report/ledger-row-END/sidecar fields.
+pub mod r_cnode_rev1;
