@@ -8028,6 +8028,16 @@ pub mod r42_1;
 // lane's ledger row at END.
 pub mod r42_2;
 
+// ─── Phase 42.4 (p42/4-boundary): the 1.0 boundary statement (doc) ───
+// Structural pins: every supported cell's `path :: needle` cite
+// resolves (the pin greps the cited log/pin/doc file); every gated cell
+// names class + park; the gate audit's §5 live-carried set lands
+// verbatim inside the gated list (§4.3's verification table); the
+// refused cites resolve to normative text; disjointness in both
+// directions; the in-flight set recorded never done; the sidecar
+// fields; and this lane's ledger row at END.
+pub mod r42_4;
+
 // ─── Phase 39.2-corr (p39/corr-2): the audit findings' corrective ────
 // F-39-2-A mirrors dma_ref_count onto the SLPT record's life —
 // dma_map_and_record retains the resolved HPA range before install
