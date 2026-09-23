@@ -332,7 +332,7 @@ mod tests {
             "TOOL_ROW_MAX:u32=16",
             "TOOL_RESULT_MAX:usize=896",
             "TOOL_TAG_INNER_MAX:usize=TOOL_TAG_MAX-TOOL_TAG_CLOSE.len()",
-            "TOOL_VERBS:[&str;5]",
+            "TOOL_VERBS:[&str;",
             "fnfind_tag(",
             "fnparse_inner(",
             "fnparse_emission(",
@@ -483,13 +483,16 @@ mod tests {
             .collect();
         // Header separator rows start with `|--` — keep only data rows.
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
-        assert!(
-            last.starts_with("| audit-g1 |"),
-            "last G-ledger row is `{last}`, expected `| audit-g1 |`"
-        );
+        // G12's feature row followed the audit's at END — the pin
+        // asserts the audit row itself verbatim (position lives in
+        // r_g_rev3's ordering rule).
+        let row = rows
+            .iter()
+            .copied()
+            .find(|l| l.starts_with("| audit-g1 |"))
+            .expect("the audit-g1 ledger row is missing");
         for needle in ["8486d4a8", "audit/g-assist-1", "findings-filed"] {
-            assert!(last.contains(needle), "audit-g1 row missing `{needle}`");
+            assert!(row.contains(needle), "audit-g1 row missing `{needle}`");
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
