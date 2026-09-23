@@ -1,0 +1,111 @@
+timestamp_start=2026-09-23T07:31:04+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/g14-run/logs/track-g14-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/g14-run/logs/track-g14-tcg.com1.in, guest TX drained from kernel/logs/solo-integration/g14-run/logs/track-g14-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (nine G.11/G.12 legs verbatim; [MEM] mem_inject=0 until t7's write -> mem_inject=1 on the very next prompt, slug line in SPLICE), ls tmp:, tool cat tmp:assist_mem_notes, tool write|assist_mem_scratch, tool write|assist_mem_third (refused mem-bound), tool write|boot.log (refused bad-name), tool write|assist_history_9 (refused bad-name), tool write|assist_mem_notes (overwrite ok), tool cat (verbatim) — every leg logging [MEM] mem_inject=; write/append x3 fatten notes+scratch past MEM_INJECT_FILE_MAX=192 each, tool ls tmp: (block >MEM_INJECT_TOTAL_MAX=384 -> MEM_INJECT_EVICT files=1, oldest dropped, survivor +? more), write/append x8 -> ~900B bigfile, tool cat tmp:bigfile (~900B t\n + 228B block >1024 -> MEM_INJECT_EVICT files=2 hist=0, mem_inject=0), rm tmp:assist_mem_notes, tool ls tmp: (block returns, no evict), quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:31:04 up  2:04,  0 users,  load average: 0.10, 0.12, 0.50
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/g14-run/logs/track-g14-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/solo-integration/g14-run/esp -drive file=kernel/logs/solo-integration/g14-run/disks/g14_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/solo-integration/g14-run/ovmf/OVMF_VARS-g14.fd -display none
+note=TCG emulated-evidence for Track G.14 — assistant memory AUTO-INJECTION: every turn's PROMPT bytes prepend a bounded [memory]\n<slug>: <text>…[/memory]\n block (census order, MEM_INJECT_FILE_MAX=192 slice with +? more, MEM_INJECT_TOTAL_MAX=384 whole-line bound, history pays the 1024 stage before memory drops oldest-first, MEM_INJECT_EVICT files=N hist=N) — zero new wire ops, R-AI-4 unchanged, tool_use stays honest; G.11/G.12 legs re-run verbatim — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainG14=present_in_order
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@553 -> 1x [CONSOLE] irq4 fired@907
+iter1_order_pair_ok=1x [CONSOLE] close ack@913 -> 1x [SHELL] console hello ack ver=1@915
+iter1_order_pair_ok=1x [SHELL] prompt up@919 -> 1x [SHELL] cmd=help@3031
+iter1_order_pair_ok=1x [D3] blk provider registered@463 -> 1x [VFS] blk provider endpoint ok@559
+iter1_order_pair_ok=1x [D3] vfs registered@804 -> 1x [ASSIST] WGT_OPEN name=model.gguf@821
+iter1_order_pair_ok=1x [SPAWN] door thread armed@573 -> 1x [SPAWN] registered as pm@595
+iter1_order_pair_ok=1x [TMPFS] serving door=97@568 -> 1x [SHELL] cmd=help@3031
+iter1_order_pair_ok=1x [SHELL] cmd=run@3067 -> 1x [ASK] alive@3074
+iter1_order_pair_ok=1x [ASK] exit@6083 -> 1x [SHELL] cmd=ls@6112
+iter1_order_pair_ok=1x [ASK] TOOL_REFUSED code=@3745 -> 2x [ASK] TOOL_SPLICED sid=@3976
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="write|assist_mem_notes|beep likes pie"@5296 -> 1x [SHELL] TOOL_REFUSED mem-bound@6703
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="write|assist_mem_notes|beep likes pie"@5296 -> 1x [MEM] mem_inject=1@5303
+iter1_order_pair_ok=1x [ASK] TOOL_CALL call="write|assist_mem_notes|beep likes pie"@5296 -> 1x [memory]@5335
+iter1_order_pair_ok=4x [SHELL] cmd=append@8759 -> 1x [MEM] MEM_INJECT_EVICT files=1@8811
+iter1_order_pair_ok=8x [SHELL] append name=tmp:bigfile bytes=@10213 -> 1x [MEM] MEM_INJECT_EVICT files=2@10263
+iter1_order_pair_ok=1x [SHELL] cmd=rm@10326 -> 2x [MEM] mem_inject=1 inject_bytes=228@10377
+iter1_order_pair_ok=1x [SHELL] TOOL_REFUSED bad-name@6962 -> 3x [SHELL] TOOL_EXEC bytes=@7533
+iter1_order_pair_ok=1x [SHELL] cmd=quit@10604 -> 1x [SHELL] parked@10606
+iter1_order_pairs=all_honored
+iter1_mem_crosscheck=matched
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t2 emitted=
+iter1_detail_found=[ASK] t7 emitted=
+iter1_detail_found=[ASK] t9 emitted=
+iter1_detail_found=[ASK] TOOL_CALL call=
+iter1_detail_found=[ASK] TOOL_EXEC bytes=
+iter1_detail_found=[ASK] TOOL_RESULT bytes=
+iter1_detail_found=[ASK] TOOL_SPLICED sid=
+iter1_detail_found=[ASK] TOOL_REFUSED code=
+iter1_detail_found=[ASK] TOOL_BUDGET exhausted
+iter1_detail_found=[ASK] t1 TOOL_LIVE tag=
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] TOOL_EMIT scripted tag=
+iter1_detail_found=[SHELL] TOOL_CALL call=
+iter1_detail_missing=[SHELL] TOOL_REFUSED code=
+iter1_detail_found=[SHELL] TOOL_REFUSED mem-bound
+iter1_detail_found=[SHELL] TOOL_REFUSED bad-name
+iter1_detail_missing=[SHELL] TOOL_LIVE tag=
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=9
+iter1_ask_tool_exec_count=8
+iter1_ask_tool_refused_count=1
+iter1_ask_tool_spliced_count=9
+iter1_ask_tool_budget_count=1
+iter1_ask_tool_live_count=3
+iter1_shell_tool_call_count=10
+iter1_shell_tool_exec_count=7
+iter1_shell_tool_refused_count=0
+iter1_shell_tool_spliced_count=10
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=10
+iter1_mem_write_call_count=6
+iter1_mem_refused_membound_count=1
+iter1_mem_refused_badname_count=2
+iter1_mem_dirent_seen_count=48
+iter1_mem_inject0_count=10
+iter1_mem_inject1_count=12
+iter1_mem_inject_bytes_count=22
+iter1_mem_evict_count=2
+iter1_mem_evict_files2_count=1
+iter1_mem_skip_count=0
+iter1_mem_block_close_count=31
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_xscr_save_count=18
+iter1_shell_ask_save_count=10
+iter1_shell_cmd_count=30
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=22a74e4d9c9642c5ecb69201203517bbfcc3a3e10ed811180c807007c9c550ed
+timestamp_end=2026-09-23T07:31:07+00:00
+exit_status=0
