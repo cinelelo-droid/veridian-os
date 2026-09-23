@@ -8038,6 +8038,16 @@ pub mod r42_2;
 // fields; and this lane's ledger row at END.
 pub mod r42_4;
 
+// ─── Phase 42.5 (p42/5-direction): the post-1.0 direction note (doc) ──
+// Structural pins: the roadmap's verbatim list lands as exactly
+// D-1..D-4, each with prerequisite + candidate venue (never a promise);
+// the frozen-reserved ABI set cited verbatim; every carried-into-1.x
+// audit row lands in §3 (name-diff empty both directions); the Track-G
+// continuation + Track-U residual set at branch state; the refusal
+// list carried verbatim; the in-flight lanes recorded never done; the
+// sidecar fields; and this lane's ledger row at END.
+pub mod r42_5;
+
 // ─── Phase 39.2-corr (p39/corr-2): the audit findings' corrective ────
 // F-39-2-A mirrors dma_ref_count onto the SLPT record's life —
 // dma_map_and_record retains the resolved HPA range before install
