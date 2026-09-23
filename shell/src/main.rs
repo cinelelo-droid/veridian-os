@@ -1402,8 +1402,10 @@ fn fs_close_fd(ep: u64, fd: u64) {
 /// STAT `name` keeping the first reply word's typed verdict —
 /// `fs_stat`'s twin for callers that distinguish `not-found` (the
 /// only ERR that means "safe to create") from every other refusal.
+/// `Ok` carries `(len, type)` — the U14 verbs gate on
+/// `D3_VFS_TYPE_DIR` for their `is-dir` refusal.
 #[inline(never)]
-fn fs_stat_typed(ep: u64, name: &str) -> Result<u64, u64> {
+fn fs_stat_typed(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     let mut w = [0u64; 8];
     w[0] = D3_VFS_STAT;
     let nw = ServiceName::from_str(name).into_words();
@@ -1416,13 +1418,13 @@ fn fs_stat_typed(ep: u64, name: &str) -> Result<u64, u64> {
         return Err(D3_OP_ERR);
     }
     let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     // Drain to DONE so the pull disarms before the next op.
     let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     if fs_is_err(len) {
         Err(len)
     } else {
-        Ok(len)
+        Ok((len, ty))
     }
 }
 
@@ -1447,7 +1449,7 @@ fn fs_copy(sep: u64, spath: &str, dep: u64, dpath: &str) -> CopyVerdict {
     // The source's real length before dst is touched — a file that
     // can't land whole refuses as the provider's own bound class.
     let flen = match fs_stat_typed(sep, spath) {
-        Ok(n) => n,
+        Ok((n, _)) => n,
         Err(w) => {
             fs_close_fd(sep, sfd);
             return CopyVerdict::Err(d3_vfs_err_code(w));
@@ -1797,8 +1799,8 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
     // → `Ok(got*8)`) then trips a real `n < want` anomaly (the io
     // refusal) instead of a wrong `no-match`/undercount, and the
     // ≤7-B stage pad is never scanned as content.
-    let flen = match fs_stat_typed(ep, path) {
-        Ok(flen) => flen,
+    let (flen, _) = match fs_stat_typed(ep, path) {
+        Ok(fst) => fst,
         Err(w) => {
             print(" refused\n");
             u13_err(con, "grep", d3_vfs_err_code(w));
@@ -1909,6 +1911,544 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
     print("[SHELL] vfs epoch released\n");
 }
 
+// ─── U14 file utilities wave 2 (A-U14-FILEOPS) ────────────────────
+// Continues U13's client-executed pattern on the same D3 op
+// alphabet — still zero wire changes: `D3_VFS_READ_BULK` stays the
+// band's top op, no `0x4B` is minted, `check-abi-freeze.sh` stays
+// byte-identical. `mkdir` is DOWNGRADED to the flat namespace's
+// only creatable thing: the wire carries `D3_VFS_TYPE_DIR` in
+// STAT's reply vocabulary but mints no directory-create op, and the
+// flat providers never report one — so `mkdir` creates a
+// zero-length entry under mkdir's own refusal lattice (a '/'-path
+// names a parent the wire can't express → `err not-found`), and
+// `rmdir` removes an EMPTY entry only. `touch` is create-if-absent:
+// tmpfs's CREATE truncates an existing entry in place and the wire
+// has no mtime op, so an entry that already exists answers the
+// honest `ok` no-op — the mtime-equivalent isn't wire-expressible.
+// `head`/`wc` are bounded readers over `vfs_read_bulk` windows
+// with the `+? more` can't-know marker past their bounds — never a
+// silent tail. The window is `VFS_READ_WINDOW` = 512 B, NOT the
+// 4-KiB band: a wider READ_BULK arm makes the ro mount's provider
+// walk >1 blk sector pull inside the 400-ms reply deadline — the
+// wall U13's `grep a model.gguf` hits on this TCG build (the
+// `+1808 more` legs came back `detail_missing` there too). The
+// 512-B arm is ONE blk pull — every bounded-read leg here stays
+// servable, the can't-know marker still proves the bound.
+
+/// `head -n N` line-count bound — a larger `-n` refuses before a
+/// door opens (`head: n exceeds the 64-line bound`).
+const HEAD_LINE_MAX: u64 = 64;
+/// `head` default line count when `-n` is absent.
+const HEAD_LINES: u64 = 10;
+/// `head`'s byte-scan bound — 32 `VFS_READ_WINDOW` arms; a file
+/// that keeps going past it earns `+? more`, never a silently
+/// dropped tail.
+const HEAD_MAX_BYTES: u64 = 16384;
+/// `wc`'s byte-scan bound — counts are exact while the file fits;
+/// `+? more` names the unread tail past it.
+const WC_MAX_BYTES: u64 = 16384;
+
+/// The U14 write-path name gate — the R-U-4 boundary verbatim:
+/// bare names ride the vfs read path only (tmpfs-only writes), and
+/// the wire name block is 32 bytes. `Some((svc, path))` is routed
+/// and bound-checked; the refusal line is already printed on `None`.
+fn u14_write_gate<'a>(
+    con: u64,
+    verb: &str,
+    name: &'a str,
+) -> Option<(&'static str, &'a str)> {
+    let (svc, path) = resolve_ns(name);
+    if svc == "vfs" && !name.starts_with("blk:") {
+        con_write(con, verb.as_bytes());
+        con_line(con, ": bare names are read-path - use tmp:<name>");
+        return None;
+    }
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_write(con, verb.as_bytes());
+        con_line(con, ": name exceeds the 32-byte wire bound");
+        return None;
+    }
+    Some((svc, path))
+}
+
+/// The flat-namespace parent gate — a '/' in the wire name asks for
+/// a directory the wire can't express; the refusal is the parent's
+/// honest absence (`err not-found`), synthesized client-side the
+/// same way `fs_copy` synthesizes `file-too-large`.
+fn u14_parent_check(con: u64, verb: &str, path: &str) -> bool {
+    if !path.contains('/') {
+        return false;
+    }
+    print(" refused\n");
+    u13_err(con, verb, veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND);
+    true
+}
+
+/// `mkdir <tmp:|blk:name>` — the downgraded flat-entry create: a
+/// name that STATs back is `exists` (tmpfs's CREATE truncates in
+/// place, so the check is load-bearing), a '/'-path is `err
+/// not-found`, a fresh name CREATEs + immediately CLOSEs.
+#[inline(never)]
+fn cmd_mkdir(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: mkdir <tmp:|blk:name>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: mkdir <tmp:|blk:name>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "mkdir", name) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"mkdir: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] mkdir name=");
+    print(path);
+    if u14_parent_check(con, "mkdir", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    match fs_stat_typed(ep, path) {
+        Ok(_) => {
+            print(" verdict=exists\n");
+            con_line(con, "mkdir: exists");
+        }
+        Err(w) => {
+            if d3_vfs_err_code(w)
+                == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+            {
+                match fs_create(ep, path) {
+                    Ok(fd) => {
+                        fs_close_fd(ep, fd);
+                        print(" verdict=made\n");
+                        con_line(con, "mkdir: made");
+                    }
+                    Err(c) => {
+                        print(" refused\n");
+                        u13_err(con, "mkdir", d3_vfs_err_code(c));
+                    }
+                }
+            } else {
+                print(" refused\n");
+                u13_err(con, "mkdir", d3_vfs_err_code(w));
+            }
+        }
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `touch <tmp:|blk:name>` — create-if-absent: the wire has no
+/// mtime op and tmpfs's CREATE truncates an existing entry in
+/// place, so an entry that already exists answers `ok` (the honest
+/// no-op — the mtime-equivalent isn't wire-expressible); a missing
+/// one CREATEs + immediately CLOSEs.
+#[inline(never)]
+fn cmd_touch(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: touch <tmp:|blk:name>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: touch <tmp:|blk:name>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "touch", name) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"touch: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] touch name=");
+    print(path);
+    if u14_parent_check(con, "touch", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    match fs_stat_typed(ep, path) {
+        Ok((_, ty)) => {
+            if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+                print(" is-dir\n");
+                con_line(con, "touch: is-dir");
+            } else {
+                print(" verdict=ok\n");
+                con_line(con, "touch: ok");
+            }
+        }
+        Err(w) => {
+            if d3_vfs_err_code(w)
+                == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+            {
+                match fs_create(ep, path) {
+                    Ok(fd) => {
+                        fs_close_fd(ep, fd);
+                        print(" verdict=made\n");
+                        con_line(con, "touch: made");
+                    }
+                    Err(c) => {
+                        print(" refused\n");
+                        u13_err(con, "touch", d3_vfs_err_code(c));
+                    }
+                }
+            } else {
+                print(" refused\n");
+                u13_err(con, "touch", d3_vfs_err_code(w));
+            }
+        }
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `rmdir <tmp:|blk:name>` — remove an EMPTY entry: a missing entry
+/// is the wire's own `err not-found`, a len>0 entry is `not-empty`,
+/// a len==0 entry DELETEs to `removed` (the downgraded "empty
+/// dir" — the flat providers store no other empty thing).
+#[inline(never)]
+fn cmd_rmdir(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: rmdir <tmp:|blk:name>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: rmdir <tmp:|blk:name>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "rmdir", name) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"rmdir: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] rmdir name=");
+    print(path);
+    if u14_parent_check(con, "rmdir", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    match fs_stat_typed(ep, path) {
+        Ok((len, _)) => {
+            if len == 0 {
+                match fs_delete(ep, path) {
+                    Ok(()) => {
+                        print(" verdict=removed\n");
+                        con_line(con, "rmdir: removed");
+                    }
+                    Err(w) => {
+                        print(" refused\n");
+                        u13_err(con, "rmdir", d3_vfs_err_code(w));
+                    }
+                }
+            } else {
+                print(" verdict=not-empty\n");
+                con_line(con, "rmdir: not-empty");
+            }
+        }
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "rmdir", d3_vfs_err_code(w));
+        }
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `head [-n N] <name>` — first `N` lines of the routed file
+/// (default `HEAD_LINES`=10, `-n` bound `HEAD_LINE_MAX`=64), read
+/// over `vfs_read_bulk` windows capped at `HEAD_MAX_BYTES`. Rows
+/// reuse grep's `GREP_LINE_MAX` stage + ` +trunc`; a file that
+/// continues past what head printed earns `+? more` — the
+/// can't-know marker, never a silent tail.
+#[inline(never)]
+fn cmd_head(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: head [-n N] <name>");
+        return;
+    };
+    let arg = arg.trim();
+    let mut want = HEAD_LINES;
+    let mut name = arg;
+    if let Some(rest) = arg.strip_prefix("-n") {
+        // `-n N` / `-nN` / `-n=N` — the operand bound-checks before
+        // any door opens.
+        let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
+        let end = rest.find(' ').unwrap_or(rest.len());
+        let (num, tail) = rest.split_at(end);
+        let Ok(n) = num.parse::<u64>() else {
+            con_line(con, "usage: head [-n N] <name>");
+            return;
+        };
+        if n == 0 || n > HEAD_LINE_MAX {
+            con_line(con, "head: n exceeds the 64-line bound");
+            return;
+        }
+        want = n;
+        name = tail.trim_start();
+    } else if arg.starts_with('-') {
+        con_line(con, "usage: head [-n N] <name>");
+        return;
+    }
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: head [-n N] <name>");
+        return;
+    }
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_line(con, "head: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"head: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] head name=");
+    print(path);
+    print(" n=");
+    print_dec(want);
+    let (flen, ty) = match fs_stat_typed(ep, path) {
+        Ok(pair) => pair,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "head", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+        print(" is-dir\n");
+        con_line(con, "head: is-dir");
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "head", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let mut buf = [0u8; VFS_READ_WINDOW as usize];
+    let mut lbuf = [0u8; GREP_LINE_MAX];
+    let mut llen = 0usize;
+    let mut ltrunc = false;
+    let mut shown = 0u64;
+    let mut consumed = 0u64;
+    let mut refused = false;
+    while consumed < flen && consumed < HEAD_MAX_BYTES && shown < want {
+        let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
+            .min(HEAD_MAX_BYTES - consumed);
+        match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let real =
+                    core::cmp::min(n, flen - consumed) as usize;
+                for &b in &buf[..real] {
+                    if b == b'\n' {
+                        if shown < want {
+                            grep_row(con, &lbuf[..llen], ltrunc);
+                            shown += 1;
+                        }
+                        llen = 0;
+                        ltrunc = false;
+                    } else if llen < GREP_LINE_MAX {
+                        lbuf[llen] = b;
+                        llen += 1;
+                    } else {
+                        ltrunc = true;
+                    }
+                }
+                consumed += real as u64;
+            }
+            Err(code) => {
+                print(" refused\n");
+                u13_err(con, "head", code);
+                refused = true;
+                break;
+            }
+        }
+    }
+    if !refused {
+        // The file's unterminated tail row still counts once every
+        // byte is read; a bound-cut partial prints too and `+? more`
+        // names the tail it couldn't reach.
+        if llen > 0 && shown < want {
+            grep_row(con, &lbuf[..llen], ltrunc);
+            shown += 1;
+        }
+        let more = (consumed < flen) as u64;
+        if more == 1 {
+            con_line(con, "+? more");
+        }
+        print(" lines=");
+        print_dec(shown);
+        print(" more=");
+        print_dec(more);
+        print("\n");
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `wc <name>` — line/word/byte counts over `WC_MAX_BYTES`-bounded
+/// `vfs_read_bulk` windows: exact while the file fits the bound,
+/// `+? more` names the unread tail past it (never a silent short
+/// count). Line count is the newline count; a word is a
+/// non-whitespace run tracked across window edges.
+#[inline(never)]
+fn cmd_wc(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: wc <name>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') || name.starts_with('-') {
+        con_line(con, "usage: wc <name>");
+        return;
+    }
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_line(con, "wc: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"wc: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] wc name=");
+    print(path);
+    let (flen, ty) = match fs_stat_typed(ep, path) {
+        Ok(pair) => pair,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "wc", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+        print(" is-dir\n");
+        con_line(con, "wc: is-dir");
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u13_err(con, "wc", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let mut buf = [0u8; VFS_READ_WINDOW as usize];
+    let mut lines = 0u64;
+    let mut words = 0u64;
+    let mut in_word = false;
+    let mut consumed = 0u64;
+    let mut refused = false;
+    while consumed < flen && consumed < WC_MAX_BYTES {
+        let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
+            .min(WC_MAX_BYTES - consumed);
+        match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let real =
+                    core::cmp::min(n, flen - consumed) as usize;
+                for &b in &buf[..real] {
+                    if b == b'\n' {
+                        lines += 1;
+                    }
+                    if matches!(
+                        b,
+                        b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c
+                    ) {
+                        in_word = false;
+                    } else if !in_word {
+                        in_word = true;
+                        words += 1;
+                    }
+                }
+                consumed += real as u64;
+            }
+            Err(code) => {
+                print(" refused\n");
+                u13_err(con, "wc", code);
+                refused = true;
+                break;
+            }
+        }
+    }
+    if !refused {
+        let more = (consumed < flen) as u64;
+        con_write(con, b"wc: ");
+        print_dec_sid(con, lines as u32);
+        con_write(con, b" ");
+        print_dec_sid(con, words as u32);
+        con_write(con, b" ");
+        print_dec_sid(con, consumed as u32);
+        con_write(con, b" ");
+        con_write(con, name.as_bytes());
+        if more == 1 {
+            con_write(con, b" +? more");
+        }
+        con_write(con, b"\r\n");
+        print(" l=");
+        print_dec(lines);
+        print(" w=");
+        print_dec(words);
+        print(" b=");
+        print_dec(consumed);
+        print(" more=");
+        print_dec(more);
+        print("\n");
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
 /// `stat <name>` — STAT on the routed namespace via the typed arm —
 /// `not-found` is a real tag, never the `err err` squash.
 fn cmd_stat(con: u64, name: Option<&str>) {
@@ -1928,7 +2468,7 @@ fn cmd_stat(con: u64, name: Option<&str>) {
         return;
     };
     match fs_stat_typed(ep, path) {
-        Ok(len) => {
+        Ok((len, _)) => {
             con_write(con, name.as_bytes());
             con_write(con, b" - ");
             print_dec_sid(con, len as u32);
@@ -1974,7 +2514,7 @@ fn cmd_tail(con: u64, name: Option<&str>) {
     };
     // The STAT'd length arms the window's `want` (the cat shape —
     // `None` keeps the can't-know arm for a pre-U12 provider).
-    let flen = fs_stat_typed(ep, path).ok();
+    let flen = fs_stat_typed(ep, path).ok().map(|(l, _)| l);
     match fs_seek(ep, fd, D3_VFS_SEEK_END, -(VFS_READ_WINDOW as i64)) {
         Ok(off) => {
             print("[SHELL] tail name=");
@@ -2270,7 +2810,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -2279,6 +2819,8 @@ fn cmd_help(con: u64) {
     con_line(con, "  write/append/rm tmp:<file> - tmpfs write path (blk:=ro)");
     con_line(con, "  cp/mv <src> tmp:<file> - copy/move (no clobber; mv deletes src)");
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
+    con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (mkdir=entry-create)");
+    con_line(con, "  head [-n N]/wc <name> - bounded reads (+? more = unread tail)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -2386,6 +2928,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "cp" => cmd_cp(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "mv" => cmd_mv(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "grep" => cmd_grep(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U14 file-utility verbs wave 2 (A-U14-FILEOPS) ───
+        "mkdir" => cmd_mkdir(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "touch" => cmd_touch(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "rmdir" => cmd_rmdir(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "head" => cmd_head(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "wc" => cmd_wc(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {
