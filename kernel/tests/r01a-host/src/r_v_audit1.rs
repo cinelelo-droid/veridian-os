@@ -767,6 +767,7 @@ mod tests {
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| boot-")
                     || next_row.starts_with("| comp-"),
+                    || next_row.starts_with("| sys"),
                 "an unexpected U-ledger row follows audit-vfs-1: {next_row:?}"
             );
         }

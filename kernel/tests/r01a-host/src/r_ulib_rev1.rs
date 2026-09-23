@@ -588,6 +588,7 @@ mod tests {
                     || next_row.starts_with("| arch-")
                     || next_row.starts_with("| comp-")
                     || next_row.starts_with("| ulib-"),
+                    || next_row.starts_with("| sys"),
                 "an unexpected U-ledger row follows ulib-rev-1: {next_row:?}"
             );
         }

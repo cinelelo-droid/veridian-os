@@ -330,6 +330,7 @@ mod tests {
                     || next_row.starts_with("| ulib-")
                     || next_row.starts_with("| boot-")
                     || next_row.starts_with("| comp-"),
+                    || next_row.starts_with("| sys"),
                 "an unexpected U-ledger row follows a-ulib-corr: {next_row:?}"
             );
         }
