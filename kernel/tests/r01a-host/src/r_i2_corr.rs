@@ -537,7 +537,8 @@ mod tests {
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| boot-")
                     || next_row.starts_with("| comp-")
-                    || next_row.starts_with("| sys"),
+                    || next_row.starts_with("| sys")
+                    || next_row.starts_with("| vmm-"),
                 "an unexpected U-ledger row follows i2-corr: {next_row:?}"
             );
         }

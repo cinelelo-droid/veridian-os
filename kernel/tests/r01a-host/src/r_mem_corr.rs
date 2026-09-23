@@ -558,7 +558,8 @@ mod tests {
                     || next_row.starts_with("| arch-")
                     || next_row.starts_with("| boot-")
                     || next_row.starts_with("| comp-")
-                    || next_row.starts_with("| sys"),
+                    || next_row.starts_with("| sys")
+                    || next_row.starts_with("| vmm-"),
                 "an unexpected U-ledger row follows a-mem-corr: {next_row:?}"
             );
         }

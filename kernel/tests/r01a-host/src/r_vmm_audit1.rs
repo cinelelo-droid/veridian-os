@@ -530,7 +530,8 @@ mod tests {
                         || t.starts_with("| arch-")
                         || t.starts_with("| boot-")
                         || t.starts_with("| comp-")
-                        || t.starts_with("| sys"),
+                        || t.starts_with("| sys")
+                    || t.starts_with("| vmm-"),
                     "ledger row after audit-vmm-1 not whitelisted: {t}"
                 );
             }

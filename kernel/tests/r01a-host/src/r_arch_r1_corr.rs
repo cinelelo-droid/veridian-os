@@ -398,7 +398,8 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| comp-")
                     || next_row.starts_with("| sys")
-                    || next_row.starts_with("| ipc"),
+                    || next_row.starts_with("| ipc")
+                    || next_row.starts_with("| vmm-"),
                 "an unexpected U-ledger row follows arch-r1-corr: {next_row:?}"
             );
         }

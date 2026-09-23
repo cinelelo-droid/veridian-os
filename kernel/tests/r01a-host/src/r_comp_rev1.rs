@@ -542,7 +542,8 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| sys"),
+                    || next_row.starts_with("| sys")
+                    || next_row.starts_with("| vmm-"),
                 "an unexpected U-ledger row follows comp-rev-1: {next_row:?}"
             );
         }
