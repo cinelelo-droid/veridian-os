@@ -71,7 +71,7 @@ use libveridian::syscalls::{
     device_cfg_write_msix_mc, dma_attach_device, dma_detach_device, dma_domain_create,
     dma_domain_getfault, dma_domain_quiesce, dma_map, dma_unmap, gmem_map,
     gmem_map_iomem, gmem_unmap, interrupt_bind, interrupt_msi_bind, irq_ack, print,
-    process_exit, signal, virtio_dma_map, virtio_get_status, virtio_notify,
+    process_exit, signal, virtio_dma_map, virtio_dma_unmap, virtio_get_status, virtio_notify,
     virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait, yield_now,
 };
 use libveridian::{
@@ -159,6 +159,9 @@ const PT_LIVE_QUEUE_SIZE: u16 = 8;
 const PT_LIVE_OFF_DESC: u64 = 0x000;
 const PT_LIVE_OFF_AVAIL: u64 = 0x100;
 const PT_LIVE_OFF_USED: u64 = 0x180;
+/// 41-ev: the unmap→re-claim arc's never-mapped edge IOVA — one
+/// page above the live window on domain 2 (no record covers it).
+const PT_EV_STALE_IOVA: u64 = PT_LIVE_VADDR + PT_LIVE_LEN;
 /// 37.2 (the TCG containment milestone): the forced-fault leg's own
 /// domain slot — above the vblk claim window (`120..127` exclusive)
 /// and clear of the MSI cap band (130..132).
@@ -1138,6 +1141,7 @@ fn vblk_live(v: DdenvDevice) {
             return;
         }
     }
+    vblk_ev_unmap_reclaim(handle);
     match virtio_setup_queue(
         handle,
         0,
@@ -1148,6 +1152,58 @@ fn vblk_live(v: DdenvDevice) {
     ) {
         Ok(_) => { print("[vmm_smoke] pt vblk live armed\n"); },
         Err(()) => { print("[vmm_smoke] pt vblk live arm refused\n"); },
+    }
+}
+
+/// 41-ev: the unmap→re-claim arc — the first in-tree
+/// `SYS_VIRTIO_DMA_UNMAP` consumer, discharging two named bounds:
+/// 41-corr's "zero in-tree UNMAP consumers" (the `virtio_dma_unmap`
+/// wrapper stood uncalled) and 39.2-corr's "the retention release
+/// path has no in-tree TCG visibility" (F-39-2-A's
+/// `dma_release_phys_range` + 41-corr's `clear_window_on_unmap`
+/// retire live inside the arm's single hold). Issued between the
+/// live leg's map and its queue arm so the binding's downstream
+/// posture is unchanged: the unmap retires the SLPT record +
+/// releases the frame retention + clears `entry.window` in one
+/// hold; the re-claim's `get_or_insert` then admits the fresh
+/// record — the retire ran live, not just host-pinned. The edge
+/// legs record the arm's other verdicts verbatim — a never-mapped
+/// range's no-record `Ok` answer and a zero-length range's typed
+/// refusal — the kernel's actual answers, never fabricated.
+#[inline(never)]
+fn vblk_ev_unmap_reclaim(handle: u64) {
+    match virtio_dma_unmap(handle, PT_LIVE_VADDR, PT_LIVE_LEN) {
+        Ok(()) => {
+            print("[vmm_smoke] pt vblk ev unmap iova=");
+            print_hex(PT_LIVE_VADDR);
+            print(" ok\n");
+        }
+        Err(()) => {
+            // A failed unmap keeps the window live — the re-claim
+            // never runs over a still-recorded window.
+            print("[vmm_smoke] pt vblk ev unmap refused\n");
+            return;
+        }
+    }
+    match virtio_dma_map(handle, PT_LIVE_VADDR, PT_LIVE_LEN, PT_LIVE_PERMS) {
+        Ok(iova) => {
+            print("[vmm_smoke] pt vblk ev remap iova=");
+            print_hex(iova);
+            print(" ok\n");
+        }
+        Err(()) => { print("[vmm_smoke] pt vblk ev remap refused\n"); },
+    }
+    match virtio_dma_unmap(handle, PT_EV_STALE_IOVA, PT_LIVE_LEN) {
+        Ok(()) => {
+            print("[vmm_smoke] pt vblk ev unmap-stale iova=");
+            print_hex(PT_EV_STALE_IOVA);
+            print(" ok\n");
+        }
+        Err(()) => { print("[vmm_smoke] pt vblk ev unmap-stale refused\n"); },
+    }
+    match virtio_dma_unmap(handle, PT_LIVE_VADDR, 0) {
+        Ok(()) => { print("[vmm_smoke] pt vblk ev unmap-zero ok\n"); },
+        Err(()) => { print("[vmm_smoke] pt vblk ev unmap-zero refused\n"); },
     }
 }
 

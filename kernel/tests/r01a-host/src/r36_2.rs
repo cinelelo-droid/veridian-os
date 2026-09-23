@@ -428,9 +428,10 @@ mod tests {
     fn migrated_span_bounds_source_pin() {
         let table = driver_domains_table();
         for token in [
-            // The relocated vmm staging band (36.2): real demand
-            // 832..890, bound 890.
-            "stage_span:SlotSpan{base:832,limit:890,}",
+            // The relocated vmm staging band (36.2 → 832..890; 41-ev
+            // → the root-map free top): real demand 3888..3947.
+
+            "stage_span:SlotSpan{base:3888,limit:3947,}",
             // tcg staging 465..489 (real demand 9 slots).
             "stage_span:SlotSpan{base:465,limit:490,}",
             // vblk staging 342..399 (real demand 47 slots).

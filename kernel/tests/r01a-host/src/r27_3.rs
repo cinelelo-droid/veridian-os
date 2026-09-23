@@ -378,7 +378,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
-            (832, 890, "vmm_smoke staging band (36.2 relocation, 37.2 base-1 grow)"),
+            (3888, 3947, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889)"),
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {

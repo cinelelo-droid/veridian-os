@@ -1724,19 +1724,25 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 250,
         tcb_slot: 251,
         anchor_base: 400,
-        // stage 832 + real demand (53 ELF pages + 4 stack + DDENV =
-        // 58 slots → 832..890); relocated from the 420..444 comment —
-        // the live extent 420..473 already swallowed the e1000 anchors
-        // (445..449), the tcg choreo/validate bands (450..464) and
-        // tcg's staging window (465..489). 37.2: the band takes the
-        // single free slot at the assistant stage tail — its declared
-        // `limit:832` is the boundary marker, so 832 itself is unused
-        // — for the one PT_LOAD page the containment-fault arc added;
-        // bound stays below the console objects (1000) and above the
-        // assistant's last live slot.
+        // stage + real demand (54 ELF pages + 4 stack + DDENV = 59
+        // slots). 36.2 relocated 420..444 → 832..890 (the live extent
+        // 420..473 already swallowed the e1000 anchors 445..449, the
+        // tcg choreo/validate bands 450..464 and tcg's staging
+        // window 465..489); 37.2 grew the base one slot for the
+        // containment-fault arc's PT_LOAD page — the band sat wedged
+        // between the assistant stage tail (`limit:832` leaves 832
+        // itself unused) and the console objects (890/891). 41-ev:
+        // the unmap→re-claim leg — the first in-tree
+        // SYS_VIRTIO_DMA_UNMAP consumer — grew the ELF one more
+        // PT_LOAD page, and no 59-slot window remains below the pool
+        // (832's band is wedged shut at both ends; the U.8-vacated
+        // 944..999 holds only 55), so the window relocates to the
+        // free top of the root map: 3888..3947 abutting
+        // SPAWN_POOL_LIMIT, clear of every declared span, band, and
+        // static row (3947..4096 stays the fence's headroom).
         stage_span: SlotSpan {
-            base: 832,
-            limit: 890,
+            base: 3888,
+            limit: 3947,
         },
         grant_untyped: true,
         claim_span: VMM_CLAIM_SPAN,
