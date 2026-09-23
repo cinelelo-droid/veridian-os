@@ -8942,3 +8942,22 @@ pub mod r_comp_corr;
 // mechanical recount re-derived in-pin, the re-aimed-pin strength
 // check, report shape, ledger-row-END + sidecar fields.
 pub mod r_boot_rev1;
+
+// Lane `comp-rev-1` (review/comp-1): adversarial + fidelity review of
+// merged a-comp-corr — post-review truth pins (unwind_spawn
+// single-site + reverse-order, the five-leg census, sanctioned
+// doors + incarnation gate + tombstone-first walk, the
+// vspace_generation_of caller-side re-derivation, the symmetric
+// attachment-pair write census, the F-16/CLAIM_TABLES doc anchors),
+// this review's finding anchors (F-COMP-REV-1-1 provision_device
+// dissolves the pair without retiring attachment_epoch → a
+// same-domain re-attach can mint a byte-identical token, F-9
+// violated — the sidecar's generations[]-stamp mechanism never
+// reaches a token field; F-COMP-REV-1-2 the | a-comp-corr | row
+// claims epoch advance + restore + pre-commit arithmetic the code
+// lacks; F-COMP-REV-1-3 set.components.push failure arms leak the
+// armed component and bypass the already-spawned rollback — dead
+// code while resolved.len() <= MAX_COMPONENTS is preflighted), the
+// mechanical recount re-derived in-pin, the re-aimed-pin strength
+// check, report shape, ledger-row-END + sidecar fields.
+pub mod r_comp_rev1;
