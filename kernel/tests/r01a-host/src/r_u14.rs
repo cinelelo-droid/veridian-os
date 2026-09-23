@@ -422,20 +422,27 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| U"))
             .collect();
+        // Re-aim (u15-merge): U15's `| U` row may follow U14's — the
+        // last row is a `| U` family row; U14's own row still exists.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U14"),
-            "the last U-ledger U-row must be U14's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
-        assert!(last.contains("u/14-fileops"));
+        let u14 = rows
+            .iter()
+            .find(|r| r.starts_with("| U14"))
+            .expect("the U14 ledger row is gone");
+        assert!(u14.contains("u/14-fileops"));
         let u13_pos = rows
             .iter()
             .position(|r| r.starts_with("| U13"))
             .expect("the U13 row is still in the ledger");
-        assert_eq!(
-            u13_pos + 1,
-            rows.len() - 1,
-            "U14's row sits immediately after U13's (appended at the U-rows' END)"
+        // Re-aim (u15-merge): U14 sits immediately after U13; later
+        // `| U` wave rows (U15) may follow it.
+        assert!(
+            rows[u13_pos + 1].starts_with("| U14"),
+            "U14's row sits immediately after U13's"
         );
         let side = read_anchor(SIDECAR);
         for field in [

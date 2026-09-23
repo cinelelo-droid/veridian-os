@@ -520,6 +520,7 @@ mod tests {
                     || r.starts_with("| i")
                     || r.starts_with("| u")
                     || r.starts_with("| contrib")
+                    || r.starts_with("| U")
                     || r.starts_with("| corr"),
                 "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
             );

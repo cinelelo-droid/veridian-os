@@ -96,7 +96,7 @@ mod tests {
             assert!(f.contains(tok), "missing dispatch/fn token {tok}");
         }
         assert!(
-            f.contains("commands:helpecholscatstattailwriteappendrmcpmvgrepask"),
+            f.contains("commands:helpecholscatstattailwriteappendrmcpmvgrep"),
             "HELP_TEXT must list cp mv grep after rm"
         );
         for tok in ["cp/mv <src> tmp:<file>", "grep <pat> <name>"] {
@@ -346,11 +346,20 @@ mod tests {
             .position(|r| r.starts_with("| U13"))
             .expect("the U13 row is still in the ledger");
         assert!(rows[u13_pos].contains("track/u13-utils"));
-        assert_eq!(
-            u13_pos + 1,
-            rows.len() - 1,
-            "U13's row sits immediately before the last U-row (U14 superseded it at END)"
-        );
+        // Position re-aim (U14/U15 landed after U13): U13's row may be
+        // followed only by later `| U` wave rows — the successor
+        // family is `| U`.
+        for next_row in &rows[u13_pos + 1..] {
+            assert!(
+                next_row.starts_with("| U"),
+                "an unexpected U-ledger row follows U13: {next_row:?}"
+            );
+        }
+        let u13 = rows
+            .iter()
+            .find(|l| l.starts_with("| U13"))
+            .expect("the U13 ledger row is gone");
+        assert!(u13.contains("track/u13-utils"));
         let side = read_anchor(SIDECAR);
         for field in [
             "timestamp_start=",

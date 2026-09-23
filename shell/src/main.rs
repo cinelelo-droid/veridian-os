@@ -45,7 +45,7 @@ use veridian_shared::d3_contract::{
     D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
     D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
-    D3_VFS_SEEK_SET, D3_VFS_STAT,
+    D3_VFS_SEEK_SET, D3_VFS_STAT, D3_VFS_TYPE_DIR, D3_VFS_TYPE_FILE,
     D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
@@ -2577,6 +2577,836 @@ fn cmd_tail(con: u64, name: Option<&str>) {
     let _ = cnode_revoke(ep);
 }
 
+// ─── U15: sort / uniq / du / find / df — wave-3 file utilities ────
+// (A-U15-FILEOPS): the third client-side utility wave — every verb
+// runs on the D3 ops the shell already carries (OPEN/STAT/READ_BULK/
+// LS on a per-command epoch), zero wire changes: `D3_VFS_READ_BULK`
+// =0x4A stays the band's top op. Both providers are flat namespaces —
+// LS enumerates the provider root (no path operand) and every dirent
+// the wire emits today is TYPE_FILE — so `du`/`find` walk the root
+// listing; the depth bounds gate path-component depth on the operand
+// plus the DIR arm, and the honest `+dir`/`dir-unsupported` verdicts
+// name what a subdir-capable provider would deliver instead of a
+// silent 0-byte fold.
+
+/// `sort`/`uniq` line-grammar bound — lines per file; larger is the
+/// typed `too-large` refusal, never a silent truncation.
+const SORT_LINE_MAX: usize = 512;
+/// `sort`/`uniq` line-grammar bound — bytes per line.
+const SORT_LINE_LEN: usize = 128;
+/// The sorted-line stage — `SORT_LINE_MAX × SORT_LINE_LEN` in .bss:
+/// the spec bounds size it, so every in-bounds file's lines fit and
+/// sort in place. +16 PT_LOAD pages on the shell's ~34-page staged
+/// demand — ~50 < the 60-slot window.
+static mut SORT_LINES: [[u8; SORT_LINE_LEN]; SORT_LINE_MAX] =
+    [[0; SORT_LINE_LEN]; SORT_LINE_MAX];
+/// Per-slot line lengths — a line may legitimately hold NUL bytes,
+/// so the staged length (not a NUL scan) decides each line's extent.
+static mut SORT_LENS: [u16; SORT_LINE_MAX] = [0; SORT_LINE_MAX];
+/// `du` subtree bound — recursion depth. The flat wire emits no DIR
+/// row today, so the bound gates the operand's path-component depth
+/// (a `a/b/c/…` name) — a step past it is `refused depth-overflow`,
+/// never a silent fold, the same honesty a DIR-descend arm owes.
+const DU_DEPTH_MAX: u64 = 8;
+/// `du` subtree bound — dirent rows walked before
+/// `refused entries-overflow`.
+const DU_ENTRIES_MAX: u64 = 256;
+/// `find` subtree bound — same depth discipline as `du`.
+const FIND_DEPTH_MAX: u64 = 8;
+/// `find` printed-hit bound — the remainder names itself `+? more`.
+const FIND_HITS_MAX: u64 = 64;
+/// `find` operand bound — a longer substring can't match any
+/// ≤32-byte wire name.
+const FIND_PAT_MAX: usize = 32;
+/// tmpfs's declared slot geometry for `df` — the wire exposes no
+/// capacity op, so `df` reports the provider's own in-repo constants
+/// (tmpfs/src/main.rs: `TMPFS_MAX_FILES`=8, `TMPFS_ARENA_BYTES`=
+/// 64KiB — the `mounts` line's "64KiB, 8x8KiB" source) and marks the
+/// blk provider's capacity not-applicable (ro image).
+const DF_TMPFS_SLOTS: u64 = 8;
+/// The tmpfs arena in bytes — `TMPFS_ARENA_BYTES` verbatim.
+const DF_TMPFS_ARENA: u64 = 64 * 1024;
+
+/// The U15-class typed-refusal helper — `u13_err`'s exact shape
+/// (sidecar-greppable `verb: err <tag>` plus the COM1 bookkeeping
+/// line) under the wave's own name.
+#[inline(never)]
+fn u15_err(con: u64, verb: &str, code: u64) {
+    let tag = fs_err_tag(code);
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// The line-scan verdict — `sort`/`uniq` share it. `lines` counts
+/// newline-terminated plus trailing unterminated lines in the file.
+enum LineScan {
+    Done { lines: usize },
+    /// Hit `SORT_LINE_MAX`/`SORT_LINE_LEN` — refusal, not truncation.
+    TooLarge { lines: usize },
+    Err { code: u64 },
+}
+
+/// Read `flen` bytes in `D3_BULK_MAX` windows armed by the remaining
+/// span (the grep/copy `want` idiom — never an unbounded drain) and
+/// deliver each line to `on_line`. The bounds check BEFORE the
+/// delivery — the 513th line or the 129th byte is `TooLarge`, never
+/// silently dropped. Stays under the spec's `n < want → io` shape.
+#[inline(never)]
+fn scan_lines(ep: u64, fd: u64, flen: u64, on_line: &mut dyn FnMut(&[u8])) -> LineScan {
+    let mut scanned: u64 = 0;
+    let mut lines: usize = 0;
+    let mut llen: usize = 0;
+    let mut lbuf = [0u8; SORT_LINE_LEN];
+    let mut buf = [0u8; D3_BULK_MAX];
+    while scanned < flen {
+        let want = core::cmp::min(D3_BULK_MAX as u64, flen - scanned);
+        let n = match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
+            Ok(n) => n,
+            Err(code) => return LineScan::Err { code },
+        };
+        if n < want {
+            return LineScan::Err { code: D3_VFS_ERR_IO };
+        }
+        scanned += want;
+        for &b in &buf[..want as usize] {
+            if b == b'\n' {
+                lines += 1;
+                if lines > SORT_LINE_MAX {
+                    return LineScan::TooLarge { lines };
+                }
+                on_line(&lbuf[..llen]);
+                llen = 0;
+            } else {
+                if llen >= SORT_LINE_LEN {
+                    return LineScan::TooLarge { lines };
+                }
+                lbuf[llen] = b;
+                llen += 1;
+            }
+        }
+    }
+    // A last line without a trailing newline still counts.
+    if llen > 0 {
+        lines += 1;
+        if lines > SORT_LINE_MAX {
+            return LineScan::TooLarge { lines };
+        }
+        on_line(&lbuf[..llen]);
+    }
+    LineScan::Done { lines }
+}
+
+/// Lexicographic byte order for two staged lines (prefix compare,
+/// then shorter < longer — the `sort` ordering).
+fn line_lt(a: &[u8], b: &[u8]) -> bool {
+    let n = core::cmp::min(a.len(), b.len());
+    for i in 0..n {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    a.len() < b.len()
+}
+
+/// `sort <name>` — stage every line (bounded), insertion-sort in
+/// place in `SORT_LINES` (no sort crate — 512 lines is a fine
+/// insertion-sort size), print. Over the line bounds is the typed
+/// `too-large` refusal; the epoch shape is cat/grep's.
+#[inline(never)]
+fn cmd_sort(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: sort <name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "sort: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"sort: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        print("[SHELL] sort refused svc-missing\n");
+        return;
+    };
+    print("[SHELL] ");
+    print(svc);
+    print(" epoch bound\n");
+    print("[SHELL] sort name=");
+    print(name);
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u15_err(con, "sort", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let flen = match fs_stat_typed(ep, path) {
+        Ok(flen) => flen,
+        Err(w) => {
+            print(" refused\n");
+            u15_err(con, "sort", d3_vfs_err_code(w));
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let mut count: usize = 0;
+    let verdict = scan_lines(ep, fd, flen, &mut |line: &[u8]| {
+        lens[count] = line.len() as u16;
+        stage[count][..line.len()].copy_from_slice(line);
+        count += 1;
+    });
+    match verdict {
+        LineScan::Done { lines } => {
+            // Sort the index row, not the 128-B slots — a u16 swap is
+            // far cheaper than a row move on every inversion.
+            let mut order = [0u16; SORT_LINE_MAX];
+            for (i, o) in order.iter_mut().enumerate() {
+                *o = i as u16;
+            }
+            for i in 1..count {
+                let mut j = i;
+                while j > 0
+                    && line_lt(
+                        &stage[order[j] as usize][..lens[order[j] as usize] as usize],
+                        &stage[order[j - 1] as usize][..lens[order[j - 1] as usize] as usize],
+                    )
+                {
+                    order.swap(j, j - 1);
+                    j -= 1;
+                }
+            }
+            for &o in &order[..count] {
+                con_write_utf8(con, &stage[o as usize][..lens[o as usize] as usize]);
+                con_write(con, b"\r\n");
+            }
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            con_line(con, "sort: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u15_err(con, "sort", code);
+        }
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// `uniq <name>` — collapse ADJACENT duplicate lines (POSIX `uniq`,
+/// not `sort|uniq` — non-adjacent repeats stay, the help row
+/// documents the adjacency). Same staged-line bounds as `sort`;
+/// prints each surviving line as it scans — nothing is buffered.
+#[inline(never)]
+fn cmd_uniq(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: uniq <name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        con_line(con, "uniq: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"uniq: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        print("[SHELL] uniq refused svc-missing\n");
+        return;
+    };
+    print("[SHELL] ");
+    print(svc);
+    print(" epoch bound\n");
+    print("[SHELL] uniq name=");
+    print(name);
+    let fd = match fs_open_name(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u15_err(con, "uniq", d3_vfs_err_code(w));
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let flen = match fs_stat_typed(ep, path) {
+        Ok(flen) => flen,
+        Err(w) => {
+            print(" refused\n");
+            u15_err(con, "uniq", d3_vfs_err_code(w));
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    };
+    let mut prev = [0u8; SORT_LINE_LEN];
+    let mut plen: usize = 0;
+    let mut have_prev = false;
+    let mut emitted: u64 = 0;
+    let verdict = scan_lines(ep, fd, flen, &mut |line: &[u8]| {
+        if have_prev && line == &prev[..plen] {
+            return;
+        }
+        con_write_utf8(con, line);
+        con_write(con, b"\r\n");
+        emitted += 1;
+        prev[..line.len()].copy_from_slice(line);
+        plen = line.len();
+        have_prev = true;
+    });
+    match verdict {
+        LineScan::Done { lines } => {
+            print(" lines=");
+            print_dec(lines as u64);
+            print(" out=");
+            print_dec(emitted);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            con_line(con, "uniq: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u15_err(con, "uniq", code);
+        }
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// The shared LS-drain verdict for `du`/`find`/`df` — the can't-know
+/// arm means a row-boundary terminator is `Ambiguous` (the honest
+/// `  +? more` tail), so `Partial` is the normal end on this wire;
+/// `Clean` covers a future armed-length LS.
+enum LsDrain {
+    Clean,
+    Partial,
+    Refused,
+}
+
+/// LS via `pull_bounded`'s can't-know arm (`usize::MAX`) — `fs_ls`'s
+/// exact verdict mapping: completed 6-word dirent rows
+/// `[name0..3, byte_len, type]` go to `on_row`, a boundary sentinel
+/// prints `  +? more` (undeliverable-or-done, never a silent fold),
+/// a mid-row sentinel or overrun is the typed
+/// `refused wire-ambiguity`, a lapsed NEXT is `err io`, a non-CHUNK
+/// arm reply rides `fs_arm_err` at the caller. `rows_max` bounds the
+/// walk — overflow is `refused entries-overflow`, not truncation.
+#[inline(never)]
+fn ls_drain(
+    con: u64,
+    ep: u64,
+    verb: &str,
+    rows_max: u64,
+    on_row: &mut dyn FnMut(&[u8; 32], usize, u64, u64),
+) -> LsDrain {
+    let mut row = [0u64; D3_VFS_DIRENT_WORDS];
+    let mut rows = 0u64;
+    let mut overflow = false;
+    let drain = pull_bounded(
+        || next_word(ep),
+        usize::MAX,
+        d3_pull_word,
+        |i, w| {
+            row[i % D3_VFS_DIRENT_WORDS] = w;
+            if i % D3_VFS_DIRENT_WORDS == D3_VFS_DIRENT_WORDS - 1 {
+                rows += 1;
+                if rows > rows_max {
+                    overflow = true;
+                    return;
+                }
+                let mut nameb = [0u8; 32];
+                for j in 0..4 {
+                    nameb[j * 8..j * 8 + 8].copy_from_slice(&row[j].to_le_bytes());
+                }
+                let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+                on_row(&nameb, nlen, row[4], row[5]);
+            }
+        },
+    );
+    if overflow {
+        con_write(con, verb.as_bytes());
+        con_line(con, ": refused entries-overflow");
+        print("[SHELL] ");
+        print(verb);
+        print(" refused entries-overflow rows=");
+        print_dec(rows);
+        print("\n");
+        return LsDrain::Refused;
+    }
+    match drain {
+        PullDrain::Done { .. } => LsDrain::Clean,
+        PullDrain::Ambiguous { got, .. } if got % D3_VFS_DIRENT_WORDS == 0 => {
+            con_line(con, "  +? more");
+            LsDrain::Partial
+        }
+        PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            con_write(con, verb.as_bytes());
+            con_line(con, ": refused wire-ambiguity");
+            print("[SHELL] ");
+            print(verb);
+            print(" refused wire-ambiguity\n");
+            LsDrain::Refused
+        }
+        PullDrain::Lapsed { .. } => {
+            u15_err(con, verb, D3_VFS_ERR_IO);
+            LsDrain::Refused
+        }
+    }
+}
+
+/// STAT keeping BOTH reply words — `fs_stat_typed`'s twin for
+/// callers that route on type (`du`/`find`'s DIR operand arm):
+/// `(len, type)` or the raw ERR word, pull drained to DONE.
+#[inline(never)]
+fn fs_stat_pair(ep: u64, name: &str) -> Result<(u64, u64), u64> {
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_STAT;
+    let nw = ServiceName::from_str(name).into_words();
+    w[1..5].copy_from_slice(&nw);
+    let r = call_words(ep, &w);
+    if fs_is_err(r) {
+        return Err(r);
+    }
+    if r != D3_OP_CHUNK {
+        return Err(D3_OP_ERR);
+    }
+    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    // Drain to DONE so the pull disarms before the next op.
+    let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    if fs_is_err(len) {
+        Err(len)
+    } else {
+        Ok((len, ty))
+    }
+}
+
+/// Path-component depth of an operand — the `du`/`find` recursion
+/// bound's wire-legible form: `a/b/c` is depth 3, so a flat provider
+/// still earns the honest `refused depth-overflow` on deep operands.
+fn path_depth(path: &str) -> u64 {
+    if path.is_empty() {
+        return 0;
+    }
+    1 + path.bytes().filter(|&b| b == b'/').count() as u64
+}
+
+/// Substring match for `find`'s name operand — a windowed compare
+/// over the ≤32-byte wire name (the pattern is `FIND_PAT_MAX`-gated
+/// before the walk).
+fn name_contains(name: &[u8], pat: &[u8]) -> bool {
+    if pat.is_empty() {
+        return true;
+    }
+    if pat.len() > name.len() {
+        return false;
+    }
+    name.windows(pat.len()).any(|w| w == pat)
+}
+
+/// `du`'s one-provider walk — rows tally bytes under
+/// `DU_ENTRIES_MAX`; DIR rows print `  +dir <name>` and stay out of
+/// the byte total (a flat wire can't descend — the marker names the
+/// subtree rather than folding 0). `-a` prints each file's own line.
+#[inline(never)]
+fn du_ns(con: u64, svc: &str, tag: &str, all: bool) -> bool {
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"du: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return false;
+    };
+    let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != D3_OP_CHUNK {
+        fs_arm_err(con, "du", r);
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return false;
+    }
+    let mut files = 0u64;
+    let mut dirs = 0u64;
+    let mut total = 0u64;
+    let d = ls_drain(con, ep, "du", DU_ENTRIES_MAX, &mut |name, nlen, blen, ty| {
+        if ty == D3_VFS_TYPE_DIR {
+            dirs += 1;
+            con_write(con, b"  +dir ");
+            con_write(con, &name[..nlen]);
+            con_write(con, b"\r\n");
+            return;
+        }
+        files += 1;
+        total += blen;
+        if all {
+            con_write(con, b"  ");
+            con_write(con, &name[..nlen]);
+            con_write(con, b" ");
+            print_dec_sid(con, blen as u32);
+            con_write(con, b"\r\n");
+        }
+    });
+    if let LsDrain::Refused = d {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return false;
+    }
+    con_write(con, b"du ");
+    con_write(con, tag.as_bytes());
+    con_write(con, b" ");
+    print_dec_sid(con, total as u32);
+    con_write(con, b"\r\n");
+    print("[SHELL] du tag=");
+    print(tag);
+    print(" bytes=");
+    print_dec(total);
+    print(" files=");
+    print_dec(files);
+    print(" dirs=");
+    print_dec(dirs);
+    print("\n");
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    true
+}
+
+/// `du [-a] [path]` — a file names its STAT'd byte length, a DIR
+/// operand is `du: dir-unsupported` (the wire can't descend), a
+/// `tmp:`/`blk:` provider names its root listing under the entries
+/// bound, a bare `du` reports both providers, and a path deeper
+/// than `DU_DEPTH_MAX` is `refused depth-overflow`.
+#[inline(never)]
+fn cmd_du(con: u64, arg: Option<&str>) {
+    let mut a = arg.unwrap_or("").trim();
+    let mut all = false;
+    if let Some(rest) = a.strip_prefix("-a") {
+        if rest.is_empty() || rest.starts_with(' ') {
+            all = true;
+            a = rest.trim();
+        }
+    }
+    if a.is_empty() {
+        print("[SHELL] du bare all=");
+        print_dec(all as u64);
+        print("\n");
+        let _ = du_ns(con, "vfs", "vfs", all);
+        let _ = du_ns(con, "tmpfs", "tmpfs", all);
+        return;
+    }
+    if path_depth(a) > DU_DEPTH_MAX {
+        con_line(con, "du: refused depth-overflow");
+        print("[SHELL] du refused depth-overflow path=");
+        print(a);
+        print("\n");
+        return;
+    }
+    match a {
+        "tmp:" => {
+            let _ = du_ns(con, "tmpfs", "tmp:", all);
+        }
+        "blk:" => {
+            let _ = du_ns(con, "vfs", "blk:", all);
+        }
+        _ => {
+            let (svc, path) = resolve_ns(a);
+            if path.len() > VFS_NAME_CAP {
+                con_line(con, "du: name exceeds the 32-byte wire bound");
+                return;
+            }
+            let Some(ep) = fs_open(svc) else {
+                con_write(con, b"du: ");
+                con_write(con, svc.as_bytes());
+                con_line(con, " not registered");
+                print("[SHELL] du refused svc-missing\n");
+                return;
+            };
+            print("[SHELL] ");
+            print(svc);
+            print(" epoch bound\n");
+            print("[SHELL] du path=");
+            print(a);
+            match fs_stat_pair(ep, path) {
+                Ok((len, ty)) => {
+                    if ty == D3_VFS_TYPE_DIR {
+                        con_line(con, "du: dir-unsupported");
+                        print(" verdict=dir-unsupported\n");
+                    } else {
+                        con_write(con, b"du ");
+                        con_write(con, a.as_bytes());
+                        con_write(con, b" ");
+                        print_dec_sid(con, len as u32);
+                        con_write(con, b"\r\n");
+                        print(" bytes=");
+                        print_dec(len);
+                        print("\n");
+                    }
+                }
+                Err(w) => {
+                    print(" refused\n");
+                    u15_err(con, "du", d3_vfs_err_code(w));
+                }
+            }
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+        }
+    }
+}
+
+/// `find`'s one-provider walk — name-substring match over the root
+/// listing; DIR rows print `  +dir <name>` (a subdir walk would need
+/// the depth the wire doesn't expose). Hits bound at
+/// `FIND_HITS_MAX`; the overflow names itself `+? more`.
+#[inline(never)]
+fn find_ns(con: u64, svc: &str, tag: &str, pat: &[u8], matched: &mut u64, shown: &mut u64) -> bool {
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"find: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return false;
+    };
+    let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != D3_OP_CHUNK {
+        fs_arm_err(con, "find", r);
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return false;
+    }
+    let d = ls_drain(con, ep, "find", DU_ENTRIES_MAX, &mut |name, nlen, _blen, ty| {
+        if ty == D3_VFS_TYPE_DIR {
+            con_write(con, b"  +dir ");
+            con_write(con, &name[..nlen]);
+            con_write(con, b"\r\n");
+            return;
+        }
+        if name_contains(&name[..nlen], pat) {
+            *matched += 1;
+            if *shown < FIND_HITS_MAX {
+                con_write(con, tag.as_bytes());
+                con_write(con, &name[..nlen]);
+                con_write(con, b"\r\n");
+                *shown += 1;
+            }
+        }
+    });
+    if let LsDrain::Refused = d {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return false;
+    }
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    true
+}
+
+/// `find <path> <substr>` — a provider walks its root listing and a
+/// file operand STATs then match-checks its own name; both print
+/// `ns:`-prefixed hits. `find: no-match` names the zero-hit exit
+/// (the can't-know `  +? more` tail may precede it — the walked
+/// rows are what matched).
+#[inline(never)]
+fn cmd_find(con: u64, arg: Option<&str>) {
+    let Some((path, pat)) = split_two(arg) else {
+        con_line(con, "usage: find <path> <substr>");
+        return;
+    };
+    if pat.is_empty() || pat.len() > FIND_PAT_MAX {
+        con_line(con, "find: pattern exceeds the 32-byte name bound");
+        return;
+    }
+    if path_depth(path) > FIND_DEPTH_MAX {
+        con_line(con, "find: refused depth-overflow");
+        print("[SHELL] find refused depth-overflow path=");
+        print(path);
+        print("\n");
+        return;
+    }
+    print("[SHELL] find path=");
+    print(path);
+    print(" pat=");
+    print(pat);
+    print("\n");
+    let mut matched = 0u64;
+    let mut shown = 0u64;
+    match path {
+        "tmp:" => {
+            let _ = find_ns(con, "tmpfs", "tmp:", pat.as_bytes(), &mut matched, &mut shown);
+        }
+        "blk:" => {
+            let _ = find_ns(con, "vfs", "blk:", pat.as_bytes(), &mut matched, &mut shown);
+        }
+        _ => {
+            let (svc, name) = resolve_ns(path);
+            if name.len() > VFS_NAME_CAP || name.is_empty() {
+                con_line(con, "find: name exceeds the 32-byte wire bound");
+                return;
+            }
+            let Some(ep) = fs_open(svc) else {
+                con_write(con, b"find: ");
+                con_write(con, svc.as_bytes());
+                con_line(con, " not registered");
+                print("[SHELL] find refused svc-missing\n");
+                return;
+            };
+            match fs_stat_pair(ep, name) {
+                Ok((_len, ty)) => {
+                    if ty == D3_VFS_TYPE_DIR {
+                        con_line(con, "find: dir-unsupported");
+                        print("[SHELL] find verdict=dir-unsupported\n");
+                    } else if name_contains(name.as_bytes(), pat.as_bytes()) {
+                        matched += 1;
+                        shown += 1;
+                        con_write(con, if svc == "tmpfs" { b"tmp:" } else { b"blk:" });
+                        con_write(con, name.as_bytes());
+                        con_write(con, b"\r\n");
+                    }
+                }
+                Err(w) => {
+                    u15_err(con, "find", d3_vfs_err_code(w));
+                    vfs_bye(ep, None);
+                    let _ = cnode_revoke(ep);
+                    print("[SHELL] vfs epoch released\n");
+                    return;
+                }
+            }
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+        }
+    }
+    if matched == 0 {
+        con_line(con, "find: no-match");
+    }
+    if matched > shown {
+        con_line(con, "+? more");
+    }
+    print("[SHELL] find hits=");
+    print_dec(shown);
+    print(" matched=");
+    print_dec(matched);
+    print("\n");
+}
+
+/// `df`'s one-provider report — used slots/bytes are verbatim from
+/// the LS walk; capacity is tmpfs's declared geometry
+/// (`DF_TMPFS_*`) or the honest `capacity=ro-na` for the read-only
+/// image — the wire has no capacity op, so the bound is recorded,
+/// never fabricated.
+#[inline(never)]
+fn df_provider(con: u64, svc: &str, label: &str, slots: u64, arena: u64) {
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"df: ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return;
+    };
+    let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != D3_OP_CHUNK {
+        fs_arm_err(con, "df", r);
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return;
+    }
+    let mut files = 0u64;
+    let mut bytes = 0u64;
+    let d = ls_drain(con, ep, "df", DU_ENTRIES_MAX, &mut |_name, _nlen, blen, ty| {
+        if ty == D3_VFS_TYPE_FILE {
+            files += 1;
+            bytes += blen;
+        }
+    });
+    if let LsDrain::Refused = d {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return;
+    }
+    con_write(con, b"df ");
+    con_write(con, label.as_bytes());
+    if slots > 0 {
+        con_write(con, b" slots=");
+        print_dec_sid(con, files as u32);
+        con_write(con, b"/");
+        print_dec_sid(con, slots as u32);
+        con_write(con, b" bytes=");
+        print_dec_sid(con, bytes as u32);
+        con_write(con, b"/");
+        print_dec_sid(con, arena as u32);
+    } else {
+        con_write(con, b" files=");
+        print_dec_sid(con, files as u32);
+        con_write(con, b" bytes=");
+        print_dec_sid(con, bytes as u32);
+        con_write(con, b" capacity=ro-na");
+    }
+    con_write(con, b"\r\n");
+    print("[SHELL] df ns=");
+    print(svc);
+    print(" files=");
+    print_dec(files);
+    print(" bytes=");
+    print_dec(bytes);
+    print("\n");
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+}
+
+/// `df [tmp:|blk:]` — tmpfs capacity vs used (declared 8 slots /
+/// 64KiB arena) plus the blk provider's used total with the capacity
+/// bound honestly named `ro-na`. Bare `df` reports both providers.
+#[inline(never)]
+fn cmd_df(con: u64, arg: Option<&str>) {
+    let a = arg.unwrap_or("").trim();
+    print("[SHELL] df arg=");
+    print(a);
+    print("\n");
+    match a {
+        "" => {
+            df_provider(con, "tmpfs", "tmpfs", DF_TMPFS_SLOTS, DF_TMPFS_ARENA);
+            df_provider(con, "vfs", "vfs", 0, 0);
+        }
+        "tmp:" => {
+            df_provider(con, "tmpfs", "tmpfs", DF_TMPFS_SLOTS, DF_TMPFS_ARENA);
+        }
+        "blk:" => {
+            df_provider(con, "vfs", "vfs", 0, 0);
+        }
+        _ => {
+            con_line(con, "usage: df [tmp:|blk:]");
+        }
+    }
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// The shell's conversation sid — one persistent v2 session whose
@@ -2811,6 +3641,8 @@ fn print_dec_sid(con: u64, v: u32) {
 // ── command table ─────────────────────────────────────────────────
 
 const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep ask tool toolrep run kill status ps domains mounts hello quit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -2821,6 +3653,10 @@ fn cmd_help(con: u64) {
     con_line(con, "  grep <pat> <name> - substring match over bulk read");
     con_line(con, "  mkdir/touch/rmdir tmp:<name> - flat dir verbs (mkdir=entry-create)");
     con_line(con, "  head [-n N]/wc <name> - bounded reads (+? more = unread tail)");
+    con_line(con, "  sort/uniq <name> - sort lines / adjacent-dedup (POSIX uniq, not sort|uniq)");
+    con_line(con, "  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)");
+    con_line(con, "  find <path> <substr> - name match (+dir named, hits bounded +? more)");
+    con_line(con, "  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -2934,6 +3770,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "rmdir" => cmd_rmdir(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "head" => cmd_head(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "wc" => cmd_wc(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U15 file-utility verbs (A-U15-FILEOPS) ───
+        "sort" => cmd_sort(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "uniq" => cmd_uniq(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "du" => cmd_du(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "find" => cmd_find(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "df" => cmd_df(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {

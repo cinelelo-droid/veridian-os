@@ -168,6 +168,20 @@ pub extern "C" fn _start() -> ! {
                 // endpoint cap arrives SEND-only, so a resolver can
                 // send/call but never receive on the service door nor
                 // re-deposit it.
+                // a-v1-corr/A-V1-1: declared WRITE is still marshaled
+                // out only as `object_ref` — the real narrowing now
+                // lives kernel-side (`narrow_reply_caps` on the
+                // reply path): the deposited endpoint cap arrives
+                // SEND-only, so a resolver can send/call but never
+                // receive on the service door nor re-deposit it.
+                // a-v1-corr/A-V1-1 + u15-unblock: declared WRITE is
+                // still marshaled out only as `object_ref` — the real
+                // narrowing lives kernel-side (the `reply_delivery`
+                // install arm inside `deposit_ipc_caps_transactional`
+                // on the reply path): the deposited endpoint cap
+                // arrives SEND-only, so a resolver can send/call but
+                // never receive on the service door nor re-deposit
+                // it.
                 // A service that ever needs more declares its granted
                 // rights as a registration field at OP_REGISTER —
                 // a wire shape, not a LOOKUP-rights widening.

@@ -671,7 +671,11 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i"),
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| corr"),
                 "an unexpected U-ledger row follows a-sch-corr: {next_row:?}"
             );
         }

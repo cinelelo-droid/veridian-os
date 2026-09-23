@@ -53,7 +53,11 @@ def model_gguf() -> bytes:
     return bytes(body)
 
 
-def files_with(with_model: bool, model_file: str | None = None):
+def files_with(
+    with_model: bool,
+    model_file: str | None = None,
+    extras: list[tuple[str, bytes]] | None = None,
+):
     files = list(FILES)
     if model_file is not None:
         # G5: the REAL GGUF (caller-chosen) staged under the same
@@ -61,11 +65,21 @@ def files_with(with_model: bool, model_file: str | None = None):
         files.append(("model.gguf", Path(model_file).read_bytes()))
     elif with_model:
         files.append(("model.gguf", model_gguf()))
+    # Caller-staged extras (e.g. U15's multi-line sort/uniq fixture —
+    # the console's rx can't inject a newline into a file, so the
+    # image carries it). Appended LAST so every earlier lane's entry
+    # indices stay put; bounded by MAX_ENTRIES like the rest.
+    for name, content in extras or []:
+        files.append((name, content))
     return files
 
 
-def build_image(with_model: bool = False, model_file: str | None = None) -> bytes:
-    files = files_with(with_model, model_file)
+def build_image(
+    with_model: bool = False,
+    model_file: str | None = None,
+    extras: list[tuple[str, bytes]] | None = None,
+) -> bytes:
+    files = files_with(with_model, model_file, extras)
     if len(files) > MAX_ENTRIES:
         raise ValueError("D1 entry capacity exceeded")
     needed = SECTOR_SIZE + sum(
@@ -101,16 +115,27 @@ def main() -> None:
                         help="append the fabricated model.gguf entry (G4 assistant staging leg)")
     parser.add_argument("--model-file", metavar="PATH", default=None,
                         help="append a REAL gguf file as model.gguf (G5); takes precedence over --with-model")
+    # U15: caller-staged fixture entries (`NAME=PATH`, repeatable) —
+    # appended after every earlier entry so existing lanes' images
+    # stay byte-identical when the flag is absent.
+    parser.add_argument("--extra-file", metavar="NAME=PATH", action="append", default=[],
+                        help="append host file PATH under D1 name NAME (repeatable; bounded by MAX_ENTRIES)")
     args = parser.parse_args()
+    extras: list[tuple[str, bytes]] = []
+    for spec in args.extra_file:
+        name, sep, path = spec.partition("=")
+        if not sep or not name:
+            parser.error(f"--extra-file expects NAME=PATH, got {spec!r}")
+        extras.append((name, Path(path).read_bytes()))
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    image = build_image(with_model=args.with_model, model_file=args.model_file)
+    image = build_image(with_model=args.with_model, model_file=args.model_file, extras=extras)
     output.write_bytes(image)
     digest = hashlib.sha256(image).hexdigest()
     print(f"path={output}")
     print(f"bytes={len(image)}")
     print(f"sha256={digest}")
-    for name, content in files_with(args.with_model, args.model_file):
+    for name, content in files_with(args.with_model, args.model_file, extras):
         print(f"file={name} bytes={len(content)} content_sha256={hashlib.sha256(content).hexdigest()}")
 
 
