@@ -1,0 +1,128 @@
+# audit-init-1 — third external audit: init/loader spawn-lifecycle surface
+# lane: audit/init-1 off hoplite/parion-f1e092d0 (head 9fd94ac0 —
+#        parallel lanes in flight: a-g1-corr (assistant/, userland_rt/),
+#        42-rev (docs+pins) — read, never edited)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-e2961baf235b4415816f9820d93fd12f)
+BASE: hoplite/parion-f1e092d0 @ 9fd94ac0
+BRANCH: audit/init-1
+COMMITS: audit init-1: ×1
+SCOPE: init/src/loader.rs (spawn_driver_domain pipeline + spawn_unwind
+       + ELF staging + claim_span preflights + mint ordering);
+       init/src/loader/spawn_pool.rs (4-band geometry 3760..3888,
+       stride 32, stage 29, tid map); init/src/spawn_door.rs (the pm
+       door — op_run/op_kill/reap/serve + epoch machinery);
+       init/src/proc_table.rs + tar.rs + main.rs + registry_srv.rs +
+       runtime.rs; registry/src/main.rs (spawn-triggered binds);
+       kernel/src/syscall/mod.rs + helpers.rs (TCB verbs, sender_tid,
+       EP rights); kernel/src/cap/{space,capability,untyped}.rs (TcbObject
+       bound_thread_idx, created rights, watermark retype);
+       kernel/src/sched/{scheduler,tcb}.rs (alloc_slot/delete_thread/
+       reap_exited_thread/NEXT_TID); vfs_server + tmpfs probe sweeps;
+       user/pmprobe (gate evidence); REVIEW-INTERNAL-TRACK-U-2 (the
+       death-blind record — fixes verified); docs/USERLAND.md; the
+       u11/u13 evidence logs. Read-only lane — report + pins + ledger
+       row + this sidecar only; zero functional edits to kernel/userland
+       source.
+VERDICT: findings-filed — 0c/1M/2m/3n.
+       A-I1-1 (major, cross-domain termination/authority class):
+       delete_thread clears only the first registry-found bound TCB
+       object (cap/space.rs:7684-7710; scheduler.rs:3406-3599). The
+       corrective's own liveness probes (pm slot 944, vfs/tmpfs slot
+       103) create legitimate second bindings to a live spawned thread —
+       so on its exit the band TCB keeps a stale bound_thread_idx; the
+       lowest-first alloc_slot recycle (scheduler.rs:884-899) lands an
+       innocent thread on that index → dead band reads live forever
+       (permanent pool wedge + lying `live` row) and op_kill's
+       tcb_delete terminates the recycled thread — a cross-domain kill
+       ACK'd as the stale pid (REVOKE-always mints — capability.rs:323 —
+       let init's cap cross the root check). U10's single-binding fix
+       verified; this is its multi-binding sibling, proved by mechanism
+       chain + host reproducer.
+       A-I1-2 (minor, static-only): spawn_driver_domain's PT_LOAD stager
+       never bounds p_offset/p_filesz/p_memsz against the member length
+       (loader.rs:2706-2773; the :1115 agent-loop clamp never applied)
+       — over-declared phdr reads adjacent init memory into staged
+       frames or faults init (roottask death). Image-author reach only.
+       A-I1-3 (minor): 4 stack pages + the DDENV page tail stage
+       uninitialized (loader.rs:2774-2794, :2895-2916) — ~20 KB residual
+       physical bytes into every spawned VSpace; retype is watermark-
+       only (untyped.rs:191-192), never zeroes.
+       A-I1-4 (note): every liveness probe writes — SYS_TCB_BIND_THREAD
+       applies the probing object's stored priority to the target
+       (mod.rs:1490-1500); the band sweep's set_priority(128) no-ops only
+       while every domain runs at the 128 default. Latent.
+       A-I1-5 (note): registry LOOKUP mints rights:ALL endpoint copies
+       to every caller (registry/main.rs:151-158) — READ lets a spawned
+       program ipc_receive on pm/vfs/etc → steal calls + reply spoofing;
+       bounded (no authority objects move; racy).
+       A-I1-6 (note): a live spawned program holding the pm epoch
+       starves every other pm client for its lifetime (HELLO ungated by
+       the tid-class gate) — contract-recorded residual, re-verified
+       reachable (pmprobe shape).
+
+AXIS EVIDENCE (all anchors re-derived at 9fd94ac0):
+1. Spawn authority — init-only by CONSTRUCTION: spawned spec carries
+   grant_untyped:false + requests:&[] (no retype authority); the pm
+   endpoint is retyped inside init's root and never minted into a child;
+   record_tid lands inside op_run before the FIFO door can serve the
+   child's queued RUN — no serve-before-classified window. R-U-3's
+   verbatim test holds.
+2. Manifest bound — `user-<name>.elf` only; name charset [alnum_-] ≤28B;
+   a service name decodes but resolves to an absent member.
+3. stage_span geometry — four 32-slot bands at 3760..3888 with per-band
+   spans base+3..base+32 (29 slots: ≤24 PT_LOAD + 4 stack + 1 DDENV);
+   fence INIT_ROOT_SLOTS=4096 → 208 headroom (asserted in-file :61-62);
+   double-bounded: demand+5>29 preflight → program-too-large AND the
+   `stage >= limit` consumption abort. The prompt's stale citation
+   (3888..3947 + 3947..4096 fence) wrong at HEAD — re-derived.
+4. Band lifecycle — lowest-free acquire, release clears used+tids,
+   pool-exhausted typed at :383-385; proc table at-most-one-live-row;
+   cap retype+revoke per generation → no slot aliasing.
+5. KILL lattice — typed arms no-such-pid/already-exited/not-spawned/
+   kill-failed; kill→revoke→reclaim ordered checked; band_index_of
+   cnode-slot-only confines kill to pool bands; zombie window bounded
+   (sweep-before-acquire convergence); optimistic-live row documented.
+6. Dead≠parked — VERIFIED at the mechanism: fresh tid→thread_idx
+   resolution per probe + monotonic NEXT_TID → dead tids never resolve
+   to a new thread. M-U2-1 epoch reclaim + M-U2-2 provider sweeps +
+   M-U2-3 tid-class gate all present at anchor (forbidden code=14 x3
+   in the corr2 legs).
+7. TCB handoff — initial_rdi = arg0 = DDENV_MAP_VADDR per spawn, a
+   constant not inherited state; DDENV authored Ddenv::new() honest
+   (magic+version+device_count=0+empty table) before read-only install.
+8. Caller-class gate — sender_tid kernel-written at IPC commit
+   (mod.rs:558), never a wire word; badge-mint falsifiability correctly
+   rejected (IPC transfer needs GRANT → re-mintable → forgeable);
+   pmprobe reaches the door → gate is load-bearing and holds.
+9. Door/anchor — EP mint order stage→mints→tcb_start fail-closed via
+   spawn_unwind; child mints die under revoke_band's cnode revoke;
+   epoch is a tid (monotonic) → no gen-1-alias; anchor_base declared
+   but unconsumed on spawned bands (requests:&[]).
+
+PINS: kernel/tests/r01a-host/src/r_i_audit1.rs ×14 — report presence +
+  sections + verdict token; findings' field blocks ×6; A-I1-1 mechanism
+  chain anchors (first-hit unbind, probe retype ordering, lowest-first
+  recycle, REVOKE-always isolation, tid-probe consumers) + host-side
+  stale-binding reproducer (probe-bound→exit→recycle→wedge/wrong-kill);
+  U-corr2 correctives hold; A-I1-2 file-bounds + agent-clamp sibling +
+  absent-bound asserts; A-I1-3 uninit stack/DDENV + watermark-only
+  retype + bootstrap-untyped source; A-I1-4 probe priority-write;
+  A-I1-5 ALL-rights mint + EP READ/WRITE gates; A-I1-6 epoch lease +
+  gate shape; spawn-authority + pool geometry + handoff/proc-table
+  conformant anchors; coverage-matrix stage rows + bound classes;
+  ledger-row-at-END + sidecar fields.
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → test result: ok. 3014 passed; 0 failed; 19 ignored
+      (3000 at-HEAD floor + 14 r_i_audit1 pins; 19 doctests pass
+      in the doctest target)
+  tools/check-abi-freeze.sh → PASS: frozen surface identical to
+      committed manifest (exit 0)
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed (0c/1M/2m/3n).
+  No fabricated severities; CONFORMANT only where evidence stands at
+  anchor; parallel-lane files read-only, deltas excluded.

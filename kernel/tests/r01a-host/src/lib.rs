@@ -8137,6 +8137,15 @@ pub mod r42_3;
 // legs, runner/ledger/sidecar conventions.
 pub mod r_g12;
 
+// Lane `audit/init-1` (audit-init-1): the third external adversarial
+// audit cycle — init/loader spawn-lifecycle surface. Structural pins
+// over docs/audits/AUDIT-REPORT-INIT-TRACK-1.md (surfaces, finding
+// fields, anchors re-derived, coverage matrix, gaps, recommendations),
+// the U-corr2 corrective mechanisms held at anchor, the A-I1-1
+// stale-binding mechanism chain + host-side reproducer, the ledger row
+// at END, and the lane's sidecar fields.
+pub mod r_i_audit1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
