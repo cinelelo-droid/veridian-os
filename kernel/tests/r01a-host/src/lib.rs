@@ -8569,3 +8569,14 @@ pub mod r_sched_audit1;
 // frame-mapping record doors, spawn pressure machinery). Read-only
 // lane: report + pins + ledger row + sidecar fields.
 pub mod r_mem_audit1;
+
+// Lane `a-mem-corr` (the audit-mem-1 corrective): the F-MEM-1-1
+// door-gates on all six stored-root doors + the decode source, the
+// UNMAP phys+vspace conditional clear under one hold, the
+// copy_to_user leaf-flag check inside the edit hold, the PMM
+// detector fail-closed refusal (runtime-exercised on the real
+// allocator), the tombstone-first idempotent destroy, component
+// spawn registration, the recorded-not-touched F-MEM-1-5 /
+// F-CAP-REV-1-2 overlap, the minors anchors, the note dispositions,
+// and the ledger-row-END + sidecar fields.
+pub mod r_mem_corr;
