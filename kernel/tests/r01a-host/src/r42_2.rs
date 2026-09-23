@@ -31,7 +31,7 @@ mod tests {
     /// delta; a-v1-corr+i2-corr added +87 (syscall +46, sched +41), zero
     /// unsafe/asm delta.
     const EXPECT_FILES: usize = 248;
-    const EXPECT_LOC: usize = 140_766;
+    const EXPECT_LOC: usize = 140_770;
     const EXPECT_UNSAFE: usize = 556;
     const EXPECT_ASM: usize = 132;
 

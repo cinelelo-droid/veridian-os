@@ -339,6 +339,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             receiver.generation,
                             ThreadState::BlockedOnReceive,
                             None,
+                            false,
                             |_| {
                                 Ok((
                                     delivered_msg.cap_transfer.clone(),
@@ -548,6 +549,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 sender.generation,
                                 ThreadState::BlockedOnSend,
                                 Some(receiver_root),
+                                false,
                                 |_| {
                                     Ok((
                                         message.cap_transfer.clone(),
@@ -3157,6 +3159,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_gen,
                                 ThreadState::BlockedOnReceive,
                                 None,
+                                false,
                                 |_| {
                                     Ok((
                                         msg.cap_transfer.clone(),
@@ -3229,6 +3232,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 rx_gen,
                                 ThreadState::BlockedOnReceive,
                                 None,
+                                false,
                                 |tcb| {
                                     if tcb.syscall_frame != rx_frame_addr
                                         || tcb.syscall_frame == 0
@@ -3516,12 +3520,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 match resolve_send_caps(&root, extra_caps, frame.r12) {
-                    Ok(mut caps) => {
-                        // A-V1-1: reply-delivered endpoint caps mint
-                        // SEND-only — READ (the recv gate) and GRANT
-                        // (re-deposit) are dropped kernel-side before
-                        // the reply reaches the waiting caller.
-                        narrow_reply_caps(&mut caps);
+                    Ok(caps) => {
+                        // A-V1-1 (u15-unblock): source caps flow into
+                        // the reply VERBATIM — the GRANT transfer gate
+                        // at deposit must see the replier's own
+                        // authority (the gate is what makes the
+                        // forward legal). The delivered Endpoint caps
+                        // are narrowed to SEND-only at INSTALL time in
+                        // `deposit_ipc_caps_transactional`'s
+                        // reply_delivery arm: READ dropped (the recv
+                        // gate is unsatisfiable), GRANT dropped
+                        // (re-deposit refused). Narrowing before the
+                        // deposit instead wedged every cap-carrying
+                        // reply on the gate it never reached.
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
                     }
@@ -3599,6 +3610,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tx_gen,
                                 ThreadState::BlockedOnReceive,
                                 None,
+                                true,
                                 |tcb| {
                                     if tcb.syscall_frame != tx_frame_addr
                                         || tcb.syscall_frame == 0
@@ -3740,6 +3752,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 next_gen,
                                 ThreadState::BlockedOnSend,
                                 Some(server_root),
+                                false,
                                 |tcb| {
                                     next_tid = tcb.tid;
                                     next_msg = MessageRegisters {
@@ -3907,6 +3920,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     sender_gen,
                                     ThreadState::BlockedOnSend,
                                     Some(server_root),
+                                    false,
                                     |_| {
                                         Ok((
                                             message.cap_transfer.clone(),
@@ -4086,6 +4100,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     sender_gen,
                                     ThreadState::BlockedOnSend,
                                     Some(server_root),
+                                    false,
                                     |_| {
                                         Ok((
                                             message.cap_transfer.clone(),

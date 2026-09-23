@@ -297,7 +297,7 @@ mod tests {
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 140_766, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 140_770, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 556, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 132, "asm! count drifted: {asm}");
         for (doc, name) in [

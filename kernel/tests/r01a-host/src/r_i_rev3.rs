@@ -117,40 +117,50 @@ mod tests {
     /// helper is `pub(super)` with exactly ONE call site — the
     /// reply-deposit leg `mod.rs:3524` — so the send legs cannot
     /// accidentally narrow and no second reply leg can bypass it.
+    // Re-aim (u15-unblock): the pre-deposit helper could never deliver
+    // — the deposit's GRANT gate reads the same cap it installs, so a
+    // GRANT-less reply copy wedged every cap-carrying reply (first TCG
+    // boot after a-v1-corr proved it). The narrow moved to INSTALL
+    // time: `deposit_ipc_caps_transactional` takes a `reply_delivery`
+    // flag; every arm deposits the resolved caps VERBATIM (the gate
+    // sees the source's GRANT — its real check), and only reply-write
+    // callsites mark the flag, so the INSTALLED Endpoint child lands
+    // `rights ∩ {WRITE}`. Send legs can never narrow: a door deposited
+    // into a serving domain must arrive RW|GRANT so the domain can
+    // re-serve it.
     #[test]
     fn axis1_narrow_reply_caps_verbatim_shape() {
-        let h = read_anchor(HELPERS);
+        let h = read_anchor(CAPSPACE);
         let body = between(
             &h,
-            "pub(super) fn narrow_reply_caps",
-            "\n}\n",
+            "if reply_delivery && derived.cap_type == CapType::Endpoint",
+            "\n}",
         );
         for needle in [
-            "caps.iter_mut().flatten()",
-            "slot.cap_type!=CapType::Endpoint",
-            "continue;",
-            "slot.mint(CapRights::WRITE,slot.badge)",
-            "narrowed.cdt_node=slot.cdt_node",
-            "narrowed.cdt_gen=slot.cdt_gen",
-            "*slot=narrowed",
+            "derived.rights=derived.rights.mask(CapRights::WRITE);",
         ] {
-            assert!(body.contains(needle), "narrow_reply_caps lost `{needle}`");
+            assert!(body.contains(needle), "install-arm narrow lost `{needle}`");
         }
-        // Sole call site: one occurrence in mod.rs, none anywhere else.
-        let m = read_anchor(SYSCALL);
-        assert_eq!(
-            m.matches("narrow_reply_caps").count(),
-            1,
-            "narrow_reply_caps gained a second reference in mod.rs"
+        // The narrow runs inside the transactional deposit's install
+        // loop — after the GRANT transfer gate, before the slot write.
+        let install = pos(&h, "derived.cdt_node = derived_nodes[index].0;");
+        let narrow = pos(&h, "reply_delivery && derived.cap_type == CapType::Endpoint");
+        let gate = pos(&h, "\"IPC capability missing GRANT right\"");
+        assert!(
+            gate < install && install < narrow,
+            "the install-arm narrow left the derive→install window"
         );
+        // The helper is gone kernel-wide; the mechanism lives in
+        // space.rs only.
         let whole_kernel = [
-            read_anchor("kernel/src/cap/space.rs"),
+            read_anchor(SYSCALL),
+            read_anchor(HELPERS),
             read_anchor("kernel/src/ipc/endpoint.rs"),
         ]
         .concat();
         assert!(
             !whole_kernel.contains("narrow_reply_caps"),
-            "narrow_reply_caps leaked outside syscall/"
+            "the pre-deposit helper survived outside space.rs"
         );
     }
 
@@ -192,18 +202,34 @@ mod tests {
     #[test]
     fn axis1_reply_arm_ordering() {
         let m = read_anchor(SYSCALL);
-        let narrow = pos(&m, "narrow_reply_caps(&mut caps)");
-        let lookup = pos(&m[..narrow], "CapType::Endpoint, CapRights::READ)");
-        let assign = pos(&m[narrow..], "msg.cap_transfer = caps;") + narrow;
+        // The reply arm is the SYS_REPLY_RECV cap arm — anchor on the
+        // reply's own message construction, not the first
+        // resolve_send_caps (the send/call arms share the shape).
+        let msg_new = m
+            .rfind("MessageRegisters::one_word(frame.rdx, frame.rsi)")
+            .expect("reply msg construction gone");
+        let resolve =
+            pos(&m[msg_new..], "resolve_send_caps(&root, extra_caps, frame.r12)") + msg_new;
+        let lookup = pos(&m[..msg_new], "CapType::Endpoint, CapRights::READ)");
+        let assign = pos(&m[resolve..], "msg.cap_transfer = caps;") + resolve;
         assert!(
-            lookup < narrow && narrow < assign,
-            "the reply arm's resolve→narrow→deposit ordering broke"
+            lookup < resolve && resolve < assign,
+            "the reply arm's resolve→verbatim-deposit ordering broke"
         );
-        // The deposit plan consumes msg.cap_transfer (the narrowed
-        // clones) — not a re-resolution of the sender's verbatim caps.
+        // The deposit plan consumes msg.cap_transfer — the verbatim
+        // source caps (reply-narrowed at install inside the deposit).
         assert!(
             m.contains("msg.cap_transfer.clone()"),
             "the reply deposit stopped consuming msg.cap_transfer"
+        );
+        // Exactly the one genuine reply-write callsite marks
+        // reply_delivery (delivering INTO a server parked in
+        // reply_recv is a send — it must not narrow).
+        let f = flat(&m);
+        assert_eq!(
+            f.matches("None,true,|tcb|{").count(),
+            1,
+            "the reply-write callsite's reply_delivery flag moved"
         );
     }
 
@@ -240,10 +266,10 @@ mod tests {
     /// Endpoint door.
     #[test]
     fn m_rev_3_1_notification_door_residual() {
-        let h = read_anchor(HELPERS);
+        let h = read_anchor(CAPSPACE);
         assert!(
-            h.contains("if slot.cap_type != CapType::Endpoint"),
-            "narrow_reply_caps no longer Endpoint-scoped — re-aim the finding"
+            h.contains("reply_delivery && derived.cap_type == CapType::Endpoint"),
+            "the install-arm narrow is no longer Endpoint-scoped — re-aim the finding"
         );
         let m = read_anchor(SYSCALL);
         assert!(
@@ -260,26 +286,22 @@ mod tests {
         }
     }
 
-    /// (n-REV-3-1 — note evidence, current shape) the mint result is
-    /// `if let Some(...)` — a `None` leaves `*slot` verbatim, a
-    /// fail-open shape that is unreachable only while the upstream
-    /// GRANT gate stands.
+    /// (n-REV-3-1 — note evidence, re-aimed u15-unblock) the
+    /// fail-open shape the note documented is GONE: the install-arm
+    /// narrow is an unconditional `mask` on the derived child — no
+    /// `if let`, no mint result to drop, no verbatim survivor.
     #[test]
     fn n_rev_3_1_mint_none_silently_keeps_verbatim() {
-        let h = flat(&read_anchor(HELPERS));
-        assert!(
-            h.contains("ifletSome(mutnarrowed)=slot.mint(CapRights::WRITE,slot.badge)"),
-            "the mint call's fail-open `if let` shape changed"
-        );
-        // No `else` arm refuses or drops the cap on a mint failure.
         let body = between(
-            &read_anchor(HELPERS),
-            "pub(super) fn narrow_reply_caps",
-            "\n}\n",
+            &read_anchor(CAPSPACE),
+            "if reply_delivery && derived.cap_type == CapType::Endpoint",
+            "\n}",
         );
         assert!(
-            !body.contains("else"),
-            "narrow_reply_caps gained an else arm — re-aim the note"
+            body.contains("derived.rights=derived.rights.mask(CapRights::WRITE);")
+                && !body.contains("if let")
+                && !body.contains("mint("),
+            "the install-arm narrow must be unconditional — a fail-open              shape would re-open n-REV-3-1"
         );
     }
 

@@ -142,7 +142,7 @@ mod tests {
         );
 
         // Deposit must fail closed: the source no longer names a live object.
-        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1);
+        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1, false);
         assert!(result.is_err(), "IPC deposit must reject a freed source object");
     }
 
@@ -175,7 +175,7 @@ mod tests {
         }
 
         // The snapshot now carries a stale (revoked + recycled) edge.
-        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1);
+        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1, false);
         assert!(
             result.is_err(),
             "IPC deposit must reject a revoked+recycled source edge"

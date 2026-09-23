@@ -426,39 +426,3 @@ pub(super) fn resolve_send_caps(
         .lock()
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
-
-/// A-V1-1 (a-v1-corr): caps delivered on a REPLY leg are SEND-only
-/// endpoint authority — every resolved Endpoint cap is minted to
-/// `rights ∩ {WRITE}` before the reply message is deposited:
-///   * READ dropped — SYS_RECV's `Endpoint + READ` gate can never be
-///     satisfied on the delivered copy, so a resolver can never sit on
-///     the service's receive side (drain or spoof other clients'
-///     queued calls);
-///   * GRANT dropped — `resolve_ipc_send_caps`' GRANT gate refuses any
-///     onward IPC transfer of the copy, and `Capability::mint`'s own
-///     GRANT precondition refuses an in-domain remint, so the door can
-///     never be re-deposited.
-/// WRITE survives — the resolver's designed need (send/call on the
-/// service's request door). The mint keeps the source's CDT
-/// coordinates so `deposit_ipc_caps_transactional`'s `derive` installs
-/// the delivered copy as a proper CDT child. Send-leg deposits are
-/// untouched: a door deposited *into* a serving domain must arrive
-/// RW|GRANT so the domain can re-serve it — the transfer gate
-/// requires GRANT on the resident cap, so a GRANT-less copy could
-/// never be forwarded by construction. The lattice leaned on: the
-/// wire marshals cptrs only, so the narrowing lives entirely in the
-/// kernel's reply path — no reply word or reply semantics changes.
-pub(super) fn narrow_reply_caps(caps: &mut [Option<Capability>; 3]) {
-    for slot in caps.iter_mut().flatten() {
-        if slot.cap_type != CapType::Endpoint {
-            continue;
-        }
-        if let Some(mut narrowed) = slot.mint(CapRights::WRITE, slot.badge) {
-            narrowed.cdt_node = slot.cdt_node;
-            narrowed.cdt_gen = slot.cdt_gen;
-            *slot = narrowed;
-        }
-    }
-}
-
-

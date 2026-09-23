@@ -521,12 +521,12 @@ mod tests {
         // Non-owner receiver — rejected pre-commit, nothing deposited.
         let caps = [Some(bound.clone()), None, None];
         space
-            .deposit_ipc_caps_transactional(other_handle, &caps, 1)
+            .deposit_ipc_caps_transactional(other_handle, &caps, 1, false)
             .expect_err("deposit into a non-owning root fails closed");
 
         // Owner receiver — deposits and the child keeps the binding.
         let (slots, n) = space
-            .deposit_ipc_caps_transactional(target_handle, &caps, 1)
+            .deposit_ipc_caps_transactional(target_handle, &caps, 1, false)
             .expect("deposit into the owning root is legal");
         assert_eq!(n, 1);
         let deposited = space
@@ -559,7 +559,7 @@ mod tests {
         );
         let caps = [Some(plain), None, None];
         space
-            .deposit_ipc_caps_transactional(other_handle, &caps, 1)
+            .deposit_ipc_caps_transactional(other_handle, &caps, 1, false)
             .expect("unbound caps deposit freely");
     }
 

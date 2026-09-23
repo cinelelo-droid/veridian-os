@@ -2028,7 +2028,7 @@ mod tests {
             let mut caps = sources.clone();
             caps[failure_at] = None;
             assert!(space
-                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &caps, 3)
+                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &caps, 3, false)
                 .is_err());
             assert_eq!(CDT.lock().count(), cdt_before);
             for slot in 16..19 {
@@ -2037,7 +2037,7 @@ mod tests {
         }
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &sources, 3)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &sources, 3, false)
             .expect("three-cap transaction");
         assert_eq!(count, 3);
         assert_eq!(slots, [16, 17, 18]);
@@ -2054,7 +2054,7 @@ mod tests {
         let cdt_before = CDT.lock().count();
         assert_eq!(
             space
-                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &[None, None, None], 0)
+                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &[None, None, None], 0, false)
                 .expect("zero-cap transfer"),
             ([0; 3], 0)
         );
@@ -2079,7 +2079,7 @@ mod tests {
         let source = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).unwrap()[0].clone();
         let repeated = [source.clone(), source.clone(), source];
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &repeated, 3)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &repeated, 3, false)
             .expect("repeated source transfer");
         assert_eq!((slots, count), ([17, 19, 20], 3));
         let first_node = space.test_slot_cap(receiver, 17).unwrap().cdt_node;
@@ -2162,7 +2162,7 @@ mod tests {
             .expect("replace source with B");
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1, false)
             .expect("commit snapshot");
         assert_eq!(count, 1);
         assert_eq!(
@@ -2188,7 +2188,7 @@ mod tests {
         let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
         space.test_revoke_cap(root, 3).expect("revoke source A");
         assert!(space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1, false)
             .is_err());
         assert!(space.test_slot_cap(receiver, 16).is_none());
     }
@@ -2215,7 +2215,7 @@ mod tests {
         }
         let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
         assert!(space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1, false)
             .is_err());
         assert_eq!(space.test_slot_cap(receiver, 16).unwrap().object_ref, 16);
     }

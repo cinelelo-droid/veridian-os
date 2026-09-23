@@ -6842,6 +6842,7 @@ impl CapabilitySpace {
         receiver_root: ObjectHandle,
         caps: &[Option<Capability>; 3],
         count: usize,
+        reply_delivery: bool,
     ) -> Result<([u64; 3], usize), &'static str> {
         if count > caps.len() {
             return Err("too many IPC capabilities");
@@ -7064,6 +7065,19 @@ impl CapabilitySpace {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
             derived.cdt_node = derived_nodes[index].0;
             derived.cdt_gen = derived_nodes[index].1;
+            // A-V1-1 (u15-unblock): reply deliveries narrow Endpoint
+            // caps to `rights ∩ {WRITE}` at INSTALL time — the source
+            // cap's GRANT already proved the transfer legal (resolve +
+            // the GRANT gate above both see the source verbatim), and
+            // the delivered child arrives SEND-only: READ dropped (the
+            // recv gate can never be satisfied), GRANT dropped (the
+            // transfer gate + mint()'s precondition refuse onward
+            // deposit). Narrowing BEFORE the deposit instead refuses
+            // the delivery itself — the gate reads the same cap it
+            // installs.
+            if reply_delivery && derived.cap_type == CapType::Endpoint {
+                derived.rights = derived.rights.mask(CapRights::WRITE);
+            }
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -7086,6 +7100,13 @@ impl CapabilitySpace {
     /// when the receiver is the *current* thread, whose root is stable
     /// and is fetched before taking `CAP_SPACE`.
     ///
+    /// `reply_delivery` marks a REPLY-leg cap delivery: the delivered
+    /// Endpoint caps are SEND-only in the receiver's CSpace (A-V1-1),
+    /// narrowed at install time inside the deposit — the GRANT
+    /// transfer gate continues to see the replier's source cap, which
+    /// carries GRANT by construction (that gate is what makes the
+    /// forward legal), and only the installed child is narrowed.
+    ///
     /// `plan` runs in-hold after the recheck and before the deposit —
     /// the place for per-arm pre-deposit validation (queued-message
     /// reads, saved-frame checks). Any `Err` aborts before a single
@@ -7102,6 +7123,7 @@ impl CapabilitySpace {
         peer_generation: u64,
         expected_state: crate::sched::tcb::ThreadState,
         deposit_root: Option<ObjectHandle>,
+        reply_delivery: bool,
         plan: P,
         commit: C,
     ) -> Result<([u64; 3], usize, R), DepositCommitError>
@@ -7141,7 +7163,7 @@ impl CapabilitySpace {
         let (slots, deposited) = if count == 0 {
             ([0; 3], 0)
         } else {
-            self.deposit_ipc_caps_transactional(root, &caps, count)
+            self.deposit_ipc_caps_transactional(root, &caps, count, reply_delivery)
                 .map_err(DepositCommitError::Deposit)?
         };
         let result = commit(tcb, slots, deposited);

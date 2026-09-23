@@ -116,6 +116,7 @@ mod tests {
             peer_gen,
             ThreadState::BlockedOnReceive,
             None,
+            false,
             |_| Ok(([Some(src), None, None], 1)),
             |tcb, cap_slots, cap_count| {
                 tcb.pending_ipc = Some(PendingIpc {
@@ -161,6 +162,7 @@ mod tests {
             peer_gen.wrapping_add(1),
             ThreadState::BlockedOnReceive,
             None,
+            false,
             |_| Ok(([Some(src), None, None], 1)),
             |tcb, cap_slots, cap_count| {
                 tcb.pending_ipc = Some(PendingIpc {
@@ -220,6 +222,7 @@ mod tests {
             peer_gen,
             ThreadState::BlockedOnReceive,
             None,
+            false,
             |_| Ok((caps.clone(), 3)),
             |tcb, cap_slots, cap_count| {
                 commit_ran = true;
@@ -257,6 +260,7 @@ mod tests {
             peer_gen,
             ThreadState::BlockedOnReceive,
             None,
+            false,
             |_| Err("receiver frame moved before IPC commit"),
             |_tcb, _s, _c| {},
         );
@@ -282,6 +286,7 @@ mod tests {
                 peer_gen,
                 ThreadState::BlockedOnReceive,
                 None,
+                false,
                 |_| Ok(([Some(src), None, None], 1)),
                 |tcb, cap_slots, cap_count| {
                     tcb.reply_thread = Some(1);
@@ -340,6 +345,7 @@ mod tests {
                 peer_gen,
                 ThreadState::BlockedOnSend,
                 Some(target),
+                false,
                 |_| Ok(([Some(src), None, None], 1)),
                 |tcb, _s, _c| {
                     tcb.reply_thread = Some(2);

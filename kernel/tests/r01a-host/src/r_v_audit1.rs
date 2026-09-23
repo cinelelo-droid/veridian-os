@@ -224,19 +224,32 @@ mod tests {
         // mints the resolved cap to `rights ∩ {WRITE}` on the reply
         // path before deposit: the reply arm's narrow call, the
         // helper's Endpoint-guarded mint, and the CDT-coord carry.
+        // Re-aim (u15-unblock): the pre-deposit helper could never
+        // deliver — the deposit's GRANT gate reads the same cap it
+        // installs, so a GRANT-less reply copy wedged every reply.
+        // The narrow moved to INSTALL time: every arm deposits the
+        // resolved caps verbatim (the gate sees the source's GRANT —
+        // its real check), and only the one genuine reply-write
+        // callsite carries `reply_delivery`, narrowing the INSTALLED
+        // Endpoint child (delivering INTO a server parked in
+        // reply_recv is a send — it must not narrow).
         assert!(
-            ksys.contains("narrow_reply_caps(&mutcaps);") &&
-            ksys.contains("msg.cap_transfer=caps;"),
-            "the reply arm's narrow call moved"
+            !ksys.contains("narrow_reply_caps")
+                && ksys.contains("msg.cap_transfer=caps;"),
+            "the reply arm's verbatim deposit flow moved"
         );
-        let helpers = flat(&read_anchor(HELPERS));
+        // Exactly the one genuine reply-write callsite marks
+        // reply_delivery.
+        assert_eq!(
+            ksys.matches("None,true,|tcb|{").count(),
+            1,
+            "only the genuine reply-write callsite marks reply_delivery"
+        );
         for needle in [
-            "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3])",
-            "slot.cap_type!=CapType::Endpoint{continue;}",
-            "slot.mint(CapRights::WRITE,slot.badge)",
-            "narrowed.cdt_node=slot.cdt_node;",
+            "reply_delivery&&derived.cap_type==CapType::Endpoint",
+            "derived.rights=derived.rights.mask(CapRights::WRITE);",
         ] {
-            assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
+            assert!(space.contains(needle), "install-arm narrow lost `{needle}`");
         }
         // Host-side model: the deposited door mint's rights intersect
         // the reply mask — READ (the recv gate) and GRANT (the

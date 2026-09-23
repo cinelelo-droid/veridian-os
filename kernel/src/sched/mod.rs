@@ -511,6 +511,7 @@ fn test_ipc_deposit_commit_atomicity() {
         probe_gen,
         ThreadState::BlockedOnReceive,
         None,
+        false,
         |_| Ok(([Some(src.clone()), None, None], 1)),
         |tcb, cap_slots, cap_count| {
             committed = true;
@@ -555,6 +556,7 @@ fn test_ipc_deposit_commit_atomicity() {
         probe_gen,
         ThreadState::BlockedOnReceive,
         None,
+        false,
         |_| Ok(([Some(src.clone()), None, None], 1)),
         |tcb, cap_slots, cap_count| {
             commit_ran = true;
@@ -596,6 +598,7 @@ fn test_ipc_deposit_commit_atomicity() {
         probe_gen,
         ThreadState::BlockedOnReceive,
         None,
+        false,
         |_| Ok(([Some(bad_src.clone()), None, None], 1)),
         |tcb, cap_slots, cap_count| {
             commit_ran = true;

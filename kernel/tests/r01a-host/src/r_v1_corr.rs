@@ -99,40 +99,52 @@ mod tests {
     #[test]
     fn a_v1_1_reply_arm_mints_send_only() {
         let ksys = flat(&read_anchor(KSYSCALL));
-        // Exactly one call site — the SYS_REPLY_RECV arm.
-        assert_eq!(
-            ksys.matches("narrow_reply_caps(&mutcaps);").count(),
-            1,
-            "narrow_reply_caps must run on exactly one arm (reply-only)"
-        );
-        // The `Ok(mut caps)` shape is unique to the reply arm; the
-        // narrow call is adjacent to the deposit install.
-        assert_eq!(
-            ksys.matches("Ok(mutcaps)=>{").count(),
-            1,
-            "the reply arm's mut-caps binding moved"
-        );
+        // Re-aim (u15-unblock): the pre-deposit helper could never
+        // deliver — the deposit's GRANT gate reads the same cap it
+        // installs, so a GRANT-less reply copy wedged every
+        // cap-carrying reply (first TCG boot after a-v1-corr proved
+        // it: every known-name lookup refused at the gate). The
+        // narrow moved to INSTALL time inside
+        // `deposit_ipc_caps_transactional`: every arm deposits the
+        // resolved caps VERBATIM (the gate sees the source's GRANT —
+        // its real check), and exactly the one genuine reply-write
+        // callsite carries `reply_delivery` so the INSTALLED
+        // Endpoint child lands `rights ∩ {WRITE}` — a deposit into a
+        // receiver parked in reply_recv is still a SEND (client →
+        // server), so it must not mark reply_delivery.
         assert!(
-            ksys.contains("narrow_reply_caps(&mutcaps);msg.cap_transfer=caps;"),
-            "the reply arm's narrow→deposit order moved"
+            !ksys.contains("narrow_reply_caps"),
+            "the pre-deposit narrow helper is gone — the install arm owns it"
         );
-        // The send/call arms still install verbatim — `Ok(caps)` with
-        // no narrow: a door deposited into a serving domain arrives
-        // RW|GRANT so the domain can re-serve it.
+        // All cap-bearing arms deposit `Ok(caps)` verbatim now —
+        // nothing narrows between resolve and deposit.
         assert!(
-            ksys.matches("Ok(caps)=>{msg.cap_transfer=caps;").count() >= 2,
-            "the send/call arms' verbatim install moved"
+            ksys.matches("Ok(caps)=>{").count() >= 3,
+            "the verbatim resolve→deposit binding moved"
         );
-        let helpers = flat(&read_anchor(HELPERS));
+        assert_eq!(
+            ksys.matches("None,true,|tcb|{").count(),
+            1,
+            "only the genuine reply-write callsite marks reply_delivery"
+        );
+        let space = flat(&read_anchor(CAPSPACE));
         for needle in [
-            "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3]){",
-            "ifslot.cap_type!=CapType::Endpoint{continue;}",
-            "ifletSome(mutnarrowed)=slot.mint(CapRights::WRITE,slot.badge){",
-            "narrowed.cdt_node=slot.cdt_node;narrowed.cdt_gen=slot.cdt_gen;",
-            "*slot=narrowed;",
+            "reply_delivery&&derived.cap_type==CapType::Endpoint",
+            "derived.rights=derived.rights.mask(CapRights::WRITE);",
         ] {
-            assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
+            assert!(space.contains(needle), "install-arm narrow lost `{needle}`");
         }
+        // The send legs carry `false` — a door deposited into a
+        // serving domain still arrives RW|GRANT so the domain can
+        // re-serve it (the transfer gate requires GRANT on the
+        // resident cap, so the flag can never narrow a send-leg
+        // deposit).
+        assert!(
+            ksys.matches("None,false,").count() >= 2
+                && ksys.matches("Some(receiver_root),false,").count() == 1
+                && ksys.matches("Some(server_root),false,").count() == 3,
+            "the send legs' reply_delivery flags moved"
+        );
         // mint() is the rights-masked path the fix leans on: rights
         // intersect, GRANT is a precondition on the SOURCE, Endpoint
         // badges mint verbatim.
@@ -186,7 +198,7 @@ mod tests {
         let registry = flat(&read_anchor(REGISTRY));
         assert!(
             registry.contains("rights:CapRights::WRITE,")
-                && registry.contains("narrow_reply_caps"),
+                && registry.contains("reply_delivery"),
             "the registry's reply-mint record moved"
         );
     }
@@ -448,7 +460,7 @@ mod tests {
         let audit = flat(&read_anchor(AUDIT_PINS));
         for needle in [
             "a_v1_1_lookup_mint_dead_rights_chain",
-            "narrow_reply_caps(&mutcaps);",
+            "reply_delivery&&derived.cap_type==CapType::Endpoint",
             "D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)",
             "new_offset.clamp(0,entry.byte_len.min",
             "generation:u32,",

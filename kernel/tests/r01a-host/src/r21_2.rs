@@ -303,6 +303,7 @@ mod tests {
             7,
             ThreadState::BlockedOnReceive,
             Some(root_h),
+            false,
             |_tcb| Ok(([Some(ep_cap), None, None], 1)),
             |tcb, _slots, n| {
                 assert_eq!(n, 1);
@@ -376,6 +377,7 @@ mod tests {
                         round + 1,
                         ThreadState::BlockedOnReceive,
                         Some(ObjectHandle { id: 1, generation: 0 }),
+                        false,
                         |_tcb| Ok(([None, None, None], 0)),
                         |tcb, _slots, _n| {
                             // The law under test: never deliver onto a

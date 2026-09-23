@@ -714,7 +714,7 @@ mod tests {
         let bound = space.test_slot_cap(target, 0).expect("bound IoMem");
 
         let (slots, n) = space
-            .deposit_ipc_caps_transactional(target_handle, &[Some(bound), None, None], 1)
+            .deposit_ipc_caps_transactional(target_handle, &[Some(bound), None, None], 1, false)
             .expect("deposit into the owning root");
         assert_eq!(n, 1);
         let deposited = space
@@ -731,6 +731,7 @@ mod tests {
                 target_handle,
                 &[Some(deposited.clone()), None, None],
                 1,
+                false,
             )
             .expect("re-deposit into the owning root");
         assert_eq!(n2, 1);
@@ -746,7 +747,7 @@ mod tests {
         // Confinement still holds at the second hop — the non-owner
         // receiver rejects the deposited child outright.
         space
-            .deposit_ipc_caps_transactional(other_handle, &[Some(deposited), None, None], 1)
+            .deposit_ipc_caps_transactional(other_handle, &[Some(deposited), None, None], 1, false)
             .expect_err("re-deposit into a non-owner fails closed");
     }
 
@@ -788,7 +789,7 @@ mod tests {
         // free slots — with 0 it fails before any child is derived.
         let batch = [Some(bound.clone()), Some(bound.clone()), None];
         space
-            .deposit_ipc_caps_transactional(target_handle, &batch, 2)
+            .deposit_ipc_caps_transactional(target_handle, &batch, 2, false)
             .expect_err("batch deposit over capacity fails atomically");
         assert!(
             space.test_slot_cap(target, 16).is_none(),
@@ -853,6 +854,7 @@ mod tests {
                 target_handle,
                 &[Some(stale.clone()), None, None],
                 1,
+                false,
             )
             .expect_err("stale cap cannot IPC-deposit even into the owner");
 
@@ -904,6 +906,7 @@ mod tests {
                 target_handle,
                 &[Some(bound.clone()), None, None],
                 1,
+                false,
             )
             .expect_err("bound cap under a tombstone cannot deposit");
 
@@ -1075,7 +1078,7 @@ mod tests {
             .move_cap_between_slots(target, 1, SELF_SLOT as u64, 20)
             .expect_err("bound authority cannot be moved");
         let err = space
-            .deposit_ipc_caps_transactional(target_handle, &[Some(auth), None, None], 1)
+            .deposit_ipc_caps_transactional(target_handle, &[Some(auth), None, None], 1, false)
             .expect_err("bound authority cannot be deposited over IPC");
         assert!(err.contains("Authority"), "IPC type gate, got: {err}");
 

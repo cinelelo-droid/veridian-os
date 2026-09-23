@@ -173,6 +173,7 @@ mod tests {
             receiver_root,
             &[Some(authority), None, None],
             1,
+            false,
         );
         assert_eq!(
             result,
