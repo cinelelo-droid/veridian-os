@@ -101,3 +101,19 @@ rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 +52 LoC vs the 42.6 row — the a-i1-corr kernel/src delta
 (`cap/space.rs` +27, `sched/scheduler.rs` +10, `syscall/mod.rs` +15);
 no `unsafe`/`asm!` delta.
+
+### i1-corr2 recount row (2026-09-23 — re-derived post-i1-corr2)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 140,662
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 556 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++26 LoC vs the a-i1-corr row — the i1-corr2 kernel/src delta
+(`sched/scheduler.rs` +18, `syscall/mod.rs` +8; the i-rev-1
+corrective's `was_dying` capture/restore, pending-exit release on
+erase, and in-hold tid re-verify); no `unsafe`/`asm!` delta.

@@ -1294,6 +1294,8 @@ pub mod sched {
         /// VSpace (lone-thread kill) unmaps and frees the stack once.
         /// The two skip arms are observably distinct via
         /// `DELETE_THREAD_VSPACE_CLASS`.
+        /// i1-corr2 mirror: the undo restores the SAVED flag — a mark
+        /// this mock did not author (SYS_PROCESS_EXIT's) survives.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             let stack = {
                 let mut entry = THREADS
@@ -1304,10 +1306,11 @@ pub mod sched {
                 if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
                     return Err("thread is running a vCPU");
                 }
+                let was_dying = entry.tcb.dying;
                 entry.tcb.dying = true;
                 // In the real kernel there are IPC queue purges and other checks
                 // here.  The host harness simply refuses for active_vcpu.
-                entry.tcb.dying = false;
+                entry.tcb.dying = was_dying;
                 entry
                     .tcb
                     .provisioned_user_stack
@@ -8192,6 +8195,13 @@ pub mod r_g13;
 // unchecked phdr survivors (m-I1-2/n-I1-1), stale-identity refusal
 // verbatim, WRITE mint, amendment verbatim, report+ledger+sidecar.
 pub mod r_i_rev1;
+
+// ─── Lane i1-corr2: the i-rev-1 corrective — discharge pins ─────────
+// restore-`was_dying` undo anchors + the erase-path pending-record
+// release (M-I1-1), the in-hold tid re-verify (m-I1-1), the
+// second-deleter kill×exit reproducer (n-I1-4's missing actor),
+// recorded loader residuals, ledger row at END + sidecar fields.
+pub mod r_i1_corr2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

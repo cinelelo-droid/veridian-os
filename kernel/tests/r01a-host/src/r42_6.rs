@@ -291,13 +291,13 @@ mod tests {
 
     /// 5. The inventory refresh counts re-derive in-pin — the same
     /// lexical commands the doc tails record, run on kernel/src at
-    /// lane HEAD: 248 .rs / 140,584 LoC / 556 unsafe / 132 asm!.
+    /// lane HEAD: 248 .rs / 140,662 LoC / 556 unsafe / 132 asm!.
     /// The three refreshed docs carry the identical numbers.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 140_636, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 140_662, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 556, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 132, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -305,7 +305,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "140,636", "556", "132"] {
+            for s in ["42.6", "9495733d", "248", "140,662", "556", "132"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

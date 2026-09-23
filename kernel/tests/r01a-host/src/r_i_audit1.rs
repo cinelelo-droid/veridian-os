@@ -180,12 +180,15 @@ mod tests {
             assert!(sched.contains(needle), "scheduler.rs lost `{needle}`");
         }
         // The binding creators + the gate that makes REVOKE-bearing caps
-        // cross-root + the a-i1-corr dying refusal on the bind arm.
+        // cross-root + the a-i1-corr dying refusal on the bind arm —
+        // re-aimed post-i1-corr2 (m-I1-1): the in-hold check re-verifies
+        // the occupant's `tcb.tid` against `frame.rsi`.
         let sc = flat(&read_anchor(SYSCALL));
         for needle in [
             "SYS_TCB_BIND_THREAD=>",
             "thread_idx_by_tid(frame.rsi)",
-            "with_tcb_mut(target_idx,|tcb|tcb.dying)",
+            "with_tcb_mut(target_idx,|tcb|(tcb.tid,tcb.dying))",
+            "iftid==frame.rsi",
             "TCBobjectalreadybound;REVOKErightrequiredtorebind",
             "tcb_obj.bind_thread(target_idx)",
             "set_thread_priority(target_idx,priority)",
@@ -755,7 +758,8 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i-"),
+                    || next_row.starts_with("| i-")
+                    || next_row.starts_with("| i1-"),
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }

@@ -4,16 +4,19 @@
 //! document each finding's CURRENT shape; the corrective owner row
 //! updates them when it lands.
 //!
-//! What the pins prove without booting:
+//! What the pins prove without booting (axis-1 pins re-aimed
+//! post-i1-corr2 to the landed fix):
 //!
-//!   * M-I1-1's defect anchors: `entry.tcb.dying = false` is written
-//!     unconditionally on all three fail-closed gates (the mark at
-//!     `entry.tcb.dying = true` carries no `was_dying` capture), the
-//!     exit path's own mark sits at `SYS_PROCESS_EXIT`, the reaper's
-//!     `ready` is `dying && Inactive`, and `release_pending_exit` has
-//!     no call site on the delete path — the stranded-record arm;
-//!   * m-I1-1's seam: `thread_idx_by_tid(frame.rsi)` resolves BEFORE
-//!     `with_tcb_object_mut` takes the hold that checks `dying`;
+//!   * M-I1-1's post-fix anchors: `entry.tcb.dying = was_dying` is
+//!     written on all three fail-closed gates (the mark at
+//!     `entry.tcb.dying = true` captures `was_dying` first — no
+//!     unconditional `dying = false` survives), the exit path's own
+//!     mark sits at `SYS_PROCESS_EXIT`, the reaper's `ready` is
+//!     `dying && Inactive`, and `release_pending_exit` gained a
+//!     delete-path call site — the stranded-record arm closed;
+//!   * m-I1-1's closed seam: `thread_idx_by_tid(frame.rsi)` resolves
+//!     BEFORE `with_tcb_object_mut` takes the hold, and the in-hold
+//!     check re-verifies the occupant's `tcb.tid == frame.rsi`;
 //!   * axis 2 verbatim: `kill: stale-binding` + `band_tid` + the probe
 //!     bind ordered before `tcb_delete`, `PLACEHOLDER_TID` refused by
 //!     `thread_idx_by_tid`, `NEXT_TID` monotonic;
@@ -65,28 +68,34 @@ mod tests {
 
     // ── the verified defect/fidelity cells ─────────────────────────
 
-    /// (axis 1 — M-I1-1 evidence) `dying` is non-monotonic: the mark
-    /// carries no was-dying capture, all three fail-closed gates force
-    /// `entry.tcb.dying = false`, the exit path marks the same field
+    /// (axis 1 — M-I1-1 evidence) re-aimed post-i1-corr2: `dying` is
+    /// monotonic-per-owner — the mark captures `was_dying`, all three
+    /// fail-closed gates restore the SAVED value (no unconditional
+    /// `dying = false` survives), the exit path marks the same field
     /// before `block_current`, the reaper's `ready` is `dying &&
-    /// Inactive`, and `release_pending_exit` has no delete-path call
-    /// site — the corpse + stranded-record arms as committed.
+    /// Inactive`, and `release_pending_exit` gained a delete-path call
+    /// site — the corpse + stranded-record arms closed at anchor.
     #[test]
     fn axis1_dying_undo_clobber_and_record_leak_shape() {
         let s = read_anchor(SCHEDULER);
         assert_eq!(
             s.matches("entry.tcb.dying = false").count(),
-            3,
-            "the unconditional undo count drifted — M-I1-1 anchors"
+            0,
+            "an unconditional undo survived — the M-I1-1 defect shape is back"
         );
         assert!(
             s.matches("entry.tcb.dying = true").count() >= 1,
             "delete_thread's own mark anchor gone"
         );
         let f = flat(&s);
+        assert_eq!(
+            s.matches("entry.tcb.dying = was_dying").count(),
+            3,
+            "a fail-closed gate does not restore was_dying — re-aim drifted"
+        );
         assert!(
-            !f.contains("was_dying"),
-            "a was_dying capture appeared — the M-I1-1 fix is landing; re-aim this pin"
+            f.contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            "the mark's was_dying capture moved"
         );
         assert!(
             f.contains("entry.tcb.dying&&entry.tcb.state==ThreadState::Inactive"),
@@ -96,20 +105,18 @@ mod tests {
             f.contains("PENDING_EXIT_VSPACES:Mutex<[(usize,crate::mm::address::PhysAddr);8]>"),
             "the pending-exit table shape moved"
         );
-        // The delete path never releases a pending-exit record: the
-        // only call site lives in SYS_PROCESS_EXIT's own failure arm.
+        // The exit path's own failure arm still releases the record —
+        // one site in the syscall file, unchanged.
         let y = read_anchor(SYSCALL);
         assert!(
             y.matches("release_pending_exit(self_idx)").count() == 1,
-            "a second release_pending_exit site appeared — the stranded-record arm may be closing; re-aim"
+            "the exit-failure release site drifted"
         );
-        // The delete path never releases a pending-exit record: the
-        // only `release_pending_exit(` in scheduler.rs is the
-        // definition itself; a call site on the delete path would be
-        // a second occurrence.
+        // Post-fix: the delete path releases on erase — the definition
+        // plus at least one call site on the delete path.
         assert!(
-            s.matches("release_pending_exit(").count() == 1,
-            "scheduler gained a release_pending_exit call — re-aim the M-I1-1 pin"
+            s.matches("release_pending_exit(").count() >= 2,
+            "no delete-path release_pending_exit call — the stranded-record arm reopened"
         );
         // The exit path's mark ordering: dying=true then block_current.
         let exit_arm = &y[pos(&y, "SYS_PROCESS_EXIT")..pos(&y, "SYS_TCB_DELETE")];
@@ -118,9 +125,11 @@ mod tests {
         assert!(mark_at < block_at, "exit mark must precede block_current");
     }
 
-    /// (axis 1 — m-I1-1 evidence) BIND_THREAD's tid→idx resolution runs
-    /// BEFORE `with_tcb_object_mut` takes the CAP_SPACE hold that runs
-    /// the `dying` check + `bind_thread` write.
+    /// (axis 1 — m-I1-1 evidence) re-aimed post-i1-corr2: BIND_THREAD's
+    /// tid→idx resolution still runs BEFORE `with_tcb_object_mut` takes
+    /// the CAP_SPACE hold, but the in-hold check now re-verifies the
+    /// occupant's `tcb.tid` against `frame.rsi` — the flag checked and
+    /// the object bound describe the same thread across erase+recycle.
     #[test]
     fn axis1_bind_resolution_outside_the_hold() {
         let y = read_anchor(SYSCALL);
@@ -129,11 +138,22 @@ mod tests {
         let arm = &y[pos(&y, "SYS_TCB_BIND_THREAD")..];
         let resolve_at = pos(arm, "scheduler::thread_idx_by_tid(frame.rsi)");
         let hold_at = pos(arm, "with_tcb_object_mut(&tcb_cap");
-        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| tcb.dying)");
+        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| (tcb.tid, tcb.dying))");
+        let tid_at = pos(arm, "tid == frame.rsi");
         let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx)");
         assert!(
-            resolve_at < hold_at && hold_at < check_at && check_at < bind_at,
-            "resolution-before-hold ordering moved — the m-I1-1 seam"
+            resolve_at < hold_at
+                && hold_at < check_at
+                && check_at < tid_at
+                && tid_at < bind_at,
+            "the in-hold re-resolution ordering moved — the m-I1-1 seam"
+        );
+        // The dying-only shape is gone — the check binds identity, not
+        // just the flag.
+        let f = flat(&y);
+        assert!(
+            !f.contains("with_tcb_mut(target_idx,|tcb|tcb.dying)"),
+            "the pre-fix dying-only check survived — re-aim drifted"
         );
     }
 
@@ -287,8 +307,11 @@ mod tests {
         }
     }
 
-    /// The `i-rev-1` row is the LAST row of `## U-ledger` and carries
-    /// the convention needles; the a-i1-corr row precedes it.
+    /// The `i-rev-1` row carries the convention needles; the
+    /// a-i1-corr row precedes it. Re-aimed post-i1-corr2: the
+    /// corrective's row appended after i-rev-1's — the pin keeps its
+    /// needle assertions on the i-rev-1 row itself and checks only
+    /// the successor families that may follow it.
     #[test]
     fn ledger_row_at_end() {
         let ledger = u_ledger();
@@ -297,12 +320,11 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().expect("ledger is empty");
-        assert!(
-            last.starts_with("| i-rev-1 |"),
-            "the last U-ledger row is `{}`, expected `| i-rev-1 |`",
-            last
-        );
+        let rev_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| i-rev-1 |"))
+            .expect("the i-rev-1 ledger row is gone");
+        let last = rows[rev_pos];
         for needle in [
             "i/rev-1",
             "i-rev-1:",
@@ -314,16 +336,23 @@ mod tests {
         ] {
             assert!(last.contains(needle), "i-rev-1 row missing `{needle}`");
         }
-        let idx = rows
-            .iter()
-            .position(|l| l.starts_with("| i-rev-1 |"))
-            .unwrap();
         assert!(
-            rows[idx - 1].starts_with("| a-i1-corr |")
-                || rows[idx - 1].starts_with("| audit-"),
+            rows[rev_pos - 1].starts_with("| a-i1-corr |")
+                || rows[rev_pos - 1].starts_with("| audit-"),
             "the row before i-rev-1 is `{}`, expected `| a-i1-corr |` or `| audit-* |`",
-            rows[idx - 1]
+            rows[rev_pos - 1]
         );
+        // Successor lanes append at END after i-rev-1 (the audit and
+        // corrective families, incl. the i1-* corrective generation).
+        for next_row in &rows[rev_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i-")
+                    || next_row.starts_with("| i1-"),
+                "an unexpected U-ledger row follows i-rev-1: {next_row:?}"
+            );
+        }
     }
 
     /// The sidecar exists at the convention path and carries the
