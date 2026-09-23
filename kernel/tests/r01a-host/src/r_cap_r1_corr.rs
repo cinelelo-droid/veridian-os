@@ -480,7 +480,8 @@ mod tests {
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| arch-"),
+                    || next_row.starts_with("| arch-")
+                    || next_row.starts_with("| boot-"),
                 "an unexpected U-ledger row follows cap-r1-corr: {next_row:?}"
             );
         }

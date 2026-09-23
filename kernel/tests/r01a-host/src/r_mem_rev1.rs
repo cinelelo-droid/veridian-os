@@ -732,7 +732,8 @@ mod tests {
                     || next_row.starts_with("| sch")
                     || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| arch-"),
+                    || next_row.starts_with("| arch-")
+                    || next_row.starts_with("| boot-"),
                 "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
             );
         }

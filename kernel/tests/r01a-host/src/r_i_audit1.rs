@@ -762,7 +762,8 @@ mod tests {
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| i")
                     || next_row.starts_with("| cap-") || next_row.starts_with("| mem-")
-                    || next_row.starts_with("| virt-"),
+                    || next_row.starts_with("| virt-")
+                    || next_row.starts_with("| boot-"),
                 "an unexpected U-ledger row follows a-i1-corr: {next_row:?}"
             );
         }

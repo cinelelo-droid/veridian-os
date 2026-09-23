@@ -424,8 +424,9 @@ mod tests {
         );
     }
 
-    /// Mechanical recount, re-derived in-pin — must equal the merge's
-    /// published 248 / 143,725 / 559 / 133.
+    /// Mechanical recount, re-derived in-pin — Re-aimed
+    /// (a-comp-corr-merge): merged truth 248 / 144,096 / 560 / 133
+    /// (the review cut pre-comp-merge at 143,725/559).
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -456,8 +457,8 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_725, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 559, "lexical unsafe drifted: {uns}");
+        assert_eq!(loc, 144_096, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
 
