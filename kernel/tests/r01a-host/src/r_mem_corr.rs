@@ -521,7 +521,7 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        // Re-aim (sch-rev-1-merge): successor waves may append after
+        // Re-aim (audit-virt-1-merge): successor waves may append after
         // a-mem-corr — position + successor-family whitelist.
         let pos = rows
             .iter()

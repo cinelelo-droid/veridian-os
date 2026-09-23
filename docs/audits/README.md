@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 10 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 11 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -22,6 +22,7 @@ changes).
 | 8 | [AUDIT-REPORT-LLM-1.md](AUDIT-REPORT-LLM-1.md) | 2026-09-23 | the `llm_agent` inference core — GGUF/weights parse, dequant, SMP job protocol | `findings-filed` | 0c/2M/2m/4n — F-LLM-1-1..8 | 2M: header-wrap + KV pos-freeze — 8 findings |
 | 9 | [AUDIT-REPORT-SCHED-1.md](AUDIT-REPORT-SCHED-1.md) | 2026-09-23 | the scheduler + rendezvous-IPC heart — run queues, dying/pending-exit, endpoint/notification machinery, syscall gates, SMP/timer edges | `findings-filed` | 0c/2M/2m/3n — F-SCH-1-1..4 + A-SCH-1-1..3 | 2M: reprio stale-head level wedge + lost-purge stale-link corruption — 7 findings |
 | 10 | [AUDIT-REPORT-MEM-1.md](AUDIT-REPORT-MEM-1.md) | 2026-09-23 | the physical/virtual memory core — PMM/buddy, vspace ops + C2-N1 registry, direct map, untyped lifecycle, frame-record doors, spawn pressure | `findings-filed` | 1c/3M/3m/7n — F-MEM-1-1..7 | 1c + 3M: stale-record doors, direct-map write, detector fail-open, mid-walk destroy — 7 findings |
+| 11 | [AUDIT-REPORT-VIRT-1.md](AUDIT-REPORT-VIRT-1.md) | 2026-09-23 | the VirtIO surface — split+packed ring mechanics, transport/cap parse, SYS_VIRTIO_* doors, handoff/boot-selftest, DMA/SLPT interplay, blk request construction | `findings-filed` | 0c/3M/5m/8n — F-VIRT-1-1..8 | 3M: setup-queue commit-before-check, unbounded cap offsets, packed used-mark wrap — 8 findings |
 
 ## Companion records
 
