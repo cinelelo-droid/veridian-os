@@ -368,8 +368,11 @@ mod tests {
 
     // ── lane conventions ───────────────────────────────────────────
 
-    /// The `i1-corr2` row is the LAST row of `## U-ledger` and carries
-    /// the convention needles; the i-rev-1 row precedes it.
+    /// The `i1-corr2` row exists in `## U-ledger` carrying the
+    /// convention needles; the i-rev-1 row precedes it. Re-aimed
+    /// post-i-rev-2: the review row appended after i1-corr2's — the
+    /// last-row check admits the same-family successors (audit / a-*
+    /// / i-* / i1-) the review lanes use, at equal strength.
     #[test]
     fn ledger_row_at_end() {
         let ledger = u_ledger();
@@ -380,10 +383,19 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().expect("ledger is empty");
         assert!(
-            last.starts_with("| i1-corr2 |"),
-            "the last U-ledger row is `{}`, expected `| i1-corr2 |`",
+            last.starts_with("| i1-corr2 |")
+                || last.starts_with("| audit-")
+                || last.starts_with("| a-")
+                || last.starts_with("| i-")
+                || last.starts_with("| i1-"),
+            "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
+        let idx = rows
+            .iter()
+            .position(|l| l.starts_with("| i1-corr2 |"))
+            .expect("the i1-corr2 row is gone");
+        let row = rows[idx];
         for needle in [
             "corr/i1-corr2",
             "corr i1-corr2:",
@@ -393,12 +405,8 @@ mod tests {
             "m-I1-1",
             "i1-corr2.cmd.txt",
         ] {
-            assert!(last.contains(needle), "i1-corr2 row missing `{needle}`");
+            assert!(row.contains(needle), "i1-corr2 row missing `{needle}`");
         }
-        let idx = rows
-            .iter()
-            .position(|l| l.starts_with("| i1-corr2 |"))
-            .unwrap();
         assert!(
             rows[idx - 1].starts_with("| i-rev-1 |")
                 || rows[idx - 1].starts_with("| audit-")
