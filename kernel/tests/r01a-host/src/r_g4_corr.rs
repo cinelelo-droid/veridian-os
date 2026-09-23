@@ -236,9 +236,9 @@ mod tests {
         }
         let e = read_anchor(EXPECTED);
         for needle in [
-            "026-census-sentinel-midrow = hello:ack:0;stage:plant:10:0x35;read:arm:144;pull:arm:18;",
+            "026-census-sentinel-midrow = hello:ack:0;stage:plant:10:0x35;read:arm:88;pull:arm:11;",
             "pull:ambiguity:10",
-            "027-census-sentinel-name = hello:ack:0;stage:plant:6:0x35;read:arm:144;pull:arm:18;",
+            "027-census-sentinel-name = hello:ack:0;stage:plant:6:0x35;read:arm:56;pull:arm:7;",
             "pull:ambiguity:6",
         ] {
             assert!(e.contains(needle), "expected.txt missing `{needle}`");

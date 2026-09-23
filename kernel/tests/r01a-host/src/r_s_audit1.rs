@@ -317,11 +317,20 @@ mod tests {
     #[test]
     fn a_s1_2_grep_unbounded_consumption_anchors() {
         let urt = flat(&read_anchor(URT));
+        // re-aimed post-a-d3-corr: the Done arm now splits the
+        // terminator — clean DONE folds Ok; a typed ERR terminator
+        // is Err(code); Ambiguous/Lapsed keep the short-Ok fold.
         assert!(
             urt.contains(
-                "PullDrain::Done{got,..}|PullDrain::Ambiguous{got,..}|PullDrain::Lapsed{got}=>Ok((got*8).min(buf.len())asu64)"
+                "PullDrain::Done{got,tail}iftail==d3_contract::D3_OP_DONE"
             ),
-            "vfs_read_bulk's folded short-Ok arm changed — re-audit A-S1-2"
+            "vfs_read_bulk's DONE-terminator arm changed — re-audit A-S1-2"
+        );
+        assert!(
+            urt.contains(
+                "PullDrain::Ambiguous{got,..}|PullDrain::Lapsed{got}=>{Ok((got*8).min(buf.len())asu64)}"
+            ),
+            "vfs_read_bulk's short-Ok fold changed — re-audit A-S1-2"
         );
         assert!(
             urt.contains("PullDrain::Overrun{..}=>Err(d3_contract::D3_VFS_ERR_IO)"),

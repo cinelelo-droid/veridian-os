@@ -69,7 +69,7 @@ use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use veridian_shared::syscall_abi::{
-    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS,
+    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, SYS_ERR_MSI_KIND_ABSENT, TCB_SIZE_BITS,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -607,9 +607,13 @@ fn serve_op(
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {
-                Some((off, _)) => {
+                Some((off, len)) => {
                     let mut b = [0u8; 8];
-                    b.copy_from_slice(&stages[idx][off as usize..off as usize + 8]);
+                    // a-d3-corr/F-D3-A-5: the word-granular tail pad is
+                    // zeros past `pull_len`, not the stage's residue
+                    // (possibly an earlier fd's bytes).
+                    let take = ((len - off).min(8)) as usize;
+                    b[..take].copy_from_slice(&stages[idx][off as usize..off as usize + take]);
                     u64::from_le_bytes(b)
                 }
                 None => D3_OP_DONE,
@@ -905,18 +909,20 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
         let mut complete = true;
         while off < stream {
             let w = call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
-            if w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+            if w == D3_OP_DONE || w == D3_OP_ERR || w >= SYS_ERR_MSI_KIND_ABSENT {
                 // Early DONE (underrun) or a lapsed pull — the stream
                 // cursor state is uncertain; restart the whole range.
                 //
-                // 28.8 (28-rev F-7): the check is a VALUE test on a raw
-                // data word, so the terminator alphabet aliases payload —
-                // a data word equal to D3_OP_DONE (0x35), D3_OP_ERR
-                // (0x37), u64::MAX or u64::MAX-1 terminates the read
-                // early and forces a whole-range retry. That is a
-                // wire-protocol restriction on the D3 NEXT-stream:
-                // payload words in the sentinel set are unrepresentable.
-                // No protocol change this phase — documented so a future
+                // 28.8 (28-rev F-7) — amended a-d3-corr / F-D3-A-2: the
+                // check is a VALUE test on a raw data word, so the
+                // terminator alphabet aliases payload — a data word
+                // equal to D3_OP_DONE (0x35), D3_OP_ERR (0x37), or in
+                // the kernel's error band (`SYS_ERR_MSI_KIND_ABSENT
+                // ..= u64::MAX`) terminates the read early and forces
+                // a whole-range retry. That is a wire-protocol restriction
+                // on the D3 NEXT-stream: payload words in
+                // the sentinel/lapse set are unrepresentable. No
+                // protocol change this phase — documented so a future
                 // framing (e.g. tagged words) is a deliberate contract
                 // change, not a silent fix.
                 complete = false;

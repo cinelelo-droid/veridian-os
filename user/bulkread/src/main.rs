@@ -47,13 +47,13 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{print, yield_now};
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, park, print_dec,
-    print_hex, vfs_read_bulk,
+    call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, lookup_service, park,
+    print_dec, print_hex, pull_bounded, vfs_read_bulk, PullDrain, PullWord,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
-    D3_OP_ERR, D3_OP_HELLO, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_HELLO,
-    D3_VFS_OPEN,
+    d3_vfs_err_code, d3_vfs_err_reply, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
+    D3_OP_CLOSE, D3_OP_ERR, D3_OP_HELLO, D3_OP_NEXT, D3_VFS_CLOSE,
+    D3_VFS_CREATE, D3_VFS_HELLO, D3_VFS_OPEN,
     D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_SET, D3_VFS_WRITE,
 };
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
@@ -159,16 +159,20 @@ fn seek_set(ep: u64, fd: u64) -> bool {
 fn pull_verify(ep: u64, first_idx: u64) -> (u64, u64) {
     let mut words = 0u64;
     let mut bad = 0u64;
-    loop {
-        let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == D3_OP_DONE || err(w) {
-            break;
-        }
-        if w != (PATTERN | ((first_idx + words) << 32)) {
-            bad += 1;
-        }
-        words += 1;
-    }
+    // a-d3-corr/F-D3-A-4: the bounded can't-know pull — same classify
+    // shape as the hand-rolled leg (DONE / a bare ERR stops it; the
+    // kernel error band lapses it), verified words count via `got`.
+    pull_bounded(
+        || call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        usize::MAX,
+        d3_pull_word,
+        |got, w| {
+            if w != (PATTERN | ((first_idx + got as u64) << 32)) {
+                bad += 1;
+            }
+            words = got as u64 + 1;
+        },
+    );
     (words, bad)
 }
 
@@ -179,8 +183,14 @@ fn pull_n_verify(ep: u64, first_idx: u64, n: u64) -> (u64, u64) {
     let mut bad = 0u64;
     while words < n {
         let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == D3_OP_DONE || err(w) {
-            break;
+        // a-d3-corr/F-D3-A-4: a deliberately partial pull can't route
+        // through `pull_bounded` (its terminal read eats word n+1 and
+        // would desync the resumed half) — the leg stays hand-bounded
+        // but classifies through the shared alphabet: DONE / a bare
+        // ERR stops it, the kernel error band lapses it.
+        match d3_pull_word(w) {
+            PullWord::Data => {}
+            PullWord::Sentinel | PullWord::Lapsed => break,
         }
         if w != (PATTERN | ((first_idx + words) << 32)) {
             bad += 1;
@@ -192,15 +202,19 @@ fn pull_n_verify(ep: u64, first_idx: u64, n: u64) -> (u64, u64) {
 
 /// Count-only pull drain (bytes whose pattern is unknown — disk file).
 fn pull_count(ep: u64) -> u64 {
-    let mut words = 0u64;
-    loop {
-        let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-        if w == D3_OP_DONE || err(w) {
-            break;
-        }
-        words += 1;
+    // a-d3-corr/F-D3-A-4: the bounded can't-know pull — `got` is the
+    // data-word count ahead of whatever ended the drain.
+    match pull_bounded(
+        || call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+        usize::MAX,
+        d3_pull_word,
+        |_, _| {},
+    ) {
+        PullDrain::Done { got, .. }
+        | PullDrain::Ambiguous { got, .. }
+        | PullDrain::Overrun { got, .. }
+        | PullDrain::Lapsed { got } => got as u64,
     }
-    words
 }
 
 /// Unrolled 8-byte gather off the clamp-leg buffer — panic-site-free.
@@ -225,7 +239,7 @@ fn fill_big(ep: u64) -> u64 {
         Ok(fd) => fd,
         Err(w) => {
             print("[BR] create br_big err code=");
-            print_dec(d3_vfs_err_code(w));
+            print_dec(if d3_vfs_err_reply(w) { d3_vfs_err_code(w) } else { u64::MAX });
             print("\n");
             return 0;
         }
@@ -249,7 +263,7 @@ fn fill_big(ep: u64) -> u64 {
         );
         if err(r) {
             print("[BR] fill write err code=");
-            print_dec(d3_vfs_err_code(r));
+            print_dec(if d3_vfs_err_reply(r) { d3_vfs_err_code(r) } else { u64::MAX });
             print(" at=");
             print_dec(wrote);
             print("\n");
@@ -301,7 +315,7 @@ pub extern "C" fn rust_entry() -> ! {
         &[D3_VFS_READ_BULK, 0, D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
     );
     print("[BR] refusal pre-session code=");
-    print_dec(d3_vfs_err_code(r));
+    print_dec(if d3_vfs_err_reply(r) { d3_vfs_err_code(r) } else { u64::MAX });
     print("\n");
 
     let bound_v = hello(ep_v);
@@ -326,7 +340,7 @@ pub extern "C" fn rust_entry() -> ! {
         Ok(fd) => fd,
         Err(w) => {
             print("[BR] FAIL reason=reopen-refused code=");
-            print_dec(d3_vfs_err_code(w));
+            print_dec(if d3_vfs_err_reply(w) { d3_vfs_err_code(w) } else { u64::MAX });
             print("\n");
             park();
         }
@@ -336,14 +350,14 @@ pub extern "C" fn rust_entry() -> ! {
     // malformed; a foreign handle → bad-handle.
     let r = call_words(ep_t, &[D3_VFS_READ_BULK, fd_t, 0, 0, 0, 0, 0, 0]);
     print("[BR] refusal len0 code=");
-    print_dec(d3_vfs_err_code(r));
+    print_dec(if d3_vfs_err_reply(r) { d3_vfs_err_code(r) } else { u64::MAX });
     print("\n");
     let r = call_words(
         ep_t,
         &[D3_VFS_READ_BULK, 77, D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
     );
     print("[BR] refusal bad-handle code=");
-    print_dec(d3_vfs_err_code(r));
+    print_dec(if d3_vfs_err_reply(r) { d3_vfs_err_code(r) } else { u64::MAX });
     print("\n");
 
     // Same-fd leg: chunked READ(512) pulls words 0..63; READ_BULK on
@@ -447,7 +461,14 @@ pub extern "C" fn rust_entry() -> ! {
         &[D3_VFS_READ_BULK, 0, D3_BULK_MAX as u64, 0, 0, 0, 0, 0],
     );
     print("[BR] refusal blk-door code=");
-    print_dec(d3_vfs_err_code(r));
+    // a-d3-corr/F-D3-A-6: `err_code` only decodes an actual ERR
+    // reply — a lapse/garbage answer prints `u64::MAX` (no code),
+    // never a fabricated code.
+    print_dec(if d3_vfs_err_reply(r) {
+        d3_vfs_err_code(r)
+    } else {
+        u64::MAX
+    });
     print("\n");
 
     // vfs same-fd leg (count-only — disk bytes carry no known

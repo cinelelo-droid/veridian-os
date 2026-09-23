@@ -8468,3 +8468,12 @@ pub mod r_cap_audit1;
 // arm_pull, codecs, harness drift), conformant anchors incl. the
 // pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
 pub mod r_d3_audit1;
+
+// Lane `corr/d3-1` (a-d3-corr): the audit-d3-1 corrective pins —
+// stream-arm rider-set gate verbatim + reproducer model, the
+// widened Lapsed band on the real kernel alphabet, the exact/mask
+// err-predicate split, the pull-leg conversion census, arm_pull's
+// internal bound + zero-pad tails, gated err_code decodes, the
+// realigned fuzz harness + regenerated corpus, ledger-END +
+// sidecar fields.
+pub mod r_d3_corr;

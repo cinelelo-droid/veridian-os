@@ -128,12 +128,19 @@ mod tests {
             let w = dc::d3_vfs_err(code);
             assert_eq!(w & 0xffff_ffff, dc::D3_OP_ERR);
             assert_eq!(dc::d3_vfs_err_code(w), code);
-            assert!(dc::d3_vfs_is_err(w));
+            // re-aimed post-a-d3-corr: a coded refusal is a request-
+            // level ERR (err_reply mask), never the pull sentinel —
+            // `is_err` is exact `==` now.
+            assert!(dc::d3_vfs_err_reply(w));
+            assert!(!dc::d3_vfs_is_err(w));
         }
         // Code 0 is the v1 untyped ERR; a v1 reader sees the same low
         // word on every typed refusal.
         assert_eq!(dc::d3_vfs_err_code(dc::D3_OP_ERR), 0);
-        assert!(dc::d3_vfs_is_err(dc::d3_vfs_err(9)));
+        assert!(dc::d3_vfs_err_reply(dc::d3_vfs_err(9)));
+        assert!(!dc::d3_vfs_is_err(dc::d3_vfs_err(9)));
+        assert!(dc::d3_vfs_is_err(dc::D3_OP_ERR));
+        assert!(!dc::d3_vfs_err_reply(dc::D3_OP_ACK));
         assert!(!dc::d3_vfs_is_err(dc::D3_OP_ACK));
         let v = dc::d3_vfs_val(dc::D3_OP_ACK, 0x1234_5678);
         assert_eq!(v & 0xffff_ffff, dc::D3_OP_ACK);

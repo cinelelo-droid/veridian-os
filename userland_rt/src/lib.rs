@@ -32,6 +32,7 @@ use libveridian::syscalls::{print, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
 use veridian_shared::spawn_contract;
+use veridian_shared::syscall_abi::SYS_ERR_MSI_KIND_ABSENT;
 
 // ── Entry contract (R0.8 §3) ───────────────────────────────────────
 
@@ -439,23 +440,29 @@ pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
 
 /// Pull-word classification under a provider's reply alphabet:
 /// `Data` stores into the window; `Sentinel` is any word the provider
-/// can emit as stream control (the DONE terminator or a bare/typed
-/// refusal) that staged bytes can also alias on this wire; `Lapsed`
-/// is the transport's own `u64::MAX`/`MAX-1` — the reply never
-/// arrived, so the pull's cursor state is unknowable.
+/// can emit as stream control (the DONE terminator or a bare refusal)
+/// that staged bytes can also alias on this wire; `Lapsed` is the
+/// transport's own error band — generic `u64::MAX` plus the typed
+/// `SYS_ERR_*` alphabet (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX` at the
+/// current alphabet; a-d3-corr/F-D3-A-2 widened the two-value set to
+/// the band so COPYOUT/OBJECT_DESTROYED and every typed error word
+/// lapse instead of classifying as Data) — the reply never arrived
+/// usefully, so the pull's cursor state is unknowable.
 pub enum PullWord {
     Data,
     Sentinel,
     Lapsed,
 }
 
-/// The D3 reply alphabet's pull-word class: `D3_OP_DONE` and every
-/// `d3_vfs_is_err` form are stream control; the `CALL_*` sentinels
-/// are transport lapses. Staged `0x35`/`0x37`-class words classify
-/// `Sentinel` too — on this wire that is exactly the ambiguity the
-/// bounded pull surfaces, not a misclassification.
+/// The D3 reply alphabet's pull-word class: `D3_OP_DONE` and a bare
+/// `D3_OP_ERR` are stream control (F-D3-A-3: `d3_vfs_is_err` is the
+/// exact `==` compare — a word `≡0x37 mod 2³²` with set high bits is
+/// DATA, the representable class the providers' four-exact leg
+/// serves); the kernel's error band lapses. Staged `0x35`/`0x37`
+/// words classify `Sentinel` too — on this wire that is exactly the
+/// ambiguity the bounded pull surfaces, not a misclassification.
 pub fn d3_pull_word(w: u64) -> PullWord {
-    if w == u64::MAX || w == u64::MAX - 1 {
+    if w >= SYS_ERR_MSI_KIND_ABSENT {
         PullWord::Lapsed
     } else if w == d3_contract::D3_OP_DONE || d3_contract::d3_vfs_is_err(w) {
         PullWord::Sentinel
@@ -465,10 +472,11 @@ pub fn d3_pull_word(w: u64) -> PullWord {
 }
 
 /// The pm reply alphabet's pull-word class: `SPAWN_OP_DONE` /
-/// `SPAWN_OP_ERR` low-32 control words; the `CALL_*` sentinels are
-/// transport lapses.
+/// `SPAWN_OP_ERR` low-32 control words; the kernel's error band
+/// (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX` — the same F-D3-A-2
+/// widening) is transport lapses.
 pub fn spawn_pull_word(w: u64) -> PullWord {
-    if w == u64::MAX || w == u64::MAX - 1 {
+    if w >= SYS_ERR_MSI_KIND_ABSENT {
         PullWord::Lapsed
     } else {
         let (class, _) = spawn_contract::spawn_reply_split(w);
@@ -571,7 +579,14 @@ pub fn vfs_read_bulk(ep: u64, fd: u64, len: u64, buf: &mut [u8]) -> Result<u64, 
         &[d3_contract::D3_VFS_READ_BULK, fd, len, 0, 0, 0, 0, 0],
     );
     if r != d3_contract::D3_OP_CHUNK {
-        return Err(d3_contract::d3_vfs_err_code(r));
+        // F-D3-A-6 (a-d3-corr): `err_code` only decodes an actual ERR
+        // reply — a lapse or a misbehaving non-CHUNK answer folds to
+        // the typed IO fault instead of a fabricated code.
+        return Err(if d3_contract::d3_vfs_err_reply(r) {
+            d3_contract::d3_vfs_err_code(r)
+        } else {
+            d3_contract::D3_VFS_ERR_IO
+        });
     }
     // A-G1-1: `want` is the armed window's ceiling — the server
     // clamps the pull at `min(len, D3_BULK_MAX, remaining)`, and the
@@ -583,9 +598,20 @@ pub fn vfs_read_bulk(ep: u64, fd: u64, len: u64, buf: &mut [u8]) -> Result<u64, 
     // `buf`; the pull still drains the armed window once it fills.
     let want = (len.min(d3_contract::D3_BULK_MAX as u64) as usize).div_ceil(8);
     match d3_pull_bounded(ep, want, buf) {
-        PullDrain::Done { got, .. }
-        | PullDrain::Ambiguous { got, .. }
-        | PullDrain::Lapsed { got } => Ok((got * 8).min(buf.len()) as u64),
+        // F-D3-A-6 (a-d3-corr): the terminator's refusal class is no
+        // longer folded away — DONE at the bound is a clean fill, an
+        // ERR terminator is its typed refusal, anything else is the
+        // wire fault class (the toolcall arms' own shape).
+        PullDrain::Done { got, tail } if tail == d3_contract::D3_OP_DONE => {
+            Ok((got * 8).min(buf.len()) as u64)
+        }
+        PullDrain::Done { tail, .. } if d3_contract::d3_vfs_err_reply(tail) => {
+            Err(d3_contract::d3_vfs_err_code(tail))
+        }
+        PullDrain::Done { .. } => Err(d3_contract::D3_VFS_ERR_IO),
+        PullDrain::Ambiguous { got, .. } | PullDrain::Lapsed { got } => {
+            Ok((got * 8).min(buf.len()) as u64)
+        }
         // A data word past the ceiling is the provider over-delivering
         // — a wire fault, not payload.
         PullDrain::Overrun { .. } => Err(d3_contract::D3_VFS_ERR_IO),

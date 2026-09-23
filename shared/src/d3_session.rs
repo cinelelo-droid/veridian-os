@@ -16,7 +16,8 @@
 //! contract's.
 
 use crate::d3_contract::{
-    D3_VFS_ERR_SESSIONS_FULL, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
+    D3_BULK_MAX, D3_VFS_ERR_SESSIONS_FULL, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_MAX_FDS,
+    D3_VFS_MAX_SESSIONS,
 };
 
 /// One bound session: the owning `sender_tid`, the fd tokens it opened
@@ -140,10 +141,15 @@ impl D3SessionTable {
         }
     }
 
-    /// Arm the pull after a `D3_OP_CHUNK` reply: `len` staged bytes.
+    /// Arm the pull after a `D3_OP_CHUNK` reply: `len` staged bytes,
+    /// clamped to the stage band (`D3_BULK_MAX` — every in-tree arm
+    /// already clamps, so the bound only fires on a provider bug; the
+    /// serve side slices `stage[off..off+8]` trusting `pull_len ≤
+    /// stage.len()` — a-d3-corr/F-D3-A-5 moved the convention INTO
+    /// the table so it can never be violated).
     pub fn arm_pull(&mut self, idx: usize, len: u64) {
         if let Some(s) = &mut self.sessions[idx] {
-            s.pull_len = len;
+            s.pull_len = len.min(D3_BULK_MAX as u64);
             s.pull_off = 0;
         }
     }

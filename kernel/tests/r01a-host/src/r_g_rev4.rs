@@ -161,7 +161,8 @@ mod tests {
     fn pull_bounded_totality_and_site_bounds() {
         let l = flat(&read_anchor(URT_LIB));
         for needle in [
-            "ifw==u64::MAX||w==u64::MAX-1{PullWord::Lapsed}elseifw==d3_contract::D3_OP_DONE||d3_contract::d3_vfs_is_err(w){PullWord::Sentinel}else{PullWord::Data}",
+            // re-aimed post-a-d3-corr: Lapsed spans the kernel error band.
+            "ifw>=SYS_ERR_MSI_KIND_ABSENT{PullWord::Lapsed}elseifw==d3_contract::D3_OP_DONE||d3_contract::d3_vfs_is_err(w){PullWord::Sentinel}else{PullWord::Data}",
             "PullWord::Lapsed=>returnPullDrain::Lapsed{got}",
             "PullDrain::Ambiguous{got,word:w}",
             "PullDrain::Overrun{got,word:w}",
@@ -234,7 +235,8 @@ mod tests {
             assert!(!a.contains(gone), "bare compare survives: `{gone}`");
         }
         for needle in [
-            "if d3_vfs_is_err(fd) {",
+            // re-aimed post-a-d3-corr (request-level predicate).
+            "if d3_vfs_err_reply(fd) {",
             "WGT_SKIP reason=vfs-open",
             "WGT_FAIL reason=wire-ambiguity",
             "XSCR_RESUME_REFUSED cause=wire-ambiguity",

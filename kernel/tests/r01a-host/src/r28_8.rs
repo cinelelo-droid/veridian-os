@@ -352,7 +352,9 @@ mod tests {
         let vfs = read_anchor("vfs_server/src/main.rs");
         let body = fn_body(&vfs, "fn domain_read_range(");
         for needle in [
-            "w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1",
+            // re-aimed post-a-d3-corr: the lapse set is the kernel's
+            // whole error band, not {MAX, MAX-1}.
+            "w == D3_OP_DONE || w == D3_OP_ERR || w >= SYS_ERR_MSI_KIND_ABSENT",
             "wire-protocol restriction",
             "unrepresentable",
         ] {

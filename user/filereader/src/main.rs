@@ -26,11 +26,11 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::print;
 use userland_rt::{
-    call_words, corroborate_ddenv_zero, entry_rdi, lookup_service, park, print_dec,
-    print_hex,
+    call_words, corroborate_ddenv_zero, d3_pull_word, entry_rdi, lookup_service, park,
+    print_dec, print_hex, pull_bounded,
 };
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT,
+    d3_vfs_err_code, d3_vfs_err_reply, D3_OP_ACK, D3_OP_CHUNK, D3_OP_ERR, D3_OP_NEXT,
     D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_WRITE,
 };
 use veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT;
@@ -84,7 +84,7 @@ fn vfs_read_hello(ep: u64) -> u64 {
     let fd = call_words(ep, &[D3_VFS_OPEN, nw[0], nw[1], nw[2], nw[3], 0, 0, 0]);
     if err(fd) {
         print("[FR] vfs open hello.txt err code=");
-        print_dec(d3_vfs_err_code(fd));
+        print_dec(if d3_vfs_err_reply(fd) { d3_vfs_err_code(fd) } else { u64::MAX });
         print("\n");
         return 0;
     }
@@ -94,14 +94,21 @@ fn vfs_read_hello(ep: u64) -> u64 {
             break;
         }
         let mut window_words = 0u64;
-        loop {
-            let v = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
-            if v == D3_OP_DONE || err(v) {
-                break;
-            }
-            window_words += 1;
-            total += 8;
+        {
+            // a-d3-corr/F-D3-A-4: the drain is the bounded can't-know
+            // pull — the byte count counts data words only, a
+            // sentinel or lapse ends the pull (same semantics the
+            // hand-rolled leg carried).
+            pull_bounded(
+                || call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]),
+                usize::MAX,
+                d3_pull_word,
+                |got, _| {
+                    window_words = got as u64 + 1;
+                },
+            );
         }
+        total += window_words * 8;
         if window_words == 0 {
             break;
         }
@@ -138,7 +145,7 @@ fn tmpfs_exhaust_file(ep: u64) {
         Ok(fd) => fd,
         Err(w) => {
             print("[FR] create fr_big err code=");
-            print_dec(d3_vfs_err_code(w));
+            print_dec(if d3_vfs_err_reply(w) { d3_vfs_err_code(w) } else { u64::MAX });
             print("\n");
             return;
         }
@@ -149,7 +156,7 @@ fn tmpfs_exhaust_file(ep: u64) {
             Ok(()) => wrote += 8,
             Err(w) => {
                 print("[FR] exhaust write err code=");
-                print_dec(d3_vfs_err_code(w));
+                print_dec(if d3_vfs_err_reply(w) { d3_vfs_err_code(w) } else { u64::MAX });
                 print(" at-bytes=");
                 print_dec(wrote);
                 print("\n");
@@ -182,7 +189,7 @@ fn tmpfs_exhaust_slots(ep: u64) {
             }
             Err(w) => {
                 print("[FR] exhaust create err code=");
-                print_dec(d3_vfs_err_code(w));
+                print_dec(if d3_vfs_err_reply(w) { d3_vfs_err_code(w) } else { u64::MAX });
                 print(" at-count=");
                 print_dec(created);
                 print("\n");

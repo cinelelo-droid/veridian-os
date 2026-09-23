@@ -162,19 +162,26 @@ mod tests {
     #[test]
     fn f_d3_a_1_ride_along_reach_chain() {
         let blk = flat(&read_anchor(BLK));
-        // The tid compare exists exactly twice on the door — HELLO
-        // and CLOSE. If a third site appears the finding is stale.
+        // The tid compare exists exactly THREE times on the door —
+        // HELLO, CLOSE, and the stream-arm rider gate — re-aimed
+        // post-a-d3-corr (F-D3-A-1 fixed): the stream arms now
+        // refuse any tid outside `{session_tid, BLK_PROBE_TID}`.
         assert_eq!(
             blk.matches("out[0]!=session_tid").count(),
-            2,
-            "a third tid check appeared on the blk door — re-derive F-D3-A-1"
+            3,
+            "the blk door's tid-check totality moved — re-derive F-D3-A-1"
+        );
+        assert!(
+            blk.contains("out[0]!=session_tid&&out[0]!=blk_probe_tid()"),
+            "the stream-arm rider gate is missing — F-D3-A-1 regressed"
         );
         // The door-state gate (only gate on stream arms).
         assert!(
             blk.contains("_if!session_open=>{"),
             "blk `_ if !session_open` arm moved"
         );
-        // All four stream arms exist with no tid gate of their own.
+        // All four stream arms still exist — the tid gate is the
+        // separate rider-set arm ahead of them, not an in-arm check.
         for arm in [
             "d3::D3_OP_LOAD_RANGE=>{",
             "d3::D3_OP_NEXT=>{",
@@ -242,17 +249,21 @@ mod tests {
         );
     }
 
-    /// F-D3-A-2 — `d3_pull_word`/`spawn_pull_word` classify Lapsed on
-    /// exactly `MAX`/`MAX-1` while the kernel returns `MAX-2`
-    /// (COPYOUT) and `MAX-10` (OBJECT_DESTROYED); host model: the
-    /// real predicate order lands both as Data.
+    /// F-D3-A-2 — `d3_pull_word`/`spawn_pull_word` classified
+    /// Lapsed on exactly `MAX`/`MAX-1` while the kernel returns
+    /// `MAX-2` (COPYOUT) and `MAX-10` (OBJECT_DESTROYED); the host
+    /// model now lands every band word as Lapsed (re-aimed
+    /// post-a-d3-corr — the finding is fixed).
     #[test]
     fn f_d3_a_2_lapsed_set_vs_kernel_alphabet() {
         let urt = flat(&read_anchor(URT));
+        // Re-aimed post-a-d3-corr: the Lapsed set is the kernel's
+        // whole error band (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX`),
+        // not the two-word set the finding recorded.
         assert_eq!(
-            urt.matches("ifw==u64::MAX||w==u64::MAX-1{PullWord::Lapsed}").count(),
+            urt.matches("ifw>=SYS_ERR_MSI_KIND_ABSENT{PullWord::Lapsed}").count(),
             2,
-            "a pull classifier's Lapsed set changed — re-derive F-D3-A-2"
+            "a pull classifier's Lapsed band moved — re-derive F-D3-A-2"
         );
         let abi = flat(&read_anchor(KABI));
         for needle in [
@@ -262,21 +273,24 @@ mod tests {
         ] {
             assert!(abi.contains(needle), "kernel ABI lost `{needle}`");
         }
-        // Host model — the real `d3_pull_word` predicate order:
-        // Lapsed {MAX, MAX-1} → Sentinel {DONE | low32==0x37} → Data.
+        // Host model — the post-fix `d3_pull_word` predicate order
+        // (re-aimed a-d3-corr): Lapsed = the kernel error band
+        // (`SYS_ERR_MSI_KIND_ABSENT ..= MAX`) → Sentinel {DONE |
+        // exact 0x37} → Data.
         fn real_classify(w: u64) -> u8 {
-            if w == u64::MAX || w == u64::MAX - 1 {
+            if w >= u64::MAX - 18 {
                 return 2; // Lapsed
             }
-            if w == 0x35 || w & 0xffff_ffff == 0x37 {
+            if w == 0x35 || w == 0x37 {
                 return 1; // Sentinel
             }
             0 // Data
         }
-        assert_eq!(real_classify(u64::MAX - 2), 0, "COPYOUT misclassifies");
-        assert_eq!(real_classify(u64::MAX - 10), 0, "DESTROYED misclassifies");
+        assert_eq!(real_classify(u64::MAX - 2), 2, "COPYOUT still misclassifies");
+        assert_eq!(real_classify(u64::MAX - 10), 2, "DESTROYED still misclassifies");
         assert_eq!(real_classify(u64::MAX), 2);
         assert_eq!(real_classify(u64::MAX - 1), 2);
+        assert_eq!(real_classify(u64::MAX - 19), 0, "just-below-band must stay Data");
         // The can't-know arm's only exits are Sentinel/Lapsed — a
         // persistent Data-class error word never ends it.
         // (Structural — asserted by the verdict arms' presence.)
@@ -286,22 +300,31 @@ mod tests {
         );
     }
 
-    /// F-D3-A-3 — `d3_vfs_is_err` is a low-32 mask; the provider leg
-    /// `domain_read_range` checks the four-word exact set. Host model
-    /// shows the same word classify differently across legs.
+    /// F-D3-A-3 — `d3_vfs_is_err` was a low-32 mask vs the
+    /// provider leg's exact set; post-a-d3-corr the mask is the
+    /// request-level `d3_vfs_err_reply` and `is_err` is the pull
+    /// wire's exact `==`. Host model: the same word classifies
+    /// differently across levels — by design now.
     #[test]
     fn f_d3_a_3_err_mask_vs_exact_set() {
         let d3 = flat(&read_anchor(D3_CONTRACT));
+        // Re-aimed post-a-d3-corr: the mask moved to the
+        // request-level `d3_vfs_err_reply`; `d3_vfs_is_err` is the
+        // pull wire's exact `==` — the provider leg's own set.
         assert!(
             d3.contains("word&0xffff_ffff==D3_OP_ERR"),
-            "d3_vfs_is_err's mask changed"
+            "d3_vfs_err_reply's mask changed"
+        );
+        assert!(
+            d3.contains("word==D3_OP_ERR"),
+            "d3_vfs_is_err lost the exact set"
         );
         let vfs = flat(&read_anchor(VFS));
         assert!(
             vfs.contains(
-                "ifw==D3_OP_DONE||w==D3_OP_ERR||w==u64::MAX||w==u64::MAX-1{"
+                "ifw==D3_OP_DONE||w==D3_OP_ERR||w>=SYS_ERR_MSI_KIND_ABSENT{"
             ),
-            "domain_read_range's exact-match set changed"
+            "domain_read_range's terminator set changed"
         );
         // The raw-leg err() twins share the mask (uniformity of the
         // wider class on client legs).
@@ -312,62 +335,75 @@ mod tests {
                 "{rel} err() twin changed"
             );
         }
-        // Host model: 0x…0000_0037 is Sentinel on the mask, Data on
-        // the exact-match leg — the cross-leg divergence.
+        // Host model: 0x…0000_0037 is an ERR at request level
+        // (the `err_reply` mask) and DATA on the pull wire (the
+        // exact leg) — the post-fix divergence is the contract.
         let w = 0xDEAD_BEEF_0000_0037u64;
-        assert!(w & 0xffff_ffff == 0x37, "mask leg");
-        assert!(w != 0x37, "exact leg");
+        assert!(w & 0xffff_ffff == 0x37, "reply leg");
+        assert!(w != 0x37, "pull leg");
     }
 
     /// F-D3-A-4 — the unconverted raw pull legs: fetch/filereader/
-    /// bulkread all drain on `== D3_OP_DONE || err(w)` with no
-    /// Ambiguous/Overrun classes and no want bound.
+    /// bulkread all drained on `== D3_OP_DONE || err(w)` with no
+    /// Ambiguous/Overrun classes and no want bound. Re-aimed
+    /// post-a-d3-corr: every drain routes `pull_bounded` and
+    /// `d3_pull_word` (the deliberate partial pull `pull_n_verify`
+    /// stays hand-bounded but classified — a `pull_bounded` there
+    /// would eat word n+1).
     #[test]
     fn f_d3_a_4_unconverted_raw_legs() {
-        for (rel, needle) in [
-            (FETCH, "ifv==D3_OP_DONE||err(v){"),
-            (FILEREADER, "ifv==D3_OP_DONE||err(v){"),
-        ] {
+        for rel in [FETCH, FILEREADER, BULKREAD] {
             let src = flat(&read_anchor(rel));
-            assert!(src.contains(needle), "{rel}'s raw drain moved");
+            assert!(
+                src.contains("pull_bounded(") && src.contains("d3_pull_word"),
+                "{rel}'s pull_bounded conversion regressed"
+            );
+            assert!(
+                !src.contains("ifv==D3_OP_DONE||err(v){break;}"),
+                "{rel}'s raw drain loop is back — re-derive F-D3-A-4"
+            );
         }
         let br = flat(&read_anchor(BULKREAD));
         for needle in [
             "fnpull_verify(ep:u64,first_idx:u64)->(u64,u64){",
             "fnpull_n_verify(",
             "fnpull_count(ep:u64)->u64{",
+            "whilewords<n{",
         ] {
             assert!(br.contains(needle), "bulkread leg `{needle}` moved");
         }
-        // None of the three files routes pull_bounded today — the
-        // finding is stale if any conversion lands.
-        for rel in [FETCH, FILEREADER, BULKREAD] {
-            let src = flat(&read_anchor(rel));
-            assert!(
-                !src.contains("pull_bounded") && !src.contains("PullDrain"),
-                "{rel} was converted — re-derive F-D3-A-4"
-            );
-        }
     }
 
-    /// F-D3-A-5 — `arm_pull` takes `len` unbounded; the in-tree arms
-    /// all clamp (the convention the stage bound rests on).
+    /// F-D3-A-5 — `arm_pull` took `len` unbounded; the in-tree arms
+    /// all clamped (the convention the stage bound rests on).
+    /// Re-aimed post-a-d3-corr: the table clamps `len` at
+    /// `D3_BULK_MAX` internally — the signature is unchanged, the
+    /// bound is inside.
     #[test]
     fn f_d3_a_5_arm_pull_unbounded_len() {
         let sess = flat(&read_anchor(D3_SESSION));
         assert!(
             sess.contains("pubfnarm_pull(&mutself,idx:usize,len:u64){"),
-            "arm_pull's signature changed — the table gained a bound?"
+            "arm_pull's signature changed"
+        );
+        assert!(
+            sess.contains("s.pull_len=len.min(D3_BULK_MAXasu64);"),
+            "arm_pull's table-internal bound moved"
         );
         assert!(
             sess.contains("pubfnpull_next(&mutself,idx:usize)->Option<(u64,u64)>{"),
             "pull_next's signature changed"
         );
-        // The serve arms slice stage[off..off+8] trusting pull_len.
+        // The serve arms slice stage[off..off+take] — the tail is
+        // zero-padded past pull_len, re-aimed post-a-d3-corr.
         let vfs = flat(&read_anchor(VFS));
         assert!(
-            vfs.contains("stages[idx][offasusize..offasusize+8]"),
+            vfs.contains("stages[idx][offasusize..offasusize+take]"),
             "vfs's stage slice moved"
+        );
+        assert!(
+            vfs.contains("lettake=((len-off).min(8))asusize;"),
+            "vfs's tail-pad bound moved"
         );
         // Caller-side clamps hold on both providers.
         assert!(
@@ -405,16 +441,18 @@ mod tests {
         ] {
             assert!(d3.contains(needle), "codec `{needle}` changed");
         }
-        // Unconditional err_code decode on the != CHUNK arm.
+        // err_code is gated behind the request-level predicate —
+        // re-aimed post-a-d3-corr (F-D3-A-6): a non-ERR non-CHUNK
+        // reply folds to D3_VFS_ERR_IO, never a fabricated code.
         let urt = flat(&read_anchor(URT));
         assert!(
-            urt.contains("ifr!=d3_contract::D3_OP_CHUNK{returnErr(d3_contract::d3_vfs_err_code(r));}"),
-            "vfs_read_bulk's err_code arm moved"
+            urt.contains("ifd3_contract::d3_vfs_err_reply(r){d3_contract::d3_vfs_err_code(r)}else{d3_contract::D3_VFS_ERR_IO}"),
+            "vfs_read_bulk's gated err_code arm moved"
         );
-        // vfs_read_bulk's Done arm ignores tail — the folded Ok.
+        // vfs_read_bulk's Done arm splits the terminator.
         assert!(
-            urt.contains("PullDrain::Done{got,..}|PullDrain::Ambiguous{got,..}|PullDrain::Lapsed{got}=>Ok((got*8).min(buf.len())asu64)"),
-            "vfs_read_bulk's Done/Lapsed fold moved"
+            urt.contains("PullDrain::Done{got,tail}iftail==d3_contract::D3_OP_DONE"),
+            "vfs_read_bulk's DONE-arm split moved"
         );
         // A MAX reply decodes to 0xFFFFFFFF — the recorded u13 shape.
         assert_eq!(u64::MAX >> 32, 0xFFFF_FFFF);
@@ -427,12 +465,19 @@ mod tests {
     #[test]
     fn f_d3_a_7_harness_drift() {
         let h = flat(&read_anchor(FUZZ_D3));
+        // Re-aimed post-a-d3-corr (F-D3-A-7): only 0x40 binds —
+        // 0x30 takes the real `_` arm; `want` models the armed
+        // bound (min(avail, len) post-clamp read-back).
         assert!(
-            h.contains("d3::D3_OP_HELLO|d3::D3_VFS_HELLO=>matcht.bind(tid)"),
-            "the harness's hello-op-agnostic bind changed"
+            h.contains("d3::D3_VFS_HELLO=>matcht.bind(tid)"),
+            "the harness's v2-HELLO bind moved"
         );
         assert!(
-            h.contains("letwant=(w[2]asusize).div_ceil(8);"),
+            !h.contains("d3::D3_OP_HELLO|d3::D3_VFS_HELLO"),
+            "the harness still binds the v1 HELLO"
+        );
+        assert!(
+            h.contains("letwant=(servedasusize).div_ceil(8);"),
             "the harness's want model changed"
         );
         // Real v2 providers bind only 0x40.
@@ -489,6 +534,14 @@ mod tests {
             1,
             "tmpfs gained a second pull serve — re-derive the census"
         );
+        // The tail word serves zeros past pull_len — re-aimed
+        // post-a-d3-corr (F-D3-A-5).
+        for (name, src) in [("vfs", &vfs), ("tmpfs", &tmp)] {
+            assert!(
+                src.contains("lettake=((len-off).min(8))asusize;"),
+                "{name} lost the zero-pad tail"
+            );
+        }
         // The kernel bounds extra words and delivers verbatim.
         let ksys = flat(&read_anchor(KSYSCALL));
         assert!(

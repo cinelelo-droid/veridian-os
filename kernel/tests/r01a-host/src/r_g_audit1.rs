@@ -149,7 +149,8 @@ mod tests {
             "fs_stat_len(ep, &xscr_name(lsid))",
             "XSCR_RESUME_REFUSED cause=wire-ambiguity",
             "XSCR_RESUME_REFUSED cause=oversize",
-            "d3_vfs_is_err(r) || r >= u64::MAX - 1",
+            // re-aimed post-a-d3-corr (request-level predicate).
+            "d3_vfs_err_reply(r) || r >= u64::MAX - 1",
         ] {
             assert!(a.contains(needle), "load_transcript missing `{needle}`");
         }
@@ -193,18 +194,26 @@ mod tests {
             !a.contains("fd == D3_OP_ERR"),
             "the dead bare-compare arm survives at vfs-open"
         );
+        // re-aimed post-a-d3-corr: request-level mask predicate.
         assert!(
-            a.contains("if d3_vfs_is_err(fd) {"),
-            "the vfs-open compare is not the typed classifier"
+            a.contains("if d3_vfs_err_reply(fd) {"),
+            "the vfs-open compare is not the request-level predicate"
         );
         assert!(
             a.contains("WGT_SKIP reason=vfs-open"),
             "the SKIP marker is gone"
         );
-        // The same file's own typed-aware idiom exists at the sites.
+        // The same file's own typed-aware idiom exists at the sites —
+        // re-aimed post-a-d3-corr: the request-level idiom is
+        // `err_reply` (the mask); `is_err` is pull-wire-exact and no
+        // longer appears in this file.
         assert!(
-            a.contains("d3_vfs_is_err"),
-            "the typed classifier the suggestion names is gone"
+            a.contains("d3_vfs_err_reply"),
+            "the request-level classifier the suggestion names is gone"
+        );
+        assert!(
+            !a.contains("d3_vfs_is_err("),
+            "the pull-wire classifier leaked back into assistant"
         );
         // Providers only ever reply the typed form on refusal.
         let vfs = read_anchor(VFS_SERVER);

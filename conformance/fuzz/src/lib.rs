@@ -16,7 +16,7 @@
 
 #![forbid(unsafe_code)]
 
-pub use veridian_shared::{d3_contract, d3_session, g3_contract};
+pub use veridian_shared::{d3_contract, d3_session, g3_contract, syscall_abi};
 
 #[path = "../../../vmm_smoke/src/virtio/mod.rs"]
 pub mod vmm_virtio;

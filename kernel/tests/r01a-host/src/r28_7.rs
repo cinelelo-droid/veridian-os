@@ -271,15 +271,20 @@ mod tests {
             server.contains("out[0] != session_tid"),
             "busy gate must compare the kernel-delivered sender tid"
         );
-        // F-6 (28-rev): single-opener — the tid compare lives only on the
-        // session-boundary arms; ops inside an open session are
-        // ride-alongs. A-31-BLK v1.1 (ratified, 31.7) extended the
-        // boundary set {HELLO, CLOSE}: the compare now appears exactly
-        // twice — once per boundary op, never on stream ops.
+        // F-6 (28-rev): single-opener — the tid compare lived only on
+        // the session-boundary arms. A-31-BLK v1.1 extended the
+        // boundary set {HELLO, CLOSE}; a-d3-corr (F-D3-A-1) added the
+        // stream-arm rider gate — the compare now appears exactly
+        // three times: HELLO, CLOSE, and the rider-set arm ahead of
+        // the stream ops. Re-aimed post-a-d3-corr.
         assert_eq!(
             server.matches("out[0] != session_tid").count(),
-            2,
-            "tid gate must live on the boundary ops only — ride-along ops carry no per-op check"
+            3,
+            "tid gate lives on the boundary ops + the stream-arm rider gate"
+        );
+        assert!(
+            server.contains("out[0] != session_tid && out[0] != blk_probe_tid()"),
+            "the stream-arm rider set must keep the recorded probe"
         );
 
         // Probes never HELLO — they ride the requester's open session.

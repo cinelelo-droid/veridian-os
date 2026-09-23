@@ -55,7 +55,7 @@ use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
 use veridian_shared::d3_contract::{
-    d3_vfs_err_code, d3_vfs_is_err, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
+    d3_vfs_err_code, d3_vfs_err_reply, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
     D3_OP_DONE, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE,
     D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAT,
     D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_NOT_FOUND,
@@ -387,7 +387,9 @@ fn hist_reclaim(ep: u64, sid: u32) -> Result<(), u32> {
         print("\n");
         Ok(())
     } else {
-        if d3_vfs_err_code(r) == D3_VFS_ERR_NOT_FOUND {
+        // a-d3-corr/F-D3-A-6: the code decode only reads an actual
+        // ERR reply — a lapse/garbage answer can't alias NOT_FOUND.
+        if d3_vfs_err_reply(r) && d3_vfs_err_code(r) == D3_VFS_ERR_NOT_FOUND {
             print("[ASSIST] XSCR_SAVE_REFUSED cause=lineage-gap");
             // The recorded oldest is provably gone — drop the dead
             // entry so the next save heals on the true oldest;
@@ -1020,7 +1022,7 @@ fn tmpfs_write_file(
     let name = name.into_words();
     w[1..5].copy_from_slice(&name);
     let fd = call_words(ep, &w);
-    if d3_vfs_is_err(fd) || fd >= u64::MAX - 1 {
+    if d3_vfs_err_reply(fd) || fd >= u64::MAX - 1 {
         return Err(ac::ASSIST_ERR_FAULT);
     }
     let total = XSCR_HDR + body.len();
@@ -1045,7 +1047,7 @@ fn tmpfs_write_file(
             ww[3 + i] = u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap());
         }
         let r = call_words(ep, &ww);
-        if d3_vfs_is_err(r) {
+        if d3_vfs_err_reply(r) {
             res = Err(if d3_vfs_err_code(r) == D3_VFS_ERR_FILE_TOO_LARGE {
                 ac::ASSIST_ERR_OVERSIZE
             } else {
@@ -1152,7 +1154,7 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
     let name = xscr_name(lsid).into_words();
     w[1..5].copy_from_slice(&name);
     let fd = call_words(ep, &w);
-    if d3_vfs_is_err(fd) {
+    if d3_vfs_err_reply(fd) {
         if d3_vfs_err_code(fd) == D3_VFS_ERR_NOT_FOUND {
             print("[ASSIST] XSCR_RESUME none");
             print_xscr_file(lsid);
@@ -1205,7 +1207,7 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
                 ok = true;
                 break;
             }
-            if d3_vfs_is_err(r) || r >= u64::MAX - 1 {
+            if d3_vfs_err_reply(r) || r >= u64::MAX - 1 {
                 io_fail = true;
                 break 'read;
             }
@@ -1964,7 +1966,7 @@ fn stage_weights() {
     open[3] = name[2];
     open[4] = name[3];
     let fd = call_words(vfs_ep, &open);
-    if d3_vfs_is_err(fd) {
+    if d3_vfs_err_reply(fd) {
         let _ = call_words(vfs_ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
         print("[ASSIST] WGT_SKIP reason=vfs-open\n");
         return;
@@ -2236,14 +2238,14 @@ fn fs_write40(ep: u64, fd: u64, bytes: &[u8]) -> u64 {
 /// Foreign CREATE + bytes + CLOSE — `true` when every op ACK'd.
 fn fs_create_file(ep: u64, name: &ServiceName, bytes: &[u8]) -> bool {
     let fd = fs_named(ep, D3_VFS_CREATE, name);
-    if d3_vfs_is_err(fd) || fd >= u64::MAX - 1 {
+    if d3_vfs_err_reply(fd) || fd >= u64::MAX - 1 {
         return false;
     }
     let mut ok = true;
     let mut off = 0usize;
     while off < bytes.len() {
         let n = (bytes.len() - off).min(D3_VFS_WRITE_BYTES);
-        if d3_vfs_is_err(fs_write40(ep, fd, &bytes[off..off + n])) {
+        if d3_vfs_err_reply(fs_write40(ep, fd, &bytes[off..off + n])) {
             ok = false;
             break;
         }
@@ -2729,7 +2731,7 @@ fn evidence_session() {
             } else {
                 u64::MAX
             };
-            if !d3_vfs_is_err(fd) && fd < u64::MAX - 1 {
+            if !d3_vfs_err_reply(fd) && fd < u64::MAX - 1 {
                 let mut data = [0u8; D3_VFS_WRITE_BYTES];
                 data[..7].copy_from_slice(b"GARBAGE");
                 let mut ww = [0u64; 8];
