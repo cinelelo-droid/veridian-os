@@ -1505,10 +1505,12 @@ impl CapabilitySpace {
         }
 
         if let Some(live_gen) = live_gen {
-            debug_assert!(
-                cap.object_gen == live_gen,
-                "registry capability inserted with a stale generation stamp"
-            );
+            // A release build refuses the stale stamp outright — an
+            // inert cap installed silently would hide the caller bug
+            // the tripwire exists to catch.
+            if cap.object_gen != live_gen {
+                return Err("registry capability inserted with a stale generation stamp");
+            }
         }
 
         // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
@@ -2251,6 +2253,11 @@ impl CapabilitySpace {
     /// spawned domain's interior would attribute to the parent that
     /// holds its root cap, and no legal same-domain interior delegation
     /// could survive).
+    ///
+    /// Recorded bound (F-CAP-1-8): the scan does not re-check the
+    /// naming cap's edge liveness — a dead-edge CNode cap still
+    /// attributes containment. The direction is over-conservative (a
+    /// delegation may refuse as "foreign"), never permissive.
     fn cspace_reaches_cnode(&self, root_id: u64, target: u64) -> bool {
         if root_id == 0
             || root_id > MAX_REGISTRY_CNODES as u64
@@ -2642,7 +2649,13 @@ impl CapabilitySpace {
                     dma_ref_count: 0,
                     pmm_order: None,
                 })?;
-                let cap = Capability::for_object(CapType::IoMem, CapRights::ALL, handle);
+                // Same curated mask as the `DeviceHandle` sibling
+                // (§4 row 13) — EXECUTE has no consumer on IoMem.
+                let cap = Capability::for_object(
+                    CapType::IoMem,
+                    CapRights::RWG | CapRights::REVOKE,
+                    handle,
+                );
                 return match self.insert_derived_cap(
                     cnode_id,
                     slot,
@@ -2663,9 +2676,11 @@ impl CapabilitySpace {
                 // shape. 36.5 (A-36-3): an authored record rides the
                 // cap's upper `object_ref` dword so the bind door can
                 // program the authored trigger/polarity/destination.
+                // Same curated mask as the `DeviceHandle` sibling —
+                // EXECUTE has no consumer on Interrupt.
                 let cap = Capability::new(
                     CapType::Interrupt,
-                    CapRights::ALL,
+                    CapRights::RWG | CapRights::REVOKE,
                     ((line as u64) << 16) | line as u64,
                 );
                 match authored {
@@ -5934,7 +5949,9 @@ impl CapabilitySpace {
     /// `SYS_GMEM_MAP` — §2.3: map one 4 KiB `Frame` backing page into the
     /// guest-physical address space. Requires `WRITE` on both the
     /// `GuestMemory` cap and the backing `Frame` cap (policy-note
-    /// double-check). The root pointer (EPTP/N_CR3) is written at run time.
+    /// double-check), plus the `SYS_FRAME_MAP` share rule: a frame owned
+    /// by another CSpace root maps only when the delivered cap carries
+    /// `REVOKE`. The root pointer (EPTP/N_CR3) is written at run time.
     pub(crate) fn gmem_map(
         &mut self,
         root_cnode: ObjectHandle,
@@ -5968,6 +5985,16 @@ impl CapabilitySpace {
             .ok_or(VmmError::CapSpace("frame object not found"))?;
         if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
             return Err(VmmError::InvalidArgument("frame size must be 4 KiB"));
+        }
+        // The `SYS_FRAME_MAP` share rule (syscall/mod.rs): a frame owned
+        // by another CSpace root maps only when the delivered cap carries
+        // `REVOKE` — `WRITE` alone is not share authority.
+        if frame.owner_cspace_root() != root_cnode
+            && !frame_cap.has_right(CapRights::REVOKE)
+        {
+            return Err(VmmError::CapSpace(
+                "frame mapping across CSpace roots requires REVOKE share right",
+            ));
         }
         let hpa = frame.phys_base();
 
@@ -6071,7 +6098,9 @@ impl CapabilitySpace {
     /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a
     /// caller-owned *window* CNode: `window_cptr` resolves a CNode whose
     /// `slot_base .. slot_base + page_count` slots hold 4 KiB `Frame`
-    /// caps (WRITE + valid CDT, generation-exact object).  The door
+    /// caps (WRITE + valid CDT, generation-exact object), each passing
+    /// the same `SYS_FRAME_MAP` share rule `gmem_map` enforces: a
+    /// foreign-owned frame maps only on a `REVOKE`-bearing cap.  The door
     /// commits the maximal contiguous-phys PREFIX run (capped at
     /// `page_count`) — the one backing interval `Npt::map_range_4k`
     /// programs — and returns the committed page count; the caller
@@ -6145,6 +6174,16 @@ impl CapabilitySpace {
                 .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
             if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
                 return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
+            }
+            // The `SYS_FRAME_MAP` share rule, per window slot: a frame
+            // owned by another CSpace root maps only when the cap
+            // carries `REVOKE`.
+            if frame.owner_cspace_root() != root_cnode
+                && !cap.has_right(CapRights::REVOKE)
+            {
+                return Err(VmmError::CapSpace(
+                    "frame mapping across CSpace roots requires REVOKE share right",
+                ));
             }
             let hpa = frame.phys_base().as_u64();
             if i == 0 {
@@ -6485,13 +6524,21 @@ impl CapabilitySpace {
         let dest_cnode = self
             .cnode_mut(dest_cnode_id)
             .ok_or("invalid destination CNode object")?;
+        // Funnel parity (F-CAP-1-12): the moved cap passed
+        // `insert_cap_slot` on its original install and keeps its CDT
+        // edge + generation verbatim — EXECUTE ban, Authority mask, gen
+        // stamp, and rooted edge all still hold.
         dest_cnode.insert(dest_slot, cap);
         Ok(())
     }
 
     /// Compute the first four (start, end) I/O port ranges encoded in all
-    /// IoPort capabilities present in the given CNode. Used to rebuild a
-    /// thread's `allowed_io_ranges` after an IoPort cap is revoked.
+    /// IoPort capabilities present in the given CNode's top-level slots.
+    /// Recorded bound (F-CAP-1-7): the scan does not recurse — an IoPort
+    /// cap nested inside a deeper CNode is invisible to
+    /// `recompute_ioport_ranges`; fail-closed for range loss, bounded
+    /// stale until the next recompute. Used to rebuild a thread's
+    /// `allowed_io_ranges` after an IoPort cap is revoked.
     pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [(u16, u16); 4] {
         let mut ranges = [(0, 0); 4];
         if let Some(cnode) = self.cnode(root_cnode_id) {
@@ -6960,7 +7007,7 @@ impl CapabilitySpace {
             if super::ipc_test::take(super::ipc_test::BEFORE_CDT_PREPARE) {
                 return Err("R0.1B.3 injected failure before CDT preparation");
             }
-            if cdt.available() < count || cdt.available() > MAX_CDT_NODES {
+            if cdt.available() < count {
                 return Err("CDT has insufficient capacity for IPC transfer");
             }
             for index in 0..count {
@@ -7064,6 +7111,10 @@ impl CapabilitySpace {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
             derived.cdt_node = derived_nodes[index].0;
             derived.cdt_gen = derived_nodes[index].1;
+            // Funnel parity (F-CAP-1-12): the deposit clones a funneled
+            // source under commit-time gen-exact revalidation and
+            // stamps a freshly derived CDT child — the install keeps
+            // every funnel invariant the source carried.
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -7322,13 +7373,6 @@ impl CapabilitySpace {
         )
     }
 
-    /// Test helper to mint a 4 KiB `Frame` object and a cap for it in
-    /// `cnode_id`/`slot`. The physical base is a fixed test address; the
-    /// owner root is left as `0` because the mapping path does not consult
-    /// it for guest-memory install.
-    /// Test helper to mint a `Notification` object and a cap for it in
-    /// `cnode_id`/`slot`.
-    #[cfg(test)]
     /// F-20-6 test helper: allocate an `IpcEndpoint` object and install
     /// its capability at `slot` of `cnode_id`.
     #[cfg(test)]
@@ -7346,6 +7390,9 @@ impl CapabilitySpace {
         .map(|_| handle.id)
     }
 
+    /// Test helper to mint a `Notification` object and a cap for it in
+    /// `cnode_id`/`slot`.
+    #[cfg(test)]
     pub(crate) fn test_create_notification(
         &mut self,
         cnode_id: u64,
@@ -7360,6 +7407,11 @@ impl CapabilitySpace {
         .map(|_| handle.id)
     }
 
+    /// Test helper to mint a 4 KiB `Frame` object and a cap for it in
+    /// `cnode_id`/`slot`. The physical base is a fixed test address; the
+    /// owner root is left `ObjectHandle::NONE` — the `gmem_map` share
+    /// gate reads it as foreign, so only a `REVOKE`-bearing fixture cap
+    /// (the `ALL` this helper stamps) maps.
     #[cfg(test)]
     pub(crate) fn test_create_frame(
         &mut self,
@@ -8397,8 +8449,12 @@ impl CapabilitySpace {
                                 mark_orphan_work();
                             }
                         } else {
-                            // Valid caps in foreign CSpaces are left in place;
-                            // only corpses are swept.
+                            // Valid caps in foreign CSpaces are left in
+                            // place; only corpses are swept.
+                            // Funnel parity (F-CAP-1-12): the reinserted
+                            // cap just proved its edge live — the
+                            // invariants it was funneled under still
+                            // hold.
                             cnode.insert(i, cap);
                         }
                     }
@@ -8723,9 +8779,9 @@ impl CapabilitySpace {
         let (base, size_bits, provenance) =
             (untyped.base, untyped.size_bits(), untyped.provenance);
         let len = 1u64 << size_bits;
-        self.untypeds[slot_idx].object = None;
-        report.untypeds += 1;
-        let _ = report.events.push((CapType::Untyped, obj_id, 6));
+        // F-CAP-1-6: the PMM free runs before the slot clears — a failed
+        // free retains the object (a bounded, visible leak) instead of
+        // losing the range record and mislabeling the loss.
         match provenance {
             UntypedProvenance::PmmOwned { order } => {
                 if crate::mm::pmm::PMM
@@ -8736,12 +8792,16 @@ impl CapabilitySpace {
                     report.phys_bytes_freed += len;
                 } else {
                     report.untypeds_pinned += 1;
+                    return false;
                 }
             }
             UntypedProvenance::Foreign => {
                 report.untypeds_pinned += 1;
             }
         }
+        self.untypeds[slot_idx].object = None;
+        report.untypeds += 1;
+        let _ = report.events.push((CapType::Untyped, obj_id, 6));
         true
     }
 

@@ -199,8 +199,11 @@ impl UntypedMemory {
         })
     }
 
-    /// Reset the watermark to zero (used during full revoke).
-    /// All previously retyped objects become invalid.
+    /// Reset the watermark to zero — self-test use only
+    /// (`cap::mod.rs::self_test`); no production path rewinds a
+    /// watermark — revoke relies on `has_live_child_with_parent`
+    /// pinning plus object free, never a rewind. All previously
+    /// retyped objects become invalid.
     pub fn reset(&mut self) {
         self.watermark = 0;
     }
