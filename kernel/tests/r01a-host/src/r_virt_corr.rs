@@ -90,8 +90,10 @@ mod tests {
         let iv_pos = flat_sys
             .find("for(iova,len)in[(frame.r10,")
             .expect("the per-IOVA extent loop is gone");
+        // Re-aim (a-sys-corr): F-SYS-1-3 — the door passes the decoded
+        // queue_idx/queue_size locals (u16::try_from), not raw rsi/rdx.
         let arm_pos = flat_sys
-            .find("mmio::setup_queue(entry.bar_phys,common.offset,frame.rsiasu16,frame.rdxasu16,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
+            .find("mmio::setup_queue(entry.bar_phys,common.offset,queue_idx,queue_size,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
             .expect("the bounded setup_queue call moved");
         assert!(
             domain_pos < dv_pos && dv_pos < iv_pos && iv_pos < arm_pos,
@@ -172,7 +174,7 @@ mod tests {
         let sys = flat(&read_anchor(SYS));
         // Every door call site plumbs the recorded grant length.
         for needle in [
-            "mmio::notify_queue(entry.bar_phys,off,frame.rsiasu16,entry.bar_len,)",
+            "mmio::notify_queue(entry.bar_phys,off,queue_idx,entry.bar_len,)",
             "crate::virtio::transport::mmio::read_isr_status(bar_phys,isr_off,bar_len,)",
             "mmio::get_device_status(entry.bar_phys,common.offset,entry.bar_len,)",
             "mmio::set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)",

@@ -293,7 +293,7 @@ mod tests {
         // epilogue return (the bare `0` tail is unreachable text kept
         // for the frozen block set).
         assert!(
-            body.contains("returnsetup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16);}0}"),
+            body.contains("returnsetup_queue_epilogue(cap.object_ref,notify_off,queue_idx);}0}"),
             "the SETUP_QUEUE epilogue return moved"
         );
         // NOTIFY: typed refusal before the consult; the cfg'd `0` stub
@@ -367,8 +367,11 @@ mod tests {
             .find("SYS_VIRTIO_SETUP_QUEUE=>")
             .expect("SYS_VIRTIO_SETUP_QUEUE arm gone");
         let abody = &sys[arm..(arm + 12000).min(sys.len())];
+        // Re-aim (a-sys-corr): F-SYS-1-3 — the armed-record compare reads
+        // the decoded `queue_idx` local; SETUP_QUEUE's epilogue-return
+        // needle and NOTIFY's `!= queue_idx` guard follow the same shape.
         assert!(
-            abody.contains("ifentry.queue_armed&&entry.armed_queue_idx!=frame.rsiasu16")
+            abody.contains("ifentry.queue_armed&&entry.armed_queue_idx!=queue_idx")
                 && abody.contains("reason=other-queue-armed"),
             "the different-queue arm refusal moved"
         );
@@ -379,7 +382,7 @@ mod tests {
             .expect("SYS_VIRTIO_NOTIFY arm gone");
         let nbody = &sys[notify..(notify + 3000).min(sys.len())];
         assert!(
-            nbody.contains("if!entry.queue_armed||entry.armed_queue_idx!=frame.rsiasu16"),
+            nbody.contains("if!entry.queue_armed||entry.armed_queue_idx!=queue_idx"),
             "the NOTIFY armed-record gate moved"
         );
         assert!(

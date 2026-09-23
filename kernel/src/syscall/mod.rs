@@ -771,12 +771,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // a-sys-corr (F-SYS-1-3): decode the width — a bare `as`
+            // truncation let a ≥2⁸ r10 alias a legal size_bits before
+            // validate_retype_request's own range check ran.
+            let object_size_bits = match u8::try_from(frame.r10) {
+                Ok(v) => v,
+                Err(_) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_RETYPE: invalid object size bits {}",
+                        frame.r10
+                    );
+                    return u64::MAX;
+                }
+            };
+
             match crate::cap::space::retype_into_slot(
                 &root,
                 &source,
                 frame.rsi,
                 object_type,
-                frame.r10 as u8,
+                object_size_bits,
                 count,
             ) {
                 Ok(_cap) => 0,
@@ -2947,19 +2961,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let start = (ioport_cap.object_ref & 0xFFFF) as u16;
             let end = ((ioport_cap.object_ref >> 16) & 0xFFFF) as u16;
 
+            // a-sys-corr (F-SYS-1-5): vacancy is `None`, not the (0,0)
+            // sentinel — port 0 is a real ISA port, so a (0,0) grant is
+            // a value that records like every other range and survives
+            // the switch-time rebuild.
             let result = scheduler::with_tcb_mut(target_idx, |tcb| {
                 let mut found_empty = None;
                 for i in 0..4 {
-                    let (s, e) = tcb.allowed_io_ranges[i];
-                    if s == start && e == end {
+                    let slot = tcb.allowed_io_ranges[i];
+                    if slot == Some((start, end)) {
                         return Ok(());
                     }
-                    if s == 0 && e == 0 && found_empty.is_none() {
+                    if slot.is_none() && found_empty.is_none() {
                         found_empty = Some(i);
                     }
                 }
                 if let Some(i) = found_empty {
-                    tcb.allowed_io_ranges[i] = (start, end);
+                    tcb.allowed_io_ranges[i] = Some((start, end));
                     Ok(())
                 } else {
                     Err("no free allowed_io_ranges slots in TCB")
@@ -3510,7 +3528,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // reserved; pass 0, do not echo
                                         // the caller's stale register.
                                         rx_frame.r13 = 0;
-                                        rx_frame.r14 = frame.r14;
+                                        // a-sys-corr (F-SYS-1-2): R14
+                                        // the same — pass 0, never the
+                                        // caller's out-ptr VA (the
+                                        // fastpath writes rax/rsi/rdi/
+                                        // rdx only, so slowpath agrees).
+                                        rx_frame.r14 = 0;
                                     }
                                 },
                             );
@@ -3861,6 +3884,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // never re-plant the pre-fix
                                         // shapes (rsi-as-out-ptr,
                                         // echoing cptrs_ptr as slot0).
+                                        // a-sys-corr (A-SYS-1-1):
+                                        // unreachable — pairing binds
+                                        // only CALL-framed deposits
+                                        // (pair_pending_call /
+                                        // commit_reply_link; every
+                                        // consume flag clears
+                                        // reply_thread).
                                         let tx_out_ptr = tx_frame.r14;
                                         if tx_out_ptr != 0 {
                                             if tx_vspace != PhysAddr::ZERO {
@@ -3911,7 +3941,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             // F-22-2 (22.4e): R13 is
                                             // reserved — pass 0.
                                             tx_frame.r13 = 0;
-                                            tx_frame.r14 = frame.r14;
+                                            // a-sys-corr (F-SYS-1-2):
+                                            // R14 the same — pass 0,
+                                            // never the caller's
+                                            // out-ptr VA.
+                                            tx_frame.r14 = 0;
                                         }
                                     } else {
                                         // a-ulib-corr (F-ULIB-1-4): the
@@ -3963,7 +3997,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             tx_frame.r8 = frame.r8;
                                             tx_frame.r10 = frame.r10;
                                             tx_frame.r13 = 0;
-                                            tx_frame.r14 = frame.r14;
+                                            // a-sys-corr (F-SYS-1-2):
+                                            // R14 the same — pass 0,
+                                            // never the caller's
+                                            // out-ptr VA.
+                                            tx_frame.r14 = 0;
                                         }
                                     }
                                 },
@@ -5096,6 +5134,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             #[cfg(feature = "pci-program")]
             {
+                // a-sys-corr (F-SYS-1-3): door args decode through
+                // try_from — never a bare `as` truncation. A ≥2¹⁶ rsi
+                // or rdx refuses like the arm's other malformed-input
+                // legs instead of aliasing a queue index or size;
+                // queue_size is then the single canonical u16 the IOVA
+                // proof and the hardware program both consume.
+                let queue_idx = match u16::try_from(frame.rsi) {
+                    Ok(v) => v,
+                    Err(_) => return u64::MAX,
+                };
+                let queue_size = match u16::try_from(frame.rdx) {
+                    Ok(v) => v,
+                    Err(_) => return u64::MAX,
+                };
                 // F-VIRT-REV-1-5: the armed record is one slot per
                 // device — a second queue's setup would overwrite the
                 // live arm's notify offset and route every later
@@ -5104,7 +5156,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // re-setup re-programs its own queue — record and
                 // hardware enable die together on any post-enable
                 // failure, F-VIRT-REV-1-3).
-                if entry.queue_armed && entry.armed_queue_idx != frame.rsi as u16 {
+                if entry.queue_armed && entry.armed_queue_idx != queue_idx {
                     crate::serial_println!(
                         "[VIRTIO] SETUP_QUEUE FAIL reason=other-queue-armed"
                     );
@@ -5150,11 +5202,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // page (F-VIRT-REV-1-2 — the spans derive from the
                     // same driver-supplied queue_size the program
                     // consumes: desc 16·q, avail 6+2·q, used 6+8·q).
-                    let queue_size = frame.rdx as u64;
                     for (iova, len) in [
-                        (frame.r10, 16u64.saturating_mul(queue_size)),
-                        (frame.r8, 6u64.saturating_add(2u64.saturating_mul(queue_size))),
-                        (frame.r9, 6u64.saturating_add(8u64.saturating_mul(queue_size))),
+                        (frame.r10, 16u64.saturating_mul(u64::from(queue_size))),
+                        (frame.r8, 6u64.saturating_add(2u64.saturating_mul(u64::from(queue_size)))),
+                        (frame.r9, 6u64.saturating_add(8u64.saturating_mul(u64::from(queue_size)))),
                     ] {
                         if let Err(err) =
                             crate::iommu::verify_iova_translation(domain, iova, len)
@@ -5182,8 +5233,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
                     entry.bar_phys,
                     common.offset,
-                    frame.rsi as u16,
-                    frame.rdx as u16,
+                    queue_idx,
+                    queue_size,
                     frame.r10,
                     frame.r8,
                     frame.r9,
@@ -5257,7 +5308,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 drop(table);
-                return setup_queue_epilogue(cap.object_ref, notify_off, frame.rsi as u16);
+                return setup_queue_epilogue(cap.object_ref, notify_off, queue_idx);
             }
             0
         }
@@ -5286,6 +5337,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             #[cfg(feature = "pci-program")]
             {
+                // a-sys-corr (F-SYS-1-3): the queue index decodes via
+                // try_from — a ≥2¹⁶ rsi refuses instead of truncating
+                // into an alias of the armed queue's doorbell.
+                let queue_idx = match u16::try_from(frame.rsi) {
+                    Ok(v) => v,
+                    Err(_) => return u64::MAX,
+                };
                 // F-VIRT-REV-1-6/-5: the door serves the ARMED record —
                 // `disarm_queue_for_bdf` clears `queue_armed` while the
                 // offset stamp survives for the drain's own probe, so
@@ -5293,7 +5351,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // single-slot record names only its armed queue (a rsi
                 // naming another queue would ring the wrong doorbell —
                 // refuse, never misroute).
-                if !entry.queue_armed || entry.armed_queue_idx != frame.rsi as u16 {
+                if !entry.queue_armed || entry.armed_queue_idx != queue_idx {
                     return u64::MAX;
                 }
                 let off = match entry.queue_notify_offset {
@@ -5303,7 +5361,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 if crate::virtio::transport::mmio::notify_queue(
                     entry.bar_phys,
                     off,
-                    frame.rsi as u16,
+                    queue_idx,
                     entry.bar_len,
                 )
                 .is_ok()
@@ -5332,7 +5390,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 match table[cap.object_ref as usize].as_ref() {
                     Some(e) if e.active => match e.device.isr_cfg {
                         Some(isr) => (e.bar_phys, isr.offset, e.bar_len),
-                        _ => return 0,
+                        // a-sys-corr (F-SYS-1-4): a device with no
+                        // parsed ISR cap cannot answer — this arm
+                        // joins the F-VIRT-REV-1-4 sweep: typed
+                        // refusal, never a `0` that reads as a clean
+                        // ISR byte.
+                        _ => return u64::MAX,
                     },
                     _ => return u64::MAX,
                 }
@@ -5460,7 +5523,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // IOMMU_PLATFORM: in particular, accepting RING_PACKED
                     // while supplying split-ring geometry prevents completion.
                     // FEATURES_OK is added on the same write.
-                    let status = frame.rsi as u8;
+                    // a-sys-corr (F-SYS-1-3): the status byte decodes
+                    // via try_from — a ≥2⁸ rsi refuses instead of
+                    // truncating into a device-reset write the caller
+                    // never encoded.
+                    let status = match u8::try_from(frame.rsi) {
+                        Ok(v) => v,
+                        Err(_) => return u64::MAX,
+                    };
                     // Negotiation leg (any call carrying DRIVER_OK or
                     // FEATURES_OK): write the acknowledged features, then
                     // FEATURES_OK WITHOUT DRIVER_OK, re-read the echo (the
@@ -5886,7 +5956,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
-            let vector = frame.rsi as u8;
+            // a-sys-corr (F-SYS-1-3): the vector decodes via try_from —
+            // a >0xFF rsi refuses typed instead of aliasing vector N.
+            let vector = match u8::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => return crate::vm::VmmError::InvalidVector.as_return_code(),
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.vm_inject_interrupt(caller_root, frame.rdi, vector) {
                 Ok(()) => 0,
@@ -5902,8 +5977,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
+            // a-sys-corr (F-SYS-1-3): MSR index + flags decode via
+            // try_from — a ≥2³²/≥2⁸ arg refuses typed instead of
+            // aliasing a different intercept.
+            let msr = match u32::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => return crate::vm::VmmError::InvalidMsr.as_return_code(),
+            };
+            let flags = match u8::try_from(frame.rdx) {
+                Ok(v) => v,
+                Err(_) => return crate::vm::VmmError::InvalidMsr.as_return_code(),
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_msr_intercept(caller_root, frame.rdi, frame.rsi as u32, frame.rdx as u8) {
+            match space.vm_set_msr_intercept(caller_root, frame.rdi, msr, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_MSR_INTERCEPT: {}", err.as_str());
@@ -5917,8 +6003,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
+            // a-sys-corr (F-SYS-1-3): port + flags decode via
+            // try_from — a ≥2¹⁶/≥2⁸ arg refuses typed instead of
+            // aliasing a different intercept.
+            let port = match u16::try_from(frame.rsi) {
+                Ok(v) => v,
+                Err(_) => return crate::vm::VmmError::InvalidPort.as_return_code(),
+            };
+            let flags = match u8::try_from(frame.rdx) {
+                Ok(v) => v,
+                Err(_) => return crate::vm::VmmError::InvalidPort.as_return_code(),
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
-            match space.vm_set_io_intercept(caller_root, frame.rdi, frame.rsi as u16, frame.rdx as u8) {
+            match space.vm_set_io_intercept(caller_root, frame.rdi, port, flags) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_SET_IO_INTERCEPT: {}", err.as_str());
@@ -6031,6 +6128,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
+            // a-sys-corr (F-SYS-1-3): perms decode through
+            // gmap_perms_from_bits like the GMEM_MAP/GMEM_MAP_IOMEM
+            // siblings — reserved bits refuse typed instead of
+            // truncating to a narrower grant.
+            let perms = match crate::vm::gmap_perms_from_bits(frame.r10) {
+                Ok(p) => p,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP_RANGE: {}", err.as_str());
+                    return err.as_return_code();
+                }
+            };
             let mut space = crate::cap::space::CAP_SPACE.lock();
             match space.gmem_map_range(
                 caller_root,
@@ -6039,7 +6147,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 frame.rdx,
                 frame.r8,
                 frame.r9,
-                frame.r10 as u8,
+                perms,
             ) {
                 Ok(pages) => {
                     frame.rdx = pages;
@@ -6369,13 +6477,13 @@ fn recompute_ioport_ranges() {
     // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
     // each distinct cspace root. The distinct key is the exact handle —
     // two caps naming the same slot at different generations are distinct.
-    let mut distinct: [(crate::cap::capability::ObjectHandle, [(u16, u16); 4]);
+    let mut distinct: [(crate::cap::capability::ObjectHandle, [Option<(u16, u16)>; 4]);
         scheduler::MAX_THREADS] = [(
         crate::cap::capability::ObjectHandle {
             id: 0,
             generation: 0,
         },
-        [(0u16, 0u16); 4],
+        [None; 4],
     ); scheduler::MAX_THREADS];
     let mut distinct_count = 0;
     {
@@ -6397,7 +6505,7 @@ fn recompute_ioport_ranges() {
                 distinct[distinct_count].1 = if space.cap_usable(root_cap) {
                     space.ioport_ranges_for_root(root.id)
                 } else {
-                    [(0, 0); 4]
+                    [None; 4]
                 };
                 distinct_count += 1;
             }
@@ -6409,7 +6517,7 @@ fn recompute_ioport_ranges() {
     for i in 0..thread_count {
         let idx = thread_roots[i].0;
         let root = thread_roots[i].1.as_ref().map(|cap| cap.object_handle());
-        let mut ranges = [(0, 0); 4];
+        let mut ranges = [None; 4];
         for j in 0..distinct_count {
             if Some(distinct[j].0) == root {
                 ranges = distinct[j].1;
@@ -6595,8 +6703,8 @@ fn test_ioport_recompute() {
     // With the cap present, the sweep must derive the 0..65535 range.
     recompute_ioport_ranges();
     let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
-    assert_eq!(ranges[0], (0, 0xFFFF));
-    assert_eq!(ranges[1], (0, 0));
+    assert_eq!(ranges[0], Some((0, 0xFFFF)));
+    assert_eq!(ranges[1], None);
 
     // Remove the IoPort cap through the REAL revocation path (CDT root
     // revoke + global sweep — the bootstrap cap carries a CDT root node,
@@ -6610,7 +6718,7 @@ fn test_ioport_recompute() {
     }
     recompute_ioport_ranges();
     let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
-    assert_eq!(ranges, [(0, 0); 4]);
+    assert_eq!(ranges, [None; 4]);
 
     let _ = scheduler::delete_thread(idx);
     crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");

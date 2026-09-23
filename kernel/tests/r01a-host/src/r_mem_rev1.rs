@@ -666,10 +666,13 @@ mod tests {
         // tx_migrating arm deleted, the dead non-CALL arm aligned,
         // Site-A endpoint-gone normalized — the two retired
         // `unsafe {}` raw-rax sites ride the −2).
+        // Re-aim (a-sys-corr): +115/+0-unsafe → 144,330 / 558 (the
+        // F-SYS-1-* fixes — try_from door decodes, r14=0 delivery
+        // writes, Option io-range occupancy).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_215, 558, 133),
-            "the post-ulib-r1-corr recount cells drifted"
+            (248, 144_330, 558, 133),
+            "the post-a-sys-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

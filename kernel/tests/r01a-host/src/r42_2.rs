@@ -84,7 +84,13 @@ mod tests {
     // to the CALL twin; Site-A endpoint-gone normalizes to
     // `u64::MAX` — the two retired `unsafe {}` raw-rax sites ride
     // the −2) → merged recount 144,215 / 558 / 133.
-    const EXPECT_LOC: usize = 144_215;
+    // Re-aim (a-sys-corr): the F-SYS-1-* fixes carry +115 —
+    // `syscall/mod.rs` +108 (the try_from decodes + the r14=0
+    // writes + the Option occupancy record + comments),
+    // `sched/` +5 (`scheduler.rs` +3 rebuild, `tcb.rs` +2 Option
+    // field), `cap/space.rs` +2 (Option return type + doc) —
+    // unsafe/asm unchanged → lane recount 144,330 / 558 / 133.
+    const EXPECT_LOC: usize = 144_330;
     const EXPECT_UNSAFE: usize = 558;
     const EXPECT_ASM: usize = 133;
 
@@ -264,7 +270,8 @@ mod tests {
         // Re-aim (ulib-r1-corr-merge): published figure is now
         // 144,215 / 558 — the historical hop carries still cite
         // 144,099/144,149 / 560.
-        for s in ["248", "144,215", "558", "133"] {
+        // Re-aim (a-sys-corr): published figure is now 144,330.
+        for s in ["248", "144,330", "558", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

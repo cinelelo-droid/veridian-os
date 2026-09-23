@@ -173,7 +173,10 @@ mod tests {
             // full extent — signature takes `len` (F-VIRT-REV-1-2).
             ("iova-verify", "crate::iommu::verify_iova_translation(domain,iova,len)"),
             ("first-bar-write", "mmio::setup_queue("),
-            ("epilogue", "setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)"),
+            // Re-aim (a-sys-corr): F-SYS-1-3 — epilogue consumes the decoded
+            // `queue_idx` local; the same re-aim lands on the
+            // setup_queue call-site and the NOTIFY doorbell below.
+            ("epilogue", "setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)"),
         ] {
             assert!(
                 flat_arm.contains(needle),
@@ -185,7 +188,7 @@ mod tests {
         let iova = flat_arm.find("crate::iommu::verify_iova_translation(domain,iova,len)").unwrap();
         let setup = flat_arm.find("mmio::setup_queue(").unwrap();
         let epi = flat_arm
-            .find("setup_queue_epilogue(cap.object_ref,notify_off,frame.rsiasu16)")
+            .find("setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)")
             .unwrap();
         assert!(
             domain < dv && dv < iova && iova < setup && setup < epi,
@@ -201,7 +204,7 @@ mod tests {
         // the grant — setup refusal, notify-window refusal (typed BAR
         // mismatch AND doorbell-past-grant), all return MAX.
         let setup_call = flat_arm
-            .find("mmio::setup_queue(entry.bar_phys,common.offset,frame.rsiasu16,frame.rdxasu16,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
+            .find("mmio::setup_queue(entry.bar_phys,common.offset,queue_idx,queue_size,frame.r10,frame.r8,frame.r9,entry.bar_len,)")
             .expect("setup_queue lost the bar_len bound");
         let tail = &flat_arm[setup_call..];
         assert!(
@@ -264,7 +267,7 @@ mod tests {
         let notify = &syscall[notify_arm..notify_arm + 3000.min(syscall.len() - notify_arm)];
         assert!(notify.contains("entry.queue_notify_offset"));
         assert!(
-            notify.contains("notify_queue(entry.bar_phys,off,frame.rsiasu16,entry.bar_len,)"),
+            notify.contains("notify_queue(entry.bar_phys,off,queue_idx,entry.bar_len,)"),
             "NOTIFY lost the bar_len bound"
         );
         // The compute result honors the cap BAR selector.

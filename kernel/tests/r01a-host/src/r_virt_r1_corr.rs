@@ -157,11 +157,15 @@ mod tests {
         let body = &sys[arm..(arm + 12000).min(sys.len())];
         // The three ring extents derive from the same queue_size the
         // program consumes (frame.rdx).
+        // Re-aim (a-sys-corr): F-SYS-1-3 — queue_size is the single
+        // canonical u16 (u16::try_from), widened back to u64 only
+        // inside the IOVA-extent arithmetic; the binding lines and
+        // the `!= queue_idx` arm/refusal legs below follow it.
         for needle in [
-            "letqueue_size=frame.rdxasu64;",
-            "16u64.saturating_mul(queue_size)",
-            "6u64.saturating_add(2u64.saturating_mul(queue_size))",
-            "6u64.saturating_add(8u64.saturating_mul(queue_size))",
+            "letqueue_size=matchu16::try_from(frame.rdx){",
+            "16u64.saturating_mul(u64::from(queue_size))",
+            "6u64.saturating_add(2u64.saturating_mul(u64::from(queue_size)))",
+            "6u64.saturating_add(8u64.saturating_mul(u64::from(queue_size)))",
             "verify_iova_translation(domain,iova,len)",
         ] {
             assert!(body.contains(needle), "arm extent leg `{needle}` moved");
@@ -210,7 +214,7 @@ mod tests {
         // F-VIRT-REV-1-5: a different queue's arm while one is live
         // refuses typed — the record can never name the wrong queue.
         assert!(
-            body.contains("ifentry.queue_armed&&entry.armed_queue_idx!=frame.rsiasu16")
+            body.contains("ifentry.queue_armed&&entry.armed_queue_idx!=queue_idx")
                 && body.contains("reason=other-queue-armed"),
             "the different-queue arm refusal moved"
         );
@@ -233,7 +237,7 @@ mod tests {
             .expect("SYS_VIRTIO_NOTIFY arm gone");
         let nbody = &sys[notify..(notify + 3000).min(sys.len())];
         assert!(
-            nbody.contains("if!entry.queue_armed||entry.armed_queue_idx!=frame.rsiasu16"),
+            nbody.contains("if!entry.queue_armed||entry.armed_queue_idx!=queue_idx"),
             "the NOTIFY armed-record gate moved"
         );
         assert!(
