@@ -693,7 +693,15 @@ mod tests {
             "the attachment token's generation is the domain epoch"
         );
         assert_eq!(t.domain(), domain.broker_token());
-        assert_eq!(t.attachment_epoch().get(), 1, "first attachment cycle");
+        // Re-aim (comp-r1-corr): provision itself is the fourth
+        // clearing door — it retires the pre-provision cycle
+        // (epoch 1 → 2, matching revoke/release which also bump
+        // unconditionally), so the first attachment cycle reads 2.
+        assert_eq!(
+            t.attachment_epoch().get(),
+            2,
+            "first attachment cycle after the provision retire"
+        );
 
         broker.release_provisioned(session);
     }

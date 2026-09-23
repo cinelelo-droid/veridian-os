@@ -656,10 +656,13 @@ mod tests {
         // 144,099 / 560 (the F-BOOT-REV-1-1 checked-mul mirror in
         // framebuffer.rs — the loader-side half lives in
         // bootloader/src).
+        // Re-aim (comp-r1-corr): comp-r1-corr +50/+0-unsafe →
+        // 144,149 / 560 (consumer +31 shared-teardown extraction,
+        // broker +17 fourth clearing door, authority +2 doc text).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_099, 560, 133),
-            "the post-boot-r1-corr recount cells drifted"
+            (248, 144_149, 560, 133),
+            "the post-comp-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
