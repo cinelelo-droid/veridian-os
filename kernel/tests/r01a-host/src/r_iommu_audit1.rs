@@ -744,7 +744,10 @@ mod tests {
                         || t.starts_with("| boot-")
                         || t.starts_with("| comp-")
                         || t.starts_with("| sys")
-                    || t.starts_with("| vmm-"),
+                    || t.starts_with("| vmm-")
+                        || t.starts_with("| cnode-")
+                        || t.starts_with("| tcb-")
+                        || t.starts_with("| G"),
                     "ledger row after audit-iommu-1 not whitelisted: {t}"
                 );
             }

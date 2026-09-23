@@ -323,7 +323,8 @@ mod tests {
                     line.starts_with("| audit-")
                         || line.starts_with("| a-")
                         || line.starts_with("| vmm-")
-                        || line.starts_with("| cnode-"),
+                        || line.starts_with("| cnode-")
+                        || line.starts_with("| tcb-"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
                 );
             }

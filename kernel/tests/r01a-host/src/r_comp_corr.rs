@@ -264,7 +264,8 @@ mod tests {
                     || next_row.starts_with("| sys")
                     || next_row.starts_with("| ipc")
                     || next_row.starts_with("| vmm-")
-                    || next_row.starts_with("| cnode-"),
+                    || next_row.starts_with("| cnode-")
+                    || next_row.starts_with("| tcb-"),
                 "an unexpected U-ledger row follows a-comp-corr: {next_row:?}"
             );
         }
