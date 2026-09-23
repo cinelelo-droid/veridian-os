@@ -8947,3 +8947,11 @@ pub mod r_boot_rev1;
 // the hop (xvii) + ledger recount prose restated); the file pins the
 // post-fix truth.
 pub mod r_boot_r1_corr;
+
+// ulib-rev-1 — REV-ULIB-1.md review-lane pins: the verified-good
+// a-ulib-corr shapes (badge census, grown copyouts, pending-consume
+// order, deposited-count narrowing, re-aimed audit pins), this
+// review's findings' anchors (F-ULIB-REV-1-1..4), the report's
+// shape/no-ghost, and the `| ulib-rev-1 |` ledger-row-END + sidecar
+// fields.
+pub mod r_ulib_rev1;
