@@ -8913,3 +8913,14 @@ pub mod r_comp_audit1;
 // ledger-row-END + successor-family whitelist, and the sidecar
 // fields.
 pub mod r_boot_corr;
+
+// Lane `boot-rev-1` (review/boot-1): adversarial + fidelity review of
+// merged a-boot-corr — post-review truth pins (single teardown site +
+// CR3 pair, _start ordering, bounded-alloc census, stub contract,
+// phys-gate + phase-2 ordering, minor verdict anchors), this review's
+// finding anchors (F-BOOT-REV-1-1 unchecked fb-contract multiply both
+// sides + truncating stores; F-BOOT-REV-1-2 recount-prose drift:
+// hop (xvii) per-file cells + the 29-vs-32 re-aim count), the
+// mechanical recount re-derived in-pin, the re-aimed-pin strength
+// check, report shape, ledger-row-END + sidecar fields.
+pub mod r_boot_rev1;

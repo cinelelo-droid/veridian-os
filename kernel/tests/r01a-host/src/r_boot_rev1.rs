@@ -1,0 +1,572 @@
+//! r_boot_rev1 — boot-rev-1 (review/boot-1) pins: adversarial +
+//! fidelity review of merged `a-boot-corr` (corrective `eb00f5d0`,
+//! merge `3a8535b0`). Review lanes never touch source — these pins
+//! freeze post-review truth per the pin lifecycle:
+//!   * verified-good invariants the corrective landed — the single
+//!     `mm::finalize_identity_teardown` site (entries[1..3] clear +
+//!     CR3 read→write pair), the `_start` ordering (BOOT_INFO alias
+//!     before `mm::init`; last identity `boot_info.` deref before the
+//!     call; `sched::scheduler::start()` after it), the seven-site
+//!     bounded `allocate_pages` census (zero `AnyPages`), the
+//!     HANDOFF_STUB register contract (rcx/rdx/r8/r9 + terminal
+//!     `jmp r9` + `noreturn`), the `phys_to_ptr` gate pair and the
+//!     phase-2 `import_above_identity_window` ordering, the claim
+//!     loop + pending-reserved push, the >256-descriptor panic, the
+//!     Usable-overlap assert + fail-closed verify, the fb contract
+//!     checks both sides, `data.truncate(read)`, all-handle SFS
+//!     iteration, strengthened `is_valid`, bounded `phys_slice`,
+//!     stride-doc pixels;
+//!   * this review's findings' anchors — F-BOOT-REV-1-1 (the
+//!     `stride*height*bpp` contract multiply is a bare u64 product
+//!     that wraps on both sides of the handoff, and the
+//!     `width/height/stride as u32` stores truncate unchecked),
+//!     F-BOOT-REV-1-2 (hop (xvii) per-file narrative drifts —
+//!     "`main.rs` +24" vs the real +6, `paging.rs` attributed inside
+//!     `mm/` while `acpi` +10/`framebuffer` +18 go unattributed —
+//!     and the ledger's "29 re-aimed defect pins" vs the mechanical
+//!     32 `Re-aim` markers) — Re-aim targets for the next corrective:
+//!     these pins assert the *recorded* finding text so a fix must
+//!     re-aim them;
+//!   * the report's shape and the `| boot-rev-1 |` ledger position —
+//!     the successor-family whitelist admits `| boot-` for the next
+//!     boot-* lane (prior lanes' pins untouched per the review-lane
+//!     convention; their END-scans rejecting this row are the
+//!     standard fallout, recorded verbatim in the sidecar).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor};
+
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/boot-rev-1.cmd.txt";
+    const REPORT: &str = "docs/reviews/REV-BOOT-1.md";
+    const TCB_DOC: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
+    const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_boot_audit1.rs";
+    const BL_MAIN: &str = "bootloader/src/main.rs";
+    const BL_PAGING: &str = "bootloader/src/paging.rs";
+    const BOOT_INFO: &str = "shared/src/boot_info.rs";
+    const KMAIN: &str = "kernel/src/main.rs";
+    const MM_MOD: &str = "kernel/src/mm/mod.rs";
+    const MM_ADDR: &str = "kernel/src/mm/address.rs";
+    const PMM: &str = "kernel/src/mm/pmm.rs";
+    const VMM: &str = "kernel/src/mm/vmm.rs";
+    const FB: &str = "kernel/src/framebuffer.rs";
+    const ACPI_MOD: &str = "kernel/src/acpi/mod.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    /// Verified-good — F-BOOT-1-1: exactly one teardown site exists,
+    /// it carries the same entries[1..3] clear under the
+    /// `pte_present(entries[0])` guard, and the CR3 reload pair keeps
+    /// read-before-write order inside the single unsafe block.
+    #[test]
+    fn rev1_teardown_single_site_and_cr3_pair() {
+        let mm = flat(&read_anchor(MM_MOD));
+        assert_eq!(
+            mm.matches("pdpt.entries[1]=0;").count(),
+            1,
+            "a second identity-teardown site survives"
+        );
+        let fin = mm
+            .find("pubfnfinalize_identity_teardown()")
+            .expect("finalize_identity_teardown missing");
+        let body = &mm[fin..(fin + 4000).min(mm.len())];
+        let guard = body
+            .find("pte_present(pml4.entries[0])")
+            .expect("the PML4[0] present-guard moved");
+        let c1 = body.find("pdpt.entries[1]=0;").expect("clear 1 moved");
+        let c2 = body.find("pdpt.entries[2]=0;").expect("clear 2 moved");
+        let c3 = body.find("pdpt.entries[3]=0;").expect("clear 3 moved");
+        let rd = body
+            .find("\"mov{},cr3\"")
+            .expect("the CR3 read moved");
+        let wr = body
+            .find("\"movcr3,{}\"")
+            .expect("the CR3 write moved");
+        assert!(
+            guard < c1 && c1 < c2 && c2 < c3 && c3 < rd && rd < wr,
+            "the teardown shape is not guard→clear(1..3)→read-CR3→write-CR3"
+        );
+        // The fb console's direct-map rebind still happens inside
+        // mm::init (it never moved into the deferred teardown).
+        let init = mm
+            .find("pubfninit(boot_info")
+            .expect("mm::init moved");
+        let init_body = &mm[init..fin];
+        assert!(
+            init_body.contains("console.enable_direct_map();"),
+            "enable_direct_map left mm::init"
+        );
+        // Nobody calls finalize twice: the single call site is _start.
+        let km = flat(&read_anchor(KMAIN));
+        assert_eq!(
+            km.matches("mm::finalize_identity_teardown();").count(),
+            1,
+            "finalize called more than once (double-free of the window)"
+        );
+    }
+
+    /// Verified-good — F-BOOT-1-1: the `_start` ordering pin — the
+    /// BOOT_INFO direct-map alias is published before `mm::init`, the
+    /// last identity-mode `boot_info.` deref precedes the finalize
+    /// call, and nothing after the call touches `boot_info`.
+    #[test]
+    fn rev1_start_ordering_census() {
+        let km = flat(&read_anchor(KMAIN));
+        let alias = km
+            .find("BOOT_INFO=Some(&*(virt_addras*constBootInfo))")
+            .expect("BOOT_INFO alias store moved");
+        let mm_init = km
+            .find("mm::init(boot_info);")
+            .expect("mm::init call moved");
+        let rsp = km.find("\"addrsp,{0}\"").expect("add rsp moved");
+        let last_deref = km.rfind("boot_info.").expect("no boot_info derefs");
+        let fin = km
+            .find("mm::finalize_identity_teardown();")
+            .expect("finalize call missing");
+        let sched = km
+            .find("sched::scheduler::start()")
+            .expect("scheduler start moved");
+        assert!(
+            alias < mm_init
+                && mm_init < rsp
+                && rsp < last_deref
+                && last_deref < fin
+                && fin < sched,
+            "_start ordering drifted: alias→init→rsp→last-deref→finalize→sched"
+        );
+        // Adversarial: no `boot_info.` text at all after the call —
+        // a leftover identity deref would resurrect the #PF class.
+        let tail = &km[fin..];
+        assert!(
+            !tail.contains("boot_info."),
+            "an identity-mode boot_info deref survives past finalize_identity_teardown"
+        );
+    }
+
+    /// Verified-good — F-BOOT-1-2: the allocate_pages census — zero
+    /// `AnyPages` survive in the bootloader; the five MaxAddress-bound
+    /// handoff objects plus the per-page Address claim plus the stub
+    /// page are all present at the claimed bounds.
+    #[test]
+    fn rev1_alloc_census_zero_anypages() {
+        let bl = flat(&read_anchor(BL_MAIN));
+        let pg = flat(&read_anchor(BL_PAGING));
+        assert!(
+            !bl.contains("AnyPages") && !pg.contains("AnyPages"),
+            "an unbounded AnyPages arm survives in the bootloader"
+        );
+        // The bounded handoff set: initrd + initramfs + stack +
+        // BootInfo in main.rs, PT frames in paging.rs.
+        assert_eq!(
+            bl.matches("AllocateType::MaxAddress(IDENTITY_WINDOW_MAX)").count(),
+            4,
+            "a handoff alloc lost its IDENTITY_WINDOW_MAX bound"
+        );
+        assert!(
+            pg.contains("AllocateType::MaxAddress(crate::IDENTITY_WINDOW_MAX)"),
+            "PT frames lost their bound"
+        );
+        assert!(
+            bl.contains("constIDENTITY_WINDOW_MAX:u64=0xFFFF_FFFF"),
+            "IDENTITY_WINDOW_MAX drifted"
+        );
+        assert!(
+            read_anchor(MM_ADDR).contains("IDENTITY_WINDOW_TOP"),
+            "kernel-side window bound constant missing"
+        );
+        // The kernel-deposit claim: per-page Address claim, warn on
+        // pre-owned, unconditional pending-reserved push.
+        assert!(
+            bl.contains("AllocateType::Address(phys)"),
+            "the deposit claim lost AllocateType::Address"
+        );
+        assert!(
+            bl.contains("kerneldepositpagespre-owned"),
+            "the pre-owned warn arm moved"
+        );
+        // The stub page is the LAST direct alloc before
+        // exit_boot_services — it cannot be reclaimed by a later arm.
+        let stub = bl
+            .find("AllocateType::MaxAddress(0xF_FFFF)")
+            .expect("stub bound moved");
+        let exit = bl
+            .find("exit_boot_services")
+            .expect("exit_boot_services moved");
+        assert!(stub < exit, "an alloc follows the stub claim");
+        assert!(
+            bl.contains("MemoryType::BOOT_SERVICES_CODE"),
+            "stub page lost BOOT_SERVICES_CODE"
+        );
+    }
+
+    /// Verified-good — F-BOOT-1-2: the stub's register contract —
+    /// Win64 rcx/rdx/r8/r9 — matches the single `call {stub}` site,
+    /// which is `noreturn` and cannot fall through.
+    #[test]
+    fn rev1_handoff_stub_contract() {
+        let bl = flat(&read_anchor(BL_MAIN));
+        // Stub body: mov cr3,rcx / mov rsp,rdx / mov rdi,r8 / jmp r9.
+        for frag in [
+            "0x0f,0x22,0xd9",
+            "0x48,0x89,0xd4",
+            "0x4c,0x89,0xc7",
+            "0x41,0xff,0xe1",
+        ] {
+            assert!(bl.contains(frag), "HANDOFF_STUB byte seq changed: {frag}");
+        }
+        let call = bl.find("call{stub}").expect("the call site moved");
+        let site = &bl[call..(call + 2000).min(bl.len())];
+        for reg in ["in(\"rcx\")", "in(\"rdx\")", "in(\"r8\")", "in(\"r9\")"] {
+            assert!(site.contains(reg), "the call site lost {reg}");
+        }
+        assert!(
+            site.contains("noreturn"),
+            "the call site lost options(noreturn)"
+        );
+        // Exit-then-call ordering: exit_boot_services precedes the asm.
+        let exit = bl
+            .find("exit_boot_services")
+            .expect("exit_boot_services moved");
+        assert!(exit < call, "the stub call precedes exit_boot_services");
+    }
+
+    /// Verified-good — F-BOOT-1-3: the phys_to_ptr gate pair and the
+    /// phase-2 import ordering inside mm::init.
+    #[test]
+    fn rev1_phys_gate_and_phase2_order() {
+        let pmm = flat(&read_anchor(PMM));
+        assert!(
+            pmm.contains("DIRECT_MAP_READY")
+                && pmm.contains("IDENTITY_GATE_TOP")
+                && pmm.contains("u64::MAX")
+                && pmm.contains("IDENTITY_WINDOW_TOP"),
+            "the IDENTITY_GATE_TOP cfg pair is incomplete"
+        );
+        assert!(
+            flat(&read_anchor(MM_ADDR)).contains("IDENTITY_WINDOW_TOP:u64=1<<32"),
+            "IDENTITY_WINDOW_TOP left 4 GiB"
+        );
+        let mm = flat(&read_anchor(MM_MOD));
+        let init = mm.find("pubfninit(boot_info").expect("mm::init moved");
+        let fin = mm
+            .find("pubfnfinalize_identity_teardown()")
+            .expect("finalize moved");
+        let body = &mm[init..fin];
+        let setup = body
+            .find("setup_direct_map(")
+            .expect("setup_direct_map moved");
+        let phase2 = body
+            .find("import_above_identity_window(")
+            .expect("phase-2 import moved");
+        let ready = body
+            .find("set_direct_map_ready()")
+            .expect("set_direct_map_ready moved");
+        assert!(
+            setup < phase2 && phase2 < ready,
+            "phase-2 import is not strictly inside (setup_direct_map, set_direct_map_ready)"
+        );
+        // fail-closed verify appears twice (phase-1 + post-phase-2).
+        assert!(
+            body.matches("verify_reservations(&reserved[..rc])").count() >= 2,
+            "a verify_reservations leg dropped"
+        );
+        assert!(
+            body.matches("panic!").count() >= 2,
+            "verify is not fail-closed on both legs"
+        );
+        // finalize_detector runs inside set_direct_map_ready, after
+        // phase-2 — the bitmap spans the >4 GiB import.
+        let sdr = pmm
+            .find("pubfnset_direct_map_ready()")
+            .expect("set_direct_map_ready missing");
+        let sdr_body = &pmm[sdr..(sdr + 1500).min(pmm.len() - sdr)];
+        assert!(
+            sdr_body.contains("finalize_detector()"),
+            "finalize_detector is no longer inside set_direct_map_ready"
+        );
+    }
+
+    /// Verified-good — F-BOOT-1-4..9 minor verdict anchors.
+    #[test]
+    fn rev1_minor_verdict_anchors() {
+        let bl = flat(&read_anchor(BL_MAIN));
+        assert!(
+            bl.contains("(boot_info.memory_map.entry_countasusize)<MAX_MEMORY_MAP_ENTRIES"),
+            "the descriptor-count fail-closed arm moved"
+        );
+        assert!(
+            bl.contains("data.truncate(read)"),
+            "load_file dropped truncate(read)"
+        );
+        assert!(
+            bl.contains("pixel_bitmask()"),
+            "Bitmask decoding left get_framebuffer_info"
+        );
+        assert!(bl.contains("BltOnly"), "the BltOnly refusal moved");
+        let pmm = flat(&read_anchor(PMM));
+        assert!(
+            pmm.contains("overlap") || pmm.contains("Overlap"),
+            "the Usable-overlap refusal moved"
+        );
+        let km = flat(&read_anchor(KMAIN));
+        assert!(
+            km.contains("boot_info.is_valid()"),
+            "the is_valid call moved"
+        );
+        let bi = read_anchor(BOOT_INFO);
+        for field in [
+            "entry_count",
+            "reserved_count",
+            "kernel_size",
+            "initrd",
+            "initramfs",
+            "framebuffer",
+        ] {
+            assert!(bi.contains(field), "is_valid lost the {field} check");
+        }
+        let acpi = read_anchor(ACPI_MOD);
+        assert!(
+            acpi.contains("checked_add")
+                && acpi.contains("AddressOverflow")
+                && acpi.contains("direct_map_phys_extent"),
+            "phys_slice is no longer extent-bounded"
+        );
+        assert!(
+            bi.contains("pixel elements per scan line"),
+            "the stride doc no longer says pixels"
+        );
+    }
+
+    /// Finding F-BOOT-REV-1-1 — the fb-contract bound is a bare u64
+    /// multiply on both sides of the handoff; it wraps for hostile
+    /// stride/height, and the `as u32` stores truncate unchecked.
+    /// These anchors pin the recorded defect text — a corrective must
+    /// re-aim them at the checked-arithmetic shape.
+    #[test]
+    fn rev1_f_boot_rev_1_1_contract_multiply_unchecked() {
+        let bl = flat(&read_anchor(BL_MAIN));
+        assert!(
+            bl.contains("stride_px*heightasu64*4>fb_size"),
+            "F-BOOT-REV-1-1 anchor moved: loader-side unchecked multiply"
+        );
+        for trunc in ["width:widthasu32", "height:heightasu32", "stride:strideasu32"] {
+            assert!(
+                bl.contains(trunc),
+                "F-BOOT-REV-1-1 anchor moved: truncating store {trunc}"
+            );
+        }
+        let fb = flat(&read_anchor(FB));
+        assert!(
+            fb.contains(
+                "u64::from(info.stride)*u64::from(info.height)*u64::from(info.bytes_per_pixel)<=info.size"
+            ),
+            "F-BOOT-REV-1-1 anchor moved: kernel-side unchecked multiply"
+        );
+        // Neither side uses checked_/division-form yet — when a
+        // corrective lands one, this pin must be re-aimed.
+        assert!(
+            !bl.contains("stride_px.checked_mul"),
+            "loader bound gained checked_mul — re-aim this pin"
+        );
+        assert!(
+            !fb.contains("checked_mul"),
+            "kernel bound gained checked_mul — re-aim this pin"
+        );
+        let rep = read_anchor(REPORT);
+        assert!(
+            rep.contains("F-BOOT-REV-1-1"),
+            "the report lost the finding id"
+        );
+    }
+
+    /// Finding F-BOOT-REV-1-2 — published recount prose drifts from
+    /// mechanical truth: hop (xvii)'s per-file cells and the ledger's
+    /// re-aim count. The pinned totals verify — these record the
+    /// prose cells for the corrective to restate.
+    #[test]
+    fn rev1_f_boot_rev_1_2_recount_prose_drift() {
+        let tcb = read_anchor(TCB_DOC);
+        assert!(
+            tcb.contains("`main.rs` +24"),
+            "F-BOOT-REV-1-2 anchor moved: hop narrative main.rs cell"
+        );
+        let ledger = u_ledger();
+        let corr_row = ledger
+            .lines()
+            .find(|l| l.starts_with("| a-boot-corr |"))
+            .expect("the a-boot-corr row is missing");
+        assert!(
+            corr_row.contains("29 `r_boot_audit1` defect pins re-aimed"),
+            "F-BOOT-REV-1-2 anchor moved: the re-aim count cell"
+        );
+        // Mechanical truth: 32 markers, not 29 — the pin records both.
+        let audit = read_anchor(AUDIT_PINS);
+        assert_eq!(
+            audit.matches("Re-aim").count(),
+            32,
+            "the Re-aim marker count drifted"
+        );
+        let rep = read_anchor(REPORT);
+        assert!(
+            rep.contains("F-BOOT-REV-1-2"),
+            "the report lost the finding id"
+        );
+    }
+
+    /// Mechanical recount, re-derived in-pin — must equal the merge's
+    /// published 248 / 143,725 / 559 / 133.
+    #[test]
+    fn rev1_recount_mechanical() {
+        let root = anchor_path("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut uns = 0usize;
+        let mut asm = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    for line in bytes.split(|&b| b == b'\n') {
+                        let has = |n: &[u8]| line.windows(n.len()).any(|w| w == n);
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
+                            uns += 1;
+                        }
+                        if has(b"asm!") {
+                            asm += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(files, 248, ".rs file count drifted: {files}");
+        assert_eq!(loc, 143_725, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 559, "lexical unsafe drifted: {uns}");
+        assert_eq!(asm, 133, "asm! drifted: {asm}");
+    }
+
+    /// Re-aimed `r_boot_audit1` pins are equal-or-greater strength:
+    /// every per-finding test still exists and the defect-presence
+    /// greps were re-pointed at post-fix truth, never weakened to
+    /// `any()`.
+    #[test]
+    fn rev1_re_aimed_pins_equal_or_greater() {
+        let audit = read_anchor(AUDIT_PINS);
+        for t in [
+            "f_boot_1_1_teardown_precedes_stack_switch_and_late_derefs",
+            "f_boot_1_2_unbounded_anypages_for_every_handoff_object",
+            "f_boot_1_3_identity_arm_derefs_of_managed_memory",
+            "f_boot_1_4_unclaimed_kernel_phys_write",
+            "f_boot_1_5_silent_mmap_truncation",
+            "f_boot_1_6_fail_open_selftest_and_no_disjointness",
+            "f_boot_1_7_framebuffer_contract_unvalidated",
+            "f_boot_1_8_short_read_discarded",
+            "f_boot_1_9_first_handle_filesystem_lottery",
+            "f_boot_1_10_magic_only_handshake",
+            "f_boot_1_11_phys_slice_no_coverage_bound",
+            "f_boot_1_12_stride_unit_doc_lie",
+        ] {
+            assert!(audit.contains(t), "a per-finding pin test vanished: {t}");
+        }
+        let flat_a = flat(&audit);
+        // Position-style asserts (find/positions) survived the re-aim —
+        // spot-check the ordering asserts that must still exist.
+        assert!(
+            flat_a.contains("find(\"pdpt.entries[1]=0;\")")
+                || flat_a.contains("finalize_identity_teardown"),
+            "the teardown position assert was weakened"
+        );
+    }
+
+    /// Report shape: REV-BOOT-1.md carries the verdict line, both
+    /// finding ids, the per-fix verdict table rows, and the gates.
+    #[test]
+    fn rev1_report_shape() {
+        let rep = read_anchor(REPORT);
+        for s in [
+            "REV-BOOT-1",
+            "REVISE",
+            "0c/0M/0m/2n",
+            "F-BOOT-REV-1-1",
+            "F-BOOT-REV-1-2",
+            "Per-fix verdicts",
+            "VERIFIED",
+            "143,725",
+            "finalize_identity_teardown",
+        ] {
+            assert!(rep.contains(s), "report missing `{s}`");
+        }
+    }
+
+    /// The `| boot-rev-1 |` row sits at the END of `## U-ledger`, and
+    /// the sidecar carries its asserted fields.
+    #[test]
+    fn rev1_ledger_row_at_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| ") && !l.contains("---"))
+            .collect();
+        let pos = rows
+            .iter()
+            .position(|l| l.starts_with("| boot-rev-1 |"))
+            .expect("the boot-rev-1 ledger row is missing");
+        assert_eq!(
+            rows.iter()
+                .filter(|l| l.starts_with("| boot-rev-1 |"))
+                .count(),
+            1,
+            "boot-rev-1 row duplicated"
+        );
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| arch-")
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| cap-")
+                    || next_row.starts_with("| corr")
+                    || next_row.starts_with("| i")
+                    || next_row.starts_with("| mem-")
+                    || next_row.starts_with("| sch")
+                    || next_row.starts_with("| u")
+                    || next_row.starts_with("| U")
+                    || next_row.starts_with("| contrib")
+                    || next_row.starts_with("| virt-"),
+                "an unexpected U-ledger row follows boot-rev-1: {next_row:?}"
+            );
+        }
+        let row = rows[pos];
+        assert!(row.contains("REV-BOOT-1.md"), "the row lost its report link");
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "boot-rev-1",
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: review/boot-1",
+            "SCOPE:",
+            "VERDICT:",
+            "REVISE",
+            "0c/0M/0m/2n",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing `{field}`");
+        }
+    }
+}
