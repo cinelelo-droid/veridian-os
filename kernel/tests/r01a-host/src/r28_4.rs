@@ -152,20 +152,26 @@ mod tests {
         );
         // The dead-target path drops the binding — it must NOT re-store
         // a reply target that can never accept it.
+        // Re-aim (ulib-r1-corr): the dead `tx_migrating` arm is
+        // deleted outright — `BlockedOnReceive && is_migrating` cannot
+        // hold (is_migrating sets only on Ready threads). The
+        // end-anchor moves to the surviving `let tx_frame_addr`
+        // revalidation that follows the drop path.
         let no_wait = flat_between(
             &syscall,
             "replytarget{}notwaitingforserver",
-            "iftx_migrating{",
+            "lettx_frame_addr=",
         );
         assert!(
             !no_wait.contains("reply_owed=Some(tx_idx)"),
             "a dead reply target must drop the owed binding"
         );
-        // Migrating/reused-before-write restores keep the owed link.
+        // Re-aim (ulib-r1-corr): only the commit-refused restore
+        // remains — the migrating arm's restore died with it.
         assert_eq!(
             syscall.matches("tcb.reply_owed=Some(tx_idx)").count(),
-            2,
-            "migrating + commit-refused restores keep reply_owed"
+            1,
+            "the commit-refused restore keeps reply_owed"
         );
         // Caller-side pairings — the pending-sender resume pairs inside
         // `pair_pending_call` (receiver_idx is the resumed receiver), plus

@@ -342,7 +342,14 @@ mod tests {
         );
         // The deposit narrows to what the register arm can name.
         assert!(flat_m.contains("letdeliverable="));
-        assert!(flat_m.contains("f.rax==SYS_CALL"));
+        // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL narrowing
+        // branch is gone — every reply target is CALL-framed, so the
+        // bound collapsed to the uniform `f.r14 == 0` shape. The
+        // surviving `f.rax == SYS_CALL` sites are the is_syscall
+        // gates; pin the exact new narrowing instead.
+        assert!(flat_m.contains(
+            "letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"
+        ));
         assert!(flat_m.contains("f.r14==0"));
         assert!(flat_m.contains("msg.info.extra_caps.min(1)"));
         // Both arms report the deposited count — never the declared

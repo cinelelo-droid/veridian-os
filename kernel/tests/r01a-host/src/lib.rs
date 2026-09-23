@@ -9001,3 +9001,12 @@ pub mod r_comp_r1_corr;
 // fastpath's parallel delivery implementation). Pins re-derive
 // every finding anchor + the deliver-leg census.
 pub mod r_ipc_audit1;
+
+// ulib-r1-corr — REV-ULIB-1.md corrective landed (the six grown
+// reply_recv copyout arms propagate SYS_ERR_IPC_COPYOUT on
+// write_recv_output Err — chained arm hoists peer bookkeeping before
+// the copyout; the dead tx_migrating arm deleted; the dead non-CALL
+// arm aligned to the CALL twin + the narrowing collapsed to the
+// uniform r14 bound; Site-A endpoint-gone normalized to u64::MAX);
+// the file pins the post-fix truth.
+pub mod r_ulib_r1_corr;

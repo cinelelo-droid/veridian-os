@@ -500,6 +500,11 @@ mod tests {
     /// carries `framebuffer` +3 — lane truth 248 / 144,099 / 560 / 133.
     /// Re-aim (comp-r1-corr): the REV-COMP-1 fixes carry +50 —
     /// lane truth 248 / 144,149 / 560 / 133.
+    /// Re-aim (ulib-r1-corr): `syscall/mod.rs` +66 net, −2 unsafe
+    /// (the F-ULIB-REV-1-1..4 dispositions — typed copyout
+    /// propagation on the six arms, the dead `tx_migrating` arm
+    /// deleted, the dead non-CALL arm aligned, Site-A endpoint-gone
+    /// normalized) — lane truth 248 / 144,215 / 558 / 133.
     #[test]
     fn rev1_recount_mechanical() {
         let root = anchor_path("kernel/src");
@@ -530,8 +535,8 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
+        assert_eq!(loc, 144_215, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 558, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
 

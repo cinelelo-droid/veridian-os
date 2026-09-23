@@ -3748,17 +3748,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // frame access. `reply_thread == Some(server_idx)` proves the
                 // client is still waiting for this server; `generation` is
                 // captured now and re-checked before the frame is touched.
-                let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
+                let (tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
                     if tcb.state == ThreadState::BlockedOnReceive
                         && tcb.reply_thread == Some(server_idx)
                     {
-                        Some((tcb.is_migrating, tcb.generation))
+                        Some(tcb.generation)
                     } else {
                         None
                     }
                 }) {
-                    Some(Some((m, g))) => (m, g, true),
-                    _ => (false, 0, false),
+                    Some(Some(g)) => (g, true),
+                    _ => (0, false),
                 };
 
                 if !tx_ok {
@@ -3775,14 +3775,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
 
-                if tx_migrating {
-                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                        tcb.reply_owed = Some(tx_idx);
-                    });
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                    return unsafe { core::ptr::read_volatile(&frame.rax) };
-                }
-
+                // ulib-r1-corr (F-ULIB-REV-1-2): no migrating-target
+                // requeue arm is needed here — `is_migrating` is set
+                // only on Ready threads (the picker's bound is
+                // `Ready && !is_migrating`), so a
+                // `BlockedOnReceive && is_migrating` target cannot
+                // exist. The arm's pre-fix wake shape — restore
+                // reply_owed, re-block, then resume on a raw frame
+                // rax with no pending consume — is deleted outright
+                // rather than kept as drift-bait.
                 let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
                     if tcb.generation == tx_gen && tcb.state == ThreadState::BlockedOnReceive {
                         tcb.syscall_frame
@@ -3818,21 +3819,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // a-ulib-corr (F-ULIB-1-4): the
                                     // deposit narrows to what the target's
                                     // delivery arm can actually report — a
-                                    // CALL-framed target whose r14 carries
-                                    // no RecvOutput pointer has only the
+                                    // target whose r14 carries no
+                                    // RecvOutput pointer has only the
                                     // r12 register left, so at most one
                                     // slot is ever nameable there.
+                                    // ulib-r1-corr (F-ULIB-REV-1-3): every
+                                    // reply target is CALL-framed (all
+                                    // reply_owed setters are
+                                    // is_call/is_syscall-gated), so the
+                                    // bound is uniform across the frame
+                                    // class — the earlier rsi-keyed
+                                    // non-CALL bound keyed a data register
+                                    // the delivery arm never used as an
+                                    // out-pointer.
                                     let f = unsafe {
                                         &*(tcb.syscall_frame as *const SyscallFrame)
                                     };
-                                    let deliverable = if f.rax == SYS_CALL {
-                                        if f.r14 == 0 {
-                                            msg.info.extra_caps.min(1)
-                                        } else {
-                                            msg.info.extra_caps
-                                        }
-                                    } else if f.rsi == 0 {
-                                        0
+                                    let deliverable = if f.r14 == 0 {
+                                        msg.info.extra_caps.min(1)
                                     } else {
                                         msg.info.extra_caps
                                     };
@@ -3846,7 +3850,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     let tx_vspace_gen = tcb.vspace_generation;
                                     let mut copyout_failed = false;
                                     if tx_frame.rax != SYS_CALL {
-                                        let tx_out_ptr = tx_frame.rsi;
+                                        // ulib-r1-corr (F-ULIB-REV-1-3):
+                                        // unreachable by construction —
+                                        // every reply target is
+                                        // CALL-framed. The arm stays as a
+                                        // documented dead branch whose
+                                        // fields mirror the CALL twin
+                                        // exactly (r14 out-ptr, deposited
+                                        // slot0 in r12), so copying it can
+                                        // never re-plant the pre-fix
+                                        // shapes (rsi-as-out-ptr,
+                                        // echoing cptrs_ptr as slot0).
+                                        let tx_out_ptr = tx_frame.r14;
                                         if tx_out_ptr != 0 {
                                             if tx_vspace != PhysAddr::ZERO {
                                                 if let Err(err) = write_recv_output_to_vspace(
@@ -3884,7 +3899,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             // over-report what was
                                             // installed.
                                             tx_frame.r9 = cap_count as u64;
-                                            tx_frame.r12 = frame.r12;
+                                            if cap_count > 0 {
+                                                tx_frame.r12 = cap_slots[0];
+                                            } else {
+                                                tx_frame.r12 = 0;
+                                            }
                                             tx_frame.rdx = frame.rdx;
                                             tx_frame.rax = frame.rsi;
                                             tx_frame.r8 = frame.r8;
@@ -4062,29 +4081,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 },
                             ) {
                             Ok((cap_slots, cap_count, ())) => {
-                                let rx_out_ptr = frame.r14;
-                                if rx_out_ptr != 0 {
-                                    if let Err(err) = write_recv_output(
-                                        rx_out_ptr, next_tid, &next_msg, &cap_slots, cap_count,
-                                    ) {
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
-                                            err
-                                        );
-                                    }
-                                }
-
-                                frame.rdx = next_msg.info.label;
-                                frame.rsi = next_tid;
-                                frame.rdi = next_msg.badge;
-                                frame.r8 = if next_msg.info.length > 1 { 1 } else { 0 };
-                                frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    frame.r12 = cap_slots[0];
-                                } else {
-                                    frame.r12 = 0;
-                                }
-
+                                // ulib-r1-corr (F-ULIB-REV-1-1): the
+                                // committed peers' bookkeeping runs
+                                // before the copyout — the sibling
+                                // order (SYS_RECV unblocks the sender
+                                // before write_recv_output) — so a
+                                // typed copyout refusal below can
+                                // return without stranding them.
                                 if next_is_syscall {
                                     scheduler::with_tcb_mut(server_idx, |tcb| {
                                         tcb.reply_owed = Some(next_idx)
@@ -4101,6 +4104,36 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::unblock_thread(next_idx);
                                 }
                                 scheduler::unblock_thread(tx_idx);
+
+                                let rx_out_ptr = frame.r14;
+                                if rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output(
+                                        rx_out_ptr, next_tid, &next_msg, &cap_slots, cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
+                                            err
+                                        );
+                                        // ulib-r1-corr (F-ULIB-REV-1-1):
+                                        // the sibling arms' typed
+                                        // refusal — never a success
+                                        // word0 over an unwritten
+                                        // RecvOutput.
+                                        return SYS_ERR_IPC_COPYOUT;
+                                    }
+                                }
+
+                                frame.rdx = next_msg.info.label;
+                                frame.rsi = next_tid;
+                                frame.rdi = next_msg.badge;
+                                frame.r8 = if next_msg.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+
                                 next_msg.words[0]
                             }
                             Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
@@ -4175,6 +4208,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                         err
                                     );
+                                    // ulib-r1-corr (F-ULIB-REV-1-1):
+                                    // the sibling arms' typed refusal
+                                    // — never a success word0 over an
+                                    // unwritten RecvOutput.
+                                    return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
 
@@ -4329,6 +4367,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                         err
                                     );
+                                    // ulib-r1-corr (F-ULIB-REV-1-1): the
+                                    // sibling arms' typed refusal — never
+                                    // a success word0 over an unwritten
+                                    // RecvOutput.
+                                    return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
 
@@ -4391,6 +4434,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                             err
                                         );
+                                        // ulib-r1-corr (F-ULIB-REV-1-1):
+                                        // the sibling arms' typed refusal
+                                        // — never a success word0 over an
+                                        // unwritten RecvOutput.
+                                        return SYS_ERR_IPC_COPYOUT;
                                     }
                                 }
 
@@ -4416,10 +4464,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 pending.message.words[0]
                             } else {
+                                // C3 (28.6): the wake delivered by a
+                                // frame-completed delivery — including
+                                // the typed SYS_ERR_IPC_COPYOUT. Return what the
+                                // frame carries (the sibling arms do the same).
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
-                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        // ulib-r1-corr (F-ULIB-REV-1-4): the endpoint-gone
+                        // leg normalizes to u64::MAX — matching the Site-B
+                        // twin (an endpoint that vanished mid-receive is a
+                        // typed refusal, not a frame replay).
+                        None => u64::MAX,
                     }
                 }
             } else {
@@ -4537,6 +4593,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                     err
                                 );
+                                // ulib-r1-corr (F-ULIB-REV-1-1): the
+                                // sibling arms' typed refusal — never a
+                                // success word0 over an unwritten
+                                // RecvOutput.
+                                return SYS_ERR_IPC_COPYOUT;
                             }
                         }
 
@@ -4598,6 +4659,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                         err
                                     );
+                                    // ulib-r1-corr (F-ULIB-REV-1-1):
+                                    // the sibling arms' typed refusal
+                                    // — never a success word0 over an
+                                    // unwritten RecvOutput.
+                                    return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
 

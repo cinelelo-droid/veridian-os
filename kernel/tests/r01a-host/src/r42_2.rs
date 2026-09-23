@@ -76,8 +76,16 @@ mod tests {
     // platform/broker +17 (the fourth clearing door + doc text) +
     // platform/authority +2 (the four-door contract doc) → lane
     // recount 144,149 / 560 / 133.
-    const EXPECT_LOC: usize = 144_149;
-    const EXPECT_UNSAFE: usize = 560;
+    // Re-aim (ulib-r1-corr-merge): comp-r1-corr +50 →144,149/560,
+    // then `syscall/mod.rs` +66 net, −2 unsafe (the six grown
+    // `reply_recv` copyout arms propagate `SYS_ERR_IPC_COPYOUT`,
+    // chained arm hoists peer bookkeeping before the copyout; the
+    // dead `tx_migrating` arm deleted; the dead non-CALL arm aligns
+    // to the CALL twin; Site-A endpoint-gone normalizes to
+    // `u64::MAX` — the two retired `unsafe {}` raw-rax sites ride
+    // the −2) → merged recount 144,215 / 558 / 133.
+    const EXPECT_LOC: usize = 144_215;
+    const EXPECT_UNSAFE: usize = 558;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -253,7 +261,10 @@ mod tests {
         let doc = read_anchor(DOC);
         // Re-aim (comp-r1-corr): published figure is the lane recount
         // 144,149 — the historical hop carries still cite 144,096.
-        for s in ["248", "144,149", "560", "133"] {
+        // Re-aim (ulib-r1-corr-merge): published figure is now
+        // 144,215 / 558 — the historical hop carries still cite
+        // 144,099/144,149 / 560.
+        for s in ["248", "144,215", "558", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

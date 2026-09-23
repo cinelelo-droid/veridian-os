@@ -659,14 +659,21 @@ mod tests {
         // Re-aim (comp-r1-corr): comp-r1-corr +50/+0-unsafe →
         // 144,149 / 560 (consumer +31 shared-teardown extraction,
         // broker +17 fourth clearing door, authority +2 doc text).
+        // Re-aim (ulib-r1-corr, merged): comp-r1-corr +50 →144,149
+        // then ulib-r1-corr +66/−2-unsafe → 144,215 / 558 (the
+        // F-ULIB-REV-1-1..4 dispositions in syscall/mod.rs — typed
+        // copyout propagation on the six reply_recv arms, the dead
+        // tx_migrating arm deleted, the dead non-CALL arm aligned,
+        // Site-A endpoint-gone normalized — the two retired
+        // `unsafe {}` raw-rax sites ride the −2).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_149, 560, 133),
-            "the post-comp-r1-corr recount cells drifted"
+            (248, 144_215, 558, 133),
+            "the post-ulib-r1-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 560;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 558;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

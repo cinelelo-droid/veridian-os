@@ -455,3 +455,19 @@ beside the provision dissolve + the `previous_epoch` save/restore +
 the four-door field docs, `broker/authority` +2 — the four-door
 `DeviceAttachmentToken` contract doc); unsafe and `asm!` unchanged.
 No component added or removed.
+
+## ulib-r1-corr recount row (2026-09-23 — re-derived post-ulib-r1-corr)
+
+Re-derived under the stated convention at the merged tree:
+**248 .rs / 144,215 LoC / 558 lexical unsafe / 133 `asm!`** — +66
+LoC net over the comp-r1-corr figure (the lane's own-tree row was
+144,165 vs its pre-comp-r1-merge cut — merge-chronology renumbered); the ulib-r1-corr kernel/src
+delta (`syscall/mod.rs` +66 net — the six grown `reply_recv` copyout
+arms propagate `SYS_ERR_IPC_COPYOUT` on `write_recv_output` Err, the
+chained arm's peer bookkeeping hoists before the copyout per the
+sibling order, the provably-dead `tx_migrating` arm and its tuple leg
+are deleted, the dead non-CALL reply arm's stale fields align to the
+CALL twin with the `deliverable` narrowing collapsed to the uniform
+r14 bound, and Site-A's endpoint-gone leg normalizes to `u64::MAX`);
+−2 unsafe (the dead arm's raw-rax resume + Site-A's raw-rax
+endpoint-gone leg retire — `mod` 37→35); `asm!` unchanged. No component added or removed.

@@ -190,7 +190,12 @@ mod tests {
         assert!(flat_m.contains("letdeliverable="));
         assert!(flat_m.contains("msg.info.extra_caps.min(1)"));
         assert!(flat_m.contains("f.r14==0"));
-        assert!(flat_m.contains("f.rsi==0"));
+        // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL bound is gone
+        // — every reply target is CALL-framed, so `deliverable`
+        // collapsed to the uniform `f.r14 == 0` bound. Asserting the
+        // stale key's absence is strictly stronger than its
+        // presence asserted pre-fix.
+        assert!(!flat_m.contains("f.rsi==0"));
         let struct_writes = flat_m
             .matches(
                 "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)",
