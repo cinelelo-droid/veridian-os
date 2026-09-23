@@ -70,7 +70,7 @@ mod tests {
     }
 
     fn delete_thread_body(src: &str) -> &str {
-        let start = pos(src, "pub fn delete_thread(thread_idx: usize)");
+        let start = pos(src, "pub fn delete_thread(");
         let end = pos(&src[start..], "fn reap_exited_thread");
         &src[start..start + end]
     }
@@ -91,13 +91,13 @@ mod tests {
         let s = read_anchor(SCHEDULER);
         let f = flat(&s);
         assert!(
-            f.contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            f.contains("was_dying=entry.tcb.dying;dead_generation=entry.tcb.generation;entry.tcb.dying=true;"),
             "the mark no longer captures the pre-mark flag"
         );
         assert_eq!(
             s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
                 .count(),
-            3,
+            6,
             "a fail-closed gate lacks the conditional restore — M-I1-1 arm (i) incomplete"
         );
         assert_eq!(
@@ -440,9 +440,10 @@ mod tests {
         let arm = &y[pos(&y, "SYS_TCB_BIND_THREAD")..];
         let resolve_at = pos(arm, "scheduler::thread_idx_by_tid(frame.rsi)");
         let hold_at = pos(arm, "with_tcb_object_mut(&tcb_cap");
-        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| (tcb.tid, tcb.dying))");
+        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| {
+                        (tcb.tid, tcb.dying, tcb.generation)");
         let tid_at = pos(arm, "tid == frame.rsi");
-        let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx)");
+        let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx, bind_gen)");
         assert!(
             resolve_at < hold_at && hold_at < check_at && check_at < tid_at && tid_at < bind_at,
             "the re-resolution ordering moved — the m-I1-1 seam"

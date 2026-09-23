@@ -221,14 +221,26 @@ pub(super) fn decode_vspace_root_for_caller(
 
 /// REV-01: the target's stored CSpace root as an exact `ObjectHandle` —
 /// generation-exact comparison, so a recycled root id can never alias.
+///
+/// a-tcb-corr (F-TCB-1-4): the read is incarnation-exact too — when
+/// `expected_generation` is given (every bound door), the root is read
+/// only while the probed incarnation still occupies the slot.
 pub(super) fn thread_cspace_root_handle(
     thread_idx: usize,
+    expected_generation: Option<u64>,
 ) -> Result<crate::cap::capability::ObjectHandle, &'static str> {
-    scheduler::with_tcb_mut(thread_idx, |tcb| {
-        tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
-    })
-    .and_then(|root| root)
-    .ok_or("target thread has no CSpace root")
+    match scheduler::with_tcb_mut(thread_idx, |tcb| {
+        if expected_generation.is_some_and(|expected| tcb.generation != expected) {
+            return Err("thread incarnation changed since the capability probe");
+        }
+        tcb.cspace_root
+            .as_ref()
+            .map(|cap| cap.object_handle())
+            .ok_or("target thread has no CSpace root")
+    }) {
+        Some(result) => result,
+        None => Err("target thread has no CSpace root"),
+    }
 }
 
 /// Root identity is a full-handle compare: `(id, generation)` — a
@@ -318,13 +330,26 @@ pub(super) fn release_provisioned_user_stack(
     }
 }
 
-pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
+/// Resolve a bound TCB cap to its thread's (idx, generation) pair.
+///
+/// a-tcb-corr (F-TCB-1-4): the probe binds the RECORDED incarnation —
+/// both halves were written under the bind's own holds, so the pair
+/// describes a single thread identity. The occupancy revalidation
+/// compares the live slot's generation, not just "an occupant": a
+/// recycled index's next thread never resolves for a stale record.
+/// Every door carries the pair into its mutator, which re-checks the
+/// generation inside the mutation hold.
+pub(super) fn bound_tcb_thread_idx(
+    tcb_cap: &Capability,
+) -> Result<(usize, u64), &'static str> {
     match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
-        tcb_obj.bound_thread_idx()
+        tcb_obj.bound_thread()
     }) {
-        Some(Some(idx)) => {
-            if scheduler::with_tcb_mut(idx, |_| ()).is_some() {
-                Ok(idx)
+        Some(Some((idx, generation))) => {
+            if scheduler::with_tcb_mut(idx, |tcb| tcb.generation == generation)
+                .unwrap_or(false)
+            {
+                Ok((idx, generation))
             } else {
                 Err("TCB object bound thread no longer exists")
             }

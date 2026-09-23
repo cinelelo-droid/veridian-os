@@ -100,7 +100,7 @@ mod tests {
             .find("CapType::Tcb =>")
             .map(|i| &pins[i..i + 900])
             .expect("reclaim_pins must have a Tcb arm");
-        for needle in ["bound_thread_idx()", "with_tcb_mut"] {
+        for needle in ["bound_thread()", "with_tcb_mut"] {
             assert!(
                 tcb_arm.contains(needle),
                 "reclaim_pins Tcb arm must be conditional on {needle}"
@@ -161,7 +161,7 @@ mod tests {
             .find("(tcb.vspace_root, tcb.vspace_generation)")
             .expect("delete arm must capture the bound VSpace (root, generation)");
         let del_pos = arm
-            .find("scheduler::delete_thread(target_idx)")
+            .find("scheduler::delete_thread(target_idx, Some(target_gen))")
             .expect("delete arm must call delete_thread");
         let scan_pos = arm
             .find("scheduler::MAX_THREADS")

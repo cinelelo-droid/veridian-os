@@ -589,7 +589,7 @@ mod tests {
         let reap_start = sched.find("fnreap_exited_thread").expect("reap_exited_thread gone");
         let reap_body = &sched[reap_start..(reap_start + 2600).min(sched.len())];
         let delete_at = reap_body
-            .find("ifdelete_thread(thread_idx).is_err(){return;}")
+            .find("ifdelete_thread_reaping(thread_idx,Some(thread_generation)).is_err(){return;}")
             .expect("the delete-first gate moved");
         let consume_at = reap_body
             .find("*slot=(usize::MAX,crate::mm::address::PhysAddr::ZERO,0,false);")
@@ -606,7 +606,7 @@ mod tests {
         // typed error exists in both ABI surfaces; every blocked arm
         // checks it.
         let susp_start = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let susp_body = &sched[susp_start..(susp_start + 2400).min(sched.len())];
+        let susp_body = &sched[susp_start..(susp_start + 4200).min(sched.len())];
         assert!(
             susp_body.contains("entry.tcb.ipc_wait_cancelled=true;"),
             "suspend no longer arms the cancel flag"

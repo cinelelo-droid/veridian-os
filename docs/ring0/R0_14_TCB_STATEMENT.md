@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,088** | **+4,704** |
+| `kernel/src` LoC | 140,384 | **145,580** | **+5,196** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -271,6 +271,34 @@ walker belts + PS-leaf descent refusal + live-slot refusal +
 lapic base probe — +1 `unsafe` for `unsafe { read_msr }` — +
 SAFETY docs + the owned-bits MISC r-m-w), `arch/x86_64/vmx` +63
 (the compile-verified twin) — 144,751 carried to 145,088.
+(xxvi) +492 +0 `unsafe` +0 `asm!` — `a-tcb-corr` (the
+audit-tcb-1 corrective): `sched/scheduler` +298 (the
+F-TCB-1-1 drain tuple's gen + `!dying` + `affinity_mask`
+consults + `message.generation` stamp, the F-TCB-1-2
+configure state gates, the F-TCB-1-3 `dying` typed
+refusals on every re-admission path + `pick_next`'s
+`!dying` leg + the twelve `expected_generation` entry
+points, the F-TCB-1-5 committed-exit refusal family +
+the `delete_thread`/`delete_thread_reaping`/
+`delete_thread_impl` signature plumbing,
+`sched/placement` +8 — the `MigrationMessage.generation`
+field, `sched/mod` +0 — the `delete_thread(.., None)`
+callers, `sched/pi_selftest` +0 — same),
+`cap/space` +44 (the F-TCB-1-4 `bound_thread` idx+gen
+record + projectors + generation-exact unbind +
+reclaim's gen-exact Tcb arm), `syscall/mod` +117 (the
+door-level gen plumbing — `(target_idx, target_gen)`
+destructures on every bound call, `Some(target_gen)` to
+every mutator, the BIND arms' `(tid, dying,
+generation)` in-hold re-verifies + gen-bound records,
+MIGRATE's gen tuple + refuse arms, the rules-engine
+priority pair), `syscall/helpers` +25 minus the mirror
+(the `bound_tcb_thread_idx` occupancy+gen revalidation
+tuple + `thread_cspace_root_handle`'s
+`expected_generation` param) — 145,088 carried to
+145,580. Hop (xxvi) carries +0 `unsafe` +0 `asm!` (the
+gates and gen plumbing are all
+`forbid(unsafe_code)`-rooted safe code).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -278,12 +306,12 @@ SAFETY docs + the owned-bits MISC r-m-w), `arch/x86_64/vmx` +63
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,475 | **282** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,823 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `syscall/` | 5 | 8,965 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 6,952 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 7,258 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,238 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,282 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -291,7 +319,7 @@ SAFETY docs + the owned-bits MISC r-m-w), `arch/x86_64/vmx` +63
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,088** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,580** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

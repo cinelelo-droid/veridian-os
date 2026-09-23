@@ -45,7 +45,7 @@ fn pi_fields(idx: usize) -> (u8, Option<(usize, u8)>, Option<usize>) {
 }
 
 fn free_test_tcb(idx: usize) {
-    let _ = scheduler::delete_thread(idx);
+    let _ = scheduler::delete_thread(idx, None);
 }
 
 /// (a) Donation established: a high-priority caller reply-waits on a
@@ -223,7 +223,7 @@ fn test_exit_purge() {
     assert_eq!(pi_fields(server).1, Some((client, DONOR_HI)));
 
     assert!(
-        scheduler::delete_thread(client).is_ok(),
+        scheduler::delete_thread(client, None).is_ok(),
         "exit path must delete the donor"
     );
     assert!(

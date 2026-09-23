@@ -286,7 +286,7 @@ mod tests {
         });
         let _ = PMM.lock().take_free_log();
         vmm::destroy_vspace(v_d, vmm::vspace_generation_of(v_d), &space).expect("destroy_vspace");
-        scheduler::delete_thread(5).expect("delete destroyed-vspace thread");
+        scheduler::delete_thread(5, None).expect("delete destroyed-vspace thread");
 
         // Thread 6: stack in a VSpace that was never registered.
         let v_n = PhysAddr::new(0x0301_0000);
@@ -303,7 +303,7 @@ mod tests {
                 t
             },
         });
-        scheduler::delete_thread(6).expect("delete never-registered-vspace thread");
+        scheduler::delete_thread(6, None).expect("delete never-registered-vspace thread");
 
         let classes = scheduler::DELETE_THREAD_VSPACE_CLASS.lock().clone();
         assert_eq!(

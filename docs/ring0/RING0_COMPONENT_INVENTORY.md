@@ -540,3 +540,27 @@ refusal + live-slot refusal + lapic base probe (+1 `unsafe` for
 `unsafe { read_msr }`, `arch/` 281→282) + SAFETY docs + the
 owned-bits MISC r-m-w; `arch/x86_64/vmx.rs` +63/+0 — the
 compile-verified twin); `asm!` unchanged.
+
+
+## a-tcb-corr recount row (2026-09-23 — re-derived post-a-tcb-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 145,580 LoC / 564 lexical unsafe / 133 `asm!`** — +492
+LoC net, +0 unsafe over the a-vmm-corr figure; the a-tcb-corr
+kernel/src delta (`sched/scheduler` +298/+0 — the F-TCB-1-1
+drain revalidation tuple's `generation` + `!dying` +
+`affinity_mask` consults and `message.generation` stamp, the
+F-TCB-1-2 configure-state gates, the F-TCB-1-3 `dying` typed
+refusals on start/resume/unblock/rollback + `pick_next_inner`'s
+`!dying` leg + the twelve `expected_generation` entry-point
+guards, the F-TCB-1-5 committed-exit refusal family +
+`delete_thread_reaping`/`delete_thread_impl` plumbing;
+`sched/placement` +8 — `MigrationMessage.generation`;
+`sched/mod` +0 + `sched/pi_selftest` +0 — the
+`delete_thread(.., None)` callers; `cap/space` +44 — the
+F-TCB-1-4 `bound_thread: Option<(usize, u64)>` record +
+projectors + generation-exact unbind + reclaim's gen-exact
+arm; `syscall/mod` +117 — the door-level generation plumbing
+and in-hold re-verifies; `syscall/helpers` +25 — the
+bound-idx + `thread_cspace_root_handle` generation guards);
+`asm!` unchanged.

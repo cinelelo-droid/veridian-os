@@ -1148,6 +1148,7 @@ fn begin_remote_migration(
     if entry.tcb.assigned_cpu as usize != source_cpu
         || entry.tcb.state != ThreadState::Ready
         || entry.tcb.active_on_cpu.is_some()
+        || entry.tcb.dying
     {
         return Err("thread is not a source-ready migration candidate");
     }
@@ -1156,8 +1157,12 @@ fn begin_remote_migration(
     }
     entry.tcb.migration_generation = entry.tcb.migration_generation.wrapping_add(1);
     let local_sequence = entry.tcb.migration_generation;
-    let message =
+    let mut message =
         placement::MigrationMessage::for_tcb(thread_idx, source_cpu, target_cpu, local_sequence);
+    // a-tcb-corr (F-TCB-1-1): stamp the producing incarnation — the
+    // destination drain consults it against the live occupant, so a
+    // stranded message can never deliver the slot's next thread.
+    message.generation = entry.tcb.generation;
     entry.tcb.is_migrating = true;
     entry.tcb.migration_sequence = message.sequence;
     entry.tcb.migration_deadline = MIGRATION_EPOCH
@@ -1230,6 +1235,10 @@ fn rollback_timed_out_migration(
     entry.tcb.migration_deadline = 0;
     let destination_cpu = entry.tcb.migration_destination.take();
     let _ = destination_cpu;
+    // a-tcb-corr (F-TCB-1-3): the bookkeeping still clears, but a marked
+    // thread's source placement is never re-admitted — re-admission
+    // would queue a zombie.
+    let still_dying = entry.tcb.dying;
     drop(thread);
     // F-21-2-1 (21.4a): if the message is still staged on the source — the
     // decision reverted before the save-completion publication edge —
@@ -1242,7 +1251,9 @@ fn rollback_timed_out_migration(
     ) {
         source_queue.staged_migration = None;
     }
-    push_ready_back_inner(&mut source_queue, priority, thread_idx);
+    if !still_dying {
+        push_ready_back_inner(&mut source_queue, priority, thread_idx);
+    }
     #[cfg(feature = "r01c2-smp-migration")]
     if r01c2_is_rx(thread_idx) && R01C2_TIMEOUT_HELD_MESSAGE.load(Ordering::Acquire) == sequence {
         let message = placement::MigrationMessage::for_tcb(
@@ -1451,14 +1462,17 @@ pub(crate) fn pi_move_donation(donor: usize, new_peer: Option<usize>) {
     let old_peer = {
         let mut guard = THREADS[donor].lock();
         match guard.as_mut() {
-            Some(entry) => {
+            // a-tcb-corr (F-TCB-1-6 partial): a marked donor's edge is
+            // never re-grafted — the full (idx,generation) graft
+            // discipline carries to the PI follow-up audit.
+            Some(entry) if !entry.tcb.dying => {
                 let old = entry.tcb.pi_donated_to;
                 if old != new_peer {
                     entry.tcb.pi_donated_to = new_peer;
                 }
                 old
             }
-            None => return,
+            _ => return,
         }
     };
     if let Some(old) = old_peer {
@@ -1520,11 +1534,21 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
             } else {
                 let mut guard = THREADS[migrated_idx].lock();
                 guard.as_mut().and_then(|entry| {
+                    // a-tcb-corr (F-TCB-1-1/-1-3/-1-7): the tuple now
+                    // carries the producer-stamped slot generation (a
+                    // stranded message can never deliver the recycled
+                    // slot's next thread), a `!dying` read-side gate
+                    // (no re-admission of a marked thread), and the
+                    // affinity-mask consult — a destination outside the
+                    // mask refuses before any queue write.
                     if entry.tcb.assigned_cpu == message.source_cpu as u8
                         && entry.tcb.state == ThreadState::Ready
                         && entry.tcb.is_migrating
                         && entry.tcb.migration_sequence == message.sequence
                         && message.destination_cpu == cpu
+                        && entry.tcb.generation == message.generation
+                        && !entry.tcb.dying
+                        && entry.tcb.affinity_mask & (1u64 << cpu) != 0
                     {
                         let priority = entry.tcb.priority as usize;
                         // This mutation shares the same TCB lock as validation,
@@ -1813,18 +1837,23 @@ pub fn enter_vcpu_run(thread_idx: usize) -> Option<crate::vm::ActiveVcpuGuard> {
     ))
 }
 
-/// Retrieve thread index by TID.
+/// Retrieve thread index by TID, witnessed by the slot's generation.
+///
+/// a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation) under ONE
+/// lock — the pair describes a single incarnation, so a later mutator
+/// can revalidate the same THREADS identity instead of trusting a bare
+/// index an erase+recycle window could reissue.
 ///
 /// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
 /// returned; they are not addressable as real threads.
-pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
+pub fn thread_idx_by_tid(tid: u64) -> Option<(usize, u64)> {
     if tid == Tcb::PLACEHOLDER_TID {
         return None;
     }
     for idx in 0..MAX_THREADS {
         if let Some(entry) = &*THREADS[idx].lock() {
             if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
-                return Some(idx);
+                return Some((idx, entry.tcb.generation));
             }
         }
     }
@@ -1840,7 +1869,12 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
                 if let Some(ref entry) = *thread {
                     (
                         entry.tcb.next_ready,
-                        entry.tcb.state == ThreadState::Ready && !entry.tcb.is_migrating,
+                        // a-tcb-corr (F-TCB-1-3): `!dying` — a marked
+                        // thread is never a pick candidate even if its
+                        // node is still linked.
+                        entry.tcb.state == ThreadState::Ready
+                            && !entry.tcb.is_migrating
+                            && !entry.tcb.dying,
                     )
                 } else {
                     (None, false)
@@ -2848,6 +2882,11 @@ pub fn unblock_thread(thread_idx: usize) {
                 drop(q);
                 continue;
             }
+            // a-tcb-corr (F-TCB-1-3): never re-admit a marked thread —
+            // a zombie's wake is dropped in place, never re-queued.
+            if entry.tcb.dying {
+                break;
+            }
             match entry.tcb.state {
                 ThreadState::BlockedOnSend
                 | ThreadState::BlockedOnReceive
@@ -2967,7 +3006,17 @@ pub fn r01c2_prepare_runtime(thread_indices: [usize; 3]) {
 }
 
 /// Set thread priority.
-pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'static str> {
+///
+/// `expected_generation` is the a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline: a bound door's probe carries the bound record's
+/// (idx, generation), and the mutation hold re-checks it so an
+/// erase+recycle between probe and use can never retarget the call
+/// onto the slot's next occupant. Internal callers pass `None`.
+pub fn set_thread_priority(
+    thread_idx: usize,
+    new_priority: u8,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2985,6 +3034,12 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
             drop(thread);
             drop(q);
             continue;
+        }
+
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
         }
 
         if entry.tcb.priority == new_priority {
@@ -3015,7 +3070,13 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
 }
 
 /// Suspend thread execution.
-pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
+pub fn suspend_thread(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     let irq_was_enabled = disable_interrupts();
     let mut pending = None;
     // a-ipc-corr (F-IPC-1-1): when a suspended wait is cancelled, its
@@ -3043,6 +3104,19 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
             drop(thread);
             drop(q);
             continue;
+        }
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                break Err("thread incarnation changed since the capability probe");
+            }
+        }
+        // a-tcb-corr (A-TCB-1-1): suspending a thread with a mailbox in
+        // flight would strand the delivery — the destination's consult
+        // no longer sees `Ready`, the rollback cannot restore source
+        // placement, and `is_migrating` stays latched until resume.
+        // Refuse typed; the flight settles, then suspend proceeds.
+        if entry.tcb.is_migrating {
+            break Err("thread has a migration in flight");
         }
         match entry.tcb.state {
             ThreadState::Inactive => break Err("cannot suspend inactive thread"),
@@ -3121,7 +3195,13 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
 }
 
 /// Resume suspended thread.
-pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
+pub fn resume_thread(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3139,6 +3219,16 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
             drop(thread);
             drop(q);
             continue;
+        }
+
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
+        // a-tcb-corr (F-TCB-1-3): never re-admit a marked thread.
+        if entry.tcb.dying {
+            return Err("cannot resume a dying thread");
         }
 
         if entry.tcb.state != ThreadState::Suspended {
@@ -3160,7 +3250,14 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
 }
 
 /// Set the CPU affinity mask for a thread.
-pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside every mutation hold.
+pub fn set_affinity(
+    thread_idx: usize,
+    affinity_mask: u64,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
@@ -3181,6 +3278,11 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
         current_cpu = entry.tcb.assigned_cpu as usize;
         state = entry.tcb.state;
         is_active = entry.tcb.active_on_cpu.is_some();
@@ -3215,6 +3317,7 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
                 if entry.tcb.assigned_cpu as usize != current_cpu
                     || entry.tcb.state != ThreadState::Ready
                     || entry.tcb.is_migrating
+                    || entry.tcb.dying
                 {
                     return Err("thread state changed during affinity migration");
                 }
@@ -3265,6 +3368,13 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
             }
             let mut thread = THREADS[thread_idx].lock();
             if let Some(entry) = thread.as_mut() {
+                // a-tcb-corr (A-TCB-1-1): a direct affinity write under
+                // an in-flight migration diverges the drain's source
+                // revalidation — refuse instead of stranding the
+                // mailbox.
+                if entry.tcb.is_migrating {
+                    return Err("cannot reassign a thread with a migration in flight");
+                }
                 entry.tcb.affinity_mask = affinity_mask;
                 entry.tcb.assigned_cpu = valid_cpu as u8;
                 if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
@@ -3293,7 +3403,14 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
 }
 
 /// Migrate a thread to another CPU core.
-pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
+pub fn migrate_thread_core(
+    thread_idx: usize,
+    target_cpu: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
@@ -3304,14 +3421,29 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
     let (source_cpu, priority) = {
         let thread = THREADS[thread_idx].lock();
         let entry = thread.as_ref().ok_or("thread not found")?;
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
         if entry.tcb.assigned_cpu as usize == target_cpu {
             return Ok(());
         }
         if entry.tcb.is_migrating {
             return Err("thread is already migrating");
         }
+        // a-tcb-corr (F-TCB-1-3): never migrate a marked thread.
+        if entry.tcb.dying {
+            return Err("cannot migrate a dying thread");
+        }
         if entry.tcb.state != ThreadState::Ready || entry.tcb.active_on_cpu.is_some() {
             return Err("only a non-running Ready thread may migrate");
+        }
+        // a-tcb-corr (F-TCB-1-7): the request consults the same mask
+        // the destination drain enforces — an out-of-mask destination
+        // is refused here instead of stranding in the mailbox.
+        if entry.tcb.affinity_mask & (1u64 << target_cpu) == 0 {
+            return Err("migration target is outside the thread's affinity mask");
         }
         (entry.tcb.assigned_cpu as usize, entry.tcb.priority as usize)
     };
@@ -3342,6 +3474,7 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
 pub fn request_current_thread_migration(
     thread_idx: usize,
     target_cpu: usize,
+    expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
@@ -3359,6 +3492,11 @@ pub fn request_current_thread_migration(
 
     let mut thread = THREADS[thread_idx].lock();
     let entry = thread.as_mut().ok_or("thread not found")?;
+    if let Some(expected_gen) = expected_generation {
+        if entry.tcb.generation != expected_gen {
+            return Err("thread incarnation changed since the capability probe");
+        }
+    }
     if entry.tcb.assigned_cpu as usize != cpu
         || entry.tcb.state != ThreadState::Running
         || entry.tcb.active_on_cpu != Some(cpu as u8)
@@ -3384,6 +3522,9 @@ pub fn request_current_thread_migration(
 /// `create_user_thread` rdi channel of the entry-register convention —
 /// R0.8 §3 driver-domain DDENV delivery; `0` keeps the regular
 /// convention of a zeroed initial `RDI`).
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
 pub fn configure_user_thread(
     thread_idx: usize,
     entry: u64,
@@ -3391,12 +3532,29 @@ pub fn configure_user_thread(
     vspace: PhysAddr,
     cspace_root: Option<Capability>,
     initial_rdi: u64,
+    expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
     let mut thread = THREADS[thread_idx].lock();
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
 
-    if entry_slot.tcb.state == ThreadState::Running {
-        return Err("cannot configure running thread");
+    if let Some(expected_gen) = expected_generation {
+        if entry_slot.tcb.generation != expected_gen {
+            return Err("thread incarnation changed since the capability probe");
+        }
+    }
+
+    // a-tcb-corr (F-TCB-1-2): configure is the pre-start transition —
+    // only an Inactive TCB may be overwritten. A Ready target would
+    // orphan its linked node in place (`ready_count` permanently
+    // inflated, the F-SCH-1-1 invariant class); BlockedOn* keeps
+    // wait-links + leaks `ipc_wait_cancelled`; Suspended/Faulted erases
+    // the park. Never write state while links exist.
+    if entry_slot.tcb.state != ThreadState::Inactive {
+        return Err("cannot configure a non-inactive thread");
+    }
+    // a-tcb-corr (F-TCB-1-3): never re-stage a marked thread.
+    if entry_slot.tcb.dying {
+        return Err("cannot configure a dying thread");
     }
 
     entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
@@ -3439,7 +3597,13 @@ pub fn configure_user_thread(
 }
 
 /// Start thread execution.
-pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
+pub fn start_thread(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3457,6 +3621,18 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
             drop(thread);
             drop(q);
             continue;
+        }
+
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
+        // a-tcb-corr (F-TCB-1-3): never re-admit a marked thread — a
+        // REVOKE cap's START in the mark→reap window must not re-queue
+        // the zombie.
+        if entry.tcb.dying {
+            return Err("cannot start a dying thread");
         }
 
         if entry.tcb.context.rip == 0 {
@@ -3479,11 +3655,15 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
 }
 
 /// Resume thread from faulted state.
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline, checked inside the mutation hold.
 pub fn fault_reply_thread(
     thread_idx: usize,
     action: u64,
     restart_entry: Option<u64>,
     fault_patch: Option<FaultPatchRequest>,
+    expected_generation: Option<u64>,
 ) -> Result<(), &'static str> {
     loop {
         let (cpu, state) = {
@@ -3511,6 +3691,17 @@ pub fn fault_reply_thread(
             drop(thread);
             drop(q);
             continue;
+        }
+
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
+        // a-tcb-corr (F-TCB-1-3): a Faulted→Ready reply is a
+        // re-admission path — refuse it on a marked thread.
+        if entry.tcb.dying {
+            return Err("cannot fault-reply a dying thread");
         }
 
         if entry.tcb.state != ThreadState::Faulted
@@ -3637,7 +3828,35 @@ pub fn fault_reply_thread(
 }
 
 /// Delete a thread.
-pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+///
+/// `expected_generation` — a-tcb-corr (F-TCB-1-4) incarnation
+/// discipline: a bound door's probe carries the bound record's
+/// (idx, generation); both the preflight and the authoritative hold
+/// re-check it, so an erase+recycle between probe and use can never
+/// delete the slot's next occupant. Internal callers pass `None`.
+pub fn delete_thread(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    delete_thread_impl(thread_idx, expected_generation, false)
+}
+
+/// The pending-exit reaper's own erase. Its COMMITTED record is the
+/// reaper's to consume, so the door-facing committed-exit refusal
+/// (F-TCB-1-5) must not refuse it — every other gate (incarnation,
+/// migration, switch slot, vCPU) still stands.
+fn delete_thread_reaping(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+) -> Result<(), &'static str> {
+    delete_thread_impl(thread_idx, expected_generation, true)
+}
+
+fn delete_thread_impl(
+    thread_idx: usize,
+    expected_generation: Option<u64>,
+    reaping: bool,
+) -> Result<(), &'static str> {
     // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
     // still deferred (mid switch-out) must not enter the dying path at all.
     // The authoritative gate re-checks under both scheduler locks in the
@@ -3655,6 +3874,29 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
             return Err("thread is inside a vCPU run");
         }
+        // a-tcb-corr (F-TCB-1-4): a bound door's probe names an
+        // incarnation — refuse before the mark lands on the recycled
+        // slot's next occupant. Authoritative re-check below.
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
+        // a-tcb-corr (F-TCB-1-1): a mailbox may be in flight naming
+        // this slot — refuse typed rather than strand its delivery
+        // onto the slot's next occupant. The migration completes or
+        // rolls back, then delete proceeds.
+        if entry.tcb.is_migrating {
+            return Err("thread has a migration in flight");
+        }
+        // a-tcb-corr (F-TCB-1-5): a COMMITTED pending-exit record is
+        // the reaper's lifecycle — a door delete must not erase the
+        // slot its recorded destroy names. The commit survives; the
+        // door retries once the reaper has consumed it. The reaper's
+        // own erase is exempt.
+        if !reaping && pending_exit_committed(thread_idx) {
+            return Err("thread has a committed pending exit — teardown is the reaper's");
+        }
     }
 
     // T2: mark the TCB as dying before any queue access. Once this bit is
@@ -3667,10 +3909,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     // refused delete revokes its own mark and leaves the exit path's
     // standing, so the reaper's `dying && Inactive` still fires.
     let was_dying;
+    // a-tcb-corr (F-TCB-1-4): the marked incarnation's generation is
+    // captured with the mark — the post-erase unbind sweep clears only
+    // records still naming THIS (idx, gen), so a fresh re-bind of the
+    // recycled index is never over-cleared.
+    let dead_generation;
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
         was_dying = entry.tcb.dying;
+        dead_generation = entry.tcb.generation;
         entry.tcb.dying = true;
     }
 
@@ -3694,6 +3942,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
     let mut bound_tcb_objects = [0u64; crate::cap::space::MAX_REGISTRY_TCBS];
     let bound_tcb_count = crate::cap::space::tcb_objects_bound_to_thread(
         thread_idx,
+        dead_generation,
         &mut bound_tcb_objects,
     );
 
@@ -3716,6 +3965,40 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             drop(thread);
             drop(q);
             continue;
+        }
+
+        // a-tcb-corr (F-TCB-1-4): the probe's incarnation must still own
+        // the slot — a recycled occupant is refused before any state is
+        // unlinked, and the mark below restores on the innocent.
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+                drop(thread);
+                drop(q);
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
+
+        // a-tcb-corr (F-TCB-1-5): a COMMITTED pending-exit record is the
+        // reaper's lifecycle — erase+release would strand its recorded
+        // VSpace. Refuse typed; the commit survives. The reaper's own
+        // erase (reaping) is the sole exception.
+        if !reaping && pending_exit_committed(thread_idx) {
+            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            drop(thread);
+            drop(q);
+            return Err("thread has a committed pending exit — teardown is the reaper's");
+        }
+
+        // a-tcb-corr (F-TCB-1-1): a mailbox message may still be in
+        // flight naming this slot — the drain's revalidation reads
+        // is_migrating and would deliver the slot's NEXT occupant to a
+        // stale destination. Refuse while the flight is live.
+        if entry.tcb.is_migrating {
+            entry.tcb.dying = was_dying || pending_exit_committed(thread_idx);
+            drop(thread);
+            drop(q);
+            return Err("thread has a migration in flight");
         }
 
         // AUD-055 authoritative gate: while the thread still owns this core's
@@ -3843,6 +4126,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         crate::cap::space::unbind_all_tcb_objects_bound_to(
             &bound_tcb_objects[..bound_tcb_count],
             thread_idx,
+            dead_generation,
         );
 
         // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
@@ -4181,7 +4465,7 @@ pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCou
 /// next `clear_last_switched_out` retries — correct under any switch
 /// interleaving. A non-active destroy error is logged and the record
 /// dropped (that VSpace leaks, visibly, rather than wedging process exit).
-fn reap_exited_thread(thread_idx: usize) {
+fn reap_exited_thread(thread_idx: usize, thread_generation: u64) {
     // Find the pending record — root AND its bound incarnation: the
     // destroy below targets exactly the recorded incarnation; a
     // mismatched one (record is stale for a re-issued phys) is refused
@@ -4218,7 +4502,13 @@ fn reap_exited_thread(thread_idx: usize) {
     // consumed the record first and silently ignored the refusal — a
     // zombie record is better than a zombie thread whose VSpace record
     // is gone.
-    if delete_thread(thread_idx).is_err() {
+    //
+    // a-tcb-corr (F-TCB-1-5/-1-4): this is the COMMITTED record's own
+    // erase — `delete_thread_reaping` is the sole exemption from the
+    // door-facing committed-exit refusal, and the ready probe's
+    // generation is re-validated inside so a re-issued index is never
+    // reaped under a stale probe.
+    if delete_thread_reaping(thread_idx, Some(thread_generation)).is_err() {
         return;
     }
 
@@ -4360,15 +4650,20 @@ pub extern "C" fn clear_last_switched_out() {
         if *idx == usize::MAX {
             continue;
         }
-        let ready = {
+        // a-tcb-corr (F-TCB-1-4): the probe captures the incarnation
+        // with the mark — the erase re-validates it, so an index
+        // recycled between probe and use can never carry a stale reap.
+        let ready_gen = {
             let thread = THREADS[*idx].lock();
             match thread.as_ref() {
-                Some(entry) => entry.tcb.dying && entry.tcb.state == ThreadState::Inactive,
-                None => false,
+                Some(entry) if entry.tcb.dying && entry.tcb.state == ThreadState::Inactive => {
+                    Some(entry.tcb.generation)
+                }
+                _ => None,
             }
         };
-        if ready {
-            reap_exited_thread(*idx);
+        if let Some(incarnation) = ready_gen {
+            reap_exited_thread(*idx, incarnation);
         }
     }
 }
@@ -4575,8 +4870,11 @@ pub fn handle_pull_task_ipi() {
                             // Affinity alone would steal a ghost entry
                             // (e.g. a stale-timer push) and rewrite its
                             // prev/next links against the wrong queue.
+                            // a-tcb-corr (F-TCB-1-3): `!dying` — a marked
+                            // thread is never a steal candidate.
                             if entry.tcb.state == ThreadState::Ready
                                 && !entry.tcb.is_migrating
+                                && !entry.tcb.dying
                                 && (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0
                             {
                                 valid = true;

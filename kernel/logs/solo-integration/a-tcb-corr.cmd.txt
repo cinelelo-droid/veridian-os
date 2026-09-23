@@ -1,0 +1,120 @@
+# a-tcb-corr — the audit-tcb-1 corrective: all seven findings of
+# docs/audits/AUDIT-REPORT-TCB-1.md (0c/3M/4m/0n + 11 notes) discharged
+# on corr/tcb-1, cut from hoplite/parion-f1e092d0 tip 4f954bc3.
+# Corrective lane: edits confined to the findings' surfaces —
+# kernel/src/sched/scheduler.rs (F-TCB-1-1 drain tuple gen/!dying/mask
+# legs + MigrationMessage.generation produce stamp, F-TCB-1-2 configure
+# state gate + dying gate, F-TCB-1-3 typed dying refusals on
+# start/resume/configure/fault_reply/migrate + unblock drop + rollback
+# still_dying consult + pick_next !dying leg, F-TCB-1-4 twelve
+# expected_generation entry points, F-TCB-1-5 committed-exit refusal
+# family + delete_thread/delete_thread_reaping/delete_thread_impl
+# plumbing, A-TCB-1-1 suspend/set_affinity is_migrating gates),
+# kernel/src/sched/placement.rs (MigrationMessage.generation field),
+# kernel/src/sched/mod.rs + kernel/src/sched/pi_selftest.rs +
+# kernel/src/component/consumer.rs (delete_thread(.., None) callers),
+# kernel/src/cap/space.rs (bound_thread: Option<(usize, u64)> record +
+# bind_thread(idx, gen) + bound_thread()/bound_thread_idx() projectors +
+# unbind_tcb_object_if_bound_to(idx, gen) exact-pair +
+# unbind_all_tcb_objects_bound_to + tcb_objects_bound_to_thread(idx, gen)
+# incarnation-exact + reclaim_pins gen-exact Tcb arm +
+# process_exit_shared_sibling_gate gen plumb),
+# kernel/src/syscall/helpers.rs (bound_tcb_thread_idx (idx, gen) probe +
+# occupancy revalidation + thread_cspace_root_handle expected_generation),
+# kernel/src/syscall/mod.rs (door-level gen plumbing — 11
+# (target_idx, target_gen) destructures, 23 Some(target_gen) mutator
+# calls, BIND arms' (tid, dying, generation) in-hold re-verifies +
+# bind_thread(target_idx, bind_gen) records + Ok((priority, bind_gen))
+# pairs + set_thread_priority(.., Some(bound_gen)), SET_FAULT_HANDLER
+# gen-guarded write, FAULT_GET_SNAPSHOT gen-guarded read, IOPORT_ENABLE
+# gen guard, MIGRATE gen tuple + refuse, rules-engine priority pair),
+# kernel/tests/r01a-host/src/lib.rs (mock delete_thread 2-arg mirror +
+# pub mod r_tcb_corr; at END), new pins r_tcb_corr.rs, re-aimed
+# r_tcb_audit1.rs (`/// F-X — Re-aim (a-tcb-corr): FIXED.` headers) +
+# cross-file re-aims, the recount waterfall (TCB hop (xxvi) + §1/§3
+# cells + three inventory doc tails + r42_2/r42_6/r_boot_rev1/
+# r_comp_rev1/r_mem_rev1/r_sys_rev1 constants),
+# docs/corr/TCB-1-CORRECTIVE.md, this sidecar, and one `| a-tcb-corr |`
+# row at the END of `## U-ledger`.
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-d26677c7ed3c4728b756ec32f99305ab)
+BASE: hoplite/parion-f1e092d0 @ 4f954bc3
+BRANCH: corr/tcb-1
+COMMITS: corr a-tcb-1: ×N
+SCOPE: F-TCB-1-1 (major -> FIXED) — MigrationMessage.generation stamped
+       entry.tcb.generation at produce-time (scheduler.rs :1165);
+       drain_push_mailbox revalidation tuple gains
+       `&& entry.tcb.generation == message.generation
+        && !entry.tcb.dying
+        && entry.tcb.affinity_mask & (1u64 << cpu) != 0` (:1549-1551);
+       delete_thread_impl refuses "thread has a migration in flight"
+       at both holds (:3890/:4001); suspend (:3119) + set_affinity
+       (:3376) refuse identically. F-TCB-1-2 (major -> FIXED) —
+       configure_user_thread refuses `state != Inactive` typed
+       "cannot configure a non-inactive thread" (:3553) + `dying`
+       (:3556) — never writes state while links exist. F-TCB-1-3
+       (major -> FIXED) — dying gate on every re-admission path:
+       start :3635 / resume :3231 / configure :3556 / fault_reply
+       :3704 / migrate :3437 typed refuses; unblock drops zombie wake
+       in place (:2883); rollback still_dying consult (:1241);
+       pick_next_inner runnable tuple `!dying` (:1877). F-TCB-1-4
+       (minor -> FIXED) — bound_tcb_thread_idx returns (idx, gen) and
+       revalidates tcb.generation occupancy (helpers.rs :342);
+       thread_idx_by_tid returns the pair (:1849); TcbObject.
+       bound_thread: Option<(usize, u64)>; exact-pair unbind;
+       gen-exact reclaim/capture; 11 door probes, 23 Some(target_gen)
+       calls, 12 expected_generation entry points x 14 incarnation
+       guards. F-TCB-1-5 (minor -> FIXED) — DELETE refuses "thread
+       has a committed pending exit — teardown is the reaper's"
+       (:3898/:3990); delete_thread_reaping's `reaping` bool exempts
+       only that gate — the commit survives, the sweep cannot wedge.
+       F-TCB-1-6 (minor -> CARRIED verbatim) — PI donation records
+       are pi-inheritance-gated and the feature is OFF
+       (pi-inheritance = []); named carry. F-TCB-1-7 (minor ->
+       FIXED) — folded into F-TCB-1-1's mask axis: affinity_mask
+       consulted at drain (:1551) + produce-side
+       request_current_thread_migration enforcement. Notes: A-1 FIXED
+       (suspend/set_affinity is_migrating gates), A-5 EXTENDED (8
+       writes / 6 conditional restores / 0 `= false`), A-2/A-3/A-4/
+       A-6/A-7/A-8/A-9/A-10/A-11 CARRIED verbatim.
+REPORT: docs/corr/TCB-1-CORRECTIVE.md
+PINS: kernel/tests/r01a-host/src/r_tcb_corr.rs (+7 `#[test]` fns at
+      lib.rs END) + re-aimed r_tcb_audit1.rs at equal-or-greater
+      strength + cross-file re-aims (r_i1_corr, r_i1_corr2,
+      r_i_audit1, r_i_rev1, r_i_rev2, r_i_rev3, r_i2_corr,
+      r_sched_audit1, r_sch_corr, r_sch_rev1, r_sch_r1_corr,
+      r_arch_r1_corr, r_arch_rev1, r_mem_r1_corr, r_mem_rev1,
+      r_boot_rev1, r_comp_rev1, r_comp_audit1, r28_7, r24_8c,
+      r19_vspace_b2, r_ipc_audit1, r_sys_r1_corr, r42_2, r42_6).
+RECOUNT: kernel/src at this tree — 248 .rs / 145,580 LoC /
+         564 lexical unsafe / 133 `asm!` (+492 LoC / +0 unsafe over
+         the a-vmm-corr merged base). Commands (verbatim):
+         `find kernel/src -name '*.rs' -exec cat {} + | wc -l` ->
+         145,580; `grep -rho 'unsafe fn\|unsafe {\|unsafe impl'
+         kernel/src | wc -l` -> 564; `grep -rhc 'asm!' kernel/src
+         --include='*.rs' | paste -sd+ | bc` -> 133. Doc tails:
+         `## a-tcb-corr recount row` appended to UNSAFE_INVENTORY /
+         RING0_COMPONENT_INVENTORY / KERNEL_INVARIANTS + hop (xxvi)
+         in R0_14 §2 + §1/§3 cells.
+
+GATES — verbatim, all run at this tree:
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  <verbatim tail recorded below>
+
+$ tools/check-abi-freeze.sh
+  PASS: frozen surface identical to committed manifest
+  (shared/ byte-identical; every refusal reuses the existing
+  &'static str typed convention — zero wire-shape changes; no new
+  wire code needed)
+
+$ cargo check -p veridian-kernel
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.04s
+  (warnings only — zero errors)
+
+# host-suite verbatim tail:
+
+  test result: ok. 3791 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in ~2s
+  (prior suite + 7 r_tcb_corr pins + all re-aimed cells green)

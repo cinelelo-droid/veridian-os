@@ -137,7 +137,7 @@ fn test_delete_switchout_refusal() {
     // Mid switch-out: deletion refuses, thread survives, no dying poison.
     scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = Some(0);
     assert!(
-        scheduler::delete_thread(slot).is_err(),
+        scheduler::delete_thread(slot, None).is_err(),
         "mid switch-out delete must refuse"
     );
     {
@@ -152,7 +152,7 @@ fn test_delete_switchout_refusal() {
     // Save complete: the same thread deletes cleanly and frees the slot.
     scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;
     assert!(
-        scheduler::delete_thread(slot).is_ok(),
+        scheduler::delete_thread(slot, None).is_ok(),
         "post-save delete must succeed"
     );
     assert!(
@@ -164,7 +164,7 @@ fn test_delete_switchout_refusal() {
     // current slot refuses and undoes the dying mark. Exercised on the BSP
     // idle thread, which must survive the attempt untouched.
     assert!(
-        scheduler::delete_thread(0).is_err(),
+        scheduler::delete_thread(0, None).is_err(),
         "current-thread delete must refuse"
     );
     {
@@ -315,7 +315,7 @@ fn test_ipc_timeout_stale_event() {
         scheduler::remove_from_ready_queues_inner(&mut q, slot);
     }
     scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;
-    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
 
     crate::serial_println!("[F201] stale timer event: PASS no-ghost + real-timeout-unchanged");
 }
@@ -445,7 +445,7 @@ fn test_ipc_commit_window_recheck() {
         t.reply_owed = None;
     });
 
-    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
     crate::serial_println!(
         "[F208] commit-window recheck: PASS expired-refused + timeout-cleared"
     );
@@ -633,7 +633,7 @@ fn test_ipc_deposit_commit_atomicity() {
         t.reply_thread = None;
         t.reply_owed = None;
     });
-    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+    assert!(scheduler::delete_thread(slot, None).is_ok(), "probe cleanup");
     crate::serial_println!(
         "[C1-1] deposit+commit atomicity: PASS happy + expired-refused + deposit-fail"
     );

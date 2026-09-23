@@ -212,7 +212,7 @@ mod tests {
         // stack included), then delete_thread runs — and must skip.
         let _ = PMM.lock().take_free_log();
         vmm::destroy_vspace(vspace, vmm::vspace_generation_of(vspace), &space).expect("destroy_vspace");
-        scheduler::delete_thread(5).expect("delete_thread");
+        scheduler::delete_thread(5, None).expect("delete_thread");
         let stack_frees = PMM
             .lock()
             .take_free_log()
@@ -240,7 +240,7 @@ mod tests {
             },
         });
         let _ = PMM.lock().take_free_log();
-        scheduler::delete_thread(6).expect("lone-thread delete");
+        scheduler::delete_thread(6, None).expect("lone-thread delete");
         let log = PMM.lock().take_free_log();
         assert_eq!(
             log.iter()
@@ -290,7 +290,9 @@ mod tests {
         // release-on-erase arms grew the body; widen the window so it
         // still covers the stack free. Re-aimed post-mem-r1-corr: the
         // generation tuple + CAP_SPACE-hold consult grew it further.
-        let window = &sched_src[dt..(dt + 16000).min(sched_src.len())];
+        // Re-aim (a-tcb-corr): the delete family (wrapper + reaping + impl)
+        // grew the span — widen the window to cover the impl body.
+        let window = &sched_src[dt..(dt + 22000).min(sched_src.len())];
         // C2-N1: the dead-vspace check is now the tri-state classifier —
         // `vspace_registration_state` (Destroyed vs NeverRegistered).
         let dead_check = window

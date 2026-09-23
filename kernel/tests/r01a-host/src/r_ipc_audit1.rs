@@ -262,7 +262,7 @@ mod tests {
             .find("crate::cap::space::remove_thread_from_ipc_queues(target_idx);")
             .expect("SYS_TCB_SUSPEND unlink missing");
         let suspend_pos = flat_m
-            .find("matchscheduler::suspend_thread(target_idx)")
+            .find("matchscheduler::suspend_thread(target_idx,Some(target_gen))")
             .expect("SYS_TCB_SUSPEND suspend call missing");
         assert!(
             unlink_pos < suspend_pos,

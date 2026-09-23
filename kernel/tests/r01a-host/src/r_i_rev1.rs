@@ -99,11 +99,11 @@ mod tests {
         assert_eq!(
             s.matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
                 .count(),
-            3,
+            6,
             "a fail-closed gate lacks the conditional restore — re-aim drifted"
         );
         assert!(
-            f.contains("was_dying=entry.tcb.dying;entry.tcb.dying=true;"),
+            f.contains("was_dying=entry.tcb.dying;dead_generation=entry.tcb.generation;entry.tcb.dying=true;"),
             "the mark's was_dying capture moved"
         );
         assert!(
@@ -149,9 +149,10 @@ mod tests {
         let arm = &y[pos(&y, "SYS_TCB_BIND_THREAD")..];
         let resolve_at = pos(arm, "scheduler::thread_idx_by_tid(frame.rsi)");
         let hold_at = pos(arm, "with_tcb_object_mut(&tcb_cap");
-        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| (tcb.tid, tcb.dying))");
+        let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| {
+                        (tcb.tid, tcb.dying, tcb.generation)");
         let tid_at = pos(arm, "tid == frame.rsi");
-        let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx)");
+        let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx, bind_gen)");
         assert!(
             resolve_at < hold_at
                 && hold_at < check_at

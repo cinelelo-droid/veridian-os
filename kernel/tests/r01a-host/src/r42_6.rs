@@ -356,7 +356,9 @@ mod tests {
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 145_088, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
+        // figure -> 145,580.
+        assert_eq!(loc, 145_580, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -364,7 +366,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "145,088", "564", "133"] {
+            for s in ["42.6", "9495733d", "248", "145,580", "564", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

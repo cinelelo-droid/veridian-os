@@ -113,7 +113,7 @@ mod tests {
     // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
-    const EXPECT_LOC: usize = 145_088;
+    const EXPECT_LOC: usize = 145_580;
     const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 

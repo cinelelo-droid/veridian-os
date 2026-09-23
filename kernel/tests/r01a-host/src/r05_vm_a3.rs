@@ -330,7 +330,7 @@ mod tests {
             .expect("prepare run");
 
         // While `active_vcpu` is still set, deletion must fail closed.
-        assert_eq!(scheduler::delete_thread(0), Err("thread is running a vCPU"));
+        assert_eq!(scheduler::delete_thread(0, None), Err("thread is running a vCPU"));
 
         // The TCB is still alive and `dying` is not left transiently true.
         {
@@ -350,6 +350,6 @@ mod tests {
 
         // Now deletion is allowed (the simple host harness clears dying
         // immediately; the kernel equivalent has further teardown).
-        assert!(scheduler::delete_thread(0).is_ok());
+        assert!(scheduler::delete_thread(0, None).is_ok());
     }
 }

@@ -528,7 +528,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // ONE combined hold (CAP_SPACE → THREADS[sender]). The
                     // deposit target is the current thread's CSpace — its
                     // root is fetched before taking CAP_SPACE.
-                    let receiver_root = match thread_cspace_root_handle(receiver_idx) {
+                    let receiver_root = match thread_cspace_root_handle(receiver_idx, None) {
                         Ok(root) => root,
                         Err(err) => {
                             crate::serial_println!(
@@ -1289,18 +1289,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if tcb_obj.bound_thread_idx().is_some() {
                         return Err("TCB object became bound during creation");
                     }
-                    tcb_obj.bind_thread(thread_idx);
+                    // a-tcb-corr (F-TCB-1-4): the binding records the
+                    // (idx, generation) incarnation — read inside this
+                    // same hold (CAP_SPACE → THREADS is the legal nest).
+                    let bound_gen = scheduler::with_tcb_mut(thread_idx, |tcb| {
+                        tcb.generation
+                    })
+                    .unwrap_or(0);
+                    tcb_obj.bind_thread(thread_idx, bound_gen);
                     Ok(())
                 });
             match bind_result {
                 Some(Ok(())) => {}
                 Some(Err(err)) => {
-                    let _ = scheduler::delete_thread(thread_idx);
+                    let _ = scheduler::delete_thread(thread_idx, None);
                     crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: {}", err);
                     return u64::MAX;
                 }
                 None => {
-                    let _ = scheduler::delete_thread(thread_idx);
+                    let _ = scheduler::delete_thread(thread_idx, None);
                     crate::serial_println!("[SYSCALL] SYS_TCB_CREATE: invalid TCB object");
                     return u64::MAX;
                 }
@@ -1400,14 +1407,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation)
+            // — every use below revalidates that incarnation inside its
+            // own hold.
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
@@ -1425,12 +1435,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // F-MEM-REV-1-1: capture the incarnation with the root — the
             // consult and destroy below name THIS binding, not whatever
             // the phys later re-issues as.
+            // a-tcb-corr (F-TCB-1-4): and THIS thread's incarnation — a
+            // recycled occupant's vspace is never captured for the
+            // bound record's teardown.
             let (bound_vspace, bound_generation) = scheduler::with_tcb_mut(target_idx, |tcb| {
-                (tcb.vspace_root, tcb.vspace_generation)
+                if tcb.generation == target_gen {
+                    (tcb.vspace_root, tcb.vspace_generation)
+                } else {
+                    (PhysAddr::ZERO, 0)
+                }
             })
             .unwrap_or((PhysAddr::ZERO, 0));
 
-            if let Err(err) = scheduler::delete_thread(target_idx) {
+            if let Err(err) = scheduler::delete_thread(target_idx, Some(target_gen)) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                 return u64::MAX;
             }
@@ -1476,9 +1493,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let clear_result =
                 crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
+                    .bound_thread()
                 {
-                    Some(bound_idx) if bound_idx == target_idx => {
+                    // a-tcb-corr (F-TCB-1-4): the clear is pair-exact —
+                    // a record re-bound to the recycled index's next
+                    // thread is never torn down by this door.
+                    Some((bound_idx, bound_gen))
+                        if bound_idx == target_idx && bound_gen == target_gen =>
+                    {
                         tcb_obj.unbind_thread();
                         Ok(())
                     }
@@ -1527,19 +1549,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Err("TCB object already bound; REVOKE right required to rebind")
                     }
                     _ => {
-                        tcb_obj.bind_thread(current_idx);
-                        Ok(tcb_obj.priority())
+                        // a-tcb-corr (F-TCB-1-4): (idx, generation) is
+                        // bound atomically under this hold.
+                        let bound_gen = scheduler::with_tcb_mut(current_idx, |tcb| {
+                            tcb.generation
+                        })
+                        .unwrap_or(0);
+                        tcb_obj.bind_thread(current_idx, bound_gen);
+                        Ok((tcb_obj.priority(), bound_gen))
                     }
                 });
 
             match result {
-                Some(Ok(priority)) => match scheduler::set_thread_priority(current_idx, priority) {
-                    Ok(()) => 0,
-                    Err(err) => {
-                        crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
-                        u64::MAX
+                Some(Ok((priority, bound_gen))) => {
+                    match scheduler::set_thread_priority(current_idx, priority, Some(bound_gen)) {
+                        Ok(()) => 0,
+                        Err(err) => {
+                            crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
+                            u64::MAX
+                        }
                     }
-                },
+                }
                 Some(Err(err)) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_CURRENT: {}", err);
                     u64::MAX
@@ -1567,8 +1597,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let target_idx = match scheduler::thread_idx_by_tid(frame.rsi) {
-                Some(idx) => idx,
+            // a-tcb-corr (F-TCB-1-4): the probe binds (idx,
+            // generation) — the bind inside the CAP_SPACE hold
+            // re-verifies that incarnation before recording it.
+            let (target_idx, target_gen) = match scheduler::thread_idx_by_tid(frame.rsi) {
+                Some(pair) => pair,
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: target tid not found");
                     return u64::MAX;
@@ -1582,7 +1615,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
@@ -1615,10 +1648,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // bound describe the same thread; a recycled idx
                     // carries a different tid (tids are never reused) and
                     // refuses here instead of binding an innocent.
-                    match scheduler::with_tcb_mut(target_idx, |tcb| (tcb.tid, tcb.dying)) {
-                        Some((tid, false)) if tid == frame.rsi => {}
+                    // a-tcb-corr (F-TCB-1-4): re-verify (tid, dying,
+                    // generation) — the recorded binding names the
+                    // re-verified incarnation, not whatever a recycled
+                    // index now carries.
+                    let bind_gen = match scheduler::with_tcb_mut(target_idx, |tcb| {
+                        (tcb.tid, tcb.dying, tcb.generation)
+                    }) {
+                        Some((tid, false, probed_gen)) if tid == frame.rsi => probed_gen,
                         _ => return Err("target thread is dying or gone"),
-                    }
+                    };
                     match tcb_obj.bound_thread_idx() {
                         Some(existing)
                             if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
@@ -1626,14 +1665,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Err("TCB object already bound; REVOKE right required to rebind")
                         }
                         _ => {
-                            tcb_obj.bind_thread(target_idx);
-                            Ok(tcb_obj.priority())
+                            tcb_obj.bind_thread(target_idx, bind_gen);
+                            Ok((tcb_obj.priority(), bind_gen))
                         }
                     }
                 });
 
             match result {
-                Some(Ok(priority)) => match scheduler::set_thread_priority(target_idx, priority) {
+                Some(Ok((priority, bound_gen))) => match scheduler::set_thread_priority(
+                    target_idx,
+                    priority,
+                    Some(bound_gen),
+                ) {
                     Ok(()) => 0,
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
@@ -1674,14 +1717,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
@@ -1693,7 +1736,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            if let Err(err) = scheduler::set_thread_priority(target_idx, new_priority) {
+            if let Err(err) = scheduler::set_thread_priority(target_idx, new_priority, Some(target_gen)) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
                 return u64::MAX;
             }
@@ -1725,14 +1768,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
@@ -1749,7 +1792,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // held here (lock order: CAP_SPACE -> THREADS).
             crate::cap::space::remove_thread_from_ipc_queues(target_idx);
 
-            match scheduler::suspend_thread(target_idx) {
+            match scheduler::suspend_thread(target_idx, Some(target_gen)) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
@@ -1773,14 +1816,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
@@ -1792,7 +1835,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            match scheduler::resume_thread(target_idx) {
+            match scheduler::resume_thread(target_idx, Some(target_gen)) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
@@ -1839,14 +1882,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -1859,18 +1902,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let (vspace_root, vspace_generation) = if frame.r10 == 0 {
+                // a-tcb-corr (F-TCB-1-4): the inherited VSpace is read
+                // only while the probed incarnation still occupies the
+                // slot — a recycled occupant's root is never captured
+                // for the bound record's configure.
                 match scheduler::with_tcb_mut(target_idx, |tcb| {
-                    (tcb.vspace_root, tcb.vspace_generation)
+                    if tcb.generation == target_gen {
+                        Some((tcb.vspace_root, tcb.vspace_generation))
+                    } else {
+                        None
+                    }
                 }) {
-                    Some((vspace, g)) if vspace != PhysAddr::ZERO => (vspace, g),
-                    Some(_) => {
+                    Some(Some((vspace, g))) if vspace != PhysAddr::ZERO => (vspace, g),
+                    Some(Some(_)) => {
                         crate::serial_println!(
                             "[SYSCALL] SYS_TCB_CONFIGURE: target thread has no VSpace root"
                         );
                         return u64::MAX;
                     }
-                    None => {
-                        crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: thread not found");
+                    Some(None) | None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_TCB_CONFIGURE: thread incarnation changed or gone"
+                        );
                         return u64::MAX;
                     }
                 }
@@ -1988,7 +2041,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // a-tcb-corr (F-TCB-1-4): the previous binding is read only
+            // while the probed incarnation occupies the slot — a
+            // recycled occupant's stack is never released under the
+            // bound record's teardown.
             let previous_provisioned = scheduler::with_tcb_mut(target_idx, |tcb| {
+                if tcb.generation != target_gen {
+                    return None;
+                }
                 tcb.provisioned_user_stack.map(|phys| {
                     (
                         tcb.vspace_root,
@@ -2007,6 +2067,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 vspace_root,
                 cspace_root_override,
                 frame.r9,
+                Some(target_gen),
             ) {
                 Ok(()) => {
                     if let Some((old_vspace, old_generation, old_phys, old_va)) =
@@ -2025,7 +2086,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     }
 
+                    // a-tcb-corr (F-TCB-1-4): the record write lands
+                    // only on the probed incarnation — a slot recycled
+                    // since configure is never stamped.
                     scheduler::with_tcb_mut(target_idx, |tcb| {
+                        if tcb.generation != target_gen {
+                            return;
+                        }
                         if let Some((phys, va)) = provisioned {
                             tcb.provisioned_user_stack = Some(phys);
                             tcb.provisioned_user_stack_va = va;
@@ -2068,14 +2135,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
@@ -2087,7 +2154,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            match scheduler::start_thread(target_idx) {
+            match scheduler::start_thread(target_idx, Some(target_gen)) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
@@ -2393,14 +2460,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
@@ -2412,7 +2479,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            scheduler::with_tcb_mut(target_idx, |tcb| tcb.set_fault_handler(ep_cap));
+            // a-tcb-corr (F-TCB-1-4): the handler write lands only on
+            // the probed incarnation — a recycled occupant never
+            // receives the bound record's fault endpoint.
+            if !matches!(
+                scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation == target_gen {
+                        tcb.set_fault_handler(ep_cap);
+                        true
+                    } else {
+                        false
+                    }
+                }),
+                Some(true)
+            ) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: thread incarnation changed or gone"
+                );
+                return u64::MAX;
+            }
             0
         }
         SYS_TCB_FAULT_GET_SNAPSHOT => {
@@ -2440,14 +2525,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
@@ -2459,7 +2544,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let snapshot = match scheduler::with_tcb_mut(target_idx, |tcb| tcb.fault_snapshot) {
+            // a-tcb-corr (F-TCB-1-4): the snapshot is read only while
+            // the probed incarnation occupies the slot.
+            let snapshot = match scheduler::with_tcb_mut(target_idx, |tcb| {
+                if tcb.generation == target_gen {
+                    tcb.fault_snapshot
+                } else {
+                    None
+                }
+            }) {
                 Some(Some(snapshot)) => snapshot,
                 Some(None) => {
                     crate::serial_println!(
@@ -2509,14 +2602,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
@@ -2655,7 +2748,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            match scheduler::fault_reply_thread(target_idx, frame.rsi, restart_entry, fault_patch) {
+            match scheduler::fault_reply_thread(
+                target_idx,
+                frame.rsi,
+                restart_entry,
+                fault_patch,
+                Some(target_gen),
+            ) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
@@ -2952,14 +3051,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
@@ -2979,6 +3078,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // a value that records like every other range and survives
             // the switch-time rebuild.
             let result = scheduler::with_tcb_mut(target_idx, |tcb| {
+                // a-tcb-corr (F-TCB-1-4): the grant lands only on the
+                // probed incarnation — a recycled occupant never
+                // inherits the bound record's I/O range.
+                if tcb.generation != target_gen {
+                    return Err("thread incarnation changed since the capability probe");
+                }
                 let mut found_empty = None;
                 for i in 0..4 {
                     let slot = tcb.allowed_io_ranges[i];
@@ -4226,7 +4331,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // into the server's CSpace, and commit the reply-wait
                         // state. The deposit target is the current thread's
                         // root, fetched before taking CAP_SPACE.
-                        let server_root = match thread_cspace_root_handle(server_idx) {
+                        let server_root = match thread_cspace_root_handle(server_idx, None) {
                             Ok(root) => root,
                             Err(err) => {
                                 crate::serial_println!(
@@ -4476,7 +4581,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // (CAP_SPACE → THREADS[sender]); the deposit
                             // target is the current thread's root, fetched
                             // before CAP_SPACE.
-                            let server_root = match thread_cspace_root_handle(server_idx) {
+                            let server_root = match thread_cspace_root_handle(server_idx, None) {
                                 Ok(root) => root,
                                 Err(err) => {
                                     crate::serial_println!(
@@ -4710,7 +4815,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // (CAP_SPACE → THREADS[sender]); the deposit target
                         // is the current thread's root, fetched before
                         // CAP_SPACE.
-                        let server_root = match thread_cspace_root_handle(server_idx) {
+                        let server_root = match thread_cspace_root_handle(server_idx, None) {
                             Ok(root) => root,
                             Err(err) => {
                                 crate::serial_println!(
@@ -5081,8 +5186,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
-            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
-                Some(idx) => idx,
+            // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation)
+            // — the migrate mutators re-check the incarnation inside
+            // their own holds.
+            let (target_idx, target_gen) = match scheduler::thread_idx_by_tid(target_tid) {
+                Some(pair) => pair,
                 None => {
                     crate::serial_println!(
                         "[SYSCALL] SYS_TCB_MIGRATE: Target thread not found for TID {}",
@@ -5092,9 +5200,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let result = if scheduler::current_thread_idx() == Some(target_idx) {
-                scheduler::request_current_thread_migration(target_idx, target_cpu)
+                scheduler::request_current_thread_migration(
+                    target_idx,
+                    target_cpu,
+                    Some(target_gen),
+                )
             } else {
-                scheduler::migrate_thread_core(target_idx, target_cpu)
+                scheduler::migrate_thread_core(target_idx, target_cpu, Some(target_gen))
             };
             match result {
                 Ok(()) => 0,
@@ -5113,8 +5225,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
-                Ok(idx) => idx,
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
                     return u64::MAX;
@@ -5127,7 +5239,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_handle(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
@@ -5140,7 +5252,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let affinity_mask = frame.rsi;
-            match scheduler::set_affinity(target_idx, affinity_mask) {
+            match scheduler::set_affinity(target_idx, affinity_mask, Some(target_gen)) {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY error: {}", err);
@@ -6913,7 +7025,7 @@ fn test_ioport_recompute() {
     let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
     assert_eq!(ranges, [None; 4]);
 
-    let _ = scheduler::delete_thread(idx);
+    let _ = scheduler::delete_thread(idx, None);
     crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");
 }
 
@@ -7370,11 +7482,16 @@ fn sys_policy_inject(
     }
 
     // 4. Deterministically apply changes
-    let target_idx =
+    // a-tcb-corr (F-TCB-1-4): the probe binds (idx, generation) — the
+    // writes below re-check the incarnation inside their holds.
+    let (target_idx, target_gen) =
         scheduler::thread_idx_by_tid(rules.target_tid).ok_or("Target thread not found")?;
 
     let mut thread = scheduler::THREADS[target_idx].lock();
     if let Some(ref mut entry) = *thread {
+        if entry.tcb.generation != target_gen {
+            return Err("thread incarnation changed since the capability probe");
+        }
         entry.sched_ctx.budget = rules.new_budget;
         entry.sched_ctx.period = rules.new_period;
         entry.sched_ctx.remaining = rules.new_budget.min(entry.sched_ctx.remaining);
@@ -7383,7 +7500,7 @@ fn sys_policy_inject(
         let old_pri = entry.tcb.priority;
         let new_pri = old_pri.min(rules.priority_cap);
         drop(thread); // Release thread lock before set_thread_priority because it locks it internally
-        scheduler::set_thread_priority(target_idx, new_pri)?;
+        scheduler::set_thread_priority(target_idx, new_pri, Some(target_gen))?;
 
         crate::serial_println!(
             "[POLICY] AI policy applied to thread {} (idx {}): budget={}, period={}, priority={}",

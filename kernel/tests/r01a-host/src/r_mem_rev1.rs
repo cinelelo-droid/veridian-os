@@ -686,7 +686,7 @@ mod tests {
         // svm.rs +102/+1; the compile-verified twin in vmx.rs +63/+0).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_088, 564, 133),
+            (248, 145_580, 564, 133),
             "the post-a-vmm-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

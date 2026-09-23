@@ -355,7 +355,7 @@ mod tests {
             sched
                 .matches("entry.tcb.dying = was_dying || pending_exit_committed(thread_idx)")
                 .count(),
-            3,
+            6,
             "the conditional restore count drifted"
         );
         assert_eq!(sched.matches("entry.tcb.dying = false").count(), 0);

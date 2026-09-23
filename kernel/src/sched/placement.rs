@@ -222,6 +222,13 @@ pub struct MigrationMessage {
     pub source_cpu: usize,
     pub destination_cpu: usize,
     pub sequence: u64,
+    /// a-tcb-corr (F-TCB-1-1): the producing TCB's slot `generation`,
+    /// stamped by `begin_remote_migration` at produce-time. The drain
+    /// consults it against the live occupant so a stranded message can
+    /// never deliver a recycled slot's next thread. `0` marks an
+    /// unstamped (model/test) message — real generations start at 1, so
+    /// an unstamped value fails the drain consult closed.
+    pub generation: u64,
     pub checksum: u64,
 }
 
@@ -244,6 +251,7 @@ impl MigrationMessage {
             source_cpu,
             destination_cpu,
             sequence,
+            generation: 0,
             checksum,
         }
     }
