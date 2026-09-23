@@ -719,9 +719,11 @@ scan_nth_chain() {
 scan_order_pair() {
     local iter="$1" log="$2" pair="$3"
     local rest a b na nb
+    # `na|a|nb|b` — split na first, then b and nb from the END so
+    # `a` may itself carry `|` (the write arm's pipe-form tag).
     na="${pair%%|*}"; rest="${pair#*|}"
-    a="${rest%%|*}"; rest="${rest#*|}"
-    nb="${rest%%|*}"; b="${rest#*|}"
+    b="${rest##*|}"; rest="${rest%|*}"
+    nb="${rest##*|}"; a="${rest%|*}"
     local la lb
     la="$(grep -anF "$a" "$log" | sed -n "${na}p" | cut -d: -f1 || true)"
     lb="$(grep -anF "$b" "$log" | sed -n "${nb}p" | cut -d: -f1 || true)"

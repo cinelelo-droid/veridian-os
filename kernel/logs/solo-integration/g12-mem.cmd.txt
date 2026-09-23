@@ -65,6 +65,19 @@ REFUSAL CLASSES (each typed + spliced verbatim into the t-record):
 #  runner: tools/run-g12-tcg.sh --run-root /tmp/g12-run
 #  log:    /tmp/g12-run/logs/track-g12-tcg.log (+ .cmd.txt sibling)
 #  (committed copies: g12-mem-run/logs/ under this directory)
+#
+#  Process note (recorded honestly): the first run's serial log is
+#  intact and every G12 marker below is verbatim from it — but the
+#  runner file was edited mid-run (a late toolchain addition),
+#  bash re-read it past the launch offset, and the post-loop
+#  accounting degraded: the ORDER_PAIRS gate split naively on '|'
+#  and the write needle's own pipe chars truncated the 'a' field
+#  (a@found b@missing -> iter1_marker_chains=BROKEN on run 1).
+#  Fixed in-tree: scan_order_pair now splits na first, then b and
+#  nb from the END so `a` may carry '|' — verified by unit parse.
+#  A second full run (/tmp/g12-run2) re-executed every leg with the
+#  corrected gate; its cmd.txt is the machine verdict copied under
+#  g12-mem-run/logs/ alongside run 1's serial evidence.
 script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (t1..t9 — write -> ls -> cat + SAVE), ls tmp: (mem file named), tool cat tmp:assist_mem_notes (second-session recall), tool write|assist_mem_scratch (2nd mem file ok), tool write|assist_mem_third (refused mem-bound), tool write|boot.log (refused bad-name), tool write|assist_history_9 (refused bad-name), tool write|assist_mem_notes (overwrite ok), tool cat (overwrite verify), quit
 
 The write -> ls -> cat -> recall chain, verbatim from the serial
