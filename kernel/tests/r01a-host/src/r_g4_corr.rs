@@ -321,10 +321,20 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.last().copied().unwrap_or("");
+        let own_pos = rows
+            .iter()
+            .position(|l| l.starts_with("| a-g4-corr |"))
+            .expect("the a-g4-corr ledger row is gone");
+        let last = rows[own_pos];
+        // Successors append at END — G13 followed a-g4-corr; the
+        // END rule lives in the successor's own check, this pin
+        // asserts the row verbatim.
+        let next_row = rows.get(own_pos + 1).copied();
         assert!(
-            last.starts_with("| a-g4-corr |"),
-            "last G-ledger row is `{last}`, expected `| a-g4-corr |`"
+            next_row.is_none()
+                || next_row.unwrap().starts_with("| G")
+                || next_row.unwrap().starts_with("| a-"),
+            "an unexpected G-ledger row follows a-g4-corr: {next_row:?}"
         );
         for needle in [
             "corr/a-g4",
