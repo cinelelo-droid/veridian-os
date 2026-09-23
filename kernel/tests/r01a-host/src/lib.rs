@@ -8674,3 +8674,13 @@ pub mod r_mem_rev1;
 // tuples, the unchanged invariants, the re-aimed prior pins, and
 // the ledger-row-END + sidecar fields.
 pub mod r_sch_r1_corr;
+
+// Lane `audit/arch-1` (audit-arch-1): the twelfth external audit —
+// the arch/syscall-entry + CPU bring-up surface. Pins: report shape +
+// verdict, per-finding anchors ×9 (AP mov-gs-after-MSR order,
+// xsave-under-CQ with TS, remote-CPU FPU save, handlerless
+// fault→halt_loop, unsynchronized IO-APIC protocol, per-CPU
+// usercopy window, phantom IRQ1, PRESENT-only translate,
+// STGI-without-CLGI), conformant entry/IDT anchors, the
+// ledger-row-END + sidecar fields, and the README tally.
+pub mod r_arch_audit1;
