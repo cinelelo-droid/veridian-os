@@ -3808,6 +3808,871 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
     print("[SHELL] vfs epoch released\n");
 }
 
+// ── U17 file-utility verbs wave 5 (A-U17-FILEOPS) ─────────────────
+//
+// `diff`/`cmp`/`cut`/`tr`/`file` — client-executed verbs over the D3
+// ops the shell already carries (STAT/OPEN/READ_BULK/SEEK per-command
+// epochs). Zero wire changes: `D3_VFS_READ_BULK`=0x4A stays the band's
+// top op. R-U-4 holds trivially — every U17 verb is read-path. All
+// pulls are armed windows (`vfs_read_bulk`'s `want`=remaining idiom /
+// the line-scan's row bound) — the A-G1-1 class stays closed. The two
+// staging verbs (`diff` halves, `cmp` flats) reuse the idle-between-
+// commands `SORT_LINES`/`SORT_LENS` .bss block — zero added pages on
+// the shell's 60-slot stage span. `stat` rides the preexisting typed
+// arm verbatim (its `name - N bytes type=file` row is the exists leg).
+//
+// The named bounds: `diff` stages ≤`DIFF_MAX_LINES` rows of ≤
+// `DIFF_LINE_LEN` per side (a file past `DIFF_MAX_BYTES` can never
+// satisfy them — early `too-large`), resync scanning ≤`DIFF_SYNC_MAX`
+// rows ahead per side; `cmp` stages ≤`CMP_MAX_BYTES` per file;
+// `cut`'s `-f` list is ≤`CUT_FIELDS_MAX` 1-based indices over ≤
+// `CUT_LINE_MAX` rows; `tr` transforms one ≤`TR_MAX_BYTES` window in
+///out per leg with a ≤`TR_SET_MAX` literal `-d` set; `file` samples
+// ≤`FILE_SAMPLE_MAX` leading bytes for its ASCII/data heuristic.
+
+/// `diff`'s per-side staged-line bound — each operand stages into
+/// its own half of the shared `SORT_LINES` block.
+const DIFF_MAX_LINES: usize = 256;
+/// A staged diff/cut line's byte bound — the `SORT_LINE_LEN` row.
+const DIFF_LINE_LEN: usize = 128;
+/// `diff` resync window — the greedy matcher scans ≤this many rows
+/// ahead per side for the next equal pair; a stalemate drains each
+/// remainder as the closing hunk (still bounded by the stage).
+const DIFF_SYNC_MAX: usize = 16;
+/// `diff`'s byte preflight — `DIFF_MAX_LINES` lines of ≤
+/// `DIFF_LINE_LEN`+newline can total at most this; a longer operand
+/// is `diff: too-large` before a single pull arms.
+const DIFF_MAX_BYTES: u64 = 33024;
+/// `cmp`'s per-file byte bound — each operand stages into a flat
+/// `CMP_MAX_BYTES` half of the `SORT_LINES` block (2×8KiB of 64KiB).
+const CMP_MAX_BYTES: u64 = 8192;
+/// `cut`'s `-f` list bound — comma-separated 1-based indices; the
+/// range shape is refused verbatim, never silently clamped.
+const CUT_FIELDS_MAX: usize = 8;
+/// `cut`'s staged/printed row bound — same row grammar as `diff`.
+const CUT_LINE_MAX: usize = 256;
+/// `cut`'s byte preflight — same math as `DIFF_MAX_BYTES`.
+const CUT_MAX_BYTES: u64 = 33024;
+/// `tr`'s window — one armed pull in, ≤the same transformed out per
+/// leg; a longer file prints its prefix plus the `+? more` marker.
+const TR_MAX_BYTES: u64 = 512;
+/// `tr -d`'s literal-set bound — bytes only, no ranges/classes
+/// (the refusal names the bound verbatim).
+const TR_SET_MAX: usize = 8;
+/// `file`'s classification sample — the first armed window's bytes.
+const FILE_SAMPLE_MAX: u64 = 64;
+
+/// U17's typed refusals — the sibling convention verbatim:
+/// `verb: err <tag>` on the console + the COM1 code/tag marker.
+#[inline(never)]
+fn u17_err(con: u64, verb: &str, code: u64) {
+    let tag = fs_err_tag(code);
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// A U17 command's provider epoch + its operand marker — `fs_open`'s
+/// arm under the verb tag; the `not registered` refusal stays the
+/// sibling shape. `Some(ep)` owns the door cap — the caller releases.
+#[inline(never)]
+fn u17_epoch(con: u64, verb: &str, svc: &str, path: &str) -> Option<u64> {
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, verb.as_bytes());
+        con_write(con, b": ");
+        con_write(con, svc.as_bytes());
+        con_line(con, " not registered");
+        return None;
+    };
+    print("[SHELL] ");
+    print(svc);
+    print(" epoch bound\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" name=");
+    print(path);
+    Some(ep)
+}
+
+/// STAT + OPEN inside a bound epoch — the `head` preflight shape:
+/// `is-dir` and a byte-bound over `byte_max` refuse typed BEFORE the
+/// open leg (pass `u64::MAX` for verbs whose window is the bound).
+/// `Some((fd, flen))` owns the descriptor; `None` already printed.
+#[inline(never)]
+fn u17_stat_open(
+    con: u64,
+    verb: &str,
+    ep: u64,
+    path: &str,
+    byte_max: u64,
+) -> Option<(u64, u64)> {
+    let (flen, ty) = match fs_stat_typed(ep, path) {
+        Ok(pair) => pair,
+        Err(w) => {
+            print(" refused\n");
+            u17_err(con, verb, d3_vfs_err_code(w));
+            return None;
+        }
+    };
+    if ty == D3_VFS_TYPE_DIR {
+        print(" is-dir\n");
+        con_write(con, verb.as_bytes());
+        con_line(con, ": is-dir");
+        return None;
+    }
+    if flen > byte_max {
+        con_write(con, verb.as_bytes());
+        con_line(con, ": too-large");
+        print(" verdict=too-large flen=");
+        print_dec(flen);
+        print("\n");
+        return None;
+    }
+    match fs_open_name(ep, path) {
+        Ok(fd) => Some((fd, flen)),
+        Err(w) => {
+            print(" refused\n");
+            u17_err(con, verb, d3_vfs_err_code(w));
+            None
+        }
+    }
+}
+
+/// fd close + epoch close + the COM1 release marker — verbatim.
+#[inline(never)]
+fn u17_release(ep: u64, fd: Option<u64>) {
+    vfs_bye(ep, fd);
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
+/// Read exactly `want` bytes into `out` through `vfs_read_bulk`'s
+/// armed windows (the fs_copy `want`=remaining idiom — a short fill
+/// is the wire's `io` class, never a silent hole).
+#[inline(never)]
+fn u17_read_bytes(
+    ep: u64,
+    fd: u64,
+    want: u64,
+    out: &mut [u8],
+) -> Result<(), u64> {
+    let mut scanned: u64 = 0;
+    let mut buf = [0u8; D3_BULK_MAX];
+    while scanned < want {
+        let n = core::cmp::min(D3_BULK_MAX as u64, want - scanned);
+        match userland_rt::vfs_read_bulk(ep, fd, n, &mut buf) {
+            Ok(got) if got >= n => {
+                out[scanned as usize..scanned as usize + n as usize]
+                    .copy_from_slice(&buf[..n as usize]);
+                scanned += n;
+            }
+            Ok(_) => return Err(D3_VFS_ERR_IO),
+            Err(code) => return Err(code),
+        }
+    }
+    Ok(())
+}
+
+/// `scan_lines`' U17 twin — the same armed-window line grammar with
+/// the row bound parameterized (`max_lines` × `DIFF_LINE_LEN`). The
+/// bounds check runs BEFORE each delivery — the `max_lines`+1 line
+/// or `DIFF_LINE_LEN`+1 byte is `TooLarge`, never a silent drop.
+#[inline(never)]
+fn u17_scan_lines(
+    ep: u64,
+    fd: u64,
+    flen: u64,
+    max_lines: usize,
+    on_line: &mut dyn FnMut(&[u8]),
+) -> LineScan {
+    let mut scanned: u64 = 0;
+    let mut lines: usize = 0;
+    let mut llen: usize = 0;
+    let mut lbuf = [0u8; DIFF_LINE_LEN];
+    let mut buf = [0u8; D3_BULK_MAX];
+    while scanned < flen {
+        let want = core::cmp::min(D3_BULK_MAX as u64, flen - scanned);
+        let n = match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
+            Ok(n) => n,
+            Err(code) => return LineScan::Err { code },
+        };
+        if n < want {
+            return LineScan::Err { code: D3_VFS_ERR_IO };
+        }
+        scanned += want;
+        for &b in &buf[..want as usize] {
+            if b == b'\n' {
+                lines += 1;
+                if lines > max_lines {
+                    return LineScan::TooLarge { lines };
+                }
+                on_line(&lbuf[..llen]);
+                llen = 0;
+            } else {
+                if llen >= DIFF_LINE_LEN {
+                    return LineScan::TooLarge { lines };
+                }
+                lbuf[llen] = b;
+                llen += 1;
+            }
+        }
+    }
+    // A last line without a trailing newline still counts.
+    if llen > 0 {
+        lines += 1;
+        if lines > max_lines {
+            return LineScan::TooLarge { lines };
+        }
+        on_line(&lbuf[..llen]);
+    }
+    LineScan::Done { lines }
+}
+
+/// Stage `path`'s line rows into `rows`/`lens` through one
+/// per-command epoch — the `diff` shared arm. `Some(n)` staged rows;
+/// `None` already printed its typed refusal on the console.
+#[inline(never)]
+fn u17_stage_lines(
+    con: u64,
+    verb: &str,
+    svc: &str,
+    path: &str,
+    byte_max: u64,
+    rows: &mut [[u8; DIFF_LINE_LEN]],
+    lens: &mut [u16],
+) -> Option<usize> {
+    let Some(ep) = u17_epoch(con, verb, svc, path) else {
+        return None;
+    };
+    let Some((fd, flen)) = u17_stat_open(con, verb, ep, path, byte_max)
+    else {
+        u17_release(ep, None);
+        return None;
+    };
+    let mut n = 0usize;
+    let verdict =
+        u17_scan_lines(ep, fd, flen, rows.len(), &mut |line: &[u8]| {
+            lens[n] = line.len() as u16;
+            rows[n][..line.len()].copy_from_slice(line);
+            n += 1;
+        });
+    u17_release(ep, Some(fd));
+    match verdict {
+        LineScan::Done { .. } => Some(n),
+        LineScan::TooLarge { lines } => {
+            con_write(con, verb.as_bytes());
+            con_line(con, ": too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+            None
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, verb, code);
+            None
+        }
+    }
+}
+
+/// Stage `path`'s whole body into `out` through one per-command
+/// epoch — the `cmp` shared arm (`out.len()` IS the byte bound).
+/// `Some(n)` is the byte count; `None` printed its refusal.
+#[inline(never)]
+fn u17_stage_bytes(
+    con: u64,
+    verb: &str,
+    svc: &str,
+    path: &str,
+    out: &mut [u8],
+) -> Option<usize> {
+    let Some(ep) = u17_epoch(con, verb, svc, path) else {
+        return None;
+    };
+    let Some((fd, flen)) =
+        u17_stat_open(con, verb, ep, path, out.len() as u64)
+    else {
+        u17_release(ep, None);
+        return None;
+    };
+    let r = u17_read_bytes(ep, fd, flen, out);
+    u17_release(ep, Some(fd));
+    match r {
+        Ok(()) => Some(flen as usize),
+        Err(code) => {
+            print(" refused\n");
+            u17_err(con, verb, code);
+            None
+        }
+    }
+}
+
+/// The shared two-operand preflight — `<verb> <a> <b>` split, ns
+/// resolution, and both 32-byte name bounds checked before a door
+/// opens. `Some(((svc_a, path_a), (svc_b, path_b)))`.
+fn u17_two_names<'a>(
+    con: u64,
+    verb: &str,
+    arg: Option<&'a str>,
+) -> Option<(&'static str, &'a str, &'static str, &'a str)> {
+    let Some((a, b)) = split_two(arg) else {
+        con_write(con, b"usage: ");
+        con_write(con, verb.as_bytes());
+        con_line(con, " <a> <b>");
+        return None;
+    };
+    if a.is_empty() || b.is_empty() || a.contains(' ') || b.contains(' ')
+    {
+        con_write(con, b"usage: ");
+        con_write(con, verb.as_bytes());
+        con_line(con, " <a> <b>");
+        return None;
+    }
+    let (svc_a, path_a) = resolve_ns(a);
+    let (svc_b, path_b) = resolve_ns(b);
+    if path_a.is_empty()
+        || path_a.len() > VFS_NAME_CAP
+        || path_b.is_empty()
+        || path_b.len() > VFS_NAME_CAP
+    {
+        con_write(con, verb.as_bytes());
+        con_line(con, ": name exceeds the 32-byte wire bound");
+        return None;
+    }
+    Some((svc_a, path_a, svc_b, path_b))
+}
+
+/// `diff <a> <b>` — line-oriented difference on the staged halves:
+/// `---` marks each hunk, `< ` rows are lines found only in `a`,
+/// `> ` rows lines found only in `b`, then the `files differ` /
+/// `files identical` verdict. The matcher is greedy and bounded —
+/// smallest `(di+dj)` ≤ `2*DIFF_SYNC_MAX` whose rows compare equal
+/// resyncs; a stalemate drains both remainders as the closing hunk.
+/// Not minimal-edit (named honest) — every emitted row is still a
+/// real staged line.
+#[inline(never)]
+fn cmd_diff(con: u64, arg: Option<&str>) {
+    let Some((svc_a, path_a, svc_b, path_b)) =
+        u17_two_names(con, "diff", arg)
+    else {
+        return;
+    };
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (rows_a, rows_b) = stage.split_at_mut(DIFF_MAX_LINES);
+    let (lens_a, lens_b) = lens.split_at_mut(DIFF_MAX_LINES);
+    let Some(na) = u17_stage_lines(
+        con, "diff", svc_a, path_a, DIFF_MAX_BYTES, rows_a, lens_a,
+    ) else {
+        return;
+    };
+    let Some(nb) = u17_stage_lines(
+        con, "diff", svc_b, path_b, DIFF_MAX_BYTES, rows_b, lens_b,
+    ) else {
+        return;
+    };
+    let mut i = 0usize;
+    let mut j = 0usize;
+    let mut differ = false;
+    while i < na || j < nb {
+        if i < na
+            && j < nb
+            && lens_a[i] == lens_b[j]
+            && rows_a[i][..lens_a[i] as usize]
+                == rows_b[j][..lens_b[j] as usize]
+        {
+            i += 1;
+            j += 1;
+            continue;
+        }
+        // Bounded resync — the smallest di+dj with an equal pair at
+        // (i+di, j+dj); none found drains the remainders verbatim.
+        let mut sync: Option<(usize, usize)> = None;
+        let mut dsum = 1usize;
+        while dsum <= 2 * DIFF_SYNC_MAX && sync.is_none() {
+            let mut di = 0usize;
+            while di <= DIFF_SYNC_MAX && di <= dsum {
+                let dj = dsum - di;
+                if dj <= DIFF_SYNC_MAX
+                    && i + di < na
+                    && j + dj < nb
+                    && lens_a[i + di] == lens_b[j + dj]
+                    && rows_a[i + di][..lens_a[i + di] as usize]
+                        == rows_b[j + dj][..lens_b[j + dj] as usize]
+                {
+                    sync = Some((di, dj));
+                    break;
+                }
+                di += 1;
+            }
+            dsum += 1;
+        }
+        let (di, dj) = sync.unwrap_or((na - i, nb - j));
+        con_line(con, "---");
+        for k in 0..di {
+            con_write(con, b"< ");
+            con_write_utf8(con, &rows_a[i + k][..lens_a[i + k] as usize]);
+            con_write(con, b"\r\n");
+        }
+        for k in 0..dj {
+            con_write(con, b"> ");
+            con_write_utf8(con, &rows_b[j + k][..lens_b[j + k] as usize]);
+            con_write(con, b"\r\n");
+        }
+        differ = true;
+        i += di;
+        j += dj;
+    }
+    con_line(con, if differ { "files differ" } else { "files identical" });
+    print(" verdict=");
+    print(if differ { "differ" } else { "identical" });
+    print("\n");
+}
+
+/// `cmp <a> <b>` — byte compare on two staged flat halves: the first
+/// mismatch reports `differ: byte N line M` (1-based POSIX offsets,
+/// the line counted in `a`); an equal common prefix of unequal
+/// lengths reports `EOF on <shorter> byte N line M`; `identical`
+/// closes the equal case. `CMP_MAX_BYTES` is the staging bound.
+#[inline(never)]
+fn cmd_cmp(con: u64, arg: Option<&str>) {
+    let Some((svc_a, path_a, svc_b, path_b)) =
+        u17_two_names(con, "cmp", arg)
+    else {
+        return;
+    };
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let flat = unsafe {
+        core::slice::from_raw_parts_mut(
+            stage.as_mut_ptr().cast::<u8>(),
+            SORT_LINE_MAX * SORT_LINE_LEN,
+        )
+    };
+    let (a_buf, b_buf) = flat.split_at_mut(CMP_MAX_BYTES as usize);
+    let Some(alen) = u17_stage_bytes(con, "cmp", svc_a, path_a, a_buf)
+    else {
+        return;
+    };
+    let Some(blen) = u17_stage_bytes(con, "cmp", svc_b, path_b, b_buf)
+    else {
+        return;
+    };
+    let n = core::cmp::min(alen, blen);
+    let mut off = 0usize;
+    while off < n && a_buf[off] == b_buf[off] {
+        off += 1;
+    }
+    if off == n && alen == blen {
+        con_line(con, "cmp: identical");
+        print(" verdict=identical\n");
+        return;
+    }
+    let mut line_no = 1u64;
+    for &b in &a_buf[..off] {
+        if b == b'\n' {
+            line_no += 1;
+        }
+    }
+    if off == n {
+        let shorter = if alen < blen { path_a } else { path_b };
+        con_write(con, b"cmp: EOF on ");
+        con_write(con, shorter.as_bytes());
+    } else {
+        con_write(con, b"cmp: differ");
+    }
+    con_write(con, b" byte ");
+    print_dec_sid(con, off as u32 + 1);
+    con_write(con, b" line ");
+    print_dec_sid(con, line_no as u32);
+    con_write(con, b"\r\n");
+    print(" verdict=differ off=");
+    print_dec(off as u64);
+    print("\n");
+}
+
+/// `-f`'s comma list — 1-based decimal indices, ≤`CUT_FIELDS_MAX`
+/// entries; a `-` is the unexpressible range shape (`cut: ranges not
+/// wire-expressible`), a non-decimal or a list over the bound is its
+/// own verbatim refusal. `Some(n)` wrote `fields[..n]`.
+fn u17_cut_fields(
+    con: u64,
+    list: &str,
+    fields: &mut [u64; CUT_FIELDS_MAX],
+) -> Option<usize> {
+    if list.is_empty() {
+        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        return None;
+    }
+    if list.contains('-') {
+        con_line(con, "cut: ranges not wire-expressible");
+        return None;
+    }
+    let mut n = 0usize;
+    for tok in list.split(',') {
+        if tok.is_empty()
+            || !tok.bytes().all(|b| b.is_ascii_digit())
+        {
+            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            return None;
+        }
+        if n >= CUT_FIELDS_MAX {
+            con_line(con, "cut: field list exceeds the 8-field bound");
+            return None;
+        }
+        let mut v = 0u64;
+        for b in tok.bytes() {
+            v = v * 10 + (b - b'0') as u64;
+        }
+        if v == 0 {
+            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            return None;
+        }
+        fields[n] = v;
+        n += 1;
+    }
+    Some(n)
+}
+
+/// The `f`th `d`-delimited field of `line` (1-based) — `None` when
+/// the line has fewer fields (the caller still emits the delimiter).
+fn u17_nth_field<'a>(line: &'a [u8], d: u8, f: u64) -> Option<&'a [u8]> {
+    let mut start = 0usize;
+    let mut cur = 1u64;
+    for (i, &b) in line.iter().enumerate() {
+        if b == d {
+            if cur == f {
+                return Some(&line[start..i]);
+            }
+            cur += 1;
+            start = i + 1;
+        }
+    }
+    if cur == f {
+        return Some(&line[start..]);
+    }
+    None
+}
+
+/// `cut -d <c> -f <n[,m..]> <name>` — field extraction over the
+/// bounded line stream: `-d` is exactly one literal char, a line
+/// without it prints verbatim (POSIX's no-`-s` arm), selected fields
+/// rejoin on the delimiter (absent indices emit empty — `a:` for
+/// `-f1,3` on `a:b`, the POSIX shape).
+#[inline(never)]
+fn cmd_cut(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        return;
+    };
+    let mut delim: Option<u8> = None;
+    let mut fields = [0u64; CUT_FIELDS_MAX];
+    let mut nfields = 0usize;
+    let mut name: Option<&str> = None;
+    let mut toks = arg.split(' ').filter(|t| !t.is_empty());
+    while let Some(tok) = toks.next() {
+        if tok == "-d" {
+            match toks.next() {
+                Some(d) if d.len() == 1 => {
+                    delim = Some(d.as_bytes()[0]);
+                }
+                Some(_) => {
+                    con_line(con, "cut: delimiter must be one char");
+                    return;
+                }
+                None => {
+                    con_line(
+                        con,
+                        "usage: cut -d <c> -f <n[,m..]> <name>",
+                    );
+                    return;
+                }
+            }
+        } else if tok.len() > 2 && tok.starts_with("-d") {
+            let d = &tok[2..];
+            if d.len() == 1 {
+                delim = Some(d.as_bytes()[0]);
+            } else {
+                con_line(con, "cut: delimiter must be one char");
+                return;
+            }
+        } else if tok == "-f" {
+            match toks.next() {
+                Some(l) => match u17_cut_fields(con, l, &mut fields) {
+                    Some(n) => nfields = n,
+                    None => return,
+                },
+                None => {
+                    con_line(
+                        con,
+                        "usage: cut -d <c> -f <n[,m..]> <name>",
+                    );
+                    return;
+                }
+            }
+        } else if tok.len() > 2 && tok.starts_with("-f") {
+            match u17_cut_fields(con, &tok[2..], &mut fields) {
+                Some(n) => nfields = n,
+                None => return,
+            }
+        } else if tok.starts_with('-') || name.is_some() {
+            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            return;
+        } else {
+            name = Some(tok);
+        }
+    }
+    let (Some(d), Some(name)) = (delim, name) else {
+        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        return;
+    };
+    if nfields == 0 {
+        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        return;
+    }
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_line(con, "cut: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = u17_epoch(con, "cut", svc, path) else {
+        return;
+    };
+    let Some((fd, flen)) = u17_stat_open(con, "cut", ep, path, CUT_MAX_BYTES)
+    else {
+        u17_release(ep, None);
+        return;
+    };
+    let verdict =
+        u17_scan_lines(ep, fd, flen, CUT_LINE_MAX, &mut |line: &[u8]| {
+            if !line.contains(&d) {
+                con_write_utf8(con, line);
+                con_write(con, b"\r\n");
+                return;
+            }
+            for (k, &f) in fields[..nfields].iter().enumerate() {
+                if k > 0 {
+                    let _ = con_write(con, &[d]);
+                }
+                if let Some(fb) = u17_nth_field(line, d, f) {
+                    con_write_utf8(con, fb);
+                }
+            }
+            con_write(con, b"\r\n");
+        });
+    match verdict {
+        LineScan::Done { lines } => {
+            print(" lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::TooLarge { lines } => {
+            con_line(con, "cut: too-large");
+            print(" verdict=too-large lines=");
+            print_dec(lines as u64);
+            print("\n");
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u17_err(con, "cut", code);
+        }
+    }
+    u17_release(ep, Some(fd));
+}
+
+/// `tr <a> <b> < <name>` / `tr -d <set> < <name>` — single-literal
+/// translation or literal-set deletion over the first `TR_MAX_BYTES`
+/// (one armed pull in, ≤the same out per leg). Ranges, classes and
+/// escapes are unexpressible — the refusal names the bound; a file
+/// past the window prints its transformed prefix plus `+? more`.
+#[inline(never)]
+fn cmd_tr(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        return;
+    };
+    let Some(lt) = arg.find('<') else {
+        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        return;
+    };
+    let (ops, name) = (arg[..lt].trim(), arg[lt + 1..].trim());
+    if name.is_empty() || name.contains(' ') {
+        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        return;
+    }
+    let mut toks = ops.split(' ').filter(|t| !t.is_empty());
+    // Delete set (≤`TR_SET_MAX` literals) or a translate pair.
+    let mut set = [0u8; TR_SET_MAX];
+    let mut nset = 0usize;
+    let mut pair = (0u8, 0u8);
+    match toks.next() {
+        Some("-d") => {
+            let Some(s) = toks.next() else {
+                con_line(
+                    con,
+                    "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
+                );
+                return;
+            };
+            if toks.next().is_some() {
+                con_line(
+                    con,
+                    "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
+                );
+                return;
+            }
+            if s.is_empty() || s.len() > TR_SET_MAX {
+                con_line(con, "tr: -d set exceeds the 8-char bound");
+                return;
+            }
+            if !s.is_ascii()
+                || s.bytes().any(|b| {
+                    matches!(b, b'-' | b'[' | b']' | b'\\' | b':' | b'=')
+                })
+            {
+                con_line(con, "tr: literal set only - no ranges/classes");
+                return;
+            }
+            set[..s.len()].copy_from_slice(s.as_bytes());
+            nset = s.len();
+        }
+        Some(a) => {
+            let Some(b) = toks.next() else {
+                con_line(
+                    con,
+                    "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
+                );
+                return;
+            };
+            if toks.next().is_some() || a.len() != 1 || b.len() != 1 {
+                con_line(con, "tr: literal single chars only - no ranges");
+                return;
+            }
+            pair = (a.as_bytes()[0], b.as_bytes()[0]);
+        }
+        None => {
+            con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+            return;
+        }
+    }
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_line(con, "tr: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = u17_epoch(con, "tr", svc, path) else {
+        return;
+    };
+    let Some((fd, flen)) = u17_stat_open(con, "tr", ep, path, u64::MAX)
+    else {
+        u17_release(ep, None);
+        return;
+    };
+    let mut ibuf = [0u8; TR_MAX_BYTES as usize];
+    let want = core::cmp::min(flen, TR_MAX_BYTES);
+    let r = u17_read_bytes(ep, fd, want, &mut ibuf);
+    u17_release(ep, Some(fd));
+    let n = match r {
+        Ok(()) => want as usize,
+        Err(code) => {
+            print(" refused\n");
+            u17_err(con, "tr", code);
+            return;
+        }
+    };
+    let mut obuf = [0u8; TR_MAX_BYTES as usize];
+    let mut olen = 0usize;
+    if nset > 0 {
+        for &b in &ibuf[..n] {
+            if !set[..nset].contains(&b) {
+                obuf[olen] = b;
+                olen += 1;
+            }
+        }
+    } else {
+        for &b in &ibuf[..n] {
+            obuf[olen] = if b == pair.0 { pair.1 } else { b };
+            olen += 1;
+        }
+    }
+    let _ = con_write(con, &obuf[..olen]);
+    if flen > TR_MAX_BYTES {
+        con_line(con, "+? more");
+    }
+    print(" in=");
+    print_dec(n as u64);
+    print(" out=");
+    print_dec(olen as u64);
+    print(" more=");
+    print_dec((flen > TR_MAX_BYTES) as u64);
+    print("\n");
+}
+
+/// `file <name>` — the honest heuristic: `empty` on a zero STAT
+/// length, `ASCII text` when the ≤`FILE_SAMPLE_MAX`-byte sample is
+/// all printable + whitespace, `data` otherwise — magic-free (named,
+/// never a sniffed type claim).
+#[inline(never)]
+fn cmd_file(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        con_line(con, "usage: file <name>");
+        return;
+    };
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() || path.len() > VFS_NAME_CAP {
+        con_line(con, "file: name exceeds the 32-byte wire bound");
+        return;
+    }
+    let Some(ep) = u17_epoch(con, "file", svc, path) else {
+        return;
+    };
+    let Some((fd, flen)) = u17_stat_open(con, "file", ep, path, u64::MAX)
+    else {
+        u17_release(ep, None);
+        return;
+    };
+    if flen == 0 {
+        con_write(con, name.as_bytes());
+        con_line(con, ": empty");
+        print(" verdict=empty\n");
+        u17_release(ep, Some(fd));
+        return;
+    }
+    let mut sbuf = [0u8; FILE_SAMPLE_MAX as usize];
+    let want = core::cmp::min(flen, FILE_SAMPLE_MAX);
+    let r = u17_read_bytes(ep, fd, want, &mut sbuf);
+    u17_release(ep, Some(fd));
+    match r {
+        Ok(()) => {
+            let ascii = sbuf[..want as usize].iter().all(|&b| {
+                (0x20..0x7f).contains(&b)
+                    || b == b'\n'
+                    || b == b'\r'
+                    || b == b'\t'
+            });
+            con_write(con, name.as_bytes());
+            con_write(con, b": ");
+            con_line(con, if ascii { "ASCII text" } else { "data" });
+            print(" verdict=");
+            print(if ascii { "ascii" } else { "data" });
+            print(" sample=");
+            print_dec(want);
+            print("\n");
+        }
+        Err(code) => {
+            print(" refused\n");
+            u17_err(con, "file", code);
+        }
+    }
+}
+
 // ── assistant client legs (the G5-deferred second client) ─────────
 
 /// The shell's conversation sid — one persistent v2 session whose
@@ -4041,7 +4906,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -4056,6 +4921,10 @@ fn cmd_help(con: u64) {
     con_line(con, "  du [-a] <path> - byte totals via LS/STAT (depth/entries bounded)");
     con_line(con, "  find <path> <substr> - name match (+dir named, hits bounded +? more)");
     con_line(con, "  df [tmp:|blk:] - tmpfs slots/arena vs used; blk capacity n/a (ro)");
+    con_line(con, "  diff <a> <b> - line diff: --- hunks, </> rows, differ|identical");
+    con_line(con, "  cmp <a> <b> - byte compare: differ byte/line, EOF, or identical");
+    con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
+    con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -4170,6 +5039,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "du" => cmd_du(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "find" => cmd_find(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "df" => cmd_df(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U17 file-utility verbs wave 5 (A-U17-FILEOPS) ───
+        "diff" => cmd_diff(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "cmp" => cmd_cmp(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "cut" => cmd_cut(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "tr" => cmd_tr(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "file" => cmd_file(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {

@@ -362,8 +362,9 @@ mod tests {
         }
     }
 
-    /// The `| arch-r1-corr |` row is the LAST row of `## U-ledger` and
-    /// the sidecar exists at the convention path carrying its fields.
+    /// The `| arch-r1-corr |` row is present in `## U-ledger` (only
+    /// `| U` wave rows may follow it) and the sidecar exists at the
+    /// convention path carrying its fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
         let ledger = u_ledger();
@@ -382,10 +383,17 @@ mod tests {
             1,
             "arch-r1-corr row duplicated"
         );
-        assert_eq!(
-            pos,
-            rows.len() - 1,
-            "the arch-r1-corr row is not at U-ledger END"
+        // Re-aim (u17-merge): U17's `| U` row may follow — the last
+        // row and every row after arch-r1-corr's are `| U` wave rows;
+        // the row itself stays present with its fields.
+        let last = rows.last().expect("ledger has no rows");
+        assert!(
+            last.starts_with("| U"),
+            "the last U-ledger row must be a `| U` wave row (found: {last})"
+        );
+        assert!(
+            rows[pos + 1..].iter().all(|l| l.starts_with("| U")),
+            "only `| U` wave rows may follow arch-r1-corr's"
         );
         let row = rows[pos];
         for needle in [

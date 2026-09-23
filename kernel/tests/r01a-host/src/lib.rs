@@ -8894,3 +8894,11 @@ pub mod r_ulib_audit1;
 // anchors (F-ARCH-REV-1-4/-5), the claim-precision anchor (-1-6),
 // re-aimed review pins, and the ledger-row position + sidecar fields.
 pub mod r_arch_r1_corr;
+
+// Lane U17 (u/17-fileops): A-U17-FILEOPS — the wave-5 shell file
+// utilities (diff/cmp/cut/tr/file; stat rides its preexisting arm)
+// pins: the dispatch arms + help rows, the named bound consts, the
+// verbatim refusal classes + u17_err shape, the bounded pulls and
+// per-command door epochs, the zero-wire-change guarantee, and the
+// ledger-row position + sidecar fields.
+pub mod r_u17;
