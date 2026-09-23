@@ -44,7 +44,7 @@
 //!     clearing door), the `| a-comp-corr |` row carries the honest
 //!     attribution restatement, the push arms route through the shared
 //!     `teardown_booted_component`/`rollback_spawned` unwind, and the
-//!     recount pin re-derives 248 / 144,149 / 560 / 133;
+//!     recount pin re-derives 248 / 144,512 / 561 / 133;
 //!   * the report's shape and the `| comp-rev-1 |` ledger position —
 //!     the successor-family whitelist admits `| comp-` for the next
 //!     comp-* lane (prior lanes' pins untouched per the review-lane
@@ -411,11 +411,11 @@ mod tests {
     }
 
     /// Recount cells — mechanical re-derivation of the merged truth:
-    /// 248 .rs files / 144,149 LoC / 560 unsafe / 133 asm! on this tree
+    /// 248 .rs files / 144,512 LoC / 561 unsafe / 133 asm! on this tree
     /// (hop (xix) = a-comp-corr +126; hop (xx) = boot-r1-corr +3
-    /// framebuffer; hop (xxi) = comp-r1-corr +50 = merged truth
-    /// 144,149.)
-    /// Re-aim (comp-r1-corr): the LoC cell was 144,099.
+    /// framebuffer; hop (xxi) = comp-r1-corr +50; hop (xxii) =
+    /// a-ipc-corr +363 / +1 unsafe = merged truth 144,512 / 561.)
+    /// Re-aim (a-ipc-corr): the cells were 144,149 / 560.
     #[test]
     fn rev1_recount_mechanical() {
         fn recount_kernel_src() -> (usize, usize, usize, usize) {
@@ -452,8 +452,8 @@ mod tests {
         }
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 144_512, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 561, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }
 

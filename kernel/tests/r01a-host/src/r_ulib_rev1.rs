@@ -68,8 +68,11 @@ mod tests {
             6,
             "a reply_recv copyout arm lost its r14 out-ptr read"
         );
+        // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL
+        // reply arm — its copyout-failure log site went with it
+        // (8 → 7); the remaining sites all stand.
         assert!(
-            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 8,
+            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 7,
             "a copyout-failure log site moved"
         );
         // Each arm's Err leg continues to a success-shaped word0.
@@ -90,8 +93,8 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.rax=SYS_ERR_IPC_COPYOUT;").count(),
-            2,
-            "a reply leg's typed copyout error moved"
+            1,
+            "the reply leg's typed copyout error moved (Re-aim a-ipc-corr: non-CALL arm deleted)"
         );
         // r14 is entry-validated on SYS_RECV only — never on the six arms.
         assert_eq!(
@@ -144,25 +147,24 @@ mod tests {
     /// as the target's slot0. Unreachability: every `reply_owed`
     /// setter is is_call/is_syscall-gated (pair_pending_call's early
     /// return, the `if is_syscall` gates, `next_is_syscall`).
+    /// Re-aim (a-ipc-corr): F-IPC-1-11 DELETED the non-CALL arm
+    /// outright — the door refuses a non-call reply target
+    /// (consume + MAX) and the plan closure rejects a swapped
+    /// frame, so the stale-field shapes (rsi-as-out-ptr, the
+    /// r12 cptrs echo) are gone with the arm, not just repaired.
     #[test]
     fn rev1_f_ulib_rev_1_3_non_call_reply_arm_stale() {
         let sys = flat(&read_anchor(SYS));
         assert!(
-            sys.contains("iftx_frame.rax!=SYS_CALL{"),
-            "the non-CALL reply arm moved"
+            !sys.contains("iftx_frame.rax!=SYS_CALL{"),
+            "the non-CALL reply arm still exists — F-IPC-1-11 deletes it"
         );
-        let arm = sys
-            .find("iftx_frame.rax!=SYS_CALL{")
-            .expect("non-CALL reply arm gone");
-        let abody = &sys[arm..(arm + 6000).min(sys.len())];
-        assert!(
-            abody.contains("lettx_out_ptr=tx_frame.rsi;"),
-            "the stale rsi-as-out-ptr read moved"
-        );
-        assert!(
-            abody.contains("tx_frame.r12=frame.r12;"),
-            "the stale cptrs-echo-as-slot0 write moved"
-        );
+        // The refuse anchors that replaced it.
+        assert!(sys.contains("if!tx_is_call{"), "the door's non-CALL refuse missing");
+        assert!(sys.contains("f.rax!=SYS_CALL"), "the plan-closure reject missing");
+        // The stale-field shapes the REV flagged are gone with it.
+        assert!(!sys.contains("lettx_out_ptr=tx_frame.rsi;"), "stale rsi-as-out-ptr survives");
+        assert!(!sys.contains("tx_frame.r12=frame.r12;"), "stale cptrs-echo survives");
         // The CALL twin's honest shapes beside it.
         assert!(
             sys.contains("lettx_out_ptr=tx_frame.r14;"),
@@ -196,10 +198,15 @@ mod tests {
     #[test]
     fn rev1_f_ulib_rev_1_4_endpoint_gone_asymmetry() {
         let sys = flat(&read_anchor(SYS));
+        // Re-aim (a-ipc-corr): F-IPC-1-2's symmetric consume ran the
+        // eight SYS_CALL resume legs through the shared take()
+        // shape — each carries the same raw-frame fallback tail, so
+        // the site count grew 2 → 10 legitimately (Site-A +
+        // SYS_RECV's own still among them).
         assert_eq!(
             sys.matches("None=>unsafe{core::ptr::read_volatile(&frame.rax)},")
                 .count(),
-            2,
+            10,
             "the Site-A raw-rax endpoint-gone leg moved (incl. SYS_RECV's own)"
         );
         assert_eq!(
@@ -261,8 +268,10 @@ mod tests {
             6,
             "a grown copyout arm moved"
         );
+        // Re-aim (a-ipc-corr): the non-CALL arm's vspace copyout
+        // is deleted (F-IPC-1-11) — the CALL arm's remains.
         assert!(
-            sys.matches("write_recv_output_to_vspace(tx_vspace,").count() >= 2,
+            sys.matches("write_recv_output_to_vspace(tx_vspace,").count() >= 1,
             "a reply-leg vspace copyout moved"
         );
         for site in [
@@ -302,13 +311,16 @@ mod tests {
     #[test]
     fn rev1_verified_good_narrowing_and_width_fixes() {
         let sys = flat(&read_anchor(SYS));
+        // Re-aim (a-ipc-corr): the deliverable narrows to the
+        // register-reportable slot iff the client carries no r14
+        // struct pointer — the non-CALL rsi arm is deleted.
         assert!(
-            sys.contains("letdeliverable=iff.rax==SYS_CALL{iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps}}elseiff.rsi==0{0}else{msg.info.extra_caps};"),
+            sys.contains("letdeliverable=iff.r14==0{msg.info.extra_caps.min(1)}else{msg.info.extra_caps};"),
             "the deliverable narrowing closure moved"
         );
         assert_eq!(
             sys.matches("tx_frame.r9=cap_countasu64;").count(),
-            2,
+            1,
             "the deposited-count r9 report moved"
         );
         // libveridian: claim returns the generation; setup_queue

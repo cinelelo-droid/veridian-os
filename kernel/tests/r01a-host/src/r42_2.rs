@@ -76,8 +76,19 @@ mod tests {
     // platform/broker +17 (the fourth clearing door + doc text) +
     // platform/authority +2 (the four-door contract doc) → lane
     // recount 144,149 / 560 / 133.
-    const EXPECT_LOC: usize = 144_149;
-    const EXPECT_UNSAFE: usize = 560;
+    // Re-aim (a-ipc-corr): syscall/mod +122 (the F-IPC-1-2 eight-site
+    // pending_send_error consume + the F-IPC-1-11 non-CALL refuse +
+    // the F-IPC-1-12 migrating-client restore) + arch/x86_64/syscall
+    // +82 (the fastpath chained-arm semantics + reply-thread
+    // revalidation + clears) + sched/scheduler +86 (suspend-window +
+    // fault_reply parity + cancel-flag clears) + ipc/endpoint +45 +
+    // ipc/notification +16 (the F-IPC-1-9 gated head advances +
+    // waiter refusals) + arch/x86_64/interrupts +12 (the queued
+    // fault-forward unlink + badge doc) → lane recount
+    // 144,512 / 561 / 133 (+1 unsafe: the tx-frame is_call capture
+    // under the gen+state hold, syscall `mod` 37→38).
+    const EXPECT_LOC: usize = 144_512;
+    const EXPECT_UNSAFE: usize = 561;
     const EXPECT_ASM: usize = 133;
 
     /// Slice the section between two markers.
@@ -252,8 +263,8 @@ mod tests {
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
         // Re-aim (comp-r1-corr): published figure is the lane recount
-        // 144,149 — the historical hop carries still cite 144,096.
-        for s in ["248", "144,149", "560", "133"] {
+        // 144,512 — the historical hop carries still cite 144,096.
+        for s in ["248", "144,512", "561", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

@@ -2286,6 +2286,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         SYS_WAIT => {
             // RDI = notification CPtr
+            // a-ipc-corr (F-IPC-1-13): SYS_WAIT carries no deadline ABI —
+            // `arm_ipc_timeout_from_frame` only runs through the four
+            // IPC doors and the drain's state filter covers only
+            // BlockedOnSend/BlockedOnReceive, so a non-zero r15 here
+            // could never lapse (a forever wait). The libveridian
+            // wrapper forces r15 = 0; refuse a hand-rolled arm loudly
+            // rather than sleep forever.
+            if frame.r15 != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_WAIT: r15 deadline unsupported"
+                );
+                return u64::MAX;
+            }
             let notif_cap =
                 match lookup_typed_cptr(frame.rdi, CapType::Notification, CapRights::READ) {
                     Ok(cap) => cap,
@@ -3307,7 +3320,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         ep.push_recv_front(rx_idx);
                     });
                     if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                    // a-ipc-corr (F-IPC-1-2): symmetric with SYS_SEND's
+                    // resume — a deposit failure armed on this producer
+                    // surfaces the typed error on ITS frame, never a
+                    // fabricated word0 for the server.
+                    let resumed_idx = match scheduler::current_thread_idx() {
+                        Some(idx) => idx,
+                        None => return u64::MAX,
+                    };
+                    return match scheduler::with_tcb_mut(resumed_idx, |tcb| {
+                        tcb.pending_send_error.take()
+                    })
+                    .flatten()
+                    {
+                        Some(err) => err,
+                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                    };
                 }
 
                 // NF-C1-1: the reply link is no longer installed early —
@@ -3397,7 +3425,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // a-ipc-corr (F-IPC-1-2): the pending_send_error
+                        // consume SYS_SEND carries — a deposit failure
+                        // armed on this producer surfaces here.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                        {
+                            Some(err) => err,
+                            None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
                         // Fastpath direct copy for SYS_REPLY_RECV
                         let sender_tid =
@@ -3526,7 +3566,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
                                 if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                // a-ipc-corr (F-IPC-1-2): the
+                                // pending_send_error consume SYS_SEND
+                                // carries — a deposit failure armed on
+                                // this producer surfaces here.
+                                let resumed_idx = match scheduler::current_thread_idx() {
+                                    Some(idx) => idx,
+                                    None => return u64::MAX,
+                                };
+                                match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                                    .flatten()
+                                {
+                                    Some(err) => err,
+                                    None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                                }
                             }
                             Err(crate::cap::space::DepositCommitError::Rejected(err)) => {
                                 crate::serial_println!(
@@ -3559,7 +3612,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                                 if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                // a-ipc-corr (F-IPC-1-2): the
+                                // pending_send_error consume SYS_SEND
+                                // carries — a deposit failure armed on
+                                // this producer surfaces here.
+                                let resumed_idx = match scheduler::current_thread_idx() {
+                                    Some(idx) => idx,
+                                    None => return u64::MAX,
+                                };
+                                match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                                    .flatten()
+                                {
+                                    Some(err) => err,
+                                    None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                                }
                             }
                             Err(crate::cap::space::DepositCommitError::Deposit(err)) => {
                                 crate::serial_println!(
@@ -3593,7 +3659,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                                 if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                // a-ipc-corr (F-IPC-1-2): the
+                                // pending_send_error consume SYS_SEND
+                                // carries — a deposit failure armed on
+                                // this producer surfaces here.
+                                let resumed_idx = match scheduler::current_thread_idx() {
+                                    Some(idx) => idx,
+                                    None => return u64::MAX,
+                                };
+                                match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                                    .flatten()
+                                {
+                                    Some(err) => err,
+                                    None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                                }
                             }
                         }
                     } else {
@@ -3627,7 +3706,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // a-ipc-corr (F-IPC-1-2): the pending_send_error
+                        // consume SYS_SEND carries — a deposit failure
+                        // armed on this producer surfaces here.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                        {
+                            Some(err) => err,
+                            None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        }
                     }
                 } else {
                     crate::serial_println!(
@@ -3656,7 +3747,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                    unsafe { core::ptr::read_volatile(&frame.rax) }
+                    // a-ipc-corr (F-IPC-1-2): the pending_send_error
+                    // consume SYS_SEND carries — a deposit failure armed
+                    // on this producer surfaces here.
+                    let resumed_idx = match scheduler::current_thread_idx() {
+                        Some(idx) => idx,
+                        None => return u64::MAX,
+                    };
+                    match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                        .flatten()
+                    {
+                        Some(err) => err,
+                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                    }
                 }
             } else {
                 let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -3665,7 +3768,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 match result {
                     Some(SendResult::Blocked) => {
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        // a-ipc-corr (F-IPC-1-2): the pending_send_error
+                        // consume SYS_SEND carries — a deposit failure
+                        // armed on this producer surfaces here.
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                            .flatten()
+                        {
+                            Some(err) => err,
+                            None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        }
                     }
                     _ => {
                         crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
@@ -3783,16 +3898,37 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
-                let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    if tcb.generation == tx_gen && tcb.state == ThreadState::BlockedOnReceive {
-                        tcb.syscall_frame
+                let (tx_frame_addr, tx_is_call) = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.generation == tx_gen
+                        && tcb.state == ThreadState::BlockedOnReceive
+                        && tcb.syscall_frame != 0
+                    {
+                        // a-ipc-corr (F-IPC-1-11): only a CALL-framed
+                        // client carries a reply contract — read the
+                        // waiting frame's syscall under the same
+                        // gen+state hold so a torn pairing is refused
+                        // below, never echoed server registers.
+                        let f = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                        (tcb.syscall_frame, f.rax == SYS_CALL)
                     } else {
-                        0
+                        (0, false)
                     }
                 })
-                .unwrap_or(0);
+                .unwrap_or((0, false));
 
                 if tx_frame_addr != 0 {
+                    // a-ipc-corr (F-IPC-1-11): a non-CALL reply target
+                    // means a torn pairing — the owed binding is already
+                    // consumed (`reply_owed.take()` above); refuse with
+                    // MAX instead of echoing server registers into a
+                    // frame that has no reply contract.
+                    if !tx_is_call {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_REPLY_RECV: reply target {} is not a call wait",
+                            tx_idx
+                        );
+                        return u64::MAX;
+                    }
                     let tx_frame_addr =
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
@@ -3825,127 +3961,92 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     let f = unsafe {
                                         &*(tcb.syscall_frame as *const SyscallFrame)
                                     };
-                                    let deliverable = if f.rax == SYS_CALL {
-                                        if f.r14 == 0 {
-                                            msg.info.extra_caps.min(1)
-                                        } else {
-                                            msg.info.extra_caps
-                                        }
-                                    } else if f.rsi == 0 {
-                                        0
+                                    // a-ipc-corr (F-IPC-1-11): in-hold
+                                    // revalidation of the door's
+                                    // refuse — a frame swapped to a
+                                    // non-call shape between the check
+                                    // and this commit is Rejected, never
+                                    // delivered.
+                                    if f.rax != SYS_CALL {
+                                        return Err("reply target is not a call wait");
+                                    }
+                                    let deliverable = if f.r14 == 0 {
+                                        msg.info.extra_caps.min(1)
                                     } else {
                                         msg.info.extra_caps
                                     };
                                     Ok((msg.cap_transfer.clone(), deliverable))
                                 },
                                 |tcb, cap_slots, cap_count| {
+                                    // a-ipc-corr (F-IPC-1-5): the reply
+                                    // delivery consumes the client's
+                                    // reply link — a stale
+                                    // `reply_thread = Some(server)` must
+                                    // not survive past it (it would
+                                    // suppress the suspend cancel-arm's
+                                    // outrank gate and feed a forged
+                                    // pairing to a later reply leg).
+                                    tcb.reply_thread = None;
                                     let tx_frame = unsafe {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                                     };
                                     let tx_vspace = tcb.vspace_root;
                                     let tx_vspace_gen = tcb.vspace_generation;
                                     let mut copyout_failed = false;
-                                    if tx_frame.rax != SYS_CALL {
-                                        let tx_out_ptr = tx_frame.rsi;
-                                        if tx_out_ptr != 0 {
-                                            if tx_vspace != PhysAddr::ZERO {
-                                                if let Err(err) = write_recv_output_to_vspace(
-                                                    tx_vspace,
-                                                    tx_vspace_gen,
-                                                    tx_out_ptr,
-                                                    0,
-                                                    &msg,
-                                                    &cap_slots,
-                                                    cap_count,
-                                                ) {
-                                                    copyout_failed = true;
-                                                    crate::serial_println!(
-                                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                                        err
-                                                    );
-                                                }
-                                            } else {
+                                    // a-ulib-corr (F-ULIB-1-4): the CALL
+                                    // reply leg writes the full
+                                    // RecvOutput through the client's r14
+                                    // pointer (the channel `ipc_call`
+                                    // already exposes), so every
+                                    // deposited slot is reported — not
+                                    // just cap_slots[0]. r14 == 0 keeps
+                                    // the register report, which the
+                                    // narrowed deposit above already
+                                    // bounded to one slot.
+                                    // a-ipc-corr (F-IPC-1-11): the
+                                    // non-CALL arm is deleted — the
+                                    // door refuses non-call targets
+                                    // (consume + MAX) and the plan
+                                    // closure rejects a swapped frame.
+                                    let tx_out_ptr = tx_frame.r14;
+                                    if tx_out_ptr != 0 {
+                                        if tx_vspace != PhysAddr::ZERO {
+                                            if let Err(err) = write_recv_output_to_vspace(
+                                                tx_vspace,
+                                                tx_vspace_gen,
+                                                tx_out_ptr,
+                                                0,
+                                                &msg,
+                                                &cap_slots,
+                                                cap_count,
+                                            ) {
                                                 copyout_failed = true;
                                                 crate::serial_println!(
-                                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                                    err
                                                 );
                                             }
-                                        }
-                                        if copyout_failed {
-                                            // C3 (PLAN-PHASE9 9.1): same contract as the
-                                            // SYS_CALL site — typed error, no success
-                                            // shape over an unwritten buffer; caps stay.
-                                            tx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                         } else {
-                                            // a-ulib-corr (F-ULIB-1-4): r9
-                                            // reports the DEPOSITED count,
-                                            // not the server's declared one
-                                            // — the field must never
-                                            // over-report what was
-                                            // installed.
-                                            tx_frame.r9 = cap_count as u64;
-                                            tx_frame.r12 = frame.r12;
-                                            tx_frame.rdx = frame.rdx;
-                                            tx_frame.rax = frame.rsi;
-                                            tx_frame.r8 = frame.r8;
-                                            tx_frame.r10 = frame.r10;
-                                            // F-22-2 (22.4e): R13 is
-                                            // reserved — pass 0.
-                                            tx_frame.r13 = 0;
-                                            tx_frame.r14 = frame.r14;
+                                            copyout_failed = true;
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                                            );
                                         }
+                                    }
+                                    if copyout_failed {
+                                        tx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                     } else {
-                                        // a-ulib-corr (F-ULIB-1-4): the
-                                        // CALL reply leg writes the full
-                                        // RecvOutput through the client's
-                                        // r14 pointer (the channel
-                                        // `ipc_call` already exposes), so
-                                        // every deposited slot is reported
-                                        // — not just cap_slots[0]. r14 == 0
-                                        // keeps the register report, which
-                                        // the narrowed deposit above
-                                        // already bounded to one slot.
-                                        let tx_out_ptr = tx_frame.r14;
-                                        if tx_out_ptr != 0 {
-                                            if tx_vspace != PhysAddr::ZERO {
-                                                if let Err(err) = write_recv_output_to_vspace(
-                                                    tx_vspace,
-                                                    tx_vspace_gen,
-                                                    tx_out_ptr,
-                                                    0,
-                                                    &msg,
-                                                    &cap_slots,
-                                                    cap_count,
-                                                ) {
-                                                    copyout_failed = true;
-                                                    crate::serial_println!(
-                                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                                        err
-                                                    );
-                                                }
-                                            } else {
-                                                copyout_failed = true;
-                                                crate::serial_println!(
-                                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
-                                                );
-                                            }
-                                        }
-                                        if copyout_failed {
-                                            tx_frame.rax = SYS_ERR_IPC_COPYOUT;
+                                        tx_frame.r9 = cap_count as u64;
+                                        if cap_count > 0 {
+                                            tx_frame.r12 = cap_slots[0];
                                         } else {
-                                            tx_frame.r9 = cap_count as u64;
-                                            if cap_count > 0 {
-                                                tx_frame.r12 = cap_slots[0];
-                                            } else {
-                                                tx_frame.r12 = 0;
-                                            }
-                                            tx_frame.rdx = frame.rdx;
-                                            tx_frame.rax = frame.rsi;
-                                            tx_frame.r8 = frame.r8;
-                                            tx_frame.r10 = frame.r10;
-                                            tx_frame.r13 = 0;
-                                            tx_frame.r14 = frame.r14;
+                                            tx_frame.r12 = 0;
                                         }
+                                        tx_frame.rdx = frame.rdx;
+                                        tx_frame.rax = frame.rsi;
+                                        tx_frame.r8 = frame.r8;
+                                        tx_frame.r10 = frame.r10;
+                                        tx_frame.r13 = 0;
                                     }
                                 },
                             ) {
@@ -3976,6 +4077,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 && tcb.state == ThreadState::BlockedOnSend
                         })
                         .unwrap_or(false)
+                    });
+
+                    // a-ipc-corr (F-IPC-1-12): a mid-migration next
+                    // client's state/queue edits are in flight — the
+                    // commit must not flip it to BlockedOnReceive +
+                    // reply-pair while the migrator owns them. Restore
+                    // it to the send-queue head (the rx_migrating
+                    // :push_recv_front shape) and take the no-client
+                    // arm.
+                    let next_client = next_client.and_then(|peer| {
+                        let migrating =
+                            scheduler::with_tcb_mut(peer.idx, |tcb| tcb.is_migrating)
+                                .unwrap_or(false);
+                        if migrating {
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_send_front(peer.idx),
+                            );
+                            None
+                        } else {
+                            Some(peer)
+                        }
                     });
 
                     if let Some(crate::ipc::endpoint::PoppedPeer {

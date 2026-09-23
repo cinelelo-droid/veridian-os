@@ -106,6 +106,15 @@ impl IpcEndpoint {
             entry.tcb.blocked_on = None;
             return false;
         }
+        // a-ipc-corr (F-IPC-1-1): a Suspended mark names a wait that is
+        // already cancelled or never committed — this push must not
+        // bind it (the flag clear below is only for residue from a wait
+        // that already consumed, never a live arm). An armed cancel flag
+        // at bind is likewise instance-true, not stale: leave it
+        // standing so the consume reports SYS_ERR_IPC_CANCELLED.
+        if entry.tcb.state == ThreadState::Suspended || entry.tcb.ipc_wait_cancelled {
+            return false;
+        }
         entry.tcb.blocked_on = Some(BlockedOn::Endpoint(self.self_handle));
         // sch-r1-corr (F-SCH-REV-1-6): stamp the fresh wait instance —
         // a deferred purge keyed on an earlier instance of this same
@@ -481,7 +490,12 @@ impl IpcEndpoint {
             if is_dying {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                        entry.tcb.prev_blocked = None;
+                        // a-ipc-corr (F-IPC-1-9): same bound gate every
+                        // neighbor write carries — a foreign-bound next's
+                        // prev_blocked is its LIVE link elsewhere.
+                        if self.is_bound_here(entry.tcb.blocked_on) {
+                            entry.tcb.prev_blocked = None;
+                        }
                     }
                     self.send_head = Some(next_idx);
                 } else {
@@ -502,7 +516,11 @@ impl IpcEndpoint {
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                    entry.tcb.prev_blocked = None;
+                    // a-ipc-corr (F-IPC-1-9): gate the head-advance write
+                    // on the neighbor's binding, like the splice sites.
+                    if self.is_bound_here(entry.tcb.blocked_on) {
+                        entry.tcb.prev_blocked = None;
+                    }
                 }
                 self.send_head = Some(next_idx);
             } else {
@@ -698,7 +716,12 @@ impl IpcEndpoint {
             if is_dying {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                        entry.tcb.prev_blocked = None;
+                        // a-ipc-corr (F-IPC-1-9): same bound gate every
+                        // neighbor write carries — a foreign-bound next's
+                        // prev_blocked is its LIVE link elsewhere.
+                        if self.is_bound_here(entry.tcb.blocked_on) {
+                            entry.tcb.prev_blocked = None;
+                        }
                     }
                     self.recv_head = Some(next_idx);
                 } else {
@@ -725,7 +748,11 @@ impl IpcEndpoint {
 
             if let Some(next_idx) = next {
                 if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                    entry.tcb.prev_blocked = None;
+                    // a-ipc-corr (F-IPC-1-9): gate the head-advance write
+                    // on the neighbor's binding, like the splice sites.
+                    if self.is_bound_here(entry.tcb.blocked_on) {
+                        entry.tcb.prev_blocked = None;
+                    }
                 }
                 self.recv_head = Some(next_idx);
             } else {
@@ -809,7 +836,12 @@ impl IpcEndpoint {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
-                    next_entry.tcb.prev_blocked = None;
+                    // a-ipc-corr (F-IPC-1-9): same bound gate — a
+                    // foreign-bound next's prev_blocked is its LIVE
+                    // link elsewhere.
+                    if self.is_bound_here(next_entry.tcb.blocked_on) {
+                        next_entry.tcb.prev_blocked = None;
+                    }
                 }
                 self.recv_head = Some(next_idx);
             } else {
@@ -832,7 +864,11 @@ impl IpcEndpoint {
         if let Some(next_idx) = next {
             let mut next_guard = THREADS[next_idx].try_lock()?;
             if let Some(ref mut next_entry) = *next_guard {
-                next_entry.tcb.prev_blocked = None;
+                // a-ipc-corr (F-IPC-1-9): gate the head-advance write on
+                // the neighbor's binding, like the splice sites.
+                if self.is_bound_here(next_entry.tcb.blocked_on) {
+                    next_entry.tcb.prev_blocked = None;
+                }
             }
             self.recv_head = Some(next_idx);
         } else {
@@ -910,7 +946,12 @@ impl IpcEndpoint {
             if let Some(next_idx) = next {
                 let mut next_guard = THREADS[next_idx].try_lock()?;
                 if let Some(ref mut next_entry) = *next_guard {
-                    next_entry.tcb.prev_blocked = None;
+                    // a-ipc-corr (F-IPC-1-9): same bound gate — a
+                    // foreign-bound next's prev_blocked is its LIVE
+                    // link elsewhere.
+                    if self.is_bound_here(next_entry.tcb.blocked_on) {
+                        next_entry.tcb.prev_blocked = None;
+                    }
                 }
                 self.send_head = Some(next_idx);
             } else {
@@ -934,7 +975,11 @@ impl IpcEndpoint {
         if let Some(next_idx) = next {
             let mut next_guard = THREADS[next_idx].try_lock()?;
             if let Some(ref mut next_entry) = *next_guard {
-                next_entry.tcb.prev_blocked = None;
+                // a-ipc-corr (F-IPC-1-9): gate the head-advance write on
+                // the neighbor's binding, like the splice sites.
+                if self.is_bound_here(next_entry.tcb.blocked_on) {
+                    next_entry.tcb.prev_blocked = None;
+                }
             }
             self.send_head = Some(next_idx);
         } else {

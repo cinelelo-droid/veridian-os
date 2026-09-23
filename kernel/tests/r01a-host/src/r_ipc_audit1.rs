@@ -165,6 +165,15 @@ mod tests {
     /// and arms the flag without unlinking; `prepare_waiter` clears
     /// the armed flag as stale; `block_current` refuses `Suspended`;
     /// `resume_thread` pushes the live TCB onto a ready queue.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the anchors now
+    /// pin the closed window. `suspend_thread` refuses the
+    /// `BlockedOn* && q.current` interpose (a committed IPC is not
+    /// suspendable in its own pre-block window), marks+arms settled
+    /// waits and post-hold unlinks them (CAP_SPACE never nests under
+    /// CQ+THREADS); `block_current` admits `Suspended` as a
+    /// mark-preserving leg; `resume_thread` refuses a still-`q.current`
+    /// re-enqueue; `prepare_waiter`/`push_wait` refuse
+    /// Suspended-or-cancelled waiters outright.
     #[test]
     fn f_ipc_1_1_suspend_window_chain_anchors() {
         let ep = read_anchor(ENDPOINT);
@@ -202,9 +211,19 @@ mod tests {
         let suspend_body = &flat_sched[suspend_fn_start..resume_fn_start];
         assert!(suspend_body.contains("entry.tcb.ipc_wait_cancelled=true;"));
         assert!(suspend_body.contains("entry.tcb.state=ThreadState::Suspended;"));
+        // Re-aim (a-ipc-corr): the BlockedOn* arm now REFUSES inside
+        // the pre-block window (`q.current == Some(idx)`) — equal or
+        // greater than the defect anchor it replaced.
         assert!(
-            !suspend_body.contains("remove_thread_from_ipc_queues"),
-            "suspend_thread must not unlink inline (the F-IPC-1-1 anchor)"
+            suspend_body.contains("q.current==Some(thread_idx)"),
+            "suspend_thread must refuse the pre-block window (the fix)"
+        );
+        // Re-aim (a-ipc-corr): the settled-wait arm marks+arms then
+        // post-hold unlinks the cancelled node — the unlink is now
+        // present inside suspend_thread (never nested under CQ+THREADS).
+        assert!(
+            suspend_body.contains("remove_thread_from_ipc_queues"),
+            "suspend_thread must post-hold unlink the cancelled waiter (the fix)"
         );
         // block_current: the allowed set has no Suspended.
         let bc_start = flat_sched
@@ -218,17 +237,23 @@ mod tests {
         assert!(bc_body.contains("s==ThreadState::BlockedOnException"));
         assert!(bc_body.contains("s==ThreadState::Faulted"));
         assert!(bc_body.contains("||s==state"));
+        // Re-aim (a-ipc-corr): Suspended is now a first-class leg —
+        // the mark is preserved through the switch so a marked thread
+        // is never "running while marked".
         assert!(
-            !bc_body.contains("s==ThreadState::Suspended"),
-            "block_current must refuse Suspended (the F-IPC-1-1 anchor)"
+            bc_body.contains("s==ThreadState::Suspended"),
+            "block_current must admit Suspended as a mark-preserving leg (the fix)"
         );
-        // resume_thread: Suspended→Ready + push, no q.current check.
+        // resume_thread: Suspended→Ready + push, gated on q.current.
         let resume_body = &flat_sched[resume_fn_start..resume_fn_start + 2500];
         assert!(resume_body.contains("entry.tcb.state=ThreadState::Ready;"));
         assert!(resume_body.contains("push_ready_back_inner(&mutq,pri,thread_idx);"));
+        // Re-aim (a-ipc-corr): resume now refuses a still-`q.current`
+        // re-enqueue — the invariant "a TCB index is on at most one
+        // scheduler queue" holds by construction.
         assert!(
-            !resume_body.contains("q.current"),
-            "resume_thread must not check q.current (the F-IPC-1-1 anchor)"
+            resume_body.contains("q.current==Some(thread_idx)"),
+            "resume_thread must refuse the still-queued TCB (the fix)"
         );
         // The SYS_TCB_SUSPEND door: unlink THEN suspend.
         let m = read_anchor(SYSCALL_MOD);
@@ -249,6 +274,12 @@ mod tests {
     /// producers at two SYS_RECV sites and consumed only by
     /// SYS_SEND's resume: the CALL producer's wake returns the raw
     /// frame rax (33) as a fabricated reply.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the arm/consume
+    /// pairing is symmetric. Every one of the eight SYS_CALL resume
+    /// legs now runs the SYS_SEND consume shape
+    /// (`pending_send_error.take()` → typed error, else the frame
+    /// read), so a deposit failure armed on a CALL producer surfaces
+    /// on ITS frame — the fabricated word0=33 chain is asserted GONE.
     #[test]
     fn f_ipc_1_2_pending_send_error_arm_vs_consume_census() {
         let m = read_anchor(SYSCALL_MOD);
@@ -259,16 +290,22 @@ mod tests {
             2,
             "expected exactly two pending_send_error arm sites"
         );
-        // Exactly one consume site — SYS_SEND's resume arm.
+        // Re-aim (a-ipc-corr): nine consume sites now — SYS_SEND's
+        // resume arm + the eight SYS_CALL resume legs, all running the
+        // identical `take()` shape.
         assert_eq!(
             flat_m.matches("tcb.pending_send_error.take()").count(),
-            1,
-            "pending_send_error consumed at exactly one site (SYS_SEND) — CALL's resume must not see it"
+            9,
+            "pending_send_error consumed at nine sites (SYS_SEND + 8 SYS_CALL legs)"
         );
-        // SYS_CALL's resume chain ends in the raw frame read.
-        assert!(flat_m.contains(
-            "scheduler::block_current(ThreadState::BlockedOnReceive);ifipc_timed_out(){returnSYS_ERR_IPC_TIMEOUT;}ifipc_object_destroyed(){returnSYS_ERR_OBJECT_DESTROYED;}ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}unsafe{core::ptr::read_volatile(&frame.rax)}"
-        ));
+        // The fabricated-success chain is gone — no SYS_CALL resume
+        // ends in the raw frame read straight off the cancel consume.
+        assert!(
+            !flat_m.contains(
+                "ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}unsafe{core::ptr::read_volatile(&frame.rax)}"
+            ),
+            "the CALL resume's fabricated word0 chain must be gone (the fix)"
+        );
         // SYS_SEND's pre-write of the success shape (F-IPC-1-1's
         // fake-success substrate).
         assert!(flat_m.contains("core::ptr::write_volatile(&mutframe.rax,0)"));
@@ -278,27 +315,38 @@ mod tests {
     /// own `endpoint_cap.badge` into `target_rdi` where the
     /// slowpath writes the queued client's committed `ipc_badge`;
     /// libveridian's `ipc_reply_recv` maps rdi → out.badge.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the chained arm
+    /// now carries `target_rdi = next_badge` where `next_badge` is
+    /// the client's committed `ipc_badge` captured under its TCB
+    /// hold, and a cap-carrying queued send refuses to the
+    /// slowpath's deposit leg. The sole `endpoint_cap.badge` write
+    /// is the CALL arm's (the caller's own cap — correct).
     #[test]
     fn f_ipc_1_3_fastpath_badge_provenance_divergence() {
         let fp = read_anchor(FASTPATH);
         let flat_fp = flat(&fp);
-        // The divergent write — server's own cap badge to the
-        // chained client's badge field.
+        // Re-aim (a-ipc-corr): the divergent write is GONE — only
+        // the CALL arm still writes `endpoint_cap.badge` (the
+        // caller's own cap = the sender's badge).
         assert_eq!(
             flat_fp.matches("CPU_LOCAL[cpu].target_rdi=endpoint_cap.badge;").count(),
-            2,
-            "expected the CALL arm + the chained arm badge writes"
+            1,
+            "only the CALL arm may write endpoint_cap.badge (the fix)"
         );
-        // The CALL arm's is the correct one (caller's cap); the
-        // chained arm's at :926 is the filed divergence — the pin
-        // asserts the chained arm carries the badge write next to
-        // `target_rax = next_frame.rsi`.
+        // The chained arm now sources the SENDER's committed badge
+        // (`tcb.ipc_badge`, stamped by its own send door) — the
+        // provenance the slowpath carries.
         let chained = flat_fp
-            .find("CPU_LOCAL[cpu].target_rax=next_frame.rsi;")
+            .find("CPU_LOCAL[cpu].target_rax=next_word0;")
             .expect("chained arm target_rax write missing");
         let tail = &flat_fp[chained..flat_fp.len()];
-        assert!(tail.contains("CPU_LOCAL[cpu].target_rdi=endpoint_cap.badge;"));
-        assert!(tail.contains("CPU_LOCAL[cpu].target_rdx=next_frame.rdx;"));
+        assert!(tail.contains("CPU_LOCAL[cpu].target_rdi=next_badge;"));
+        assert!(tail.contains("CPU_LOCAL[cpu].target_rdx=next_label;"));
+        assert!(flat_fp.contains("letnext_badge=next_client_entry.tcb.ipc_badge;"));
+        // A cap-carrying queued send refuses the register-only
+        // fastpath before the pop — the slowpath deposits.
+        assert!(flat_fp.contains("cap_transfer.iter().any(|slot|slot.is_some())"));
+        assert!(flat_fp.contains("ipc_message.info.extra_caps!=0"));
         // The slowpath's provenance — committed badge.
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
@@ -315,6 +363,11 @@ mod tests {
     /// reply-pairs every popped sender (no `is_syscall`
     /// discrimination) and never deposits the queued client's
     /// `cap_transfer`; the slowpath discriminates and deposits.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the pairing trio
+    /// now sits under `if next_is_call` (`next_frame.rax == 33`),
+    /// plain sends complete to Ready + `push_ready_back_inner`, and
+    /// a cap-carrying queued send refuses before the pop so the
+    /// slowpath's deposit leg handles it.
     #[test]
     fn f_ipc_1_4_fastpath_unconditional_pairing_and_no_deposit() {
         let fp = read_anchor(FASTPATH);
@@ -323,17 +376,19 @@ mod tests {
         assert!(flat_fp.contains("next_client_entry.tcb.state=ThreadState::BlockedOnReceive;"));
         assert!(flat_fp.contains("current_entry.tcb.reply_owed=Some(next_client_idx);"));
         assert!(flat_fp.contains("next_client_entry.tcb.reply_thread=Some(current_idx);"));
-        // No is_syscall check on the fastpath next client and no
-        // deposit call anywhere in the fastpath.
+        // Re-aim (a-ipc-corr): the discrimination now exists —
+        // `next_is_call` reads the queued frame's syscall and the
+        // reply-pairing trio only runs under it; a non-CALL client
+        // is unblocked instead (its send completed).
         assert!(
-            !flat_fp.contains("next_frame.rax==SYS_CALL")
-                && !flat_fp.contains("next_frame.rax==33"),
-            "the fastpath chained arm must not discriminate is_syscall (the F-IPC-1-4 anchor)"
+            flat_fp.contains("letnext_is_call=next_frame.rax==33;"),
+            "the fastpath chained arm must discriminate is_syscall (the fix)"
         );
-        assert!(
-            !flat_fp.contains("ipc_deposit") && !flat_fp.contains("cap_transfer"),
-            "the fastpath must carry no cap-deposit leg (the F-IPC-1-4 anchor)"
-        );
+        assert!(flat_fp.contains("ifnext_is_call{"));
+        assert!(flat_fp.contains("next_priasusize,next_client_idx"));
+        // The deposit refusal rides the same gate — a queued send
+        // carrying caps falls to the slowpath's deposit leg.
+        assert!(flat_fp.contains("cap_transfer.iter().any(|slot|slot.is_some())"));
         // The slowpath discriminates.
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
@@ -354,6 +409,13 @@ mod tests {
     /// three wake consumes, and the SYS_CALL stale arms — so the
     /// suspend arm-gate (`pending_ipc.is_none() &&
     /// reply_thread.is_none()`) is suppressed by a stale pairing.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — delivery now
+    /// consumes the link at every leg: the slowpath's
+    /// `ipc_reply_deposit_and_commit` commit closure clears
+    /// `tcb.reply_thread`, and both fastpath delivery arms
+    /// (chained + no-next) clear `client_entry.tcb.reply_thread`.
+    /// `fault_reply_thread` gained field-clear parity (reply_thread
+    /// + reply_owed + queue unlink).
     #[test]
     fn f_ipc_1_5_reply_thread_never_cleared_on_delivery() {
         let sched = read_anchor(SCHED);
@@ -365,13 +427,25 @@ mod tests {
         // SYS_CALL stale arms.
         let sched_clears = flat_sched.matches("reply_thread=None;").count();
         let mod_clears = flat_m.matches("reply_thread=None;").count();
+        // Re-aim (a-ipc-corr): the census grew — scheduler now
+        // carries delete + 3 consumes + fault_reply_thread's parity
+        // clear; mod.rs carries the 2 stale arms + the reply commit
+        // closure's delivery consume.
         assert_eq!(
-            sched_clears, 4,
-            "expected 4 scheduler reply_thread clears (delete + 3 consumes), got {sched_clears}"
+            sched_clears, 5,
+            "expected 5 scheduler reply_thread clears (delete + 3 consumes + fault_reply), got {sched_clears}"
         );
         assert_eq!(
-            mod_clears, 2,
-            "expected 2 SYS_CALL stale-arm reply_thread clears, got {mod_clears}"
+            mod_clears, 3,
+            "expected 3 mod.rs reply_thread clears (2 stale arms + reply commit), got {mod_clears}"
+        );
+        // And the fastpath's two delivery arms each clear it.
+        let fp = read_anchor(FASTPATH);
+        let flat_fp = flat(&fp);
+        assert_eq!(
+            flat_fp.matches("client_entry.tcb.reply_thread=None;").count(),
+            2,
+            "expected both fastpath reply-delivery arms to clear reply_thread"
         );
         // The arm-gate consults field presence.
         assert!(flat_sched.contains(
@@ -395,6 +469,13 @@ mod tests {
     /// F-IPC-1-6 — the fastpath reply leg checks is_migrating +
     /// state + frame shape but never `reply_thread == current`;
     /// the slowpath carries the T4c.3 check.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the fastpath
+    /// revalidates `client_entry.tcb.reply_thread !=
+    /// Some(current_idx)` right after `reply_owed.take()`, restores
+    /// the binding and defers to the slowpath, whose own
+    /// `reply_thread == Some(server_idx)` gate drops the torn
+    /// pairing. A forged reply from the wrong server can no longer
+    /// be honored by either path.
     #[test]
     fn f_ipc_1_6_fastpath_reply_leg_missing_reply_thread_check() {
         let fp = read_anchor(FASTPATH);
@@ -405,11 +486,13 @@ mod tests {
         assert!(flat_fp.contains("ifclient_entry.tcb.is_migrating"));
         assert!(flat_fp.contains("ifclient_entry.tcb.state!=ThreadState::BlockedOnReceive"));
         assert!(flat_fp.contains("iftx_frame.rax!=33&&tx_frame.rsi!=0"));
-        // The missing check — reply_thread never compared to the
-        // current (server) index anywhere in the fastpath.
+        // Re-aim (a-ipc-corr): the check now exists — the consumed
+        // binding is only honored when the client's reply_thread
+        // names this server; a mismatch restores reply_owed and
+        // falls to the slowpath's own gate.
         assert!(
-            !flat_fp.contains("reply_thread==Some(current_idx)"),
-            "the fastpath reply leg must lack the reply_thread==current check (the F-IPC-1-6 anchor)"
+            flat_fp.contains("ifclient_entry.tcb.reply_thread!=Some(current_idx)"),
+            "the fastpath reply leg must carry the reply_thread==current check (the fix)"
         );
         // The slowpath carries it.
         let m = read_anchor(SYSCALL_MOD);
@@ -421,6 +504,13 @@ mod tests {
     /// thread with its send node still linked; SYS_RECV's
     /// revalidation can never pass on a Faulted state; the
     /// fault-reply clears fields but never the queue links.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — `handle_user_fault`'s
+    /// `SendResult::Blocked` arm now unlinks the just-queued node
+    /// before the Faulted park (`remove_thread_from_ipc_queues`
+    /// post-hold, outside every scheduler hold), and
+    /// `fault_reply_thread` gained field-clear parity: `reply_thread`,
+    /// `reply_owed`, and a conditional queue unlink for
+    /// Faulted/BlockedOnException states.
     #[test]
     fn f_ipc_1_7_queued_fault_forward_undeliverable() {
         let it = read_anchor(INTERRUPTS);
@@ -428,9 +518,12 @@ mod tests {
         // The fault message + the two arms.
         assert!(flat_it.contains("badge:0,words:["));
         assert!(flat_it.contains("ep.send(current_idx,msg,0)"));
-        // Blocked arm → straight to the Faulted park, no unlink.
+        // Re-aim (a-ipc-corr): the Blocked arm now unlinks the
+        // just-queued node before the Faulted park — a handler's
+        // SYS_RECV can never ghost-pop it, and a later-armed handler
+        // sees park-equivalent semantics.
         assert!(flat_it.contains(
-            "Some(crate::ipc::endpoint::SendResult::Blocked)=>{crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);true}"
+            "crate::cap::space::remove_thread_from_ipc_queues(current_idx);crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);true"
         ));
         // SYS_RECV's revalidation is a strict BlockedOnSend gate.
         let m = read_anchor(SYSCALL_MOD);
@@ -450,18 +543,28 @@ mod tests {
         assert!(frt_body.contains("entry.tcb.pending_ipc=None;"));
         assert!(frt_body.contains("entry.tcb.pending_send_error=None;"));
         assert!(frt_body.contains("entry.tcb.fault_snapshot=None;"));
+        // Re-aim (a-ipc-corr): field-clear parity — the faulted
+        // waiter's reply link, owed binding and queue links are all
+        // released, matching delete_thread's IPC teardown.
+        assert!(frt_body.contains("entry.tcb.reply_thread=None;"));
+        assert!(frt_body.contains("entry.tcb.reply_owed=None;"));
         assert!(
             !frt_body.contains("prev_blocked") && !frt_body.contains("next_blocked"),
-            "fault_reply_thread must not touch queue links (the F-IPC-1-7 anchor)"
+            "fault_reply_thread still must not splice links inline (parity anchor)"
         );
         assert!(
-            !frt_body.contains("remove_thread_from_ipc_queues"),
-            "fault_reply_thread must not unlink (the F-IPC-1-7 anchor)"
+            frt_body.contains("remove_thread_from_ipc_queues"),
+            "fault_reply_thread must unlink the faulted waiter (the fix)"
         );
     }
 
     /// F-IPC-1-8 — `take_ipc_wait_cancelled` lacks the
     /// `remove_thread_from_ipc_queues` backstop its siblings carry.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — the cancel
+    /// consume now runs the same post-hold
+    /// `remove_thread_from_ipc_queues` backstop its siblings carry
+    /// (a flagged cancelled waiter is off-queue when it resumes),
+    /// and clears `ipc_object_destroyed` symmetrically.
     #[test]
     fn f_ipc_1_8_cancel_consume_lacks_unlink() {
         let sched = read_anchor(SCHED);
@@ -483,9 +586,11 @@ mod tests {
         let cancel_body = &flat_sched[c..wake];
         assert!(timeout_body.contains("crate::cap::space::remove_thread_from_ipc_queues(idx);"));
         assert!(destroyed_body.contains("crate::cap::space::remove_thread_from_ipc_queues(idx);"));
+        // Re-aim (a-ipc-corr): the cancel consume now carries the
+        // same backstop.
         assert!(
-            !cancel_body.contains("remove_thread_from_ipc_queues"),
-            "the cancel consume must lack the sibling unlink (the F-IPC-1-8 anchor)"
+            cancel_body.contains("remove_thread_from_ipc_queues"),
+            "the cancel consume must carry the sibling unlink (the fix)"
         );
         // The outrank guard is present.
         assert!(cancel_body.contains(
@@ -497,12 +602,35 @@ mod tests {
     /// writes run ungated on the neighbor's bound, where
     /// `unlink_ordered_already_locked` and `remove_from_queue`
     /// gate the same write class.
+    /// Re-aim (a-ipc-corr): the finding is FIXED — all nine
+    /// head-advance writes (4 `entry.tcb` + 4 `next_entry.tcb` in
+    /// endpoint, 1 `entry.tcb` in notification's pop_wait) now sit
+    /// under the `is_bound_here` gate, so a foreign-bound
+    /// neighbor's `prev_blocked` (its LIVE link elsewhere) is never
+    /// cleared. The popped node's own clears stay ungated — the
+    /// node is ours.
     #[test]
     fn f_ipc_1_9_pop_head_advance_writes_ungated() {
         let ep = read_anchor(ENDPOINT);
         let flat_ep = flat(&ep);
-        // Ungated write sites: in pop_send/pop_recv the head-advance
-        // writes `entry.tcb.prev_blocked = None` unconditionally.
+        // Re-aim (a-ipc-corr): every head-advance neighbor write is
+        // now gated — four `entry.tcb` writes across pop_send and
+        // pop_recv, four `next_entry.tcb` writes across the
+        // already_locked pair.
+        assert_eq!(
+            flat_ep
+                .matches("is_bound_here(entry.tcb.blocked_on){entry.tcb.prev_blocked=None;")
+                .count(),
+            4,
+            "expected the 4 gated endpoint head-advance writes"
+        );
+        assert_eq!(
+            flat_ep
+                .matches("is_bound_here(next_entry.tcb.blocked_on){next_entry.tcb.prev_blocked=None;")
+                .count(),
+            4,
+            "expected the 4 gated already_locked head-advance writes"
+        );
         let ungated = flat_ep
             .matches("entry.tcb.prev_blocked=None;")
             .count();
@@ -531,13 +659,16 @@ mod tests {
             .find("fnpop_send_already_locked(")
             .expect("pop_send_already_locked missing");
         let pal_body = &flat_ep[pal..pal + 6000];
+        // Re-aim (a-ipc-corr): the already_locked head-advance
+        // write now names the bound gate in its immediate
+        // neighbourhood — the ungated write class is gone.
         let ungated_write = pal_body
             .find("next_entry.tcb.prev_blocked=None;")
             .expect("already_locked head-advance write missing");
         let window = &pal_body[ungated_write.saturating_sub(400)..ungated_write];
         assert!(
-            !window.contains("==Some(BlockedOn::Endpoint(self_handle))"),
-            "the already_locked head advance is expected to be ungated (the F-IPC-1-9 anchor)"
+            window.contains("is_bound_here(next_entry.tcb.blocked_on)"),
+            "the already_locked head advance must be bound-gated (the fix)"
         );
         // Same shape on the notification queue.
         let n = read_anchor(NOTIFICATION);
@@ -546,6 +677,9 @@ mod tests {
             .find("pubfnpop_wait(")
             .expect("pop_wait missing");
         let pw_body = &flat_n[pw..flat_n.len().min(pw + 4000)];
+        assert!(pw_body.contains(
+            "is_bound_here(entry.tcb.blocked_on){entry.tcb.prev_blocked=None;"
+        ));
         assert!(pw_body.contains("entry.tcb.prev_blocked=None;"));
         // And remove_thread's splice IS gated — the contrast pin.
         assert!(flat_n.contains(

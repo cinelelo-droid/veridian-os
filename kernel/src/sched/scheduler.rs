@@ -2412,6 +2412,16 @@ pub fn block_current(state: ThreadState) {
                     {
                         entry.tcb.state = state;
                         state_is_blocked = true;
+                    } else if s == ThreadState::Suspended {
+                        // a-ipc-corr (F-IPC-1-1): an external suspend mark
+                        // that won the race with this block must be
+                        // honored — refusing it left the thread running
+                        // while marked, and overwriting it silently lost
+                        // the mark. Park for real, preserving the mark:
+                        // `q.current` is repointed by the switch, so a
+                        // later resume enqueues a parked TCB, never a
+                        // live one.
+                        state_is_blocked = true;
                     }
                 }
             }
@@ -2637,6 +2647,10 @@ pub fn take_ipc_timeout() -> bool {
             // consume clears a racing destroy flag so a later resume can
             // never report a stale destroyed error.
             entry.tcb.ipc_object_destroyed = false;
+            // a-ipc-corr (F-IPC-1-10): same symmetric clear for a racing
+            // suspend-armed cancel — the classes are mutually exclusive,
+            // enforce it in code at every consume.
+            entry.tcb.ipc_wait_cancelled = false;
         }
     }
     if timed_out {
@@ -2669,6 +2683,10 @@ pub fn take_ipc_object_destroyed() -> bool {
             entry.tcb.pending_ipc = None;
             entry.tcb.reply_thread = None;
             entry.tcb.pending_send_error = None;
+            // a-ipc-corr (F-IPC-1-10): the wake classes are mutually
+            // exclusive — a destroy consume clears a racing
+            // suspend-armed cancel symmetric with the sibling consumes.
+            entry.tcb.ipc_wait_cancelled = false;
         }
         destroyed
     } else {
@@ -2690,7 +2708,7 @@ pub fn take_ipc_object_destroyed() -> bool {
 /// wake consumes do (the classes are mutually exclusive).
 pub fn take_ipc_wait_cancelled() -> bool {
     let Some(idx) = current_thread_idx() else { return false };
-    if let Some(entry) = THREADS[idx].lock().as_mut() {
+    let cancelled = if let Some(entry) = THREADS[idx].lock().as_mut() {
         let cancelled = entry.tcb.ipc_wait_cancelled;
         if cancelled {
             // sch-r1-corr (F-SCH-REV-1-4): a committed install outranks
@@ -2709,11 +2727,23 @@ pub fn take_ipc_wait_cancelled() -> bool {
             entry.tcb.pending_ipc = None;
             entry.tcb.reply_thread = None;
             entry.tcb.pending_send_error = None;
+            // a-ipc-corr (F-IPC-1-10): the wake classes are mutually
+            // exclusive — a cancel consume clears a racing destroy flag
+            // symmetric with the sibling consumes.
+            entry.tcb.ipc_object_destroyed = false;
         }
         cancelled
     } else {
         false
+    };
+    if cancelled {
+        // a-ipc-corr (F-IPC-1-8): the same identity-gated unlink the
+        // sibling wake consumes carry — a cancelled-while-linked node's
+        // stale queue links die here (a suspended wait left linked
+        // would ghost-pop a spurious peer wake), not at a later push.
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
+    cancelled
 }
 
 /// F-20-6: wake one waiter whose endpoint/notification is being
@@ -2985,6 +3015,13 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
 pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
     let irq_was_enabled = disable_interrupts();
     let mut pending = None;
+    // a-ipc-corr (F-IPC-1-1): when a suspended wait is cancelled, its
+    // node must not stay queue-linked — a Suspended waiter is
+    // undeliverable (every delivery gate re-checks state) and its stale
+    // links would only ghost-pop a spurious wake into a peer. The
+    // unlink runs post-hold because the lock order (CAP_SPACE →
+    // CORE_QUEUES → THREADS) forbids nesting CAP_SPACE inside.
+    let mut unlink_ipc_waiter = false;
     let result = loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -3016,6 +3053,24 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
             ThreadState::BlockedOnSend
             | ThreadState::BlockedOnReceive
             | ThreadState::BlockedOnNotification => {
+                // a-ipc-corr (F-IPC-1-1): this state published while the
+                // thread still owns its core's switch slot means it is
+                // inside its own pre-block window — `ep.send`/`ep.receive`/
+                // `Notification::wait` staged the blocked state but the
+                // push+park have not run. A Suspended mark here would
+                // interpose inside that window: `prepare_waiter` would
+                // clear the armed cancel flag as "stale", and the thread
+                // would keep running while marked with a committed but
+                // undeliverable send — then a resume would enqueue a
+                // still-`q.current` TCB, the same index schedulable on
+                // two cores. Refuse so the caller retries against the
+                // settled wait (or accepts the thread's delivered
+                // outcome).
+                if q.current == Some(thread_idx) {
+                    break Err(
+                        "thread is inside its pre-block window — retry once it parks",
+                    );
+                }
                 // a-sch-corr (A-SCH-1-1): suspending a thread mid-IPC
                 // CANCELS the wait — arm the consume flag so the resumed
                 // syscall returns the typed SYS_ERR_IPC_CANCELLED, not an
@@ -3029,6 +3084,7 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
                     entry.tcb.ipc_wait_cancelled = true;
                 }
                 entry.tcb.state = ThreadState::Suspended;
+                unlink_ipc_waiter = true;
                 break Ok(());
             }
             ThreadState::Faulted | ThreadState::BlockedOnException => {
@@ -3048,6 +3104,12 @@ pub fn suspend_thread(thread_idx: usize) -> Result<(), &'static str> {
         }
     };
 
+    if unlink_ipc_waiter {
+        // a-ipc-corr (F-IPC-1-1/-1-8): the mark is stamped — the wait it
+        // cancelled must not stay queue-linked. Unlink under CAP_SPACE
+        // post-hold (never nested under CQ+THREADS).
+        crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+    }
     if let Some(p) = pending {
         execute_switch(p);
     }
@@ -3078,6 +3140,13 @@ pub fn resume_thread(thread_idx: usize) -> Result<(), &'static str> {
 
         if entry.tcb.state != ThreadState::Suspended {
             return Err("thread is not suspended");
+        }
+        // a-ipc-corr (F-IPC-1-1): a Suspended mark must always name a
+        // parked TCB — if this index still owns its core's switch slot
+        // the mark was stamped inside the pre-block window and enqueuing
+        // it would schedule the same TCB index on two cores. Refuse.
+        if q.current == Some(thread_idx) {
+            return Err("suspended thread still owns its core's switch slot");
         }
         entry.tcb.state = ThreadState::Ready;
         let pri = entry.tcb.priority as usize;
@@ -3414,13 +3483,22 @@ pub fn fault_reply_thread(
     fault_patch: Option<FaultPatchRequest>,
 ) -> Result<(), &'static str> {
     loop {
-        let cpu = {
+        let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();
-            thread
-                .as_ref()
-                .map(|entry| entry.tcb.assigned_cpu as usize)
-                .ok_or("thread not found")?
+            let entry = thread.as_ref().ok_or("thread not found")?;
+            (entry.tcb.assigned_cpu as usize, entry.tcb.state)
         };
+
+        // a-ipc-corr (F-IPC-1-7): a faulted thread's stale IPC queue
+        // links die on every fault-reply action — field-clear parity
+        // with the other faulted-state leftovers (the delete_thread
+        // :3619 shape). Runs with no scheduler locks held because
+        // CAP_SPACE must never nest under CQ+THREADS; a concurrent
+        // suspend that lands inside the gap flips the state check
+        // below to Err, so the mark is never overwritten.
+        if state == ThreadState::Faulted || state == ThreadState::BlockedOnException {
+            crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+        }
 
         let mut q = CORE_QUEUES[cpu].lock();
         let mut thread = THREADS[thread_idx].lock();
@@ -3437,6 +3515,14 @@ pub fn fault_reply_thread(
         {
             return Err("thread is not faulted or blocked on exception");
         }
+
+        // a-ipc-corr (F-IPC-1-7): the faulted thread's reply-chain
+        // fields die with its fault — a stale `reply_thread` would
+        // suppress the suspend cancel-arm's gate and feed the reply
+        // legs a forged pairing; a stale `reply_owed` would pair a
+        // reply to a dead wait. Same parity as delete_thread.
+        entry.tcb.reply_thread = None;
+        entry.tcb.reply_owed = None;
 
         let ready_priority = match action {
             0 => {

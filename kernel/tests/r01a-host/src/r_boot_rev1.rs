@@ -530,8 +530,11 @@ mod tests {
             }
         }
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe drifted: {uns}");
+        // Re-aim (a-ipc-corr): merged truth recounts at 144,512 /
+        // 561 — the IPC corrective's +363 LoC / +1 unsafe (consume
+        // legs + fastpath parity + suspend-window refuses).
+        assert_eq!(loc, 144_512, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 561, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 133, "asm! drifted: {asm}");
     }
 

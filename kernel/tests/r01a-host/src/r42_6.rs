@@ -328,12 +328,18 @@ mod tests {
     /// platform/authority +2), +0 unsafe +0 asm! — 248 .rs / 144,149
     /// LoC / 560 unsafe / 133 asm!; the doc tails gained a comp-r1-corr
     /// recount row each.
+    /// Re-aim (a-ipc-corr): the F-IPC-1-* fixes carry +363
+    /// (syscall/mod +122, arch/x86_64/syscall +82, sched/scheduler +86,
+    /// ipc/endpoint +45, ipc/notification +16,
+    /// arch/x86_64/interrupts +12), +1 unsafe +0 asm! — 248 .rs /
+    /// 144,512 LoC / 561 unsafe / 133 asm!; the doc tails gained an
+    /// a-ipc-corr recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_149, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 144_512, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 561, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),

@@ -659,14 +659,20 @@ mod tests {
         // Re-aim (comp-r1-corr): comp-r1-corr +50/+0-unsafe →
         // 144,149 / 560 (consumer +31 shared-teardown extraction,
         // broker +17 fourth clearing door, authority +2 doc text).
+        // Re-aim (a-ipc-corr): a-ipc-corr +363/+1-unsafe →
+        // 144,512 / 561 (syscall/mod +122, arch/x86_64/syscall +82,
+        // sched/scheduler +86, ipc/endpoint +45, ipc/notification +16,
+        // arch/x86_64/interrupts +12; the +1 unsafe is the
+        // reply-leg door's `unsafe {}` frame read inside the
+        // gen+state hold, syscall `mod` 37→38).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 144_149, 560, 133),
-            "the post-comp-r1-corr recount cells drifted"
+            (248, 144_512, 561, 133),
+            "the post-a-ipc-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 560;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 561;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

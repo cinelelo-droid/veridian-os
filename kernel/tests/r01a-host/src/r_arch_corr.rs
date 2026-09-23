@@ -196,7 +196,9 @@ mod tests {
         let huf = intr
             .find("fn handle_user_fault(")
             .expect("handle_user_fault missing");
-        let body = &intr[huf..huf + 6000.min(intr.len() - huf)];
+        // Re-aim (a-ipc-corr): the window widens past the F-IPC-1-7
+        // comment block so the cap-dead park stays covered.
+        let body = &intr[huf..huf + 9000.min(intr.len() - huf)];
         let flat_b = flat(body);
         // Kernel-context faults still return false BEFORE the handler
         // consult (halt_loop remains reserved for them).

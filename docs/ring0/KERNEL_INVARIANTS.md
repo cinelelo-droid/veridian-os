@@ -662,3 +662,27 @@ beside the provision dissolve + the `previous_epoch` save/restore +
 the four-door field docs, `broker/authority` +2 — the four-door
 `DeviceAttachmentToken` contract doc); unsafe and `asm!` unchanged.
 No invariant gained or lost evidence this lane.
+
+
+## a-ipc-corr recount row (2026-09-23 — re-derived post-a-ipc-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 144,512 LoC / 561 lexical unsafe / 133 `asm!`** — +363
+LoC net over the comp-r1-corr figure; the a-ipc-corr kernel/src
+delta (`syscall/` +122: `mod` +122 — the F-IPC-1-2
+`pending_send_error` consume on all eight SYS_CALL resume legs +
+the F-IPC-1-11 non-CALL reply refuse + the F-IPC-1-12
+migrating-client `push_send_front` restore; `arch/` +94:
+`x86_64/syscall` +82 — the F-IPC-1-3/-1-4/-1-6 fastpath
+chained-arm semantics + the F-IPC-1-5 delivery clears,
+`x86_64/interrupts` +12 — the F-IPC-1-7 queued fault-forward
+unlink + the F-IPC-1-13 badge provenance doc; `sched/` +86:
+`scheduler` +86 — the F-IPC-1-1 suspend-window refusal +
+post-hold unlink + `fault_reply_thread` parity + the
+F-IPC-1-8/-1-10 cancel-flag clears; `ipc/` +61: `endpoint` +45 +
+`notification` +16 — the F-IPC-1-9 gated head advances + the
+Suspended/cancelled waiter refusals); +1 unsafe (the reply-leg
+door's `unsafe {}` frame read inside the gen+state hold,
+`syscall/` 48→49); `asm!` unchanged. The I-* invariant table
+gains no new evidence rows; the suspend-window leg's queue
+discipline is recorded in the audit's disposition.

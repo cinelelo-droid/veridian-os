@@ -590,6 +590,19 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
         };
 
+        // a-ipc-corr (F-IPC-1-6): the T4c.3 identity check — the consumed
+        // `reply_owed` is only honored for a client whose `reply_thread`
+        // actually names THIS server. A stale binding (the client's
+        // timeout cleared its own reply_thread, never the server's
+        // reply_owed) would otherwise let this server inject word0+label
+        // into a call bound for a DIFFERENT server. Refuse to the
+        // slowpath, which drops the torn binding at its own gate.
+        if client_entry.tcb.reply_thread != Some(current_idx) {
+            drop(client_lock);
+            current_entry.tcb.reply_owed = Some(reply_idx);
+            return 0;
+        }
+
         if client_entry.tcb.is_migrating {
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);
@@ -711,6 +724,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);
+                // a-ipc-corr (F-IPC-1-5): the reply was delivered —
+                // consume the client's reply link so a stale
+                // `reply_thread = Some(server)` cannot suppress the
+                // cancel arm on the client's NEXT unrelated wait or
+                // feed a forged pairing to a later reply leg.
+                client_entry.tcb.reply_thread = None;
                 // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
                 // release the client's donation record on the server
                 // (current). Both entries are already locked here.
@@ -818,6 +837,44 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
 
+        // a-ipc-corr (F-IPC-1-12): a mid-migration next client's
+        // state/queue edits are in flight — refuse BEFORE the pop so
+        // the migrator's own commit path is never raced and no
+        // push_send_front restore is needed.
+        if next_client_entry.tcb.is_migrating {
+            drop(next_client_lock);
+            drop(client_lock);
+            current_entry.tcb.reply_owed = Some(reply_idx);
+            return 0;
+        }
+
+        // a-ipc-corr (F-IPC-1-3): the fastpath delivers registers only
+        // — a queued send carrying capabilities must take the
+        // slowpath's ipc_deposit_and_commit. Refuse before pop.
+        let next_has_caps = next_client_entry.tcb.ipc_message.info.extra_caps != 0
+            || next_client_entry
+                .tcb
+                .ipc_message
+                .cap_transfer
+                .iter()
+                .any(|slot| slot.is_some());
+        if next_has_caps {
+            drop(next_client_lock);
+            drop(client_lock);
+            current_entry.tcb.reply_owed = Some(reply_idx);
+            return 0;
+        }
+
+        // a-ipc-corr (F-IPC-1-3): the delivered badge is the SENDER's
+        // committed badge — stamped into `ipc_badge` by its own send
+        // door — never the server's endpoint_cap.badge on this reply
+        // cap (provenance evasion otherwise).
+        let next_badge = next_client_entry.tcb.ipc_badge;
+        // a-ipc-corr (F-IPC-1-4): only a CALL-framed sender carries a
+        // reply contract — a plain send completes at delivery and
+        // unblocks, never parks on BlockedOnReceive with a reply link.
+        let next_is_call = next_frame.rax == 33;
+
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,
             None => {
@@ -847,6 +904,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
+        // a-ipc-corr (F-IPC-1-5): the reply was delivered — consume the
+        // client's reply link (see the no-next arm above).
+        client_entry.tcb.reply_thread = None;
         // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
         // release the client's donation record on the server (current).
         // Both entries are already locked here.
@@ -866,15 +926,21 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         drop(client_lock);
         crate::sched::scheduler::push_ready_back_inner(&mut q, client_pri as usize, reply_idx);
 
-        // Next client becomes BlockedOnReceive (waiting for server reply)
-        next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
-        current_entry.tcb.reply_owed = Some(next_client_idx);
-        next_client_entry.tcb.reply_thread = Some(current_idx);
+        // a-ipc-corr (F-IPC-1-4): pair iff the queued frame is a CALL —
+        // a plain send completes at delivery and the client unblocks.
+        if next_is_call {
+            next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
+            current_entry.tcb.reply_owed = Some(next_client_idx);
+            next_client_entry.tcb.reply_thread = Some(current_idx);
+        } else {
+            next_client_entry.tcb.state = ThreadState::Ready;
+            next_client_entry.tcb.active_on_cpu = None;
+        }
         // C2-D3 (feature `pi-inheritance`): the next client now reply-waits
         // on the server — record the donation edge, then re-donate any new
         // send-queue head to the still-engaged counterpart (current).
         #[cfg(feature = "pi-inheritance")]
-        {
+        if next_is_call {
             next_client_entry.tcb.pi_donated_to = Some(current_idx);
             let donor_eff = next_client_entry.tcb.effective_priority;
             current_entry.tcb.donated_by = crate::sched::pi::apply_offer(
@@ -914,6 +980,20 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Deliver new client's message to server
         // NO usercopy for server! It's registers-only!
         let next_tid = next_client_entry.tcb.tid;
+        let next_pri = next_client_entry.tcb.priority;
+        let next_word0 = next_frame.rsi;
+        let next_label = next_frame.rdx;
+        if !next_is_call {
+            // a-ipc-corr (F-IPC-1-4): plain-send completion —
+            // push_ready_back_inner locks THREADS[idx] internally, so
+            // the client's guard must drop first (:866 shape).
+            drop(next_client_lock);
+            crate::sched::scheduler::push_ready_back_inner(
+                &mut q,
+                next_pri as usize,
+                next_client_idx,
+            );
+        }
 
         // Server stays Running. Since server is current thread, no kernel stack switch is needed.
         unsafe {
@@ -921,10 +1001,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             CPU_LOCAL[cpu].target_rsp = frame.user_rsp;
             CPU_LOCAL[cpu].target_rip = frame.user_rip;
             CPU_LOCAL[cpu].target_rflags = frame.user_rflags;
-            CPU_LOCAL[cpu].target_rax = next_frame.rsi; // new client's word0
+            CPU_LOCAL[cpu].target_rax = next_word0; // new client's word0
             CPU_LOCAL[cpu].target_rsi = next_tid;
-            CPU_LOCAL[cpu].target_rdi = endpoint_cap.badge;
-            CPU_LOCAL[cpu].target_rdx = next_frame.rdx; // new client's label
+            // a-ipc-corr (F-IPC-1-3): sender's committed badge, not the
+            // server's endpoint cap badge.
+            CPU_LOCAL[cpu].target_rdi = next_badge;
+            CPU_LOCAL[cpu].target_rdx = next_label; // new client's label
             CPU_LOCAL[cpu].target_kframe = frame as *mut crate::syscall::SyscallFrame as u64;
         }
 
