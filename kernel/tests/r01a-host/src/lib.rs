@@ -8232,4 +8232,14 @@ mod pi_tests {
     }
 }
 
+// ─── Phase 42-rev (p42/rev): the phase exit-gate review's structural ───
+// Report presence + field shape at docs/audits/, the six verbatim axes
+// each closed to a verdict, the `--verify` re-run's sha set recorded
+// against the committed manifest copy embedded in the sidecar, the
+// roadmap's pending-signoff marker still unpromoted (no unearned
+// R0.14 close-out claim), ledger completeness 42-plan..42-rev with this
+// lane's row at END, findings-id consistency report↔ledger, and the
+// sidecar's field set. Review lane — zero functional surface.
+pub mod r42_rev;
+
 
