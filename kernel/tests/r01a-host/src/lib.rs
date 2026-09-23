@@ -8501,3 +8501,15 @@ pub mod r_cap_corr;
 // bound-check census, conformant anchors, coverage matrix, ledger-
 // row-END + sidecar fields.
 pub mod r_llm_audit1;
+
+
+
+// Lane `contrib-4` (contrib/stack-4): the final contribution-
+// experience polish — docs/GOVERNANCE.md (the audit->corrective->
+// review pipeline for outsiders: lane-kind disciplines, the defect-
+// evidence pin lifecycle, the merge convention, the §8 amendment
+// gate, report-don't-fix), .github/ISSUE_TEMPLATE/ finding.yml +
+// improvement.yml, the PR-template lane checklist, docs/audits/
+// README.md index with the findings-filed/clean tally, docs/README.md
+// entries, ledger-row-END + sidecar fields.
+pub mod r_contrib4;

@@ -189,12 +189,23 @@ mod tests {
         );
         let c3_rows = after.lines().filter(|l| l.contains("contrib-3")).count();
         assert_eq!(c3_rows, 1, "expected exactly one contrib-3 row, got {c3_rows}");
+        // contrib-3's row was appended at END; successor contrib lanes
+        // append after it — every row following contrib-3's belongs to
+        // the contrib successor family, and contrib-3's row is verbatim
+        // (successor-family convention: re-aimed post-contrib-4, never
+        // weakened).
         let rows: Vec<&str> = after.lines().filter(|l| l.starts_with('|')).collect();
-        let last_row = rows.last().expect("no ledger rows");
-        assert!(
-            last_row.contains("contrib-3"),
-            "last ledger row is not contrib-3's: {last_row}"
-        );
+        let c3_pos = rows
+            .iter()
+            .position(|l| l.contains("contrib-3"))
+            .expect("contrib-3 row missing");
+        let c3_row = rows[c3_pos];
+        for next_row in &rows[c3_pos + 1..] {
+            assert!(
+                next_row.starts_with("| contrib-"),
+                "an unexpected Contrib-ledger row follows contrib-3: {next_row}"
+            );
+        }
         for marker in [
             "CHANGELOG.md",
             "docs/SECURITY.md",
@@ -202,7 +213,7 @@ mod tests {
             "r_contrib3",
             "contrib-3.cmd.txt",
         ] {
-            assert!(last_row.contains(marker), "contrib-3 row missing `{marker}`");
+            assert!(c3_row.contains(marker), "contrib-3 row missing `{marker}`");
         }
     }
 

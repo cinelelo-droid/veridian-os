@@ -1,0 +1,99 @@
+# contrib-4 — the final contribution-experience polish: governance
+# doc + stack-area issue templates + audits index (doc/GitHub-surface
+# lane)
+# lane: contrib/stack-4 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-8fa79b5260e7436697be7d401921a1f4)
+BASE: hoplite/parion-f1e092d0 @ 6f082159 (merge audit/llm-1: eighth
+      external audit — llm_agent core)
+BRANCH: contrib/stack-4
+COMMITS: contrib-4: ×2
+SCOPE: docs/GOVERNANCE.md (new — the audit→corrective→review pipeline
+       for outsiders, honest solo-author + Devin-lanes framing),
+       .github/ISSUE_TEMPLATE/ (finding.yml + improvement.yml added;
+       contrib-2's bug_report.yml + feature_request.yml kept
+       verbatim), .github/PULL_REQUEST_TEMPLATE.md (## Lane checklist
+       appended — suite/freeze/sidecar/ledger/discipline checkboxes),
+       docs/audits/README.md (new — the 8-report index + the
+       findings-filed/clean tally, machine-checkable),
+       docs/README.md (index entries for the four new files),
+       CONTRIBUTING.md (one contrib-4 ledger row at END),
+       kernel/tests/r01a-host/src/r_contrib4.rs (new pins) + lib.rs
+       mod registration at END, r_contrib3.rs END-row pin re-aimed
+       post-contrib-4 (successor-family convention, never weakened),
+       this sidecar.
+
+GATES re-derived at HEAD (each run verbatim, not prose):
+  host suite (neutral cwd /tmp,
+    RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml):
+    BASE 3260 passed / 0 failed / 19 ignored + 19 doctests
+    HEAD 3268 passed / 0 failed / 19 ignored + 19 doctests
+    — the ≥3260 floor plus this lane's 8 r_contrib4 pins plus the
+    re-aimed r_contrib3 END-row pin and the sidecar pin
+  tools/check-abi-freeze.sh:
+    PASS — exit 0 (docs/GitHub-surface lane, untouched ABI)
+  YAML validation (python3 yaml.safe_load):
+    .github/ISSUE_TEMPLATE/finding.yml        — parses clean
+    .github/ISSUE_TEMPLATE/improvement.yml     — parses clean
+    .github/ISSUE_TEMPLATE/bug_report.yml      — parses clean (kept)
+    .github/ISSUE_TEMPLATE/feature_request.yml — parses clean (kept)
+    .github/workflows/abi-freeze.yml           — parses clean (re-checked)
+
+TEMPLATE REVIEW — contrib-2's set audited first, additions minimal:
+  * bug_report.yml: present, carries the verbatim TCG leg textarea +
+    the boundary checkbox — kept verbatim, no edit.
+  * feature_request.yml: present, venue-tied — kept verbatim, no edit.
+  * PULL_REQUEST_TEMPLATE.md: the four section heads (Summary /
+    Evidence / Boundary check / Carries) kept; ## Lane checklist
+    appended with five real checkboxes naming the suite gate, the
+    freeze gate, the sidecar, the ledger row at END, and lane
+    discipline.
+  * finding.yml (new): the audit-style form — surface / anchor /
+    reproducer / impact / severity (all required) + pipeline
+    checkboxes (report-don't-fix; not-amendment-class routing).
+  * improvement.yml (new): the value-add form — surface / rationale /
+    R-/P-rules touched (required citation of boundary §5 R-1..R-6
+    rows and P42-R1..R7 rulings, "none" allowed) + the directions-
+    compliance checklist routing amendment-class items to the §8 gate.
+
+DELIVERABLES:
+  docs/GOVERNANCE.md — how a finding becomes a fix, the process that
+    actually runs: the three lane kinds in order (audit lanes
+    read-only + pins + report; corrective lanes fix + disposition ids;
+    review lanes re-verify merged work, report never fix), the
+    defect-evidence pin lifecycle (pins assert the bug → re-aimed to
+    the post-fix shape, never deleted, never weakened), the merge
+    convention (lane branch → push → architect merges; merge commits
+    name discharged ids; no PRs on the trunk path), the §8 amendment
+    gate (additive-only until ABI 2.0; decisions/ A-NN-N records or a
+    §13 row; check-abi-freeze.sh + abi-freeze.yml enforcement), the
+    report-don't-fix contribution rule, and the honest bound (no
+    committee/SLA — the architect is the merge authority).
+  docs/audits/README.md — the index: all 8 AUDIT-REPORT-* in cycle
+    order (date / surface / verdict / findings c-M-m-n / majors),
+    the verdict tally `findings-filed` 8 · `clean` 0 pinned
+    machine-checkable, plus the companion-records section (4
+    AUDIT-BRIEF-* engagements, 5 REVIEW-INTERNAL-* reviews).
+  .github/ISSUE_TEMPLATE/finding.yml, improvement.yml — the two new
+    issue forms (labels pinned to the existing `bug`/`enhancement`
+    set — no speculative label invention).
+  .github/PULL_REQUEST_TEMPLATE.md — ## Lane checklist at END.
+  docs/README.md — four index entries (GOVERNANCE.md, audits/README.md
+    replacing the bare `audits/` line, finding.yml, improvement.yml).
+  CONTRIBUTING.md — one contrib-4 ledger row appended at END.
+  kernel/tests/r01a-host/src/r_contrib4.rs — 8 structural pins;
+    `pub mod r_contrib4;` registered at END of lib.rs.
+  r_contrib3.rs — END-row pin re-aimed: contrib-3's row verbatim +
+    every successor row must start `| contrib-` (the successor-family
+    convention contrib-3 itself applied to r_contrib2).
+
+NEVER TOUCHED: docs/ring0/ normative text (only cited, never authored),
+  shared/ or any wire (zero code lane), bug_report.yml +
+  feature_request.yml contents (kept verbatim), .github/workflows/
+  contents, PLAN-PHASE*.md / TRACK-U / AI-PILLAR ledgers (the Contrib
+  ledger lives in CONTRIBUTING.md — verified; TRACK-U's ## U-ledger is
+  the track-u lane family's own), manifest/userland.toml,
+  conformance/, `cargo fmt --all`. No PR — branch pushed for the
+  architect to merge.
