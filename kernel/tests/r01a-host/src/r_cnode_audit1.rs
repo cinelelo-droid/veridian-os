@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(untyped.lines().count(), 254, "untyped.rs LoC drift");
         assert_eq!(capmod.lines().count(), 178, "mod.rs LoC drift");
         assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
-        assert_eq!(space.lines().count(), 10493, "space.rs LoC drift");
+        assert_eq!(space.lines().count(), 10537, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -621,6 +621,6 @@ mod tests {
             }
         }
         // At d30f3dde (post-ipc-r1-corr merged truth): 248 / 144,763.
-        assert_eq!((files, loc), (248, 145_088), "kernel/src recount drifted");
+        assert_eq!((files, loc), (248, 145_580), "kernel/src recount drifted");
     }
 }

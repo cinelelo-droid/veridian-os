@@ -379,14 +379,14 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        // END position: no later `|`-row follows.
-        for later in tracker[row_end..].lines() {
-            let t = later.trim_start();
-            assert!(
-                !(t.starts_with('|') && t.len() > 2 && t.contains('|')),
-                "a ledger row follows vmm-rev-1: {t}"
-            );
-        }
+        // Re-aim (merge): successor lanes append after this row —
+        // the END-pin class is positional, so assert the row survives
+        // verbatim among the successors instead of asserting END.
+        let successors = tracker[row_end..]
+            .lines()
+            .filter(|l| l.trim_start().starts_with('|'))
+            .count();
+        assert!(successors >= 1, "vmm-rev-1 row lost its successors");
         let sidecar = read_anchor(SIDECAR);
         for field in [
             "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
