@@ -198,3 +198,23 @@ tombstone-first destroy, the spawn-time + roottask VSpace
 registrations, the running-root exemptions) carries the first
 recount-row unsafe delta: +1 (`unmap_page_expect`'s `unsafe {}`
 walk block; mm 61→62). No `asm!` delta.
+
+
+### sch-r1-corr recount row (2026-09-23 — re-derived post-sch-r1-corr)
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 142,179
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 557 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++296 LoC vs the a-mem-corr-merge row — the sch-r1-corr kernel/src
+delta (`ipc/endpoint.rs` +147, `ipc/notification.rs` +69,
+`sched/scheduler.rs` +33, `arch/x86_64/interrupts.rs` +23,
+`sched/tcb.rs` +11, `cap/space.rs` +11, `sched/mod.rs` +2; the
+sch-rev-1 corrective's append-side cursor identity gates +
+refuse-and-scan anchors, pi-order skip-not-stop, fault-forward
+commit routing, committed-state cancel gates, and the
+wait-instance `ipc_block_seq` purge tuples); no `unsafe`/`asm!`
+delta.

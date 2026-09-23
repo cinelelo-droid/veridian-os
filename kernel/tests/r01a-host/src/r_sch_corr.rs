@@ -258,12 +258,16 @@ mod tests {
     #[test]
     fn f_sch_1_2_purge_entries_carry_identity() {
         let sched = flat(&read_anchor(SCHED));
+        // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — every purge
+        // tuple now carries the `ipc_block_seq` wait instance captured
+        // at mark time; a same-object re-block inside the deferral
+        // window is a different wait the stale purge refuses.
         for needle in [
-            "pubdeferred_ipc_purge:[(usize,Option<BlockedOn>);MAX_DEFERRED_IPC_PURGE]",
-            "letmutipc_timeouts:[(usize,Option<BlockedOn>);8]=[(0,None);8];",
-            "letmutpurge_backlog:[(usize,Option<BlockedOn>);MAX_DEFERRED_IPC_PURGE+8]",
-            "ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on);",
-            "purge_ipc_waiter(idx,expected)",
+            "pubdeferred_ipc_purge:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE]",
+            "letmutipc_timeouts:[(usize,Option<BlockedOn>,u64);8]=[(0,None,0);8];",
+            "letmutpurge_backlog:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE+8]",
+            "ipc_timeouts[*ipc_timeout_count]=(thread_idx,marked_blocked_on,marked_block_seq);",
+            "purge_ipc_waiter(idx,expected,expected_seq)",
         ] {
             assert!(sched.contains(needle), "identity tuple anchor `{needle}` moved");
         }
@@ -312,10 +316,13 @@ mod tests {
         let purge_start = space
             .find("fnpurge_ipc_waiter")
             .expect("purge_ipc_waiter gone");
-        let purge_body = &space[purge_start..(purge_start + 1400).min(space.len())];
+        let purge_body = &space[purge_start..(purge_start + 1600).min(space.len())];
+        // Re-aim (sch-r1-corr): the expected-vs-live gate now keys the
+        // (binding, wait-instance) pair — the same-object re-block
+        // refusal is the F-SCH-REV-1-6 fix.
         for needle in [
             "letSome(expected)=expectedelse{return};",
-            "iflive!=Some(Some(expected)){return;}",
+            "iflive!=Some((Some(expected),expected_seq)){return;}",
             "BlockedOn::Endpoint(handle)=>",
             "BlockedOn::Notification(handle)=>",
         ] {

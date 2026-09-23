@@ -483,3 +483,17 @@ destroy, the spawn-time + roottask VSpace registrations, and the
 running-root exemptions). +1 unsafe (`unmap_page_expect`'s
 `unsafe {}` walk block — the first recount-row unsafe delta); no
 `asm!` delta; no invariant gained or lost evidence this lane.
+
+## sch-r1-corr recount row (2026-09-23 — re-derived post-sch-r1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+142,179 LoC / 557 lexical unsafe / 132 `asm!`** — +296 LoC vs the
+a-mem-corr-merge figure, the sch-r1-corr kernel/src delta (`ipc/`
++216: `endpoint.rs` +147, `notification.rs` +69; `sched/` +46:
+`scheduler.rs` +33, `tcb.rs` +11, `mod.rs` +2;
+`arch/x86_64/interrupts.rs` +23; `cap/space.rs` +11; the sch-rev-1
+corrective's append-side cursor identity gates + refuse-and-scan
+anchors, pi-order skip-not-stop, fault-forward commit routing,
+committed-state cancel gates, and the wait-instance `ipc_block_seq`
+purge tuples). No `unsafe`/`asm!` delta; no invariant gained or lost
+evidence this lane.

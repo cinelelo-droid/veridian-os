@@ -347,8 +347,10 @@ mod tests {
         // object identity.
         // Loss arm (a): the 8-entry collect cap inside the drain —
         // still bounded, now carrying `(tid, blocked_on)` identity.
+        // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — the tuple also
+        // carries the `ipc_block_seq` wait instance captured at mark time.
         assert!(
-            sched.contains("letmutipc_timeouts:[(usize,Option<BlockedOn>);8]=[(0,None);8];"),
+            sched.contains("letmutipc_timeouts:[(usize,Option<BlockedOn>,u64);8]=[(0,None,0);8];"),
             "the ipc_timeouts[8] identity array moved"
         );
         assert!(
@@ -437,9 +439,12 @@ mod tests {
             "the IPC-queue purge entry moved"
         );
         let purge_start = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
-        let purge_body = &space[purge_start..(purge_start + 1400).min(space.len())];
+        let purge_body = &space[purge_start..(purge_start + 1600).min(space.len())];
+        // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — the expected-vs
+        // -live gate now also keys the `ipc_block_seq` wait instance, so
+        // a same-object re-block inside the deferral window refuses.
         assert!(
-            purge_body.contains("iflive!=Some(Some(expected)){return;}"),
+            purge_body.contains("iflive!=Some((Some(expected),expected_seq)){return;}"),
             "the expected-vs-live purge gate moved"
         );
     }
@@ -917,9 +922,11 @@ mod tests {
         );
         // assigned_cpu = 0 default for spawned threads — the single-
         // core topology assumption F-SCH-1-2's reach leans on.
+        // sch-r1-corr (F-SCH-REV-1-5): the second disjunct was a
+        // tautology (`count() >= 0` is always true) — the real bound is
+        // the stamped default at each spawn site.
         assert!(
-            sched.matches("assigned_cpu=0;//DefaulttoCore0").count() >= 1
-                || sched.matches("assigned_cpu:0,").count() >= 0,
+            sched.matches("assigned_cpu=0;//DefaulttoCore0").count() >= 1,
             "the default-core assignment moved"
         );
         let tcb = flat(&read_anchor(TCB));

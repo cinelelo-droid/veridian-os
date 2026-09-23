@@ -195,7 +195,9 @@ fn test_ipc_timeout_stale_event() {
         });
     }
 
-    let mut ipc_timeouts = [(0usize, None); 8];
+    // sch-r1-corr (F-SCH-REV-1-6): the collect tuple carries the wait
+    // instance (`ipc_block_seq`) alongside the object binding.
+    let mut ipc_timeouts = [(0usize, None, 0u64); 8];
     let mut ipc_timeout_count = 0usize;
 
     // Scenario A — stale event: the wait was delivered before the

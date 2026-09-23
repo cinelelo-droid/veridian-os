@@ -7834,21 +7834,27 @@ impl CapabilitySpace {
     /// late can never unlink a fresh wait on another object. The object's
     /// own `remove_thread` re-checks the binding against its self-handle,
     /// which also dies a purge aimed at a freed-and-reused slot.
+    /// sch-r1-corr (F-SCH-REV-1-6): the tuple also keys the wait
+    /// INSTANCE — `expected_seq` is the `ipc_block_seq` captured at mark
+    /// time — so a same-object re-block inside the deferral window is a
+    /// fresh wait the stale purge must refuse, not a hit.
     fn purge_ipc_waiter(
         &mut self,
         thread_idx: usize,
         expected: Option<crate::sched::tcb::BlockedOn>,
+        expected_seq: u64,
     ) {
         let live = crate::sched::scheduler::THREADS[thread_idx]
             .lock()
             .as_ref()
-            .map(|entry| entry.tcb.blocked_on);
+            .map(|entry| (entry.tcb.blocked_on, entry.tcb.ipc_block_seq));
         // A mark always captures the armed wait's binding; a `None`
         // expected means a torn state — refuse rather than scan.
         let Some(expected) = expected else { return };
-        // The wait must still be bound to the object it timed out on —
-        // a re-bound or cleared wait refuses the stale purge.
-        if live != Some(Some(expected)) {
+        // The wait must still be the SAME bound instance it timed out
+        // on — a re-bound, cleared, or same-object re-blocked wait
+        // (different `ipc_block_seq`) refuses the stale purge.
+        if live != Some((Some(expected), expected_seq)) {
             return;
         }
         match expected {
@@ -8001,11 +8007,16 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
 
 /// a-sch-corr (F-SCH-1-2a): deferred IPC-timeout purge entry point —
 /// identity-gated: `expected` is the `blocked_on` captured at mark time.
+/// sch-r1-corr (F-SCH-REV-1-6): `expected_seq` is the `ipc_block_seq`
+/// wait instance captured at the same mark.
 pub(crate) fn purge_ipc_waiter(
     thread_idx: usize,
     expected: Option<crate::sched::tcb::BlockedOn>,
+    expected_seq: u64,
 ) {
-    CAP_SPACE.lock().purge_ipc_waiter(thread_idx, expected);
+    CAP_SPACE
+        .lock()
+        .purge_ipc_waiter(thread_idx, expected, expected_seq);
 }
 
 /// The TCB objects a thread is bound through — answered as registry

@@ -275,3 +275,17 @@ running-root exemptions). +1 unsafe — the first recount-tail unsafe
 delta (`unmap_page_expect`'s `unsafe {}` walk block; mm 61→62); no
 `asm!` delta; no component added or removed; the phase-history row
 stays `pending-signoff` until 42-rev.
+
+## sch-r1-corr recount tail (2026-09-23 — re-derived post-sch-r1-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+142,179 LoC / 557 unsafe / 132 `asm!`** — +296 LoC vs the a-mem-corr-merge
+recount, the sch-r1-corr kernel/src delta (`ipc/` +216: `endpoint.rs`
++147, `notification.rs` +69; `sched/` +46: `scheduler.rs` +33,
+`tcb.rs` +11, `mod.rs` +2; `arch/x86_64/interrupts.rs` +23;
+`cap/space.rs` +11; the sch-rev-1 corrective's append-side cursor
+identity gates + refuse-and-scan anchors, pi-order skip-not-stop,
+fault-forward commit routing, committed-state cancel gates, and the
+wait-instance `ipc_block_seq` purge tuples). No `unsafe`/`asm!`
+delta; no component added or removed; the phase-history row stays
+`pending-signoff` until 42-rev.

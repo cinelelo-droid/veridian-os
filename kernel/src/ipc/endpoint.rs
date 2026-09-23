@@ -107,6 +107,10 @@ impl IpcEndpoint {
             return false;
         }
         entry.tcb.blocked_on = Some(BlockedOn::Endpoint(self.self_handle));
+        // sch-r1-corr (F-SCH-REV-1-6): stamp the fresh wait instance —
+        // a deferred purge keyed on an earlier instance of this same
+        // object must not cut this wait.
+        entry.tcb.ipc_block_seq = entry.tcb.ipc_block_seq.wrapping_add(1);
         entry.tcb.ipc_wait_cancelled = false;
         true
     }
@@ -120,6 +124,78 @@ impl IpcEndpoint {
         bound == Some(BlockedOn::Endpoint(self.self_handle))
     }
 
+    /// sch-r1-corr (F-SCH-REV-1-1): the append direction of the identity
+    /// discipline — a head/tail cursor is a write-through capability
+    /// only while the node it names is still bound to THIS endpoint. A
+    /// stale cursor names a node whose `prev_blocked`/`next_blocked`
+    /// are its LIVE links in a foreign queue: writing through it grafts
+    /// the new waiter onto that queue — the truncation/orphan class via
+    /// append.
+    fn cursor_bound_here(&self, cursor: Option<usize>) -> bool {
+        let Some(idx) = cursor else {
+            return false;
+        };
+        THREADS[idx]
+            .lock()
+            .as_ref()
+            .map(|entry| self.is_bound_here(entry.tcb.blocked_on))
+            .unwrap_or(false)
+    }
+
+    /// sch-r1-corr (F-SCH-REV-1-1): refuse-and-scan — when an append
+    /// cursor fails `cursor_bound_here`, re-derive the anchor by walking
+    /// `next_blocked` forward from the head cursor (bounded, read-only —
+    /// the same reachability a pop sees) collecting bound-here nodes.
+    /// `last` returns the tail anchor; `first` returns the head anchor.
+    /// Foreign nodes are only traversed, never written.
+    fn last_bound_from_head(&self, head: Option<usize>) -> Option<usize> {
+        let mut anchor = None;
+        let mut cur = head;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let (bound, next) = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| {
+                    (
+                        self.is_bound_here(entry.tcb.blocked_on),
+                        entry.tcb.next_blocked,
+                    )
+                })
+                .unwrap_or((false, None));
+            if bound {
+                anchor = Some(idx);
+            }
+            cur = next;
+        }
+        anchor
+    }
+
+    /// sch-r1-corr (F-SCH-REV-1-1): the head-prepend anchor — the FIRST
+    /// bound-here node walking forward from the head cursor (the
+    /// head-most reachable member the prepended node precedes).
+    fn first_bound_from_head(&self, head: Option<usize>) -> Option<usize> {
+        let mut cur = head;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let (bound, next) = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| {
+                    (
+                        self.is_bound_here(entry.tcb.blocked_on),
+                        entry.tcb.next_blocked,
+                    )
+                })
+                .unwrap_or((false, None));
+            if bound {
+                return Some(idx);
+            }
+            cur = next;
+        }
+        None
+    }
+
     pub fn push_send(&mut self, thread_idx: usize) {
         // T2: a dying thread must never be re-enqueued. Clear its intrusive
         // links and return, treating it as absent. Callers tolerate refusal.
@@ -127,7 +203,17 @@ impl IpcEndpoint {
             return;
         }
 
-        if let Some(tail_idx) = self.send_tail {
+        // sch-r1-corr (F-SCH-REV-1-1): validate the tail cursor's
+        // binding BEFORE writing through it — a stale tail names a node
+        // whose next_blocked is its LIVE link in a foreign queue. On
+        // mismatch refuse the cursor and scan for the last bound-here
+        // node; none found means the queue holds no bound member.
+        let anchor = if self.cursor_bound_here(self.send_tail) {
+            self.send_tail
+        } else {
+            self.last_bound_from_head(self.send_head)
+        };
+        if let Some(tail_idx) = anchor {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
             }
@@ -162,7 +248,15 @@ impl IpcEndpoint {
             return;
         }
 
-        if let Some(head_idx) = self.send_head {
+        // sch-r1-corr (F-SCH-REV-1-1): same gate on the head cursor — a
+        // stale head names a node whose prev_blocked is a LIVE foreign
+        // link; the scan finds the first bound-here node to precede.
+        let anchor = if self.cursor_bound_here(self.send_head) {
+            self.send_head
+        } else {
+            self.first_bound_from_head(self.send_head)
+        };
+        if let Some(head_idx) = anchor {
             if let Some(ref mut entry) = *THREADS[head_idx].lock() {
                 entry.tcb.prev_blocked = Some(thread_idx);
             }
@@ -191,6 +285,12 @@ impl IpcEndpoint {
     /// Dying entries are skipped, not unlinked — the delete path purges
     /// them (`remove_thread_from_ipc_queues` → `remove_thread`).
     ///
+    /// sch-r1-corr (F-SCH-REV-1-2): foreign-bound entries are skipped
+    /// too — selection only ever names a node this queue may deliver.
+    /// The post-lock refuse arm below stays, but only as the TOCTOU
+    /// revalidation: with the skip here it can no longer re-pick the
+    /// same foreign max node forever (the wedge this finding closed).
+    ///
     /// Lock order (F-14): the walk order is QUEUE order, an arbitrary index
     /// order, while `do_switch_inner` takes `THREADS` pairs strictly
     /// index-ordered. Callers reach this walk holding `THREADS[current]`
@@ -199,24 +299,25 @@ impl IpcEndpoint {
     /// contention fails the selection (`None`) and the caller falls back
     /// to the slowpath, matching the six neighbouring fastpath sites.
     #[cfg(feature = "pi-inheritance-order")]
-    fn select_max_effective(head: Option<usize>) -> Option<usize> {
+    fn select_max_effective(head: Option<usize>, self_handle: ObjectHandle) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
         let mut cur = head;
         for _ in 0..MAX_THREADS {
             let Some(idx) = cur else { break };
-            let (eff, dying, next) = {
+            let (eff, dying, bound, next) = {
                 let g = THREADS[idx].try_lock()?;
                 match g.as_ref() {
                     Some(entry) => (
                         entry.tcb.effective_priority,
                         entry.tcb.dying,
+                        entry.tcb.blocked_on == Some(BlockedOn::Endpoint(self_handle)),
                         entry.tcb.next_blocked,
                     ),
-                    None => (0, true, None),
+                    None => (0, true, false, None),
                 }
             };
             cur = next;
-            if dying {
+            if dying || !bound {
                 continue;
             }
             match best {
@@ -231,7 +332,7 @@ impl IpcEndpoint {
     /// picks the receiver through this instead of `recv_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_recv_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.recv_head)
+        Self::select_max_effective(self.recv_head, self.self_handle)
     }
 
     /// C2-D5: ordered selection over the send queue — the chained-
@@ -239,7 +340,7 @@ impl IpcEndpoint {
     /// `send_head()`.
     #[cfg(feature = "pi-inheritance-order")]
     pub fn select_send_ordered(&self) -> Option<usize> {
-        Self::select_max_effective(self.send_head)
+        Self::select_max_effective(self.send_head, self.self_handle)
     }
 
     /// C2-D5: unlink a caller-selected waiter that is NOT at the head —
@@ -256,6 +357,7 @@ impl IpcEndpoint {
     /// is entirely unchanged.
     #[cfg(feature = "pi-inheritance-order")]
     fn unlink_ordered_already_locked(
+        self_handle: ObjectHandle,
         head: &mut Option<usize>,
         tail: &mut Option<usize>,
         idx: usize,
@@ -271,11 +373,18 @@ impl IpcEndpoint {
             Some(n) => Some(THREADS[n].try_lock()?),
             None => None,
         };
+        // sch-r1-corr (F-SCH-REV-1-1): the second-order neighbour splice
+        // consults identity — a neighbour bound to a different object
+        // is never written: its links are its LIVE links elsewhere.
         if let Some(e) = prev_guard.as_mut().and_then(|g| g.as_mut()) {
-            e.tcb.next_blocked = next;
+            if e.tcb.blocked_on == Some(BlockedOn::Endpoint(self_handle)) {
+                e.tcb.next_blocked = next;
+            }
         }
         if let Some(e) = next_guard.as_mut().and_then(|g| g.as_mut()) {
-            e.tcb.prev_blocked = prev;
+            if e.tcb.blocked_on == Some(BlockedOn::Endpoint(self_handle)) {
+                e.tcb.prev_blocked = prev;
+            }
         }
         if *head == Some(idx) {
             *head = next;
@@ -295,7 +404,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.send_head)?;
+            let idx = Self::select_max_effective(self.send_head, self.self_handle)?;
             let (generation, bound_here) = THREADS[idx]
                 .lock()
                 .as_ref()
@@ -315,7 +424,7 @@ impl IpcEndpoint {
                 .lock()
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
-            Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, idx);
+            Self::remove_from_queue(self.self_handle, &mut self.send_head, &mut self.send_tail, idx);
             if let Some(peer) = donate_peer {
                 crate::sched::scheduler::pi_release_at(idx, peer, 0);
             }
@@ -430,7 +539,15 @@ impl IpcEndpoint {
             return;
         }
 
-        if let Some(tail_idx) = self.recv_tail {
+        // sch-r1-corr (F-SCH-REV-1-1): tail-cursor identity gate — see
+        // push_send. Refuse the foreign cursor, scan for the last bound
+        // node, never splice a foreign neighbour.
+        let anchor = if self.cursor_bound_here(self.recv_tail) {
+            self.recv_tail
+        } else {
+            self.last_bound_from_head(self.recv_head)
+        };
+        if let Some(tail_idx) = anchor {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
             }
@@ -469,7 +586,14 @@ impl IpcEndpoint {
             return;
         }
 
-        if let Some(head_idx) = self.recv_head {
+        // sch-r1-corr (F-SCH-REV-1-1): head-cursor identity gate — see
+        // push_send_front.
+        let anchor = if self.cursor_bound_here(self.recv_head) {
+            self.recv_head
+        } else {
+            self.first_bound_from_head(self.recv_head)
+        };
+        if let Some(head_idx) = anchor {
             if let Some(ref mut entry) = *THREADS[head_idx].lock() {
                 entry.tcb.prev_blocked = Some(thread_idx);
             }
@@ -500,7 +624,7 @@ impl IpcEndpoint {
         // stays FIFO-linked and removal reuses remove_from_queue.
         #[cfg(feature = "pi-inheritance-order")]
         {
-            let idx = Self::select_max_effective(self.recv_head)?;
+            let idx = Self::select_max_effective(self.recv_head, self.self_handle)?;
             let (generation, bound_here) = THREADS[idx]
                 .lock()
                 .as_ref()
@@ -520,7 +644,7 @@ impl IpcEndpoint {
                 .lock()
                 .as_mut()
                 .and_then(|entry| entry.tcb.pi_donated_to.take());
-            Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, idx);
+            Self::remove_from_queue(self.self_handle, &mut self.recv_head, &mut self.recv_tail, idx);
             if let Some(peer) = donate_peer {
                 crate::sched::scheduler::pi_release_at(idx, peer, 0);
             }
@@ -651,6 +775,7 @@ impl IpcEndpoint {
         if self.recv_head != Some(idx) {
             if entry.tcb.dying {
                 Self::unlink_ordered_already_locked(
+                    self.self_handle,
                     &mut self.recv_head,
                     &mut self.recv_tail,
                     idx,
@@ -664,6 +789,7 @@ impl IpcEndpoint {
             }
             let generation = entry.tcb.generation;
             Self::unlink_ordered_already_locked(
+                self.self_handle,
                 &mut self.recv_head,
                 &mut self.recv_tail,
                 idx,
@@ -750,6 +876,7 @@ impl IpcEndpoint {
         if self.send_head != Some(idx) {
             if entry.tcb.dying {
                 Self::unlink_ordered_already_locked(
+                    self.self_handle,
                     &mut self.send_head,
                     &mut self.send_tail,
                     idx,
@@ -760,6 +887,7 @@ impl IpcEndpoint {
             }
             let generation = entry.tcb.generation;
             Self::unlink_ordered_already_locked(
+                self.self_handle,
                 &mut self.send_head,
                 &mut self.send_tail,
                 idx,
@@ -829,6 +957,7 @@ impl IpcEndpoint {
     }
 
     fn remove_from_queue(
+        self_handle: ObjectHandle,
         head: &mut Option<usize>,
         tail: &mut Option<usize>,
         thread_idx: usize,
@@ -868,14 +997,24 @@ impl IpcEndpoint {
             *tail = prev;
         }
 
+        // sch-r1-corr (F-SCH-REV-1-1): the second-order neighbour splice
+        // consults identity — a neighbour bound to a different object is
+        // never written: its `prev`/`next` are its LIVE links in that
+        // foreign queue and splicing them would truncate it. The
+        // surviving stale `prev`/`next` residue is inert (pops follow
+        // `next` from the head only, revalidating binding at each step).
         if let Some(prev_idx) = prev {
             if let Some(ref mut entry) = *THREADS[prev_idx].lock() {
-                entry.tcb.next_blocked = next;
+                if entry.tcb.blocked_on == Some(BlockedOn::Endpoint(self_handle)) {
+                    entry.tcb.next_blocked = next;
+                }
             }
         }
         if let Some(next_idx) = next {
             if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = prev;
+                if entry.tcb.blocked_on == Some(BlockedOn::Endpoint(self_handle)) {
+                    entry.tcb.prev_blocked = prev;
+                }
             }
         }
         if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
@@ -908,10 +1047,18 @@ impl IpcEndpoint {
                 _ => {}
             }
         }
-        let removed_send =
-            Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, thread_idx);
-        let removed_recv =
-            Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, thread_idx);
+        let removed_send = Self::remove_from_queue(
+            self.self_handle,
+            &mut self.send_head,
+            &mut self.send_tail,
+            thread_idx,
+        );
+        let removed_recv = Self::remove_from_queue(
+            self.self_handle,
+            &mut self.recv_head,
+            &mut self.recv_tail,
+            thread_idx,
+        );
         // C2-D7 (feature `pi-inheritance`): queue-purge donation cleanup —
         // release the removed thread's recorded donation edge, drop the
         // counterpart if it named this thread, and re-derive the send head's
