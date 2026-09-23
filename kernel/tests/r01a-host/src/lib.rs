@@ -9219,3 +9219,14 @@ pub mod r_cnode_rev1;
 // bounds constants), the ledger-row-END + sidecar + README-tally
 // fields, and the 248/145,088 recount cell.
 pub mod r_iommu_audit1;
+// r_tcb_rev1 — review/tcb-1: the adversarial + fidelity review of
+// a-tcb-corr (REV-TCB-1). Pins prove the reviewed source truth: the
+// missed demote arm (reschedule_current_inner re-queues a Running→Ready
+// current with no dying consult — F-TCB-REV-1-1's wedge vs the
+// mark→block IRQ window), the two probe-hold gen checks whose mutation
+// holds skip the incarnation re-check (F-TCB-REV-1-2), the inert
+// ungated unblock-arms + bare-idx teardown residual (notes), the
+// corrective's verified gate census, the reaping exemption's sole
+// caller, the 8/6/0 dying census + 12/11 gen surface, the door-probe
+// census, and the report/ledger-row-END/sidecar fields.
+pub mod r_tcb_rev1;
