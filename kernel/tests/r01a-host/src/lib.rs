@@ -8636,3 +8636,11 @@ pub mod r_u15;
 // F-CAP-REV-1-2 overlap, the minors anchors, the note dispositions,
 // and the ledger-row-END + sidecar fields.
 pub mod r_mem_corr;
+
+// Lane `sch-rev-1` (review/sch-1): adversarial + fidelity review pins
+// for merged a-sch-corr (merge d61a0c75 + pin-fix 26432d7f) — the
+// verified-good invariants (recorded insert level, identity purges,
+// pop refusal, commit disarms, delete-before-consume, cancel arm,
+// usize::MAX sentinel, front requeues), the F-SCH-REV-1-N anchors,
+// the report shape, and the ledger-row-END + sidecar fields.
+pub mod r_sch_rev1;

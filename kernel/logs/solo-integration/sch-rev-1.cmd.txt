@@ -1,0 +1,78 @@
+# sch-rev-1 — the audit-sched-1 corrective review: adversarial +
+# fidelity review of a-sch-corr (merge d61a0c75 + pin-fix 26432d7f)
+# against docs/audits/AUDIT-REPORT-SCHED-1.md.
+# lane: review/sch-1 off hoplite/parion-f1e092d0 (head 84352a37)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-ad7704936b0947869489b01e6c0edb59)
+BASE: hoplite/parion-f1e092d0 @ 84352a37
+BRANCH: review/sch-1
+COMMITS: sch-rev: ×1
+SCOPE: docs/reviews/REV-SCH-1.md (verdict REVISE 0c/1M/3m/2n —
+       per-fix verdicts + findings table + evidence record);
+       kernel/tests/r01a-host/src/r_sch_rev1.rs x9 pins (verified-
+       good invariants x3, finding anchors x6, report shape, ledger
+       row at END + sidecar fields); `pub mod r_sch_rev1;` at END
+       of lib.rs; one `| sch-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed.
+METHOD: re-derived every a-sch-corr claim against HEAD code (not the
+       ledger): all four findings + three notes + the cross-lane
+       repair verified landed and faithful; re-aims at equal
+       strength; evasion sweep (#[allow]/cfg/assert-shape) clear.
+       Findings: F-SCH-REV-1-1 (major) — the identity binding
+       protects reads only: every wait-queue append writes links
+       through unvalidated head/tail cursors, so a stale node at a
+       cursor grafts the next push onto its live foreign links
+       (truncation/orphan class survives via the append direction;
+       remove_from_queue splices foreign neighbours second-order;
+       the corrective's own push_*_front x13 widened the reach);
+       F-SCH-REV-1-2 — pi-inheritance-order pop refuses !bound_here
+       with return None and no cursor advance → permanent wedge
+       (feature-gated); F-SCH-REV-1-3 — fault-forward
+       (interrupts.rs:596-606) installs pending_ipc with no
+       ipc_deadline disarm + no generation/state gate — the fifth
+       commit-shaped path the F-SCH-1-3 sweep missed;
+       F-SCH-REV-1-4 — suspend_thread arms ipc_wait_cancelled in the
+       commit→unblock window → consume clears a committed
+       pending_ipc while deposited caps stay installed;
+       F-SCH-REV-1-5 (note) — r_sched_audit1.rs:921 tautological
+       `count() >= 0` disjunct; F-SCH-REV-1-6 (note) — purge tuples
+       key on (tid, object) not wait instance → same-object re-block
+       ABA → one spurious timeout.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+VERDICT:
+  REVISE — results recorded verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+test result: FAILED. 3380 passed; 4 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 2.10s
+
+  r_sch_rev1: 9/9 PASS.
+
+  The 4 failures are PRIOR lanes' ledger-position pins whose
+  successor-family whitelists do not admit the new `| sch-` row —
+  the standard lane fallout (a review lane may not touch other
+  lanes' pins; the next corrective re-aims the whitelists, exactly
+  what cap-r1-corr did when `| cap-` rows landed):
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+  (each fails on "an unexpected U-ledger row follows ...:
+   `| sch-rev-1 |`" — expected, requires the successor-family
+   widening in the next corrective's re-aim cycle)
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+== TCG ==
+No TCG legs run — review-only lane per convention (report, never
+fix). No hardware claims made; evidence is source-anchor + host
+suite only.
