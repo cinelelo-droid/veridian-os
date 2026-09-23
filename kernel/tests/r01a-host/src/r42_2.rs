@@ -51,7 +51,12 @@ mod tests {
     // Re-aim (virt-r1-corr-merge): a-arch-corr +144 → 143,215;
     // virt-r1-corr +162 (CAP_SPACE umbrella, extent probe, armed-record
     // retire, typed refusals) → merged recount 143,377 / 558 / 133.
-    const EXPECT_LOC: usize = 143_516;
+    // Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
+    // (component/consumer +109 — the spawn-internal unwind + the
+    // caller-side generation re-derivation + the F-16 doc; platform/
+    // broker +11 — the symmetric attachment pair; platform/ownership
+    // +6 — the named lock edge); unsafe/asm unchanged.
+    const EXPECT_LOC: usize = 143_642;
     const EXPECT_UNSAFE: usize = 560;
     const EXPECT_ASM: usize = 133;
 
@@ -226,7 +231,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "143,516", "560", "133"] {
+        for s in ["248", "143,642", "560", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

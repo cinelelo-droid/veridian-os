@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **143,516** | **+3,132** |
+| `kernel/src` LoC | 140,384 | **143,642** | **+3,258** |
 | lexical unsafe sites | 556 | **560** | +4 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,132 LoC lands in sixteen hops, all
+**Drift explained verbatim:** the +3,258 LoC lands in seventeen hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -152,14 +152,21 @@ ring-3 doors + kernel-only comments; `syscall` +32 — the two fastpath
 owner-flush mirrors; `ioapic` +4 — file-private regsel primitives +
 doc; `context` +2 — the honest `set_ts` options) and `sched/` +19
 (`scheduler` +19 — the delete-time all-queue `fpu_owner` sweep + the
-claim-precision comment) — 143,377 carried to 143,516. Hops (i)–(ix)
+claim-precision comment) — 143,377 carried to 143,516. (xvii) +126
+— `a-comp-corr` (the audit-comp-1 corrective): `component/` +109
+(`consumer` +109 — the spawn-internal unwind + the caller-side
+generation re-derivation + the F-16 vacuity doc) and `platform/`
++17 (`broker` +11 — the symmetric attachment pair; `ownership` +6
+— the named lock edge) — 143,516 carried to 143,642. Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
 `unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; hop (xiv)
 carries +1 unsafe +1 `asm!` (`context::set_ts`); hop (xvi) carries
 +2 unsafe +0 `asm!` (the two fastpath `unsafe {}` `fpu_save` blocks,
-arch `x86_64/syscall` 10→12).
+arch `x86_64/syscall` 10→12); hop (xvii) carries no `unsafe`/`asm!`
+delta (the spawn unwind + the attachment-pair + the doc-only
+findings are `forbid(unsafe_code)`-rooted).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -176,11 +183,11 @@ arch `x86_64/syscall` 10→12).
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,623 | 0 | 0 | — |
-| `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
-| `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
+| `platform/` | 55 | 41,915 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `component/` | 58 | 17,994 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **143,516** | **560** | **133** | sums re-derived in-pin |
+| **total** | **248** | **143,642** | **560** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

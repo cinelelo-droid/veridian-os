@@ -643,10 +643,12 @@ mod tests {
         // (a-arch-corr +144 → 143,215; virt-r1 +162).
         // Re-aim (arch-r1-corr): arch-r1-corr +139/+2-unsafe →
         // 143,516 / 560.
+        // Re-aim (a-comp-corr): a-comp-corr +126/+0-unsafe →
+        // 143,642 / 560.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_516, 560, 133),
-            "the post-arch-r1-corr recount cells drifted"
+            (248, 143_642, 560, 133),
+            "the post-a-comp-corr recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

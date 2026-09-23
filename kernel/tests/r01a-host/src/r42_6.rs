@@ -309,11 +309,15 @@ mod tests {
     /// +139 LoC net, +2 unsafe (the fastpath `unsafe {}` fpu_save
     /// mirrors), +0 asm! — 248 .rs / 143,516 LoC / 560 unsafe /
     /// 133 asm!.
+    /// Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
+    /// (component/consumer +109, platform/broker +11,
+    /// platform/ownership +6), +0 unsafe +0 asm! —
+    /// 248 .rs / 143,642 LoC / 560 unsafe / 133 asm!.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_516, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 143_642, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
@@ -321,7 +325,7 @@ mod tests {
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "143,516", "560", "133"] {
+            for s in ["42.6", "9495733d", "248", "143,642", "560", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

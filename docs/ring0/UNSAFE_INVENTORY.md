@@ -334,3 +334,15 @@ file-private regsel primitives + doc; `context` +2 — the honest
 all-queue `fpu_owner` sweep + claim-precision comment); +2 unsafe
 (the two fastpath `unsafe {}` `fpu_save` mirrors, arch
 `x86_64/syscall` 10→12); `asm!` unchanged.
+
+## a-comp-corr recount row (2026-09-23 — re-derived post-a-comp-corr)
+
+Re-derived under the stated convention on the `corr/comp-1` own-tree:
+**248 .rs / 143,642 LoC / 560 lexical unsafe / 133 `asm!`** — +126
+LoC net vs the arch-r1-corr figure (`component/` +109: `consumer`
++109 — the spawn-internal unwind helper + its five rewired failure
+arms + the caller-side generation re-derivation + the F-16 vacuity
+doc; `platform/` +17: `broker` +11 — the symmetric
+`attachment_issued`/`attachment_domain` clear-and-restore pair,
+`ownership` +6 — the named `CAP_SPACE → PHASE2_BROKER →
+CLAIM_TABLES` lock edge); unsafe and `asm!` unchanged.

@@ -8903,3 +8903,14 @@ pub mod r_arch_r1_corr;
 // PHASE2_BROKER→CLAIM_TABLES edge — conformant anchors,
 // ledger-row-END + sidecar fields, README tally).
 pub mod r_comp_audit1;
+
+// a-comp-corr — AUDIT-REPORT-COMP-1.md corrective post-fix pins:
+// spawn_component's internal unwind (F-COMP-1-1: Err path → zero
+// residue — every post-commit failure leg routes through
+// unwind_spawn in reverse-acquisition order, and the caller
+// rollback re-derives the armed vspace generation), the broker's
+// symmetric attachment pair (F-COMP-1-2), the documented F-16
+// vacuity (F-COMP-1-3) and the named PHASE2_BROKER→CLAIM_TABLES
+// edge (F-COMP-1-4), re-aimed audit defect pins, and the
+// ledger-row-END + sidecar fields.
+pub mod r_comp_corr;
