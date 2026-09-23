@@ -38,7 +38,8 @@ use core::panic::PanicInfo;
 use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::syscalls::{cnode_revoke, print, retype, tcb_bind_thread};
 use veridian_shared::d3_contract::{
-    d3_vfs_err, d3_vfs_val, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
+    d3_vfs_err, d3_vfs_val, d3_wire_name_ok, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK,
+    D3_OP_CLOSE, D3_OP_DONE,
     D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE,
     D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
@@ -85,10 +86,13 @@ struct TFile {
     name: [u8; 32],
     name_len: u8,
     len: u64,
-    /// m-U2-2: per-slot generation — bumped each time a previously
-    /// free slot is claimed, so an fd opened on a DELETED file can
-    /// never alias to the new file that reuses its slot.
-    generation: u8,
+    /// m-U2-2 + A-V1-4: per-slot generation — bumped each time a
+    /// previously free slot is claimed, so an fd opened on a DELETED
+    /// file can never alias to the new file that reuses its slot.
+    /// u32 + saturating: the counter is monotonic per slot — a stale
+    /// snapshot can never re-occur (the u8 wrap at 256 claims is
+    /// gone; the only residual bound is the unreachable u32 ceiling).
+    generation: u32,
 }
 
 const EMPTY_FILE: TFile = TFile {
@@ -110,7 +114,7 @@ struct TFd {
     cursor: u64,
     /// Generation snapshot at open — `fd_get` requires it to still
     /// match the slot's live generation (m-U2-2).
-    generation: u8,
+    generation: u32,
 }
 
 static mut TFDS: [[Option<TFd>; D3_VFS_MAX_FDS]; D3_VFS_MAX_SESSIONS] =
@@ -264,6 +268,12 @@ fn serve(door: u64) -> ! {
                             }
                         }
                     }
+                    // A-V1-7 (m-U-6 parity with vfs): staged read
+                    // bytes die with the epoch — the pull cursor is
+                    // dead with the slot, so the stage is cleared.
+                    unsafe {
+                        (&mut *(&raw mut SESS_STAGE))[idx].fill(0);
+                    }
                 }
                 D3_OP_ACK
             }
@@ -360,6 +370,12 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         }
         D3_VFS_OPEN => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: interior-NUL wire names refuse malformed —
+            // `a\0x`/`a\0y` can never truncate onto `a`'s object.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => match fd_alloc(sess, idx, f) {
                     Ok(h) => h,
@@ -373,6 +389,11 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         }
         D3_VFS_CREATE => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: see OPEN — refuse interior-NUL wire names.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             let nlen = name_len(&name);
             if nlen == 0 {
                 err_marker(op, "malformed");
@@ -395,7 +416,9 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                         // m-U2-2: claiming a slot bumps its
                         // generation — fds bound to the previous
                         // occupant fail the generation check from now on.
-                        files[f].generation = files[f].generation.wrapping_add(1);
+                        // A-V1-4: saturating, never wrapping — a stale
+                        // snapshot can never re-occur on this slot.
+                        files[f].generation = files[f].generation.saturating_add(1);
                         f
                     }
                     None => {
@@ -555,6 +578,11 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         }
         D3_VFS_STAT => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: see OPEN — refuse interior-NUL wire names.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
                     let files = unsafe { &*(&raw const FILES) };
@@ -598,6 +626,11 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         }
         D3_VFS_DELETE => {
             let name = name_from_words(&out[5..9]);
+            // A-V1-6: see OPEN — refuse interior-NUL wire names.
+            if !d3_wire_name_ok(&name) {
+                err_marker(op, "malformed");
+                return d3_vfs_err(D3_VFS_ERR_MALFORMED);
+            }
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
                     let files = unsafe { &mut *(&raw mut FILES) };

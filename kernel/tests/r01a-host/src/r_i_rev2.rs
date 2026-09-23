@@ -514,12 +514,17 @@ mod tests {
             "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
             rows[rev_pos - 1]
         );
-        assert_eq!(
-            rev_pos,
-            rows.len() - 1,
-            "a U-ledger row follows i-rev-2: {:?}",
-            rows.get(rev_pos + 1)
-        );
+        // Successor lanes append at END after i-rev-2 (a-v1-corr
+        // landed its corrective row — the strict-last assert yields
+        // to the convention's tolerated-prefix shape).
+        for next_row in &rows[rev_pos + 1..] {
+            assert!(
+                next_row.starts_with("| audit-")
+                    || next_row.starts_with("| a-")
+                    || next_row.starts_with("| i-"),
+                "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
+            );
+        }
     }
 
     /// The sidecar exists at the convention path and carries the

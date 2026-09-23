@@ -375,3 +375,32 @@ pub const D3_VFS_ERR_TOO_MANY_FDS: u64 = 10;
 pub const D3_VFS_ERR_FILE_TOO_LARGE: u64 = 11;
 /// Provider I/O failure (device leg, staged read).
 pub const D3_VFS_ERR_IO: u64 = 12;
+
+/// A-V1-6 (a-v1-corr): the wire-name bound every name resolver
+/// enforces — a 32-byte name field must be NUL-padded: any nonzero
+/// byte after the first NUL is refused `malformed`, so the crafted
+/// interior-NUL names `a\0x`/`a\0y` can never truncate onto `a`'s
+/// object. The D1 mount validator (`block_transport.rs`) already
+/// checks this exact padding shape on image entries; this is its
+/// wire-side twin. Well-formed in-tree names (`ServiceName::from_str`
+/// output) always pass — the bound only refuses raw-wire names no
+/// designed caller can author.
+pub const fn d3_wire_name_ok(name: &[u8; 32]) -> bool {
+    let mut len = 32;
+    let mut i = 0;
+    while i < 32 {
+        if name[i] == 0 {
+            len = i;
+            break;
+        }
+        i += 1;
+    }
+    let mut j = len;
+    while j < 32 {
+        if name[j] != 0 {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}

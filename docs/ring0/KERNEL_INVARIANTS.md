@@ -425,3 +425,13 @@ corrective's `was_dying || pending_exit_recorded` conditional
 restore, pending-exit release on erase, the pending-record reader,
 and in-hold tid re-verify). No `unsafe`/`asm!` delta; no invariant
 gained or lost evidence this lane.
+
+## a-v1-corr recount row (2026-09-23 — re-derived post-a-v1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+140,718 LoC / 556 lexical unsafe / 132 `asm!`** — +39 LoC vs the
+i1-corr2 figure, the a-v1-corr kernel/src delta
+(`syscall/helpers.rs` +34, `syscall/mod.rs` +5; the audit-vfs-1
+corrective's `narrow_reply_caps` SEND-only reply mint and its
+SYS_REPLY_RECV call site). No `unsafe`/`asm!` delta; no invariant
+gained or lost evidence this lane.

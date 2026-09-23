@@ -23,6 +23,21 @@ impl ServiceName {
         core::str::from_utf8(&self.0[..len]).unwrap_or("")
     }
 
+    /// A-V1-5/6 (a-v1-corr): the wire-name bound — a name field must
+    /// be nonempty, NUL-padded (every byte after the first NUL is 0,
+    /// so crafted interior-NUL names `a\0x`/`a\0y` can never truncate
+    /// onto `a`'s row), and the pre-NUL prefix must be UTF-8 (the
+    /// `to_str` convention). In-tree authored names
+    /// (`ServiceName::from_str`) always pass — this only refuses
+    /// raw-wire shapes no designed caller can produce.
+    pub fn is_wire_formed(&self) -> bool {
+        let len = self.0.iter().position(|&b| b == 0).unwrap_or(32);
+        if len == 0 || !self.0[len..].iter().all(|&b| b == 0) {
+            return false;
+        }
+        core::str::from_utf8(&self.0[..len]).is_ok()
+    }
+
     pub fn into_words(&self) -> [u64; 4] {
         let mut words = [0u64; 4];
         for i in 0..4 {
@@ -56,9 +71,19 @@ impl RegisterRequest {
         if msg.words[0] != OP_REGISTER {
             return None;
         }
-        Some(Self {
-            name: ServiceName::from_words(&msg.words[1..5]),
-        })
+        // A-V1-5: the declared length must cover the 4 name words —
+        // a short delivery can no longer read stale-word garbage as
+        // a name (or truncate-collide onto a registered row).
+        if msg.info.length < 5 {
+            return None;
+        }
+        let name = ServiceName::from_words(&msg.words[1..5]);
+        // A-V1-6: interior-NUL / non-UTF-8 wire names refuse at the
+        // decoder, upstream of the register arm.
+        if !name.is_wire_formed() {
+            return None;
+        }
+        Some(Self { name })
     }
 
     pub fn into_message(self, label: u64) -> MessageRegisters {
@@ -81,9 +106,16 @@ impl LookupRequest {
         if msg.words[0] != OP_LOOKUP {
             return None;
         }
-        Some(Self {
-            name: ServiceName::from_words(&msg.words[1..5]),
-        })
+        // A-V1-5/6: see RegisterRequest — same length bound, same
+        // wire-name bound.
+        if msg.info.length < 5 {
+            return None;
+        }
+        let name = ServiceName::from_words(&msg.words[1..5]);
+        if !name.is_wire_formed() {
+            return None;
+        }
+        Some(Self { name })
     }
 
     pub fn into_message(self, label: u64) -> MessageRegisters {
