@@ -8685,3 +8685,4 @@ pub mod r_sch_r1_corr;
 // prior-corrective invariants, and the ledger-row-END + sidecar
 // fields.
 pub mod r_virt_corr;
+pub mod r_virt_rev1;

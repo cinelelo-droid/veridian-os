@@ -1,0 +1,113 @@
+# virt-rev-1 — the audit-virt-1 corrective review: adversarial +
+# fidelity review of a-virt-corr (corrective 5b652566, merge
+# f8569b7a) against docs/audits/AUDIT-REPORT-VIRT-1.md.
+# lane: review/virt-1 off hoplite/parion-f1e092d0 (head f8569b7a)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-7fc431dd5f434ddab795dacffdbfad28)
+BASE: hoplite/parion-f1e092d0 @ f8569b7a
+BRANCH: review/virt-1
+COMMITS: review virt-1: ×1
+SCOPE: docs/reviews/REV-VIRT-1.md (verdict REVISE 0c/1M/4m/3n —
+       door census + findings table + per-fix verdicts + evidence
+       record); kernel/tests/r01a-host/src/r_virt_rev1.rs x10 pins
+       (verified-good fix shapes + finding anchors + report shape
+       and no-ghost + ledger row at END with `virt-` admitted +
+       sidecar fields); `pub mod r_virt_rev1;` at END of lib.rs;
+       one `| virt-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+METHOD: re-derived every a-virt-corr claim against HEAD code (not
+       the ledger): check→translate→arm verified in actual CFG
+       order (domain consult :4697 < verify_domain :4706 <
+       per-IOVA :4715 < setup_queue :4738 < drop(table) :4794);
+       post-enable failure-arm census — 4/4 unwind queue_enable=0;
+       checked_mmio_addr census — 7 production sites, no raw
+       volatile path survives; validate_caps_against_grant at the
+       single insertion door; per-position wrap verified incl.
+       mid-chain wrap + N=256 divergence; heapsort comparator +
+       extract-max semantics re-derived; FEATURES_OK echo leg
+       ordering re-derived; verdict-before-latch ordering
+       re-derived; cap_len + MissingNotifyCfg re-derived;
+       TRANSLATION_LOGGED gone; teardown retires always; DMA_UNMAP
+       refusal intact; prior correctives intact; evasion clear.
+       Half-fix classes swept: re-setup asymmetry (armed record
+       survives post-enable failure), multi-queue (single-slot
+       record overwrites), notify-vs-ISR (BAR collision dead at
+       registration; armed bit never consulted on the door), every
+       cap registration path (single door). Regression hunt:
+       double-verify re-entrancy clean (per-IOVA locks are fresh
+       acquisitions, no once-latch); unwind under the documented
+       hold; pt + ptgpu TCG legs sampled read-only (the corrective
+       ran ptvblk only). BAR window edges: off+2==bar_len admitted
+       (correct half-open), off=0 bounded, notify-vs-ISR BAR index
+       collision refused at registration, multiplier overflow
+       checked. Findings: F-VIRT-REV-1-1 (major) — NEW ABBA:
+       verify legs take SMOKE_MANAGER inside the bare
+       VIRTIO_DEVICES hold (no CAP_SPACE umbrella) vs the drain's
+       SMOKE→VIRTIO nesting — pre-corrective every VIRTIO→SMOKE
+       nesting ran under CAP_SPACE; F-VIRT-REV-1-2 — per-IOVA
+       proof is base-page present+non-identity only (no extent,
+       no perms, no recorded-HPA match); F-VIRT-REV-1-3 — re-setup
+       post-enable failure unwinds HW but the stale armed record
+       survives; F-VIRT-REV-1-4 — common_cfg==None → 0 and
+       !pci-program legs → 0 (A-1-5 refusal reached DMA_UNMAP
+       only); F-VIRT-REV-1-5 — single-slot armed record
+       overwrites on the second queue → NOTIFY doorbells the
+       last-armed offset; F-VIRT-REV-1-6..8 (notes) — NOTIFY
+       gates on the stamp not queue_armed; claim grant w.len()
+       @bar_phys can overrun the authored window; huge-leaf
+       non-identity false-negative (latent, PAGE_SIZE-only mappers).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  tools/check-abi-freeze.sh
+VERDICT:
+  REVISE — results recorded verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+exit=101
+test result: FAILED. 3441 passed; 9 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 1.94s
+failures (all prior-lane U-ledger END whitelists rejecting the new
+`| virt-rev-1 |` row — expected review-lane fallout per convention;
+the next corrective re-aims the whitelists; this lane's own pins
+r_virt_rev1 x10 all PASS):
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+Each panics verbatim 'an unexpected U-ledger row follows <lane>:'
+on this lane's row — the same shape sch-rev-1/mem-rev-1 recorded.
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+== TCG ==
+Read-only regression sampling (the corrective ran ptvblk only):
+bash tools/run-r39-6-tcg.sh --init-features pt \
+    --run-root /tmp/virt-rev1-tcg/pt --timeout 280
+  -> [QEMU] iteration 1 exit=124 marker_chains=OK
+     log_sha256=e3d0ef0e1222e628f9338bf75a2c6ac09f64f7c79aee583b4b07a2cd5cef13c5
+     (exit=124 is the --timeout kill by design — chains verified
+     present_in_order from the serial log)
+bash tools/run-r39-6-tcg.sh --init-features ptgpu \
+    --run-root /tmp/virt-rev1-tcg/ptgpu --timeout 280
+  -> [QEMU] iteration 1 exit=124 marker_chains=OK
+     log_sha256=7a94d11a6f958a01e54e2a60508a3fca90d55d8b2ea22f38abfbfe85d33323fb
+     ptgpu init claims no vblk (per the run's own note, pt/ptgpu keep
+     every 'pt fault'/'pt fault2' marker at zero — the non-regression
+     claim); the pt-family legs (attach refused / cfg shadow / caps
+     dead / teardown order) ran verbatim post-corrective.
+TCG-only evidence, never hardware claims.
