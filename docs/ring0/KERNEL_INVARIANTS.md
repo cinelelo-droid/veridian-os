@@ -388,3 +388,20 @@ timeout mutates the peer under the same `THREADS[peer]` lock. The
 direct-copy arms keep their saved-frame write inside the hold (it is
 their commit); `copy_to_user_in_vspace` is lock-free, so no order
 violation is introduced.
+
+## 42.6 refresh row (2026-09-23, PLAN-PHASE42 42.6 — status text only)
+
+Re-derived at HEAD `9495733d`: the 14-invariant table stands unchanged
+— the gate audit's §4 cross-check (R0_14_GATE_AUDIT.md) carried every
+row's asserting pin series or its lacuna verbatim into the 1.0 record:
+CAP-001/002/003, IPC-001/002/003, SCHED-001/002, MM-001/002
+evidence-backed; VIRT-001/002 model-only (K-carried); DMA-001
+evidence-backed-under-emulation; DMA-002 mechanism-exercised /
+system-property K-carried. Host suite at this HEAD: **2980 passed /
+0 failed / 19 ignored + 19 doctests** (re-derived this lane). Counts
+re-derived machine-side under the stated convention: **248 .rs /
+140,584 LoC / 556 lexical unsafe / 132 `asm!`** — zero drift from the
+42.2 statement. No invariant gained or lost evidence this phase; the
+lacunae column stands verbatim (the named bounds are the boundary
+doc's gated cells; the phase-history row stays `pending-signoff`
+until 42-rev).

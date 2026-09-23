@@ -641,3 +641,20 @@ matrix's KVM-Intel column — authored and parked, every cell
 `not run — gated on Intel silicon` (nested-VMX KVM or rented
 bare-metal; DQ-RM-6 owner: the user). No gate disposition flips;
 no silicon claim is made.
+
+## 42.6 doc-status tail (2026-09-23, PLAN-PHASE42 42.6 — status text only)
+
+**A-42-1-2 dispositioned at 42.6 — the gate audit's own suggested
+disposition** ("a doc-status tail or the 42.2 statement's caveat"; the
+tail lands on this document): **the body's parity matrix above
+(:38–52) is stale — pre-removal prose.** Its rows predate the landed
+R0.5 object model (`vm.rs`, CapTypes 14–16) and describe the
+39.4-removed launch machinery: "Per-CPU, VM e vCPU objects:
+Missing/Scaffold" reads against a model that exists, and "Linux boot:
+Historical evidence only" describes machinery the tree no longer
+carries. **Current posture lives in the appended phase tails** — the
+Phase-39/40/41 tails verbatim, most recently the Phase-41 parity tail
+directly above (decode-contract parity host-pinned; every execution
+leg `not run — gated`). The body stands as history, never a current
+claim — recorded **stale-with-named-tails** verbatim; a reader must
+read the tails, not the body matrix.
