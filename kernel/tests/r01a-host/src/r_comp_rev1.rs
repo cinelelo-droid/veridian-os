@@ -459,11 +459,10 @@ mod tests {
         // 145,088 / 564 — the VMM corrective's +325 LoC / +5 unsafe
         // over the a-ipc-corr merged base.
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
-        // unsafe over the a-vmm-corr figure -> 145,580.
-        assert_eq!(loc, 145_580, "kernel/src LoC drifted: {loc}");
+        // unsafe over the a-vmm-corr figure -> 145,828.
+        assert_eq!(loc, 145_828, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
-        assert_eq!(loc, 145_336, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }

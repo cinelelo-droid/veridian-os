@@ -525,7 +525,7 @@ bound-idx + `thread_cspace_root_handle` generation guards);
 ## a-cnode-corr recount row (2026-09-23 — re-derived post-a-cnode-corr)
 
 Re-derived under the stated convention at the lane tree:
-**248 .rs / 145,336 LoC / 564 lexical unsafe / 133 `asm!`** — +248
+**248 .rs / 145,828 LoC / 564 lexical unsafe / 133 `asm!`** — +248
 LoC net, +0 unsafe over the a-vmm-corr figure; the a-cnode-corr
 kernel/src delta is entirely `cap/` (+248: `cdt` +39 — the
 F-CNODE-1-2 generation-preserving `init` + F-CNODE-1-6 truncation

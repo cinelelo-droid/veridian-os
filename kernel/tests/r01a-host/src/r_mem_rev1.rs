@@ -689,9 +689,8 @@ mod tests {
         // unsafe/asm unchanged.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_580, 564, 133),
-            (248, 145_336, 564, 133),
-            "the post-a-vmm-corr merged recount cells drifted"
+            (248, 145_828, 564, 133),
+            "the post-a-cnode-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);

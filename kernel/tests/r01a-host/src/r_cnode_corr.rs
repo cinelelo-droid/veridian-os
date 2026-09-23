@@ -444,7 +444,8 @@ mod tests {
             !pins.contains("move gained a source liveness gate"),
             "ungated-move assert survived"
         );
-        assert!(pins.contains("10677"), "re-aimed space.rs census missing");
+        // Re-aim (merge): merged truth is 10,721 (cnode 10,677 + tcb +44).
+        assert!(pins.contains("10721"), "re-aimed space.rs census missing");
     }
 
     // ── Lane bookkeeping ─────────────────────────────────────────

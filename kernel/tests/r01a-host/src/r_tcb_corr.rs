@@ -310,15 +310,22 @@ mod tests {
             .find("| a-tcb-corr |")
             .expect("| a-tcb-corr | row");
         let tail = &ledger[row_start..];
+        // Re-aim (merge): successor lanes append after this row —
+        // the END-pin class is positional; successors must be a
+        // whitelisted family.
         for line in tail.lines().skip(1) {
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
-            assert!(
-                !line.starts_with('|'),
-                "a table row follows | a-tcb-corr | — it must be END: {line}"
-            );
+            if line.starts_with('|') && line.len() > 2 {
+                assert!(
+                    line.starts_with("| audit-")
+                        || line.starts_with("| a-")
+                        || line.starts_with("| vmm-"),
+                    "ledger row after | a-tcb-corr | not whitelisted: {line}"
+                );
+            }
         }
         let row_end = tail.find('\n').unwrap_or(tail.len());
         let row = &tail[..row_end];

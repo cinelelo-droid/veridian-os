@@ -45,8 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,580** | **+5,196** |
-| `kernel/src` LoC | 140,384 | **145,336** | **+4,952** |
+| `kernel/src` LoC | 140,384 | **145,828** | **+5,444** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -300,7 +299,7 @@ tuple + `thread_cspace_root_handle`'s
 145,580. Hop (xxvi) carries +0 `unsafe` +0 `asm!` (the
 gates and gen plumbing are all
 `forbid(unsafe_code)`-rooted safe code).
-(xxvi) +248 — `a-cnode-corr` (the audit-cnode-1 corrective):
+(xxvii) +248 — `a-cnode-corr` (the audit-cnode-1 corrective):
 `cap/cdt` +39 (the F-CNODE-1-2 generation-preserving `init` + the
 F-CNODE-1-6 truncation serial logs + the F-CNODE-1-11 link clears
 + the INVARIANT/doc arms), `cap/space` +184 (the F-CNODE-1-1
@@ -326,8 +325,7 @@ unsafe +0 `asm!`.
 | `sched/` | 8 | 7,258 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,282 | 12 | 0 | `space` 12 |
-| `cap/` | 8 | 12,486 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,530 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -335,8 +333,7 @@ unsafe +0 `asm!`.
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,580** | **564** | **133** | sums re-derived in-pin |
-| **total** | **248** | **145,336** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,828** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
