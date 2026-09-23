@@ -8476,7 +8476,6 @@ pub mod r_cap_audit1;
 // arm_pull, codecs, harness drift), conformant anchors incl. the
 // pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
 pub mod r_d3_audit1;
-<<<<<<< HEAD
 
 
 // Lane `a-cap-corr` (corr/cap-1): the audit-cap-1 corrective —
@@ -8514,8 +8513,6 @@ pub mod r_llm_audit1;
 // README.md index with the findings-filed/clean tally, docs/README.md
 // entries, ledger-row-END + sidecar fields.
 pub mod r_contrib4;
-||||||| f8d9f5a9
-=======
 
 // Lane `corr/d3-1` (a-d3-corr): the audit-d3-1 corrective pins —
 // stream-arm rider-set gate verbatim + reproducer model, the
@@ -8525,4 +8522,3 @@ pub mod r_contrib4;
 // realigned fuzz harness + regenerated corpus, ledger-END +
 // sidecar fields.
 pub mod r_d3_corr;
->>>>>>> origin/corr/d3-1
