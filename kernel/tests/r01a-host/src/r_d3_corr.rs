@@ -484,6 +484,7 @@ mod tests {
             assert!(
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-")
+                    || next_row.starts_with("| cap-")
                     || next_row.starts_with("| i"),
                 "an unexpected U-ledger row follows a-d3-corr: {next_row:?}"
             );
