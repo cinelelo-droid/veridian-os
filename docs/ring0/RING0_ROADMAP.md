@@ -1087,12 +1087,43 @@ logistics (DQ-RM-6 verbatim); the 42.1 gate audit reads this
 verdict's form, never a claimed parity. **Next: R0.14** — Kernel
 1.0 readiness; `PLAN-PHASE42.md` ratified (`0131c32`).
 
-<!-- pending-signoff — the R0.14 close-out row is drafted at 42.6 and
-     lands here ONLY on the architect's 42-rev sign-off (P42-R8 /
-     DQ-42-2). Until then this marker stands in its place. Phase 42 —
-     the R0.14 Kernel-1.0-readiness phase — at branch state: 42.1 the
-     gate audit + 42.2 the TCB statement + 42.3 release engineering
-     (`tools/release.sh` + MANIFEST.sha256, --verify byte-identical
-     25/25) + 42.4 the 1.0 boundary statement + 42.5 the direction
-     note all landed; 42.6's dispositions sweep records at branch
-     state; 42-rev pending. Never a closed claim unearned. -->
+## Phase-42 close-out (2026-09-23, PLAN-PHASE42 — status text only)
+
+**Phase 42 — the R0.14 Kernel-1.0-readiness phase: CLOSED —
+Kernel 1.0 readiness SIGNED OFF (architect sign-off on 42-rev
+SOUND 0c/0M/2m/2n; P42-R8 / DQ-42-2).** The phase published the
+readiness set: `R0_14_GATE_AUDIT.md` — all thirteen R0.x rows
+re-derived machine-side (1 CLOSED-verbatim / 9 CLOSED-with-named-carry /
+3 carried-into-1.x; 31 carries consolidated, every one with a named
+owner; a carry without an owner is an audit finding, and none
+exist) (42.1); `R0_14_TCB_STATEMENT.md` — the machine-derived TCB
+(248 files / 140,584 LoC / 556 unsafe / 132 `asm!`), whitelist ×5
+conformant (F-42-2-1's bounded-write leg amended in place) (42.2);
+`tools/release.sh` + `MANIFEST.sha256` — 25 artefacts, input pins,
+`--verify` byte-identical, two nondeterminism sources killed and
+pinned (42.3); `R0_14_BOUNDARY_1.0.md` — the user-facing 1.0
+contract: 6 supported-under-emulation / 15 gated-experimental /
+6 refused, disjoint, evidence-only (42.4);
+`R0_14_DIRECTION_1.X.md` — SharedFrame first §8 candidate,
+multi-vCPU, audio, second LDD, Track G/U continuations (42.5);
+all 27 plan carries + 11 newer re-dispositioned verbatim (42.6).
+**42-rev SOUND** — all six verbatim axes PASS at `681237db`:
+gate-audit re-derived independently (13 rows + 23 sub-rows,
+30/30 roadmap cites, 75/75 evidence paths, ~80 SHAs);
+`release.sh --verify` re-run on the lane's own second build —
+**45m11s wall-clock, manifest byte-identical (25/25)**;
+boundary fidelity 157/157 `path :: needle`, disjoint both
+directions, carried ⊆ gated 31/31; literal roadmap exit
+cell-by-cell clean; evasion hunt clean (no skipped row,
+over-read, prose-pin, unverifiable cell, or leaked claim);
+zero failed-to-reproduce. Findings dispositioned: F-42rev-1
+(12 relayed anchors) + F-42rev-2 (`iommu/intel_vtd.rs` path)
+re-aimed in place at sign-off; F-42rev-3/4 sanctioned
+recorded-history per the drift convention. **The carry:** the
+31 named carries ride verbatim — silicon columns user-owned
+(DQ-RM-6), `vbridge`, TCG staging bound, ASCR residual,
+stage_span headroom, m-38-2 → the 1.x DDENV amendment lane,
+A-G1-1 wire armed-length → 1.x candidate. **Kernel 1.0** is
+the annotated tag `r0_14-kernel-1.0` on this sign-off merge —
+the tag is the exit's artifact; the roadmap itself stays the
+living document. **Next: 1.x** — the direction note's venues.
