@@ -3729,7 +3729,9 @@ fn pt_choreo_thread() -> ! {
                         tcg_print_u64(g as u64);
                         print("\n");
                     }
-                    None => print("[init-pt] vblk re-claim FAILED\n"),
+                    None => {
+                        print("[init-pt] vblk re-claim FAILED\n");
+                    }
                 }
             }
             // 38.2: the ptgpu records re-claim gen-2 into the next

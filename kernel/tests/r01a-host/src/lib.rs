@@ -7985,6 +7985,15 @@ pub mod r39_rev_corr;
 // row's END position, the sidecar's fields, tally consistency).
 pub mod r_g_rev3;
 
+// ─── Track G-corr-3: the REVISE corrective for G-rev-3 ─────────────────
+// Host-side pins on the corrective's shapes: the ring-bounded
+// transcript namespace (reclaim-or-refuse, foreign files untouchable),
+// the TOKEN-len-bounded drain at all three sites, the tag-window bound
+// + dead-band refusal, `+N more` markers, the reassembling UTF-8 sink,
+// the ASCR provenance witness, contract-doc honesty, runner/ledger/
+// sidecar conventions.
+pub mod r_g_corr3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -191,6 +191,47 @@
 //! writes only its own sid's file, so epoch end can never regress
 //! another session's committed transcript.
 //!
+//! **Transcript namespace bound (M-G3-1).** Persisted epochs are
+//! retained ring-bounded: `MAX_HISTORY_FILES` live
+//! `assist_history_<sid>` files at a time (4 — against tmpfs's own
+//! 8-file table, leaving headroom for foreign clients verbatim). A
+//! persist for a sid outside the ring first reclaims the oldest
+//! own-namespace file (`D3_VFS_DELETE` before `CREATE`, logged
+//! `XSCR_RECLAIM`) — the domain's lineage ring, written only on
+//! committed persists, is the age order. A gapped lineage — a
+//! recorded file already gone (a foreign DELETE; the no-ACL bound
+//! is recorded below) — refuses the SAVE typed
+//! (`XSCR_SAVE_REFUSED cause=lineage-gap`) and drops the dead
+//! entry, so the next save heals on the true oldest; a reclaim that
+//! faults provider-side is `cause=reclaim`. The bound is
+//! per-prefix only: foreign tmpfs files are never reclaim
+//! candidates, and a namespace full of foreign files makes CREATE
+//! itself answer the provider's typed `too-many-files` — still a
+//! typed `fault` on the wire. So the assistant can never exhaust
+//! tmpfs for the rest of the boot — reclaim-or-refuse, never
+//! silent — at the price of an honest RESUME window: only the last
+//! `MAX_HISTORY_FILES` persisted sids stay resumable, and a
+//! reclaimed lineage head degrades its principal's next RESUME to
+//! `XSCR_RESUME none`.
+//!
+//! **Persisted-artifact provenance (m-G3-5).** The G-corr-2 record
+//! named the no-ACL bound on tmpfs; its *forgery* consequence —
+//! a foreign writer minting a well-formed `ASCR` at
+//! `assist_history_<victim sid>` — is now closed inside the wire's
+//! existing ops: each committed persist records a provenance tag —
+//! a mix over the sid and the file's canonical bytes — in the
+//! domain's own lineage ring (never on the wire, and never in the
+//! file: the storage has no authenticated field to carry it).
+//! RESUME re-derives the tag from the read-back bytes and refuses
+//! `XSCR_RESUME_REFUSED cause=forgery` (typed `malformed` on the
+//! wire) on any file the ring cannot witness — foreign well-formed
+//! files and stale/renamed writes included. The boundary stands
+//! where it was named: isolation of persisted artifacts, not
+//! isolation of principals. Recorded residual: the tag is a public
+//! 64-bit mix with no key — a forger who can craft a collision
+//! still defeats it; it is a provenance witness, not a MAC (the
+//! wire carries no secret to MAC with).
+//!
 //! `w[4..8]` on HELLO remain reserved-zero (a nonzero reserved word
 //! is `malformed`, the same shape rule).
 //!

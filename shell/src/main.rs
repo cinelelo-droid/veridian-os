@@ -1409,7 +1409,11 @@ fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
         con_line(con, "usage: tool <call> | toolrep <call>");
         return;
     };
-    if arg.is_empty() || arg.len() + 9 > tc::TOOL_TAG_MAX + 9 {
+    // The inner-span bound, not the whole tag — TOOL_TAG_MAX is the
+    // `]]`-search window, so args past TOOL_TAG_INNER_MAX (the dead
+    // 95–96 band) could never parse; the gate refuses them typed
+    // rather than admitting a silent calls=0 (m-G3-2).
+    if arg.is_empty() || arg.len() > tc::TOOL_TAG_INNER_MAX {
         con_line(con, "tool: call empty or over the tag bound");
         return;
     }

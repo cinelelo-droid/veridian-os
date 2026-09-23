@@ -56,9 +56,10 @@ use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, d3_vfs_is_err, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE,
-    D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_HELLO,
-    D3_VFS_OPEN, D3_VFS_READ, D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE,
-    D3_VFS_ERR_NOT_FOUND, D3_VFS_WRITE_BYTES,
+    D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE,
+    D3_VFS_DELETE, D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_STAT,
+    D3_VFS_WRITE, D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_NOT_FOUND,
+    D3_VFS_WRITE_BYTES,
 };
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -268,6 +269,141 @@ fn print_xscr_file(sid: u32) {
     print(" file=assist_history_");
     print_dec(sid as u64);
 }
+
+/// Transcript-namespace retention bound (M-G3-1): live
+/// `assist_history_<sid>` files are bounded by construction — 4
+/// leaves half tmpfs's own 8-file table for foreign clients
+/// verbatim. A persist for a sid outside the ring first reclaims
+/// the oldest own-namespace file (`D3_VFS_DELETE` before `CREATE`,
+/// `XSCR_RECLAIM` logged); a gapped lineage refuses the SAVE typed
+/// (`cause=lineage-gap`) and drops the dead entry so the next save
+/// heals on the true oldest; a reclaim fault is `cause=reclaim`.
+/// Only the `XSCR_PREFIX` namespace is ever a reclaim candidate —
+/// foreign files are untouchable by construction, and the domain's
+/// own file-count can never exceed the ring plus the one being
+/// born. (Also the m-G3-5 provenance witness store: each entry
+/// carries the tag the RESUME leg re-derives from the read-back
+/// bytes — a file the ring cannot witness is a foreign plant and
+/// refuses `cause=forgery`.)
+const MAX_HISTORY_FILES: usize = 4;
+/// Ring of own-namespace files in persist order — `(sid, tag)`,
+/// compact prefix of `HIST_RING_LEN` live entries. The ring is
+/// written only on committed persists (the persist Ok arm), so it
+/// can never name a file the domain did not mint.
+static mut HIST_RING: [(u32, u64); MAX_HISTORY_FILES] =
+    [(0, 0); MAX_HISTORY_FILES];
+static mut HIST_RING_LEN: usize = 0;
+
+/// Position of `sid` inside the ring, if already recorded.
+fn hist_ring_index(sid: u32) -> Option<usize> {
+    unsafe { &*(&raw const HIST_RING) }
+        .iter()
+        .take(unsafe { *(&raw const HIST_RING_LEN) })
+        .position(|&(s, _)| s == sid)
+}
+
+/// The recorded provenance tag for `sid`, if the ring witnesses it.
+fn hist_witness(sid: u32) -> Option<u64> {
+    hist_ring_index(sid)
+        .map(|i| unsafe { (&*(&raw const HIST_RING))[i].1 })
+}
+
+/// Commit `sid`'s persist to the ring — re-persist of a known sid
+/// only refreshes its tag (slot position preserved).
+fn hist_ring_push(sid: u32, tag: u64) {
+    let ring = unsafe { &mut *(&raw mut HIST_RING) };
+    let len = unsafe { &mut *(&raw mut HIST_RING_LEN) };
+    if let Some(i) = hist_ring_index(sid) {
+        ring[i].1 = tag;
+        return;
+    }
+    if *len < MAX_HISTORY_FILES {
+        ring[*len] = (sid, tag);
+        *len += 1;
+    } else {
+        ring.copy_within(1.., 0);
+        ring[MAX_HISTORY_FILES - 1] = (sid, tag);
+    }
+}
+
+/// Provenance tag for `sid`'s file — a public 64-bit mix over the
+/// sid and the file's canonical bytes (splitmix64-style rounds).
+/// Never on the wire and never in the file: it lives only in the
+/// domain's ring, so a foreign well-formed `ASCR` can never match
+/// what the domain recorded (a *witness*, not a MAC — the contract
+/// records the collision residual verbatim).
+fn xscr_tag(sid: u32, parts: &[&[u8]]) -> u64 {
+    let mut total = 0u64;
+    for p in parts {
+        total += p.len() as u64;
+    }
+    let mut h: u64 = 0x9e37_79b9_7f4a_7c15 ^ ((sid as u64) << 32)
+        ^ total.wrapping_mul(0xd6e8_feb8_6659_fd93);
+    let mut w = 0u64;
+    let mut sh = 0u32;
+    for part in parts {
+        for &b in part.iter() {
+            w |= (b as u64) << sh;
+            sh += 8;
+            if sh == 64 {
+                h = (h ^ w)
+                    .wrapping_mul(0xff51_afd7_ed55_8ccd)
+                    .rotate_left(27);
+                w = 0;
+                sh = 0;
+            }
+        }
+    }
+    h = (h ^ w).wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    h ^= h >> 33;
+    h
+}
+
+/// M-G3-1 — the namespace bound's reclaim-or-refuse arm: at the
+/// retention bound a persist for a NEW sid first deletes the ring's
+/// oldest own-namespace file (the lineage IS the age order).
+/// `Ok(())` — the path is clear (below bound, re-persist, or the
+/// oldest was reclaimed with `XSCR_RECLAIM` logged); `Err(code)` —
+/// the SAVE refuses typed: `cause=lineage-gap` when the recorded
+/// oldest is already gone (a foreign DELETE under the no-ACL bound)
+/// — its dead entry is dropped so the next save heals on the true
+/// oldest — or `cause=reclaim` on a provider-side fault.
+fn hist_reclaim(ep: u64, sid: u32) -> Result<(), u32> {
+    let len = unsafe { *(&raw const HIST_RING_LEN) };
+    if hist_ring_index(sid).is_some() || len < MAX_HISTORY_FILES {
+        return Ok(());
+    }
+    let oldest = unsafe { (&*(&raw const HIST_RING))[0].0 };
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_DELETE;
+    w[1..5].copy_from_slice(&xscr_name(oldest).into_words());
+    let r = call_words(ep, &w);
+    if r == D3_OP_ACK {
+        let ring = unsafe { &mut *(&raw mut HIST_RING) };
+        ring.copy_within(1.., 0);
+        unsafe { *(&raw mut HIST_RING_LEN) = MAX_HISTORY_FILES - 1 };
+        print("[ASSIST] XSCR_RECLAIM");
+        print_xscr_file(oldest);
+        print("\n");
+        Ok(())
+    } else {
+        if d3_vfs_err_code(r) == D3_VFS_ERR_NOT_FOUND {
+            print("[ASSIST] XSCR_SAVE_REFUSED cause=lineage-gap");
+            // The recorded oldest is provably gone — drop the dead
+            // entry so the next save heals on the true oldest;
+            // THIS save still refuses typed (no silent retcon).
+            let ring = unsafe { &mut *(&raw mut HIST_RING) };
+            ring.copy_within(1.., 0);
+            unsafe { *(&raw mut HIST_RING_LEN) = MAX_HISTORY_FILES - 1 };
+        } else {
+            print("[ASSIST] XSCR_SAVE_REFUSED cause=reclaim");
+        }
+        print_xscr_file(oldest);
+        print("\n");
+        Err(ac::ASSIST_ERR_FAULT)
+    }
+}
+
 /// Bound on the lazy tmpfs bind — the provider spawns after the
 /// assistant in the loader's table order, so the first SAVE/RESUME
 /// may beat its registration; each op re-probes (a miss is never
@@ -951,11 +1087,22 @@ fn persist_transcript(s: &Session, auto: bool) -> Result<u64, u32> {
     // arrives with pad bytes the reader cannot distinguish; the
     // declared length is the only exact bound.
     hdr[6..8].copy_from_slice(&(s.hist_len as u16).to_le_bytes());
+    // M-G3-1 — the namespace bound: at MAX_HISTORY_FILES live
+    // own-namespace files a persist for a new sid first reclaims the
+    // oldest own file (never a foreign one) or refuses typed — the
+    // assistant can never exhaust tmpfs for the rest of the boot.
+    hist_reclaim(ep, s.sid)?;
     match tmpfs_write_file(ep, &xscr_name(s.sid), &hdr, &s.hist[..s.hist_len]) {
         Ok(n) => {
             // The committed write advances the principal's lineage —
-            // the only sid its RESUME can ever name from now on.
+            // the only sid its RESUME can ever name from now on — and
+            // commits this epoch to the retention ring with its
+            // provenance tag (the m-G3-5 RESUME witness).
             record_last_sid(s.owner, s.sid);
+            hist_ring_push(
+                s.sid,
+                xscr_tag(s.sid, &[&hdr, &s.hist[..s.hist_len]]),
+            );
             print("[ASSIST] ");
             print(if auto { "XSCR_AUTO_SAVE" } else { "XSCR_SAVE" });
             print(" sid=");
@@ -1119,6 +1266,18 @@ fn load_transcript(tid: u64) -> Result<Option<(u32, usize, u32)>, u32> {
         };
         off += rec;
         turns += 1;
+    }
+    // m-G3-5 — the provenance witness: the bytes parse, but a
+    // transcript the domain never persisted can parse too (the
+    // no-ACL bound admits foreign well-formed writes). The ring's
+    // recorded tag is the only evidence the file is ours; anything
+    // else on the lineage name — forged bytes, a stale rewrite — is
+    // refused typed, never spliced into another principal's context.
+    if hist_witness(lsid) != Some(xscr_tag(lsid, &[&buf[..XSCR_HDR + pair_len]])) {
+        print("[ASSIST] XSCR_RESUME_REFUSED cause=forgery");
+        print_xscr_file(lsid);
+        print("\n");
+        return Err(ac::ASSIST_ERR_MALFORMED);
     }
     Ok(Some((turns, pair_len, lsid)))
 }
@@ -1964,18 +2123,20 @@ fn mbx_turn(sid: u32, text: &[u8], max_new: u32, tag: &str) -> u32 {
     }
     let mut buf = [0u8; OUT_MAX];
     let mut n = 0usize;
+    // DONE-tail rule (contract :102): the pull is bounded by TOKEN's
+    // staged len — every word inside the armed length is data,
+    // DONE/ERR-shaped staged words included; only the reply past the
+    // bound classifies.
+    let bound = olen as usize;
     loop {
         let w = mbx_call(&[ac::ASSIST_OP_NEXT, sid as u64, 0, 0, 0, 0, 0, 0]);
-        if w == assist_reply(ac::ASSIST_OP_DONE, 0) {
+        if n >= bound {
+            // Past the armed length this reply is the terminal one —
+            // DONE normally; the pull is drained either way.
             break;
         }
-        if ac::assist_reply_split(w).0 == ac::ASSIST_OP_ERR {
-            break;
-        }
-        if n + 8 <= OUT_MAX {
-            buf[n..n + 8].copy_from_slice(&w.to_le_bytes());
-            n += 8;
-        }
+        buf[n..n + 8].copy_from_slice(&w.to_le_bytes());
+        n += 8;
     }
     let shown = (olen as usize).min(n);
     print("[ASSIST] ");
@@ -1984,6 +2145,91 @@ fn mbx_turn(sid: u32, text: &[u8], max_new: u32, tag: &str) -> u32 {
     print(core::str::from_utf8(&buf[..shown]).unwrap_or("?"));
     print("\"\n");
     olen
+}
+
+/// T20/T21 helper — HELLO + one turn + explicit SAVE; the session is
+/// left OPEN for a follow-up save or an explicit CLOSE. Returns
+/// `(sid, save-reply-class)`.
+fn mint_turn_save(text: &[u8], tag: &str) -> (u32, u64) {
+    let r = mbx_call(&hello_req(1, 2, 0));
+    let (class, sid) = ac::assist_reply_split(r);
+    if class != ac::ASSIST_OP_SESSION {
+        return (0, class as u64);
+    }
+    let _ = mbx_turn(sid, text, 8, tag);
+    let r = mbx_call(&[ac::ASSIST_OP_SAVE, sid as u64, 0, 0, 0, 0, 0, 0]);
+    (sid, ac::assist_reply_split(r).0)
+}
+
+fn close_sid(sid: u32) {
+    let _ = mbx_call(&[ac::ASSIST_OP_CLOSE, sid as u64, 0, 0, 0, 0, 0, 0]);
+}
+
+/// Foreign tmpfs op for the evidence legs — a named-field D3 op
+/// (CREATE/DELETE/STAT) on THIS thread's own bound epoch. The
+/// domain's persist path lives on the provider thread's session;
+/// ops here are exactly the no-ACL reach a hostile writer has
+/// (the bound recorded at G-corr-2) — the legs' probes and plants
+/// are foreign principals to the namespace bound.
+fn fs_named(ep: u64, op: u64, name: &ServiceName) -> u64 {
+    let mut w = [0u64; 8];
+    w[0] = op;
+    w[1..5].copy_from_slice(&name.into_words());
+    call_words(ep, &w)
+}
+
+/// One ≤40B WRITE on `fd` (the wire's write window).
+fn fs_write40(ep: u64, fd: u64, bytes: &[u8]) -> u64 {
+    let mut data = [0u8; D3_VFS_WRITE_BYTES];
+    data[..bytes.len()].copy_from_slice(bytes);
+    let mut w = [0u64; 8];
+    w[0] = D3_VFS_WRITE;
+    w[1] = fd;
+    w[2] = bytes.len() as u64;
+    for i in 0..5 {
+        w[3 + i] = u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap());
+    }
+    call_words(ep, &w)
+}
+
+/// Foreign CREATE + bytes + CLOSE — `true` when every op ACK'd.
+fn fs_create_file(ep: u64, name: &ServiceName, bytes: &[u8]) -> bool {
+    let fd = fs_named(ep, D3_VFS_CREATE, name);
+    if d3_vfs_is_err(fd) || fd >= u64::MAX - 1 {
+        return false;
+    }
+    let mut ok = true;
+    let mut off = 0usize;
+    while off < bytes.len() {
+        let n = (bytes.len() - off).min(D3_VFS_WRITE_BYTES);
+        if d3_vfs_is_err(fs_write40(ep, fd, &bytes[off..off + n])) {
+            ok = false;
+            break;
+        }
+        off += n;
+    }
+    let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    ok
+}
+
+/// Foreign DELETE — `true` on ACK.
+fn fs_delete(ep: u64, name: &ServiceName) -> bool {
+    fs_named(ep, D3_VFS_DELETE, name) == D3_OP_ACK
+}
+
+/// Foreign STAT — the file's length word, `None` when the op fails.
+fn fs_stat_len(ep: u64, name: &ServiceName) -> Option<u64> {
+    if fs_named(ep, D3_VFS_STAT, name) != D3_OP_CHUNK {
+        return None;
+    }
+    let len = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let _ty = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    let _done = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+    if d3_vfs_is_err(len) || len == u64::MAX {
+        None
+    } else {
+        Some(len)
+    }
 }
 
 // ── Evidence session (mailbox legs) ─────────────────────────────────
@@ -2461,12 +2707,116 @@ fn evidence_session() {
                 let _ = mbx_call(&[ac::ASSIST_OP_SAVE, sid5 as u64, 0, 0, 0, 0, 0, 0]);
                 let _ = mbx_call(&[ASSIST_OP_CLOSE, sid5 as u64, 0, 0, 0, 0, 0, 0]);
             }
+
+            // T20 (M-G3-1): the transcript namespace is bounded by
+            // construction — at MAX_HISTORY_FILES live own files a new
+            // sid's persist deletes the oldest own-namespace file
+            // before its CREATE (`XSCR_RECLAIM` verbatim); a gapped
+            // lineage refuses the SAVE typed and the retry heals on
+            // the true oldest; foreign files are never reclaim
+            // candidates and a foreign CREATE still lands at bound+1
+            // — the domain can never exhaust tmpfs for the rest of
+            // the boot. The foreign ops ride this thread's own epoch
+            // (the same shared door any no-ACL writer holds).
+            let mut ok = call_words(ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0])
+                == D3_OP_ACK;
+            // T20a/b — history_{4,5,6} stand; sid7 fills the ring,
+            // sid8's persist reclaims the oldest (assist_history_4).
+            let (_s7, c) = mint_turn_save(b"namespace bound fills", "T20a mint7");
+            ok &= c == ASSIST_OP_ACK as u64;
+            close_sid(_s7);
+            let (_s8, c) = mint_turn_save(b"past the ring bound", "T20b mint8");
+            ok &= c == ASSIST_OP_ACK as u64;
+            close_sid(_s8);
+            if !ok {
+                print("[ASSIST] FAIL reason=t20-fill\n");
+                park();
+            }
+            print("[ASSIST] T20b reclaim-oldest ok\n");
+            // T20c — bound+1: a foreign CREATE still lands (the bound
+            // is per-prefix — own files ≤4 of tmpfs's 8).
+            ok &= fs_create_file(ep, &ServiceName::from_str("t20probe"), b"PROBEDAT");
+            if !ok {
+                print("[ASSIST] FAIL reason=t20-foreign-create\n");
+                park();
+            }
+            print("[ASSIST] T20c foreign-create ok\n");
+            // T20d — gapped lineage: a foreign DELETE of the ring's
+            // oldest makes the next reclaim miss — typed refuse on
+            // THIS save; the dead entry drops, the retry heals.
+            ok &= fs_delete(ep, &xscr_name(5));
+            let (sid9, c) = mint_turn_save(b"gap in the lineage", "T20d mint9");
+            ok &= c == ASSIST_OP_ERR as u64;
+            let r = mbx_call(&[ac::ASSIST_OP_SAVE, sid9 as u64, 0, 0, 0, 0, 0, 0]);
+            ok &= assist_reply_split(r).0 == ASSIST_OP_ACK;
+            close_sid(sid9);
+            if !ok {
+                print("[ASSIST] FAIL reason=t20-lineage-gap\n");
+                park();
+            }
+            print("[ASSIST] T20d lineage-gap refused+healed ok\n");
+            // T20e — a FULL tmpfs (8 files): the reclaim still only
+            // touches own files — the foreign pads survive verbatim.
+            ok &= fs_create_file(ep, &ServiceName::from_str("t20pad0"), b"PROBEDAT");
+            ok &= fs_create_file(ep, &ServiceName::from_str("t20pad1"), b"PROBEDAT");
+            ok &= fs_create_file(ep, &ServiceName::from_str("t20pad2"), b"PROBEDAT");
+            let (sid10, c) = mint_turn_save(b"full house reclaim", "T20e mint10");
+            ok &= c == ASSIST_OP_ACK as u64;
+            ok &= fs_stat_len(ep, &ServiceName::from_str("t20pad0")) == Some(8);
+            close_sid(sid10);
+            if !ok {
+                print("[ASSIST] FAIL reason=t20-foreign-untouched\n");
+                park();
+            }
+            print("[ASSIST] T20e foreign-untouched ok\n");
+            let _ = fs_delete(ep, &ServiceName::from_str("t20pad0"));
+            let _ = fs_delete(ep, &ServiceName::from_str("t20pad1"));
+            let _ = fs_delete(ep, &ServiceName::from_str("t20pad2"));
+            let _ = fs_delete(ep, &ServiceName::from_str("t20probe"));
+            print("[ASSIST] T20 namespace-bound ok\n");
+
+            // T21 (m-G3-5): a well-formed forged ASCR on the lineage
+            // name — the parse accepts the bytes but the domain's
+            // provenance witness does not; typed refuse, never spliced
+            // into another principal's context. The forge writes
+            // exactly `assist_history_<last persisted sid>` through
+            // the shared door — the same reach T19's plant had.
+            let gsid = last_sid(MBX_TID);
+            // One real (well-formed, single-turn) forged transcript:
+            // ASCR + fmt 1 + pair_len 6 + u16 ulen=1 + u16 alen=1 +
+            // "xy" — every length bound-checks, and the parse alone
+            // cannot tell it from a persisted epoch.
+            let forged: [u8; 14] = [
+                b'A', b'S', b'C', b'R', 1, 0, 6, 0, 1, 0, 1, 0, b'x', b'y',
+            ];
+            ok &= fs_create_file(ep, &xscr_name(gsid), &forged);
+            let r = mbx_call(&hello_req(1, 2, ac::ASSIST_FLAG_RESUME));
+            ok &= assist_reply_split(r) == (ASSIST_OP_ERR, ASSIST_ERR_MALFORMED);
+            if !ok {
+                print("[ASSIST] FAIL reason=t21-forgery\n");
+                park();
+            }
+            print("[ASSIST] T21 forged-transcript refused ok\n");
+            // Restore a valid transcript for this principal's own
+            // lineage — the forged file is superseded by a real epoch
+            // the domain itself mints and tags.
+            let (_s11, c) = mint_turn_save(b"a robot named Beep lived in Veridian", "T21 restore");
+            ok &= c == ASSIST_OP_ACK as u64;
+            close_sid(_s11);
+            if !ok {
+                print("[ASSIST] FAIL reason=t21-restore\n");
+                park();
+            }
         } else {
             print("[ASSIST] T19 skip reason=tmpfs-absent\n");
+            print("[ASSIST] T20 skip reason=tmpfs-absent\n");
+            print("[ASSIST] T21 skip reason=tmpfs-absent\n");
         }
     } else {
         print("[ASSIST] T18 skip reason=tmpfs-absent\n");
         print("[ASSIST] T19 skip reason=tmpfs-absent\n");
+        print("[ASSIST] T20 skip reason=tmpfs-absent\n");
+        print("[ASSIST] T21 skip reason=tmpfs-absent\n");
     }
 
     print("[ASSIST] ASSIST_EVIDENCE_PASS\n");
