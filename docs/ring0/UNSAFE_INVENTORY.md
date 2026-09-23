@@ -334,3 +334,19 @@ file-private regsel primitives + doc; `context` +2 — the honest
 all-queue `fpu_owner` sweep + claim-precision comment); +2 unsafe
 (the two fastpath `unsafe {}` `fpu_save` mirrors, arch
 `x86_64/syscall` 10→12); `asm!` unchanged.
+
+## a-boot-corr recount tail (2026-09-23 — re-derived post-a-boot-corr-merge)
+
+Re-derived under the same lexical convention at the merge tree: `kernel/src` = **248 .rs /
+143,725 LoC / 559 unsafe / 133 `asm!`** — +209 LoC net over the
+arch-r1-corr-merge recount (the lane cut pre-arch-r1-corr at 143,424/557;
+merged truth recomputed mechanically), the a-boot-corr kernel/src delta (`mm/`:
+`pmm.rs` +114 (F-BOOT-1-3 window gate + two-phase Usable import),
+`vmm.rs` +19 (phys_to_ptr derefs + direct-map extent publication),
+`mod.rs` +36 (`finalize_identity_teardown` + fail-closed verify),
+`address.rs` +6 (`IDENTITY_WINDOW_TOP`); `acpi/mod.rs` +10
+(`phys_slice` extent bound); `framebuffer.rs` +18 (contract assert +
+`checked_add`); `main.rs` +6 (the finalize call)). −1 unsafe — the two
+step-4.5 teardown unsafe blocks folded into one inside
+`finalize_identity_teardown`; `asm!` unchanged (the CR3-reload pair
+moved with the teardown). No component added or removed.

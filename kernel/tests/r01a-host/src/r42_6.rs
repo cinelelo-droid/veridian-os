@@ -309,19 +309,25 @@ mod tests {
     /// +139 LoC net, +2 unsafe (the fastpath `unsafe {}` fpu_save
     /// mirrors), +0 asm! — 248 .rs / 143,516 LoC / 560 unsafe /
     /// 133 asm!.
+    /// Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +209 LoC
+    /// net (merged), −1 unsafe (the step-4.5 teardown blocks fold into
+    /// one in `mm::finalize_identity_teardown`), asm unchanged —
+    /// merged truth 248 .rs / 143,725 LoC / 559 unsafe / 133 asm!
+    /// (lane cut pre-arch-r1-corr at 143,424/557 — recomputed); the doc
+    /// tails gained an a-boot-corr recount section each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 143_516, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
+        assert_eq!(loc, 143_725, "kernel/src LoC drifted: {loc}");
+        assert_eq!(uns, 559, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", "143,516", "560", "133"] {
+            for s in ["42.6", "9495733d", "248", "143,725", "559", "133"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

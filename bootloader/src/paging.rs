@@ -17,8 +17,15 @@ pub static mut PT_FRAMES: [u64; 24] = [0; 24];
 pub static mut PT_FRAME_COUNT: usize = 0;
 
 fn alloc_page_table() -> u64 {
-    let addr = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, 1)
-        .expect("[BOOT] Failed to allocate page table page");
+    // F-BOOT-1-2: every boot page-table frame is walked through the
+    // 4 GiB identity window across `mov cr3` — bound the allocation
+    // below the window top.
+    let addr = boot::allocate_pages(
+        AllocateType::MaxAddress(crate::IDENTITY_WINDOW_MAX),
+        MemoryType::LOADER_DATA,
+        1,
+    )
+    .expect("[BOOT] Failed to allocate page table page");
     let phys = addr.as_ptr() as u64;
     unsafe {
         let frames = &raw mut PT_FRAMES;

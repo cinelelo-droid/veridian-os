@@ -45,11 +45,11 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **143,516** | **+3,132** |
-| lexical unsafe sites | 556 | **560** | +4 |
+| `kernel/src` LoC | 140,384 | **143,725** | **+3,341** |
+| lexical unsafe sites | 556 | **559** | +3 |
 | `asm!` invocations | 132 | **133** | +1 |
 
-**Drift explained verbatim:** the +3,132 LoC lands in sixteen hops, all
+**Drift explained verbatim:** the +3,341 LoC lands in seventeen hops, all
 recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
 `SYS_VIRTIO_DMA_UNMAP` success path retires the recorded
 `entry.window`"), landed between the plan's base and this lane's cut:
@@ -152,26 +152,36 @@ ring-3 doors + kernel-only comments; `syscall` +32 — the two fastpath
 owner-flush mirrors; `ioapic` +4 — file-private regsel primitives +
 doc; `context` +2 — the honest `set_ts` options) and `sched/` +19
 (`scheduler` +19 — the delete-time all-queue `fpu_owner` sweep + the
-claim-precision comment) — 143,377 carried to 143,516. Hops (i)–(ix)
+claim-precision comment) — 143,377 carried to 143,516. (xvii) +209 —
+`a-boot-corr` (the audit-boot-1 corrective): `mm/` +175
+(`mod.rs` — `finalize_identity_teardown` lifted out of `mm::init` +
+the >4 GiB two-phase import; `paging.rs` bounded PT frames),
+`main.rs` +24 (the call-sequence + BOOT_INFO alias routing),
+`syscall/` +0 — twelve findings closed incl. the HANDOFF_STUB
+switch page and the bounded handoff allocs; −1 unsafe (the two
+step-4.5 teardown blocks fold into one) — 143,516 carried to
+143,725. Hops (i)–(ix)
 and (xi)–(xiii) and (xv) carry no `unsafe`/`asm!` delta — the counts
 reproduce exactly; hop (x)
 carries the first unsafe delta (+1 — `unmap_page_expect`'s
 `unsafe {}` walk block, mm `vmm` 20→21) and no asm delta; hop (xiv)
 carries +1 unsafe +1 `asm!` (`context::set_ts`); hop (xvi) carries
 +2 unsafe +0 `asm!` (the two fastpath `unsafe {}` `fpu_save` blocks,
-arch `x86_64/syscall` 10→12).
+arch `x86_64/syscall` 10→12); hop (xvii)
+carries −1 unsafe +0 `asm!` (the two-block teardown fold,
+mm `mod` 3→2).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,204 | **281** | **88** | splits in §3.1 |
-| `mm/` | 10 | 5,280 | 62 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 3/3, `frame` 2/0 |
+| `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 8,211 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
 | `sched/` | 8 | 6,861 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
-| `acpi/` | 9 | 2,869 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
+| `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,194 | 9 | 0 | `space` 9 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
@@ -179,8 +189,8 @@ arch `x86_64/syscall` 10→12).
 | `platform/` | 55 | 41,898 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 17,885 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
-| top-level (`kernel/src/*.rs`) | 7 | 5,261 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **143,516** | **560** | **133** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,285 | 71 | 15 | `vm` 34/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **248** | **143,725** | **559** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
@@ -230,7 +240,7 @@ device knowledge.
 | (c) | `pic.rs` (27 lines) | boot hygiene | `kernel/src/arch/x86_64/pic.rs` | Legacy-8259 masking — `PIC1_DATA` `0x21` / `PIC2_DATA` `0xA1` ← `0xFF` on the APIC switch-over. |
 | (d) | `svm.rs` / `vmx.rs` | privileged CPU-extension mechanism — TCB-relevant, not a "device" in the whitelist's sense (named so the statement is exact) | `x86_64/svm.rs` (1,649), `x86_64/vmx.rs` (1,656) | The kept R0.5 hypervisor mechanism: VMXON lifecycle, VMCB/VMCS setup, EPT/NPT machinery, MSR bitmaps, exit dispatch — 40+82 unsafe, 6+17 `asm!`, the 21/61 MSR sites. |
 
-| (e) | `acpi/` (9 files, 2,869 lines) | firmware-table parsing | `acpi/{rsdp,sdt,mcfg,madt,fadt,hpet,dmar,ivrs,mod}.rs` | Parses firmware tables (RSDP/XSDT, MCFG, MADT, FADT, HPET, DMAR, IVRS) — reads firmware tables, not devices; zero MMIO sites in the set. |
+| (e) | `acpi/` (9 files, 2,879 lines) | firmware-table parsing | `acpi/{rsdp,sdt,mcfg,madt,fadt,hpet,dmar,ivrs,mod}.rs` | Parses firmware tables (RSDP/XSDT, MCFG, MADT, FADT, HPET, DMAR, IVRS) — reads firmware tables, not devices; zero MMIO sites in the set. |
 
 ### 4.3 Flagged — exceeds a member's literal bound (finding for the architect)
 
@@ -364,7 +374,7 @@ leg was always inside device-mediation scope — `SYS_DEVICE_CFG` is
 the device-doors wire the 1.0 boundary's claims ride — so the doc's
 own delta-table convention covers it rather than a named 1.x carry.
 The 42.6 amendment itself touched no counts — bound-record, never code.
-The figures since carry the post-merge count: 248 files / **143,215 LoC** / 558 unsafe / 133 `asm!` re-derived post-a-arch-corr-merge (+1,332 over the a-mem-corr-merge 141,883 — sch-r1-corr +296, a-virt-corr +367, mem-r1-corr +525, a-arch-corr +144; +1 unsafe +1 `asm!` from `context::set_ts`).
+The figures since carry the post-merge count: 248 files / **143,725 LoC** / 559 unsafe / 133 `asm!` re-derived post-a-boot-corr-merge (+1,842 over the a-mem-corr-merge 141,883 — sch-r1-corr +296, a-virt-corr +367, mem-r1-corr +525, a-arch-corr +144, virt-r1-corr +162, arch-r1-corr +139, a-boot-corr +209 — the a-boot-corr lane cut pre-arch-r1-corr at 143,424; merged truth recomputed mechanically; +1 unsafe +1 `asm!` from `context::set_ts`, +2 unsafe from the fastpath `fpu_save` mirrors, −1 unsafe from the two step-4.5 teardown blocks folding into one in `mm::finalize_identity_teardown`).
 
 a-mem-corr `mm/` +231, `syscall/` +116, `cap/space.rs` +11,
 `component/consumer.rs` +8, `loader/mod.rs` +7 with +1 unsafe —

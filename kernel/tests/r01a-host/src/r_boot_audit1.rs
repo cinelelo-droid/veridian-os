@@ -14,6 +14,9 @@
 //! `kernel/src/acpi/*` (phys_slice bound). Audit lanes fix nothing
 //! outside their own pins file.
 //!
+//! Re-aimed post-a-boot-corr: every finding pin below now asserts the
+//! post-fix shape (the `Re-aim (a-boot-corr):` markers inline).
+//!
 //! What the pins prove without booting:
 //!
 //!   * the report exists at `docs/audits/AUDIT-REPORT-BOOT-1.md`,
@@ -155,24 +158,33 @@ mod tests {
     /// while `_start` still executes on the identity boot stack (the
     /// `add rsp` conversion runs only after `mm::init` returns) and
     /// keeps dereferencing the identity `boot_info` parameter at
-    /// Phase-11a and Phase-14.
+    /// Phase-11a and Phase-14. Re-aim (a-boot-corr): resolved — the
+    /// clears moved into `mm::finalize_identity_teardown()`, invoked
+    /// from `_start` after the last identity deref.
     #[test]
     fn f_boot_1_1_teardown_precedes_stack_switch_and_late_derefs() {
         let mm = read_anchor(MM_MOD);
         let flat_mm = flat(&mm);
-        // The step-4.5 clears exist in mm/mod.rs.
+        // Re-aim (a-boot-corr): the step-4.5 clears now live in
+        // finalize_identity_teardown — after init's body, not in it.
         assert!(flat_mm.contains("pdpt.entries[1]=0;"));
         assert!(flat_mm.contains("pdpt.entries[2]=0;"));
         assert!(flat_mm.contains("pdpt.entries[3]=0;"));
-        // And they run inside `mm::init` — i.e. before control
-        // returns to `_start`'s stack conversion.
         let init_pos = flat_mm
             .find("pubfninit(boot_info")
             .expect("mm::init signature moved");
+        let fin_pos = flat_mm
+            .find("pubfnfinalize_identity_teardown()")
+            .expect("finalize_identity_teardown missing");
         let clear_pos = flat_mm
             .find("pdpt.entries[1]=0;")
-            .expect("step-4.5 clear moved");
-        assert!(clear_pos > init_pos, "teardown is outside init()");
+            .expect("the teardown clear moved");
+        assert!(init_pos < fin_pos, "finalize must follow init");
+        assert!(fin_pos < clear_pos, "the clear is back inside init()");
+        assert!(
+            !flat_mm[init_pos..fin_pos].contains("pdpt.entries[1]=0"),
+            "mm::init still clears the identity PDPT entries"
+        );
 
         let km = read_anchor(KMAIN);
         let flat_km = flat(&km);
@@ -182,74 +194,97 @@ mod tests {
         let rsp_pos = flat_km
             .find("\"addrsp,{0}\"")
             .expect("add rsp conversion moved");
-        // The defect: the stack switch comes AFTER mm::init returns.
-        assert!(
-            mm_init_pos < rsp_pos,
-            "add rsp must still follow mm::init for the finding to hold"
-        );
-        // Identity `boot_info` derefs still run after the teardown:
-        // the probe call and the Phase-14 initrd/initramfs reads all
-        // take the parameter, not the BOOT_INFO direct-map alias.
+        assert!(mm_init_pos < rsp_pos, "add rsp must still follow mm::init");
+        // Re-aim (a-boot-corr): the finalize call lands AFTER the
+        // last identity `boot_info` deref (the Phase-14 reads) and
+        // BEFORE the scheduler handoff.
         let probe_pos = flat_km
             .find("run_phase11a_probe(boot_info)")
             .expect("phase-11a probe call moved");
         assert!(probe_pos > rsp_pos, "probe must postdate the switch");
-        let initrd_pos = flat_km
-            .find("boot_info.initrd_start")
-            .expect("initrd read moved");
-        assert!(initrd_pos > rsp_pos, "initrd read must postdate switch");
-        // The direct-map alias is stored early but the parameter is
-        // what keeps being used.
+        let last_deref = flat_km
+            .rfind("boot_info.")
+            .expect("no boot_info derefs remain");
+        let fin_call = flat_km
+            .find("mm::finalize_identity_teardown();")
+            .expect("the finalize call is missing in main.rs");
+        assert!(
+            last_deref < fin_call,
+            "an identity boot_info deref survives past the teardown"
+        );
+        let sched_pos = flat_km
+            .find("sched::scheduler::start()")
+            .expect("scheduler start moved");
+        assert!(fin_call < sched_pos, "finalize must precede sched::start");
+        // The direct-map alias is stored early and post-teardown
+        // consumers route through it.
         assert!(flat_km.contains("mm::address::DIRECT_MAP_OFFSETasusize"));
         assert!(flat_km.contains("BOOT_INFO=Some(&*(virt_addras*constBootInfo))"));
     }
 
     /// F-BOOT-1-2 — every handoff-critical allocation is unbounded
     /// `AllocateType::AnyPages`, and the CR3/RSP/RDI/jump switch
-    /// asserts the identity-window contract.
+    /// asserts the identity-window contract. Re-aim (a-boot-corr):
+    /// resolved — every handoff object is bounded
+    /// `MaxAddress(IDENTITY_WINDOW_MAX)` and the cross-cr3 coverage
+    /// runs through a claimed HANDOFF_STUB page.
     #[test]
     fn f_boot_1_2_unbounded_anypages_for_every_handoff_object() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
-        // AnyPages appears on initrd, initramfs, stack block and
-        // BootInfo — with no MaxAddress/AtAddress anywhere in the
-        // bootloader.
-        let count = flat_bl
-            .matches("AllocateType::AnyPages")
-            .count();
-        assert!(count >= 4, "expected >=4 AnyPages sites, found {count}");
+        // Re-aim (a-boot-corr): no AnyPages survives — every handoff
+        // allocation carries the 0xFFFF_FFFF bound.
         assert!(
-            !flat_bl.contains("AllocateType::MaxAddress")
-                && !flat_bl.contains("AllocateType::Address"),
-            "a bounded allocation appeared — re-audit F-BOOT-1-2"
+            !flat_bl.contains("AllocateType::AnyPages"),
+            "an unbounded AnyPages survived in the bootloader"
         );
+        let bounded = flat_bl
+            .matches("AllocateType::MaxAddress(IDENTITY_WINDOW_MAX)")
+            .count();
+        assert!(bounded >= 4, "expected >=4 bounded allocs, found {bounded}");
+        assert!(flat_bl.contains("IDENTITY_WINDOW_MAX:u64=0xFFFF_FFFF"));
+        assert!(flat_bl.contains("AllocateType::Address(phys)"));
         let pg = read_anchor(BL_PAGING);
         let flat_pg = flat(&pg);
-        assert!(flat_pg.contains("AllocateType::AnyPages"));
-        // The switch loads identity-window phys pointers.
-        assert!(flat_bl.contains("\"movcr3,{}\""));
-        assert!(flat_bl.contains("\"movrsp,{stack}\""));
-        assert!(flat_bl.contains("\"movrdi,{boot_info}\""));
-        assert!(flat_bl.contains("\"jmp{entry}\""));
-        assert!(flat_bl.contains("identitymapping(first4GiB)"));
-        // And the loader's own post-cr3 execution is unprotected —
-        // the asm sits inline in main(), wherever UEFI placed it.
-        let cr3_pos = flat_bl.find("\"movcr3,{}\"").expect("cr3 moved");
-        let jmp_pos = flat_bl.find("\"jmp{entry}\"").expect("jmp moved");
-        assert!(cr3_pos < jmp_pos);
+        assert!(
+            !flat_pg.contains("AllocateType::AnyPages"),
+            "PT frames are unbounded AnyPages again"
+        );
+        assert!(flat_pg.contains("AllocateType::MaxAddress(crate::IDENTITY_WINDOW_MAX)"));
+        // Re-aim (a-boot-corr): the inline cr3/rsp/rdi/jmp asm is
+        // replaced by a claimed stub page — execution across the cr3
+        // reload runs from inside the identity window on both table
+        // sets.
+        assert!(flat_bl.contains("HANDOFF_STUB:[u8;13]"));
+        assert!(flat_bl.contains("copy_nonoverlapping(HANDOFF_STUB.as_ptr()"));
+        assert!(flat_bl.contains("MaxAddress(0xF_FFFF)"));
+        assert!(flat_bl.contains("call{stub}"));
+        assert!(flat_bl.contains("stub=in(reg)stub_phys"));
+        assert!(flat_bl.contains("in(\"rcx\")pml4_phys"));
+        assert!(flat_bl.contains("in(\"rdx\")stack_top"));
+        assert!(flat_bl.contains("in(\"r8\")boot_info_phys"));
+        assert!(flat_bl.contains("in(\"r9\")KERNEL_VIRT_BASE"));
+        assert!(flat_pg.contains("identitymap(first4GiB)"));
     }
 
     /// F-BOOT-1-3 — managed memory is dereferenced through the
     /// identity window before the direct map exists: `phys_to_ptr`'s
     /// pre-ready arm, `push_free`'s header write into the free frame
     /// itself, and `setup_direct_map`'s `as_u64() as *mut` derefs of
-    /// the PML4 plus PMM-allocated table frames.
+    /// the PML4 plus PMM-allocated table frames. Re-aim (a-boot-corr):
+    /// resolved — the identity arm is gated `phys < 4 GiB`, the PMM
+    /// imports the above-4 GiB span through the direct map, and
+    /// `setup_direct_map` derefs route through `phys_to_ptr`.
     #[test]
     fn f_boot_1_3_identity_arm_derefs_of_managed_memory() {
         let pmm = read_anchor(PMM);
         let flat_pmm = flat(&pmm);
         assert!(flat_pmm.contains("DIRECT_MAP_READY.load(Ordering::Acquire)"));
         assert!(flat_pmm.contains("physas*mutT"));
+        // Re-aim (a-boot-corr): the gate — READY or >=4 GiB routes to
+        // the direct-map arm.
+        assert!(flat_pmm.contains("phys>=Self::IDENTITY_GATE_TOP"));
+        assert!(flat_pmm.contains("pubfnimport_above_identity_window"));
         // push_free writes the FreeBlock header into the free frame.
         let push_pos = flat_pmm
             .find("fnpush_free")
@@ -257,57 +292,93 @@ mod tests {
         let push_body = &flat_pmm[push_pos..push_pos + 700.min(flat_pmm.len() - push_pos)];
         assert!(push_body.contains("phys_to_ptr::<FreeBlock>"));
         assert!(push_body.contains("(*block).next"));
-        // verify_reservations runs pre-ready (its phys_to_ptr calls
-        // take the identity arm while DIRECT_MAP_READY is false).
+        // Re-aim (a-boot-corr): setup_direct_map no longer casts a
+        // raw phys to a pointer — every deref goes through
+        // phys_to_ptr's gated arms.
         let vmm = read_anchor(VMM);
         let flat_vmm = flat(&vmm);
-        assert!(flat_vmm.contains("self.pml4_phys.as_u64()as*mutPageTable"));
-        assert!(flat_vmm.contains("as*mutu8"));
-        // The PMM imports Usable regions without a 4 GiB ceiling.
-        let init_pos = flat_pmm
-            .find("fninit_with_reservations")
-            .expect("init_with_reservations moved");
-        let window = &flat_pmm[init_pos..init_pos + 9000.min(flat_pmm.len() - init_pos)];
+        let sdm = flat_vmm
+            .find("fnsetup_direct_map")
+            .expect("setup_direct_map moved");
+        let sdm_body = &flat_vmm[sdm..sdm + 9000.min(flat_vmm.len() - sdm)];
+        assert!(
+            !sdm_body.contains("as*mutPageTable") && !sdm_body.contains("as*mutu8"),
+            "setup_direct_map still casts a raw phys"
+        );
+        assert!(sdm_body.contains("BuddyAllocator::phys_to_ptr::<PageTable>"));
+        assert!(flat_vmm.contains("DIRECT_MAP_PHYS_EXTENT.store("));
+        // The PMM imports Usable regions; the import window clips to
+        // [0, IDENTITY_WINDOW_TOP) in phase 1.
+        let imp = flat_pmm
+            .find("fnimport_region_window")
+            .expect("import_region_window missing");
+        let window = &flat_pmm[imp..imp + 4000.min(flat_pmm.len() - imp)];
         assert!(window.contains("MemoryRegionKind::Usable"));
         // The only physical floor in the import loop is 1 MiB.
         assert!(window.contains("0x10_0000u64"));
+        // mm/mod ordering: [0,4GiB) import → direct-map build →
+        // [4GiB,∞) import → READY.
+        let flat_mm = flat(&read_anchor(MM_MOD));
+        let build = flat_mm
+            .find("vmm.setup_direct_map(")
+            .expect("setup_direct_map call moved");
+        let phase2 = flat_mm
+            .find("pmm.import_above_identity_window(")
+            .expect("the phase-2 import call moved");
+        let ready = flat_mm
+            .find("pmm::set_direct_map_ready()")
+            .expect("set_direct_map_ready moved");
+        assert!(build < phase2 && phase2 < ready);
     }
 
     /// F-BOOT-1-4 — the kernel image is written raw to physical
     /// 0x200000 before the initrd/initramfs/stack/BootInfo
     /// allocations, without claiming the range in the UEFI map.
+    /// Re-aim (a-boot-corr): resolved — the loader claims
+    /// `AllocateType::Address(phys)` before the copy and
+    /// pushes the range into the BootInfo reserved list.
     #[test]
     fn f_boot_1_4_unclaimed_kernel_phys_write() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("KERNEL_PHYS_LOAD:u64=0x200000"));
+        // Re-aim (a-boot-corr): the claim precedes the raw write.
+        let claim = flat_bl
+            .find("AllocateType::Address(phys)")
+            .expect("the kernel-image claim is missing");
         let copy_pos = flat_bl
             .find("KERNEL_PHYS_LOADas*mutu8")
             .expect("dest write moved");
-        // The copy precedes every allocate_pages site.
-        let first_alloc = flat_bl
-            .find("boot::allocate_pages(")
-            .expect("allocate_pages moved");
+        assert!(claim < copy_pos, "the claim must precede the copy");
+        assert!(flat_bl.contains("PendingReservedSink::push(KERNEL_PHYS_LOAD"));
+        // The copy still precedes the initrd/initramfs/stack/BootInfo
+        // allocations (the claim is the first allocate_pages site).
         assert!(
-            copy_pos < first_alloc,
-            "kernel image must still be deposited before allocations"
+            claim < flat_bl
+                .find("AllocateType::MaxAddress(IDENTITY_WINDOW_MAX)")
+                .expect("the first bounded alloc moved"),
+            "the kernel claim must be the first allocate_pages site"
         );
-        // No AllocatePages call claims 0x200000 — the only address
-        // pinning in the file is the constant itself.
-        assert!(!flat_bl.contains("AtAddress"));
     }
 
     /// F-BOOT-1-5 — the conversion loop silently truncates at the
     /// 256-entry cap while the reserved-ranges drain asserts
-    /// fail-closed.
+    /// fail-closed. Re-aim (a-boot-corr): resolved — the guard is a
+    /// marked panic; overflow refuses to boot instead of truncating.
     #[test]
     fn f_boot_1_5_silent_mmap_truncation() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
+        // Re-aim (a-boot-corr): fail-closed — the marked assert replaced
+        // the silent truncation guard.
         assert!(
-            flat_bl.contains("ifboot_info.memory_map.entry_count<MAX_MEMORY_MAP_ENTRIESasu32"),
-            "the silent-truncation guard moved"
+            !flat_bl.contains("ifboot_info.memory_map.entry_count<MAX_MEMORY_MAP_ENTRIESasu32"),
+            "the silent-truncation guard is back"
         );
+        assert!(flat_bl.contains("memorymapdescriptoroverflow"));
+        assert!(flat_bl.contains(
+            "assert!((boot_info.memory_map.entry_countasusize)<MAX_MEMORY_MAP_ENTRIES"
+        ));
         // Fail-closed sibling: the reserved drain asserts.
         assert!(flat_bl.contains("reserved_rangescapacityexceeded"));
         let bi = read_anchor(BOOT_INFO);
@@ -318,25 +389,25 @@ mod tests {
 
     /// F-BOOT-1-6 — `verify_reservations`' Err arm is advisory-only
     /// (print and continue), and the import loop has no disjointness
-    /// consult between Usable regions.
+    /// consult between Usable regions. Re-aim (a-boot-corr): resolved
+    /// — the Err arm panics with the marker, and overlapping Usable
+    /// regions refuse to boot.
     #[test]
     fn f_boot_1_6_fail_open_selftest_and_no_disjointness() {
         let mm = read_anchor(MM_MOD);
         let flat_mm = flat(&mm);
+        // Re-aim (a-boot-corr): the Err arm is fatal — panic! leads
+        // the marker.
         assert!(
-            flat_mm.contains("RESERVATIONSELF-TESTFAILED"),
-            "the advisory Err arm moved"
+            flat_mm.contains("panic!(\"[PMM]RESERVATIONSELF-TESTFAILED"),
+            "the Err arm is advisory again"
         );
-        // The Err arm prints; it does not panic — there is no
-        // panic!/expect/unwrap between the match and its close.
-        let arm = flat_mm
-            .find("RESERVATIONSELF-TESTFAILED")
-            .expect("Err arm moved");
-        let tail = &flat_mm[arm..arm + 60.min(flat_mm.len() - arm)];
-        assert!(!tail.contains("panic!"), "the Err arm became fatal — re-audit");
-        // The checker machinery exists.
+        // Re-aim (a-boot-corr): the pairwise Usable-overlap check
+        // panics with a marker.
         let pmm = read_anchor(PMM);
         let flat_pmm = flat(&pmm);
+        assert!(flat_pmm.contains("overlappingUsableregions"));
+        // The checker machinery exists.
         assert!(flat_pmm.contains("pubfnverify_reservations"));
         assert!(flat_pmm.contains("freelistcycleorcorrupt"));
         assert!(flat_pmm.contains("freeframeintersectsreservedrange"));
@@ -347,25 +418,38 @@ mod tests {
     /// sides: `bytes_per_pixel: 4` is hardcoded, non-Bgr/Rgb collapses
     /// to `Bgr`, and the kernel writes `y*stride+x` pixels with no
     /// `≤ size` bound; `enable_direct_map`'s offset add is unchecked.
+    /// Re-aim (a-boot-corr): resolved — the producer decodes Bitmask
+    /// masks, refuses BltOnly, and bounds stride*height*4<=size; the
+    /// consumer asserts the contract and checked-adds the alias.
     #[test]
     fn f_boot_1_7_framebuffer_contract_unvalidated() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("bytes_per_pixel:4"));
-        assert!(flat_bl.contains("_=>PixelFormat::Bgr"));
-        assert!(flat_bl.contains("mode_info.stride()"));
+        // Re-aim (a-boot-corr): Bitmask decodes pixel_bitmask masks;
+        // BltOnly refuses; the collapse-to-Bgr arm is gone.
+        assert!(flat_bl.contains("PixelFormat::Bitmask"));
+        assert!(flat_bl.contains("PixelFormat::BltOnly"));
+        assert!(flat_bl.contains("pixel_bitmask()"));
+        assert!(
+            !flat_bl.contains("_=>PixelFormat::Bgr"),
+            "the collapse-to-Bgr arm is back"
+        );
+        assert!(flat_bl.contains("stride_px*heightasu64*4>fb_size"));
         let fb = read_anchor(FB);
         let flat_fb = flat(&fb);
         assert!(flat_fb.contains("info.addressas*mutu32"));
         assert!(flat_fb.contains("y*stride+x"));
-        // No size bound against the aperture anywhere in the write
-        // paths.
+        // Re-aim (a-boot-corr): the consumer asserts the contract —
+        // bpp==4, stride>=width, stride*height*bpp<=size.
+        assert!(flat_fb.contains("framebuffercontractviolated"));
+        assert!(flat_fb.contains("info.size"));
+        // enable_direct_map's add is checked.
+        assert!(flat_fb.contains("checked_add(crate::mm::address::DIRECT_MAP_OFFSET)"));
         assert!(
-            !flat_fb.contains("info.size"),
-            "framebuffer.rs now bounds against info.size — re-audit"
+            !flat_fb.contains("info.address+crate::mm::address::DIRECT_MAP_OFFSET"),
+            "the unchecked offset add is back"
         );
-        // enable_direct_map's add is unchecked.
-        assert!(flat_fb.contains("info.address+crate::mm::address::DIRECT_MAP_OFFSET"));
         // The kernel maps only `size` bytes of aperture.
         let mm = read_anchor(MM_MOD);
         let flat_mm = flat(&mm);
@@ -374,54 +458,80 @@ mod tests {
     }
 
     /// F-BOOT-1-8 — `load_file` keeps `read`'s Ok status but throws
-    /// the byte count away over a pre-zeroed buffer.
+    /// the byte count away over a pre-zeroed buffer. Re-aim
+    /// (a-boot-corr): resolved — the count is bound to `read` and
+    /// the buffer truncates to the actual bytes.
     #[test]
     fn f_boot_1_8_short_read_discarded() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("alloc::vec![0u8;file_size]"));
-        assert!(flat_bl.contains("file.read(&mutdata).ok()?"));
-        // No byte-count compare exists in load_file.
+        // Re-aim (a-boot-corr): the read count is captured, warned on
+        // short, and the buffer truncated to the true size.
+        assert!(flat_bl.contains("letOk(read)=file.read(&mutdata)"));
+        assert!(flat_bl.contains("data.truncate(read)"));
+        assert!(
+            !flat_bl.contains("read(&mutdata).ok()?"),
+            "the read-count discard is back"
+        );
         let lf = flat_bl
             .find("fnload_file")
             .expect("load_file moved");
         let body = &flat_bl[lf..lf + 1600.min(flat_bl.len() - lf)];
-        assert!(
-            !body.contains("assert"),
-            "a length assert appeared in load_file — re-audit"
-        );
+        assert!(body.contains("truncate(read)"));
     }
 
     /// F-BOOT-1-9 — the filesystem handle is `locate_handle_buffer`
-    /// `.first()`, not the image's own FS.
+    /// `.first()`, not the image's own FS. Re-aim (a-boot-corr):
+    /// resolved — `load_file` iterates EVERY SimpleFileSystem handle
+    /// and picks the first volume that yields the kernel name.
     #[test]
     fn f_boot_1_9_first_handle_filesystem_lottery() {
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("locate_handle_buffer"));
         assert!(flat_bl.contains("SimpleFileSystem::GUID"));
-        assert!(flat_bl.contains(".first().copied()"));
+        // Re-aim (a-boot-corr): iterate all handles; the first-
+        // handle lottery is gone from the load path.
+        assert!(flat_bl.contains("forhandleinhandles.iter()"));
+        // Window ends before get_framebuffer_info — the GOP handle's
+        // `.first()` is a different protocol family (one GOP device).
+        let lf = flat_bl
+            .find("fnload_file")
+            .expect("load_file moved");
+        let body = &flat_bl[lf..lf + 850.min(flat_bl.len() - lf)];
         assert!(
-            !flat_bl.contains("get_image_file_system"),
-            "the loader now uses the image's FS — re-audit"
+            !body.contains("first()"),
+            "the first-handle lottery is back in load_file"
         );
     }
 
     /// F-BOOT-1-10 — `is_valid()` is a single magic compare; the
     /// struct carries no version/size/checksum handshake, and the
-    /// enum discriminants are trusted verbatim.
+    /// enum discriminants are trusted verbatim. Re-aim (a-boot-corr):
+    /// resolved at the ruling shape — `is_valid` is strengthened
+    /// inside the frozen field set; the version/length handshake is
+    /// deferred to the next ABI amendment cycle (recorded).
     #[test]
     fn f_boot_1_10_magic_only_handshake() {
         let bi = read_anchor(BOOT_INFO);
         let flat_bi = flat(&bi);
         assert!(flat_bi.contains("self.magic==Self::MAGIC"));
         assert!(flat_bi.contains("MAGIC:u64=0x5645_5249_4449_414E"));
-        // No version field on the frozen struct.
+        // No version field on the frozen struct (deferred to the
+        // next §8 amendment).
         assert!(
             !flat_bi.contains("pubversion"),
-            "a version field appeared — re-audit F-BOOT-1-10"
+            "a version field appeared — the ABI amendment landed"
         );
         assert!(!flat_bi.contains("pubstruct_size"));
+        // Re-aim (a-boot-corr): the strengthened in-field validation.
+        assert!(flat_bi.contains("self.memory_map.entry_count<=MAX_MEMORY_MAP_ENTRIESasu32"));
+        assert!(flat_bi.contains("self.reserved_countasusize"));
+        assert!(flat_bi.contains("self.kernel_stack_top!=0"));
+        assert!(flat_bi.contains("self.initrd_start.is_some()==self.initrd_size.is_some()"));
+        assert!(flat_bi.contains("fb.bytes_per_pixel==4"));
+        assert!(flat_bi.contains("fb.stride>=fb.width"));
         // repr(u32) discriminants consumed raw.
         assert!(flat_bi.contains("repr(u32)"));
         // The clamps that DO exist are still here.
@@ -432,11 +542,19 @@ mod tests {
 
     /// F-BOOT-1-11 — `phys_slice` forms a slice from
     /// `phys + DIRECT_MAP_OFFSET` with no check against the direct
-    /// map's covered span.
+    /// map's covered span. Re-aim (a-boot-corr): resolved —
+    /// `phys_slice` refuses args past `direct_map_phys_extent()` with
+    /// `AddressOverflow`.
     #[test]
     fn f_boot_1_11_phys_slice_no_coverage_bound() {
         let acpi = read_anchor(ACPI_MOD);
         let flat_acpi = flat(&acpi);
+        // Re-aim (a-boot-corr): the coverage bound — phys+len must
+        // land inside the rounded direct-map extent.
+        assert!(flat_acpi.contains("direct_map_phys_extent()"));
+        assert!(flat_acpi.contains("phys.checked_add(lenasu64)"));
+        assert!(flat_acpi.contains("end>extent"));
+        assert!(flat_acpi.contains("AddressOverflow"));
         assert!(flat_acpi.contains("phys.checked_add(crate::mm::address::DIRECT_MAP_OFFSET)"));
         assert!(flat_acpi.contains("core::slice::from_raw_parts(virtas*constu8,len)"));
         // calculate_total_physical counts only RAM-ish kinds.
@@ -455,14 +573,17 @@ mod tests {
 
     /// F-BOOT-1-12 — the `stride` field doc claims bytes while the
     /// producer stores uefi pixel-stride and the consumer does
-    /// `*mut u32` pixel arithmetic.
+    /// `*mut u32` pixel arithmetic. Re-aim (a-boot-corr): resolved —
+    /// the doc now says pixel elements.
     #[test]
     fn f_boot_1_12_stride_unit_doc_lie() {
         let bi = read_anchor(BOOT_INFO);
+        // Re-aim (a-boot-corr): the doc tells the truth.
         assert!(
-            bi.contains("Number of bytes per scan line"),
-            "the stride doc changed — re-audit F-BOOT-1-12"
+            !bi.contains("bytes per scan line"),
+            "the stride doc lie is back"
         );
+        assert!(bi.contains("pixel elements per scan line"));
         let bl = read_anchor(BL_MAIN);
         let flat_bl = flat(&bl);
         assert!(flat_bl.contains("stride:strideasu32"));

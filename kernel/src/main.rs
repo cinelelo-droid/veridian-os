@@ -1546,6 +1546,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
     }
 
+    // F-BOOT-1-1: every identity-window deref above is done — retire
+    // the 1–4 GiB PDPT entries now. Anything that still needs phys
+    // memory goes through the Direct Physical Map or the BOOT_INFO
+    // direct-map alias.
+    mm::finalize_identity_teardown();
+
     // Start the scheduler for preemptive multitasking
     sched::scheduler::start();
 

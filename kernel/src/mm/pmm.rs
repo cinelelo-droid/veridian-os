@@ -19,7 +19,7 @@
 //! allocator. Each free block stores a pointer to the next free block of
 //! the same order.
 
-use super::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
+use super::address::{DIRECT_MAP_OFFSET, IDENTITY_WINDOW_TOP, PAGE_SIZE, PhysAddr};
 use super::frame::{FrameAllocator, PhysFrame};
 use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
@@ -51,8 +51,30 @@ pub enum PmmError {
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
 const MAX_COLORS: usize = 256;
 
+/// Bound on the sorted reservation set built during map import
+/// (kernel image + caller ranges + every non-Usable descriptor).
+const RESERVATION_CAP: usize = 512;
+
 /// Shift for page size (4096 = 1 << 12).
 const PAGE_SHIFT: u64 = 12;
+
+/// Push a reservation into the bounded set; empty/inverted ranges are
+/// no-ops, overflow is fail-loud.
+fn push_reservation(
+    buf: &mut [(u64, u64); RESERVATION_CAP],
+    count: &mut usize,
+    raw: (u64, u64),
+) {
+    if raw.0 >= raw.1 {
+        return; // empty or inverted range: no-op
+    }
+    assert!(
+        *count < buf.len(),
+        "PMM reservation overflow (memory map is capped at 256 entries)"
+    );
+    buf[*count] = raw;
+    *count += 1;
+}
 
 /// Global physical memory allocator.
 pub static PMM: Mutex<BuddyAllocator> = Mutex::new(BuddyAllocator::new());
@@ -181,9 +203,21 @@ impl BuddyAllocator {
     /// Before the Direct Physical Map is set up, uses identity mapping
     /// (phys == virt, valid for the first 4 GiB set up by the bootloader).
     /// After the Direct Physical Map is active, uses DIRECT_MAP_OFFSET.
+    ///
+    /// F-BOOT-1-3: the identity arm is valid only below the identity
+    /// window top — a phys at or above it routes through the direct-map
+    /// arm (the mapping `setup_direct_map` already built) instead of an
+    /// unmapped identity VA. Off-target every "phys" is a host heap
+    /// pointer (arbitrarily high and always dereferenceable) — the
+    /// gate never fires there.
+    #[cfg(all(target_os = "none", target_arch = "x86_64"))]
+    const IDENTITY_GATE_TOP: u64 = IDENTITY_WINDOW_TOP;
+    #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
+    const IDENTITY_GATE_TOP: u64 = u64::MAX;
     #[inline]
-    fn phys_to_ptr<T>(phys: u64) -> *mut T {
-        if DIRECT_MAP_READY.load(Ordering::Acquire) {
+    pub(crate) fn phys_to_ptr<T>(phys: u64) -> *mut T {
+        if DIRECT_MAP_READY.load(Ordering::Acquire) || phys >= Self::IDENTITY_GATE_TOP
+        {
             (phys + DIRECT_MAP_OFFSET) as *mut T
         } else {
             // Identity mapping: phys == virt (bootloader sets up first 4 GiB)
@@ -247,15 +281,73 @@ impl BuddyAllocator {
         }
 
         let regions = memory_map.regions();
+        let kernel_range = Self::kernel_phys_range();
+        let (reservations, res_count) =
+            Self::collect_reservations(regions, kernel_range, extra_reserved);
 
-        // G2: the kernel-image range is derived from the linker symbol ONLY
-        // on target. Off-target (host harness) there is no kernel image, and
-        // the previous wrapping math produced a garbage range from host
-        // symbol addresses (symbol + 0x8000_0000) — whether it covered the
-        // test span depended on ASLR, silently emptying the pool and failing
-        // the reservation tests.
+        // F-BOOT-1-6: reject overlapping Usable regions — a map that
+        // lists the same frames twice would double-issue them.
+        {
+            let mut prev: [(u64, u64); veridian_shared::boot_info::MAX_MEMORY_MAP_ENTRIES] =
+                [(0, 0); veridian_shared::boot_info::MAX_MEMORY_MAP_ENTRIES];
+            let mut seen = 0usize;
+            for region in regions {
+                if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                    continue;
+                }
+                let rs = region.start;
+                let re = region.start + region.size;
+                for &(ps, pe) in &prev[..seen] {
+                    assert!(
+                        rs >= pe || re <= ps,
+                        "[PMM] overlapping Usable regions — refusing to boot (F-BOOT-1-6 fail-closed)"
+                    );
+                }
+                prev[seen] = (rs, re);
+                seen += 1;
+            }
+        }
+
+        // F-20-10: reset the detector's bookkeeping so a re-init (host
+        // harness reuses the static) starts clean.
+        self.managed_count = 0;
+        self.detector_disabled = false;
+        self.span_base = 0;
+        self.span_end = 0;
+        self.span_frames = 0;
+        self.alloc_map = 0;
+        self.alloc_map_words = 0;
+
+        // F-BOOT-1-3: phase-1 import covers only the identity window
+        // [0, 4 GiB) — free-block headers there stay reachable while
+        // identity mappings exist. The >4 GiB remainder is imported by
+        // import_above_identity_window once the direct map is live.
+        // Off-target the host harness's fake "phys" addrs are host
+        // heap pointers (arbitrarily high) — import the full span;
+        // the phase-2 call never runs on host.
         #[cfg(all(target_os = "none", target_arch = "x86_64"))]
-        let kernel_range: (u64, u64) = {
+        const PHASE1_WINDOW_HI: u64 = IDENTITY_WINDOW_TOP;
+        #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
+        const PHASE1_WINDOW_HI: u64 = u64::MAX;
+        self.import_region_window(
+            regions,
+            &reservations[..res_count],
+            0,
+            PHASE1_WINDOW_HI,
+        );
+
+        self.initialized = true;
+    }
+
+    /// The kernel image's phys range: linker-symbol-derived on target
+    /// ONLY. Off-target (host harness) there is no kernel image, and
+    /// the previous wrapping math produced a garbage range from host
+    /// symbol addresses (symbol + 0x8000_0000) — whether it covered the
+    /// test span depended on ASLR, silently emptying the pool and
+    /// failing the reservation tests (G2).
+    fn kernel_phys_range() -> (u64, u64) {
+        #[cfg(all(target_os = "none", target_arch = "x86_64"))]
+        {
             unsafe extern "C" {
                 static __kernel_end: u8;
             }
@@ -271,34 +363,26 @@ impl BuddyAllocator {
                 kernel_end_phys
             );
             (kernel_start_phys, kernel_end_phys)
-        };
+        }
         #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
-        let kernel_range: (u64, u64) = (0, 0); // no kernel image off-target
+        {
+            (0, 0) // no kernel image off-target
+        }
+    }
 
-        // G2: collect, de-no-op, and SORT every reservation (kernel image,
-        // caller ranges, all non-Usable map labels). The previous chained
-        // iterator clipped in arbitrary order: a later reservation starting
-        // inside an already-EMITTED segment was silently skipped, so the
-        // excluded union depended on input order. Sorted clipping is
-        // order-independent.
-        const RESERVATION_CAP: usize = 512;
+    /// G2: collect, de-no-op, and SORT every reservation (kernel image,
+    /// caller ranges, all non-Usable map labels). The previous chained
+    /// iterator clipped in arbitrary order: a later reservation starting
+    /// inside an already-EMITTED segment was silently skipped, so the
+    /// excluded union depended on input order. Sorted clipping is
+    /// order-independent.
+    fn collect_reservations(
+        regions: &[veridian_shared::boot_info::MemoryRegion],
+        kernel_range: (u64, u64),
+        extra_reserved: &[(u64, u64)],
+    ) -> ([(u64, u64); RESERVATION_CAP], usize) {
         let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
         let mut res_count = 0usize;
-        fn push_reservation(
-            buf: &mut [(u64, u64); RESERVATION_CAP],
-            count: &mut usize,
-            raw: (u64, u64),
-        ) {
-            if raw.0 >= raw.1 {
-                return; // empty or inverted range: no-op
-            }
-            assert!(
-                *count < buf.len(),
-                "PMM reservation overflow (memory map is capped at 256 entries)"
-            );
-            buf[*count] = raw;
-            *count += 1;
-        }
         push_reservation(&mut reservations, &mut res_count, kernel_range);
         for raw in extra_reserved.iter().copied() {
             push_reservation(&mut reservations, &mut res_count, raw);
@@ -322,17 +406,23 @@ impl BuddyAllocator {
             }
             reservations[j] = key;
         }
+        (reservations, res_count)
+    }
 
-        // F-20-10: reset the detector's bookkeeping so a re-init (host
-        // harness reuses the static) starts clean.
-        self.managed_count = 0;
-        self.detector_disabled = false;
-        self.span_base = 0;
-        self.span_end = 0;
-        self.span_frames = 0;
-        self.alloc_map = 0;
-        self.alloc_map_words = 0;
-
+    /// Import the Usable regions clipped to `[window_lo, window_hi)`
+    /// against the sorted reservation set (G2 clip loop).
+    ///
+    /// F-BOOT-1-3: the window bounds which phys addresses the intrusive
+    /// free-block headers may occupy — the phase-1 call passes the
+    /// identity window so `phys_to_ptr`'s identity arm is always valid
+    /// for every imported frame.
+    fn import_region_window(
+        &mut self,
+        regions: &[veridian_shared::boot_info::MemoryRegion],
+        reservations: &[(u64, u64)],
+        window_lo: u64,
+        window_hi: u64,
+    ) {
         for region in regions {
             if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                 continue;
@@ -352,6 +442,10 @@ impl BuddyAllocator {
             };
             let region_end = region.start + region.size;
 
+            // Clip to the active reach window (F-BOOT-1-3).
+            let region_start = region_start.max(window_lo);
+            let region_end = region_end.min(window_hi);
+
             if region_start >= region_end {
                 continue;
             }
@@ -366,7 +460,7 @@ impl BuddyAllocator {
 
             // G2: clip against the SORTED reservation set — order-independent
             // exclusion; every range processed regardless of map entry count.
-            for &(raw_start, raw_end) in &reservations[..res_count] {
+            for &(raw_start, raw_end) in reservations {
                 // C-7: clamp every reservation to whole pages (reserve
                 // conservatively outward). Unaligned bounds would otherwise
                 // propagate misaligned free-block bases into the intrusive
@@ -398,8 +492,28 @@ impl BuddyAllocator {
             // Add blocks to free lists, using the largest order that fits
             self.add_region(start, end);
         }
+    }
 
-        self.initialized = true;
+    /// F-BOOT-1-3 phase-2 import: ingest every Usable range at or above
+    /// the identity-window top through the (now live) Direct Physical
+    /// Map — `phys_to_ptr` routes their free-block headers through the
+    /// direct-map arm. Must run before `set_direct_map_ready` so the
+    /// detector's carved bitmap spans the full managed set.
+    pub fn import_above_identity_window(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        extra_reserved: &[(u64, u64)],
+    ) {
+        let regions = memory_map.regions();
+        let kernel_range = Self::kernel_phys_range();
+        let (reservations, res_count) =
+            Self::collect_reservations(regions, kernel_range, extra_reserved);
+        self.import_region_window(
+            regions,
+            &reservations[..res_count],
+            IDENTITY_WINDOW_TOP,
+            u64::MAX,
+        );
     }
 
     /// Add a contiguous region to the free lists.

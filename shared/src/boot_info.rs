@@ -99,7 +99,9 @@ pub struct FramebufferInfo {
     pub width: u32,
     /// Vertical resolution in pixels.
     pub height: u32,
-    /// Number of bytes per scan line (may include padding).
+    /// Number of pixel elements per scan line (may include padding).
+    /// The consumer does `*mut u32` arithmetic: `y * stride + x` is a
+    /// pixel offset, not a byte offset.
     pub stride: u32,
     /// Bytes per pixel (typically 4 for 32-bit color).
     pub bytes_per_pixel: u32,
@@ -180,8 +182,30 @@ impl BootInfo {
     /// The magic number identifying a valid BootInfo: "VERIDIAN" in ASCII hex.
     pub const MAGIC: u64 = 0x5645_5249_4449_414E;
 
-    /// Validate the boot info magic number.
+    /// Validate the handoff: the magic plus every bound/field
+    /// consistency check the frozen layout can express — a single
+    /// magic compare alone cannot reject a structurally inconsistent
+    /// handoff. (F-BOOT-1-10: a real version/length handshake is a
+    /// repr(C) layout change, deferred to the next ABI amendment
+    /// cycle; this strengthens within the existing fields only.)
     pub fn is_valid(&self) -> bool {
         self.magic == Self::MAGIC
+            && self.memory_map.entry_count <= MAX_MEMORY_MAP_ENTRIES as u32
+            && (self.reserved_count as usize) <= self.reserved_ranges.len()
+            && self.kernel_size != 0
+            && self.kernel_stack_size != 0
+            && self.kernel_stack_top != 0
+            && self.initrd_start.is_some() == self.initrd_size.is_some()
+            && self.initramfs_start.is_some() == self.initramfs_size.is_some()
+            && match &self.framebuffer {
+                Some(fb) => {
+                    fb.address != 0
+                        && fb.width != 0
+                        && fb.height != 0
+                        && fb.stride >= fb.width
+                        && fb.bytes_per_pixel == 4
+                }
+                None => true,
+            }
     }
 }

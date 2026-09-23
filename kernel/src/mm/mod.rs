@@ -62,18 +62,20 @@ pub fn init(boot_info: &'static BootInfo) {
 
     // Step 3: Initialize PMM (Buddy Allocator) from UEFI memory map
     // At this point, free list metadata is accessed via identity mapping
-    // (first 4 GiB mapped by bootloader)
+    // (first 4 GiB mapped by bootloader). F-BOOT-1-3: this phase-1 import
+    // ingests only the identity window [0, 4 GiB); the >4 GiB remainder
+    // is imported below after the direct map is built.
+    // S7a: reserve EVERY bootloader allocation — explicit BootInfo
+    // reserved ranges (boot PTs, BootInfo frame, exit-map buffer, stack,
+    // initrd, initramfs) plus the stack/initrd/initramfs fields. The PMM
+    // additionally subtracts all non-Usable map labels (defense in depth)
+    // and self-verifies its free lists against every reserved range.
+    let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
+    let mut rc = 0usize;
     {
         let mut pmm = pmm::PMM.lock();
-        // S7a: reserve EVERY bootloader allocation — explicit BootInfo
-        // reserved ranges (boot PTs, BootInfo frame, exit-map buffer, stack,
-        // initrd, initramfs) plus the stack/initrd/initramfs fields. The PMM
-        // additionally subtracts all non-Usable map labels (defense in depth)
-        // and self-verifies its free lists against every reserved range.
         let stack_top = boot_info.kernel_stack_top;
         let stack_size = boot_info.kernel_stack_size;
-        let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
-        let mut rc = 0usize;
         // S7: the live boot stack must never be importable as free frames.
         // Primary: the bootloader hands down its exact [top-size, top).
         // Fail-closed fallback (handoff absent/zero): probe %rsp — this
@@ -134,9 +136,15 @@ pub fn init(boot_info: &'static BootInfo) {
             rc += 1;
         }
         pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
+        // F-BOOT-1-6: the self-test verdict is fail-closed — a violated
+        // reservation means free frames alias live state; printing and
+        // booting on would be fail-open.
         match pmm.verify_reservations(&reserved[..rc]) {
             Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
-            Err(reason) => crate::serial_println!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
+            Err(reason) => panic!(
+                "[PMM] RESERVATION SELF-TEST FAILED: {} — refusing to boot (F-BOOT-1-6 fail-closed)",
+                reason
+            ),
         }
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
@@ -186,36 +194,30 @@ pub fn init(boot_info: &'static BootInfo) {
             }
         }
 
-        // Step 4.5: Clean up the bootloader's lower-half identity mapping for pages above 1 GiB
-        // to prevent cache alias conflicts (WB vs CD/WT) on MMIO registers (LAPIC/IOAPIC).
-        unsafe {
-            let pml4_phys = vmm::active_pml4();
-            let pml4 =
-                &mut *((pml4_phys.as_u64() + address::DIRECT_MAP_OFFSET) as *mut vmm::PageTable);
-
-            // PML4 index 0 contains the lower-half identity mapping (0 to 512 GiB)
-            if vmm::PageTable::pte_present(pml4.entries[0]) {
-                let pdpt_phys = vmm::PageTable::pte_addr(pml4.entries[0]);
-                let pdpt = &mut *((pdpt_phys.as_u64() + address::DIRECT_MAP_OFFSET)
-                    as *mut vmm::PageTable);
-
-                // Clear PDPT entries 1, 2, and 3 (covering 1 GiB to 4 GiB)
-                pdpt.entries[1] = 0;
-                pdpt.entries[2] = 0;
-                pdpt.entries[3] = 0;
-            }
-        }
-
-        // Flush TLB by reloading CR3
-        unsafe {
-            let cr3: u64;
-            core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
-            core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
-        }
-
         // Update framebuffer console to use the Direct Physical Map to prevent GP faults
         if let Some(ref mut console) = *crate::framebuffer::CONSOLE.lock() {
             console.enable_direct_map();
+        }
+    }
+
+    // F-BOOT-1-3 phase-2 import: the direct map is live — ingest every
+    // Usable range at or above the identity-window top through the
+    // direct-map arm, then re-verify fail-closed. Runs BEFORE
+    // set_direct_map_ready so the detector's carved bitmap spans the
+    // full managed set, and while the identity window is still intact
+    // (the <4 GiB arm still resolves).
+    {
+        let mut pmm = pmm::PMM.lock();
+        pmm.import_above_identity_window(&boot_info.memory_map, &reserved[..rc]);
+        match pmm.verify_reservations(&reserved[..rc]) {
+            Ok(()) => crate::serial_println!(
+                "[PMM] reservation self-test passed post->4GiB import ({} ranges)",
+                rc
+            ),
+            Err(reason) => panic!(
+                "[PMM] RESERVATION SELF-TEST FAILED post-import: {} (F-BOOT-1-6 fail-closed)",
+                reason
+            ),
         }
     }
 
@@ -252,6 +254,40 @@ pub fn init(boot_info: &'static BootInfo) {
     vmm::self_test();
 
     crate::kprintln!("[KERN] Memory management initialized ✓");
+}
+
+/// F-BOOT-1-1: retire the bootloader's lower-half identity window above
+/// 1 GiB — called from `_start` only AFTER the last identity-pointer
+/// deref (the rsp/rbp conversion and every `boot_info` read are done).
+/// Same clearing semantics the old in-init step 4.5 carried: PDPT
+/// entries 1..3 out of PML4[0], then a CR3 reload flush. Everything
+/// post-teardown reaches phys memory through the Direct Physical Map or
+/// the `BOOT_INFO` direct-map alias — never the identity window.
+pub fn finalize_identity_teardown() {
+    unsafe {
+        let pml4_phys = vmm::active_pml4();
+        let pml4 =
+            &mut *((pml4_phys.as_u64() + address::DIRECT_MAP_OFFSET) as *mut vmm::PageTable);
+
+        // PML4 index 0 contains the lower-half identity mapping (0 to 512 GiB)
+        if vmm::PageTable::pte_present(pml4.entries[0]) {
+            let pdpt_phys = vmm::PageTable::pte_addr(pml4.entries[0]);
+            let pdpt =
+                &mut *((pdpt_phys.as_u64() + address::DIRECT_MAP_OFFSET) as *mut vmm::PageTable);
+
+            // Clear PDPT entries 1, 2, and 3 (covering 1 GiB to 4 GiB)
+            pdpt.entries[1] = 0;
+            pdpt.entries[2] = 0;
+            pdpt.entries[3] = 0;
+        }
+
+        // Flush TLB by reloading CR3
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+    }
+
+    crate::serial_println!("[MM] identity window above 1 GiB retired (finalize_identity_teardown)");
 }
 
 /// Narrow HPET MMIO page flags used by R0.2B-I.3A-F.0.

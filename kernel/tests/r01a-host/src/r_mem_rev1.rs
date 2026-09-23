@@ -643,14 +643,17 @@ mod tests {
         // (a-arch-corr +144 → 143,215; virt-r1 +162).
         // Re-aim (arch-r1-corr): arch-r1-corr +139/+2-unsafe →
         // 143,516 / 560.
+        // Re-aim (a-boot-corr-merge): a-boot-corr +209/−1-unsafe →
+        // 143,725 / 559 (lane cut pre-arch-r1-corr at 143,424/557 —
+        // mechanically recomputed).
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 143_516, 560, 133),
-            "the post-arch-r1-corr recount cells drifted"
+            (248, 143_725, 559, 133),
+            "the post-a-boot-corr-merge recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 560;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 559;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────
