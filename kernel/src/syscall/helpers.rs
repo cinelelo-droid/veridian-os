@@ -427,69 +427,14 @@ pub(super) fn resolve_send_caps(
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
 
-/// A-V1-1 (a-v1-corr): caps delivered on a REPLY leg are SEND-only
-/// channel authority — every resolved channel cap is minted to
-/// `rights ∩ {WRITE}` before the reply message is deposited. A
-/// reply-path deposit is a send-back channel: WRITE is reply on an
-/// Endpoint and signal on a Notification; READ is never the deposit's
-/// purpose.
-///   * `Endpoint → ∩ {WRITE}`: READ dropped — SYS_RECV's `Endpoint +
-///     READ` gate can never be satisfied on the delivered copy, so a
-///     resolver can never sit on the service's receive side (drain or
-///     spoof other clients' queued calls); GRANT dropped —
-///     `resolve_ipc_send_caps`' GRANT gate refuses any onward IPC
-///     transfer of the copy, and `Capability::mint`'s own GRANT
-///     precondition refuses an in-domain remint, so the door can never
-///     be re-deposited.
-///   * `Notification → ∩ {WRITE}` (m-REV-3-1, a-cap-corr): the same
-///     send-back rule — SYS_WAIT's `Notification + READ` gate would
-///     otherwise let a resolver drain the service's armed signals.
-/// Every other cap type reaching this arm deposits verbatim —
-/// upstream the reply leg runs `resolve_ipc_send_caps` (non-Null +
-/// GRANT) and the deposit's own gates still stand behind this arm:
-///   * `Authority` — rights are fixed `R|W`, so it can never satisfy
-///     the GRANT precondition upstream (and the deposit bans it
-///     outright);
-///   * `SharedFrame` — refused by the deposit's type gate;
-///   * bound device caps — OwningRoot-confined at the deposit;
-///   * `Frame` — cross-root transfer requires `REVOKE` upstream;
-///   * the remaining object types (Untyped/Tcb/CNode/VSpace/Policy/
-///     Vm/Vcpu/GuestMemory/DmaDomain + unbound IoPort/Interrupt/IoMem/
-///     VirtioDevice) — non-channel types have no READ-gated receive
-///     door, so a verbatim deposit grants no drain surface the
-///     channel narrowing exists to close.
-/// WRITE survives — the resolver's designed need (send/call on the
-/// service's request door). The mint keeps the source's CDT
-/// coordinates so `deposit_ipc_caps_transactional`'s `derive` installs
-/// the delivered copy as a proper CDT child. Send-leg deposits are
-/// untouched: a door deposited *into* a serving domain must arrive
-/// RW|GRANT so the domain can re-serve it — the transfer gate
-/// requires GRANT on the resident cap, so a GRANT-less copy could
-/// never be forwarded by construction. F-CAP-1-3 (a-cap-corr): a mint
-/// refusal drops the cap — the deposit faults on the missing slot
-/// rather than delivering the verbatim rights (unreachable while the
-/// upstream GRANT gate stands; fail-closed against a future arm that
-/// makes it reachable). The wire marshals cptrs only, so the
-/// narrowing lives entirely in the kernel's reply path — no reply
-/// word or reply semantics changes.
-pub(super) fn narrow_reply_caps(caps: &mut [Option<Capability>; 3]) {
-    for slot in caps.iter_mut() {
-        let Some(cap) = slot else { continue };
-        let mask = match cap.cap_type {
-            CapType::Endpoint | CapType::Notification => CapRights::WRITE,
-            _ => continue,
-        };
-        match cap.mint(mask, cap.badge) {
-            Some(mut narrowed) => {
-                narrowed.cdt_node = cap.cdt_node;
-                narrowed.cdt_gen = cap.cdt_gen;
-                *cap = narrowed;
-            }
-            // F-CAP-1-3: never deliver the verbatim cap on a mint
-            // refusal — the empty slot faults the deposit loudly.
-            None => *slot = None,
-        }
-    }
-}
+// F-CAP-REV-1-1 (cap-r1-corr): `narrow_reply_caps` moved INTO the
+// deposit as `CapabilitySpace::reply_leg_delivered_cap` — narrowing a
+// resolved cap *before* the deposit made the delivered WRITE-only copy
+// the GRANT gate's input, so every cap-carrying reply died at the
+// gate (the resident cap was the delegate the gate meant to check).
+// The deposit now reads the resident cap's rights at the gate and
+// mints the narrowed copy only at delivery; the per-type mask table
+// and its documentation live in kernel/src/cap/space.rs beside
+// `deposit_ipc_caps_leg`.
 
 

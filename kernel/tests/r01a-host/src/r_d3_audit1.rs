@@ -66,6 +66,7 @@ mod tests {
     const FILEREADER: &str = "user/filereader/src/main.rs";
     const KSYSCALL: &str = "kernel/src/syscall/mod.rs";
     const KHELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const CAPSPACE: &str = "kernel/src/cap/space.rs";
     const KABI: &str = "kernel/src/syscall/abi.rs";
     const KMSG: &str = "kernel/src/ipc/message.rs";
     const FUZZ_D3: &str = "conformance/fuzz/src/harness/d3_wire.rs";
@@ -204,12 +205,13 @@ mod tests {
             "the ride-along doctrine comment changed — re-derive F-D3-A-1"
         );
         // Re-aim (a-cap-corr): the reply mint went per-type —
-        // `Endpoint|Notification → ∩{WRITE}` via `cap.mint(mask, ...)`.
-        let helpers = flat(&read_anchor(KHELPERS));
+        // `Endpoint|Notification → ∩{WRITE}` via `cap.mint(...)`.
+        // Re-aim (cap-r1-corr): F-CAP-REV-1-1 moved the mint into the
+        // deposit — `reply_leg_delivered_cap` in `cap/space.rs`.
+        let space = flat(&read_anchor(CAPSPACE));
         assert!(
-            helpers.contains("CapType::Endpoint|CapType::Notification=>CapRights::WRITE")
-                && helpers.contains("cap.mint(mask,cap.badge)"),
-            "narrow_reply_caps WRITE mint moved"
+            space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
+            "the reply-leg WRITE mint moved"
         );
         // WRITE suffices for SYS_SEND + SYS_CALL; READ gates RECV.
         let ksys = flat(&read_anchor(KSYSCALL));

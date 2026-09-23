@@ -237,3 +237,16 @@ corrective's owner-or-REVOKE share gate on both gmem doors, the
 per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no component added or removed; the
 phase-history row stays `pending-signoff` until 42-rev.
+
+## cap-r1-corr recount tail (2026-09-23 — re-derived post-cap-r1-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+140,997 LoC / 556 lexical unsafe / 132 `asm!`** — +137 LoC vs the
+a-cap-corr recount, the cap-r1-corr kernel/src delta (`cap/space.rs`
++186 net, `syscall/helpers.rs` −55 net, `syscall/mod.rs` +6 net; the
+reply narrowing moved into the deposit — `reply_leg_delivered_cap`
++ `IpcDepositLeg`/`ipc_reply_deposit_and_commit`, resident-GRANT
+gate unchanged — plus `free_frame_object`'s PMM-free-before-clear
+mirror + `frames_pinned`). No `unsafe`/`asm!` delta; no component
+added or removed; the phase-history row stays `pending-signoff`
+until 42-rev.

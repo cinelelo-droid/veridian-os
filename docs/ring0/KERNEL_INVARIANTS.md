@@ -446,3 +446,15 @@ i2-corr figure, the a-cap-corr kernel/src delta (`cap/space.rs` +60,
 corrective's owner-or-REVOKE share gate on both gmem doors, the
 per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no invariant gained or lost evidence this lane.
+
+## cap-r1-corr recount row (2026-09-23 — re-derived post-cap-r1-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+140,997 LoC / 556 lexical unsafe / 132 `asm!`** — +137 LoC vs the
+a-cap-corr figure, the cap-r1-corr kernel/src delta (`cap/space.rs`
++186 net, `syscall/helpers.rs` −55 net, `syscall/mod.rs` +6 net; the
+reply narrowing moved into the deposit — `reply_leg_delivered_cap`
++ `IpcDepositLeg`/`ipc_reply_deposit_and_commit`, resident-GRANT
+gate unchanged — plus `free_frame_object`'s PMM-free-before-clear
+mirror + `frames_pinned`). No `unsafe`/`asm!` delta; no invariant
+gained or lost evidence this lane.

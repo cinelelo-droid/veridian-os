@@ -3516,12 +3516,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
                 match resolve_send_caps(&root, extra_caps, frame.r12) {
-                    Ok(mut caps) => {
-                        // A-V1-1: reply-delivered endpoint caps mint
-                        // SEND-only — READ (the recv gate) and GRANT
-                        // (re-deposit) are dropped kernel-side before
-                        // the reply reaches the waiting caller.
-                        narrow_reply_caps(&mut caps);
+                    Ok(caps) => {
+                        // A-V1-1 + F-CAP-REV-1-1 (cap-r1-corr):
+                        // reply-delivered channel caps arrive SEND-only
+                        // — but the narrowing is the *delivered* copy's
+                        // shape, minted inside the reply deposit AFTER
+                        // its GRANT gate reads the resident cap
+                        // (the reply-leg deposit). Resolving
+                        // here already required GRANT on each resident
+                        // cap; the resident rights flow to the deposit
+                        // so the gate checks the sender's authority to
+                        // delegate, and the receiver's slots get the
+                        // WRITE-only send-back channel.
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
                     }
@@ -3594,7 +3600,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // (CAP_SPACE → THREADS[tx]).
                         if let Err(err) = crate::cap::space::CAP_SPACE
                             .lock()
-                            .ipc_deposit_and_commit(
+                            .ipc_reply_deposit_and_commit(
                                 tx_idx,
                                 tx_gen,
                                 ThreadState::BlockedOnReceive,

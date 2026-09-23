@@ -160,12 +160,14 @@ pub extern "C" fn _start() -> ! {
             reply_msg.cap_transfer[0] = Some(Capability {
                 cap_type: CapType::Endpoint, // Assumption for Naming Server
                 object_ref: cptr,
-                // a-v1-corr/A-V1-1: declared WRITE is still marshaled
-                // out only as `object_ref` — the real narrowing now
-                // lives kernel-side (`narrow_reply_caps` on the
-                // reply path): the deposited endpoint cap arrives
-                // SEND-only, so a resolver can send/call but never
-                // receive on the service door nor re-deposit it.
+                // a-v1-corr/A-V1-1 + cap-r1-corr/F-CAP-REV-1-1: declared
+                // WRITE is still marshaled out only as `object_ref` —
+                // the real narrowing lives kernel-side (the reply-leg
+                // deposit mints the delivered copy to ∩{WRITE} after
+                // its GRANT gate reads the resident cap): the deposited
+                // endpoint cap arrives SEND-only, so a resolver can
+                // send/call but never receive on the service door nor
+                // re-deposit it.
                 // A service that ever needs more declares its granted
                 // rights as a registration field at OP_REGISTER —
                 // a wire shape, not a LOOKUP-rights widening.

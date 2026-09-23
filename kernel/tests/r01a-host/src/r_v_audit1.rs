@@ -52,7 +52,6 @@ mod tests {
     const TOOLCALL: &str = "userland_rt/src/toolcall.rs";
     const CAPSPACE: &str = "kernel/src/cap/space.rs";
     const KSYSCALL: &str = "kernel/src/syscall/mod.rs";
-    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
     const KCNODE: &str = "kernel/src/cap/cnode.rs";
     const LOADER: &str = "init/src/loader.rs";
     const TCB: &str = "kernel/src/sched/tcb.rs";
@@ -186,7 +185,10 @@ mod tests {
         for needle in [
             "caps[index]=Some(cap);",
             "capabilitymissingGRANTrightforIPCtransfer",
-            "letmutderived=caps[index].as_ref().expect(\"validatedIPCcap\").clone();",
+            // Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the deposit
+            // writes the staged *delivered* copy (reply-leg narrowed),
+            // never the resident clone, into the receiver slot.
+            "letmutderived=delivered[index].as_ref().expect(\"validatedIPCcap\").clone();",
             "derived.cdt_node=derived_nodes[index].0;",
         ] {
             assert!(space.contains(needle), "cap space lost `{needle}`");
@@ -227,20 +229,23 @@ mod tests {
         // Re-aim (a-cap-corr): the m-REV-3-1 widening landed — the
         // helper masks `Endpoint | Notification → ∩ {WRITE}` and a
         // mint refusal drops the cap (F-CAP-1-3 fail-closed).
+        // Re-aim (cap-r1-corr): F-CAP-REV-1-1 resolved — the narrowing
+        // moved INTO the deposit (`reply_leg_delivered_cap` in
+        // `cap/space.rs`); the reply arm stores the RESIDENT caps and
+        // the reply-leg deposit gates GRANT on them, then installs the
+        // narrowed delivered copy.
         assert!(
-            ksys.contains("narrow_reply_caps(&mutcaps);") &&
+            ksys.contains("ipc_reply_deposit_and_commit(") &&
             ksys.contains("msg.cap_transfer=caps;"),
-            "the reply arm's narrow call moved"
+            "the reply arm's reply-leg deposit moved"
         );
-        let helpers = flat(&read_anchor(HELPERS));
         for needle in [
-            "fnnarrow_reply_caps(caps:&mut[Option<Capability>;3])",
-            "CapType::Endpoint|CapType::Notification=>CapRights::WRITE",
-            "cap.mint(mask,cap.badge)",
-            "narrowed.cdt_node=cap.cdt_node;",
-            "None=>*slot=None",
+            "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
+            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
+            "_=>Some(cap.clone()),",
+            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
         ] {
-            assert!(helpers.contains(needle), "narrow helper lost `{needle}`");
+            assert!(space.contains(needle), "reply mask lost `{needle}`");
         }
         // Host-side model: the deposited door mint's rights intersect
         // the reply mask — READ (the recv gate) and GRANT (the
