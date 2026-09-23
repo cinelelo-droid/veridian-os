@@ -641,7 +641,8 @@ mod tests {
                     || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| arch-")
-                    || next_row.starts_with("| boot-"),
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| comp-"),
                 "an unexpected U-ledger row follows audit-virt-1: {next_row:?}"
             );
         }

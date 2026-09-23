@@ -259,7 +259,8 @@ mod tests {
                     || next_row.starts_with("| sch")
                     || next_row.starts_with("| u")
                     || next_row.starts_with("| U")
-                    || next_row.starts_with("| boot-"),
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| comp-"),
                 "an unexpected U-ledger row follows a-comp-corr: {next_row:?}"
             );
         }

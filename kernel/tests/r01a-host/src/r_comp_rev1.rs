@@ -321,8 +321,9 @@ mod tests {
     }
 
     /// Recount cells — mechanical re-derivation of the merged truth:
-    /// 248 .rs files / 144,096 LoC / 560 unsafe / 133 asm! on this tree
-    /// (hop (xix) = a-comp-corr +126, +0 unsafe +0 asm!).
+    /// 248 .rs files / 144,099 LoC / 560 unsafe / 133 asm! on this tree
+    /// (hop (xix) = a-comp-corr +126; hop (xx) = boot-r1-corr +3
+    /// framebuffer = merged truth 144,099.)
     #[test]
     fn rev1_recount_mechanical() {
         fn recount_kernel_src() -> (usize, usize, usize, usize) {
@@ -359,7 +360,7 @@ mod tests {
         }
         let (files, loc, uns, asm) = recount_kernel_src();
         assert_eq!(files, 248, ".rs file count drifted: {files}");
-        assert_eq!(loc, 144_096, "kernel/src LoC drifted: {loc}");
+        assert_eq!(loc, 144_099, "kernel/src LoC drifted: {loc}");
         assert_eq!(uns, 560, "lexical unsafe count drifted: {uns}");
         assert_eq!(asm, 133, "asm! count drifted: {asm}");
     }

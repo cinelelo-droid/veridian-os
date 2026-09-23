@@ -257,7 +257,8 @@ mod tests {
                     || next_row.starts_with("| U")
                     || next_row.starts_with("| contrib")
                     || next_row.starts_with("| ulib-")
-                    || next_row.starts_with("| virt-"),
+                    || next_row.starts_with("| virt-")
+                    || next_row.starts_with("| comp-"),
                 "an unexpected U-ledger row follows boot-r1-corr: {next_row:?}"
             );
         }

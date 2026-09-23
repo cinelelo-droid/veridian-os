@@ -457,7 +457,8 @@ mod tests {
                     || next_row.starts_with("| sch")
                     || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| boot-"),
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| comp-"),
                 "an unexpected U-ledger row follows a-boot-corr: {next_row:?}"
             );
         }

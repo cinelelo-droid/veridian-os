@@ -414,7 +414,8 @@ mod tests {
                     || next_row.starts_with("| mem-")
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| arch-")
-                    || next_row.starts_with("| boot-"),
+                    || next_row.starts_with("| boot-")
+                    || next_row.starts_with("| comp-"),
                 "an unexpected U-ledger row follows mem-r1-corr: {next_row:?}"
             );
         }
