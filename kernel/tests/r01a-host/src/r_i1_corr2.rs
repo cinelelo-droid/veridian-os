@@ -487,11 +487,13 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.last().expect("ledger is empty");
+        // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
         assert!(
             last.starts_with("| i1-corr2 |")
                 || last.starts_with("| audit-")
                 || last.starts_with("| a-")
-                || last.starts_with("| i"),
+                || last.starts_with("| i")
+                || last.starts_with("| cap-"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
