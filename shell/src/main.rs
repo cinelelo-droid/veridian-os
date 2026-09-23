@@ -43,7 +43,7 @@ use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
     D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
-    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
     D3_VFS_SEEK_SET, D3_VFS_STAT, D3_VFS_TYPE_DIR, D3_VFS_TYPE_FILE,
     D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
@@ -136,6 +136,36 @@ fn con_flush(con: u64) {
 fn con_line(con: u64, line: &str) {
     con_write(con, line.as_bytes());
     con_write(con, b"\r\n");
+}
+
+// ── U18: the per-command success record (`&&`/`||` chaining) ──────
+//
+// `dispatch_line` splits an edited line on `;`/`&&`/`||` (≤`CHAIN_MAX`
+// segments) and gates each connector on the LAST EXECUTED command's
+// result. The result is recorded by refusal, not by verb: every
+// refusal emitter — the `u*_err`/`fs_err_*`/`pm_err_tag` typed
+// helpers, the shared operand gates, and each `usage:`/`<verb>:
+// <class>`/`not registered` line — marks `fail()` or prints through
+// `refuse_line` (marks + prints). POSIX non-zero-exit verdicts
+// (`grep: no-match`, `files differ`, `cmp: differ`/`EOF on`) mark
+// too; exit-0 verdicts (`find: no-match`, `cmp: identical`,
+// `file: empty`) stay unmarked.
+static mut CMD_FAILED: bool = false;
+
+/// Record the current command failed — the chain runner clears this
+/// before each segment and reads it after `dispatch` returns.
+#[inline(never)]
+fn fail() {
+    unsafe { CMD_FAILED = true; }
+}
+
+/// Print a refusal line and mark the command failed — the single
+/// emission shape for `usage:`/`<verb>: <class>`/`<verb>: no-such`
+/// refusals (the `*_err` helpers mark inside instead).
+#[inline(never)]
+fn refuse_line(con: u64, line: &str) {
+    fail();
+    con_line(con, line);
 }
 
 /// READ one byte — three honest outcomes (m-U-5): a data byte, an
@@ -235,6 +265,7 @@ fn pm_next(ep: u64) -> u64 {
 /// verbatim so the log line and the wire code stay in lockstep.
 #[inline(never)]
 fn pm_err_tag(con: u64, code: u64) {
+    fail();
     con_write(
         con,
         match code {
@@ -326,15 +357,15 @@ fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
 #[inline(never)]
 fn cmd_run(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(con, "run <name> - spawn user-<name>.elf through the pm door");
+        refuse_line(con, "run <name> - spawn user-<name>.elf through the pm door");
         return;
     };
     if name.len() > sc::SPAWN_MAX_NAME_BYTES {
-        con_line(con, "run: name exceeds the 28-byte member bound");
+        refuse_line(con, "run: name exceeds the 28-byte member bound");
         return;
     }
     let Some(ep) = pm_open() else {
-        con_line(con, "pm: door absent or epoch busy");
+        refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
     let mut w = [0u64; 8];
@@ -369,11 +400,11 @@ fn cmd_run(con: u64, name: Option<&str>) {
 /// `kill <pid>` - pm door KILL: terminate a spawned program domain.
 fn cmd_kill(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        con_line(con, "kill <pid> - pm door: terminate a spawned program");
+        refuse_line(con, "kill <pid> - pm door: terminate a spawned program");
         return;
     };
     let Some(ep) = pm_open() else {
-        con_line(con, "pm: door absent or epoch busy");
+        refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
     let reply = call_words(ep, &[sc::SPAWN_OP_KILL, pid, 0, 0, 0, 0, 0, 0]);
@@ -398,11 +429,11 @@ fn cmd_kill(con: u64, arg: Option<&[u8]>) {
 /// `status <pid>` - pm door STATUS: one proc row, sweep-fresh.
 fn cmd_status(con: u64, arg: Option<&[u8]>) {
     let Some(pid) = parse_pid(arg) else {
-        con_line(con, "status <pid> - pm door: one proc row (sweep-fresh)");
+        refuse_line(con, "status <pid> - pm door: one proc row (sweep-fresh)");
         return;
     };
     let Some(ep) = pm_open() else {
-        con_line(con, "pm: door absent or epoch busy");
+        refuse_line(con, "pm: door absent or epoch busy");
         return;
     };
     let reply = call_words(ep, &[sc::SPAWN_OP_STATUS, pid, 0, 0, 0, 0, 0, 0]);
@@ -441,12 +472,12 @@ fn cmd_status(con: u64, arg: Option<&[u8]>) {
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             con_write(con, b"status ");
             print_dec_sid(con, pid as u32);
-            con_line(con, ": refused wire-ambiguity");
+            refuse_line(con, ": refused wire-ambiguity");
         }
         PullDrain::Lapsed { .. } => {
             con_write(con, b"status ");
             print_dec_sid(con, pid as u32);
-            con_line(con, ": pull lapsed");
+            refuse_line(con, ": pull lapsed");
         }
     }
     pm_close(ep);
@@ -527,9 +558,11 @@ fn pm_ps(con: u64) -> bool {
             }
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            fail();
             con_line(con, "ps: refused wire-ambiguity");
         }
         PullDrain::Lapsed { .. } => {
+            fail();
             con_line(con, "ps: pull lapsed");
         }
     }
@@ -545,6 +578,7 @@ fn pm_budget(con: u64, ep: u64) {
     let reply = call_words(ep, &[sc::SPAWN_OP_BUDGET, 0, 0, 0, 0, 0, 0, 0]);
     let (class, rows) = sc::spawn_reply_split(reply);
     if class != sc::SPAWN_OP_ACK {
+        fail();
         // The silent arm is gone — the budget footer's own marker
         // names the class the same way the verbs do.
         con_write(con, b"budget: ");
@@ -583,15 +617,18 @@ fn pm_budget(con: u64, ep: u64) {
             got.min(buf.len())
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
+            fail();
             con_line(con, "budget: refused wire-ambiguity");
             return;
         }
         PullDrain::Lapsed { .. } => {
+            fail();
             con_line(con, "budget: pull lapsed");
             return;
         }
     };
     if staged < sc::SPAWN_BUDGET_ROW_WORDS {
+        fail();
         con_line(con, "budget: empty");
         return;
     }
@@ -722,6 +759,7 @@ fn fs_err_tag(code: u64) -> &'static [u8] {
 /// a COM1 marker pinning the raw code. No-op on success-ish words.
 #[inline(never)]
 fn fs_err_show(con: u64, cmd: &str, w: u64) {
+    fail();
     let code = d3_vfs_err_code(w);
     con_write(con, cmd.as_bytes());
     con_write(con, b": err ");
@@ -744,6 +782,7 @@ fn fs_err_show(con: u64, cmd: &str, w: u64) {
 /// adversary-class arm carries no trustworthy payload to decode, so
 /// the marker is a refusal-totality note, never a verdict.
 fn fs_arm_err(con: u64, cmd: &str, r: u64) {
+    fail();
     if r == u64::MAX || r == u64::MAX - 1 {
         u13_err(con, cmd, D3_VFS_ERR_IO);
     } else if fs_is_err(r) {
@@ -809,7 +848,7 @@ fn fs_ls(con: u64, ep: u64, tag: &str) -> u64 {
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             // Mid-row sentinel — the window's proven collision.
-            con_line(con, "ls: refused wire-ambiguity");
+            refuse_line(con, "ls: refused wire-ambiguity");
             print("[SHELL] ls refused wire-ambiguity\n");
         }
         PullDrain::Lapsed { .. } => {
@@ -1021,7 +1060,7 @@ fn vfs_cat_body(con: u64, ep: u64, fd: u64) -> u64 {
             PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
                 // Armed window: a sentinel inside is a proven
                 // collision — the sanctioned refusal class.
-                con_line(con, "cat: refused wire-ambiguity");
+                refuse_line(con, "cat: refused wire-ambiguity");
                 print("[SHELL] cat refused wire-ambiguity\n");
                 break;
             }
@@ -1067,11 +1106,11 @@ fn cmd_ls(con: u64, name: Option<&str>) {
                 any = true;
             } else {
                 con_write(con, tag.as_bytes());
-                con_line(con, ": not registered");
+                refuse_line(con, ": not registered");
             }
         }
         if !any {
-            con_line(con, "ls: no provider registered");
+            refuse_line(con, "ls: no provider registered");
         }
         return;
     };
@@ -1080,7 +1119,7 @@ fn cmd_ls(con: u64, name: Option<&str>) {
         let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
         let Some(ep) = fs_open(svc) else {
             con_write(con, tag.as_bytes());
-            con_line(con, ": not registered");
+            refuse_line(con, ": not registered");
             return;
         };
         con_write(con, tag.as_bytes());
@@ -1097,13 +1136,13 @@ fn cmd_ls(con: u64, name: Option<&str>) {
     }
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "ls: name exceeds the 32-byte wire bound");
+        refuse_line(con, "ls: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"ls: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let fd = match fs_open_name(ep, path) {
@@ -1145,18 +1184,18 @@ fn cmd_ls(con: u64, name: Option<&str>) {
 /// Namespace-routed: bare/`blk:` → vfs, `tmp:` → tmpfs.
 fn cmd_cat(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(con, "usage: cat <name>");
+        refuse_line(con, "usage: cat <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "cat: name exceeds the 32-byte wire bound");
+        refuse_line(con, "cat: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"cat: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] ");
@@ -1189,27 +1228,27 @@ fn cmd_cat(con: u64, name: Option<&str>) {
 /// read-only refusal (R-U-4 on the wire).
 fn cmd_write(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: write <tmp:|blk:name> <text>");
+        refuse_line(con, "usage: write <tmp:|blk:name> <text>");
         return;
     };
     let Some(sp) = arg.find(' ') else {
-        con_line(con, "usage: write <tmp:|blk:name> <text>");
+        refuse_line(con, "usage: write <tmp:|blk:name> <text>");
         return;
     };
     let (name, text) = (&arg[..sp], &arg[sp + 1..]);
     let (svc, path) = resolve_ns(name);
     if svc == "vfs" && !name.starts_with("blk:") {
-        con_line(con, "write: bare names are read-path - use tmp:<file>");
+        refuse_line(con, "write: bare names are read-path - use tmp:<file>");
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "write: name exceeds the 32-byte wire bound");
+        refuse_line(con, "write: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"write: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let fd = match fs_create(ep, path) {
@@ -1242,27 +1281,27 @@ fn cmd_write(con: u64, arg: Option<&str>) {
 /// `append <ns:name> <text>` — OPEN (must exist), SEEK end, WRITE.
 fn cmd_append(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: append <tmp:|blk:name> <text>");
+        refuse_line(con, "usage: append <tmp:|blk:name> <text>");
         return;
     };
     let Some(sp) = arg.find(' ') else {
-        con_line(con, "usage: append <tmp:|blk:name> <text>");
+        refuse_line(con, "usage: append <tmp:|blk:name> <text>");
         return;
     };
     let (name, text) = (&arg[..sp], &arg[sp + 1..]);
     let (svc, path) = resolve_ns(name);
     if svc == "vfs" && !name.starts_with("blk:") {
-        con_line(con, "append: bare names are read-path - use tmp:<file>");
+        refuse_line(con, "append: bare names are read-path - use tmp:<file>");
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "append: name exceeds the 32-byte wire bound");
+        refuse_line(con, "append: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"append: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let fd = match fs_open_name(ep, path) {
@@ -1298,22 +1337,22 @@ fn cmd_append(con: u64, arg: Option<&str>) {
 /// `rm <ns:name>` — DELETE on the routed provider.
 fn cmd_rm(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(con, "usage: rm <tmp:|blk:name>");
+        refuse_line(con, "usage: rm <tmp:|blk:name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if svc == "vfs" && !name.starts_with("blk:") {
-        con_line(con, "rm: bare names are read-path - use tmp:<file>");
+        refuse_line(con, "rm: bare names are read-path - use tmp:<file>");
         return;
     }
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "rm: name exceeds the 32-byte wire bound");
+        refuse_line(con, "rm: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"rm: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     match fs_delete(ep, path) {
@@ -1378,6 +1417,7 @@ fn split_two(arg: Option<&str>) -> Option<(&str, &str)> {
 /// for callers that hold the code rather than the raw word.
 #[inline(never)]
 fn u13_err(con: u64, verb: &str, code: u64) {
+    fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());
     con_write(con, b": err ");
@@ -1538,13 +1578,13 @@ fn fs_copy(sep: u64, spath: &str, dep: u64, dpath: &str) -> CopyVerdict {
 #[inline(never)]
 fn cmd_cp(con: u64, arg: Option<&str>) {
     let Some((sname, dname)) = split_two(arg) else {
-        con_line(con, "usage: cp <src> <tmp:|blk:dst>");
+        refuse_line(con, "usage: cp <src> <tmp:|blk:dst>");
         return;
     };
     let (ssvc, spath) = resolve_ns(sname);
     let (dsvc, dpath) = resolve_ns(dname);
     if dsvc == "vfs" && !dname.starts_with("blk:") {
-        con_line(con, "cp: bare names are read-path - use tmp:<file>");
+        refuse_line(con, "cp: bare names are read-path - use tmp:<file>");
         return;
     }
     if spath.len() > VFS_NAME_CAP
@@ -1552,13 +1592,13 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         || dpath.len() > VFS_NAME_CAP
         || dpath.is_empty()
     {
-        con_line(con, "cp: name exceeds the 32-byte wire bound");
+        refuse_line(con, "cp: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(sep) = fs_open(ssvc) else {
         con_write(con, b"cp: ");
         con_write(con, ssvc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let dep = if dsvc == ssvc {
@@ -1569,7 +1609,7 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
             None => {
                 con_write(con, b"cp: ");
                 con_write(con, dsvc.as_bytes());
-                con_line(con, " not registered");
+                refuse_line(con, " not registered");
                 vfs_bye(sep, None);
                 let _ = cnode_revoke(sep);
                 return;
@@ -1595,11 +1635,11 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
         }
         CopyVerdict::NoSuchFile => {
             print(" verdict=no-such-file\n");
-            con_line(con, "cp: no-such-file");
+            refuse_line(con, "cp: no-such-file");
         }
         CopyVerdict::Exists => {
             print(" verdict=exists\n");
-            con_line(con, "cp: exists");
+            refuse_line(con, "cp: exists");
         }
         CopyVerdict::Err(code) => {
             print(" refused\n");
@@ -1621,13 +1661,13 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_mv(con: u64, arg: Option<&str>) {
     let Some((sname, dname)) = split_two(arg) else {
-        con_line(con, "usage: mv <src> <tmp:|blk:dst>");
+        refuse_line(con, "usage: mv <src> <tmp:|blk:dst>");
         return;
     };
     let (ssvc, spath) = resolve_ns(sname);
     let (dsvc, dpath) = resolve_ns(dname);
     if dsvc == "vfs" && !dname.starts_with("blk:") {
-        con_line(con, "mv: bare names are read-path - use tmp:<file>");
+        refuse_line(con, "mv: bare names are read-path - use tmp:<file>");
         return;
     }
     if spath.len() > VFS_NAME_CAP
@@ -1635,13 +1675,13 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
         || dpath.len() > VFS_NAME_CAP
         || dpath.is_empty()
     {
-        con_line(con, "mv: name exceeds the 32-byte wire bound");
+        refuse_line(con, "mv: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(sep) = fs_open(ssvc) else {
         con_write(con, b"mv: ");
         con_write(con, ssvc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let dep = if dsvc == ssvc {
@@ -1652,7 +1692,7 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
             None => {
                 con_write(con, b"mv: ");
                 con_write(con, dsvc.as_bytes());
-                con_line(con, " not registered");
+                refuse_line(con, " not registered");
                 vfs_bye(sep, None);
                 let _ = cnode_revoke(sep);
                 return;
@@ -1690,6 +1730,7 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
                             .unwrap_or("err"),
                     );
                     print("\n");
+                    fail();
                     con_write(con, b"mv: copied-but-not-moved ");
                     con_write(con, fs_err_tag(code));
                     con_write(con, b"\r\n");
@@ -1698,11 +1739,11 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
         }
         CopyVerdict::NoSuchFile => {
             print(" verdict=no-such-file\n");
-            con_line(con, "mv: no-such-file");
+            refuse_line(con, "mv: no-such-file");
         }
         CopyVerdict::Exists => {
             print(" verdict=exists\n");
-            con_line(con, "mv: exists");
+            refuse_line(con, "mv: exists");
         }
         CopyVerdict::Err(code) => {
             print(" refused\n");
@@ -1761,22 +1802,22 @@ fn grep_row(con: u64, line: &[u8], truncated: bool) {
 #[inline(never)]
 fn cmd_grep(con: u64, arg: Option<&str>) {
     let Some((pat, name)) = split_two(arg) else {
-        con_line(con, "usage: grep <pat> <name>");
+        refuse_line(con, "usage: grep <pat> <name>");
         return;
     };
     if pat.is_empty() || pat.len() > GREP_PAT_MAX {
-        con_line(con, "grep: pattern exceeds the 64-byte bound");
+        refuse_line(con, "grep: pattern exceeds the 64-byte bound");
         return;
     }
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "grep: name exceeds the 32-byte wire bound");
+        refuse_line(con, "grep: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"grep: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] grep name=");
@@ -1899,7 +1940,7 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
         print_dec(shown as u64);
         print("\n");
         if matched == 0 {
-            con_line(con, "grep: no-match");
+            refuse_line(con, "grep: no-match");
         } else if matched > shown {
             con_write(con, b"+");
             print_dec_sid(con, matched - shown);
@@ -1960,12 +2001,12 @@ fn u14_write_gate<'a>(
     let (svc, path) = resolve_ns(name);
     if svc == "vfs" && !name.starts_with("blk:") {
         con_write(con, verb.as_bytes());
-        con_line(con, ": bare names are read-path - use tmp:<name>");
+        refuse_line(con, ": bare names are read-path - use tmp:<name>");
         return None;
     }
     if path.is_empty() || path.len() > VFS_NAME_CAP {
         con_write(con, verb.as_bytes());
-        con_line(con, ": name exceeds the 32-byte wire bound");
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
         return None;
     }
     Some((svc, path))
@@ -1991,12 +2032,12 @@ fn u14_parent_check(con: u64, verb: &str, path: &str) -> bool {
 #[inline(never)]
 fn cmd_mkdir(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: mkdir <tmp:|blk:name>");
+        refuse_line(con, "usage: mkdir <tmp:|blk:name>");
         return;
     };
     let name = name.trim();
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: mkdir <tmp:|blk:name>");
+        refuse_line(con, "usage: mkdir <tmp:|blk:name>");
         return;
     }
     let Some((svc, path)) = u14_write_gate(con, "mkdir", name) else {
@@ -2005,7 +2046,7 @@ fn cmd_mkdir(con: u64, arg: Option<&str>) {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"mkdir: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] mkdir name=");
@@ -2019,7 +2060,7 @@ fn cmd_mkdir(con: u64, arg: Option<&str>) {
     match fs_stat_typed(ep, path) {
         Ok(_) => {
             print(" verdict=exists\n");
-            con_line(con, "mkdir: exists");
+            refuse_line(con, "mkdir: exists");
         }
         Err(w) => {
             if d3_vfs_err_code(w)
@@ -2055,12 +2096,12 @@ fn cmd_mkdir(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_touch(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: touch <tmp:|blk:name>");
+        refuse_line(con, "usage: touch <tmp:|blk:name>");
         return;
     };
     let name = name.trim();
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: touch <tmp:|blk:name>");
+        refuse_line(con, "usage: touch <tmp:|blk:name>");
         return;
     }
     let Some((svc, path)) = u14_write_gate(con, "touch", name) else {
@@ -2069,7 +2110,7 @@ fn cmd_touch(con: u64, arg: Option<&str>) {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"touch: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] touch name=");
@@ -2084,7 +2125,7 @@ fn cmd_touch(con: u64, arg: Option<&str>) {
         Ok((_, ty)) => {
             if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
                 print(" is-dir\n");
-                con_line(con, "touch: is-dir");
+                refuse_line(con, "touch: is-dir");
             } else {
                 print(" verdict=ok\n");
                 con_line(con, "touch: ok");
@@ -2123,12 +2164,12 @@ fn cmd_touch(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_rmdir(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: rmdir <tmp:|blk:name>");
+        refuse_line(con, "usage: rmdir <tmp:|blk:name>");
         return;
     };
     let name = name.trim();
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: rmdir <tmp:|blk:name>");
+        refuse_line(con, "usage: rmdir <tmp:|blk:name>");
         return;
     }
     let Some((svc, path)) = u14_write_gate(con, "rmdir", name) else {
@@ -2137,7 +2178,7 @@ fn cmd_rmdir(con: u64, arg: Option<&str>) {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"rmdir: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] rmdir name=");
@@ -2163,7 +2204,7 @@ fn cmd_rmdir(con: u64, arg: Option<&str>) {
                 }
             } else {
                 print(" verdict=not-empty\n");
-                con_line(con, "rmdir: not-empty");
+                refuse_line(con, "rmdir: not-empty");
             }
         }
         Err(w) => {
@@ -2185,7 +2226,7 @@ fn cmd_rmdir(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_head(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: head [-n N] <name>");
+        refuse_line(con, "usage: head [-n N] <name>");
         return;
     };
     let arg = arg.trim();
@@ -2198,32 +2239,32 @@ fn cmd_head(con: u64, arg: Option<&str>) {
         let end = rest.find(' ').unwrap_or(rest.len());
         let (num, tail) = rest.split_at(end);
         let Ok(n) = num.parse::<u64>() else {
-            con_line(con, "usage: head [-n N] <name>");
+            refuse_line(con, "usage: head [-n N] <name>");
             return;
         };
         if n == 0 || n > HEAD_LINE_MAX {
-            con_line(con, "head: n exceeds the 64-line bound");
+            refuse_line(con, "head: n exceeds the 64-line bound");
             return;
         }
         want = n;
         name = tail.trim_start();
     } else if arg.starts_with('-') {
-        con_line(con, "usage: head [-n N] <name>");
+        refuse_line(con, "usage: head [-n N] <name>");
         return;
     }
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: head [-n N] <name>");
+        refuse_line(con, "usage: head [-n N] <name>");
         return;
     }
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
-        con_line(con, "head: name exceeds the 32-byte wire bound");
+        refuse_line(con, "head: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"head: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] head name=");
@@ -2243,7 +2284,7 @@ fn cmd_head(con: u64, arg: Option<&str>) {
     };
     if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
         print(" is-dir\n");
-        con_line(con, "head: is-dir");
+        refuse_line(con, "head: is-dir");
         vfs_bye(ep, None);
         let _ = cnode_revoke(ep);
         print("[SHELL] vfs epoch released\n");
@@ -2331,7 +2372,7 @@ fn cmd_head(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_wc(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: wc [-lwc] <name>");
+        refuse_line(con, "usage: wc [-lwc] <name>");
         return;
     };
     // U16: the POSIX `-l|-w|-c` selection flags — absent means all
@@ -2348,7 +2389,7 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         if flags.is_empty()
             || !flags.bytes().all(|b| matches!(b, b'l' | b'w' | b'c'))
         {
-            con_line(con, "usage: wc [-lwc] <name>");
+            refuse_line(con, "usage: wc [-lwc] <name>");
             return;
         }
         for b in flags.bytes() {
@@ -2359,7 +2400,7 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         name = tail.trim_start();
     }
     if name.is_empty() || name.contains(' ') || name.starts_with('-') {
-        con_line(con, "usage: wc [-lwc] <name>");
+        refuse_line(con, "usage: wc [-lwc] <name>");
         return;
     }
     if !(want_l || want_w || want_c) {
@@ -2369,13 +2410,13 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
     }
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
-        con_line(con, "wc: name exceeds the 32-byte wire bound");
+        refuse_line(con, "wc: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"wc: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] wc name=");
@@ -2393,7 +2434,7 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
     };
     if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
         print(" is-dir\n");
-        con_line(con, "wc: is-dir");
+        refuse_line(con, "wc: is-dir");
         vfs_bye(ep, None);
         let _ = cnode_revoke(ep);
         print("[SHELL] vfs epoch released\n");
@@ -2488,18 +2529,18 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
 /// `not-found` is a real tag, never the `err err` squash.
 fn cmd_stat(con: u64, name: Option<&str>) {
     let Some(name) = name else {
-        con_line(con, "usage: stat <name>");
+        refuse_line(con, "usage: stat <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "stat: name exceeds the 32-byte wire bound");
+        refuse_line(con, "stat: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"stat: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     match fs_stat_typed(ep, path) {
@@ -2532,7 +2573,7 @@ fn cmd_stat(con: u64, name: Option<&str>) {
 #[inline(never)]
 fn cmd_tail(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: tail [-n N] <name>");
+        refuse_line(con, "usage: tail [-n N] <name>");
         return;
     };
     // `-n N` / `-nN` / `-n=N` — the `head` parse shape verbatim; the
@@ -2545,32 +2586,32 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
         let end = rest.find(' ').unwrap_or(rest.len());
         let (num, tail) = rest.split_at(end);
         let Ok(n) = num.parse::<u64>() else {
-            con_line(con, "usage: tail [-n N] <name>");
+            refuse_line(con, "usage: tail [-n N] <name>");
             return;
         };
         if n == 0 || n > HEADTAIL_MAX {
-            con_line(con, "tail: n exceeds the 64-line bound");
+            refuse_line(con, "tail: n exceeds the 64-line bound");
             return;
         }
         want = n;
         name = tail.trim_start();
     } else if arg.starts_with('-') {
-        con_line(con, "usage: tail [-n N] <name>");
+        refuse_line(con, "usage: tail [-n N] <name>");
         return;
     }
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: tail [-n N] <name>");
+        refuse_line(con, "usage: tail [-n N] <name>");
         return;
     }
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "tail: name exceeds the 32-byte wire bound");
+        refuse_line(con, "tail: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"tail: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] tail name=");
@@ -2592,7 +2633,7 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
         Ok((len, ty)) => {
             if ty == D3_VFS_TYPE_DIR {
                 print(" is-dir\n");
-                con_line(con, "tail: is-dir");
+                refuse_line(con, "tail: is-dir");
                 vfs_bye(ep, Some(fd));
                 let _ = cnode_revoke(ep);
                 print("[SHELL] vfs epoch released\n");
@@ -2721,7 +2762,7 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
                 }
             }
             PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
-                con_line(con, "tail: refused wire-ambiguity");
+                refuse_line(con, "tail: refused wire-ambiguity");
                 print("[SHELL] tail refused wire-ambiguity\n");
                 refused = true;
             }
@@ -2818,6 +2859,7 @@ const DF_TMPFS_ARENA: u64 = 64 * 1024;
 /// line) under the wave's own name.
 #[inline(never)]
 fn u15_err(con: u64, verb: &str, code: u64) {
+    fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());
     con_write(con, b": err ");
@@ -2910,18 +2952,18 @@ fn line_lt(a: &[u8], b: &[u8]) -> bool {
 #[inline(never)]
 fn cmd_sort(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: sort <name>");
+        refuse_line(con, "usage: sort <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "sort: name exceeds the 32-byte wire bound");
+        refuse_line(con, "sort: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"sort: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         print("[SHELL] sort refused svc-missing\n");
         return;
     };
@@ -2989,7 +3031,7 @@ fn cmd_sort(con: u64, arg: Option<&str>) {
             print("\n");
         }
         LineScan::TooLarge { lines } => {
-            con_line(con, "sort: too-large");
+            refuse_line(con, "sort: too-large");
             print(" verdict=too-large lines=");
             print_dec(lines as u64);
             print("\n");
@@ -3011,18 +3053,18 @@ fn cmd_sort(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_uniq(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: uniq <name>");
+        refuse_line(con, "usage: uniq <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
-        con_line(con, "uniq: name exceeds the 32-byte wire bound");
+        refuse_line(con, "uniq: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"uniq: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         print("[SHELL] uniq refused svc-missing\n");
         return;
     };
@@ -3077,7 +3119,7 @@ fn cmd_uniq(con: u64, arg: Option<&str>) {
             print("\n");
         }
         LineScan::TooLarge { lines } => {
-            con_line(con, "uniq: too-large");
+            refuse_line(con, "uniq: too-large");
             print(" verdict=too-large lines=");
             print_dec(lines as u64);
             print("\n");
@@ -3144,7 +3186,7 @@ fn ls_drain(
     );
     if overflow {
         con_write(con, verb.as_bytes());
-        con_line(con, ": refused entries-overflow");
+        refuse_line(con, ": refused entries-overflow");
         print("[SHELL] ");
         print(verb);
         print(" refused entries-overflow rows=");
@@ -3160,7 +3202,7 @@ fn ls_drain(
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             con_write(con, verb.as_bytes());
-            con_line(con, ": refused wire-ambiguity");
+            refuse_line(con, ": refused wire-ambiguity");
             print("[SHELL] ");
             print(verb);
             print(" refused wire-ambiguity\n");
@@ -3232,7 +3274,7 @@ fn du_ns(con: u64, svc: &str, tag: &str, all: bool) -> bool {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"du: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return false;
     };
     let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
@@ -3311,7 +3353,7 @@ fn cmd_du(con: u64, arg: Option<&str>) {
         return;
     }
     if path_depth(a) > DU_DEPTH_MAX {
-        con_line(con, "du: refused depth-overflow");
+        refuse_line(con, "du: refused depth-overflow");
         print("[SHELL] du refused depth-overflow path=");
         print(a);
         print("\n");
@@ -3327,13 +3369,13 @@ fn cmd_du(con: u64, arg: Option<&str>) {
         _ => {
             let (svc, path) = resolve_ns(a);
             if path.len() > VFS_NAME_CAP {
-                con_line(con, "du: name exceeds the 32-byte wire bound");
+                refuse_line(con, "du: name exceeds the 32-byte wire bound");
                 return;
             }
             let Some(ep) = fs_open(svc) else {
                 con_write(con, b"du: ");
                 con_write(con, svc.as_bytes());
-                con_line(con, " not registered");
+                refuse_line(con, " not registered");
                 print("[SHELL] du refused svc-missing\n");
                 return;
             };
@@ -3345,7 +3387,7 @@ fn cmd_du(con: u64, arg: Option<&str>) {
             match fs_stat_pair(ep, path) {
                 Ok((len, ty)) => {
                     if ty == D3_VFS_TYPE_DIR {
-                        con_line(con, "du: dir-unsupported");
+                        refuse_line(con, "du: dir-unsupported");
                         print(" verdict=dir-unsupported\n");
                     } else {
                         con_write(con, b"du ");
@@ -3379,7 +3421,7 @@ fn find_ns(con: u64, svc: &str, tag: &str, pat: &[u8], matched: &mut u64, shown:
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"find: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return false;
     };
     let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
@@ -3424,15 +3466,15 @@ fn find_ns(con: u64, svc: &str, tag: &str, pat: &[u8], matched: &mut u64, shown:
 #[inline(never)]
 fn cmd_find(con: u64, arg: Option<&str>) {
     let Some((path, pat)) = split_two(arg) else {
-        con_line(con, "usage: find <path> <substr>");
+        refuse_line(con, "usage: find <path> <substr>");
         return;
     };
     if pat.is_empty() || pat.len() > FIND_PAT_MAX {
-        con_line(con, "find: pattern exceeds the 32-byte name bound");
+        refuse_line(con, "find: pattern exceeds the 32-byte name bound");
         return;
     }
     if path_depth(path) > FIND_DEPTH_MAX {
-        con_line(con, "find: refused depth-overflow");
+        refuse_line(con, "find: refused depth-overflow");
         print("[SHELL] find refused depth-overflow path=");
         print(path);
         print("\n");
@@ -3455,20 +3497,20 @@ fn cmd_find(con: u64, arg: Option<&str>) {
         _ => {
             let (svc, name) = resolve_ns(path);
             if name.len() > VFS_NAME_CAP || name.is_empty() {
-                con_line(con, "find: name exceeds the 32-byte wire bound");
+                refuse_line(con, "find: name exceeds the 32-byte wire bound");
                 return;
             }
             let Some(ep) = fs_open(svc) else {
                 con_write(con, b"find: ");
                 con_write(con, svc.as_bytes());
-                con_line(con, " not registered");
+                refuse_line(con, " not registered");
                 print("[SHELL] find refused svc-missing\n");
                 return;
             };
             match fs_stat_pair(ep, name) {
                 Ok((_len, ty)) => {
                     if ty == D3_VFS_TYPE_DIR {
-                        con_line(con, "find: dir-unsupported");
+                        refuse_line(con, "find: dir-unsupported");
                         print("[SHELL] find verdict=dir-unsupported\n");
                     } else if name_contains(name.as_bytes(), pat.as_bytes()) {
                         matched += 1;
@@ -3514,7 +3556,7 @@ fn df_provider(con: u64, svc: &str, label: &str, slots: u64, arena: u64) {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"df: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
@@ -3588,7 +3630,7 @@ fn cmd_df(con: u64, arg: Option<&str>) {
             df_provider(con, "vfs", "vfs", 0, 0);
         }
         _ => {
-            con_line(con, "usage: df [tmp:|blk:]");
+            refuse_line(con, "usage: df [tmp:|blk:]");
         }
     }
 }
@@ -3638,6 +3680,7 @@ static mut TAIL_LBUF: [u8; TAIL_LINE_LEN] = [0; TAIL_LINE_LEN];
 /// `verb: err <tag>` on the console + the COM1 code/tag marker.
 #[inline(never)]
 fn u16_err(con: u64, verb: &str, code: u64) {
+    fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());
     con_write(con, b": err ");
@@ -3703,11 +3746,11 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
     let text = text.trim_end();
     let target = target.trim();
     if target.is_empty() || target.contains(' ') || target.contains('>') {
-        con_line(con, "usage: echo <text> [> tmp:name | >> tmp:name]");
+        refuse_line(con, "usage: echo <text> [> tmp:name | >> tmp:name]");
         return;
     }
     if text.len() > ECHO_PAYLOAD_MAX {
-        con_line(con, "echo: text exceeds the 512-byte payload bound");
+        refuse_line(con, "echo: text exceeds the 512-byte payload bound");
         return;
     }
     let Some((svc, path)) = u14_write_gate(con, "echo", target) else {
@@ -3716,7 +3759,7 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
     let Some(ep) = fs_open(svc) else {
         con_write(con, b"echo: ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return;
     };
     print("[SHELL] echo name=");
@@ -3866,6 +3909,7 @@ const FILE_SAMPLE_MAX: u64 = 64;
 /// `verb: err <tag>` on the console + the COM1 code/tag marker.
 #[inline(never)]
 fn u17_err(con: u64, verb: &str, code: u64) {
+    fail();
     let tag = fs_err_tag(code);
     con_write(con, verb.as_bytes());
     con_write(con, b": err ");
@@ -3880,6 +3924,400 @@ fn u17_err(con: u64, verb: &str, code: u64) {
     print("\n");
 }
 
+// ── U18: command chaining + scripting verbs ──────────────────────
+
+/// `;`/`&&`/`||` chains cap at 8 commands — the scripted session's
+/// bound; a longer line refuses wholesale via `u18_err`.
+const CHAIN_MAX: usize = 8;
+/// `sed`'s staged-line bound — sibling-class row cap on the same
+/// `SORT_LINES` staging the other verbs rent.
+const SED_MAX_LINES: usize = 256;
+/// `sed`'s staged-byte bound — the `256 × 129` rows-plus-newlines
+/// envelope, same math as `DIFF_MAX_BYTES`.
+const SED_MAX_BYTES: u64 = SED_MAX_LINES as u64 * (DIFF_LINE_LEN as u64 + 1);
+
+/// U18's typed refusals — the sibling convention verbatim:
+/// `verb: err <tag>` on the console + the COM1 code/tag marker.
+#[inline(never)]
+fn u18_err(con: u64, verb: &str, code: u64) {
+    fail();
+    let tag = fs_err_tag(code);
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err code=");
+    print_dec(code);
+    print(" tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// `basename <path>` — the final component: trailing `/`s strip,
+/// then the text past the last `/` (POSIX — `//` and `a/b/` map to
+/// `/`/`b`). Pure string work, no wire: the operand's whole
+/// `LINE_CAP` span is the bound (the `tmp:`/`blk:` namespaces are
+/// just bytes here).
+#[inline(never)]
+fn cmd_basename(con: u64, arg: Option<&str>) {
+    let Some(p) = arg else {
+        refuse_line(con, "usage: basename <path>");
+        return;
+    };
+    let p = p.trim();
+    if p.is_empty() || p.contains(' ') {
+        refuse_line(con, "usage: basename <path>");
+        return;
+    }
+    let b = p.as_bytes();
+    let mut e = b.len();
+    while e > 0 && b[e - 1] == b'/' {
+        e -= 1;
+    }
+    if e == 0 {
+        con_line(con, "/");
+        return;
+    }
+    let mut s = e;
+    while s > 0 && b[s - 1] != b'/' {
+        s -= 1;
+    }
+    con_write(con, &b[s..e]);
+    con_write(con, b"\r\n");
+}
+
+/// `dirname <path>` — the leading component: strip the final
+/// component then trailing `/`s (POSIX — `a` maps to `.`, `//a` to
+/// `/`). Same pure-string bound as `basename`.
+#[inline(never)]
+fn cmd_dirname(con: u64, arg: Option<&str>) {
+    let Some(p) = arg else {
+        refuse_line(con, "usage: dirname <path>");
+        return;
+    };
+    let p = p.trim();
+    if p.is_empty() || p.contains(' ') {
+        refuse_line(con, "usage: dirname <path>");
+        return;
+    }
+    let b = p.as_bytes();
+    let mut e = b.len();
+    while e > 0 && b[e - 1] == b'/' {
+        e -= 1;
+    }
+    if e == 0 {
+        con_line(con, "/");
+        return;
+    }
+    let mut s = e;
+    while s > 0 && b[s - 1] != b'/' {
+        s -= 1;
+    }
+    let mut d = s;
+    while d > 0 && b[d - 1] == b'/' {
+        d -= 1;
+    }
+    if s == 0 || d == 0 {
+        con_line(con, if s == 0 { "." } else { "/" });
+        return;
+    }
+    con_write(con, &b[..d]);
+    con_write(con, b"\r\n");
+}
+
+/// `sed s/OLD/NEW/[g] <tmp:path>` — ONE literal substitution
+/// expression on a tmpfs file. `OLD`/`NEW` are literal bytes — no
+/// regex, no escapes (the named bound); `g` swaps every occurrence
+/// per line, the bare form the first. Staging reuses `SORT_LINES`
+/// at `SED_MAX_LINES`/`SED_MAX_BYTES`; rows that would overflow the
+/// `DIFF_LINE_LEN` bound refuse BEFORE any write lands (the file
+/// stays untouched). Write-back is the tmpfs create+write path —
+/// `fs_create` truncates in place — and R-U-4's bare/`blk:` refusal
+/// rides `u14_write_gate`.
+#[inline(never)]
+fn cmd_sed(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let Some((expr, name)) = arg.rsplit_once(' ') else {
+        refuse_line(con, "usage: sed s/OLD/NEW/[g] <tmp:path>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        refuse_line(con, "usage: sed s/OLD/NEW/[g] <tmp:path>");
+        return;
+    }
+    // `s`+delim+OLD+delim+NEW+delim+[`g`]; `rsplit_once` lets a
+    // quoted `'s/a b/c/'` keep its internal blank (the de-quote
+    // pass already stripped the marks).
+    let e = expr.as_bytes();
+    let mut trail = e.len();
+    let mut g = false;
+    if trail > 1 && e[trail - 1] == b'g' {
+        g = true;
+        trail -= 1;
+    }
+    if trail < 4 || e[0] != b's' || e[trail - 1] != e[1] {
+        refuse_line(con, "sed: expression must match s/OLD/NEW/[g]");
+        return;
+    }
+    let d = e[1];
+    let mut mid = 0usize;
+    let mut i = 2;
+    while i < trail - 1 {
+        if e[i] == d {
+            mid = i;
+            break;
+        }
+        i += 1;
+    }
+    if mid == 0 {
+        refuse_line(con, "sed: expression must match s/OLD/NEW/[g]");
+        return;
+    }
+    let old = &e[2..mid];
+    let new = &e[mid + 1..trail - 1];
+    if old.is_empty() {
+        refuse_line(con, "sed: empty pattern");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "sed", name) else {
+        return;
+    };
+    if u14_parent_check(con, "sed", path) {
+        return;
+    }
+    // Read leg: stage every line (≤`SED_MAX_LINES`) into `orig`.
+    let Some(ep) = u17_epoch(con, "sed", svc, path) else {
+        return;
+    };
+    let Some((fd, flen)) = u17_stat_open(con, "sed", ep, path, SED_MAX_BYTES)
+    else {
+        u17_release(ep, None);
+        return;
+    };
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let lens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (orig, out) = stage.split_at_mut(SED_MAX_LINES);
+    let (olens, nlens) = lens.split_at_mut(SED_MAX_LINES);
+    let mut n = 0usize;
+    let mut total: u64 = 0;
+    let scan = u17_scan_lines(ep, fd, flen, SED_MAX_LINES, &mut |l: &[u8]| {
+        orig[n][..l.len()].copy_from_slice(l);
+        olens[n] = l.len() as u16;
+        total += l.len() as u64 + 1;
+        n += 1;
+    });
+    u17_release(ep, Some(fd));
+    match scan {
+        LineScan::Done { .. } => {}
+        LineScan::TooLarge { .. } => {
+            con_write(con, b"sed");
+            refuse_line(con, ": too-large");
+            return;
+        }
+        LineScan::Err { code } => {
+            print(" refused\n");
+            u18_err(con, "sed", code);
+            return;
+        }
+    }
+    // Substitute into `out` — a row that doesn't fit the 128B line
+    // bound refuses wholesale, before the write leg opens.
+    for i in 0..n {
+        let l = &orig[i][..olens[i] as usize];
+        let mut w = 0usize;
+        let mut r = 0usize;
+        let mut done = false;
+        while r <= l.len() {
+            if !done
+                && old.len() <= l.len() - r
+                && l[r..r + old.len()] == *old
+            {
+                if w + new.len() > DIFF_LINE_LEN {
+                    refuse_line(
+                        con,
+                        "sed: line exceeds the 128-byte bound",
+                    );
+                    return;
+                }
+                out[i][w..w + new.len()].copy_from_slice(new);
+                w += new.len();
+                r += old.len();
+                done = !g;
+            } else if r < l.len() {
+                if w + 1 > DIFF_LINE_LEN {
+                    refuse_line(
+                        con,
+                        "sed: line exceeds the 128-byte bound",
+                    );
+                    return;
+                }
+                out[i][w] = l[r];
+                w += 1;
+                r += 1;
+            } else {
+                r += 1;
+            }
+        }
+        nlens[i] = w as u16;
+    }
+    // Write leg: a fresh epoch, `fs_create` truncates in place, one
+    // `\n` per row iff the original carried a trailing newline
+    // (`total == flen` — every staged byte was newline-terminated).
+    let Some(wep) = u17_epoch(con, "sed", svc, path) else {
+        return;
+    };
+    let wfd = match fs_create(wep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u18_err(con, "sed", d3_vfs_err_code(w));
+            u17_release(wep, None);
+            return;
+        }
+    };
+    let mut wrote: u64 = 0;
+    for i in 0..n {
+        let l = &out[i][..nlens[i] as usize];
+        if let Err(w) = fs_write_all(wep, wfd, l) {
+            print(" refused\n");
+            u18_err(con, "sed", d3_vfs_err_code(w));
+            u17_release(wep, Some(wfd));
+            return;
+        }
+        wrote += l.len() as u64;
+        if i + 1 < n || total == flen {
+            if let Err(w) = fs_write_all(wep, wfd, b"\n") {
+                print(" refused\n");
+                u18_err(con, "sed", d3_vfs_err_code(w));
+                u17_release(wep, Some(wfd));
+                return;
+            }
+            wrote += 1;
+        }
+    }
+    u17_release(wep, Some(wfd));
+    let mut row = [0u8; 96];
+    let m = push_str(&mut row, 0, b"sed: wrote ");
+    let m = push_dec(&mut row, m, wrote);
+    let m = push_str(&mut row, m, b" bytes to ");
+    let m = push_str(&mut row, m, name.as_bytes());
+    con_write(con, &row[..m]);
+    con_write(con, b"\r\n");
+    print("[SHELL] sed wrote=");
+    print_dec(wrote);
+    print("\n");
+}
+
+// ── U18: the chain runner — `;`/`&&`/`||` + `#` comments ─────────
+//
+// `dispatch_line` splits an edited line into ≤`CHAIN_MAX` segments
+// on the three connectors and runs each through `dispatch`, gating
+// `&&`/`||` on the LAST EXECUTED command's recorded result (the
+// `fail()`/`refuse_line()` marks; a skipped segment leaves the flag
+// alone). A `#` where a word could start — line head or right after
+// a blank — comments out the rest of the line (`[SHELL] comment` on
+// COM1). Quotes (`'`/`"`) group their contents verbatim — the marks
+// are stripped, escapes stay a named bound — so `'s/a;b/'` reaches
+// `sed` whole. A line needing more than `CHAIN_MAX` segments
+// refuses wholesale via `u18_err`; gated-out segments print
+// `[SHELL] chain skip <text>`. `dispatch`'s `false` (`exit`-family)
+// propagates up unchanged.
+fn dispatch_line(con: u64, line: &[u8]) -> bool {
+    let mut segs = [[0u8; LINE_CAP]; CHAIN_MAX];
+    let mut lens = [0usize; CHAIN_MAX];
+    // The connector leading INTO each segment: 0 = start/`;`,
+    // 1 = `&&`, 2 = `||`.
+    let mut ops = [0u8; CHAIN_MAX];
+    let mut n = 0usize;
+    let mut quote = 0u8;
+    let mut comment = false;
+    let mut i = 0usize;
+    while i < line.len() {
+        let b = line[i];
+        if quote != 0 {
+            if b == quote {
+                quote = 0;
+            } else if lens[n] < LINE_CAP {
+                segs[n][lens[n]] = b;
+                lens[n] += 1;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'\'' || b == b'"' {
+            quote = b;
+            i += 1;
+            continue;
+        }
+        if b == b'#' && (lens[n] == 0 || segs[n][lens[n] - 1] == b' ') {
+            comment = true;
+            break;
+        }
+        let wide = if b == b'&' && line.get(i + 1) == Some(&b'&') {
+            Some(1u8)
+        } else if b == b'|' && line.get(i + 1) == Some(&b'|') {
+            Some(2u8)
+        } else {
+            None
+        };
+        if b == b';' || wide.is_some() {
+            let op = wide.unwrap_or(0);
+            i += if op == 0 { 1 } else { 2 };
+            n += 1;
+            if n >= CHAIN_MAX {
+                u18_err(con, "chain", D3_VFS_ERR_MALFORMED);
+                return true;
+            }
+            ops[n] = op;
+            continue;
+        }
+        if lens[n] < LINE_CAP {
+            segs[n][lens[n]] = b;
+            lens[n] += 1;
+        }
+        i += 1;
+    }
+    if comment {
+        print("[SHELL] comment\n");
+    }
+    let mut last_ok = true;
+    for i in 0..=n {
+        let seg = &segs[i][..lens[i]];
+        let mut s = 0usize;
+        let mut e = seg.len();
+        while s < e && seg[s] == b' ' {
+            s += 1;
+        }
+        while e > s && seg[e - 1] == b' ' {
+            e -= 1;
+        }
+        let seg = &seg[s..e];
+        if seg.is_empty() {
+            continue;
+        }
+        let run = match ops[i] {
+            1 => last_ok,
+            2 => !last_ok,
+            _ => true,
+        };
+        if !run {
+            print("[SHELL] chain skip ");
+            print(core::str::from_utf8(seg).unwrap_or("?"));
+            print("\n");
+            continue;
+        }
+        unsafe { CMD_FAILED = false; }
+        if !dispatch(con, seg) {
+            return false;
+        }
+        last_ok = !unsafe { CMD_FAILED };
+    }
+    true
+}
+
 /// A U17 command's provider epoch + its operand marker — `fs_open`'s
 /// arm under the verb tag; the `not registered` refusal stays the
 /// sibling shape. `Some(ep)` owns the door cap — the caller releases.
@@ -3889,7 +4327,7 @@ fn u17_epoch(con: u64, verb: &str, svc: &str, path: &str) -> Option<u64> {
         con_write(con, verb.as_bytes());
         con_write(con, b": ");
         con_write(con, svc.as_bytes());
-        con_line(con, " not registered");
+        refuse_line(con, " not registered");
         return None;
     };
     print("[SHELL] ");
@@ -3925,12 +4363,12 @@ fn u17_stat_open(
     if ty == D3_VFS_TYPE_DIR {
         print(" is-dir\n");
         con_write(con, verb.as_bytes());
-        con_line(con, ": is-dir");
+        refuse_line(con, ": is-dir");
         return None;
     }
     if flen > byte_max {
         con_write(con, verb.as_bytes());
-        con_line(con, ": too-large");
+        refuse_line(con, ": too-large");
         print(" verdict=too-large flen=");
         print_dec(flen);
         print("\n");
@@ -4069,7 +4507,7 @@ fn u17_stage_lines(
         LineScan::Done { .. } => Some(n),
         LineScan::TooLarge { lines } => {
             con_write(con, verb.as_bytes());
-            con_line(con, ": too-large");
+            refuse_line(con, ": too-large");
             print(" verdict=too-large lines=");
             print_dec(lines as u64);
             print("\n");
@@ -4126,14 +4564,14 @@ fn u17_two_names<'a>(
     let Some((a, b)) = split_two(arg) else {
         con_write(con, b"usage: ");
         con_write(con, verb.as_bytes());
-        con_line(con, " <a> <b>");
+        refuse_line(con, " <a> <b>");
         return None;
     };
     if a.is_empty() || b.is_empty() || a.contains(' ') || b.contains(' ')
     {
         con_write(con, b"usage: ");
         con_write(con, verb.as_bytes());
-        con_line(con, " <a> <b>");
+        refuse_line(con, " <a> <b>");
         return None;
     }
     let (svc_a, path_a) = resolve_ns(a);
@@ -4144,7 +4582,7 @@ fn u17_two_names<'a>(
         || path_b.len() > VFS_NAME_CAP
     {
         con_write(con, verb.as_bytes());
-        con_line(con, ": name exceeds the 32-byte wire bound");
+        refuse_line(con, ": name exceeds the 32-byte wire bound");
         return None;
     }
     Some((svc_a, path_a, svc_b, path_b))
@@ -4231,6 +4669,9 @@ fn cmd_diff(con: u64, arg: Option<&str>) {
         i += di;
         j += dj;
     }
+    if differ {
+        fail();
+    }
     con_line(con, if differ { "files differ" } else { "files identical" });
     print(" verdict=");
     print(if differ { "differ" } else { "identical" });
@@ -4281,6 +4722,7 @@ fn cmd_cmp(con: u64, arg: Option<&str>) {
             line_no += 1;
         }
     }
+    fail();
     if off == n {
         let shorter = if alen < blen { path_a } else { path_b };
         con_write(con, b"cmp: EOF on ");
@@ -4308,11 +4750,11 @@ fn u17_cut_fields(
     fields: &mut [u64; CUT_FIELDS_MAX],
 ) -> Option<usize> {
     if list.is_empty() {
-        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return None;
     }
     if list.contains('-') {
-        con_line(con, "cut: ranges not wire-expressible");
+        refuse_line(con, "cut: ranges not wire-expressible");
         return None;
     }
     let mut n = 0usize;
@@ -4320,11 +4762,11 @@ fn u17_cut_fields(
         if tok.is_empty()
             || !tok.bytes().all(|b| b.is_ascii_digit())
         {
-            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
             return None;
         }
         if n >= CUT_FIELDS_MAX {
-            con_line(con, "cut: field list exceeds the 8-field bound");
+            refuse_line(con, "cut: field list exceeds the 8-field bound");
             return None;
         }
         let mut v = 0u64;
@@ -4332,7 +4774,7 @@ fn u17_cut_fields(
             v = v * 10 + (b - b'0') as u64;
         }
         if v == 0 {
-            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
             return None;
         }
         fields[n] = v;
@@ -4369,7 +4811,7 @@ fn u17_nth_field<'a>(line: &'a [u8], d: u8, f: u64) -> Option<&'a [u8]> {
 #[inline(never)]
 fn cmd_cut(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
     };
     let mut delim: Option<u8> = None;
@@ -4384,11 +4826,11 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
                     delim = Some(d.as_bytes()[0]);
                 }
                 Some(_) => {
-                    con_line(con, "cut: delimiter must be one char");
+                    refuse_line(con, "cut: delimiter must be one char");
                     return;
                 }
                 None => {
-                    con_line(
+                    refuse_line(
                         con,
                         "usage: cut -d <c> -f <n[,m..]> <name>",
                     );
@@ -4400,7 +4842,7 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
             if d.len() == 1 {
                 delim = Some(d.as_bytes()[0]);
             } else {
-                con_line(con, "cut: delimiter must be one char");
+                refuse_line(con, "cut: delimiter must be one char");
                 return;
             }
         } else if tok == "-f" {
@@ -4410,7 +4852,7 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
                     None => return,
                 },
                 None => {
-                    con_line(
+                    refuse_line(
                         con,
                         "usage: cut -d <c> -f <n[,m..]> <name>",
                     );
@@ -4423,23 +4865,23 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
                 None => return,
             }
         } else if tok.starts_with('-') || name.is_some() {
-            con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+            refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
             return;
         } else {
             name = Some(tok);
         }
     }
     let (Some(d), Some(name)) = (delim, name) else {
-        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
     };
     if nfields == 0 {
-        con_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
     }
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
-        con_line(con, "cut: name exceeds the 32-byte wire bound");
+        refuse_line(con, "cut: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = u17_epoch(con, "cut", svc, path) else {
@@ -4474,7 +4916,7 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
             print("\n");
         }
         LineScan::TooLarge { lines } => {
-            con_line(con, "cut: too-large");
+            refuse_line(con, "cut: too-large");
             print(" verdict=too-large lines=");
             print_dec(lines as u64);
             print("\n");
@@ -4495,16 +4937,16 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_tr(con: u64, arg: Option<&str>) {
     let Some(arg) = arg else {
-        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
         return;
     };
     let Some(lt) = arg.find('<') else {
-        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
         return;
     };
     let (ops, name) = (arg[..lt].trim(), arg[lt + 1..].trim());
     if name.is_empty() || name.contains(' ') {
-        con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+        refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
         return;
     }
     let mut toks = ops.split(' ').filter(|t| !t.is_empty());
@@ -4515,21 +4957,21 @@ fn cmd_tr(con: u64, arg: Option<&str>) {
     match toks.next() {
         Some("-d") => {
             let Some(s) = toks.next() else {
-                con_line(
+                refuse_line(
                     con,
                     "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
                 );
                 return;
             };
             if toks.next().is_some() {
-                con_line(
+                refuse_line(
                     con,
                     "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
                 );
                 return;
             }
             if s.is_empty() || s.len() > TR_SET_MAX {
-                con_line(con, "tr: -d set exceeds the 8-char bound");
+                refuse_line(con, "tr: -d set exceeds the 8-char bound");
                 return;
             }
             if !s.is_ascii()
@@ -4537,7 +4979,7 @@ fn cmd_tr(con: u64, arg: Option<&str>) {
                     matches!(b, b'-' | b'[' | b']' | b'\\' | b':' | b'=')
                 })
             {
-                con_line(con, "tr: literal set only - no ranges/classes");
+                refuse_line(con, "tr: literal set only - no ranges/classes");
                 return;
             }
             set[..s.len()].copy_from_slice(s.as_bytes());
@@ -4545,26 +4987,26 @@ fn cmd_tr(con: u64, arg: Option<&str>) {
         }
         Some(a) => {
             let Some(b) = toks.next() else {
-                con_line(
+                refuse_line(
                     con,
                     "usage: tr <a> <b> < <name> | tr -d <set> < <name>",
                 );
                 return;
             };
             if toks.next().is_some() || a.len() != 1 || b.len() != 1 {
-                con_line(con, "tr: literal single chars only - no ranges");
+                refuse_line(con, "tr: literal single chars only - no ranges");
                 return;
             }
             pair = (a.as_bytes()[0], b.as_bytes()[0]);
         }
         None => {
-            con_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
+            refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
             return;
         }
     }
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
-        con_line(con, "tr: name exceeds the 32-byte wire bound");
+        refuse_line(con, "tr: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = u17_epoch(con, "tr", svc, path) else {
@@ -4622,12 +5064,12 @@ fn cmd_tr(con: u64, arg: Option<&str>) {
 #[inline(never)]
 fn cmd_file(con: u64, arg: Option<&str>) {
     let Some(name) = arg else {
-        con_line(con, "usage: file <name>");
+        refuse_line(con, "usage: file <name>");
         return;
     };
     let (svc, path) = resolve_ns(name);
     if path.is_empty() || path.len() > VFS_NAME_CAP {
-        con_line(con, "file: name exceeds the 32-byte wire bound");
+        refuse_line(con, "file: name exceeds the 32-byte wire bound");
         return;
     }
     let Some(ep) = u17_epoch(con, "file", svc, path) else {
@@ -4691,7 +5133,7 @@ static mut ASK_SID: u32 = 0;
 fn ask_bind(con: u64) -> Option<(u64, u32)> {
     let ep = lookup_service(REG, "assistant", LOOKUP_RETRIES);
     if ep == u64::MAX {
-        con_line(con, "ask: assistant not registered");
+        refuse_line(con, "ask: assistant not registered");
         return None;
     }
     let mut sid = unsafe { *(&raw mut ASK_SID) };
@@ -4722,7 +5164,7 @@ fn ask_bind(con: u64) -> Option<(u64, u32)> {
             if class != ac::ASSIST_OP_SESSION {
                 con_write(con, b"ask: HELLO refused (ERR ");
                 print_dec_sid(con, s);
-                con_line(con, ")");
+                refuse_line(con, ")");
                 let _ = cnode_revoke(ep);
                 return None;
             }
@@ -4751,7 +5193,7 @@ fn ask_save(con: u64, ep: u64, sid: u32) {
     } else if class == ac::ASSIST_OP_ERR {
         con_write(con, b"ask: save skipped (ERR ");
         print_dec_sid(con, saved);
-        con_line(con, ")");
+        refuse_line(con, ")");
     }
 }
 
@@ -4767,11 +5209,11 @@ fn ask_save(con: u64, ep: u64, sid: u32) {
 #[inline(never)]
 fn cmd_ask(con: u64, text: Option<&str>) {
     let Some(text) = text else {
-        con_line(con, "usage: ask <prompt text>");
+        refuse_line(con, "usage: ask <prompt text>");
         return;
     };
     if text.is_empty() || text.len() > ac::ASSIST_MAX_PROMPT_BYTES as usize {
-        con_line(con, "ask: prompt empty or over the 1024B stage bound");
+        refuse_line(con, "ask: prompt empty or over the 1024B stage bound");
         return;
     }
     let Some((ep, sid)) = ask_bind(con) else {
@@ -4788,12 +5230,12 @@ fn cmd_ask(con: u64, text: Option<&str>) {
     let _ = con_write(con, b"\r\n");
     if t.lapsed {
         print("[SHELL] ask prompt-lapsed\n");
-        con_line(con, "ask: prompt leg lapsed the reply deadline");
+        refuse_line(con, "ask: prompt leg lapsed the reply deadline");
     }
     if t.refused != 0 {
         con_write(con, b"ask: PROMPT refused (ERR ");
         print_dec_sid(con, t.refused);
-        con_line(con, ")");
+        refuse_line(con, ")");
     }
     let out = toolcall::tool_loop(
         ep,
@@ -4829,7 +5271,7 @@ fn cmd_ask(con: u64, text: Option<&str>) {
 #[inline(never)]
 fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
     let Some(arg) = arg else {
-        con_line(con, "usage: tool <call> | toolrep <call>");
+        refuse_line(con, "usage: tool <call> | toolrep <call>");
         return;
     };
     // The inner-span bound, not the whole tag — TOOL_TAG_MAX is the
@@ -4837,7 +5279,7 @@ fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
     // 95–96 band) could never parse; the gate refuses them typed
     // rather than admitting a silent calls=0 (m-G3-2).
     if arg.is_empty() || arg.len() > tc::TOOL_TAG_INNER_MAX {
-        con_line(con, "tool: call empty or over the tag bound");
+        refuse_line(con, "tool: call empty or over the tag bound");
         return;
     }
     let mut script = [0u8; 128];
@@ -4906,7 +5348,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -4925,6 +5367,10 @@ fn cmd_help(con: u64) {
     con_line(con, "  cmp <a> <b> - byte compare: differ byte/line, EOF, or identical");
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
+    con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
+    con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
+    con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
+    con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -5006,7 +5452,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         None => (line, None),
     };
     let Ok(name) = core::str::from_utf8(name) else {
-        con_line(con, "non-utf8 input dropped");
+        refuse_line(con, "non-utf8 input dropped");
         return true;
     };
     print("[SHELL] cmd=");
@@ -5045,6 +5491,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "cut" => cmd_cut(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tr" => cmd_tr(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "file" => cmd_file(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U18 scripting verbs (chaining + path/staging) ───
+        "true" | ":" => {}
+        "false" => fail(),
+        "basename" => cmd_basename(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "dirname" => cmd_dirname(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "sed" => cmd_sed(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {
@@ -5060,7 +5512,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         _ => {
             con_write(con, b"unknown command: ");
             con_write(con, name.as_bytes());
-            con_line(con, " - try help");
+            refuse_line(con, " - try help");
         }
     }
     true
@@ -5151,7 +5603,7 @@ pub extern "C" fn rust_entry() -> ! {
             b'\r' | b'\n' => {
                 // rx already echoed the newline; dispatch, re-prompt.
                 let keep = if len > 0 {
-                    dispatch(con, &line[..len])
+                    dispatch_line(con, &line[..len])
                 } else {
                     true
                 };

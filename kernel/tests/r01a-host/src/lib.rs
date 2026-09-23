@@ -8963,3 +8963,9 @@ pub mod r_ulib_rev1;
 // per-command door epochs, the zero-wire-change guarantee, and the
 // ledger-row position + sidecar fields.
 pub mod r_u17;
+// U18 — command chaining (`;`/`&&`/`||` ≤ CHAIN_MAX, `#` comments),
+// `true`/`false`/`:` probes, `basename`/`dirname` pure-string paths,
+// `sed` literal substitution bounded SED_MAX_LINES on the tmpfs write
+// path, the CMD_FAILED success record, and the ledger-row position +
+// sidecar fields.
+pub mod r_u18;
