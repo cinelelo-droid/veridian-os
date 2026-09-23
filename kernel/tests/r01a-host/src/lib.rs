@@ -7873,6 +7873,14 @@ pub mod u12_bulkread;
 // and the ledger-row-at-END + sidecar + runner conventions.
 pub mod r_u13;
 
+// ─── Track U.14 (u/14-fileops): the wave-2 file utilities —
+// mkdir/touch/rmdir on the flat namespace (mkdir downgraded to a
+// zero-length entry create — no dir op on the wire), head/wc
+// bounded readers with the `+? more` can't-know marker, the same
+// refusal lattice + door-epoch + zero-wire-change conventions, the
+// U-row END + sidecar conventions carried forward.
+pub mod r_u14;
+
 // ─── Phase 41.1 (p41/1-inventory): the parity-inventory pins ──────────
 // The machine-derived census of AUDIT-BRIEF-PHASE41-41.1.md asserted
 // structurally: the 55 hypervisor `#[cfg]` decision points in vm.rs,

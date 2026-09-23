@@ -326,10 +326,11 @@ mod tests {
         assert!(body.contains("\"+\""), "the + prefix of +N more");
     }
 
-    /// Lane conventions: the U-ledger row sits at END (after the U.12
-    /// row and after every earlier `| U` row — the last table row
-    /// starting `| U` is U13's), and the sidecar carries the runner's
-    /// field shape.
+    /// Lane conventions: U13's U-ledger row sits at the U-rows' END
+    /// of its own landing — U14's wave-2 row was later appended
+    /// immediately after it (this pin re-anchored at U14's landing:
+    /// U13's row is the row directly before the last `| U` row), and
+    /// the sidecar carries the runner's field shape.
     #[test]
     fn u13_ledger_row_at_end_and_sidecar() {
         let tracker = read_anchor(TRACKER);
@@ -340,12 +341,16 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| U"))
             .collect();
-        let last = rows.last().expect("ledger has no U rows");
-        assert!(
-            last.starts_with("| U13"),
-            "the last U-ledger row must be U13's (found: {last})"
+        let u13_pos = rows
+            .iter()
+            .position(|r| r.starts_with("| U13"))
+            .expect("the U13 row is still in the ledger");
+        assert!(rows[u13_pos].contains("track/u13-utils"));
+        assert_eq!(
+            u13_pos + 1,
+            rows.len() - 1,
+            "U13's row sits immediately before the last U-row (U14 superseded it at END)"
         );
-        assert!(last.contains("track/u13-utils"));
         let side = read_anchor(SIDECAR);
         for field in [
             "timestamp_start=",
