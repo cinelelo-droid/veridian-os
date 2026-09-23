@@ -330,19 +330,32 @@ fn f20_10_foreign_and_misaligned_frees_are_not_owned() {
 }
 
 #[test]
-fn f20_10_detector_off_before_finalize_is_lenient() {
-    // Documents the pre-finalize contract: without the bitmap, only the
-    // structural checks run (double free is accepted, as before).
+fn f20_10_detector_off_before_finalize_is_fail_closed() {
+    // Re-aim (a-mem-corr): F-MEM-1-3 resolved — detector-off is
+    // fail-CLOSED. Without the bitmap every free refuses typed
+    // (`DetectorOffline`); the detector still comes online at
+    // finalize_detector and checks frees normally after that.
     let (ptr, base, _end) = aligned_span(16);
     let mut map = MemoryMap::empty();
     map.add_region(region(base, 16 * PAGE, MemoryRegionKind::Usable));
     let mut pmm = BuddyAllocator::new();
     pmm.init_with_reservations(&map, &[]);
     let a = pmm.allocate(0).expect("alloc");
+
+    // Pre-finalize: every free — even a first, honest one — is refused
+    // because the detector cannot check it.
+    assert_eq!(
+        pmm.free(a, 0),
+        Err(crate::mm_s7a::pmm::PmmError::DetectorOffline),
+        "free with the detector absent refuses typed, never unchecked"
+    );
+
+    pmm.finalize_detector();
     pmm.free(a, 0).expect("free");
-    assert!(
-        pmm.free(a, 0).is_ok(),
-        "pre-finalize free stays lenient (detector off)"
+    assert_eq!(
+        pmm.free(a, 0),
+        Err(crate::mm_s7a::pmm::PmmError::DoubleFree),
+        "post-finalize frees are checked as before"
     );
     unsafe {
         std::alloc::dealloc(

@@ -743,6 +743,17 @@ pub mod mm {
             }
         }
 
+        /// Mirror of `crate::mm::vmm::active_pml4` — the root currently
+        /// in CR3. Host tests run single-context; the model returns a
+        /// dedicated "caller root" the running-root exemption consults.
+        /// Tests that need a distinct caller root set `ACTIVE_PML4`.
+        pub static ACTIVE_PML4: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0xD009000);
+
+        pub fn active_pml4() -> PhysAddr {
+            PhysAddr::new(ACTIVE_PML4.load(core::sync::atomic::Ordering::Relaxed))
+        }
+
         /// NEW-2 mirror: is `root` still a live (registered) VSpace?
         /// Same semantics as `crate::mm::vmm::vspace_is_registered`.
         pub fn vspace_is_registered(root: PhysAddr) -> bool {

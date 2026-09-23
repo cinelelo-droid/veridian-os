@@ -482,6 +482,14 @@ mod spawn {
         let root_cap = crate::cap::space::create_minimal_root_cspace()
             .map_err(|_| ManifestError::InternalInvariant)?;
 
+        // F-MEM-1-1: register the component VSpace the same way
+        // SYS_VSPACE_CREATE registers caller-created ones — every live
+        // VSpace carries a record, so the stored-root doors'
+        // `vspace_registration_state` consult sees this root as
+        // Registered rather than lifecycle-unproven (which the doors
+        // rightly refuse). Owned by the component's own CSpace root.
+        crate::mm::vmm::register_vspace_record(vspace, root_cap.object_handle());
+
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
         // Lock discipline: allocate ALL frames under the PMM lock, drop it,

@@ -192,6 +192,13 @@ pub fn spawn_user_process(
         crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager)
             .expect("Failed to create process CSpace root");
 
+    // F-MEM-1-1: the roottask VSpace is hand-built here (raw PMM + PML4
+    // copy), so it predates the registry — register it like every other
+    // live VSpace. Without this the stored-root doors' tri-state consult
+    // sees its root as NeverRegistered and fail-closed refuses init's own
+    // mapping-record doors (scratch-frame map/unmap during agent spawn).
+    crate::mm::vmm::register_vspace_record(pml4_frame, cspace_root.object_handle());
+
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]
     let mut thread_indices: InitThreadIndices = [0usize; 3];

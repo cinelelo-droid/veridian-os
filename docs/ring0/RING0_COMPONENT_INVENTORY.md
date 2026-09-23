@@ -237,3 +237,19 @@ corrective's owner-or-REVOKE share gate on both gmem doors, the
 per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no component added or removed; the
 phase-history row stays `pending-signoff` until 42-rev.
+
+## a-mem-corr recount tail (2026-09-23 — re-derived post-a-mem-corr)
+
+Re-derived under the same lexical convention: `kernel/src` = **248 .rs /
+141,233 LoC / 557 unsafe / 132 `asm!`** — +373 LoC vs the a-cap-corr
+recount, the a-mem-corr kernel/src delta (`mm/` +231: `vmm.rs` +158,
+`usercopy.rs` +38, `pmm.rs` +19, `mod.rs` +10, `address.rs` +6;
+`syscall/` +116: `mod.rs` +108, `helpers.rs` +8; `cap/space.rs` +11;
+`component/consumer.rs` +8; `loader/mod.rs` +7; the audit-mem-1
+corrective's stored-root door gates + `unmap_page_expect`, the
+leaf-flagged direct-map copy, `DetectorOffline`, the tombstone-first
+destroy, the spawn-time + roottask VSpace registrations, and the
+running-root exemptions). +1 unsafe — the first recount-tail unsafe
+delta (`unmap_page_expect`'s `unsafe {}` walk block; mm 61→62); no
+`asm!` delta; no component added or removed; the phase-history row
+stays `pending-signoff` until 42-rev.

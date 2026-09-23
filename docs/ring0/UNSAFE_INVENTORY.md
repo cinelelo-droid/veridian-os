@@ -153,3 +153,26 @@ rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
 the audit-cap-1 corrective's owner-or-REVOKE share gate on both
 gmem doors, the per-type `narrow_reply_caps` mask, and the notes
 sweep); no `unsafe`/`asm!` delta.
+
+### a-mem-corr recount row (2026-09-23 — re-derived post-a-mem-corr)
+
+Lexical recount under the declared convention:
+
+```
+find kernel/src -name '*.rs' | wc -l                                  -> 248
+cat $(find kernel/src -name '*.rs') | wc -l                           -> 141,233
+rg -c 'unsafe fn|unsafe \{|unsafe impl' kernel/src -g '*.rs' | sum    -> 557 (47 files)
+rg -c 'asm!' kernel/src -g '*.rs' | sum                               -> 132
+```
+
++373 LoC vs the a-cap-corr row — the a-mem-corr kernel/src delta
+(`mm/` +231: `vmm.rs` +158, `usercopy.rs` +38, `pmm.rs` +19,
+`mod.rs` +10, `address.rs` +6; `syscall/` +116: `mod.rs` +108,
+`helpers.rs` +8; `cap/space.rs` +11; `component/consumer.rs` +8;
+`loader/mod.rs` +7; the audit-mem-1 corrective's stored-root door
+gates +
+`unmap_page_expect`, the leaf-flagged direct-map copy,
+`DetectorOffline`, the tombstone-first destroy, and the
+spawn-time vspace registration). **+1 unsafe** — the first
+recount-row unsafe delta: `unmap_page_expect`'s `unsafe {}`
+walk block (`mm/` cluster `vmm` 20→21, mm 61→62); no `asm!` delta.

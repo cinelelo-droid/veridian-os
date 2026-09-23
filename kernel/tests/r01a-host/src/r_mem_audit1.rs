@@ -172,11 +172,14 @@ mod tests {
         assert!(arm.contains("let_=vmm.unmap_page(VirtAddr::new(user_vaddr));"));
     }
 
-    /// F-MEM-1-1 — the UNMAP door: owner-selection covers every record
-    /// (including ones naming destroyed vspaces), `new_for_process` is
-    /// invoked on the record's `vspace_root` with NO
-    /// `vspace_registration_state` consult, and the phys-match check
-    /// runs AFTER `unmap_page` has already cleared the PTE.
+    /// F-MEM-1-1 — the UNMAP door. Re-aim (a-mem-corr): resolved —
+    /// each selected record's stored root is verified live BEFORE the
+    /// walk (`vspace_registration_state` tri-state: Destroyed → drop the
+    /// stale record, NeverRegistered → retain + refuse the syscall),
+    /// and the phys-match runs BEFORE any PTE mutation inside
+    /// `unmap_page_expect(mapped_virt, frame_obj.phys_base())` — the
+    /// conditional unmap clears the leaf only when it provably maps
+    /// this frame's phys, under one PAGE_TABLE_EDIT_LOCK hold.
     #[test]
     fn f_mem_1_1_unmap_door_no_consult_and_check_after_write() {
         let syscall = read_anchor(SYSCALL);
@@ -189,37 +192,45 @@ mod tests {
             .expect("SYS_FRAME_PROTECT must follow SYS_FRAME_UNMAP");
         let arm = &syscall[arm_start..arm_end];
         assert!(
-            !arm.contains("vspace_registration_state"),
-            "the UNMAP arm gained a registration consult"
+            arm.contains("vspace_registration_state"),
+            "the UNMAP arm lost its registration consult — re-aim"
         );
         let flat_arm = flat(arm);
         for needle in [
             "caller_root==owner_root",
+            "vspace_registration_state(mapping.vspace_root)",
+            "VSpaceRegistration::Destroyed=>",
+            "VSpaceRegistration::NeverRegistered=>",
             "PageTableManager::new_for_process(mapping.vspace_root)",
-            "letunmapped_phys=matchvmm.unmap_page(mapped_virt)",
-            "unmapped_phys!=frame_obj.phys_base()",
+            "vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())",
             "frame_obj.mark_mapping_pending(mapping.vspace_root,mapping.user_vaddr)",
             "frame_obj.remove_mapping_exact(mapping)",
         ] {
             assert!(flat_arm.contains(needle), "UNMAP arm missing `{needle}`");
         }
-        // Post-damage check: the unmap precedes the phys comparison.
-        let unmap_pos = flat_arm
-            .find("letunmapped_phys=matchvmm.unmap_page(mapped_virt)")
+        // The liveness consult precedes the door's walk; the phys-match
+        // is inside the conditional unmap (no post-clear check remains).
+        let consult_pos = flat_arm
+            .find("vspace_registration_state(mapping.vspace_root)")
             .unwrap();
-        let check_pos = flat_arm
-            .find("unmapped_phys!=frame_obj.phys_base()")
+        let walk_pos = flat_arm
+            .find("PageTableManager::new_for_process(mapping.vspace_root)")
             .unwrap();
         assert!(
-            unmap_pos < check_pos,
-            "the phys-match check no longer follows the PTE clear"
+            consult_pos < walk_pos,
+            "the registration consult must precede the door's walk"
+        );
+        assert!(
+            !flat_arm.contains("unmapped_phys!=frame_obj.phys_base()"),
+            "a post-clear phys check survives — re-aim"
         );
     }
 
-    /// F-MEM-1-1 — the PROTECT door: same unguarded
-    /// `new_for_process(mapping.vspace_root)` walk, then
-    /// `vmm.map_page(...)` installs a forged PTE into whatever the PMM
-    /// re-issued — a write primitive, not just a clear.
+    /// F-MEM-1-1 — the PROTECT door. Re-aim (a-mem-corr): resolved —
+    /// non-Registered stored roots are refused outright before the
+    /// walk, and the conditional `unmap_page_expect` clears the leaf
+    /// only when it provably maps this frame's phys — the forged-PTE
+    /// write now lands only on a verified live root's own leaf.
     #[test]
     fn f_mem_1_1_protect_door_installs_forged_pte() {
         let syscall = read_anchor(SYSCALL);
@@ -232,29 +243,41 @@ mod tests {
             .expect("SYS_CSPACE_ROOT_RADIX must follow SYS_FRAME_PROTECT");
         let arm = &syscall[arm_start..arm_end];
         assert!(
-            !arm.contains("vspace_registration_state"),
-            "the PROTECT arm gained a registration consult"
+            arm.contains("vspace_registration_state"),
+            "the PROTECT arm lost its registration consult — re-aim"
         );
         let flat_arm = flat(arm);
         for needle in [
             "caller_root==owner_root",
+            "vspace_registration_state(mapping.vspace_root)",
             "PageTableManager::new_for_process(mapping.vspace_root)",
-            "vmm.unmap_page(mapped_virt)",
+            "vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())",
             "vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)",
         ] {
             assert!(flat_arm.contains(needle), "PROTECT arm missing `{needle}`");
         }
-        let unmap_pos = flat_arm.find("vmm.unmap_page(mapped_virt)").unwrap();
+        // Consult → conditional unmap → re-map: ordering must hold.
+        let consult_pos = flat_arm
+            .find("vspace_registration_state(mapping.vspace_root)")
+            .unwrap();
+        let unmap_pos = flat_arm
+            .find("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
+            .unwrap();
         let map_pos = flat_arm
             .find("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)")
             .unwrap();
-        assert!(unmap_pos < map_pos, "the forged-PTE write moved");
+        assert!(
+            consult_pos < unmap_pos && unmap_pos < map_pos,
+            "the consult/expect/map ordering moved"
+        );
     }
 
-    /// F-MEM-1-1 — the sister doors share the same unguarded pattern:
-    /// `release_provisioned_user_stack` (stack teardown) and the reply
-    /// leg's `write_recv_output_to_vspace` → `copy_to_user_in_vspace`
-    /// both walk a stored `vspace_root` with no consult.
+    /// F-MEM-1-1 — the sister doors. Re-aim (a-mem-corr): resolved —
+    /// `release_provisioned_user_stack` now performs the same tri-state
+    /// consult the scheduler's stack-release leg does (Destroyed →
+    /// skip unmap+free; NeverRegistered → deferred, fail-closed), and
+    /// the reply leg's `copy_to_user_in_vspace` consults registration
+    /// inside the copy door itself (see the F-MEM-1-2 pin).
     #[test]
     fn f_mem_1_1_stack_release_and_reply_doors() {
         let helpers = read_anchor(HELPERS);
@@ -269,9 +292,11 @@ mod tests {
         assert!(rel.contains("PageTableManager::new_for_process(vspace_root)"));
         assert!(rel.contains("vmm.unmap_page(VirtAddr::new(stack_va))"));
         assert!(
-            !rel.contains("vspace_registration_state"),
-            "release_provisioned_user_stack gained a consult"
+            rel.contains("vspace_registration_state"),
+            "release_provisioned_user_stack lost its consult — re-aim"
         );
+        assert!(rel.contains("VSpaceRegistration::Destroyed"));
+        assert!(rel.contains("VSpaceRegistration::NeverRegistered"));
         let out_start = helpers
             .find("fn write_recv_output_to_vspace")
             .expect("write_recv_output_to_vspace missing");
@@ -279,11 +304,13 @@ mod tests {
         assert!(out.contains("copy_to_user_in_vspace(vspace_root, user_ptr, bytes)"));
     }
 
-    /// F-MEM-1-1 — the CONFIGURE door: the `r10 == 0` arm binds the
-    /// stored `tcb.vspace_root` (a dead root survives on a bound TCB),
-    /// and the decode helper `caller_has_tcb_write_cap_for_vspace`
-    /// matches a stale root on a bound-but-dead thread. The
-    /// auto-provision path then `map_page`s into it.
+    /// F-MEM-1-1 — the CONFIGURE door. Re-aim (a-mem-corr): resolved —
+    /// the resolved `vspace_root` (both the r10==0 stored leg and the
+    /// r10!=0 decoded leg) must name a live VSpace before
+    /// `new_for_process`/auto-provision run; the stale-binding decode
+    /// in `caller_has_tcb_write_cap_for_vspace` additionally requires
+    /// `vspace_is_registered(target_vspace)`, so a bound-but-dead
+    /// thread's root no longer authorizes the door.
     #[test]
     fn f_mem_1_1_configure_stored_root_and_stale_binding() {
         let syscall = read_anchor(SYSCALL);
@@ -299,24 +326,29 @@ mod tests {
         assert!(flat_arm.contains("ifframe.r10==0"));
         assert!(flat_arm.contains("tcb.vspace_root"));
         assert!(flat_arm.contains("PageTableManager::new_for_process(vspace_root)"));
+        assert!(
+            flat_arm.contains("vspace_is_registered(vspace_root)"),
+            "the CONFIGURE door lost its liveness gate — re-aim"
+        );
         let space = flat(&read_anchor(SPACE));
         let fn_start = space
             .find("pubfncaller_has_tcb_write_cap_for_vspace")
             .expect("caller_has_tcb_write_cap_for_vspace missing");
         let body = &space[fn_start..fn_start + 3000.min(space.len() - fn_start)];
-        // The match keys on the TCB's recorded root — no consult that
-        // the root is still registered.
+        // The match keys on the TCB's recorded root — and now consults
+        // that the root is still registered.
         assert!(body.contains("tcb.vspace_root==target_vspace"));
         assert!(
-            !body.contains("vspace_registration_state"),
-            "the TCB-vspace match gained a consult"
+            body.contains("vspace_is_registered(target_vspace)"),
+            "the TCB-vspace match lost its consult — re-aim"
         );
     }
 
-    /// F-MEM-1-1 — the persistence side: `destroy_vspace` frees tables
-    /// + leaves and writes the tombstone, but never iterates
-    /// `FrameObject.mappings`. The registry release + `note_vspace_destroyed`
-    /// run at the end of the function.
+    /// F-MEM-1-1 — the persistence side. Re-aim (a-mem-corr): the
+    /// architect's ruling is gate-at-the-doors — `destroy_vspace` still
+    /// never iterates `FrameObject.mappings` (the doors consult instead),
+    /// and the frees are now honored into `free_failures` rather than
+    /// `let _ =` attempts (see the F-MEM-1-4 pin).
     #[test]
     fn f_mem_1_1_destroy_never_scrubs_mapping_records() {
         let vmm_src = read_anchor(VMM);
@@ -338,13 +370,18 @@ mod tests {
             "destroy_vspace gained a mapping-record scrub — re-aim"
         );
         let flat_body = flat(body);
+        // Frees are honored — the `let _ =` attempt shape is gone.
         for needle in [
-            "let_=pmm.lock().free(leaf_phys,0);",
-            "let_=pmm.lock().free(pt_phys,0);",
-            "let_=pmm.lock().free(root,0);",
+            "ifpmm.lock().free(leaf_phys,0).is_ok(){report.leaf_frames+=1;}else{report.free_failures+=1;}",
+            "ifpmm.lock().free(pt_phys,0).is_ok(){report.table_frames+=1;}else{report.free_failures+=1;}",
+            "ifpmm.lock().free(root,0).is_ok(){report.table_frames+=1;}else{report.free_failures+=1;}",
         ] {
             assert!(flat_body.contains(needle), "destroy free site moved: {needle}");
         }
+        assert!(
+            !flat_body.contains("let_=pmm.lock().free(leaf_phys,0);"),
+            "an attempted-not-honored free survives — re-aim"
+        );
     }
 
     /// F-MEM-1-1 — the conformant reference: `unmap_frame_translations`
@@ -372,19 +409,31 @@ mod tests {
         let tr = body.find("vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr))");
         let un = body.find(".unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))");
         assert!(tr.is_some() && un.is_some() && tr.unwrap() < un.unwrap());
-        // Census: `vspace_registration_state(` appears at exactly the
-        // consult sites (space.rs + scheduler.rs + syscall/mod.rs).
+        // Census (re-aim a-mem-corr): `vspace_registration_state(`
+        // appears at the reference site (space.rs:1), the two re-gated
+        // frame doors + the pre-existing last-binder consult
+        // (syscall/mod.rs:3), and the scheduler's stack-release leg
+        // (scheduler.rs:1) = 5. (helpers.rs/usercopy.rs consult too —
+        // the census predates them and only spans these three files.)
         let syscall = read_anchor(SYSCALL);
         let sched = read_anchor("kernel/src/sched/scheduler.rs");
         let total = space.matches("vspace_registration_state(").count()
             + syscall.matches("vspace_registration_state(").count()
             + sched.matches("vspace_registration_state(").count();
-        assert_eq!(total, 3, "the consult census drifted — re-audit the doors");
+        assert_eq!(total, 5, "the consult census drifted — re-audit the doors");
+        // `vspace_is_registered(` gate sites: CONFIGURE + MAP_FRAME
+        // decoded arm (syscall:2) + the stale-binding decode (space:1).
+        let is_reg = space.matches("vspace_is_registered(").count()
+            + syscall.matches("vspace_is_registered(").count();
+        assert_eq!(is_reg, 3, "the is_registered gate census drifted");
     }
 
-    /// F-MEM-1-2 — `copy_to_user_in_vspace`: stored-root translate then
-    /// `phys + DIRECT_MAP_OFFSET` memcpy — no leaf WRITABLE/USER check
-    /// and no registration consult anywhere in the body.
+    /// F-MEM-1-2 — `copy_to_user_in_vspace`. Re-aim (a-mem-corr):
+    /// resolved — the whole copy runs under PAGE_TABLE_EDIT_LOCK; the
+    /// stored root must reclassify Registered before any walk; and the
+    /// leaf's WRITABLE+USER bits (read off the same inspect snapshot the
+    /// store consumes) gate every direct-map store — all inside one
+    /// hold, so the check and the store cannot be split.
     #[test]
     fn f_mem_1_2_direct_map_write_skips_leaf_flags() {
         let usercopy = read_anchor(USERCOPY);
@@ -397,15 +446,36 @@ mod tests {
             .expect("fn end missing");
         let body = &usercopy[fn_start..fn_end];
         assert!(body.contains("PageTableManager::new_for_process(vspace_root)"));
-        assert!(body.contains(".translate(VirtAddr::new(vaddr))"));
+        assert!(body.contains("inspect_page(VirtAddr::new(vaddr))"));
         assert!(body.contains("checked_add(DIRECT_MAP_OFFSET)"));
         assert!(body.contains("core::ptr::copy_nonoverlapping"));
         assert!(
-            !body.contains("WRITABLE")
-                && !body.contains("USER")
-                && !body.contains("vspace_registration_state"),
-            "copy_to_user_in_vspace gained a leaf-flag or consult check"
+            body.contains("PAGE_TABLE_EDIT_LOCK.lock()"),
+            "the flag check + store are no longer under the edit hold"
         );
+        assert!(
+            body.contains("vspace_registration_state"),
+            "the stored-root consult is gone — re-aim"
+        );
+        let flat_body = flat(body);
+        for needle in [
+            "inspection.leaf.ok_or(UserCopyError::Unmapped)?",
+            "PageFlags::WRITABLE.bits()|PageFlags::USER.bits()",
+            "returnErr(UserCopyError::NotWritable);",
+            "returnErr(UserCopyError::VSpaceNotLive);",
+        ] {
+            assert!(flat_body.contains(needle), "copy body missing `{needle}`");
+        }
+        // The consult precedes the copy loop; the flag check precedes
+        // each store.
+        let consult_pos = flat_body.find("vspace_registration_state").unwrap();
+        let loop_pos = flat_body.find("whilecopied<src.len()").unwrap();
+        assert!(consult_pos < loop_pos, "the consult must precede the copy loop");
+        let flag_pos = flat_body
+            .find("returnErr(UserCopyError::NotWritable);")
+            .unwrap();
+        let store_pos = flat_body.find("copy_nonoverlapping").unwrap();
+        assert!(flag_pos < store_pos, "the flag check must precede the store");
     }
 
     /// F-MEM-1-3 — the detector is optional: every validation inside
@@ -418,9 +488,18 @@ mod tests {
         let pmm = flat(&read_anchor(PMM));
         let free_start = pmm.find("pubfnfree(").expect("free missing");
         let body = &pmm[free_start..free_start + 4000.min(pmm.len() - free_start)];
+        // Re-aim (a-mem-corr): F-MEM-1-3 resolved — the detector-off
+        // case is fail-CLOSED: `alloc_map == 0 || detector_disabled`
+        // refuses typed (`DetectorOffline`) BEFORE the bitmap-backed
+        // gate. The gate + checks below are unchanged; a free the
+        // detector cannot check no longer slips through unchecked.
+        let offline = body
+            .find("ifself.alloc_map==0||self.detector_disabled{returnErr(PmmError::DetectorOffline);}")
+            .expect("the DetectorOffline refusal moved");
         let gate = body
             .find("ifself.alloc_map!=0{")
             .expect("the alloc_map gate moved");
+        assert!(offline < gate, "DetectorOffline must precede the bitmap gate");
         for needle in [
             "returnErr(PmmError::NotOwned);",
             "returnErr(PmmError::DoubleFree);",
@@ -439,18 +518,22 @@ mod tests {
             mark > not_owned && mark > double,
             "mark_frames must still follow the refusal arms"
         );
-        // Three silent disable exits exist.
+        // Three silent disable exits exist — now reachable only as a
+        // typed refusal, never a silent skip.
         let disabled = pmm.matches("detector_disabled=true;").count()
             + pmm.matches("self.detector_disabled=true;").count();
         assert!(disabled >= 3, "detector disable exits drifted");
-        // The unchecked subtraction is verbatim.
+        // The unchecked subtraction is verbatim (guarded: only reachable
+        // post-refusal on managed ranges).
         assert!(pmm.contains("(addr-self.span_base)/PAGE_SIZE"));
+        assert!(pmm.contains("DetectorOffline"));
     }
 
-    /// F-MEM-1-4 — `destroy_vspace` commits frees per-subtree and
-    /// exits mid-walk on a huge leaf — the PML4 root frees LAST, so a
-    /// retry walks a live root whose entries point at freed frames;
-    /// the report counts attempted frees (`let _ =` discard).
+    /// F-MEM-1-4 — `destroy_vspace`. Re-aim (a-mem-corr): resolved —
+    /// idempotent-by-tombstone. The registry release + tombstone write
+    /// run BEFORE the walk, so a mid-walk `Err` still fails the call but
+    /// a retry hits the tombstone and refuses instead of re-walking
+    /// freed frames; frees are honored into `free_failures`.
     #[test]
     fn f_mem_1_4_midwalk_err_after_committed_frees() {
         let vmm_src = flat(&read_anchor(VMM));
@@ -458,31 +541,42 @@ mod tests {
             .find("pubfndestroy_vspace")
             .expect("destroy_vspace missing");
         let body = &vmm_src[fn_start..];
-        let err_pos = body
-            .find("returnErr(\"hugeleafinuserhalf(unsupported)\");")
-            .expect("mid-walk Err moved");
-        let first_free = body
-            .find("let_=pmm.lock().free(leaf_phys,0);")
-            .expect("leaf free moved");
         let tombstone = body
             .find("note_vspace_destroyed(root);")
             .expect("tombstone moved");
+        let first_free = body
+            .find("pmm.lock().free(leaf_phys,0)")
+            .expect("leaf free moved");
+        let err_pos = body
+            .find("returnErr(\"hugeleafinuserhalf(unsupported)\");")
+            .expect("mid-walk Err moved");
         let root_free = body
-            .find("let_=pmm.lock().free(root,0);")
+            .find("pmm.lock().free(root,0)")
             .expect("root free moved");
-        // Err arms sit before the frees in the source; the tombstone
-        // lands after ALL frees — a mid-walk Err skips it entirely.
-        assert!(err_pos < first_free);
-        assert!(root_free < tombstone);
-        // Report counters are attempted, not completed.
+        // The tombstone now lands BEFORE every free — a retried destroy
+        // refuses at the top rather than re-walking freed frames.
+        assert!(tombstone < first_free, "tombstone must precede the walk's frees");
+        assert!(err_pos < root_free);
+        // Report counters are honored outcomes, not attempts.
         assert!(body.contains("report.leaf_frames+=1;"));
         assert!(body.contains("report.table_frames+=1;"));
+        assert!(body.contains("report.free_failures+=1;"));
+        assert!(
+            !body.contains("let_=pmm.lock().free(leaf_phys,0);")
+                && !body.contains("let_=pmm.lock().free(root,0);"),
+            "an attempted-not-honored free survives — re-aim"
+        );
     }
 
     /// F-MEM-1-5 — the F-CAP-1-6 corrective landed on
     /// `free_untyped_object` (free-before-clear, failure retains +
     /// counts) but NOT on `free_frame_object` (clear-before-free,
     /// error silently discarded).
+    /// OVERLAP (a-mem-corr): the ordering fix is owned by lane
+    /// cap-r1-corr as F-CAP-REV-1-2 — a-mem-corr records the overlap
+    /// verbatim and does NOT touch `free_frame_object`. This pin
+    /// intentionally still asserts the pre-corrective ordering until
+    /// that lane lands and re-aims it.
     #[test]
     fn f_mem_1_5_frame_arm_keeps_pre_corrective_ordering() {
         let space = flat(&read_anchor(SPACE));
@@ -515,49 +609,69 @@ mod tests {
         assert!(frame.contains(".free(phys,orderasusize).is_ok()"));
     }
 
-    /// F-MEM-1-6 — the boot-stack fallback subtracts
-    /// `DIRECT_MAP_OFFSET` from ANY higher-half %rsp (kernel-VMA
-    /// stacks satisfy the check): ~128TiB garbage band reserved, live
-    /// stack unreserved.
+    /// F-MEM-1-6 — the boot-stack fallback. Re-aim (a-mem-corr):
+    /// resolved — three windows now: kernel-VMA %rsp (≥ KERNEL_VMA)
+    /// translates by `- KERNEL_VMA`, the direct-map band between the
+    /// two constants by `- DIRECT_MAP_OFFSET`, anything lower is taken
+    /// physical-verbatim. The reserve band is unchanged; only the
+    /// translation arm that produced the ~128TiB garbage phys is gone.
     #[test]
     fn f_mem_1_6_boot_stack_fallback_wrong_arm() {
         let mm = flat(&read_anchor(MM_MOD));
         for needle in [
-            "letrsp_phys=ifrsp>=address::DIRECT_MAP_OFFSET{rsp-address::DIRECT_MAP_OFFSET}else{rsp};",
+            "letrsp_phys=ifrsp>=address::KERNEL_VMA{rsp-address::KERNEL_VMA}elseifrsp>=address::DIRECT_MAP_OFFSET{rsp-address::DIRECT_MAP_OFFSET}else{rsp};",
             "rsp_phys.saturating_sub(16*1024*1024)&!0xFFFu64",
             "rsp_phys.saturating_add(4*1024*1024)",
         ] {
             assert!(mm.contains(needle), "boot-stack fallback missing `{needle}`");
         }
-        // Only the direct-map subtraction exists — no KERNEL_VMA arm.
-        assert!(!mm.contains("rsp-address::KERNEL_VMA"));
+        // The kernel-VMA constant exists for the arm.
+        let addr = flat(&read_anchor("kernel/src/mm/address.rs"));
+        assert!(addr.contains("pubconstKERNEL_VMA:u64=0xFFFF_FFFF_8000_0000;"));
     }
 
-    /// F-MEM-1-7 — `spawn_virtio_driver` bounds the blob copy by
-    /// `file_pos < copy_file_end` without `file_pos < elf_data.len()`;
-    /// `current_frame_slot` consumption is unbounded vs the declared
-    /// window; `p_vaddr + p_memsz + 0xFFF` wraps unchecked.
+    /// F-MEM-1-7 — `spawn_virtio_driver`. Re-aim (a-mem-corr):
+    /// resolved — every blob read is bounded by
+    /// `file_pos < elf_data.len()`; `current_frame_slot` is fenced
+    /// against the declared window end before each retype; the
+    /// `p_vaddr + p_memsz + 0xFFF` end computation and the phdr table
+    /// arithmetic are checked.
     #[test]
     fn f_mem_1_7_virtio_spawn_unbounded_staging() {
         let loader = read_anchor(LOADER);
         let fn_start = loader
             .find("fn spawn_virtio_driver")
             .expect("spawn_virtio_driver missing");
-        let fn_end = loader[fn_start..]
-            .find("fn spawn_agent")
-            .or_else(|| loader[fn_start..].find("fn elf_load_pages"))
-            .map(|e| fn_start + e)
-            .unwrap_or(loader.len().min(fn_start + 40_000));
+        // Bound to the next top-level fn — downstream helpers keep the
+        // `(p_vaddr + p_memsz + 0xFFF)` shape legitimately elsewhere.
+        let after = &loader[fn_start + 20..];
+        let fn_end = ["\nfn ", "\npub fn "]
+            .iter()
+            .filter_map(|p| after.find(p))
+            .min()
+            .map(|e| fn_start + 20 + e)
+            .unwrap_or(loader.len());
         let body = &loader[fn_start..fn_end];
         assert!(body.contains("file_pos < copy_file_end"));
         assert!(body.contains("current_frame_slot"));
         assert!(
-            !body.contains("file_pos < elf_data.len()")
-                && !body.contains("file_pos >= elf_data.len()"),
-            "spawn_virtio_driver gained the blob bound — re-aim"
+            body.contains("file_pos < elf_data.len()"),
+            "spawn_virtio_driver lost the blob bound — re-aim"
+        );
+        assert!(body.contains("VIRTIO_DRIVER_FRAME_END"));
+        assert!(
+            body.contains("current_frame_slot >= VIRTIO_DRIVER_FRAME_END"),
+            "the frame-window fence is gone — re-aim"
         );
         let flat_body = flat(body);
-        assert!(flat_body.contains("(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF"));
+        assert!(
+            flat_body.contains("phdr.p_vaddr.checked_add(phdr.p_memsz)"),
+            "the checked end computation moved"
+        );
+        assert!(
+            !flat_body.contains("(phdr.p_vaddr+phdr.p_memsz+0xFFF)&!0xFFF"),
+            "the unchecked wrap arm survives — re-aim"
+        );
     }
 
     /// Conformant: untyped `retype` — checked arithmetic throughout,
@@ -642,25 +756,31 @@ mod tests {
         assert!(vmm_src.matches("attempttomap{:#x}asWRITABLE+EXECUTABLE").count() >= 2);
     }
 
-    /// F-MEM-1-1 census — `vspace_registration_state(` appears at
-    /// exactly three call sites tree-wide (the conformant consumers);
-    /// the syscall doors' absence is measured here too.
+    /// F-MEM-1-1 census — re-aim (a-mem-corr): every stored-root door
+    /// now consults; the last-binder arm (the door that always did) is
+    /// kept as the conformant reference.
     #[test]
-    fn registration_consult_census_is_three() {
-        // (kept in f_mem_1_1_conformant_reference_is_the_only_consult;
-        //  this pin stands alone as the whole-tree census.)
+    fn registration_consult_census_covers_the_doors() {
         let syscall = read_anchor(SYSCALL);
         let unmap_start = syscall.find("SYS_FRAME_UNMAP =>").unwrap();
         let protect_start = syscall.find("SYS_FRAME_PROTECT =>").unwrap();
         assert!(unmap_start < protect_start);
         assert!(syscall.contains("SYS_TCB_DELETE =>"));
         assert!(syscall.contains("SYS_TCB_CONFIGURE =>"));
-        // The last-binder arm consults — the one door that does.
+        // The last-binder arm consults — the door that always did.
         let delete_arm = &syscall[
             syscall.find("SYS_TCB_DELETE =>").unwrap()
                 ..syscall.find("SYS_TCB_BIND_CURRENT =>").unwrap()
         ];
         assert!(delete_arm.contains("vspace_registration_state"));
+        // Both frame doors + the configure decode now consult as well.
+        let unmap_arm = &syscall[unmap_start..protect_start];
+        assert!(unmap_arm.contains("vspace_registration_state"));
+        let configure_arm = &syscall[
+            syscall.find("SYS_TCB_CONFIGURE =>").unwrap()
+                ..syscall.find("SYS_TCB_START =>").unwrap()
+        ];
+        assert!(configure_arm.contains("vspace_is_registered"));
     }
 
     /// A-MEM-1-1 — the lower-half surgery clears PDPT[1..3] only; the

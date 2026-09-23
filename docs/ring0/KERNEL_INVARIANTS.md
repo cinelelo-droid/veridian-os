@@ -446,3 +446,18 @@ i2-corr figure, the a-cap-corr kernel/src delta (`cap/space.rs` +60,
 corrective's owner-or-REVOKE share gate on both gmem doors, the
 per-type `narrow_reply_caps` mask, and the notes sweep). No
 `unsafe`/`asm!` delta; no invariant gained or lost evidence this lane.
+
+## a-mem-corr recount row (2026-09-23 — re-derived post-a-mem-corr)
+
+Counts re-derived machine-side under the stated convention: **248 .rs /
+141,233 LoC / 557 lexical unsafe / 132 `asm!`** — +373 LoC vs the
+a-cap-corr figure, the a-mem-corr kernel/src delta (`mm/` +231:
+`vmm.rs` +158, `usercopy.rs` +38, `pmm.rs` +19, `mod.rs` +10,
+`address.rs` +6; `syscall/` +116: `mod.rs` +108, `helpers.rs` +8;
+`cap/space.rs` +11; `component/consumer.rs` +8; `loader/mod.rs` +7;
+the audit-mem-1 corrective's door gates + `unmap_page_expect`, the
+leaf-flagged direct-map copy, `DetectorOffline`, the tombstone-first
+destroy, the spawn-time + roottask VSpace registrations, and the
+running-root exemptions). +1 unsafe (`unmap_page_expect`'s
+`unsafe {}` walk block — the first recount-row unsafe delta); no
+`asm!` delta; no invariant gained or lost evidence this lane.

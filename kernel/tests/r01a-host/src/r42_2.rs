@@ -30,12 +30,18 @@ mod tests {
     /// i1-corr2 added +43 (sched +35, syscall +8), zero unsafe/asm
     /// delta; a-v1-corr+i2-corr added +87 (syscall +46, sched +41), zero
     /// unsafe/asm delta; a-cap-corr adds +94 (cap/space +60,
-    /// cap/untyped +3, syscall/helpers +31) — the owner-or-REVOKE gmem
-    /// gates, the per-type reply mask, and the notes sweep — still
-    /// zero unsafe/asm delta.
+    /// cap/untyped +3, syscall/helpers +31), still zero unsafe/asm
+    /// delta; a-mem-corr adds +373 (mm +231: vmm +158, usercopy +38,
+    /// pmm +19, mod +10, address +6; syscall +116: mod +108, helpers +8;
+    /// cap/space +11; component/consumer +8; loader/mod +7) — the
+    /// audit-mem-1 corrective's door gates, unmap_page_expect, the
+    /// leaf-flagged direct-map copy, DetectorOffline, tombstone-first
+    /// destroy, roottask registration, running-root exemptions — and
+    /// +1 unsafe (the unmap_page_expect unsafe-walk block, mm 61->62,
+    /// the first hop to carry an unsafe delta); asm unchanged.
     const EXPECT_FILES: usize = 248;
-    const EXPECT_LOC: usize = 140_860;
-    const EXPECT_UNSAFE: usize = 556;
+    const EXPECT_LOC: usize = 141_233;
+    const EXPECT_UNSAFE: usize = 557;
     const EXPECT_ASM: usize = 132;
 
     /// Slice the section between two markers.
@@ -209,7 +215,7 @@ mod tests {
         assert_eq!(unsafe_sites, EXPECT_UNSAFE, "lexical unsafe drifted");
         assert_eq!(asm_sites, EXPECT_ASM, "asm! count drifted");
         let doc = read_anchor(DOC);
-        for s in ["248", "140,860", "556", "132"] {
+        for s in ["248", "141,233", "557", "132"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

@@ -151,6 +151,10 @@ static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
 /// vision agent's frames (end ~2805) and the P8 init-image frames (3100+).
 const VIRTIO_DRIVER_AGENT_IDX: u64 = 3;
 const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
+/// F-MEM-1-7: the dedicated window ends at 3092 (P8 init-image frames
+/// start at 3100) — the staging cursor must refuse rather than retype
+/// into a neighbouring domain's window.
+const VIRTIO_DRIVER_FRAME_END: u64 = 3092;
 
 pub fn spawn_virtio_driver(elf_data: &[u8]) {
     print("[loader] Spawning virtio-blk driver agent...\n");
@@ -280,8 +284,19 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let phnum = ehdr.e_phnum as usize;
 
     for i in 0..phnum {
-        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
-        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+        // F-MEM-1-7: checked phdr arithmetic — a hostile phoff/phnum
+        // wraps `phdr_offset` or its end into a small in-bounds value.
+        let Some(phdr_offset) =
+            phoff.checked_add(i.checked_mul(size_of::<Elf64_Phdr>()).unwrap_or(usize::MAX))
+        else {
+            print("[loader] Invalid program header offset\n");
+            return;
+        };
+        let Some(phdr_end) = phdr_offset.checked_add(size_of::<Elf64_Phdr>()) else {
+            print("[loader] Invalid program header offset\n");
+            return;
+        };
+        if phdr_end > elf_data.len() {
             print("[loader] Invalid program header offset\n");
             return;
         }
@@ -290,10 +305,27 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             continue;
         }
         let start_page = phdr.p_vaddr & !0xFFF;
-        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+        // F-MEM-1-7: checked end computation — p_vaddr + p_memsz + 0xFFF
+        // wraps for a segment whose declared extent leaves the address
+        // space.
+        let Some(end_page) = phdr
+            .p_vaddr
+            .checked_add(phdr.p_memsz)
+            .and_then(|end| end.checked_add(0xFFF))
+            .map(|end| end & !0xFFF)
+        else {
+            print("[loader] Invalid program header extent\n");
+            return;
+        };
         let pages = ((end_page - start_page) / 4096) as u64;
         for p in 0..pages {
             let page_vaddr = start_page + p * 4096;
+            // F-MEM-1-7: the staging window is bounded — refuse to grow
+            // past it rather than retype a neighbouring domain's slot.
+            if current_frame_slot >= VIRTIO_DRIVER_FRAME_END {
+                print("[loader] driver frame window exhausted\n");
+                return;
+            }
             if retype_frame_4k_into(current_frame_slot) == u64::MAX
                 || frame_map(
                     current_frame_slot,
@@ -306,11 +338,26 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
             }
             unsafe {
                 core::ptr::write_bytes(scratch_base as *mut u8, 0, 4096);
-                let file_off_base = phdr.p_offset + (page_vaddr - phdr.p_vaddr);
-                let copy_file_end = phdr.p_offset + phdr.p_filesz;
+                // F-MEM-1-7: bound every file read by elf_data.len() —
+                // p_offset/p_filesz are untrusted, so a segment claiming
+                // file bytes past the blob end must refuse, not copy
+                // out-of-bounds data into the spawned pages.
+                let Some(copy_file_end) = phdr.p_offset.checked_add(phdr.p_filesz) else {
+                    print("[loader] Invalid segment file range\n");
+                    return;
+                };
                 for byte in 0..4096usize {
-                    let file_pos = file_off_base + byte as u64;
-                    if file_pos < copy_file_end {
+                    let vaddr_here = page_vaddr + byte as u64;
+                    if vaddr_here < phdr.p_vaddr {
+                        continue;
+                    }
+                    let Some(file_pos) = phdr
+                        .p_offset
+                        .checked_add(vaddr_here - phdr.p_vaddr)
+                    else {
+                        continue;
+                    };
+                    if file_pos < copy_file_end && file_pos < elf_data.len() as u64 {
                         core::ptr::copy_nonoverlapping(
                             elf_data.as_ptr().add(file_pos as usize),
                             (scratch_base + byte as u64) as *mut u8,
@@ -344,6 +391,10 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
     let stack_start = stack_top - stack_pages * 4096;
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
+        if current_frame_slot >= VIRTIO_DRIVER_FRAME_END {
+            print("[loader] driver frame window exhausted\n");
+            return;
+        }
         if retype_frame_4k_into(current_frame_slot) == u64::MAX {
             print("[loader] failed stack frame\n");
             return;
