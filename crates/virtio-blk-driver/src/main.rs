@@ -1630,7 +1630,7 @@ mod d3b {
                 print("[D3] FAIL reason=svc-handle-survived\n");
                 park();
             }
-        }
+        };
         // Dead-window observation 2: the provider observes dead caps —
         // a live request fails its device op and the wire carries the
         // typed ERR (provider prints `reason=device-io`).
@@ -1667,7 +1667,7 @@ mod d3b {
                 print("[D3] FAIL reason=svc-gen2-handle-dead\n");
                 park();
             }
-        }
+        };
         // Gen-2: the claim window re-minted fresh caps at the same
         // slots — but the provider's stored driver still points at
         // gen-1 queue/device state (dead bindings), and the backend's

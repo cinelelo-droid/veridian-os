@@ -28,6 +28,13 @@ BR2_TARGET_GENERIC_ISSUE="VeridianOS LDD guest"
 BR2_INIT_BUSYBOX=y
 BR2_PACKAGE_BUSYBOX=y
 
+# Reproducible build (Phase 42.3 — the release set's recipe artefacts are
+# shipped under MANIFEST.sha256 and `tools/release.sh --verify` rebuilds
+# and byte-compares them): clamps every rootfs file mtime to a fixed
+# SOURCE_DATE_EPOCH and pins the kernel's build timestamp, so two clean
+# builds on the pinned toolchain emit byte-identical bzImage/initramfs.
+BR2_REPRODUCIBLE=y
+
 # Kernel — the Buildroot-pinned latest series inside the 2026.08 pin
 # (resolves to linux 7.1.13; the resolved version is recorded verbatim
 # by build.sh). x86_64 arch defconfig + the LDD device fragment.

@@ -124,3 +124,7 @@ kernel/logs/p39-corr-2/**/build-stage/
 kernel/logs/p39-corr-2/**/esp/
 kernel/logs/p39-corr-2/**/ovmf/
 kernel/logs/p39-corr-2/**/disks/
+
+
+# Phase 42.3 release-engineering evidence logs are tracked (release + --verify reproducibility proof).
+!kernel/logs/r42-3/**/*.log

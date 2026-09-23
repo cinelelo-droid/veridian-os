@@ -96,6 +96,15 @@ log "[FETCH] sha256 verified: $sum"
 if [[ ! -d "$BUILDROOT_DIR" ]]; then
     tar -xf "$BUILDROOT_TARBALL"
 fi
+# Reproducibility pin (Phase 42.3): Buildroot's setlocalversion runs
+# `git describe` inside this tree; extracted under the repo it walks up
+# and emits `-g<veridian commit>-dirty` into gcc's --with-pkgversion —
+# every artefact (vmlinux banner, IKCFG config.gz, busybox) then
+# carries the enclosing repo's HEAD state and --verify drifts. An empty
+# .git sentinel makes the walk-up fail closed: BR2_VERSION_FULL pins to
+# the tarball's own BR2_VERSION. The source state is still pinned —
+# separately — as source_commit in the release manifest.
+: > "$BUILDROOT_DIR/.git"
 log "[FETCH] tree: $BUILDROOT_DIR"
 [[ "$fetch_only" -eq 0 ]] || exit 0
 

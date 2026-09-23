@@ -8075,6 +8075,17 @@ pub mod r42_5;
 // manifest's no-amendment invariant.
 pub mod r39_2_corr;
 
+// ─── Phase 42.3 (p42/3-release): release engineering (H) ───────────────
+// Structural pins over tools/release.sh (the P42-R5 release set —
+// bootloader-uefi + kernel + init + the manifest.py members set +
+// build_d1_disk + the linux-guest recipe pair + vmm_smoke.elf — emitted
+// under MANIFEST.sha256 with the input-pins header) + the --verify leg
+// (rebuild-from-inputs + manifest diff; artefact lines byte-strict,
+// source_commit reported) + docs/ring0/RELEASE-1.0.md (the artefact
+// list + input pins + the P42-R2 honesty ruling verbatim) + the lane's
+// real-run evidence in the sidecar + the ledger row at END.
+pub mod r42_3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
