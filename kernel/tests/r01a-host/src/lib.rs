@@ -9330,3 +9330,16 @@ pub mod r_iommu_r1_corr;
 // note, the corrective report + ledger-row-END + sidecar fields,
 // and the kernel/src recount cell (unchanged — userland-only lane).
 pub mod r_urt_corr;
+
+// r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
+// surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
+// `as u16` truncation vs the MSI twin's validated arm, the
+// fabricated `PciMsi{0}` defeating `declares_msi`, the
+// `author_bar_window` slot double-count, the `freeze_from_madt`
+// >64 dedup window, the pci-program feature-combination break),
+// the conformant censuses (adapter input plane, envelope parsers,
+// composition engine, pci enumeration walk, DTB twin validation,
+// device-model core + scope lattice, broker lifecycle, note
+// anchors), the ledger-row-END + sidecar fields, README tally 24
+// + the `| 24 |` row, and the kernel/src recount cell.
+pub mod r_plat_audit1;

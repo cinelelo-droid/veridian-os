@@ -1,0 +1,211 @@
+# audit-plat-1 — twenty-fourth external audit: kernel/src/platform/
+# whole — the device-model core never covered by a dedicated cycle.
+# Three machines inside: the core provenance/graph model
+# (device_tree.rs 1534, validation.rs, ownership.rs 924,
+# provenance.rs, wiring.rs 918, graph.rs, node.rs, relation.rs,
+# query.rs 988, canonical.rs 729, memory.rs 582, topology.rs, id.rs,
+# attributes.rs, builder.rs, interrupt.rs, error.rs, iommu_wiring.rs
+# 960), the broker (broker/ — broker.rs 707, authority.rs 584,
+# lifecycle.rs, session.rs, resource.rs, policy.rs, registry.rs,
+# error.rs, mod.rs — per-driver session mediation, claim-bridge
+# admission, lifecycle state machine), and the adapter twin set
+# (adapters/ — acpi.rs/dtb.rs envelopes, acpi_semantic.rs 2200,
+# dtb_semantic.rs 2692, acpi_pci_dma.rs 2170, dtb_pci_dma.rs 1588,
+# acpi_pci_msi.rs 1245, dtb_pci_msi.rs 1297, acpi_pci_device_routing.rs
+# 1642, dtb_pci_device_routing.rs 522, pci_enumeration.rs 2433,
+# pci_extended_capabilities.rs 1130, pci_device_routing.rs 981,
+# semantic.rs 973, fragment.rs 832, composition.rs 1334, merge.rs
+# 526, pci_dma.rs 619, pci_msi.rs 796, pci_config.rs 260, cursor.rs
+# 175, error.rs 3006, input.rs, contract.rs, address_space.rs,
+# demo.rs, mod.rs). Read-only lane: report + pins + ledger row +
+# sidecar fields.
+# lane: audit/plat-1 off hoplite/parion-f1e092d0 (head f7beefc6)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-84c42fa8bdd148dbaab629ed406bd2ae)
+BASE: hoplite/parion-f1e092d0 @ f7beefc6
+BRANCH: audit/plat-1
+COMMITS: audit plat-1: ×1
+SCOPE: kernel/src/platform/ whole — 55 files / ~41,900 LoC —
+       device-model core + broker/ + adapters/. Cross-read for
+       reach: kernel/src/cap/space.rs (declares_msi consumer,
+       claim-mint irq_sources arm), kernel/src/iommu/mod.rs +
+       scope.rs (post-a-iommu-corr enforcement — attach_verdict,
+       GateIrteLease, SMOKE_MANAGER order, covering-unit ranking),
+       kernel/src/main.rs (broker_init/install_from_madt call
+       sites), kernel/src/virtio/boot_selftest.rs (deliver_mmio
+       selftest consumer + the platform::wiring feature-combination
+       break), kernel/Cargo.toml (feature implication graph),
+       kernel/src/dma_domain.rs (claim_binding arm the broker reads).
+METHOD: mechanical read of the surface at HEAD (f7beefc6) — every
+        anchor re-derived by line + needle; the eight commissioned
+        axes each dispositioned: (1) provenance/wiring integrity —
+        every relation leg walked (fragment provenance-match +
+        composition UnresolvedExternalReference fail-closed +
+        revalidate_all + local Kahn), conformant except
+        F-PLAT-1-2's asserted-not-verified interrupt_source;
+        (2) broker session lifecycle — DropBomb arm/defuse correct
+        on every Err arm, revoke is gen-exact + sweeps
+        mmio/dma/attachment/epoch, provision rollback complete,
+        the claim-bridge arm authority-equivalent (A-4),
+        deliver_irq dead + deliver_mmio selftest-only (A-3);
+        (3) adapter twins — arm-for-arm ACPI vs DTB comparison:
+        field-for-field equal or stricter in DTB except exactly
+        one arm — F-PLAT-1-1's `as u16` on the IORT RC segment
+        dword where the MSI twin carries `u16::try_from` +
+        `InvalidIortPciSegment` on the identical field;
+        (4) iommu_wiring vs kernel/src/iommu/ post-a-iommu-corr —
+        scope-ranking parity arm-for-arm (Exact>PciBus>PciSegment
+        ≡ Scoped>Bus>Wild, same-rank conflict fail-closed both
+        sides), JOINED_DMAR_UNITS (segment<<8)|index ≡
+        materialize_iommu_units enumerate index, no stale-
+        assumption hole; (5) authority census — every
+        CREATES/GRANTS function gated by a check in the same
+        hold, no mint-then-check ordering found (56-entry census,
+        command in §I); (6) generation/incarnation — (root,gen)
+        discipline present everywhere (pack_owner_root,
+        allocate_generation checked_add, gen-exact grant/bind/
+        release, attachment_epoch bump on every clearing door) —
+        no phys-keyed aliasing surface (F-MEM-REV-1-1's class
+        absent); (7) sizing — 121 `as`-cast hits arm-checked, all
+        narrowing cases post-validated or widening except
+        F-PLAT-1-1; checked_add/mul/sub on all counts/offsets;
+        MmioWindow/PhysicalInterval overflow refuse; BAR/ROM
+        extent round-up over-claim ≤4095B documented;
+        (8) dead/deferred arms — deliver_irq zero non-test
+        callers, deliver_mmio selftest-only, enumerate_pci_semantics
+        test-only consumers (the R7 evidence path that would
+        resolve F-2 at the source); REPUBLISHED_UNIT_IR cross-
+        DeviceTree overlay (A-1); broker_init reset-before-guard
+        (A-2). kernel/src mechanically re-derived: 248/146,488 —
+        matches the expected cell exactly.
+PINS: kernel/tests/r01a-host/src/r_plat_audit1.rs at lib.rs END
+      (+12 tests): report shape + verdict cells + surface rows +
+      section needles; all 5 finding field blocks + 5 notes;
+      per-finding anchors — F-1's `as u16` arm inside
+      fn_body("fn process_iort<") + the field-offset comment + the
+      twin's `u16::try_from`/`InvalidIortPciSegment` arm, F-2's
+      `InterruptSource::PciMsi{bdf,message:0}` +
+      DeviceCapabilities::DMA inside fn_body("pub fn
+      join_iommu_inventory<") + the declares_msi consumer needles
+      + the enumerate_pci_semantics zero-kernel-src-caller census
+      + the irq_sources/LegacyIsaLine mint-gate needles, F-3's
+      `Ok(_) =>`+1 arm inside fn_body("fn author_bar_window<") vs
+      author_mmio_window's Result<bool>+Ok(false) + the
+      slots_used accumulation inside author_bars_one, F-4's
+      `cpu_apic_ids[..cpu_count.min(64)].contains` + `cpu_count <
+      cpu_apic_ids.len()` ×2 (both cfg twins), F-5's pci-program
+      feature row (no r02b-i1 member) + boot_selftest's
+      all(pci-program,iommu-program) cfg + PHASE2_STATE consumer;
+      conformant anchors — adapter input plane (ByteCursor bounds,
+      map_exact checked_add+try_from+len>=requested), envelope
+      parsers (dtb magic/totalsize/reservation + rsdp signature/
+      checksums/revision), composition engine (finalize/
+      detect_local_cycles/relation matrix/UnresolvedExternalReference/
+      SourceOrderKey/CollapsedToSelf), pci enumeration (cap cycle/
+      vendor/bridge-range/claim needles + visited bitmap), DTB
+      twin validation (iommu-map-mask/pci-domain/bus-range
+      parsers), device-model core (specificity lattice + scope-rs
+      rank parity + register_iommu/register_device refuses +
+      ownership gen-exact cells), broker lifecycle (provision
+      rollback/claim-bridge/F-10 token check/§6.6 guard/revoke
+      sweep/DropBomb/policy RMRR-first); note anchors
+      (REPUBLISHED_UNIT_IR static + republish_unit_ir, broker_init
+      reset<guard ordering, deliver_irq interrupt_source-only +
+      absent irq_sources + deliver_mmio selftest ×2, owner_of
+      bound_device arm, clear_dma_attachment domain-clear <
+      checked_add ordering); ledger-END + sidecar fields; README
+      tally >=23 + row | 24 |; kernel/src recount cell
+      248/146,488.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+       cargo check -p veridian-kernel → recorded below.
+VERDICT: findings-filed — 0c/0M/2m/3n. F-PLAT-1-1 (m):
+    process_iort truncates the IORT Root-Complex `PCI Segment
+    Number` dword `as u16` (acpi_pci_dma.rs:1040) where the MSI
+    twin validates the identical field via u16::try_from →
+    InvalidIortPciSegment (acpi_pci_msi.rs:450-452) — a malformed
+    0x0001_xxxx segment aliases a real host's segment match and
+    runs prove_iort_whole_host on foreign evidence → ManagedByIommu
+    emitted for the wrong unit (fail-open, malformed-firmware
+    reach). F-PLAT-1-2 (m): join_iommu_inventory authors
+    InterruptSource::PciMsi{bdf, message:0} unconditionally on
+    every DMAR endpoint (iommu_wiring.rs:183) — declares_msi
+    (cap/space.rs:3568-3585) is vacuous for the entire production
+    PCI population (enumerate_pci_semantics is test-only), so
+    KindAbsent is dead for INTx-only records and
+    SYS_INTERRUPT_MSI_BIND mints a phantom route + consumes a
+    vector for a device that may not declare MSI — bounded, claim
+    mints read irq_sources LegacyIsaLine only. F-PLAT-1-3 (n):
+    author_bar_window returns 1 on Ok(false) identical re-declare —
+    slots_used double-counts, premature WindowBound verdicts on
+    re-entry (unreachable today). F-PLAT-1-4 (n): freeze_from_madt
+    dedups cpu_apic_ids[..min(64)] but stores only <64 — duplicates
+    past index 64 slip this gate (builder dedup is the backstop).
+    F-PLAT-1-5 (n): pci-program alone fails cargo check E0433 —
+    virtio/boot_selftest.rs:322 names platform::wiring under
+    all(pci-program, iommu-program) but pci-program never implies
+    r02b-i1-logical-topology. Notes A-PLAT-1-1..5:
+    REPUBLISHED_UNIT_IR cross-DeviceTree overlay keyed by
+    IommuUnitId only (single-tree assumption documented);
+    broker_init resets ownership before the guard.is_none()
+    idempotence check (single call site main.rs:725); deliver_irq
+    compares only interrupt_source() — authored LegacyIsaLine can
+    never satisfy it on DMAR records; deliver_irq zero non-test
+    callers, deliver_mmio selftest-only; issue_dma_attachment
+    admits any same-owner bound device (authority-equivalent
+    widening); clear_dma_attachment commits clears before the
+    fallible epoch bump (unreachable ordering).
+HOLD DISCHARGE: read-only on kernel/src, user/, init/, bootloader/,
+    shared/ — file findings, never fix; conventions replicated
+    verbatim from the LEFTOVER/URT/IOMMU/VMM cycles; anchors re-
+    derived at f7beefc6; TCG-only evidence, never hardware. Prior-
+    lane pin fallout expected: every prior-lane tally-literal pin
+    asserting `findings-filed` 23 (r_lo_audit1's readme cell and
+    its ancestors' equivalents) fails on the legitimately bumped
+    24 — the documented stale-literal class every audit lane
+    lands. Prior lanes' pins untouched per convention — the next
+    corrective re-aims. (The `| audit-plat-1 |` row sits inside
+    every prior END-pin's `| audit-` whitelist — no ledger-row
+    fallout.)
+
+── GATE OUTPUT (verbatim) ──────────────────────────────────────────
+
+GATE OUTPUT RECORDED BELOW — host suite + abi freeze + cargo check
+run verbatim; results appended at gate time.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 39.29s
+    Running unittests src/lib.rs (kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-*)
+<12 r_plat_audit1 tests pass; 3,998 of 4,019 total>
+failures:
+    r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+        -> "unexpected mod after r_iommu_r1_corr: pub mod r_plat_audit1;"
+        (prior-lane END-position pin — the documented stale-literal
+         fallout class; r_iommu_r1_corr asserted its own mod was the
+         last in lib.rs. This lane's `pub mod r_plat_audit1;` sits at
+         lib.rs END per commission. Prior pins untouched — the next
+         corrective re-aims.)
+    r_tcb_audit1::tests::readme_tally_row_present
+        -> "audit tally drifted"
+        (same class: r_tcb_audit1 asserts the pre-24 `findings-filed`
+         tally literal; this lane legitimately bumped it to 24. Prior
+         pins untouched.)
+test result: FAILED. 3998 passed; 2 failed; 19 ignored; 0 measured; 0 filtered out
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+(524 warnings — the inherited warning population, all pre-existing;
+ the two error-mention lines in the tail are unsafe_op_in_unsafe_fn
+ lint diagnostics inside a warning block, not hard errors: the check
+ exits 0.)
+
+Also re-verified this session (not a gate): `cargo check -p
+veridian-kernel --features pci-program` FAILS E0433 "cannot find
+`wiring` in `platform`" at virtio/boot_selftest.rs — the
+mechanically-verified feature-combination break filed as F-PLAT-1-5.
