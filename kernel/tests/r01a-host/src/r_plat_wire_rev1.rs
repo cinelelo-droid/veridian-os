@@ -785,7 +785,8 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 8] = [
+        // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
+        const SUCCESSORS: [&str; 9] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -794,6 +795,7 @@ mod tests {
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_llm_corr1;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

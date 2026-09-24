@@ -278,9 +278,11 @@ fn rope(head: &mut [f32], pos: usize, theta: f32) {
     let d = head.len();
     let mut i = 0usize;
     while i + 1 < d {
-        let freq = libm::powf(theta, -(2.0 * (i / 2) as f32) / d as f32);
-        let ang = pos as f32 * freq;
-        let (c, s) = (libm::cosf(ang), libm::sinf(ang));
+        // f64 promotion (F-LLM-1-14), same bound as the gguf impl:
+        // `pos` stays exact to ROPE_F64_POS_EXACT_MAX (2^53).
+        let freq = libm::pow(theta as f64, -(2.0 * (i / 2) as f64) / d as f64);
+        let ang = pos as f64 * freq;
+        let (c, s) = (libm::cos(ang) as f32, libm::sin(ang) as f32);
         let (x0, x1) = (head[i], head[i + 1]);
         head[i] = x0 * c - x1 * s;
         head[i + 1] = x0 * s + x1 * c;
@@ -322,11 +324,22 @@ impl<'w> ForwardModel for TinyTransformer<'w> {
         if token as usize >= cfg.vocab {
             return Err(DecodeError::TokenOutOfVocab(token));
         }
+        let nq = cfg.n_heads * cfg.head_dim;
+        let nkv = cfg.kv_heads * cfg.head_dim;
+        // The same nine-field contract as the gguf impl — every
+        // consumed buffer at its consumed length, scores bounded by
+        // the RING's capacity (the variable len derives from), not
+        // cfg.context (F-LLM-1-10: the parity check must gate the
+        // same quantity it consumes).
         if scratch.logits.len() < cfg.vocab
             || scratch.x.len() < cfg.dim
-            || scratch.q.len() < cfg.n_heads * cfg.head_dim
-            || scratch.k_all.len() < cfg.kv_heads * cfg.head_dim
-            || scratch.scores.len() < cfg.context
+            || scratch.xn.len() < cfg.dim
+            || scratch.q.len() < nq
+            || scratch.k_all.len() < nkv
+            || scratch.v_all.len() < nkv
+            || scratch.attn.len() < nq
+            || scratch.scores.len() < kv.capacity_tokens()
+            || scratch.ff.len() < cfg.hidden
         {
             return Err(DecodeError::BufferTooSmall);
         }
@@ -334,19 +347,23 @@ impl<'w> ForwardModel for TinyTransformer<'w> {
         // pos comes from the ring's absolute counter — unique across
         // evictions, so RoPE angles stay distinct post-cap (F-LLM-1-2).
         let pos = kv.pos_head();
-        let nq = cfg.n_heads * cfg.head_dim;
-        let nkv = cfg.kv_heads * cfg.head_dim;
         let emb_len = cfg.vocab * cfg.dim;
 
-        // x = embedding row
-        scratch
-            .x
-            .copy_from_slice(&self.f32w[token as usize * cfg.dim..token as usize * cfg.dim + cfg.dim]);
+        // x = embedding row — the offset is checked and the row is
+        // bound-probed (F-LLM-1-10), the write bounded to `..cfg.dim`.
+        let emb_off = (token as usize)
+            .checked_mul(cfg.dim)
+            .ok_or(DecodeError::BadModel("embed row overflow"))?;
+        scratch.x[..cfg.dim].copy_from_slice(
+            self.f32w
+                .get(emb_off..emb_off + cfg.dim)
+                .ok_or(DecodeError::BadModel("embed row out of arena"))?,
+        );
 
         for l in 0..cfg.n_layers {
             let offs = self.layer_offsets(l);
 
-            rmsnorm(scratch.x, &self.f32w[offs.att_gamma..offs.att_gamma + cfg.dim], scratch.xn);
+            rmsnorm(&scratch.x[..cfg.dim], &self.f32w[offs.att_gamma..offs.att_gamma + cfg.dim], &mut scratch.xn[..cfg.dim]);
 
             // Q/K/V projections (INT4 GEMM via microtensor dispatch)
             self.matvec(offs.wq_p, offs.wq_s, nq, cfg.dim, scratch.xn, scratch.q)?;
@@ -409,9 +426,9 @@ impl<'w> ForwardModel for TinyTransformer<'w> {
                 scratch.x[i] += scratch.xn[i];
             }
 
-            rmsnorm(scratch.x, &self.f32w[offs.ffn_gamma..offs.ffn_gamma + cfg.dim], scratch.xn);
+            rmsnorm(&scratch.x[..cfg.dim], &self.f32w[offs.ffn_gamma..offs.ffn_gamma + cfg.dim], &mut scratch.xn[..cfg.dim]);
             self.matvec(offs.w1_p, offs.w1_s, cfg.hidden, cfg.dim, scratch.xn, scratch.ff)?;
-            for v in scratch.ff.iter_mut() {
+            for v in scratch.ff[..cfg.hidden].iter_mut() {
                 if *v < 0.0 {
                     *v = 0.0;
                 }
@@ -424,7 +441,7 @@ impl<'w> ForwardModel for TinyTransformer<'w> {
 
         // final norm + head GEMM → logits
         let out_gamma = emb_len + 2 * cfg.n_layers * cfg.dim;
-        rmsnorm(scratch.x, &self.f32w[out_gamma..out_gamma + cfg.dim], scratch.xn);
+        rmsnorm(&scratch.x[..cfg.dim], &self.f32w[out_gamma..out_gamma + cfg.dim], &mut scratch.xn[..cfg.dim]);
         self.matvec(
             self.head_w_packed(),
             self.head_w_scales(),

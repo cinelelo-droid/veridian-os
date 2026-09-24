@@ -87,6 +87,24 @@ impl GgmlType {
             .checked_mul(self.block_bytes())
             .ok_or(GgufError::DimOverflow)
     }
+
+    /// `true` when `dequant_row` carries a typed decode arm for the
+    /// type — F32/F16 + the five quant blocks. Direct-integer types
+    /// (I8/I16/I32/I64/F64) size fine under `byte_size` but have no
+    /// row dequant: bind must refuse them eagerly rather than let
+    /// the refusal fire lazily mid-forward (F-LLM-1-13).
+    pub const fn has_row_dequant(self) -> bool {
+        matches!(
+            self,
+            Self::F32
+                | Self::F16
+                | Self::Q4_0
+                | Self::Q4_1
+                | Self::Q5_0
+                | Self::Q5_1
+                | Self::Q8_0
+        )
+    }
 }
 
 /// IEEE-754 half → f32 (exact, no std math).

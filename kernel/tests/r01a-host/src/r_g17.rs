@@ -438,11 +438,13 @@ mod tests {
         // Re-aim (u24): `| U` wave rows may follow `| g17`.
         // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
+        // Re-aim (a-llm-corr): `| a-` family rows may follow.
         assert!(
             last.starts_with("| g")
                 || last.starts_with("| U")
                 || last.starts_with("| plat-")
-                || last.starts_with("| audit-"),
+                || last.starts_with("| audit-")
+                || last.starts_with("| a-"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -514,12 +516,14 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 5] = [
+        // Re-aim (a-llm-corr): the corr lane lands at END.
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_llm_corr1;",
         ];
         for m in &mods[mine + 1..] {
             assert!(

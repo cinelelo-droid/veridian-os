@@ -280,6 +280,20 @@ pub const TOOL_REFUSED_RUN_BOUND: &[u8] = b"refused run-bound";
 /// printed on the console) — or the line carried an exit-family
 /// segment, which the gate never honors mid-tool.
 pub const TOOL_REFUSED_DISPATCH: &[u8] = b"refused dispatch";
+/// `run: verb not allowed`: a `;`/`&&`/`||` chain segment or `|`
+/// stage whose head token is outside TOOL_RUN_VERBS ∪ TOOL_VERBS —
+/// the whole-line gate that keeps the confirmed line inside the
+/// alphabet `propose` displays (F-LLM-1-11).
+pub const TOOL_REFUSED_RUN_VERB: &[u8] = b"refused run: verb not allowed";
+/// The chain-grammar bounds the whole-line gate mirrors from the
+/// caller's `dispatch_line`: ≤`TOOL_RUN_CHAIN_MAX` `;`/`&&`/`||`
+/// segments and ≤`TOOL_RUN_STAGES_MAX` `|` stages per segment
+/// (the run payload is a command list, never a script — control
+/// keywords fail the verb census like any unlisted head).
+pub const TOOL_RUN_CHAIN_MAX: usize = 8;
+/// `|` stages inside one `;`/`&&`/`||` segment — the U21
+/// `PIPE_SEGS_MAX` bound's value verbatim.
+pub const TOOL_RUN_STAGES_MAX: usize = 8;
 
 // ── The write arm's named bounds (G.12) ───────────────────────────
 
@@ -775,6 +789,177 @@ pub fn run_verb(line: &str) -> &str {
 /// whole verb set).
 pub fn run_verb_ok(verb: &str) -> bool {
     TOOL_RUN_VERBS.contains(&verb)
+}
+
+/// `[A-Za-z_][A-Za-z0-9_]*` — the shell's `u19_name_shape` verbatim.
+fn run_name_shape(name: &[u8]) -> bool {
+    !name.is_empty()
+        && (name[0].is_ascii_alphabetic() || name[0] == b'_')
+        && name[1..]
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// `NAME=VAL` command-shape probe — the shell's `u19_assign_shape`
+/// verbatim: an `=` past a name-shaped head.
+fn run_assign_shape(head: &[u8]) -> bool {
+    match head.iter().position(|&b| b == b'=') {
+        Some(eq) => eq != 0 && run_name_shape(&head[..eq]),
+        None => false,
+    }
+}
+
+/// A stage's verb token — the shell's `u21_stage_verb` verbatim:
+/// leading `NAME=VAL` words skip, the first non-assign word is the
+/// verb, `b""` when the stage is assign-only.
+fn run_stage_verb<'a>(stage: &'a [u8]) -> &'a [u8] {
+    let mut rest = stage;
+    loop {
+        let head_end =
+            rest.iter().position(|&b| b == b' ').unwrap_or(rest.len());
+        if !run_assign_shape(&rest[..head_end]) {
+            return &rest[..head_end];
+        }
+        match rest[head_end..].iter().position(|&b| b != b' ') {
+            Some(p) => rest = &rest[head_end + p..],
+            None => return b"",
+        }
+    }
+}
+
+/// Membership in the union alphabet — mutate verbs ∪ the fifteen
+/// observation verbs a confirmed line may run.
+fn run_verb_union(verb: &[u8]) -> bool {
+    TOOL_RUN_VERBS
+        .iter()
+        .chain(TOOL_VERBS.iter())
+        .any(|v| v.as_bytes() == verb)
+}
+
+/// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
+/// rides the caller's own `dispatch_line`, which splits on
+/// `;`/`&&`/`||` into chain segments and bare `|` into pipe stages
+/// — a tail segment reaches the full dispatch alphabet. This gate
+/// replays the scan: quote-aware (`'`/`"` carry bytes verbatim,
+/// never connectors), `#` comment iff segment-start or space-led,
+/// `0x02`/`0x01` normalizing sentinels for segment/stage bounds,
+/// then EVERY segment head — and every `|` stage head inside it —
+/// must be ∈ TOOL_RUN_VERBS ∪ TOOL_VERBS (assign-only stages and
+/// control keywords refuse like any unlisted head: the payload is
+/// a command list, never a script). `false` → the typed
+/// `run: verb not allowed` refusal before any `propose`.
+pub fn run_line_ok(line: &str) -> bool {
+    // The normalized scan: 0x02 ends a chain segment, 0x01 a pipe
+    // stage (unreachable printable input — the U21 convention).
+    let mut nbuf = [0u8; TOOL_RUN_LINE_MAX];
+    let mut nlen = 0usize;
+    let mut seg_i = 0usize;
+    let mut pipes = 0usize;
+    let mut seg_bytes = 0usize;
+    let mut last_b = 0u8;
+    let mut quote = 0u8;
+    let line = line.as_bytes();
+    let mut i = 0usize;
+    while i < line.len() {
+        let b = line[i];
+        if quote != 0 {
+            if b == quote {
+                quote = 0;
+            } else if nlen < nbuf.len() {
+                nbuf[nlen] = b;
+                nlen += 1;
+                seg_bytes += 1;
+                last_b = b;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'\'' || b == b'"' {
+            quote = b;
+            i += 1;
+            continue;
+        }
+        if b == b'#' && (seg_bytes == 0 || last_b == b' ') {
+            break;
+        }
+        let wide = if b == b'&' && line.get(i + 1) == Some(&b'&') {
+            Some(1u8)
+        } else if b == b'|' && line.get(i + 1) == Some(&b'|') {
+            Some(2u8)
+        } else {
+            None
+        };
+        if b == b';' || wide.is_some() {
+            i += if wide.is_some() { 2 } else { 1 };
+            seg_i += 1;
+            if seg_i >= TOOL_RUN_CHAIN_MAX {
+                return false;
+            }
+            if nlen < nbuf.len() {
+                nbuf[nlen] = 0x02;
+                nlen += 1;
+            }
+            seg_bytes = 0;
+            last_b = 0x02;
+            pipes = 0;
+            continue;
+        }
+        if b == b'|' {
+            if pipes >= TOOL_RUN_STAGES_MAX - 1 {
+                return false;
+            }
+            pipes += 1;
+            if nlen < nbuf.len() {
+                nbuf[nlen] = 0x01;
+                nlen += 1;
+                seg_bytes += 1;
+                last_b = 0x01;
+            }
+            i += 1;
+            continue;
+        }
+        if nlen < nbuf.len() {
+            nbuf[nlen] = b;
+            nlen += 1;
+            seg_bytes += 1;
+            last_b = b;
+        }
+        i += 1;
+    }
+    // The census: every segment head, every `|` stage head inside
+    // it — membership in the union alphabet or the line refuses.
+    for seg in nbuf[..nlen].split(|&b| b == 0x02) {
+        let mut s = 0usize;
+        let mut e = seg.len();
+        while s < e && seg[s] == b' ' {
+            s += 1;
+        }
+        while e > s && seg[e - 1] == b' ' {
+            e -= 1;
+        }
+        let seg = &seg[s..e];
+        if seg.is_empty() {
+            continue;
+        }
+        for stage in seg.split(|&b| b == 0x01) {
+            let mut x = 0usize;
+            let mut y = stage.len();
+            while x < y && stage[x] == b' ' {
+                x += 1;
+            }
+            while y > x && stage[y - 1] == b' ' {
+                y -= 1;
+            }
+            if x == y {
+                return false;
+            }
+            let verb = run_stage_verb(&stage[x..y]);
+            if verb.is_empty() || !run_verb_union(verb) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// The write arm's name grammar: `assist_mem_<slug>` with

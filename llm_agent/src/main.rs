@@ -35,6 +35,10 @@ const SCALE_PER_TENSOR: usize = 0;
 const SCALE_PER_GROUP: usize = 1;
 const AP_CPU_MASK: u64 = 0b1110;
 const SMP_SMOKE_DIM: usize = 8;
+/// Bounded spin window for `retire_job_ptrs`'s in-flight drain —
+/// on the unreachable timeout the marker prints the class rather
+/// than lie that the window is empty (F-LLM-1-15).
+const RETIRE_DRAIN_SPINS: usize = 100_000;
 
 static WORKERS_STARTED: AtomicUsize = AtomicUsize::new(0);
 static WORKER_READY_BITS: AtomicU64 = AtomicU64::new(0);
@@ -62,6 +66,16 @@ static JOB_AVX_COUNT: AtomicUsize = AtomicUsize::new(0);
 // old generation can never satisfy a wait on a newer one.
 static JOB_DONE_GEN: [AtomicU64; LLM_WORKER_COUNT] =
     [const { AtomicU64::new(0) }; LLM_WORKER_COUNT];
+// F-LLM-1-15: claim-epoch + in-flight counter — a worker increments
+// IN_FLIGHT under the current epoch before touching the published
+// pointer set; the master bumps the epoch at retire (a claimant
+// that slipped between its increment and its epoch re-load backs
+// out before any pointer touch) then drains the counter before the
+// caller's buffers may die. The retire window is thus provably
+// unreferenced — SeqCst makes inc↔drain + epoch↔recheck a Dekker
+// pair (one side always observes the other).
+static JOB_CLAIM_IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+static JOB_CLAIM_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
@@ -377,6 +391,22 @@ extern "C" fn microtensor_worker_entry() -> ! {
 }
 
 fn process_worker_job(worker_idx: usize) {
+    // F-LLM-1-15: claim under the current epoch — the increment
+    // paired with the epoch re-load makes the in-flight window
+    // visible to the master's retire drain; an epoch that moved
+    // between the two means retire already committed and this
+    // claim backs out before any pointer touch.
+    let claim_epoch = JOB_CLAIM_EPOCH.load(Ordering::SeqCst);
+    JOB_CLAIM_IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
+    if JOB_CLAIM_EPOCH.load(Ordering::SeqCst) != claim_epoch {
+        JOB_CLAIM_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+        return;
+    }
+    process_claimed_job(worker_idx);
+    JOB_CLAIM_IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+}
+
+fn process_claimed_job(worker_idx: usize) {
     let kind = JOB_KIND.load(Ordering::Acquire);
     let active = JOB_ACTIVE_WORKERS.load(Ordering::Acquire);
     let m = JOB_M.load(Ordering::Relaxed);
@@ -463,12 +493,10 @@ fn run_smp_f32(
     let backend = process_master_f32(a, b, result, active, m, k, n);
     let ok = wait_for_workers(active, job_gen);
     // Retire the published pointers — consumed or refused, this
-    // generation's write window closes here (F-LLM-1-3).
-    JOB_C_PTR.store(0, Ordering::Relaxed);
-    JOB_A_PTR.store(0, Ordering::Relaxed);
-    JOB_B_PTR.store(0, Ordering::Relaxed);
-    JOB_Q_BYTES_PTR.store(0, Ordering::Relaxed);
-    JOB_SCALE_PTR.store(0, Ordering::Relaxed);
+    // generation's write window closes here (F-LLM-1-3), and the
+    // epoch bump + in-flight drain prove the retired set is
+    // unreferenced before the caller's buffers die (F-LLM-1-15).
+    retire_job_ptrs();
     let cycles = microtensor::rdtsc().wrapping_sub(start);
     if !ok {
         print("[llm_agent] SMP job failed gen=");
@@ -513,10 +541,7 @@ fn run_smp_int4(
     signal_workers(active);
     let backend = process_master_int4(a, b, result, active, m, k, n);
     let ok = wait_for_workers(active, job_gen);
-    JOB_C_PTR.store(0, Ordering::Relaxed);
-    JOB_A_PTR.store(0, Ordering::Relaxed);
-    JOB_Q_BYTES_PTR.store(0, Ordering::Relaxed);
-    JOB_SCALE_PTR.store(0, Ordering::Relaxed);
+    retire_job_ptrs();
     let cycles = microtensor::rdtsc().wrapping_sub(start);
     if !ok {
         print("[llm_agent] SMP job failed gen=");
@@ -619,6 +644,32 @@ fn wait_for_worker_idle(active: usize) -> bool {
     print_u64(WORKER_IDLE_BITS.load(Ordering::Acquire) & target);
     print("\n");
     false
+}
+
+/// Retire the job's published pointer set (F-LLM-1-15): the stores
+/// close the write window for LATE claimants (their null-check),
+/// the epoch bump ejects a claimant that slipped between its
+/// in-flight increment and its epoch re-load, and the bounded drain
+/// waits out claims that arrived legally — the retired pointers are
+/// provably unreferenced before the caller's buffers die. On the
+/// (unreachable-on-this-stack) drain timeout the marker prints the
+/// class loudly rather than lying that the window is empty.
+fn retire_job_ptrs() {
+    JOB_C_PTR.store(0, Ordering::Relaxed);
+    JOB_A_PTR.store(0, Ordering::Relaxed);
+    JOB_B_PTR.store(0, Ordering::Relaxed);
+    JOB_Q_BYTES_PTR.store(0, Ordering::Relaxed);
+    JOB_SCALE_PTR.store(0, Ordering::Relaxed);
+    JOB_CLAIM_EPOCH.fetch_add(1, Ordering::SeqCst);
+    let mut spins = 0usize;
+    while JOB_CLAIM_IN_FLIGHT.load(Ordering::SeqCst) != 0 {
+        yield_now();
+        spins += 1;
+        if spins >= RETIRE_DRAIN_SPINS {
+            print("[llm_agent] retire drain timeout — in-flight claimant\n");
+            break;
+        }
+    }
 }
 
 /// Every active worker's done-generation reaches `job_gen` → the job's
