@@ -9330,3 +9330,18 @@ pub mod r_iommu_r1_corr;
 // note, the corrective report + ledger-row-END + sidecar fields,
 // and the kernel/src recount cell (unchanged — userland-only lane).
 pub mod r_urt_corr;
+
+// r_urt_rev1 — urt-rev-1 (review/urt-1) pins: adversarial + fidelity
+// review of merged `a-urt-corr` at `f7beefc6` — the six claim
+// mechanisms re-verified on merged truth, the U19 cross-lane
+// composition closed (u19 verbs never take u14_parent_check;
+// `$`-expansion lands pre-dispatch), the tool lane's charset-locked
+// name grammar, the relocation cells (stage span exactly
+// [1065,1128) once, vacancy adjacency, agent_frame_budget's dynamic
+// fence, the vacated 3700 window + revived Phase-5 leg), the REVISE
+// residuals pinned present for the corrective (u5_spawn's stale
+// 3760 literal, the fold doc's "every consumer" overclaim vs
+// assistant::stream_fetch), the report/ledger-END/sidecar fields,
+// `pub mod r_urt_rev1;` LAST, and the merged recount cells
+// 248/146,488/570/135.
+pub mod r_urt_rev1;
