@@ -266,7 +266,10 @@ mod tests {
                 // Re-aim (llm-r1-rev): the review lane's mod lands at END.
                 || last.trim() == "pub mod r_llm_r1_rev;"
                 // Re-aim (u28): the history lane's mod lands at END.
-                || last.trim() == "pub mod r_u28;",
+                || last.trim() == "pub mod r_u28;"
+                || last.trim() == "pub mod r_llm_r1_rev;"
+                // Re-aim (llm-r2-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_llm_r2_corr;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -413,6 +416,11 @@ mod tests {
             "cat $(rmdir d)",
             // The bounds arms still bind on `$(`-carrying lines.
             "ls;ls;ls;ls;ls;ls;ls;ls;$(cat x)",
+            // Re-aim (llm-r2-corr): F-LLM-R1-REV-1 RESOLVED — a
+            // leading `NAME=VAL` word inside a span writes the
+            // persistent SHELL_VAR_* table: mutation through the
+            // assign arm, now refused like the redirect arm.
+            "cat $(X=1 cat tmp:x)",
         ] {
             assert!(
                 !tc::run_line_ok(line),
@@ -429,7 +437,6 @@ mod tests {
             "ls $(cat tmp:x)",
             "cat $(ls; cat tmp:x)",
             "cat $(ls | grep x)",
-            "cat $(X=1 cat tmp:x)",
         ] {
             assert!(
                 tc::run_line_ok(line),

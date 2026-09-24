@@ -1409,7 +1409,10 @@ mod tests {
         // the toolcall gate-consult comment names it (+3).
         // Re-aim (g18-r1-corr): +26 on assist_toolcall (bound
         // restatement) and +16 on toolcall (row-prefix arm).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_426);
+        // Re-aim (llm-r2-corr): +100 on assist_toolcall (the
+        // span census grew: `>`/`NAME=VAL` arms, dispatchability,
+        // the U21 pipe census, the F-2 named bound).
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_526);
         assert_eq!(count("userland_rt/src/toolcall.rs"), 2_480);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
@@ -1820,7 +1823,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 12] = [
+        const LAST_OK: [&str; 13] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1833,6 +1836,15 @@ mod tests {
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
+            "pub mod r_llm_r2_corr;",
+        // Re-aim (llm-rev-1): successor admitted at END.
+        // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (llm-r1-corr): successor admitted at END.
+        // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
+        // Re-aim (llm-r1-rev): successor admitted at END.
+        // Re-aim (u28): successor admitted at END.
+        // Re-aim (llm-r2-corr): successor admitted at END.
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

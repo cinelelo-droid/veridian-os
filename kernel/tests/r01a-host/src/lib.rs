@@ -9680,3 +9680,12 @@ pub mod r_llm_r1_rev;
 // U28: command history — the bounded in-RAM ring + `!n`/`!!`/`!prefix`
 // re-execution, recorded at the REPL read loop before dispatch.
 pub mod r_u28;
+
+// corr/llm-r2 — the llm-r1-rev corrective: `$(`-span census
+// grown to the full connector alphabet (`>`/`>>` + `NAME=VAL`
+// heads refuse inside spans), dispatchability (mem/lookup
+// refuse at both depths), and the U21 pipe-role census applied
+// at both depths; the F-2 raw-vs-expanded bound named in the
+// gate's own doc. Live probes on the production `run_line_ok`;
+// re-aims equal-or-greater with markers.
+pub mod r_llm_r2_corr;

@@ -606,7 +606,10 @@ mod tests {
             *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;"
                 // Re-aim (llm-r1-rev): the review lane's mod may sit at END.
                 || *last_mod == "pub mod r_llm_r1_rev;"
-                || *last_mod == "pub mod r_u28;",
+                || *last_mod == "pub mod r_u28;"
+                || *last_mod == "pub mod r_llm_r1_rev;"
+                // Re-aim (llm-r2-corr): the corrective's mod lands at END.
+                || *last_mod == "pub mod r_llm_r2_corr;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

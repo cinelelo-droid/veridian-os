@@ -408,16 +408,18 @@ mod tests {
         // to every union — each size grows +1.
         // Re-aim (u28): the history lane appended `r_u28` to every
         // union — each whitelist grew +1 once more.
+        // Re-aim (llm-r2-corr): the corrective appended
+        // `r_llm_r2_corr` to every union — each size grows +1.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 35),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 28),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 26),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 23),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 22),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 19),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 29),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 31),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 18),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 36),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 29),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 27),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 24),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 23),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 20),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 30),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 32),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 19),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -485,6 +487,12 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_u28;\""),
                 "{path}: u28 successor not admitted"
+            );
+            // Re-aim (llm-r2-corr): the corrective's mod is
+            // admitted to every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_llm_r2_corr;\""),
+                "{path}: llm-r2-corr successor not admitted"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -767,7 +775,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 13] = [
+        const SUCCESSORS: [&str; 14] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -781,6 +789,7 @@ mod tests {
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
+            "pub mod r_llm_r2_corr;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
@@ -788,6 +797,7 @@ mod tests {
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): successor admitted at END.
         // Re-aim (u28): successor admitted at END.
+        // Re-aim (llm-r2-corr): successor admitted at END.
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

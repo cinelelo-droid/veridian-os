@@ -96,10 +96,14 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
+        // Re-aim (llm-r2-corr): the corrective's `| llm-` row may
+        // land at END — the `| llm-` prefix already whitelists it.
         assert!(
             last.starts_with("| llm-r1-rev |")
                 // Re-aim (u28): the history lane's `| U` row may end.
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (llm-r2-corr): the corrective's row may end.
+                || last.starts_with("| llm-r2-corr |"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -146,9 +150,12 @@ mod tests {
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (u28): the history lane's mod lands at END.
+        // Re-aim (u28): the history lane's mod lands at END.
+        // Re-aim (llm-r2-corr): the corrective's mod lands at END.
         assert!(
             last.trim() == "pub mod r_llm_r1_rev;"
-                || last.trim() == "pub mod r_u28;",
+                || last.trim() == "pub mod r_u28;"
+                || last.trim() == "pub mod r_llm_r2_corr;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -179,16 +186,20 @@ mod tests {
     // ── F-LLM-R1-REV-1 (M): mutation legs admitted inside `$(` ──
 
     /// Live probes on the REAL `run_line_ok` (`#[path]`-mounted):
-    /// `echo`'s `>`/`>>` arms and `NAME=VAL` leading assigns are
+    /// `echo`'s `>`/`>>` arms and `NAME=VAL` leading assigns were
     /// ADMITTED inside the span — both mutate (fs writes through
     /// `u14_write_gate`, session-var writes through
-    /// `u19_store`). The named mutate heads still refuse — the
-    /// hole is the admitted verb's own write arm, not a census
-    /// collapse.
+    /// `u19_store`). Re-aim (llm-r2-corr): F-LLM-R1-REV-1 RESOLVED
+    /// — the legs are now the refusals: `>`/`>>` refuse at the
+    /// raw byte inside `$(` (quoted or not — `cmd_echo`'s
+    /// `find('>')` runs on the quote-stripped arg) and a leading
+    /// `NAME=VAL` head refuses through the same
+    /// `u19_assign_shape` membership. Asserting the post-fix
+    /// truth is stronger than the stale admit it replaces.
     #[test]
-    fn f1_inner_mutation_legs_admitted_probes() {
+    fn f1_inner_mutation_legs_refuse_probes() {
         use crate::assist_toolcall as tc;
-        // Admitted mutation legs — the finding.
+        // The finding's mutation legs — refused post-fix.
         for line in [
             "touch $(echo hi > tmp:x)",
             "touch $(echo hi >> tmp:x)",
@@ -198,8 +209,8 @@ mod tests {
             "cat $(echo hi > tmp:x)",
         ] {
             assert!(
-                tc::run_line_ok(line),
-                "the finding's admitted mutation leg refused: {line}"
+                !tc::run_line_ok(line),
+                "the finding's mutation leg still admitted: {line}"
             );
         }
         // The named mutate heads still refuse — the census
@@ -257,9 +268,11 @@ mod tests {
             "fn run_line_gate(line: &[u8], depth: usize) -> bool {",
         );
         let g = flat(gate);
+        // Re-aim (llm-r2-corr): the `>` arm is now REQUIRED — the
+        // census covers the full connector alphabet inside `$(`.
         assert!(
-            !g.contains("b'>'"),
-            "a `>` arm exists in the gate — redirect parsing claim drifted"
+            g.contains("b'>'"),
+            "the `>` arm is missing from the gate — the redirect census drifted"
         );
     }
 
@@ -299,21 +312,31 @@ mod tests {
         ] {
             assert!(shell.contains(needle), "dispatch machinery moved `{needle}`");
         }
+        // Re-aim (llm-r2-corr): the divergence is pinned NAMED —
+        // the gate's own doc names the refuse-direction bound as
+        // deliberate (censused as-written vs post-expansion), the
+        // safe direction for a gate whose display must bound exec.
+        let tc = flat(&read_anchor(TOOLCALL_SHARED));
+        for needle in ["F-LLM-R1-REV-2", "refuse-side"] {
+            assert!(tc.contains(needle), "the bound is not named `{needle}`");
+        }
     }
 
     // ── F-LLM-R1-REV-3 (n): name-only census gaps ───────────────
 
-    /// The inner census is name-membership, not the grammar:
+    /// The inner census was name-membership, not the grammar:
     /// `mem`/`lookup` ∈ TOOL_VERBS carry no dispatch arm
     /// (`unknown command` inside the capture), and the u21
-    /// pipe-role census (produce-first/consume-last) is
+    /// pipe-role census (produce-first/consume-last) was
     /// unmodeled at depth 1 (`$(wc | echo)`, `$(cat | cat)`
-    /// admit; `pipe unsupported` inside) and — pre-existing —
-    /// at depth 0 (`touch tmp:x | cat` admits, dies typed).
-    /// Harmless admits: every divergence dies typed inside
-    /// dispatch.
+    /// admitted; `pipe unsupported` inside) and — pre-existing —
+    /// at depth 0 (`touch tmp:x | cat` admitted, died typed).
+    /// Re-aim (llm-r2-corr): F-LLM-R1-REV-3 RESOLVED — the gaps
+    /// are now the refusals: dispatchability replaces
+    /// name-membership at both depths, and the u21 pipe census
+    /// applies to `nstages > 1` segments at both depths.
     #[test]
-    fn f3_name_only_census_gaps() {
+    fn f3_name_only_gaps_now_censused() {
         use crate::assist_toolcall as tc;
         for line in [
             "touch $(mem)",
@@ -323,8 +346,8 @@ mod tests {
             "touch tmp:x | cat",
         ] {
             assert!(
-                tc::run_line_ok(line),
-                "a census-gap admit case refused: {line}"
+                !tc::run_line_ok(line),
+                "a census-gap case still admitted: {line}"
             );
         }
         let shell = flat(&read_anchor(SHELL));
@@ -430,8 +453,9 @@ mod tests {
             ("touch $(rm tmp:x)", false),
             ("cat $(echo tmp:x)", true),
             ("touch $(rm tmp:x)", false),
-            ("touch $(echo hi > tmp:x)", true),
-            ("touch $(echo hi > tmp:x)", true),
+            // Re-aim (llm-r2-corr): the mutation leg refuses.
+            ("touch $(echo hi > tmp:x)", false),
+            ("touch $(echo hi > tmp:x)", false),
             ("touch $(rm tmp:x)", false),
         ];
         for (line, want) in cases {
@@ -568,7 +592,9 @@ mod tests {
         // Merged truth: every union is +1 over this lane's own
         // re-aim (the g18-r1-corr admit landed first).
         // Re-aim (u28): every union grew +1 again.
-        for n in ["35", "28", "26", "23", "22", "19", "29", "31", "18"] {
+        // Re-aim (llm-r2-corr): the corrective's admit grew every
+        // union +1 again — the table now reads the post-fix sizes.
+        for n in ["36", "29", "27", "24", "23", "20", "30", "32", "19"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

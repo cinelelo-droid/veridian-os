@@ -176,7 +176,9 @@ mod tests {
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
-            (ASTOOL, 1426),
+            // Re-aim (llm-r2-corr): the span census grew +100 —
+            // merged truth 1,526.
+            (ASTOOL, 1526),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —

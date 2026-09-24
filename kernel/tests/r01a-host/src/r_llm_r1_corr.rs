@@ -116,7 +116,10 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective's row lands at END.
                 || last.starts_with("| g18-")
                 || last.starts_with("| audit-")
-                || last.starts_with("| llm-r1-rev |"),
+                || last.starts_with("| llm-r1-rev |")
+                // Re-aim (llm-r2-corr): the corrective's `| llm-`
+                // row lands at END — admitted equal-or-greater.
+                || last.starts_with("| llm-r2-corr |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -173,7 +176,10 @@ mod tests {
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 || last.trim() == "pub mod r_llm_r1_rev;"
                 // Re-aim (u28): the history lane's mod lands at END.
-                || last.trim() == "pub mod r_u28;",
+                || last.trim() == "pub mod r_u28;"
+                || last.trim() == "pub mod r_llm_r1_rev;"
+                // Re-aim (llm-r2-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_llm_r2_corr;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -198,6 +204,14 @@ mod tests {
     /// admission `cat $(echo tmp:x)` passes, along with the
     /// observation inner census (`ls`/`cat`/`grep` inner heads).
     /// The gate admits iff the live grammar admits — proven.
+    /// Re-aim (llm-r2-corr): F-LLM-R1-REV-2 named the bound the
+    /// iff-claim missed — the gate censuses the line as-written
+    /// while dispatch re-censuses post-expansion, so a `$(` in a
+    /// leading assign-word or in head position refuses though
+    /// the grammar would run it. The divergence is refuse-side
+    /// only — deliberate, and the safe direction — never the
+    /// admit direction — for a gate whose display must bound
+    /// what exec can do.
     #[test]
     fn f_rev_1_1_subst_payloads_refuse_probes() {
         use crate::assist_toolcall as tc;
@@ -237,6 +251,11 @@ mod tests {
             "cat $(rmdir d)",
             // Unlisted inner heads refuse; `$(`-only lines refuse
             // on the head; nested/unclosed are the typed classes.
+            // Re-aim (llm-r2-corr): F-LLM-R1-REV-1 RESOLVED — a
+            // leading `NAME=VAL` word inside a span writes the
+            // persistent SHELL_VAR_* table: mutation through the
+            // assign arm, now refused like the redirect arm.
+            "cat $(X=1 cat tmp:x)",
             "touch $(rm tmp:x; run /bin/x)",
             "touch $(rm tmp:x | wc)",
             "$(rm tmp:x)",
@@ -259,7 +278,6 @@ mod tests {
             "ls $(cat tmp:x)",
             "cat $(ls; cat tmp:x)",
             "cat $(ls | grep x)",
-            "cat $(X=1 cat tmp:x)",
             // The untouched outer grammar.
             "touch tmp:a; cat tmp:a",
             "ls 'x;y'",

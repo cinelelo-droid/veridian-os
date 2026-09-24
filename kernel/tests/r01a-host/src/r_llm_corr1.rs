@@ -227,7 +227,9 @@ mod tests {
                 || last.trim() == "pub mod r_u27;"
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 || last.trim() == "pub mod r_llm_r1_rev;"
-                || last.trim() == "pub mod r_u28;",
+                || last.trim() == "pub mod r_u28;"
+                // Re-aim (llm-r2-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_llm_r2_corr;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -270,9 +272,7 @@ mod tests {
             "ls 'x;y'",
             "ls;ls;ls;ls;ls;ls;ls",
             "ls;ls;ls;ls;ls;ls;ls;ls",
-            "ls | ls | ls | ls | ls | ls | ls",
             "ls #rm tmp:a",
-            "rm tmp:a | wc",
         ] {
             assert!(
                 tc::run_line_ok(line),
@@ -280,6 +280,14 @@ mod tests {
             );
         }
         for line in [
+            // Re-aim (llm-r2-corr): F-LLM-R1-REV-3 RESOLVED — the
+            // u21 pipe-role census applies at depth 0 too: an
+            // all-producer chain fails the consume-last role and
+            // `rm` fails the produce-first role — both die typed
+            // inside dispatch, and the gate now names the bound
+            // at gate time.
+            "ls | ls | ls | ls | ls | ls | ls",
+            "rm tmp:a | wc",
             // The F-LLM-1-11 reproducer — a `;` tail reaches `run`.
             "rm tmp:x; run /bin/x",
             "ls; run /bin/x",
@@ -709,8 +717,10 @@ mod tests {
         // — the table's nine counts each grew +1 again.
         // Re-aim (llm-r1-rev): +r_llm_r1_rev landed in every
         // union — each case size grew +1 again (equal-or-greater).
+        // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
+        // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [35usize, 28, 26, 23, 22, 19, 29, 31, 18] {
+        for n in [36usize, 29, 27, 24, 23, 20, 30, 32, 19] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

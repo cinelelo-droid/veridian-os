@@ -519,12 +519,17 @@ mod tests {
     #[test]
     fn u28_lib_end_and_recount() {
         let lib = read_anchor(LIB);
+        // Re-aim (llm-r2-corr): a successor lane's mod may land
+        // after this lane's — every decl following `r_u28` must be
+        // whitelisted.
         let mine = lib.rfind("pub mod r_u28;").expect("r_u28 mod missing");
-        let last_pos = lib.rfind("pub mod ").expect("no pub mod");
-        assert_eq!(
-            last_pos, mine,
-            "r_u28 must be lib.rs's last mod decl"
-        );
+        let tail = &lib[mine + "pub mod r_u28;".len()..];
+        for m in tail.lines().filter(|l| l.trim_start().starts_with("pub mod ")) {
+            assert!(
+                m.trim() == "pub mod r_llm_r2_corr;",
+                "a non-whitelisted mod follows r_u28: {m}"
+            );
+        }
         // Re-derive the merged truth: this lane touches no kernel/src.
         let (mut files, mut loc, mut unsafe_n, mut asm_n) =
             (0usize, 0usize, 0usize, 0usize);
