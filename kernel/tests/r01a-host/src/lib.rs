@@ -9741,3 +9741,10 @@ pub mod r_g20;
 // documented; ddenv clamps + saturating slots; negotiate min==0
 // refused). The pins assert the fixes stay closed.
 pub mod r_shared_corr;
+
+/// audit-vfs-1 (r_vfs_audit1): the 28th external cycle — the VFS
+/// provider machinery (vfs_server + tmpfs + d3_session/d3_contract +
+/// veridian-vfs-core + the client bind/session layer; F-VFS-1-1..8
+/// filed — the `out[2]` delivered-length gap and the sentinel-name
+/// mint; all prior classes verified closed).
+pub mod r_vfs_audit1;
