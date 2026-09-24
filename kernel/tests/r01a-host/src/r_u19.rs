@@ -361,10 +361,12 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
-        // Successor-whitelist (architect merge): U20's row followed.
+        // Re-aim (u21-pipes): U21's `| U` row may follow U20's —
+        // the last row is a `| U` family row; U19's own row must
+        // still be present (checked below).
         assert!(
-            last.starts_with("| U19") || last.starts_with("| U20") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-"),
-            "the last U-ledger U-row must be U19's or a successor's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U19's own row (not necessarily last — successors land after).
         let mine = rows

@@ -108,6 +108,25 @@ const PROMPT: &[u8] = b"veridian> ";
 /// the first ERR reply (typed refusals already print server-side).
 #[inline(never)]
 fn con_write(con: u64, bytes: &[u8]) -> bool {
+    // U21: while a pipeline runs a non-last stage, con_write is the
+    // staging door — the stage's whole output (refusal lines
+    // included) lands in `PIPE_OUT`, never on the wire. An overflow
+    // marks `PIPE_OFLOW` and keeps swallowing so the verb finishes
+    // in place; the runner's `pipe: err too-large` prints after the
+    // stage returns — typed, never a silent truncation.
+    if unsafe { PIPE_CAP } {
+        unsafe {
+            let room = PIPE_MAX - PIPE_OUT_LEN;
+            let n = bytes.len().min(room);
+            (&mut *(&raw mut PIPE_OUT))[PIPE_OUT_LEN..PIPE_OUT_LEN + n]
+                .copy_from_slice(&bytes[..n]);
+            PIPE_OUT_LEN += n;
+            if n < bytes.len() {
+                PIPE_OFLOW = true;
+            }
+        }
+        return true;
+    }
     for chunk in bytes.chunks(cc::CONSOLE_CHUNK_BYTES) {
         let mut w = [0u64; 8];
         w[0] = cc::CONSOLE_OP_WRITE;
@@ -1934,57 +1953,84 @@ fn grep_row(con: u64, line: &[u8], truncated: bool) {
 /// non-substring exit; binary file units print `<nutf8>`.
 #[inline(never)]
 fn cmd_grep(con: u64, arg: Option<&str>) {
-    let Some((pat, name)) = split_two(arg) else {
-        refuse_line(con, "usage: grep <pat> <name>");
-        return;
+    // U21: a single-token `grep <pat>` under an armed pipe reads
+    // the staged rows; an explicit `<name>` operand always wins
+    // over the pipe (file-arg-beats-stdin — the rows go unread).
+    let (pat, name): (&str, Option<&str>) = match split_two(arg) {
+        Some((p, n)) => (p, Some(n)),
+        None => {
+            let p = arg.unwrap_or("").trim();
+            if p.is_empty() || p.contains(' ') {
+                refuse_line(con, "usage: grep <pat> <name>");
+                return;
+            }
+            (p, None)
+        }
     };
     if pat.is_empty() || pat.len() > GREP_PAT_MAX {
         refuse_line(con, "grep: pattern exceeds the 64-byte bound");
         return;
     }
-    let (svc, path) = resolve_ns(name);
-    if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "grep: name exceeds the 32-byte wire bound");
-        return;
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.len() > VFS_NAME_CAP || path.is_empty() {
+            refuse_line(con, "grep: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"grep: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            return;
+        };
+        ep = ep_;
+        print("[SHELL] grep name=");
+        print(name);
+        print(" pat=");
+        print(pat);
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "grep", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        // STAT first — `want=min(D3_BULK_MAX, flen-scanned)` is
+        // fs_copy's arm: `vfs_read_bulk`'s folded short-`Ok`
+        // (`Ambiguous`/`Lapsed` → `Ok(got*8)`) then trips a real
+        // `n < want` anomaly (the io refusal) instead of a wrong
+        // `no-match`/undercount, and the ≤7-B stage pad is never
+        // scanned as content.
+        let (flen_, _) = match fs_stat_typed(ep, path) {
+            Ok(fst) => fst,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "grep", d3_vfs_err_code(w));
+                vfs_bye(ep, Some(fd));
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        flen = flen_;
+    } else {
+        let Some(pb) = pipe else {
+            refuse_line(con, "usage: grep <pat> <name>");
+            return;
+        };
+        flen = pb.len() as u64;
+        print("[SHELL] grep name=- pat=");
+        print(pat);
     }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"grep: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        return;
-    };
-    print("[SHELL] grep name=");
-    print(name);
-    print(" pat=");
-    print(pat);
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "grep", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
-            return;
-        }
-    };
-    // STAT first — `want=min(D3_BULK_MAX, flen-scanned)` is fs_copy's
-    // arm: `vfs_read_bulk`'s folded short-`Ok` (`Ambiguous`/`Lapsed`
-    // → `Ok(got*8)`) then trips a real `n < want` anomaly (the io
-    // refusal) instead of a wrong `no-match`/undercount, and the
-    // ≤7-B stage pad is never scanned as content.
-    let (flen, _) = match fs_stat_typed(ep, path) {
-        Ok(fst) => fst,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "grep", d3_vfs_err_code(w));
-            vfs_bye(ep, Some(fd));
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
-            return;
-        }
-    };
-    // The scan: bulk windows at the fd's own cursor; per-line state
+    // The scan: bulk windows at the input's cursor; per-line state
     // crosses window edges — `tail` holds the live line's last ≤64
     // bytes so a ≤64-B pattern can't miss a match that straddles a
     // `D3_BULK_MAX` boundary.
@@ -2002,12 +2048,22 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
     let mut scanned = 0u64;
     while scanned < flen {
         let want = core::cmp::min(D3_BULK_MAX as u64, flen - scanned);
-        let n = match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
-            Ok(n) => n,
-            Err(code) => {
-                read_err = code;
-                break;
+        let n = match pipe {
+            // Pipe leg: the staged rows feed the same armed-window
+            // scan — no fs door opens, no epoch binds (R-U-4).
+            Some(pb) => {
+                buf[..want as usize].copy_from_slice(
+                    &pb[scanned as usize..(scanned + want) as usize],
+                );
+                want
             }
+            None => match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
+                Ok(n) => n,
+                Err(code) => {
+                    read_err = code;
+                    break;
+                }
+            },
         };
         // Covers the got==0 fold too (want >= 1 inside the loop): a
         // first-word sentinel-alias or transport lapse is the wire's
@@ -2080,9 +2136,11 @@ fn cmd_grep(con: u64, arg: Option<&str>) {
             con_line(con, " more");
         }
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 // ─── U14 file utilities wave 2 (A-U14-FILEOPS) ────────────────────
@@ -2358,11 +2416,10 @@ fn cmd_rmdir(con: u64, arg: Option<&str>) {
 /// can't-know marker, never a silent tail.
 #[inline(never)]
 fn cmd_head(con: u64, arg: Option<&str>) {
-    let Some(arg) = arg else {
-        refuse_line(con, "usage: head [-n N] <name>");
-        return;
-    };
-    let arg = arg.trim();
+    // U21: an absent `<name>` reads `PIPE_IN` when armed — `head`
+    // and `head -n N` both take the staged rows; an explicit name
+    // always wins over the pipe (file-arg-beats-stdin).
+    let arg = arg.unwrap_or("").trim();
     let mut want = HEAD_LINES;
     let mut name = arg;
     if let Some(rest) = arg.strip_prefix("-n") {
@@ -2385,55 +2442,72 @@ fn cmd_head(con: u64, arg: Option<&str>) {
         refuse_line(con, "usage: head [-n N] <name>");
         return;
     }
-    if name.is_empty() || name.contains(' ') {
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
         refuse_line(con, "usage: head [-n N] <name>");
         return;
     }
-    let (svc, path) = resolve_ns(name);
-    if path.is_empty() || path.len() > VFS_NAME_CAP {
-        refuse_line(con, "head: name exceeds the 32-byte wire bound");
+    if !name.is_empty() && name.contains(' ') {
+        refuse_line(con, "usage: head [-n N] <name>");
         return;
     }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"head: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        return;
-    };
-    print("[SHELL] head name=");
-    print(path);
-    print(" n=");
-    print_dec(want);
-    let (flen, ty) = match fs_stat_typed(ep, path) {
-        Ok(pair) => pair,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "head", d3_vfs_err_code(w));
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if !name.is_empty() {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "head: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"head: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            return;
+        };
+        ep = ep_;
+        print("[SHELL] head name=");
+        print(path);
+        print(" n=");
+        print_dec(want);
+        let (flen_, ty) = match fs_stat_typed(ep, path) {
+            Ok(pair) => pair,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "head", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+            print(" is-dir\n");
+            refuse_line(con, "head: is-dir");
             vfs_bye(ep, None);
             let _ = cnode_revoke(ep);
             print("[SHELL] vfs epoch released\n");
             return;
         }
-    };
-    if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
-        print(" is-dir\n");
-        refuse_line(con, "head: is-dir");
-        vfs_bye(ep, None);
-        let _ = cnode_revoke(ep);
-        print("[SHELL] vfs epoch released\n");
-        return;
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "head", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] head name=- n=");
+        print_dec(want);
+        print("\n");
     }
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "head", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
-            return;
-        }
-    };
     let mut buf = [0u8; VFS_READ_WINDOW as usize];
     let mut lbuf = [0u8; GREP_LINE_MAX];
     let mut llen = 0usize;
@@ -2444,7 +2518,18 @@ fn cmd_head(con: u64, arg: Option<&str>) {
     while consumed < flen && consumed < HEAD_MAX_BYTES && shown < want {
         let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
             .min(HEAD_MAX_BYTES - consumed);
-        match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
+        // U21 pipe leg: the staged rows fill the same bounded
+        // window — no fs door opens (R-U-4 read-side only).
+        let got: Result<u64, u64> = match pipe {
+            Some(pb) => {
+                buf[..n_want as usize].copy_from_slice(
+                    &pb[consumed as usize..(consumed + n_want) as usize],
+                );
+                Ok(n_want)
+            }
+            None => userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf),
+        };
+        match got {
             Ok(n) => {
                 // a-urt-corr/F-URT-1-1: a folded short Ok — the
                 // sentinel-shaped content word or lapsed NEXT
@@ -2502,9 +2587,11 @@ fn cmd_head(con: u64, arg: Option<&str>) {
         print_dec(more);
         print("\n");
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 /// `wc <name>` — line/word/byte counts over `WC_MAX_BYTES`-bounded
@@ -2514,14 +2601,13 @@ fn cmd_head(con: u64, arg: Option<&str>) {
 /// non-whitespace run tracked across window edges.
 #[inline(never)]
 fn cmd_wc(con: u64, arg: Option<&str>) {
-    let Some(arg) = arg else {
-        refuse_line(con, "usage: wc [-lwc] <name>");
-        return;
-    };
+    // U21: an absent `<name>` reads `PIPE_IN` when armed —
+    // `wc`/flagged `wc` both take the staged rows; an explicit
+    // name always wins over the pipe (file-arg-beats-stdin).
+    let arg = arg.unwrap_or("").trim();
     // U16: the POSIX `-l|-w|-c` selection flags — absent means all
     // three (the U14 default, kept verbatim). Flag characters are
     // bounded to the wire alphabet; anything else is the usage arm.
-    let arg = arg.trim();
     let mut want_l = false;
     let mut want_w = false;
     let mut want_c = false;
@@ -2542,7 +2628,12 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         }
         name = tail.trim_start();
     }
-    if name.is_empty() || name.contains(' ') || name.starts_with('-') {
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
+        refuse_line(con, "usage: wc [-lwc] <name>");
+        return;
+    }
+    if !name.is_empty() && (name.contains(' ') || name.starts_with('-')) {
         refuse_line(con, "usage: wc [-lwc] <name>");
         return;
     }
@@ -2551,49 +2642,59 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         want_w = true;
         want_c = true;
     }
-    let (svc, path) = resolve_ns(name);
-    if path.is_empty() || path.len() > VFS_NAME_CAP {
-        refuse_line(con, "wc: name exceeds the 32-byte wire bound");
-        return;
-    }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"wc: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        return;
-    };
-    print("[SHELL] wc name=");
-    print(path);
-    let (flen, ty) = match fs_stat_typed(ep, path) {
-        Ok(pair) => pair,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "wc", d3_vfs_err_code(w));
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if !name.is_empty() {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "wc: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"wc: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            return;
+        };
+        ep = ep_;
+        print("[SHELL] wc name=");
+        print(path);
+        let (flen_, ty) = match fs_stat_typed(ep, path) {
+            Ok(pair) => pair,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "wc", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
+            print(" is-dir\n");
+            refuse_line(con, "wc: is-dir");
             vfs_bye(ep, None);
             let _ = cnode_revoke(ep);
             print("[SHELL] vfs epoch released\n");
             return;
         }
-    };
-    if ty == veridian_shared::d3_contract::D3_VFS_TYPE_DIR {
-        print(" is-dir\n");
-        refuse_line(con, "wc: is-dir");
-        vfs_bye(ep, None);
-        let _ = cnode_revoke(ep);
-        print("[SHELL] vfs epoch released\n");
-        return;
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u13_err(con, "wc", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] wc name=-\n");
     }
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u13_err(con, "wc", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
-            return;
-        }
-    };
     let mut buf = [0u8; VFS_READ_WINDOW as usize];
     let mut lines = 0u64;
     let mut words = 0u64;
@@ -2603,7 +2704,18 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
     while consumed < flen && consumed < WC_MAX_BYTES {
         let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
             .min(WC_MAX_BYTES - consumed);
-        match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
+        // U21 pipe leg: the staged rows fill the same bounded
+        // window — no fs door opens (R-U-4 read-side only).
+        let got: Result<u64, u64> = match pipe {
+            Some(pb) => {
+                buf[..n_want as usize].copy_from_slice(
+                    &pb[consumed as usize..(consumed + n_want) as usize],
+                );
+                Ok(n_want)
+            }
+            None => userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf),
+        };
+        match got {
             Ok(n) => {
                 // a-urt-corr/F-URT-1-1: a folded short Ok — the
                 // sentinel-shaped content word or lapsed NEXT
@@ -2658,7 +2770,9 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
             print_dec_sid(con, consumed as u32);
         }
         con_write(con, b" ");
-        con_write(con, name.as_bytes());
+        // The pipe leg's source is the staged buffer — `-` is the
+        // POSIX stdin display name.
+        con_write(con, if name.is_empty() { b"-".as_slice() } else { name.as_bytes() });
         if more == 1 {
             con_write(con, b" +? more");
         }
@@ -2673,9 +2787,11 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         print_dec(more);
         print("\n");
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 /// `stat <name>` — STAT on the routed namespace via the typed arm —
@@ -2725,13 +2841,11 @@ fn cmd_stat(con: u64, name: Option<&str>) {
 /// undecidable, `+? more` the honest tail marker.
 #[inline(never)]
 fn cmd_tail(con: u64, arg: Option<&str>) {
-    let Some(arg) = arg else {
-        refuse_line(con, "usage: tail [-n N] <name>");
-        return;
-    };
+    // U21: an absent `<name>` reads `PIPE_IN` when armed; an
+    // explicit name always wins (file-arg-beats-stdin).
+    let arg = arg.unwrap_or("").trim();
     // `-n N` / `-nN` / `-n=N` — the `head` parse shape verbatim; the
     // operand bound-checks before any door opens.
-    let arg = arg.trim();
     let mut want = TAIL_LINES;
     let mut name = arg;
     if let Some(rest) = arg.strip_prefix("-n") {
@@ -2752,50 +2866,70 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
         refuse_line(con, "usage: tail [-n N] <name>");
         return;
     }
-    if name.is_empty() || name.contains(' ') {
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
         refuse_line(con, "usage: tail [-n N] <name>");
         return;
     }
-    let (svc, path) = resolve_ns(name);
-    if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "tail: name exceeds the 32-byte wire bound");
+    if !name.is_empty() && name.contains(' ') {
+        refuse_line(con, "usage: tail [-n N] <name>");
         return;
     }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"tail: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        return;
-    };
-    print("[SHELL] tail name=");
-    print(path);
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u16_err(con, "tail", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    // STAT arms `flen`; a STAT refusal is the can't-know leg (the
+    // pre-U12 alphabet — the old tail arm's `None` verbatim). The
+    // U21 pipe leg always knows its length — `Some(len)` arms the
+    // coverage math and `start` degenerates to 0
+    // (PIPE_MAX < TAIL_MAX_BYTES), so `earlier` never asserts and
+    // the SEEK probe below is never reached.
+    let flen: Option<u64>;
+    if !name.is_empty() {
+        let (svc, path) = resolve_ns(name);
+        if path.len() > VFS_NAME_CAP || path.is_empty() {
+            refuse_line(con, "tail: name exceeds the 32-byte wire bound");
             return;
         }
-    };
-    // STAT arms `flen`; a STAT refusal is the can't-know leg (the
-    // pre-U12 alphabet — the old tail arm's `None` verbatim).
-    let flen = match fs_stat_typed(ep, path) {
-        Ok((len, ty)) => {
-            if ty == D3_VFS_TYPE_DIR {
-                print(" is-dir\n");
-                refuse_line(con, "tail: is-dir");
-                vfs_bye(ep, Some(fd));
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"tail: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            return;
+        };
+        ep = ep_;
+        print("[SHELL] tail name=");
+        print(path);
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u16_err(con, "tail", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
                 let _ = cnode_revoke(ep);
                 print("[SHELL] vfs epoch released\n");
                 return;
             }
-            Some(len)
-        }
-        Err(_) => None,
-    };
+        };
+        flen = match fs_stat_typed(ep, path) {
+            Ok((len, ty)) => {
+                if ty == D3_VFS_TYPE_DIR {
+                    print(" is-dir\n");
+                    refuse_line(con, "tail: is-dir");
+                    vfs_bye(ep, Some(fd));
+                    let _ = cnode_revoke(ep);
+                    print("[SHELL] vfs epoch released\n");
+                    return;
+                }
+                Some(len)
+            }
+            Err(_) => None,
+        };
+    } else {
+        flen = Some(pipe.unwrap().len() as u64);
+        print("[SHELL] tail name=- n=");
+        print_dec(want);
+        print("\n");
+    }
     let start = match flen {
         Some(flen) => flen.saturating_sub(TAIL_MAX_BYTES),
         None => 0,
@@ -2830,7 +2964,32 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
     let mut skip_pending = skip_first;
     let mut refused = false;
     let mut off = start;
-    loop {
+    if let Some(pb) = pipe {
+        // U21 pipe leg: the staged rows feed the same ring — `start`
+        // is always 0 (PIPE_MAX < TAIL_MAX_BYTES) so every byte is
+        // covered; `skip_pending` stays false (`earlier` can't
+        // assert). No fs door opens, no epoch binds (R-U-4).
+        for &b in pb {
+            if b == b'\n' {
+                if skip_pending {
+                    skip_pending = false;
+                } else {
+                    tail_ring_push(
+                        ring, rlens, rtrunc, slots, &mut head,
+                        &mut filled, &lbuf[..llen], ltrunc,
+                    );
+                }
+                llen = 0;
+                ltrunc = false;
+            } else if llen < TAIL_LINE_LEN {
+                lbuf[llen] = b;
+                llen += 1;
+            } else {
+                ltrunc = true;
+            }
+        }
+    } else {
+        loop {
         let (w, pull_want) = match flen {
             Some(flen) => {
                 let w = core::cmp::min(
@@ -2928,6 +3087,7 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
             break; // can't-know is the one window
         }
         off += w;
+        }
     }
     if !refused {
         // The file's unterminated tail row counts (the `wc`/`head`
@@ -2952,9 +3112,11 @@ fn cmd_tail(con: u64, arg: Option<&str>) {
         print_dec(earlier as u64);
         print("\n");
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 // ─── U15: sort / uniq / du / find / df — wave-3 file utilities ────
@@ -3104,57 +3266,83 @@ fn line_lt(a: &[u8], b: &[u8]) -> bool {
 /// `too-large` refusal; the epoch shape is cat/grep's.
 #[inline(never)]
 fn cmd_sort(con: u64, arg: Option<&str>) {
-    let Some(name) = arg else {
+    // U21: an absent `<name>` reads `PIPE_IN` when armed; an
+    // explicit name always wins (file-arg-beats-stdin).
+    let name = arg.map(|a| a.trim());
+    if let Some(n) = name {
+        if n.is_empty() {
+            refuse_line(con, "usage: sort <name>");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
         refuse_line(con, "usage: sort <name>");
         return;
-    };
-    let (svc, path) = resolve_ns(name);
-    if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "sort: name exceeds the 32-byte wire bound");
-        return;
     }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"sort: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        print("[SHELL] sort refused svc-missing\n");
-        return;
-    };
-    print("[SHELL] ");
-    print(svc);
-    print(" epoch bound\n");
-    print("[SHELL] sort name=");
-    print(name);
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u15_err(con, "sort", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.len() > VFS_NAME_CAP || path.is_empty() {
+            refuse_line(con, "sort: name exceeds the 32-byte wire bound");
             return;
         }
-    };
-    let flen = match fs_stat_typed(ep, path) {
-        Ok((flen, _)) => flen,
-        Err(w) => {
-            print(" refused\n");
-            u15_err(con, "sort", d3_vfs_err_code(w));
-            vfs_bye(ep, Some(fd));
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"sort: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            print("[SHELL] sort refused svc-missing\n");
             return;
-        }
-    };
+        };
+        ep = ep_;
+        print("[SHELL] ");
+        print(svc);
+        print(" epoch bound\n");
+        print("[SHELL] sort name=");
+        print(name);
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u15_err(con, "sort", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        flen = match fs_stat_typed(ep, path) {
+            Ok((flen, _)) => flen,
+            Err(w) => {
+                print(" refused\n");
+                u15_err(con, "sort", d3_vfs_err_code(w));
+                vfs_bye(ep, Some(fd));
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] sort name=-\n");
+    }
     let stage = unsafe { &mut *(&raw mut SORT_LINES) };
     let lens = unsafe { &mut *(&raw mut SORT_LENS) };
     let mut count: usize = 0;
-    let verdict = scan_lines(ep, fd, flen, &mut |line: &[u8]| {
+    // The staged-line consumer is shared: the wire's `scan_lines`
+    // and the pipe's pure-RAM `u21_pipe_lines` both walk lines into
+    // the same `SORT_LINES` stage under `SORT_LINE_MAX`/`SORT_LINE_LEN`.
+    let mut on_line = |line: &[u8]| {
         lens[count] = line.len() as u16;
         stage[count][..line.len()].copy_from_slice(line);
         count += 1;
-    });
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, SORT_LINE_MAX, &mut on_line),
+        None => scan_lines(ep, fd, flen, &mut on_line),
+    };
     match verdict {
         LineScan::Done { lines } => {
             // Sort the index row, not the 128-B slots — a u16 swap is
@@ -3194,9 +3382,11 @@ fn cmd_sort(con: u64, arg: Option<&str>) {
             u15_err(con, "sort", code);
         }
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 /// `uniq <name>` — collapse ADJACENT duplicate lines (POSIX `uniq`,
@@ -3205,54 +3395,76 @@ fn cmd_sort(con: u64, arg: Option<&str>) {
 /// prints each surviving line as it scans — nothing is buffered.
 #[inline(never)]
 fn cmd_uniq(con: u64, arg: Option<&str>) {
-    let Some(name) = arg else {
+    // U21: an absent `<name>` reads `PIPE_IN` when armed; an
+    // explicit name always wins (file-arg-beats-stdin).
+    let name = arg.map(|a| a.trim());
+    if let Some(n) = name {
+        if n.is_empty() {
+            refuse_line(con, "usage: uniq <name>");
+            return;
+        }
+    }
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
         refuse_line(con, "usage: uniq <name>");
         return;
-    };
-    let (svc, path) = resolve_ns(name);
-    if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "uniq: name exceeds the 32-byte wire bound");
-        return;
     }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"uniq: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        print("[SHELL] uniq refused svc-missing\n");
-        return;
-    };
-    print("[SHELL] ");
-    print(svc);
-    print(" epoch bound\n");
-    print("[SHELL] uniq name=");
-    print(name);
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            print(" refused\n");
-            u15_err(con, "uniq", d3_vfs_err_code(w));
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.len() > VFS_NAME_CAP || path.is_empty() {
+            refuse_line(con, "uniq: name exceeds the 32-byte wire bound");
             return;
         }
-    };
-    let flen = match fs_stat_typed(ep, path) {
-        Ok((flen, _)) => flen,
-        Err(w) => {
-            print(" refused\n");
-            u15_err(con, "uniq", d3_vfs_err_code(w));
-            vfs_bye(ep, Some(fd));
-            let _ = cnode_revoke(ep);
-            print("[SHELL] vfs epoch released\n");
+        let Some(ep_) = fs_open(svc) else {
+            con_write(con, b"uniq: ");
+            con_write(con, svc.as_bytes());
+            refuse_line(con, " not registered");
+            print("[SHELL] uniq refused svc-missing\n");
             return;
-        }
-    };
+        };
+        ep = ep_;
+        print("[SHELL] ");
+        print(svc);
+        print(" epoch bound\n");
+        print("[SHELL] uniq name=");
+        print(name);
+        fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u15_err(con, "uniq", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+        flen = match fs_stat_typed(ep, path) {
+            Ok((flen, _)) => flen,
+            Err(w) => {
+                print(" refused\n");
+                u15_err(con, "uniq", d3_vfs_err_code(w));
+                vfs_bye(ep, Some(fd));
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        };
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] uniq name=-\n");
+    }
     let mut prev = [0u8; SORT_LINE_LEN];
     let mut plen: usize = 0;
     let mut have_prev = false;
     let mut emitted: u64 = 0;
-    let verdict = scan_lines(ep, fd, flen, &mut |line: &[u8]| {
+    // The staged-line consumer is shared — the pipe's pure-RAM
+    // `u21_pipe_lines` walks the same lines the wire's `scan_lines`
+    // does (adjacent-dedup still emits as it scans).
+    let mut on_line = |line: &[u8]| {
         if have_prev && line == &prev[..plen] {
             return;
         }
@@ -3262,7 +3474,11 @@ fn cmd_uniq(con: u64, arg: Option<&str>) {
         prev[..line.len()].copy_from_slice(line);
         plen = line.len();
         have_prev = true;
-    });
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, SORT_LINE_MAX, &mut on_line),
+        None => scan_lines(ep, fd, flen, &mut on_line),
+    };
     match verdict {
         LineScan::Done { lines } => {
             print(" lines=");
@@ -3282,9 +3498,11 @@ fn cmd_uniq(con: u64, arg: Option<&str>) {
             u15_err(con, "uniq", code);
         }
     }
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    print("[SHELL] vfs epoch released\n");
+    if ep != u64::MAX {
+        vfs_bye(ep, Some(fd));
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+    }
 }
 
 /// The shared LS-drain verdict for `du`/`find`/`df` — the can't-know
@@ -4383,6 +4601,168 @@ fn cmd_sed(con: u64, arg: Option<&str>) {
 // refuses wholesale via `u18_err`; gated-out segments print
 // `[SHELL] chain skip <text>`. `dispatch`'s `false` (`exit`-family)
 // propagates up unchanged.
+// ── U21: pipes `|` — composition, the last scripting primitive ────
+// (A-U21-PIPES): `a | b | c` composes the row-filter verbs —
+// `cat tmp:x | grep foo | wc` — the shape a scriptable shell
+// actually writes. The `dispatch_line` scanner marks each unquoted
+// bare `|` with a `0x01` sentinel inside the segment (console input
+// is printable-ASCII only — 0x01 can never arrive from the wire; a
+// quoted `|` lands as a literal `|` byte, and `$`-expansion emits
+// literal `|` bytes too — expanded text never re-enters connector
+// detection). The runner splits each expanded segment on the
+// sentinel: `|` binds tighter than `;`/`&&`/`||` and looser than
+// nothing — `a | b && c` is `(a | b) && c`, and a `|` inside a
+// `;`-segment splits only that segment. Execution is STAGED (no
+// streaming machinery exists): a non-last stage's con_write output
+// captures into `PIPE_OUT` (≤`PIPE_MAX` — overflow is `pipe: err
+// too-large`, never a silent truncation) and hands to the next
+// stage as `PIPE_IN`; only the LAST stage's output reaches con.
+// The pipeline's status is the LAST EXECUTED stage's — a mid-stage
+// failure stops the run (the last stage never dispatches) and the
+// failing stage's staged rows replay to con so the refusal
+// evidence is never swallowed. The verb census is a parse-time
+// check BEFORE stage 0 dispatches (stage 0 produces, middles
+// produce+consume, the last consumes): an out-of-family verb is
+// `pipe: err unsupported`, an empty stage or >`PIPE_SEGS_MAX`
+// stages is `pipe: err malformed` — all typed, zero side effects.
+
+/// Staged-output bound — one producing stage's captured con_write
+/// bytes. Sized to `D3_BULK_MAX` so a full bulk window stages.
+const PIPE_MAX: usize = 4096;
+/// Stage bound — `a|b|…` splits into at most 8 commands.
+const PIPE_SEGS_MAX: usize = 8;
+/// The consume census — the row-filter verbs that accept `PIPE_IN`
+/// when their `<name>` operand is absent (an explicit operand
+/// always wins over the armed pipe — file-arg-beats-stdin).
+const U21_CONSUME: [&[u8]; 8] = [
+    b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
+];
+/// The produce-only census — verbs whose con output is text rows
+/// (consumers produce too — `grep` mid-pipe is both). `true`/
+/// `false`/`:` stage the `$?`-composition legs (`false | wc` must
+/// reach the runner, not the refusal); every mutating verb is
+/// deliberately absent — pipes stay read-side (R-U-4's grammar
+/// asymmetry), `write`-consumes-pipe-content is out of scope, and
+/// `edit`/`ed` is a REPL that would eat staged rows as editor
+/// commands. An assign-only stage (no verb token) refuses too —
+/// a pipeline has no subshell for the assignment to die inside.
+const U21_PRODUCE_ONLY: [&[u8]; 22] = [
+    b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
+    b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
+    b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
+];
+
+/// Producer-capture flag — set while a non-last stage dispatches.
+static mut PIPE_CAP: bool = false;
+/// The staged output — the producing stage's captured con_write.
+static mut PIPE_OUT: [u8; PIPE_MAX] = [0; PIPE_MAX];
+/// Live bytes in `PIPE_OUT` (≤`PIPE_MAX`; overflow only flags).
+static mut PIPE_OUT_LEN: usize = 0;
+/// Producer-overflow flag — the runner's `too-large` verdict.
+static mut PIPE_OFLOW: bool = false;
+/// Consumer-input arm — set while a non-first stage dispatches.
+static mut PIPE_IN_ACTIVE: bool = false;
+/// The consumed input — the previous stage's rows, copied at
+/// handoff so producer and consumer never share a buffer (a stage
+/// can't overwrite rows it hasn't read yet).
+static mut PIPE_IN: [u8; PIPE_MAX] = [0; PIPE_MAX];
+/// Live bytes in `PIPE_IN`.
+static mut PIPE_IN_LEN: usize = 0;
+
+/// The staged consumer input — `Some` only inside a pipeline's
+/// non-first stages.
+fn pipe_in() -> Option<&'static [u8]> {
+    if unsafe { PIPE_IN_ACTIVE } {
+        Some(unsafe { &(&*(&raw const PIPE_IN))[..PIPE_IN_LEN] })
+    } else {
+        None
+    }
+}
+
+/// The consume-census membership probe (row-filter verbs).
+fn u21_consumes(verb: &[u8]) -> bool {
+    U21_CONSUME.contains(&verb)
+}
+/// The produce-census membership probe (text-row output verbs).
+fn u21_produces(verb: &[u8]) -> bool {
+    u21_consumes(verb) || U21_PRODUCE_ONLY.contains(&verb)
+}
+
+/// A stage's verb token — the first non-`NAME=VAL` word, the same
+/// leading-assign grammar `dispatch` eats before its match.
+fn u21_stage_verb(stage: &[u8]) -> &[u8] {
+    let mut rest = stage;
+    loop {
+        let head_end =
+            rest.iter().position(|&b| b == b' ').unwrap_or(rest.len());
+        if u19_assign_shape(&rest[..head_end]).is_none() {
+            return &rest[..head_end];
+        }
+        match rest[head_end..].iter().position(|&b| b != b' ') {
+            Some(p) => rest = &rest[head_end + p..],
+            None => return b"",
+        }
+    }
+}
+
+/// The pipe family's typed refusals — the sibling `verb: err <tag>`
+/// shape verbatim, but the tag is a literal class (no wire code
+/// exists for pipe classes — they're shell-side grammar).
+#[inline(never)]
+fn u21_err(con: u64, verb: &str, tag: &'static [u8]) {
+    fail();
+    con_write(con, verb.as_bytes());
+    con_write(con, b": err ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] ");
+    print(verb);
+    print(" err tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// `u17_scan_lines`' pure-RAM twin — the same armed line grammar
+/// over a staged pipe buffer (bounds check BEFORE each delivery —
+/// the `max_lines`+1 line or `DIFF_LINE_LEN`+1 byte is `TooLarge`,
+/// never a silent drop). `Err` is unreachable in RAM, so only
+/// `Done`/`TooLarge` ever return.
+#[inline(never)]
+fn u21_pipe_lines(
+    pb: &[u8],
+    max_lines: usize,
+    on_line: &mut dyn FnMut(&[u8]),
+) -> LineScan {
+    let mut lines: usize = 0;
+    let mut llen: usize = 0;
+    let mut lbuf = [0u8; DIFF_LINE_LEN];
+    for &b in pb {
+        if b == b'\n' {
+            lines += 1;
+            if lines > max_lines {
+                return LineScan::TooLarge { lines };
+            }
+            on_line(&lbuf[..llen]);
+            llen = 0;
+        } else {
+            if llen >= DIFF_LINE_LEN {
+                return LineScan::TooLarge { lines };
+            }
+            lbuf[llen] = b;
+            llen += 1;
+        }
+    }
+    // A last line without a trailing newline still counts.
+    if llen > 0 {
+        lines += 1;
+        if lines > max_lines {
+            return LineScan::TooLarge { lines };
+        }
+        on_line(&lbuf[..llen]);
+    }
+    LineScan::Done { lines }
+}
+
 fn dispatch_line(con: u64, line: &[u8]) -> bool {
     let mut segs = [[0u8; LINE_CAP]; CHAIN_MAX];
     let mut lens = [0usize; CHAIN_MAX];
@@ -4432,6 +4812,19 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             ops[n] = op;
             continue;
         }
+        // U21: an unquoted bare `|` marks a pipe split INSIDE the
+        // segment — the `0x01` sentinel can never arrive from the
+        // printable-ASCII console; the runner splits the expanded
+        // segment on it after `$` expansion (a `$`-spliced `|` is a
+        // literal byte, never a connector — the U19 rule carried).
+        if b == b'|' {
+            if lens[n] < LINE_CAP {
+                segs[n][lens[n]] = 0x01;
+                lens[n] += 1;
+            }
+            i += 1;
+            continue;
+        }
         if lens[n] < LINE_CAP {
             segs[n][lens[n]] = b;
             lens[n] += 1;
@@ -4463,7 +4856,17 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         };
         if !run {
             print("[SHELL] chain skip ");
-            print(core::str::from_utf8(seg).unwrap_or("?"));
+            // U21: the raw segment's pipe sentinels print back as
+            // `|` so the marker reads like the typed line.
+            let mut disp = [0u8; LINE_CAP];
+            let mut dl = 0usize;
+            for &b in seg {
+                if dl < LINE_CAP {
+                    disp[dl] = if b == 0x01 { b'|' } else { b };
+                    dl += 1;
+                }
+            }
+            print(core::str::from_utf8(&disp[..dl]).unwrap_or("?"));
             print("\n");
             continue;
         }
@@ -4497,11 +4900,186 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             last_ok = true;
             continue;
         }
-        unsafe { CMD_FAILED = false; }
-        if !dispatch(con, seg) {
-            return false;
+        // U21: split the expanded segment on the pipe sentinels —
+        // the split happens AFTER expansion so `$`-spliced `|` bytes
+        // stay text (expanded output never re-enters connector
+        // detection). `|` binds tighter than `;`/`&&`/`||` — `a | b
+        // && c` is `(a | b) && c` — and each `;`-segment splits
+        // independently; `0x01` is the sentinel (unreachable from
+        // the printable-ASCII console, kept verbatim by `u19_expand`
+        // since it isn't `$`-syntax).
+        let mut stages = [(0usize, 0usize); PIPE_SEGS_MAX];
+        let mut nstages = 0usize;
+        let mut sfrom = 0usize;
+        let mut pipe_over = false;
+        for (k, &b) in seg.iter().enumerate() {
+            if b != 0x01 {
+                continue;
+            }
+            if nstages >= PIPE_SEGS_MAX - 1 {
+                pipe_over = true;
+                break;
+            }
+            stages[nstages] = (sfrom, k);
+            nstages += 1;
+            sfrom = k + 1;
         }
-        last_ok = !unsafe { CMD_FAILED };
+        if !pipe_over {
+            stages[nstages] = (sfrom, seg.len());
+            nstages += 1;
+        }
+        if pipe_over {
+            u21_err(con, "pipe", b"malformed");
+            print("[SHELL] pipe stages-over\n");
+            last_ok = false;
+            continue;
+        }
+        if nstages == 1 {
+            unsafe { CMD_FAILED = false; }
+            if !dispatch(con, seg) {
+                return false;
+            }
+            last_ok = !unsafe { CMD_FAILED };
+            continue;
+        }
+        // ── the pipeline ──────────────────────────────────────────
+        // Stage bounds tighten to the space-trimmed text; an empty
+        // stage (`a |`, `| b`, `a | | b`) is the malformed class.
+        let mut verbs = [b"".as_slice(); PIPE_SEGS_MAX];
+        let mut malformed = false;
+        for j in 0..nstages {
+            let (s0, e0) = stages[j];
+            let st = &seg[s0..e0];
+            let mut x = 0usize;
+            let mut y = st.len();
+            while x < y && st[x] == b' ' {
+                x += 1;
+            }
+            while y > x && st[y - 1] == b' ' {
+                y -= 1;
+            }
+            stages[j] = (s0 + x, s0 + y);
+            if x == y {
+                malformed = true;
+                break;
+            }
+            verbs[j] = u21_stage_verb(&st[x..y]);
+            // An assign-only stage has no verb — no subshell exists
+            // for the assignment to die inside, so it's the
+            // malformed grammar class, not an unsupported verb.
+            if verbs[j].is_empty() {
+                malformed = true;
+                break;
+            }
+        }
+        if malformed {
+            u21_err(con, "pipe", b"malformed");
+            print("[SHELL] pipe empty-stage\n");
+            last_ok = false;
+            continue;
+        }
+        // The census is a PARSE-time check — before stage 0 ever
+        // dispatches, so a refused pipeline runs nothing at all:
+        // stage 0 must produce, middles produce+consume, the last
+        // consumes. Anything else is `pipe: err unsupported`.
+        let mut bad_verb: Option<&[u8]> = None;
+        if !u21_produces(verbs[0]) {
+            bad_verb = Some(verbs[0]);
+        } else if !u21_consumes(verbs[nstages - 1]) {
+            bad_verb = Some(verbs[nstages - 1]);
+        } else if let Some(v) = verbs[1..nstages - 1]
+            .iter()
+            .find(|v| !(u21_produces(v) && u21_consumes(v)))
+        {
+            bad_verb = Some(v);
+        }
+        if let Some(v) = bad_verb {
+            u21_err(con, "pipe", b"unsupported");
+            print("[SHELL] pipe refused verb=");
+            print(core::str::from_utf8(v).unwrap_or("?"));
+            print("\n");
+            last_ok = false;
+            continue;
+        }
+        // Execute left-to-right: a non-last stage's con_write output
+        // captures into `PIPE_OUT` (never the wire) and copies to
+        // `PIPE_IN` at handoff (producer and consumer never share a
+        // buffer). Only the LAST stage's output reaches con. The
+        // pipeline's status is the last EXECUTED stage's — a
+        // mid-stage failure stops the run and replays the failing
+        // stage's staged rows (its refusal evidence isn't lost).
+        unsafe {
+            PIPE_CAP = false;
+            PIPE_IN_ACTIVE = false;
+            PIPE_OUT_LEN = 0;
+            PIPE_IN_LEN = 0;
+            PIPE_OFLOW = false;
+        }
+        print("[SHELL] pipe stages=");
+        print_dec(nstages as u64);
+        print("\n");
+        let mut pipe_ok = true;
+        for j in 0..nstages {
+            let last = j + 1 == nstages;
+            unsafe {
+                PIPE_IN_ACTIVE = j > 0;
+                PIPE_OUT_LEN = 0;
+                PIPE_OFLOW = false;
+                PIPE_CAP = !last;
+                CMD_FAILED = false;
+            }
+            let (s0, e0) = stages[j];
+            if !dispatch(con, &seg[s0..e0]) {
+                unsafe {
+                    PIPE_CAP = false;
+                    PIPE_IN_ACTIVE = false;
+                }
+                return false;
+            }
+            let stage_ok = !unsafe { CMD_FAILED };
+            let out_len = unsafe { PIPE_OUT_LEN };
+            let oflow = unsafe { PIPE_OFLOW };
+            unsafe { PIPE_CAP = false; }
+            if last {
+                // Pipeline status = the last segment's status.
+                pipe_ok = stage_ok;
+                break;
+            }
+            if oflow {
+                // The truncated staging replays, then the typed
+                // refusal — the producer's real rows are shown and
+                // the bound is named, never a silent cut.
+                let _ = con_write(
+                    con,
+                    unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
+                );
+                u21_err(con, "pipe", b"too-large");
+                print("[SHELL] pipe overflow stage=");
+                print_dec(j as u64);
+                print("\n");
+                pipe_ok = false;
+                break;
+            }
+            if !stage_ok {
+                let _ = con_write(
+                    con,
+                    unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
+                );
+                print("[SHELL] pipe stop stage=");
+                print_dec(j as u64);
+                print("\n");
+                pipe_ok = false;
+                break;
+            }
+            unsafe {
+                (&mut *(&raw mut PIPE_IN))[..out_len].copy_from_slice(
+                    &(&*(&raw const PIPE_OUT))[..out_len],
+                );
+                PIPE_IN_LEN = out_len;
+            }
+        }
+        unsafe { PIPE_IN_ACTIVE = false; }
+        last_ok = pipe_ok;
     }
     true
 }
@@ -5327,10 +5905,14 @@ fn u17_nth_field<'a>(line: &'a [u8], d: u8, f: u64) -> Option<&'a [u8]> {
 /// `-f1,3` on `a:b`, the POSIX shape).
 #[inline(never)]
 fn cmd_cut(con: u64, arg: Option<&str>) {
-    let Some(arg) = arg else {
+    // U21: an absent `<name>` reads `PIPE_IN` when armed — the
+    // `-d/-f` grammar is unchanged; an explicit name always wins
+    // (file-arg-beats-stdin).
+    let arg = arg.unwrap_or("").trim();
+    if arg.is_empty() && pipe_in().is_none() {
         refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
-    };
+    }
     let mut delim: Option<u8> = None;
     let mut fields = [0u64; CUT_FIELDS_MAX];
     let mut nfields = 0usize;
@@ -5388,44 +5970,69 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
             name = Some(tok);
         }
     }
-    let (Some(d), Some(name)) = (delim, name) else {
+    let Some(d) = delim else {
         refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
     };
+    // The name is optional iff a pipe arms it — an explicit token
+    // still wins over the staged rows.
+    let pipe = if name.is_none() { pipe_in() } else { None };
+    if name.is_none() && pipe.is_none() {
+        refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+        return;
+    }
     if nfields == 0 {
         refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
         return;
     }
-    let (svc, path) = resolve_ns(name);
-    if path.is_empty() || path.len() > VFS_NAME_CAP {
-        refuse_line(con, "cut: name exceeds the 32-byte wire bound");
-        return;
+    let mut ep = u64::MAX;
+    let mut fd = u64::MAX;
+    let flen: u64;
+    if let Some(name) = name {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "cut: name exceeds the 32-byte wire bound");
+            return;
+        }
+        let Some(ep_) = u17_epoch(con, "cut", svc, path) else {
+            return;
+        };
+        ep = ep_;
+        let Some((fd_, flen_)) =
+            u17_stat_open(con, "cut", ep, path, CUT_MAX_BYTES)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        fd = fd_;
+        flen = flen_;
+    } else {
+        flen = pipe.unwrap().len() as u64;
+        print("[SHELL] cut name=-\n");
     }
-    let Some(ep) = u17_epoch(con, "cut", svc, path) else {
-        return;
-    };
-    let Some((fd, flen)) = u17_stat_open(con, "cut", ep, path, CUT_MAX_BYTES)
-    else {
-        u17_release(ep, None);
-        return;
-    };
-    let verdict =
-        u17_scan_lines(ep, fd, flen, CUT_LINE_MAX, &mut |line: &[u8]| {
-            if !line.contains(&d) {
-                con_write_utf8(con, line);
-                con_write(con, b"\r\n");
-                return;
-            }
-            for (k, &f) in fields[..nfields].iter().enumerate() {
-                if k > 0 {
-                    let _ = con_write(con, &[d]);
-                }
-                if let Some(fb) = u17_nth_field(line, d, f) {
-                    con_write_utf8(con, fb);
-                }
-            }
+    // The field-printer is shared — the wire's `u17_scan_lines` and
+    // the pipe's `u21_pipe_lines` both deliver raw lines under the
+    // same `CUT_LINE_MAX` bound.
+    let mut on_line = |line: &[u8]| {
+        if !line.contains(&d) {
+            con_write_utf8(con, line);
             con_write(con, b"\r\n");
-        });
+            return;
+        }
+        for (k, &f) in fields[..nfields].iter().enumerate() {
+            if k > 0 {
+                let _ = con_write(con, &[d]);
+            }
+            if let Some(fb) = u17_nth_field(line, d, f) {
+                con_write_utf8(con, fb);
+            }
+        }
+        con_write(con, b"\r\n");
+    };
+    let verdict = match pipe {
+        Some(pb) => u21_pipe_lines(pb, CUT_LINE_MAX, &mut on_line),
+        None => u17_scan_lines(ep, fd, flen, CUT_LINE_MAX, &mut on_line),
+    };
     match verdict {
         LineScan::Done { lines } => {
             print(" lines=");
@@ -5443,7 +6050,9 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
             u17_err(con, "cut", code);
         }
     }
-    u17_release(ep, Some(fd));
+    if ep != u64::MAX {
+        u17_release(ep, Some(fd));
+    }
 }
 
 /// `tr <a> <b> < <name>` / `tr -d <set> < <name>` — single-literal
@@ -5453,16 +6062,20 @@ fn cmd_cut(con: u64, arg: Option<&str>) {
 /// past the window prints its transformed prefix plus `+? more`.
 #[inline(never)]
 fn cmd_tr(con: u64, arg: Option<&str>) {
-    let Some(arg) = arg else {
+    // U21: the `<`-grammar is the file arm; without it an armed
+    // pipe feeds the staged rows (file-arg-beats-stdin — an
+    // explicit `<name>` always wins).
+    let arg = arg.unwrap_or("").trim();
+    let (ops, name): (&str, &str) = match arg.find('<') {
+        Some(lt) => (arg[..lt].trim(), arg[lt + 1..].trim()),
+        None => (arg, ""),
+    };
+    if !name.is_empty() && name.contains(' ') {
         refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
         return;
-    };
-    let Some(lt) = arg.find('<') else {
-        refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
-        return;
-    };
-    let (ops, name) = (arg[..lt].trim(), arg[lt + 1..].trim());
-    if name.is_empty() || name.contains(' ') {
+    }
+    let pipe = if name.is_empty() { pipe_in() } else { None };
+    if name.is_empty() && pipe.is_none() {
         refuse_line(con, "usage: tr <a> <b> < <name> | tr -d <set> < <name>");
         return;
     }
@@ -5521,29 +6134,40 @@ fn cmd_tr(con: u64, arg: Option<&str>) {
             return;
         }
     }
-    let (svc, path) = resolve_ns(name);
-    if path.is_empty() || path.len() > VFS_NAME_CAP {
-        refuse_line(con, "tr: name exceeds the 32-byte wire bound");
-        return;
-    }
-    let Some(ep) = u17_epoch(con, "tr", svc, path) else {
-        return;
-    };
-    let Some((fd, flen)) = u17_stat_open(con, "tr", ep, path, u64::MAX)
-    else {
-        u17_release(ep, None);
-        return;
-    };
     let mut ibuf = [0u8; TR_MAX_BYTES as usize];
-    let want = core::cmp::min(flen, TR_MAX_BYTES);
-    let r = u17_read_bytes(ep, fd, want, &mut ibuf);
-    u17_release(ep, Some(fd));
-    let n = match r {
-        Ok(()) => want as usize,
-        Err(code) => {
-            print(" refused\n");
-            u17_err(con, "tr", code);
+    // U21: the staged rows are the input — the same `TR_MAX_BYTES`
+    // bound applies (a longer stage transforms its prefix and
+    // `+? more` names the tail); no fs door opens (R-U-4).
+    let (n, flen): (usize, u64) = if let Some(pb) = pipe {
+        let m = core::cmp::min(pb.len(), TR_MAX_BYTES as usize);
+        ibuf[..m].copy_from_slice(&pb[..m]);
+        print("[SHELL] tr name=-\n");
+        (m, pb.len() as u64)
+    } else {
+        let (svc, path) = resolve_ns(name);
+        if path.is_empty() || path.len() > VFS_NAME_CAP {
+            refuse_line(con, "tr: name exceeds the 32-byte wire bound");
             return;
+        }
+        let Some(ep) = u17_epoch(con, "tr", svc, path) else {
+            return;
+        };
+        let Some((fd, flen_)) =
+            u17_stat_open(con, "tr", ep, path, u64::MAX)
+        else {
+            u17_release(ep, None);
+            return;
+        };
+        let want = core::cmp::min(flen_, TR_MAX_BYTES);
+        let r = u17_read_bytes(ep, fd, want, &mut ibuf);
+        u17_release(ep, Some(fd));
+        match r {
+            Ok(()) => (want as usize, flen_),
+            Err(code) => {
+                print(" refused\n");
+                u17_err(con, "tr", code);
+                return;
+            }
         }
     };
     let mut obuf = [0u8; TR_MAX_BYTES as usize];
@@ -6395,6 +7019,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");

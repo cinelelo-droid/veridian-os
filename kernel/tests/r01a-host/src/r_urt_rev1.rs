@@ -449,35 +449,18 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
+        const FAMILIES: [&str; 25] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-",
+            "| U", "| sys", "| virt-", "| arch-", "| boot-",
+            "| comp-", "| ulib-", "| ipc-", "| mem-", "| sch-",
+            "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
+            "| iommu-", "| plat-", "| pci-", "| lo",
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    t.starts_with("| audit-")
-                        || t.starts_with("| a-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| tcb-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| cnode-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| vmm-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| U") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| sys") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| virt-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| arch-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| boot-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| comp-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| ulib-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| ipc-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                    || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                    || t.starts_with("| ipc-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                    || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| mem-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| sch-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| cap-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| contrib") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| G") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| i") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| u") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") ||
-                        t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| corr"),
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
                     "ledger row after urt-rev-1 not whitelisted: {t}"
                 );
             }
@@ -494,36 +477,36 @@ mod tests {
         // landing corrective appends `pub mod r_urt_r1_corr;`
         // after it — positional + successor-whitelist shape.
         let lib = read_anchor(LIB_RS);
-        // Line-anchored so the doc-comment mention above the mod
-        // doesn't win the find.
         let rev1_pos = lib
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 10] = [
-            "pub mod r_urt_r1_corr;",
-            "pub mod r_plat_audit1;",
-            "pub mod r_lo_rev1;",
-            "pub mod r_pci_audit1;",
-            "pub mod r_pci_rev1;",
-            "pub mod r_plat_rev1;",
-            "pub mod r_pci_corr;",
-            "pub mod r_plat_corr;",
-            "pub mod r_pci_rev1_corr;",
-            "pub mod r_plat_wire1;",
+        // Successor-whitelist (architect merge): audit/review lanes
+        // land their mods after — whitelisted successors only.
+        // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
+        const SUCCESSORS: [&str; 11] = [
+            "pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;",
+            "pub mod r_lo_rev1;", "pub mod r_pci_audit1;",
+            "pub mod r_pci_corr;", "pub mod r_pci_rev1;",
+            "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_rev1;", "pub mod r_plat_wire1;",
+            "pub mod r_u21;",
         ];
-        for (i, _) in lib.match_indices("\npub mod ") {
-            let m = i + 1;
-            if m <= rev1_pos {
-                continue;
-            }
-            let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let mine = mods
+            .iter()
+            .position(|l| l.trim() == "pub mod r_urt_rev1;")
+            .expect("r_urt_rev1 registered");
+        for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w),
-                "unexpected mod after r_urt_rev1: {}",
-                &lib[m..line_end]
+                SUCCESSORS.iter().any(|w| m.trim() == *w),
+                "unexpected mod after r_urt_rev1: {m}"
             );
         }
+        let _ = rev1_pos;
     }
 
     /// Merged-truth recount: 246 files / 146,500 LoC / 570 unsafe /

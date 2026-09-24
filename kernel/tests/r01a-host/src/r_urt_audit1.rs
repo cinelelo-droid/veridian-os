@@ -172,8 +172,9 @@ mod tests {
             (ASTOOL, 812),
             (ASCONTRACT, 652),
             // Re-aim (architect merge): U19 vars (6,032) +
-            // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
-            (SHELL, 6658),
+            // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
+            // (+625) = merged 7,283.
+            (SHELL, 7283),
             (D3, 426),
             (SPAWN, 414),
             (ASK, 501),

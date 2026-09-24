@@ -1,0 +1,161 @@
+timestamp_start=2026-09-24T05:00:49+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=1500
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u21.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u21.com1.in, guest TX drained from kernel/logs/solo-integration/u21.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help (the '|' row listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (echo legs build tmp:p1.txt = bravo/alpha/bravo/delta 24 B 4 lines — the sort|uniq/head/cut/tr operand; foreign footprint <=1 entry); composition legs (echo pipehit | grep pipeh -> the hit row; echo zzzzip | grep nomatchhere -> 'grep: no-match'; cat tmp:p1.txt | wc -> 'wc: 5 4 26 -' — cat's CRLF trailer stages as the 5th row; cat tmp:p1.txt | sort | uniq -> dedup'd sorted rows alpha/bravo/delta + the staged-CR row; cat tmp:p1.txt | head -n 2 -> 2 rows + '+? more'; ls tmp: | grep p1 -> the p1.txt row; cat tmp:p1.txt | tr a z -> generated brzvo/zlphz/brzvo/deltz; cat tmp:p1.txt | cut -d r -f 2 -> generated avo rows); failure legs (false | wc -> 'pipe stop stage=0' — wc never dispatches; false | wc || echo pipe-failed -> the pipeline's fail feeds '||' -> 'pipe-failed'; cat tmp:nope | wc -> staged 'cat: err not-found' replays + 'pipe stop stage=0'); precedence legs (echo A1 | grep A && echo and-ok — '|' tighter than '&&'; echo B1 | grep zzz || echo or-ran — tighter than '||'; echo C1 ; echo C2 | wc — per-';'-segment split, C1 prints, C2 stages -> 'wc: 1 1 4 -'; echo q1 | grep zzzq && echo and-never -> pipeline status feeds the chain gate -> 'chain skip echo and-never'; echo 'a|b' | wc — a quoted '|' stays text -> 'wc: 1 1 5 -'); typed refusals verbatim (echo x | edit, echo x | write tmp:pw.txt, write tmp:pw.txt | wc -> 'pipe: err unsupported' + 'pipe refused verb=' — edit is a REPL, mutating verbs out of both censuses, zero dispatches; echo x | | wc, echo x |, | wc -> 'pipe: err malformed' + 'pipe empty-stage'; true|x9 -> 'pipe: err malformed' + 'pipe stages-over'); cleanup+overflow (rm tmp:p1.txt drains the foreign footprint first — <=1 entry — then 40 echo legs build tmp:big ~4.4 KB past PIPE_MAX=4096 — each leg stays under the 128-B input-line bound: 'cat tmp:big | wc' -> 'pipe: err too-large' + 'pipe overflow stage=0' + the staged prefix replay); rm tmp:big, du tmp:, quit -> [SHELL] parked — every stage dispatch emits '[SHELL] cmd=<verb>' (send gates on the cumulative count; parse-refused pipelines dispatch zero and gate via send_marker; cmd= 86)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 05:00:49 up  2:27,  0 users,  load average: 1.02, 0.48, 0.67
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u21.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u21-run/esp -drive file=/tmp/u21-run/disks/u21_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u21-run/ovmf/OVMF_VARS-u21.fd -display none
+note=TCG emulated-evidence for Track U.21 — pipes '|' in the shell's chain grammar (staged per-stage output capture into PIPE_MAX=4096, PIPE_IN handoff per stage, parse-time verb census: grep/sort/uniq/head/tail/wc/tr/cut consume, the 22-verb produce census + consumers produce mid-pipe, '|' tighter than ';'/'&&'/'||' on a 0x01 scan sentinel, quoted/'$'-expanded '|' stays text, last-executed-stage status, mid-fail stop+replay, 'pipe: err unsupported'/'malformed'/'too-large' typed verbatim, R-U-4 read-side only — zero dispatches on a census refusal) run client-side on the con_write the shell already emits; zero wire changes; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@546 -> [CONSOLE] irq4 fired@830
+iter1_order_pair_ok=[CONSOLE] close ack@836 -> [SHELL] console hello ack ver=1@838
+iter1_order_pair_ok=[SHELL] prompt up@841 -> [SHELL] cmd=help@923
+iter1_order_pair_ok=[D3] blk provider registered@456 -> [VFS] blk provider endpoint ok@552
+iter1_order_pair_ok=[D3] vfs registered@785 -> [ASSIST] WGT_OPEN name=model.gguf@798
+iter1_order_pair_ok=[SPAWN] door thread armed@565 -> [SPAWN] registered as pm@590
+iter1_order_pair_ok=[TMPFS] serving door=97@558 -> [SHELL] cmd=help@923
+iter1_order_pair_ok=[TMPFS] tmpfs registered@557 -> [SHELL] cmd=echo@5351
+iter1_order_pair_ok=wrote 6 bytes to tmp:p1.txt@5353 -> appended 6 bytes to tmp:p1.txt@5401
+iter1_order_pair_ok=appended 6 bytes to tmp:p1.txt@5401 -> pipehit@5532
+iter1_order_pair_ok=pipehit@5532 -> grep: no-match@5587
+iter1_order_pair_ok=grep: no-match@5587 -> [SHELL] cmd=cat@5622
+iter1_order_pair_ok=[SHELL] cmd=wc@5628 -> 4 26 -@5630
+iter1_order_pair_ok=4 26 -@5630 -> [SHELL] cmd=sort@5681
+iter1_order_pair_ok=[SHELL] cmd=uniq@5684 -> [SHELL] cmd=head@5743
+iter1_order_pair_ok=[SHELL] cmd=head@5743 -> [SHELL] cmd=tr@5830
+iter1_order_pair_ok=[SHELL] cmd=tr@5830 -> zlphz@5833
+iter1_order_pair_ok=zlphz@5833 -> deltz@5835
+iter1_order_pair_ok=deltz@5835 -> [SHELL] cmd=cut@5894
+iter1_order_pair_ok=[SHELL] cmd=cut@5894 -> [SHELL] cmd=false@5927
+iter1_order_pair_ok=[SHELL] cmd=false@5927 -> pipe stop stage=0@5928
+iter1_order_pair_ok=pipe stop stage=0@5928 -> pipe-failed@5977
+iter1_order_pair_ok=pipe-failed@5977 -> cat: err not-found@6016
+iter1_order_pair_ok=cat: err not-found@6016 -> and-ok@6074
+iter1_order_pair_ok=and-ok@6074 -> or-ran@6128
+iter1_order_pair_ok=or-ran@6128 -> wc: 1 1 4 -@6171
+iter1_order_pair_ok=wc: 1 1 4 -@6171 -> chain skip echo and-never@6234
+iter1_order_pair_ok=chain skip echo and-never@6234 -> wc: 1 1 5 -@6268
+iter1_order_pair_ok=wc: 1 1 5 -@6268 -> pipe: err unsupported@6297
+iter1_order_pair_ok=pipe: err unsupported@6297 -> pipe: err malformed@6392
+iter1_order_pair_ok=pipe: err malformed@6392 -> pipe stages-over@6496
+iter1_order_pair_ok=pipe stages-over@6496 -> [SHELL] cmd=rm@6497
+iter1_order_pair_ok=[SHELL] cmd=rm@6497 -> deleted tmp:p1.txt@6499
+iter1_order_pair_ok=deleted tmp:p1.txt@6499 -> wrote 111 bytes to tmp:big@6642
+iter1_order_pair_ok=wrote 111 bytes to tmp:big@6642 -> wrote=111@6643
+iter1_order_pair_ok=wrote=111@6643 -> appended 111 bytes to tmp:big@6792
+iter1_order_pair_ok=appended 111 bytes to tmp:big@6792 -> pipe: err too-large@12440
+iter1_order_pair_ok=pipe: err too-large@12440 -> deleted tmp:big@12469
+iter1_order_pair_ok=deleted tmp:big@12469 -> du tag=tmp:@12501
+iter1_order_pair_ok=du tag=tmp:@12501 -> [SHELL] cmd=quit@12520
+iter1_order_pair_ok=[SHELL] cmd=quit@12520 -> [SHELL] parked@12522
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=wrote 6 bytes to tmp:p1.txt
+iter1_detail_found=appended 6 bytes to tmp:p1.txt
+iter1_detail_found=pipehit
+iter1_detail_found=grep: no-match
+iter1_detail_found=4 26 -
+iter1_detail_found=wc: 1 1 4 -
+iter1_detail_found=wc: 1 1 5 -
+iter1_detail_found=+? more
+iter1_detail_found=zlphz
+iter1_detail_found=brzvo
+iter1_detail_found=deltz
+iter1_detail_found=pipe stop stage=0
+iter1_detail_found=pipe-failed
+iter1_detail_found=cat: err not-found
+iter1_detail_found=and-ok
+iter1_detail_found=or-ran
+iter1_detail_found=chain skip echo and-never
+iter1_detail_found=pipe: err unsupported
+iter1_detail_found=pipe refused verb=
+iter1_detail_found=pipe: err malformed
+iter1_detail_found=pipe empty-stage
+iter1_detail_found=pipe stages-over
+iter1_detail_found=pipe: err too-large
+iter1_detail_found=pipe overflow stage=0
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=[SHELL] pipe stages=3
+iter1_detail_found=grep name=-
+iter1_detail_found=wc name=-
+iter1_detail_found=sort name=-
+iter1_detail_found=uniq name=-
+iter1_detail_found=head name=-
+iter1_detail_found=cut name=-
+iter1_detail_found=tr name=-
+iter1_detail_found=p1.txt
+iter1_detail_found=deleted tmp:p1.txt
+iter1_detail_found=tmp:big
+iter1_detail_found=wrote 111 bytes to tmp:big
+iter1_detail_found=appended 111 bytes to tmp:big
+iter1_detail_found=deleted tmp:big
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=console epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_pipe_stages2_count=16
+iter1_pipe_stages3_count=1
+iter1_pipe_stop_count=3
+iter1_pipe_overflow_count=1
+iter1_pipe_refused_count=3
+iter1_pipe_empty_stage_count=3
+iter1_pipe_stages_over_count=1
+iter1_pipe_unsupported_count=3
+iter1_pipe_malformed_count=4
+iter1_pipe_too_large_count=1
+iter1_grep_pipe_count=6
+iter1_wc_pipe_count=3
+iter1_wc_row_count=3
+iter1_no_match_count=3
+iter1_chain_skip_count=1
+iter1_false_cmd_count=2
+iter1_pipehit_count=1
+iter1_bravo_count=2
+iter1_alpha_count=3
+iter1_delta_count=2
+iter1_zlphz_count=1
+iter1_brzvo_count=2
+iter1_deltz_count=1
+iter1_avo_count=4
+iter1_more_rows_count=5
+iter1_echo_invoke_count=55
+iter1_cat_invoke_count=7
+iter1_rm_invoke_count=2
+iter1_refused_count=10
+iter1_epoch_released_count=51
+iter1_shell_cmd_count=86
+iter1_prompt_count=76
+iter1_rx_byte_count=5793
+iter1_busy_err_count=52
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=98166525a5bdade6bbb92096436d33036610ee880ac7967f5693c524584c41a8
+timestamp_end=2026-09-24T05:25:49+00:00
+exit_status=0

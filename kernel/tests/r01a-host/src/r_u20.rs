@@ -389,12 +389,19 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| U"))
             .collect();
+        // Re-aim (u21-pipes): U21's `| U` row may follow U20's —
+        // the last row is a `| U` family row; U20's own row must
+        // still carry `userland/u20`.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U20"),
-            "the last U-ledger U-row must be U20's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
-        assert!(last.contains("userland/u20"));
+        let u20 = rows
+            .iter()
+            .find(|r| r.starts_with("| U20"))
+            .expect("the U20 ledger row is gone");
+        assert!(u20.contains("userland/u20"));
         let u18_pos = rows
             .iter()
             .position(|r| r.starts_with("| U18"))

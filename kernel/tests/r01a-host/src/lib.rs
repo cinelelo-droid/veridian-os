@@ -9477,3 +9477,6 @@ pub mod r_plat_rev1;
 // declares_msi door, the closed synthetic-witness surface, and the
 // re-derived merged recount cells.
 pub mod r_plat_wire1;
+// r_u21 — A-U21-PIPES lane pins: pipe sentinel parse-order, census, staged execution,
+//   status propagation, refusal classes, consumer arms, R-U-4, ledger + runner shape.
+pub mod r_u21;

@@ -674,12 +674,13 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 5] = [
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_pci_r1_corr;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
+            "pub mod r_u21;",
         ];
         let mine = mods
             .iter()
