@@ -604,9 +604,9 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 29] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| pci-", "| plat-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
             "| corr", "| iommu-", "| lo", "| pci",
         ];
@@ -639,7 +639,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 3] = ["pub mod r_pci_r1_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
+        const SUCCESSORS: [&str; 4] = ["pub mod r_pci_r1_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_rev1;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;")

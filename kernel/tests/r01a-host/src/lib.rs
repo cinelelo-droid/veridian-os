@@ -9463,3 +9463,11 @@ pub mod r_plat_corr;
 // BarUnsized), the residual-pin re-aims, ledger row-END + sidecar,
 // and the re-derived merged recount cells.
 pub mod r_pci_rev1_corr;
+// plat-rev-1: the review lane's pins (declared-source consumer
+// census + the synthetic-primary exclusions re-derived, the MSI-bind
+// door ordering + stub parity, the marker's true-only setter and
+// join no-replace ordering, IORT try_from twin parity, the Ok(newly)
+// dedupe + unified madt bound + pci-program feature seam, the
+// platform as-u16 census, both filed residuals frozen, report shape
+// + ledger-row-END + sidecar fields + recount cell).
+pub mod r_plat_rev1;
