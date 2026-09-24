@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 24 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 25 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -36,6 +36,7 @@ changes).
 | 22 | [AUDIT-REPORT-URT-1.md](AUDIT-REPORT-URT-1.md) | 2026-09-24 | userland_rt + the toolcall/shell execution surface — `[[tool:]]` grammar + exec dispatch, armed-length pull-leg census, `assist_mem_*` mutation bounds, U13..U19 shell verbs' tmpfs containment, registry client calls, user/* binaries | `findings-filed` | 0c/0M/1m/3n — F-URT-1-1..4 | none — 4 findings + 9 notes |
 | 23 | [AUDIT-REPORT-LEFTOVER-1.md](AUDIT-REPORT-LEFTOVER-1.md) | 2026-09-24 | the leftover sweep — `kernel/src/loader/` whole (ELF64 parser + spawn VA layout + inventory), `kernel/src/object/` whole, `tmpfs/src/` whole internals, `vision_agent/src/` whole, `registry/src/` remainder | `findings-filed` | 0c/1M/3m/6n — F-LO-1-1..10 | 1M: USER_SPACE_LIMIT off by 2^16 (2^63 vs 2^47) — non-canonical-hole p_vaddr writes into kernel-shared upper-half tables — 10 findings + 9 notes |
 | 24 | [AUDIT-REPORT-PLAT-1.md](AUDIT-REPORT-PLAT-1.md) | 2026-09-24 | `kernel/src/platform/` whole — the device-model core never covered by a dedicated cycle: core provenance/graph model, broker session mediation, ACPI/DTB adapter twins | `findings-filed` | 0c/0M/2m/3n — F-PLAT-1-1..5 | none — 5 findings + 5 notes |
+| 25 | [AUDIT-REPORT-PCI-1.md](AUDIT-REPORT-PCI-1.md) | 2026-09-24 | `kernel/src/acpi/` + `kernel/src/pci/` — the last unaudited kernel clusters: firmware parsers (RSDP/SDT/MADT/HPET/FADT/MCFG/DMAR/IVRS) + ECAM enumeration, BAR probe, cap-chain walks, claim door | `findings-filed` | 1c/0M/2m/2n — F-PCI-1-1..5 | 1c: ext-cap visited-bitmap OOB → boot panic — 5 findings + 5 notes |
 
 ## Companion records
 

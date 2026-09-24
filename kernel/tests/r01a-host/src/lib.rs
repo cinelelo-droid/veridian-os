@@ -9409,3 +9409,22 @@ pub mod r_plat_audit1;
 // r_urt_r1_corr;` LAST, and the merged recount cells
 // 246/146,500/570/135.
 pub mod r_urt_r1_corr;
+
+// r_pci_audit1 — audit/pci-1 lane pins (cycle 25): the last
+// unaudited kernel clusters — kernel/src/acpi/ (9 files) +
+// kernel/src/pci/ (5 files). findings-filed 1c/0M/2m/2n (the
+// ext-cap `visited[256]` bitmap indexed pointer/4 to 1023 — a
+// kernel panic on the boot-time DMAR-scope §6.5 probe; the door
+// MSI-X walk's missing Status.CapList + <=0xFC gates; unchecked
+// MCFG cross-entry overlap; the OR-`armed` masks[i] conflation;
+// scope-pipeline strictness asymmetries), the conformant censuses
+// (envelope sig/length/checksum gates, phys_slice extent bound,
+// remap-walk reserved/refuse/stride discipline, config_phys
+// checked arithmetic + PciBdf domain gate, end_bus break-before-
+// wrap, command RMW shape), the note anchors (test-only
+// enumerate_pci_semantics + fieldless PciDevice, the vendor-gate
+// asymmetry, offset+N vs checked_add, dump/OOM/truncated
+// postures, contradictory-table tolerances), the ledger-row-END +
+// sidecar fields, README tally 25 + the `| 25 |` row, and the
+// kernel/src recount cell.
+pub mod r_pci_audit1;
