@@ -788,7 +788,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 13] = [
+        const SUCCESSORS: [&str; 14] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -798,6 +798,7 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",

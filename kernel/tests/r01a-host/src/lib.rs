@@ -9577,6 +9577,7 @@ pub mod r_llm_audit1;
 // cmd_echo verbatim, help row, runner legs, ledger-END + sidecar +
 // last-mod cells, merged recount 246/147,624/570/135, zero-wire.
 pub mod r_u25;
+
 // r_u26 — U26 rc lane pins: startup-ordering, missing-file asymmetry, shared
 //   source runner, bound consts, err-nonabort + $? rule, recursion depth, census.
 pub mod r_u26;
@@ -9621,3 +9622,22 @@ pub mod r_g18;
 //   evasion-census enumerations (call-site counts), finding
 //   cells, re-aims equal-or-greater, merged recount.
 pub mod r_llm_rev1;
+
+// r_u27 — u/27-glob pins: Track U.27 (glob expansion — `*`/`?`/
+// `[...]` on `tmp:` names — the last expansion primitive): `tmp:`-
+// prefixed wildcard tokens match the tmpfs LIST door's names
+// client-side — same LS pull `ls`/`find` run, zero wire changes.
+// Quote suppression is sentinel-marked (0x02/03/04 — console can
+// never produce them) inside dispatch_line's quote arm; the glob
+// pass de-marks on emit — `'tmp:*'` literal, `tmp:*` expands.
+// Order: AFTER u19_expand (spliced metas DO glob), BEFORE pipe
+// split + dispatch; for-words composes through u23_exec's arm.
+// Bounds: `glob: no match`/`expansion too long`/`unterminated
+// class`/`tmpfs not registered`/drain-refused, all typed
+// before dispatch. Pins: consts/enum/err shape, matcher grammar
+// (star backtrack + class arms), suppression cells, scope cells,
+// positional expansion-order cells, refusal ordering, lazy LIST,
+// ls multi-operand, exec_line verbatim, help row, runner legs,
+// ledger-END + sidecar + last-mod cells, merged recount
+// 246/147,624/570/135, zero-wire.
+pub mod r_u27;

@@ -469,8 +469,8 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
-        // Re-aim (u26): the rc lane's `| U` row may follow —
-        // U25's own row stays asserted below.
+        // Re-aim (u26 + u27 + llm-rev-1): successor `| U` wave rows
+        // may end the family — U25's own row stays asserted below.
         assert!(
             last_any.starts_with("| U") || last_any.starts_with("| a-")
                 || last_any.starts_with("| g") || last_any.starts_with("| audit-")
@@ -523,13 +523,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().expect("no mods");
-        // Re-aim (u26): the rc lane's mod may sit at END after
-        // r_u25 — whitelisted successors only.
+        // Re-aim (u26 + a-llm-corr + ai-g18 + llm-rev-1 + u27):
+        // successor wave mods may sit at END — whitelisted only.
         assert!(
             *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_u26;"
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g18;"
-                // Re-aim (llm-rev-1): the review lane lands at END.
-                || *last_mod == "pub mod r_llm_rev1;",
+                || *last_mod == "pub mod r_llm_rev1;" || *last_mod == "pub mod r_u27;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

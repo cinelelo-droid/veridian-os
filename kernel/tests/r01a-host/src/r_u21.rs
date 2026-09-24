@@ -145,8 +145,10 @@ mod tests {
             ],
         );
         // The skip-marker prints the sentinels back as `|`.
+        // Re-aim (u27): the else arm now demarks the U27 quote
+        // sentinels too — 0x01→`|` still holds verbatim.
         assert!(
-            body.contains("disp[dl]=ifb==0x01{b'|'}else{b};"),
+            body.contains("disp[dl]=ifb==0x01{b'|'}else{u27_lit(b)};"),
             "chain skip must retranslate 0x01 to `|`"
         );
         // The stage split is AFTER `u19_expand` — `$`-spliced `|`

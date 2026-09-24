@@ -1803,24 +1803,20 @@ mod tests {
             .iter()
             .position(|l| l.trim() == "pub mod r_llm_audit1;")
             .expect("r_llm_audit1 not registered in lib.rs");
-        // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
-        // lanes land at END — strict last-mod becomes a whitelist.
-        const LAST_OK: [&str; 5] = [
+        // Re-aim (a-llm-corr + ai-g18 + u26 + llm-rev-1 + u27): the
+        // corr/multi-tool/rc/review/glob lanes land at END — strict
+        // last-mod becomes a whitelist.
+        const LAST_OK: [&str; 7] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
+            "pub mod r_llm_rev1;",
+            "pub mod r_u27;",
         ];
-        // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
-        // Re-aim (llm-rev-1): the review lane's mod lands at END.
         assert!(
-            LAST_OK.contains(mods.last().expect("no mods"))
-                || *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
-                || *mods.last().unwrap() == "pub mod r_u25;"
-                || *mods.last().unwrap() == "pub mod r_u26;"
-                || *mods.last().unwrap() == "pub mod r_llm_corr1;"
-                || *mods.last().unwrap() == "pub mod r_llm_rev1;",
+            LAST_OK.contains(mods.last().expect("no mods")),
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

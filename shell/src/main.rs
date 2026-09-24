@@ -1216,70 +1216,85 @@ fn cmd_ls(con: u64, name: Option<&str>) {
         }
         return;
     };
-    if name == "tmp:" || name == "blk:" {
-        let svc = if name == "tmp:" { "tmpfs" } else { "vfs" };
-        let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
-        let Some(ep) = fs_open(svc) else {
-            con_write(con, tag.as_bytes());
-            refuse_line(con, ": not registered");
-            return;
-        };
-        con_write(con, tag.as_bytes());
-        con_write(con, b":\r\n");
-        let n = fs_ls(con, ep, tag);
-        print("[SHELL] ls ns=");
-        print(tag);
-        print(" entries=");
-        print_dec(n);
-        print("\n");
-        vfs_bye(ep, None);
-        let _ = cnode_revoke(ep);
-        return;
-    }
-    let (svc, path) = resolve_ns(name);
-    if path.len() > VFS_NAME_CAP || path.is_empty() {
-        refuse_line(con, "ls: name exceeds the 32-byte wire bound");
-        return;
-    }
-    let Some(ep) = fs_open(svc) else {
-        con_write(con, b"ls: ");
-        con_write(con, svc.as_bytes());
-        refuse_line(con, " not registered");
-        return;
-    };
-    let fd = match fs_open_name(ep, path) {
-        Ok(fd) => fd,
-        Err(w) => {
-            fs_err_show(con, "ls", w);
-            vfs_bye(ep, None);
-            let _ = cnode_revoke(ep);
-            return;
-        }
-    };
-    let n = vfs_cat_body(con, ep, fd);
-    vfs_bye(ep, Some(fd));
-    let _ = cnode_revoke(ep);
-    let _ = con_write(con, b"\r\n");
-    con_write(con, name.as_bytes());
-    con_write(con, b" - ~");
-    let mut num = [0u8; 20];
-    let mut i = 20;
-    let mut v = n;
+    // U27: a glob-expanded `ls` line arrives space-joined — POSIX
+    // `ls a b` lists each operand, each judged by its own refusal
+    // grammar (a refused operand names its class; the others still
+    // list). A one-operand arg is the pre-U27 shape verbatim.
+    let mut rest = name;
     loop {
-        i -= 1;
-        num[i] = b'0' + (v % 10) as u8;
-        v /= 10;
-        if v == 0 {
-            break;
+        let e = rest.bytes().position(|b| b == b' ').unwrap_or(rest.len());
+        let one = &rest[..e];
+        if !one.is_empty() {
+            if one == "tmp:" || one == "blk:" {
+                let svc = if one == "tmp:" { "tmpfs" } else { "vfs" };
+                let tag = if svc == "tmpfs" { "tmpfs" } else { "vfs" };
+                let Some(ep) = fs_open(svc) else {
+                    con_write(con, tag.as_bytes());
+                    refuse_line(con, ": not registered");
+                    return;
+                };
+                con_write(con, tag.as_bytes());
+                con_write(con, b":\r\n");
+                let n = fs_ls(con, ep, tag);
+                print("[SHELL] ls ns=");
+                print(tag);
+                print(" entries=");
+                print_dec(n);
+                print("\n");
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+            } else {
+                let (svc, path) = resolve_ns(one);
+                if path.len() > VFS_NAME_CAP || path.is_empty() {
+                    refuse_line(con, "ls: name exceeds the 32-byte wire bound");
+                } else {
+                    let Some(ep) = fs_open(svc) else {
+                        con_write(con, b"ls: ");
+                        con_write(con, svc.as_bytes());
+                        refuse_line(con, " not registered");
+                        return;
+                    };
+                    match fs_open_name(ep, path) {
+                        Ok(fd) => {
+                            let n = vfs_cat_body(con, ep, fd);
+                            vfs_bye(ep, Some(fd));
+                            let _ = cnode_revoke(ep);
+                            let _ = con_write(con, b"\r\n");
+                            con_write(con, one.as_bytes());
+                            con_write(con, b" - ~");
+                            let mut num = [0u8; 20];
+                            let mut i = 20;
+                            let mut v = n;
+                            loop {
+                                i -= 1;
+                                num[i] = b'0' + (v % 10) as u8;
+                                v /= 10;
+                                if v == 0 {
+                                    break;
+                                }
+                            }
+                            con_write(con, &num[i..]);
+                            con_line(con, " bytes (8B-word wire pad)");
+                            print("[SHELL] ls name=");
+                            print(one);
+                            print(" approx-bytes=");
+                            print_dec(n);
+                            print("\n");
+                        }
+                        Err(w) => {
+                            fs_err_show(con, "ls", w);
+                            vfs_bye(ep, None);
+                            let _ = cnode_revoke(ep);
+                        }
+                    }
+                }
+            }
+        }
+        match rest[e..].bytes().position(|b| b != b' ') {
+            Some(p) => rest = &rest[e + p..],
+            None => return,
         }
     }
-    con_write(con, &num[i..]);
-    con_line(con, " bytes (8B-word wire pad)");
-    print("[SHELL] ls name=");
-    print(name);
-    print(" approx-bytes=");
-    print_dec(n);
-    print("\n");
 }
 
 /// `cat <path>` - stream the file verbatim (plus the 8B tail pad).
@@ -4818,6 +4833,433 @@ fn u25_err(con: u64, tag: &'static [u8]) {
     print("\n");
 }
 
+// ── U27: glob expansion — `*`/`?`/`[...]` on `tmp:` names ─────────
+//
+// The last expansion primitive: `tmp:`-prefixed wildcard tokens
+// expand against the tmpfs LIST door — the same LS pull `ls`/`find`
+// already open, client-executed (zero wire changes, no new mints,
+// R-U-4 intact). Grammar is POSIX-minimal: `*` any run (incl.
+// empty), `?` exactly one byte, `[abc]`/`[a-z]`/`[!a]` bracket
+// class. A token globs iff it starts with `tmp:` AND carries an
+// UNQUOTED meta — `blk:`/`reg:`/bare tokens never glob here (bare
+// resolves vfs, not tmpfs; a meta in one rides through literal and
+// the verb's own refusal grammar judges it).
+//
+// Quote suppression is sentinel-marked: the console accepts only
+// 0x20..=0x7e printable ASCII, so `dispatch_line`'s quote arm stores
+// a quoted `*`/`?`/`[` as the private bytes 0x02/0x03/0x04 — the
+// same trick U21's `|`→0x01 split already runs. Post-scan text then
+// tells `tmp:*` (expands) from `'tmp:*'` (stays literal — the
+// scanner dropped the quote bytes entirely); the glob pass de-marks
+// every emitted byte, so quoted metas arrive at the verb as the
+// literal characters the user typed. There is no `\` escape — the
+// shell never invented one (`$$` stays the only escape); quoting IS
+// the escape.
+//
+// Order: AFTER `u19_expand` — expansion-produced metas DO glob
+// (`X=tmp:a*`; `echo $X` globs; `$(ls tmp:)`-produced `*` bytes glob
+// at the outer pass — the POSIX field-splitting-then-globbing rule)
+// — and BEFORE the pipe split and verb dispatch, so every refusal
+// lands before a single verb runs. The pass is token-scoped on
+// space/0x01 boundaries (a pattern can't carry a pipe sentinel —
+// `0x01` isn't a meta), so `ls tmp:* | wc` globs in stage position.
+// The for-word path composes through its own arm in `u23_exec`.
+//
+// Match targets: the names the tmpfs LIST door returns (one LS per
+// segment pass, armed lazily — a glob-free line never opens the
+// door). Matches emit `tmp:`-prefixed, ASCII-sorted, space-joined —
+// the prefix rides so `rm $f` still resolves tmpfs. No match is a
+// typed refusal `glob: no match` — POSIX-divergent (bash passes the
+// literal through); silent-literal would make `rm tmp:stale*` a
+// silent no-op, the worse failure mode. An unclosed `[` is `glob:
+// unterminated class` judged BEFORE the door opens; a joined
+// expansion over `LINE_CAP` is `glob: expansion too long`; the
+// door's own failures ride `glob:`-tagged ls_drain/fs_arm_err
+// refusals; the `+? more` tail is this wire's normal can't-know
+// end — printed as honest evidence, never a refusal: the drain
+// rows cap equals the tmpfs table bound, so a short listing is
+// unconstructible and a row past it is `entries-overflow`.
+
+/// A quoted `*`'s scan-stored byte — the printable console
+/// (0x20..=0x7e) can never produce it; `u19_expand` keeps it
+/// verbatim (it isn't `$`-syntax) and the glob pass reads it as a
+/// literal `*`, de-marking on emit.
+const GLOB_QSTAR: u8 = 0x02;
+/// A quoted `?`'s scan-stored byte.
+const GLOB_QQUEST: u8 = 0x03;
+/// A quoted `[`'s scan-stored byte.
+const GLOB_QLBRACK: u8 = 0x04;
+/// The pattern's own bound — a glob token can never out-live its
+/// ≤LINE_CAP segment, so the pattern bound IS the line bound (named
+/// for the census; enforced by construction).
+const GLOB_PATTERN_MAX: usize = LINE_CAP;
+/// The match list's construction bound — tmpfs's file table
+/// (`TMPFS_MAX_FILES` = 8, tmpfs/src/main.rs): a pattern can't name
+/// more than the table, so the match count can't exceed this by
+/// construction — the door's row drain is capped at the same bound
+/// (an over-delivering door refuses, never silently truncates).
+const GLOB_MATCHES_MAX: usize = 8;
+
+/// The glob pass's typed refusals.
+enum U27GlobErr {
+    /// No listed name matched — the typed refusal (silent
+    /// pass-literal would no-op `rm tmp:stale*`).
+    NoMatch,
+    /// The joined expansion would pass `LINE_CAP`.
+    TooLong,
+    /// `[` with no closing `]` — judged before the door opens.
+    UnterminatedClass,
+    /// `fs_open tmpfs` found no provider.
+    SvcMissing,
+    /// The LS arm or drain printed its own typed refusal.
+    Drain,
+}
+
+/// Scan→segment: a meta inside quotes stores its sentinel.
+fn u27_qmark(b: u8) -> u8 {
+    match b {
+        b'*' => GLOB_QSTAR,
+        b'?' => GLOB_QQUEST,
+        b'[' => GLOB_QLBRACK,
+        _ => b,
+    }
+}
+
+/// Sentinel→literal: the glob pass's emit (and the chain-skip
+/// display) maps a marked byte back to the character typed.
+fn u27_lit(b: u8) -> u8 {
+    match b {
+        GLOB_QSTAR => b'*',
+        GLOB_QQUEST => b'?',
+        GLOB_QLBRACK => b'[',
+        _ => b,
+    }
+}
+
+/// The token globs iff it carries an UNQUOTED meta — marked bytes
+/// are literals, never metas.
+fn u27_has_meta(pat: &[u8]) -> bool {
+    pat.iter().any(|&b| b == b'*' || b == b'?' || b == b'[')
+}
+
+/// The index one past a `[...]` class's closing `]` — `!` negates,
+/// a `]` in first member position is a literal (`[]]`/`[!]]`
+/// close; `[]`/`[!]` never do). `None` = unterminated.
+fn u27_class_end(pat: &[u8], open: usize) -> Option<usize> {
+    let mut i = open + 1;
+    if i < pat.len() && pat[i] == b'!' {
+        i += 1;
+    }
+    if i < pat.len() && pat[i] == b']' {
+        i += 1;
+    }
+    while i < pat.len() && pat[i] != b']' {
+        i += 1;
+    }
+    if i < pat.len() {
+        Some(i + 1)
+    } else {
+        None
+    }
+}
+
+/// Does the `[`-class at `pat[open..end]` match byte `b`? Members
+/// are literal bytes (marked metas de-mark into members); `x-y` is
+/// a range when `y` isn't the closing `]`; `!` negates.
+fn u27_class_match(pat: &[u8], open: usize, end: usize, b: u8) -> bool {
+    let mut i = open + 1;
+    let neg = i < end && pat[i] == b'!';
+    if neg {
+        i += 1;
+    }
+    let mut hit = false;
+    while i < end - 1 {
+        if i + 2 < end - 1 && pat[i + 1] == b'-' {
+            if u27_lit(pat[i]) <= b && b <= u27_lit(pat[i + 2]) {
+                hit = true;
+            }
+            i += 3;
+        } else {
+            if u27_lit(pat[i]) == b {
+                hit = true;
+            }
+            i += 1;
+        }
+    }
+    hit != neg
+}
+
+/// Every `[` in the pattern closes — the malformed-class check that
+/// refuses `glob: unterminated class` before the door opens.
+fn u27_pattern_ok(pat: &[u8]) -> bool {
+    let mut i = 0usize;
+    while i < pat.len() {
+        if pat[i] == b'[' {
+            match u27_class_end(pat, i) {
+                Some(e) => i = e,
+                None => return false,
+            }
+        } else {
+            i += 1;
+        }
+    }
+    true
+}
+
+/// Match `pat` (the post-`tmp:` pattern) against one listed name —
+/// `*` any run, `?` one byte, `[...]`/`[!...]` class; marked metas
+/// compare as their literal bytes. Iterative with single-star
+/// backtracking — bounded `pat`×`name` work, no recursion.
+fn u27_match(pat: &[u8], name: &[u8]) -> bool {
+    let mut p = 0usize;
+    let mut n = 0usize;
+    let mut star_p = usize::MAX;
+    let mut star_n = 0usize;
+    while n < name.len() {
+        let mut ate = false;
+        if p < pat.len() {
+            match pat[p] {
+                b'*' => {}
+                b'?' => {
+                    p += 1;
+                    n += 1;
+                    ate = true;
+                }
+                b'[' => match u27_class_end(pat, p) {
+                    Some(e) => {
+                        if u27_class_match(pat, p, e, name[n]) {
+                            p = e;
+                            n += 1;
+                            ate = true;
+                        }
+                    }
+                    // Defensive literal-`[` — post-validation every
+                    // `[` is closed, so this arm can't run.
+                    None => {
+                        if name[n] == b'[' {
+                            p += 1;
+                            n += 1;
+                            ate = true;
+                        }
+                    }
+                },
+                c => {
+                    if u27_lit(c) == name[n] {
+                        p += 1;
+                        n += 1;
+                        ate = true;
+                    }
+                }
+            }
+        }
+        if ate {
+            continue;
+        }
+        if p < pat.len() && pat[p] == b'*' {
+            star_p = p;
+            star_n = n;
+            p += 1;
+            continue;
+        }
+        if star_p != usize::MAX {
+            star_n += 1;
+            n = star_n;
+            p = star_p + 1;
+            continue;
+        }
+        return false;
+    }
+    while p < pat.len() && pat[p] == b'*' {
+        p += 1;
+    }
+    p == pat.len()
+}
+
+/// One LS pull on `tmpfs`, collecting names into the match table —
+/// the `find_ns` door shape verbatim (open → LS → drain → bye +
+/// revoke, on every exit arm). The drain rows cap at
+/// `GLOB_MATCHES_MAX` — the tmpfs table's own bound, so a row over
+/// it means a malformed door (`entries-overflow` refused upstream).
+#[inline(never)]
+fn u27_collect(
+    con: u64,
+    names: &mut [[u8; 32]; GLOB_MATCHES_MAX],
+    nlens: &mut [usize; GLOB_MATCHES_MAX],
+    nnames: &mut usize,
+) -> Result<(), U27GlobErr> {
+    let Some(ep) = fs_open("tmpfs") else {
+        return Err(U27GlobErr::SvcMissing);
+    };
+    let r = call_words(ep, &[D3_VFS_LS, 0, 0, 0, 0, 0, 0, 0]);
+    if r != D3_OP_CHUNK {
+        fs_arm_err(con, "glob", r);
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        return Err(U27GlobErr::Drain);
+    }
+    let d = ls_drain(
+        con,
+        ep,
+        "glob",
+        GLOB_MATCHES_MAX as u64,
+        &mut |name: &[u8; 32], nlen, _blen, _ty| {
+            if *nnames < GLOB_MATCHES_MAX {
+                names[*nnames] = *name;
+                nlens[*nnames] = nlen;
+                *nnames += 1;
+            }
+        },
+    );
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    match d {
+        // `Partial` is the can't-know end — the normal tail on this
+        // wire (`  +? more` already printed as honest evidence), not
+        // a short listing: the rows cap equals the table bound, so
+        // every deliverable row arrived and a row past it refused
+        // upstream as `entries-overflow`.
+        LsDrain::Clean | LsDrain::Partial => Ok(()),
+        LsDrain::Refused => Err(U27GlobErr::Drain),
+    }
+}
+
+/// The glob family's typed refusals — the sibling `glob: <tag>`
+/// shape (a shell-side grammar class, no wire code).
+#[inline(never)]
+fn u27_err(con: u64, tag: &'static [u8]) {
+    fail();
+    con_write(con, b"glob: ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] glob tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// Map one `U27GlobErr` to its emission — shared by both expansion
+/// sites (the segment runner and the for-head arm) so the refusal
+/// wording can't drift.
+fn u27_glob_refuse(con: u64, e: U27GlobErr) {
+    match e {
+        U27GlobErr::NoMatch => {
+            u27_err(con, b"no match");
+            print("[SHELL] glob no-match\n");
+        }
+        U27GlobErr::TooLong => {
+            u27_err(con, b"expansion too long");
+            print("[SHELL] glob too-long\n");
+        }
+        U27GlobErr::UnterminatedClass => {
+            u27_err(con, b"unterminated class");
+            print("[SHELL] glob unterminated\n");
+        }
+        U27GlobErr::SvcMissing => {
+            u27_err(con, b"tmpfs not registered");
+            print("[SHELL] glob svc-missing\n");
+        }
+        U27GlobErr::Drain => {
+            // ls_drain/fs_arm_err/u27_err already printed and failed.
+            fail();
+            print("[SHELL] glob drain-refused\n");
+        }
+    }
+}
+
+/// The glob pass: expand `tmp:`-prefixed wildcard tokens against the
+/// tmpfs LIST, de-mark quoted metas on every emitted byte, leave
+/// everything else verbatim. Tokens bound on space and the `0x01`
+/// pipe sentinel; a refused pattern drops the whole segment before
+/// dispatch (the partially emitted output is scratch, never runs).
+#[inline(never)]
+fn u27_glob(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U27GlobErr> {
+    let mut w = 0usize;
+    let mut i = 0usize;
+    // One LIST per segment pass, armed only when the first real
+    // pattern demands it — a glob-free line never opens the door.
+    let mut names = [[0u8; 32]; GLOB_MATCHES_MAX];
+    let mut nlens = [0usize; GLOB_MATCHES_MAX];
+    let mut nnames = 0usize;
+    let mut listed = false;
+    while i < seg.len() {
+        let s = i;
+        while i < seg.len() && seg[i] != b' ' && seg[i] != 0x01 {
+            i += 1;
+        }
+        let tok = &seg[s..i];
+        if tok.len() > 4 && tok.starts_with(b"tmp:") && u27_has_meta(&tok[4..]) {
+            let pat = &tok[4..];
+            debug_assert!(pat.len() <= GLOB_PATTERN_MAX);
+            if !u27_pattern_ok(pat) {
+                return Err(U27GlobErr::UnterminatedClass);
+            }
+            if !listed {
+                listed = true;
+                u27_collect(con, &mut names, &mut nlens, &mut nnames)?;
+            }
+            // Match the table; ASCII-sort the hits by name bytes.
+            let mut hits = [usize::MAX; GLOB_MATCHES_MAX];
+            let mut nhits = 0usize;
+            for k in 0..nnames {
+                if u27_match(pat, &names[k][..nlens[k]]) {
+                    hits[nhits] = k;
+                    nhits += 1;
+                }
+            }
+            if nhits == 0 {
+                return Err(U27GlobErr::NoMatch);
+            }
+            for a in 1..nhits {
+                let mut b = a;
+                while b > 0
+                    && names[hits[b]][..nlens[hits[b]]] < names[hits[b - 1]][..nlens[hits[b - 1]]]
+                {
+                    hits.swap(b, b - 1);
+                    b -= 1;
+                }
+            }
+            for k in 0..nhits {
+                if k > 0 {
+                    if w >= LINE_CAP {
+                        return Err(U27GlobErr::TooLong);
+                    }
+                    out[w] = b' ';
+                    w += 1;
+                }
+                let nlen = nlens[hits[k]];
+                if w + 4 + nlen > LINE_CAP {
+                    return Err(U27GlobErr::TooLong);
+                }
+                out[w..w + 4].copy_from_slice(b"tmp:");
+                w += 4;
+                out[w..w + nlen].copy_from_slice(&names[hits[k]][..nlen]);
+                w += nlen;
+            }
+        } else {
+            // Literal passthrough — `blk:`/`reg:`/bare tokens with
+            // metas ride through unexpanded (the verb's own refusal
+            // grammar judges them); quoted metas de-mark back to the
+            // literal characters typed.
+            for &b in tok {
+                if w >= LINE_CAP {
+                    return Err(U27GlobErr::TooLong);
+                }
+                out[w] = u27_lit(b);
+                w += 1;
+            }
+        }
+        // The separator (space or pipe sentinel) rides verbatim.
+        if i < seg.len() {
+            if w >= LINE_CAP {
+                return Err(U27GlobErr::TooLong);
+            }
+            out[w] = seg[i];
+            w += 1;
+            i += 1;
+        }
+    }
+    Ok(w)
+}
+
 /// The consume-census membership probe (row-filter verbs).
 fn u21_consumes(verb: &[u8]) -> bool {
     U21_CONSUME.contains(&verb)
@@ -4918,7 +5360,12 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             if b == quote {
                 quote = 0;
             } else if lens[n] < LINE_CAP {
-                segs[n][lens[n]] = b;
+                // U27: a quoted glob meta stores its private
+                // sentinel (0x02/0x03/0x04 — unreachable from the
+                // printable console) so the glob pass can tell
+                // `'tmp:*'` from `tmp:*` after the quote bytes are
+                // gone; every byte de-marks at glob emit.
+                segs[n][lens[n]] = u27_qmark(b);
                 lens[n] += 1;
             }
             i += 1;
@@ -5051,12 +5498,13 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         if !run {
             print("[SHELL] chain skip ");
             // U21: the raw segment's pipe sentinels print back as
-            // `|` so the marker reads like the typed line.
+            // `|` so the marker reads like the typed line; U27's
+            // quoted-meta sentinels de-mark the same way.
             let mut disp = [0u8; LINE_CAP];
             let mut dl = 0usize;
             for &b in seg {
                 if dl < LINE_CAP {
-                    disp[dl] = if b == 0x01 { b'|' } else { b };
+                    disp[dl] = if b == 0x01 { b'|' } else { u27_lit(b) };
                     dl += 1;
                 }
             }
@@ -5514,6 +5962,20 @@ fn u23_run_segment(con: u64, seg: &[u8]) -> (bool, bool) {
     if seg.is_empty() {
         return (true, true);
     }
+    // U27: glob expansion — `tmp:`-prefixed wildcard tokens expand
+    // against the tmpfs LIST door: AFTER `$`-expansion (spliced
+    // metas DO glob), BEFORE the pipe split (0x01 bounds a token
+    // too — a pattern can never carry one) and verb dispatch, so a
+    // refused pattern runs nothing. Quoted metas de-mark on emit —
+    // `'tmp:*'` stays literal.
+    let mut globbed = [0u8; LINE_CAP];
+    let seg = match u27_glob(con, seg, &mut globbed) {
+        Ok(glen) => &globbed[..glen],
+        Err(e) => {
+            u27_glob_refuse(con, e);
+            return (true, false);
+        }
+    };
     // U21: split the expanded segment on the pipe sentinels —
     // the split happens AFTER expansion so `$`-spliced `|` bytes
     // stay text (expanded output never re-enters connector
@@ -5731,7 +6193,7 @@ fn u23_run_list(
                 let mut dl = 0usize;
                 for &b in seg {
                     if dl < LINE_CAP {
-                        disp[dl] = if b == 0x01 { b'|' } else { b };
+                        disp[dl] = if b == 0x01 { b'|' } else { u27_lit(b) };
                         dl += 1;
                     }
                 }
@@ -5824,6 +6286,18 @@ fn u23_exec(
             Err(U19ExpandErr::SubstCap) => {
                 u25_err(con, b"output cap");
                 print("[SHELL] subst output-cap\n");
+                return true;
+            }
+        };
+        // U27: the for-words path expands through its own arm, so
+        // glob composes here too — post-expansion, pre word-parse.
+        // `for f in tmp:a*` iterates the matched names (a refused
+        // pattern is the head's refusal: the loop runs nothing).
+        let mut globbed = [0u8; LINE_CAP];
+        let etxt = match u27_glob(con, etxt, &mut globbed) {
+            Ok(glen) => &globbed[..glen],
+            Err(e) => {
+                u27_glob_refuse(con, e);
                 return true;
             }
         };
@@ -7581,6 +8055,9 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         // dispatch ever parses a verb name, so `proposed=` always
         // displays the final command. No raw `$(` can reach this
         // line: the gate inherits the full grammar for free.
+        // U27: the same holds for glob — `tmp:` patterns expanded
+        // in the outer line's expansion, so the displayed text is
+        // already post-glob (the operator gates the real names).
         let ran = dispatch_line(self.con, line);
         if !ran {
             let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
@@ -8313,6 +8790,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
+    con_line(con, "  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)");
     con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");

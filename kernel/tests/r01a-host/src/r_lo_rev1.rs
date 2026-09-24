@@ -565,8 +565,8 @@ mod tests {
         // whitelisted mods below r_lo_rev1.
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
-        // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 22] = [
+                // Re-aim (u26): the rc lane lands at END.
+const SUCCESSORS: [&str; 23] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -585,6 +585,7 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
