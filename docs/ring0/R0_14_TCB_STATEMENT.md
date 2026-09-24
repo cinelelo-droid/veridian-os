@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,828** | **+5,444** |
+| `kernel/src` LoC | 140,384 | **145,847** | **+5,463** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -311,8 +311,15 @@ refusal + the F-CNODE-1-13 orphan flags + the `test_untyped_cap_edge`
 seam), `cap/cnode` +12 (the F-CNODE-1-10 merge bound + the F-CNODE-1-7
 typed `Result` insert), `cap/untyped` +9 (the F-CNODE-1-4 page-floor
 `AlignmentError` + doc), `cap/capability` +4 (the F-CNODE-1-8 badge
-mask + doc) — 145,088 carried to 145,336. Hop (xxvi) carries +0
+mask + doc) — 145,088 carried to 145,336. Hop (xxvii) carries +0
 unsafe +0 `asm!`.
+(xxviii) +19 — `cnode-r1-corr` (the REV-CNODE-1 corrective,
+F-CNODE-REV-1-1): `cap/space` +19 — the F-CNODE-1-5 documented-dead
+comment landed at the three registry twins (`alloc_object`/
+`alloc_dma_domain` ×5-line markers + `test_materialize_object::
+place`'s ×9 variant naming its different deadness proof — zero code
+delta) — 145,828 carried to 145,847. Hop (xxviii) carries +0
+`unsafe` +0 `asm!` (comments only).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -325,7 +332,7 @@ unsafe +0 `asm!`.
 | `sched/` | 8 | 7,258 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,530 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,549 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -333,7 +340,7 @@ unsafe +0 `asm!`.
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,828** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,847** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

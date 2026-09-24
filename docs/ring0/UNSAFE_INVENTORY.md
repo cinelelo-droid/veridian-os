@@ -539,3 +539,14 @@ the `test_untyped_cap_edge` seam; `cnode` +12 — the F-CNODE-1-10
 merge bound + F-CNODE-1-7 typed `Result` insert; `untyped` +9 —
 the page-floor `AlignmentError`; `capability` +4 — the F-CNODE-1-8
 badge mask); `asm!` unchanged.
+
+## cnode-r1-corr recount row (2026-09-23 — re-derived post-cnode-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 145,847 LoC / 564 lexical unsafe / 133 `asm!`** — +19
+LoC net, +0 unsafe over the merged 145,828 figure; the cnode-r1-corr
+kernel/src delta is entirely `cap/space` (+19 — the F-CNODE-1-5
+documented-dead comment landed at the three registry twins:
+`alloc_object`/`alloc_dma_domain` ×5-line markers +
+`test_materialize_object::place`'s ×9 variant naming its different
+deadness proof — comment-only, zero code delta); `asm!` unchanged.

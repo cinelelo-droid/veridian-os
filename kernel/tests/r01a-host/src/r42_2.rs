@@ -113,9 +113,11 @@ mod tests {
     // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
-    const EXPECT_LOC: usize = 145_828;
+    const EXPECT_LOC: usize = 145_847;
     // Re-aim (merge): a-tcb-corr 145,580 + a-cnode-corr +248 (cdt +39,
     // cap/space +184, cnode +12, untyped +9, capability +4) → 145,828.
+    // Re-aim (cnode-r1-corr): +19 comment lines on the three
+    // F-CNODE-1-5 registry twins (cap/space) → 145,847.
     const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 
@@ -303,7 +305,9 @@ mod tests {
         // 144,751 / 559.
         // Re-aim (a-cnode-corr): published figure is now 145,336 —
         // the a-vmm-corr hop carries still cite 145,088.
-        for s in ["248", "145,336", "564", "133"] {
+        // Re-aim (cnode-r1-corr): published figure is now 145,847 —
+        // the merge hop carries still cite 145,828/145,336.
+        for s in ["248", "145,847", "564", "133"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

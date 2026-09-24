@@ -18,9 +18,10 @@
 //!     `ensure_root_cdt_node` appears at exactly three sites (funnel,
 //!     covered-arm no-op, virtio-bind handoff cap) and the only direct
 //!     `create_root` outside it is the IPC deposit's edge-less arm;
-//!   * the F-CNODE-REV-1-1 residual, frozen so a fix trips the pin —
-//!     the `space.rs` registry twins carry the same dead `checked_add`
-//!     arm the corrective documented ONLY on the CDT arm;
+//!   * the F-CNODE-REV-1-1 residual — CLOSED by cnode-r1-corr: all
+//!     four dead `checked_add` arms (cdt.rs `alloc_node` + the three
+//!     `space.rs` registry twins) now carry the documented-dead
+//!     comment, and the pin asserts that closed truth;
 //!   * this report's shape, verdict cells, and census tables, the
 //!     `| cnode-rev-1 |` ledger row at `## U-ledger` END, and the
 //!     sidecar fields — eight #[test] pins in all.
@@ -206,9 +207,10 @@ mod tests {
     // ── nits F-8/F-9/F-12/F-13 + the F-CNODE-REV-1-1 residual ───────
 
     /// The remaining nits verified in source; the F-5 residual is
-    /// FROZEN here — the twins' dead arms exist AND carry no
-    /// `F-CNODE-1-5` marker, so the next corrective's fix (or a
-    /// fourth twin arm appearing) trips this pin for re-aim.
+    /// CLOSED by cnode-r1-corr — all four dead arms (cdt.rs + the
+    /// three space.rs registry twins) now carry the documented-dead
+    /// marker, and this pin asserts the closed truth: a twin losing
+    /// its marker (or a fourth undocumented twin appearing) trips it.
     #[test]
     fn nits_verified_and_f5_residual_frozen() {
         let cap = flat(&read_anchor(CAPABILITY_RS));
@@ -240,19 +242,25 @@ mod tests {
             3,
             "orphan flag census drifted inside note_swept_cap"
         );
-        // F-CNODE-REV-1-1 (filed): cdt.rs's dead arm is documented;
-        // the three space.rs twins keep the arm with NO marker.
+        // F-CNODE-REV-1-1 (closed by cnode-r1-corr): every dead arm
+        // carries the documented-dead marker as the first line inside
+        // its `checked_add` else — cdt.rs `alloc_node` + the three
+        // space.rs registry twins — and the retirement bodies stand.
         let cdt = flat(&read_anchor(CDT_RS));
-        assert!(cdt.contains("F-CNODE-1-5:documented-deadarm"));
+        assert!(
+            cdt.contains("checked_add(1)else{//F-CNODE-1-5:documented-deadarm"),
+            "cdt documented-dead comment gone"
+        );
         assert_eq!(
-            sp.matches("slot.generation.checked_add(1)else{slot.generation=GEN_RETIRED;")
+            sp.matches("checked_add(1)else{//F-CNODE-1-5:documented-deadarm")
                 .count(),
             3,
-            "registry twin dead-arm census drifted"
+            "registry twin documented-dead census drifted"
         );
-        assert!(
-            !sp.contains("F-CNODE-1-5"),
-            "twins now documented — re-aim this pin (F-CNODE-REV-1-1 resolved)"
+        assert_eq!(
+            sp.matches("slot.generation=GEN_RETIRED;").count(),
+            3,
+            "registry twin retirement bodies drifted"
         );
     }
 
@@ -307,7 +315,9 @@ mod tests {
     #[test]
     fn recount_and_cluster_cells() {
         for (file, lines) in [
-            (SPACE_RS, 10721usize),
+            // Re-aim (cnode-r1-corr): +19 documented-dead comment
+            // lines on the three registry twins → 10,740.
+            (SPACE_RS, 10740usize),
             (CDT_RS, 423),
             (CNODE_RS, 242),
             (CAPABILITY_RS, 661),

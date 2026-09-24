@@ -748,6 +748,8 @@ mod tests {
                         || t.starts_with("| cnode-")
                         || t.starts_with("| tcb-")
                         || t.starts_with("| G"),
+                    || t.starts_with("| vmm-")
+                    || t.starts_with("| cnode-"),
                     "ledger row after audit-iommu-1 not whitelisted: {t}"
                 );
             }
@@ -816,6 +818,8 @@ mod tests {
         }
         // Re-aimed (architect merge): lane-cut 145,088 + a-tcb-corr
         // +492 + a-cnode-corr +248 = merged truth 145,828.
-        assert_eq!((files, loc), (248, 145_828), "kernel/src recount drifted");
+        // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+        // registry twins (cap/space) -> 145,847.
+        assert_eq!((files, loc), (248, 145_847), "kernel/src recount drifted");
     }
 }

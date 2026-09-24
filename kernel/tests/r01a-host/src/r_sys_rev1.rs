@@ -328,7 +328,9 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("145_828"), "{name} recount field drifted (a-tcb-corr renumber)");
+            // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+            // registry twins (cap/space) — cross-pin cell 145_828 → 145_847.
+            assert!(f.contains("145_847"), "{name} recount field drifted (a-tcb-corr renumber)");
         }
     }
 
