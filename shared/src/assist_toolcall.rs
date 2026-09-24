@@ -798,6 +798,338 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
     }
 }
 
+// ── The bounded self-repair (G.20) ─────────────────────────────────
+//
+// A small real instruct model drifts on the wire: `[[tool:LS]]`,
+// `[[tool: ls ]]`, `[[tool:rum rm tmp:x]]`, `[[tool:cat x` — spans
+// that match the `[[tool:`-ish envelope but fail the grammar. The
+// ladder below is a CLIENT-SIDE canonicalizer upstream of the same
+// parse: at most ONE attempt per span, every step fail-closed to
+// the raw span's own posture, and a repaired candidate rides the
+// identical census + gate path a first-try span takes — zero new
+// authority (the wire grammar is untouched; `parse_inner` stays
+// the verdict on both the raw inner and the candidate).
+
+/// The verb-snap alphabet a drifted head may land on — the sixteen
+/// observation verbs verbatim PLUS the `run`/`confirm` arm heads:
+/// a `rum→run` repair mints a REAL `run` call the confirm gate
+/// still owns (`refused confirm-required` / `denied` / `applied`
+/// all ride the existing gate path), and a `confirm` repair mints
+/// only the forge posture — refused `confirm-required`, never an
+/// armed mutation.
+pub const TOOL_REPAIR_SNAP: [&str; 18] = [
+    "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
+    "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
+    "run", "confirm",
+];
+
+/// One step of the repair-aware sequence walk — `SeqStep`'s three
+/// postures verbatim, with `Call` carrying the repair note when the
+/// ladder fired.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SeqRepair<'a> {
+    /// A well-formed call: `next` is one byte past the envelope's
+    /// close (the `]]`, or the end of text a lone unclosed envelope
+    /// rebalanced). `repaired` is `Some((raw_head, member,
+    /// close_minted))` when the ladder fired — the `repaired:
+    /// raw→member` note's bytes plus whether the close was minted —
+    /// and `None` on a clean first-try parse (repair never touches
+    /// a span the grammar already accepts).
+    Call {
+        next: usize,
+        call: ToolCall<'a>,
+        repaired: Option<(&'a [u8], &'static str, bool)>,
+    },
+    /// A `[[tool:`-ish envelope the grammar AND the ladder both
+    /// refused — `SeqStep::Bad`'s posture verbatim (an unclosed
+    /// strict `[[tool:` opener lands here too, exactly as the raw
+    /// walk's `any(TOOL_TAG_OPEN)` names it).
+    Bad,
+    /// No `[[tool:`-ish envelope remains at or past `from` —
+    /// `SeqStep::Done`'s posture verbatim.
+    Done,
+}
+
+/// The `-ish` envelope scan — `[[tool:` verbatim, or the drifted
+/// shape `[[` + ws* + `tool` + ws* + `:` (`tool` case-folded) the
+/// small model emits. Returns `(open, inner_start, strict)` for the
+/// FIRST envelope at or past `0` — strict and drifted compete
+/// positionally (first-envelope-wins, same as the raw walk's
+/// first-tag-wins on strict openers).
+fn repair_scan(rest: &[u8]) -> Option<(usize, usize, bool)> {
+    let mut i = 0usize;
+    while i + 2 <= rest.len() {
+        if rest[i] == b'[' && rest[i + 1] == b'[' {
+            if rest[i..].starts_with(TOOL_TAG_OPEN) {
+                return Some((i, i + TOOL_TAG_OPEN.len(), true));
+            }
+            let mut j = i + 2;
+            while j < rest.len() && (rest[j] == b' ' || rest[j] == b'\t') {
+                j += 1;
+            }
+            if j + 4 <= rest.len() && rest[j..j + 4].eq_ignore_ascii_case(b"tool") {
+                j += 4;
+                while j < rest.len() && (rest[j] == b' ' || rest[j] == b'\t') {
+                    j += 1;
+                }
+                if j < rest.len() && rest[j] == b':' {
+                    return Some((i, j + 1, false));
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Levenshtein distance ≤1 — ins/del/sub only (a bounded probe, not
+/// a fuzzy match; transpositions count as their two edits).
+fn within_one_edit(a: &[u8], b: &[u8]) -> bool {
+    match a.len().abs_diff(b.len()) {
+        0 => {
+            let mut diffs = 0usize;
+            for i in 0..a.len() {
+                if a[i] != b[i] {
+                    diffs += 1;
+                }
+            }
+            diffs <= 1
+        }
+        1 => {
+            let (s, l) = if a.len() < b.len() { (a, b) } else { (b, a) };
+            let (mut i, mut j, mut skips) = (0usize, 0usize, 0usize);
+            while i < s.len() && j < l.len() {
+                if s[i] == l[j] {
+                    i += 1;
+                    j += 1;
+                } else {
+                    skips += 1;
+                    if skips > 1 {
+                        return false;
+                    }
+                    j += 1;
+                }
+            }
+            skips + (l.len() - j) <= 1
+        }
+        _ => false,
+    }
+}
+
+/// The distance-1 snap — exactly ONE alphabet member within a
+/// single edit admits; a tie (≥2 members) or no member refuses —
+/// never an arbitrary pick minting authority.
+fn repair_snap_verb(head: &[u8]) -> Option<&'static str> {
+    let mut hit: Option<&'static str> = None;
+    for m in TOOL_REPAIR_SNAP {
+        if within_one_edit(head, m.as_bytes()) {
+            if hit.is_some() {
+                return None;
+            }
+            hit = Some(m);
+        }
+    }
+    hit
+}
+
+/// One bounded canonicalization of a failed span's inner — the
+/// whole ladder: edge-whitespace trim, verb-head case-fold, the
+/// distance-1 snap to TOOL_REPAIR_SNAP membership, the verbatim
+/// tail stage into `stage` (a loop-local buffer — the caller
+/// commits it to the `'a` scratch only when the candidate's own
+/// `parse_inner` verdict is already known). Returns `(clen, raw
+/// head, member)`; fail-closed at every step — a step that can't
+/// land a member-verb span leaves the caller at the raw span's
+/// posture.
+fn repair_candidate<'t>(
+    raw: &'t [u8],
+    stage: &mut [u8],
+) -> Option<(usize, &'t [u8], &'static str)> {
+    // An envelope nested inside the inner makes the shape ambiguous
+    // — the ladder only ever owns ONE envelope's bytes.
+    if raw
+        .windows(2)
+        .any(|w| w == TOOL_TAG_CLOSE || w == b"[[")
+    {
+        return None;
+    }
+    // (1) edge trim — the model's drifted whitespace inside the
+    // envelope ends.
+    let mut inner = raw;
+    while let Some((&b, rest)) = inner.split_first() {
+        if b == b' ' || b == b'\t' {
+            inner = rest;
+        } else {
+            break;
+        }
+    }
+    while let Some((&b, rest)) = inner.split_last() {
+        if b == b' ' || b == b'\t' {
+            inner = rest;
+        } else {
+            break;
+        }
+    }
+    if inner.is_empty() || inner.len() > TOOL_TAG_INNER_MAX {
+        return None;
+    }
+    // (2) the verb head — the leading ASCII-alpha run — case-folded.
+    let hlen = inner
+        .iter()
+        .position(|b| !b.is_ascii_alphabetic())
+        .unwrap_or(inner.len());
+    if hlen == 0 || hlen > 16 {
+        // No head to canonicalize, or a head that can never sit in
+        // the alphabet at one edit (longest member is 9).
+        return None;
+    }
+    let head_raw = &inner[..hlen];
+    let mut head = [0u8; 16];
+    for (i, &b) in head_raw.iter().enumerate() {
+        head[i] = b.to_ascii_lowercase();
+    }
+    // (3) membership else the bounded snap — a tie vetoes the whole
+    // repair.
+    let member: &'static str = match TOOL_REPAIR_SNAP
+        .iter()
+        .find(|m| m.as_bytes() == &head[..hlen])
+    {
+        Some(m) => m,
+        None => repair_snap_verb(&head[..hlen])?,
+    };
+    // The candidate is `member` + the tail VERBATIM — bytes past the
+    // head (`$(` spans, quoted regions, arg text) stay untouched;
+    // the gate's own census owns their verdict, repair never
+    // reaches in.
+    let tail = &inner[hlen..];
+    let clen = member.len() + tail.len();
+    if clen > stage.len() || clen > TOOL_TAG_INNER_MAX {
+        return None;
+    }
+    stage[..member.len()].copy_from_slice(member.as_bytes());
+    stage[member.len()..clen].copy_from_slice(tail);
+    Some((clen, head_raw, member))
+}
+
+/// The G.20 repair-aware stepper — `parse_seq_at`'s walk verbatim
+/// on every span the grammar accepts; on an envelope-shaped failure
+/// it runs ONE bounded ladder (trim → case-fold → distance-1 snap
+/// → `]]`/`]` end-rebalance) and re-parses the candidate through
+/// the SAME `parse_inner`; on refusal the raw span's own posture
+/// stands. `scratch` stages the candidate inner (the returned call
+/// borrows it — `TOOL_TAG_INNER_MAX` bytes is the whole budget).
+///
+/// The one repair attempt is the whole bound: the candidate parses
+/// or it doesn't — there is no cascade onto the candidate's own
+/// output, and a `run`/`confirm` candidate still meets the gate
+/// downstream.
+pub fn parse_seq_repair<'a>(
+    text: &'a [u8],
+    from: usize,
+    scratch: &'a mut [u8],
+) -> SeqRepair<'a> {
+    let rest = &text[from.min(text.len())..];
+    let mut scan_from = 0usize;
+    // The ladder stages on a fn-local buffer — `scratch` is
+    // written exactly once, AFTER this walk, on the return path
+    // (a `&'a mut`'s pointee can't carry an `'a` borrow across a
+    // loop that writes it — the commit must be the last touch).
+    let mut stage = [0u8; TOOL_TAG_INNER_MAX];
+    // The walk's outcome is the loop's value — every return inside
+    // still names the strict posture verbatim, `continue` rescans
+    // past a drifted `[[`, and only a landed candidate `break`s
+    // its staged bytes through.
+    let (clen, past, rfrom, rto, minted): (usize, usize, &[u8], &'static str, bool) = loop {
+        let Some((open, inner_start, strict)) =
+            repair_scan(&rest[scan_from..])
+                .map(|(o, s, st)| (scan_from + o, scan_from + s, st))
+        else {
+            return SeqRepair::Done;
+        };
+        // Close the envelope the window-bound way `find_tag` does —
+        // the FIRST `]]` inside TOOL_TAG_MAX of the inner start —
+        // else the rebalance arm claims the bounded end-of-text
+        // tail (a single trailing `]` mints the missing half).
+        let window_end = (inner_start + TOOL_TAG_MAX).min(rest.len());
+        let (raw_inner, past, minted) = match rest[inner_start..window_end]
+            .windows(TOOL_TAG_CLOSE.len())
+            .position(|w| w == TOOL_TAG_CLOSE)
+        {
+            Some(cr) => (
+                &rest[inner_start..inner_start + cr],
+                inner_start + cr + TOOL_TAG_CLOSE.len(),
+                false,
+            ),
+            None => {
+                let tail = &rest[inner_start..];
+                if tail.len() > TOOL_TAG_INNER_MAX + 1 {
+                    // An over-bound tail was never a tag — the raw
+                    // posture stands (a strict `[[tool:` anywhere is
+                    // `any(TOOL_TAG_OPEN)` → `Bad` verbatim).
+                    if strict {
+                        return SeqRepair::Bad;
+                    }
+                    scan_from = open + 1;
+                    continue;
+                }
+                let tail = if tail.last() == Some(&b']') {
+                    &tail[..tail.len() - 1]
+                } else {
+                    tail
+                };
+                (tail, rest.len(), true)
+            }
+        };
+        if strict && !minted {
+            // The clean first-try parse — a span the grammar accepts
+            // never sees the ladder (zero drift on the well-formed
+            // path).
+            if let ToolParse::Call(call) = parse_inner(raw_inner) {
+                return SeqRepair::Call {
+                    next: from.min(text.len()) + past,
+                    call,
+                    repaired: None,
+                };
+            }
+        }
+        // The ladder proves the candidate on the fn-local stage —
+        // a landing breaks the walk with the staged bytes intact.
+        let cand = repair_candidate(raw_inner, &mut stage);
+        if let Some((clen, rfrom, rto)) = cand {
+            if let ToolParse::Call(_) = parse_inner(&stage[..clen]) {
+                break (clen, past, rfrom, rto, minted);
+            }
+        }
+        if !strict {
+            // A drifted-only envelope that refused the ladder was
+            // prose-invisible to the strict walk — the scan
+            // continues past its `[[`, never a `Bad` the raw walk
+            // wouldn't make.
+            scan_from = open + 1;
+            continue;
+        }
+        // The ladder refused — the raw span's own posture stands
+        // verbatim: a strict `[[tool:` opener is `Bad` whether the
+        // envelope closed or never did (`find_tag`'s `None` + the
+        // `any(TOOL_TAG_OPEN)` probe name it identically).
+        return SeqRepair::Bad;
+    };
+    // The ladder landed — commit the staged candidate to the
+    // caller's scratch and take `parse_inner`'s verdict on the
+    // committed bytes (the stage-parse already proved `Call`; a
+    // byte-identical re-parse can't disagree — `Bad` stays the
+    // fail-closed posture regardless).
+    scratch[..clen].copy_from_slice(&stage[..clen]);
+    match parse_inner(&scratch[..clen]) {
+        ToolParse::Call(call) => SeqRepair::Call {
+            next: from.min(text.len()) + past,
+            call,
+            repaired: Some((rfrom, rto, minted)),
+        },
+        ToolParse::Prose => SeqRepair::Bad,
+    }
+}
+
 /// Write the canonical call echo (`ls tmp:`, `cat nosuch`, `ps`,
 /// `status 3`, `lookup vfs`) into `buf`; returns bytes written. The
 /// canonical form is what the spliced turn carries — normalized, so

@@ -1320,6 +1320,90 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     {
         return Err("seq walk step 1 diverged from parse_emission");
     }
+    // ── The G.20 repair stepper — `parse_seq_repair` walks the same
+    // grammar plus ONE bounded canonicalization ladder on
+    // `[[tool:`-ish failures. The wire grammar above is untouched
+    // (parse_emission/parse_seq_at verdicts verbatim); the ladder
+    // only ever mints a CANDIDATE the identical parse re-judges.
+    let mut scratch = [0u8; 96];
+    // Case-fold, trim, snap, and the end-rebalance each admit —
+    // every landed call carries its `repaired` note.
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 6] = [
+        (
+            b"[[tool:LS tmp:]]",
+            tc::ToolCall::Ls(tc::NsSel::Tmpfs),
+            Some((b"LS", "ls", false)),
+        ),
+        (
+            b"[[tool: ls ]]",
+            tc::ToolCall::Ls(tc::NsSel::Both),
+            Some((b"ls", "ls", false)),
+        ),
+        (
+            b"[[tool:memseach|pie]]",
+            tc::ToolCall::MemSearch { pat: "pie" },
+            Some((b"memseach", "memsearch", false)),
+        ),
+        (
+            b"[[tool:rum touch tmp:x]]",
+            tc::ToolCall::Run {
+                line: "touch tmp:x",
+            },
+            Some((b"rum", "run", false)),
+        ),
+        (
+            b"[[tool:cat tmp:x",
+            tc::ToolCall::Cat("tmp:x"),
+            Some((b"cat", "cat", true)),
+        ),
+        (
+            b"[[ tool:df]]",
+            tc::ToolCall::Df(tc::NsSel::Both),
+            Some((b"df", "df", false)),
+        ),
+    ];
+    for (text, want_call, want_rep) in repairs {
+        let tc::SeqRepair::Call {
+            call, repaired, ..
+        } = tc::parse_seq_repair(text, 0, &mut scratch)
+        else {
+            return Err("a repairable envelope refused the ladder");
+        };
+        if call != want_call || repaired != want_rep {
+            return Err("the repair landed the wrong call or note");
+        }
+    }
+    // The refusals are the bound's other half — distance-2, the
+    // `xs`→{ls,ps} tie, a bare `rum` (no line), and a hostile verb
+    // head all keep the raw posture: Bad never fabricates a call,
+    // tagless text stays Done.
+    for text in [
+        b"[[tool:zx tmp:x]]" as &[u8],
+        b"[[tool:xs]]",
+        b"[[tool:rum]]",
+        b"[[tool:rm tmp:x]]",
+        b"[[tool:zz",
+    ] {
+        if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
+            return Err("a non-repairable span left Bad");
+        }
+    }
+    if tc::parse_seq_repair(b"no tags here", 0, &mut scratch) != tc::SeqRepair::Done {
+        return Err("a tagless text left Done");
+    }
+    // A clean span never sees the ladder — repaired=None is the
+    // proof the well-formed path is byte-for-byte.
+    let tc::SeqRepair::Call {
+        call: c20,
+        repaired: r20,
+        next: n20,
+    } = tc::parse_seq_repair(b"[[tool:mem]]", 0, &mut scratch)
+    else {
+        return Err("a clean span failed the repair walk");
+    };
+    if c20 != tc::ToolCall::Mem || r20 != None || n20 != 12 {
+        return Err("the clean path diverged under the repair walk");
+    }
     Ok(())
 }
 

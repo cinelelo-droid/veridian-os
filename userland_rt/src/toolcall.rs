@@ -2336,17 +2336,26 @@ pub fn tool_loop(
         // the documented bound): each through the same grammar,
         // budget, and gate a solo call takes, accumulating ONE `t\n`
         // turn that threads every result, so call N reads calls
-        // 1..N-1's outputs verbatim. A tagless emission is prose and
-        // ends the loop exactly like `parse_emission`'s `Prose` —
-        // the solo-tag path stays byte-for-byte.
+        // 1..N-1's outputs verbatim. G.20 — a span that matches the
+        // `[[tool:`-ish envelope but fails the grammar gets ONE
+        // bounded repair (the canonicalized candidate then takes the
+        // same grammar/census/gate verbatim, `repaired:` named to
+        // the user). A tagless or non-repairable emission ends the
+        // loop exactly like `parse_emission`'s `Prose` — the
+        // solo-tag path stays byte-for-byte.
         let mut at = 0usize;
         let mut seq = 0usize;
         let mut tlen = 0usize;
         let mut ctx = 0usize;
         'seq: loop {
-            let call = match tc::parse_seq_at(cur, at) {
-                tc::SeqStep::Done => break 'seq,
-                tc::SeqStep::Bad => {
+            // G.20 — the repair scratch: one bounded canonicalization
+            // stage per span; a repaired candidate borrows it only
+            // inside this iteration, then rides the identical
+            // budget/census/gate path a first-try call takes.
+            let mut rbuf = [0u8; tc::TOOL_TAG_INNER_MAX];
+            let call = match tc::parse_seq_repair(cur, at, &mut rbuf) {
+                tc::SeqRepair::Done => break 'seq,
+                tc::SeqRepair::Bad => {
                     if seq == 0 {
                         // Prose — no call in this emission at all.
                         break 'seq;
@@ -2360,7 +2369,44 @@ pub fn tool_loop(
                     tlen = push_dec(turn_buf, tlen, (seq + 1) as u64);
                     break 'seq;
                 }
-                tc::SeqStep::Call { next, call } => {
+                tc::SeqRepair::Call {
+                    next,
+                    call,
+                    repaired,
+                } => {
+                    if let Some((rfrom, rto, rclosed)) = repaired {
+                        // The ladder's candidate is never a silent
+                        // rewrite — `repaired: <raw>→<member>` names
+                        // the verb the span canonicalized to (plus a
+                        // `]]` when the close was minted) before the
+                        // call's own row lands; the COM1 mark
+                        // records it grep-friendly.
+                        mark(
+                            mark_prefix,
+                            &[
+                                "TOOL_REPAIR ",
+                                core::str::from_utf8(rfrom)
+                                    .unwrap_or("?"),
+                                "->",
+                                rto,
+                                if rclosed { "]]" } else { "" },
+                            ],
+                        );
+                        sink(b"\nrepaired: ");
+                        if rfrom == rto.as_bytes() {
+                            // Fold/trim/minted-close only — the verb
+                            // didn't change; name it once and let
+                            // the `]]` tail mark the minted close.
+                            sink(rto.as_bytes());
+                        } else {
+                            sink(rfrom);
+                            sink("→".as_bytes());
+                            sink(rto.as_bytes());
+                        }
+                        if rclosed {
+                            sink(b"]]");
+                        }
+                    }
                     if seq >= tc::MULTI_MAX {
                         // The bounded run's named refusal — spliced
                         // into the turn so the model re-plans, never

@@ -9721,3 +9721,9 @@ pub mod r_s_audit2;
 // never a run head; admitted inside `$(` inner census and run
 // chain census wherever read verbs live.
 pub mod r_g19;
+// G20 (ai/g20-toolrepair): bounded malformed tool-call repair —
+// `parse_seq_repair` canonicalizes `[[tool:`-ish spans one ladder
+// step (trim / case-fold / distance-1 snap / `]]` end-rebalance)
+// upstream of the identical parse+census+gate; `repaired:` names
+// every rewrite; zero authority minted, zero wire-shape change.
+pub mod r_g20;

@@ -210,6 +210,36 @@ const SCRIPT_CHAIN_MEMSEARCH: &[u8] =
 /// reaches the gate → `refused confirm-required` on NoConfirm.
 const SCRIPT_SUBST_MEMSEARCH: &[u8] =
     b"[[tool:run touch tmp:askpad $(memsearch x)]]";
+// ── G.20 repair legs — the bounded canonicalizer on the canned
+// emitter: a malformed `[[tool:`-ish span gets ONE ladder (trim,
+// case-fold, distance-1 snap, `]]` end-rebalance) upstream of the
+// same parse/census/gate; the emission is scripted, everything
+// past it is the production path verbatim.
+/// `[[tool:LS tmp:]]` — the case-fold arm: `repaired: LS→ls`
+/// prints, then the ls row lands as a clean emit's does.
+const SCRIPT_REPAIR_FOLD: &[u8] = b"[[tool:LS tmp:]]";
+/// `[[tool:memseach|pie]]` — the distance-1 snap arm: the dropped
+/// `r` repairs to `memsearch` and the recall row executes verbatim.
+const SCRIPT_REPAIR_SNAP: &[u8] = b"[[tool:memseach|pie]]";
+/// `[[tool:rum touch tmp:askpad]]` — the gate-order probe: `rum`
+/// snaps to `run`, the candidate mints a REAL run call, and the
+/// confirm gate owns it — `refused confirm-required` on NoConfirm.
+const SCRIPT_REPAIR_RUN: &[u8] = b"[[tool:rum touch tmp:askpad]]";
+/// `[[tool:zx tmp:x]]` — the distance-2 refusal: `zx` sits ≥2
+/// edits from every member, so the ladder refuses and the bad-span
+/// posture stands (prose — `emitted=0`, no `tool` row).
+const SCRIPT_REPAIR_DIST2: &[u8] = b"[[tool:zx tmp:x]]";
+/// `[[tool:xs]]` — the tie veto: `xs` is one edit from BOTH `ls`
+/// and `ps`, so NO repair — the ladder never picks arbitrarily.
+const SCRIPT_REPAIR_TIE: &[u8] = b"[[tool:xs]]";
+/// `[[tool:cat tmp:assist_mem_notes` — the unclosed envelope end:
+/// no `]]` in the window and the tail ends the text, so the
+/// rebalance mints the close and cat executes verbatim.
+const SCRIPT_REPAIR_OPEN: &[u8] = b"[[tool:cat tmp:assist_mem_notes";
+/// Seq-internal repair — `memseach` drifts INSIDE a multi-call run:
+/// `mem` executes clean, the snap lands mid-seq, and both calls
+/// ride one spliced turn (the per-span ladder in the G.18 walk).
+const SCRIPT_REPAIR_SEQ: &[u8] = b"[[tool:mem]] [[tool:memseach|pie]]";
 
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
@@ -619,6 +649,30 @@ pub extern "C" fn rust_entry() -> ! {
     // → `refused confirm-required`, never `run: verb not allowed`.
     let n35 = tool_leg(ep, sid as u32, SCRIPT_SUBST_MEMSEARCH,false,"t35", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.20 repair legs — one bounded ladder upstream of the
+    // same parse/census/gate; `repaired:` names every rewrite.
+    // t36 — case-fold: `LS` repairs to `ls`; the row executes.
+    let n36 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_FOLD,false,"t36", &mut emit, &mut res, &mut callb, &mut turn);
+    // t37 — distance-1 snap: `memseach`→`memsearch` runs verbatim.
+    let n37 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_SNAP,false,"t37", &mut emit, &mut res, &mut callb, &mut turn);
+    // t38 — the gate-order probe: `rum` snaps to `run`, then the
+    // SAME confirm gate a first-try run takes owns the candidate
+    // → `refused confirm-required`; repair mints zero authority.
+    let n38 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_RUN,false,"t38", &mut emit, &mut res, &mut callb, &mut turn);
+    // t39 — distance-2 refusal: `zx` reaches no member → the
+    // bad-span posture stands (prose; this leg emits nothing).
+    let n39 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_DIST2,false,"t39", &mut emit, &mut res, &mut callb, &mut turn);
+    // t40 — the tie veto: `xs` is one edit from BOTH `ls` and `ps`
+    // → NO repair, never an arbitrary pick (prose; emits nothing).
+    let n40 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_TIE,false,"t40", &mut emit, &mut res, &mut callb, &mut turn);
+    // t41 — the end-rebalance: the unclosed envelope mints `]]`
+    // at end-of-text; cat executes (`repaired: cat]]`).
+    let n41 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_OPEN,false,"t41", &mut emit, &mut res, &mut callb, &mut turn);
+    // t42 — seq-internal: `memseach` drifts INSIDE a multi-call
+    // run — `mem` executes clean, the snap lands mid-walk, one
+    // spliced turn threads both.
+    let n42 = tool_leg(ep, sid as u32, SCRIPT_REPAIR_SEQ,false,"t42", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -644,7 +698,7 @@ pub extern "C" fn rust_entry() -> ! {
     if [
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
-        n31, n32, n33, n34, n35,
+        n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42,
     ]
     .contains(&u64::MAX)
     {
@@ -654,7 +708,8 @@ pub extern "C" fn rust_entry() -> ! {
         print_dec(
             n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
                 + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24
-                + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35,
+                + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
+                + n36 + n37 + n38 + n39 + n40 + n41 + n42,
         );
         print("\n");
     }

@@ -575,7 +575,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_llm_r2_corr;")
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g19;"),
+                || lib[last_pos..].starts_with("pub mod r_g19;")
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_g20;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

@@ -116,7 +116,9 @@ mod tests {
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.trim().starts_with("| audit-")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last.trim().starts_with("| g19"),
+                || last.trim().starts_with("| g19")
+                // Re-aim (g20): the repair lane's row may end.
+                || last.trim().starts_with("| g20"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -167,7 +169,9 @@ mod tests {
             last.trim() == "pub mod r_llm_r2_corr;"
                 || last.trim() == "pub mod r_s_audit2;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last.trim() == "pub mod r_g19;",
+                || last.trim() == "pub mod r_g19;"
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last.trim() == "pub mod r_g20;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -561,11 +565,14 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 1604)") && ua.contains("Re-aim (llm-r2-corr)"),
+        // Re-aim (g20): the cell re-derived at the repair lane's
+        // head — the ladder's +332 rides the same census row.
+        assert!(ua.contains("(ASTOOL, 1936)") && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["38", "31", "29", "26", "25", "22", "32", "34", "21"] {
+        // Re-aim (g20): every union grew +1 once more.
+        for n in ["39", "32", "30", "27", "26", "23", "33", "35", "22"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -606,7 +613,7 @@ mod tests {
         );
         // The touched-file cell at this tree's real count.
         let count = |p: &str| read_anchor(p).lines().count();
-        // Re-aim (g19): +78 on assist_toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_604);
+        // Re-aim (g20): +332 on assist_toolcall.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_936);
     }
 }

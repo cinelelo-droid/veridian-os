@@ -530,7 +530,9 @@ mod tests {
                     // Re-aim (audit-shell-1): the audit mod lands at END.
                     || m.trim() == "pub mod r_s_audit2;"
                     // Re-aim (g19): the memsearch lane's mod lands at END.
-                    || m.trim() == "pub mod r_g19;",
+                    || m.trim() == "pub mod r_g19;"
+                    // Re-aim (g20): the repair lane's mod lands at END.
+                    || m.trim() == "pub mod r_g20;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

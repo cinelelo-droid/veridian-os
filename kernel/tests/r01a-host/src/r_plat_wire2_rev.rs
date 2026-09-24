@@ -411,15 +411,17 @@ mod tests {
         // Re-aim (llm-r2-corr): the corrective appended
         // `r_llm_r2_corr` to every union — each size grows +1.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 38),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 31),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 29),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 26),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 25),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 22),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 32),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 34),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 21),
+            // Re-aim (g20): every union grew +1 once more — the
+            // repair lane's mod lands in all nine SUCCESSORS lists.
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 39),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 32),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 30),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 27),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 26),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 23),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 33),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 35),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 22),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -775,7 +777,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 16] = [
+        const SUCCESSORS: [&str; 17] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -793,6 +795,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
+            // Re-aim (g20): the repair lane's mod lands at END.
+            "pub mod r_g20;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

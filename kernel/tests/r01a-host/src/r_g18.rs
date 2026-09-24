@@ -155,13 +155,16 @@ mod tests {
     #[test]
     fn sequential_stepper_and_deny_ordering() {
         let f = flat(&read_anchor(URT));
+        // Re-aim (g20): the `'seq` walk rides `parse_seq_repair` —
+        // the same three-way step (Done/Bad/Call) plus the ladder's
+        // disclosure arm upstream of the identical gate path.
         assert_in_order(
             &f,
             &[
                 "'seq:loop{",
-                "letcall=matchtc::parse_seq_at(cur,at){",
-                "tc::SeqStep::Done=>break'seq,",
-                "tc::SeqStep::Bad=>{",
+                "letcall=matchtc::parse_seq_repair(cur,at,&mutrbuf){",
+                "tc::SeqRepair::Done=>break'seq,",
+                "tc::SeqRepair::Bad=>{",
                 "TOOL_MULTIstop=bad",
                 "tc::TOOL_REFUSED_MULTI_BAD",
                 "push_dec(turn_buf,tlen,(seq+1)asu64)",
@@ -358,7 +361,9 @@ mod tests {
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last.starts_with("| g19"),
+                || last.starts_with("| g19")
+                // Re-aim (g20): the repair lane's row may end.
+                || last.starts_with("| g20"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -456,7 +461,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last == Some("pub mod r_llm_r2_corr;")
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last == Some("pub mod r_g19;"),
+                || last == Some("pub mod r_g19;")
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last == Some("pub mod r_g20;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
