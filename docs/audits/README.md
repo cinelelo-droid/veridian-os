@@ -6,7 +6,7 @@ majors filed. The pipeline that produces and consumes these is
 [../GOVERNANCE.md](../GOVERNANCE.md); the severity alphabet is
 C/M/m/n (critical / major / minor / nit).
 
-**Verdict tally — machine-checkable: `findings-filed` 22 · `clean` 0**
+**Verdict tally — machine-checkable: `findings-filed` 23 · `clean` 0**
 (re-pinned by `r_contrib4`; recount when a report lands or a verdict
 changes).
 
@@ -34,6 +34,7 @@ changes).
 | 20 | [AUDIT-REPORT-CNODE-1.md](AUDIT-REPORT-CNODE-1.md) | 2026-09-23 | the capability-tree internals — CNode slot pool + radix walk, CDT derivation arena + generation machinery, Capability value type, untyped watermark, space.rs tree-mutation paths | `findings-filed` | 0c/1M/3m/10n — F-CNODE-1-1..14 | 1M: retype products mint as CDT roots — untyped-cap revoke doesn't cascade to carved authority — 14 findings |
 | 21 | [AUDIT-REPORT-IOMMU-1.md](AUDIT-REPORT-IOMMU-1.md) | 2026-09-23 | the IOMMU/DMAR boundary — DMAR/IVRS parse, SLPT map/unmap walks, domain/device attach+detach, invalidation/IOTLB, DMA authority + door family, fault drain, table allocation, unsafe/hold census | `findings-filed` | 0c/1M/7m/8n — F-IOMMU-1-1..16 | 1M: mid-range `?` leaves installed-but-unrecorded live leaves — stale translations into retention-released frames — 16 findings |
 | 22 | [AUDIT-REPORT-URT-1.md](AUDIT-REPORT-URT-1.md) | 2026-09-24 | userland_rt + the toolcall/shell execution surface — `[[tool:]]` grammar + exec dispatch, armed-length pull-leg census, `assist_mem_*` mutation bounds, U13..U19 shell verbs' tmpfs containment, registry client calls, user/* binaries | `findings-filed` | 0c/0M/1m/3n — F-URT-1-1..4 | none — 4 findings + 9 notes |
+| 23 | [AUDIT-REPORT-LEFTOVER-1.md](AUDIT-REPORT-LEFTOVER-1.md) | 2026-09-24 | the leftover sweep — `kernel/src/loader/` whole (ELF64 parser + spawn VA layout + inventory), `kernel/src/object/` whole, `tmpfs/src/` whole internals, `vision_agent/src/` whole, `registry/src/` remainder | `findings-filed` | 0c/1M/3m/6n — F-LO-1-1..10 | 1M: USER_SPACE_LIMIT off by 2^16 (2^63 vs 2^47) — non-canonical-hole p_vaddr writes into kernel-shared upper-half tables — 10 findings + 9 notes |
 
 ## Companion records
 

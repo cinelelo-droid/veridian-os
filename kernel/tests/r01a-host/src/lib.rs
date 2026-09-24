@@ -9275,3 +9275,21 @@ pub mod r_iommu_corr;
 // expansion order inside the runner, the refusal classes, zero wire
 // changes, the ledger row at END, and the sidecar fields.
 pub mod r_u19;
+
+// r_lo_audit1 — audit-leftover-1: the twenty-third external
+// adversarial audit cycle — the sweep of the surfaces too small for
+// dedicated cycles: kernel/src/loader/ whole (the ELF64 parser before
+// any capability check + spawn VA layout + inventory),
+// kernel/src/object/ whole, tmpfs/src/ whole internals,
+// vision_agent/src/ whole, registry/src/ remainder. Pins freeze the
+// per-finding truths (the 2^63 USER_SPACE_LIMIT aliasing the
+// kernel-half PML4 slots, the RWX→panic arm vs merge's Option
+// refusal, the reserved-VA clobber, the post-side-effect capacity
+// arm, the strictness nits, the append-only registry, the dead
+// shadow module, the unbounded retry), the conformant censuses (elf
+// bounds, tmpfs bound↔site + generation + sweep + hygiene + pull
+// clamp, registry gate/decode/mint/hygiene, kernel extra_words
+// refusal, llm bounded leg, inventory overflow-published), the
+// note anchors, the ledger-row-END + sidecar fields, README tally
+// 23 + the | 23 | row, and the kernel/src recount cell.
+pub mod r_lo_audit1;

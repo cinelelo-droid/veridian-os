@@ -1,0 +1,188 @@
+# audit-leftover-1 — twenty-third external audit: the sweep of the
+# surfaces too small for dedicated cycles, the remaining
+# never-dedicated-audited code — kernel/src/loader/ whole (elf.rs —
+# the ELF64 parser that runs BEFORE any capability check: phdr
+# walking, bounds vs file length, PT_LOAD validity, entry derivation;
+# mod.rs — spawn_user_process VA layout + VSpace::new upper-half
+# copy; inventory.rs/inventory_fill.rs — the published-inventory
+# fill), kernel/src/object/ whole (kernel_object.rs + mod.rs — the
+# commissioned "object trait + registry cores"), tmpfs/src/ whole
+# (provider internals beyond urt-1's provider-truth), vision_agent/
+# src/ whole (the pixel handoff beyond ulib-1's wrapper edge),
+# registry/src/ remainder (lookup/shadowing, slot lifecycle,
+# caller-side narrowing). Read-only lane: report + pins + ledger row
+# + sidecar fields.
+# lane: audit/leftover-1 off hoplite/parion-f1e092d0 (head 87a2ce86)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-f5094892e3054f53907d21849d71bdcc)
+BASE: hoplite/parion-f1e092d0 @ 87a2ce86
+BRANCH: audit/leftover-1
+COMMITS: audit leftover-1: ×1
+SCOPE: kernel/src/loader/elf.rs (all, 306 LoC);
+       kernel/src/loader/mod.rs (all, 241 LoC);
+       kernel/src/loader/inventory.rs (all, 67 LoC) +
+       kernel/src/loader/inventory_fill.rs (all, 143 LoC);
+       kernel/src/object/kernel_object.rs (all, 148 LoC) +
+       kernel/src/object/mod.rs (all, 5 LoC); tmpfs/src/main.rs
+       (all, 660 LoC); vision_agent/src/main.rs (all, 113 LoC);
+       registry/src/main.rs (all, 215 LoC). Cross-read for reach:
+       kernel/src/mm/vmm.rs (map_page_no_flush/map_huge_page arms),
+       kernel/src/component/consumer.rs (spawn_component/unwind_spawn),
+       kernel/src/syscall/mod.rs (extra_words boundary refusal),
+       libveridian/src/syscalls.rs + ipc.rs + types.rs (wire decode +
+       block-forever r15=0), shared/src/d3_session.rs (arm_pull clamp),
+       llm_agent/src/main.rs (the other half of the pixel leg).
+METHOD: mechanical read of the surface at HEAD (87a2ce86) — every
+        anchor re-derived by line + needle; the eight commissioned
+        axes each dispositioned: (1) file-controlled input →
+        panic/OOB/wrap/silent-truncate — elf.rs refuses the header/
+        phdr-table/per-entry/seg-file/page-wrap/num_pages/copy-clamp
+        classes verbatim (conformant) but F-LO-1-1's `p_vaddr` hole
+        writes into kernel-shared upper-half tables, F-LO-1-2's RWX
+        shape reaches the W^X panic arm, F-LO-1-3's reserved-VA
+        clobber silently drops/orphans, F-LO-1-6's memsz<filesz
+        accepted; (2) bounds discipline — every const consulted at
+        its site except F-LO-1-4's post-side-effect capacity arm;
+        (3) cap/registry discipline — tmpfs generation-keyed fd_get
+        holds (conformant), registry is F-LO-1-8's append-only
+        stale-binding class (no delete/sweep/generation); (4) hold
+        discipline — tmpfs + registry are serial single-threaded,
+        no consult→use gap outside F-4's ordering nit; (5) silent
+        success on bookkeeping legs — F-3's orphaned frame +
+        F-4's mapped-then-refused page + F-8's stale rows; (6)
+        error propagation on folded Ok — load_elf's Option is
+        consumed by .expect (init) vs unwind_spawn (consumer) —
+        A-LO-1-8 asymmetry note; (7) dead declarations — F-LO-1-9's
+        153-LoC shadow module (zero refs outside `mod object;`),
+        A-LO-1-4's dead extra_caps copy, A-LO-1-6's v.push(99);
+        (8) doc-vs-code drift — object/mod.rs's "every object is
+        accessed exclusively through capabilities" on a dead module
+        + the commissioned pixel-dims surface absent (A-LO-1-6).
+        kernel/src mechanically re-derived: 248/146,422 — matches
+        the expected cell exactly.
+PINS: kernel/tests/r01a-host/src/r_lo_audit1.rs at lib.rs END
+      (+12 tests): report shape + verdict cells + five surface rows
+      + section needles; all 10 finding field blocks + 9 notes;
+      per-finding anchors — F-1's `USER_SPACE_LIMIT =
+      0x8000_0000_0000_0000` verbatim ×2 + the hole-VA pml4_idx=256
+      arithmetic + the mod.rs 256-entry copy + the unconditional
+      pt.entries write (occupancy-check absence scoped between the
+      PT resolve and the write), F-2's WRITABLE-mint/NO_EXECUTE-omit
+      pair + the merge path's None refusal + the panic arm, F-3's
+      reserved-VA literals + ELF-first/stack-first map orders +
+      map_huge_page's refusal, F-4's alloc<map<capacity ordering,
+      F-5's absent span check, F-6's absent memsz/filesz compare,
+      F-7's once-only header field census, F-8's append-only
+      register/lookup bodies + absent delete/sweep/generation census
+      + r15=0 block-forever ×5, F-9's zero-outside-reference census
+      + dead_code ×11, F-10's unbounded-loop shape + absent retry
+      bounds; conformant anchors — elf.rs bound needles ×9, tmpfs
+      bound↔site cells + generation saturating + tcb sweep + revoke
+      hygiene + lapse/arm pull + WRITE cap + SEEK clamp + LS bound,
+      registry badge/NAME_TAKEN/MISSING_CAPABILITY/mint/decode,
+      kernel `extra_words > 7` ×2, llm 32-B+unwrap_or(32)+from_utf8,
+      inventory TRUNCATED bits + const _ asserts; note anchors
+      (.expect arms, fd_alloc ordering, dead extra_caps copy, init
+      expect vs consumer unwind, inventory unchecked-add drift);
+      census cells — file LoC ×9 + bound constants ×14; ledger-END
+      + sidecar fields; README tally >=22 + row | 23 |; kernel/src
+      recount cell 248/146,422.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+       cargo check -p veridian-kernel → recorded below.
+VERDICT: findings-filed — 0c/1M/3m/6n. F-LO-1-1 (M):
+    USER_SPACE_LIMIT is 2^63 at elf.rs:165/:299, not 2^47 — the
+    non-canonical hole [2^47, 2^63) passes the "user space" check
+    while pml4_index() yields 256..511, the slots VSpace::new copied
+    verbatim from the kernel PML4 (mod.rs:96-103); map_page_no_flush
+    walks the present entries into kernel-SHARED tables (direct-map
+    PDPT at idx 256), splits a shared 2 MiB huge PD entry
+    (vmm.rs:498-517), and lands the user frame at pt.entries[pt_idx]
+    (:529) — a crafted p_vaddr steals a direct-map 4 KiB window in
+    every vspace incl. the kernel's; image-authored reach today.
+    F-LO-1-2 (m): PF_W|PF_X → segment_page_flags mints
+    WRITABLE-without-NO_EXECUTE (elf.rs:54-63) → map_page's W^X
+    panic! (vmm.rs:464-469) where merge_page_flags refuses the same
+    shape via None (:65-84). F-LO-1-3 (m): loader-reserved VAs
+    (initramfs 0x6000_0000_0000, telemetry 0x7FFF_FF00_0000,
+    inventory 0x7FFF_FE00_0000, stacks 0x7000_000*_0000; consumer
+    STACK_TOP 0x7FFF_FFFF_F000) not excluded from p_vaddr —
+    unconditional PTE write clobbers (orphaned frame + dropped
+    segment bytes roottask-side; stack aliases ELF bytes
+    consumer-side). F-LO-1-4..7 (n): capacity arm after
+    alloc+zero+map (:249-254); e_entry never checked vs loaded
+    spans (:299-303); p_memsz < p_filesz accepted; header class
+    fields (EI_CLASS/EI_DATA/e_type/e_version) never read.
+    F-LO-1-8 (m): registry append-only — no delete/unregister, no
+    liveness sweep, no generation → dead service's row + kept cap
+    copy serve stale binds forever, respawn bricks NAME_TAKEN,
+    callers ipc_call-block forever (r15=0, no deadline).
+    F-LO-1-9 (n): kernel/src/object/ dead shadow module — 153 LoC
+    #[allow(dead_code)] vocabulary, zero refs. F-LO-1-10 (n):
+    vision_agent unbounded registry retry — no attempt bound/
+    deadline. Notes A-LO-1-1..9: .expect resource-panic arms where
+    Option promises graceful; tmpfs DELETE unscrubbed arena bytes
+    (unreachable); fd_alloc writes TFd before fallible add_fd
+    (unreachable); registry dead extra_caps copy; REGISTER accepts
+    any cap type as door; absent pixel-dims surface + dead
+    v.push(99) + textual SHARED_VADDR collision; filesz=0+p_offset
+    over-refusal; init .expect vs consumer unwind_spawn asymmetry;
+    inventory.rs:30 unchecked-add style drift.
+HOLD DISCHARGE: read-only on kernel/src, user/, init/, bootloader/,
+    shared/ — file findings, never fix; conventions replicated
+    verbatim from the URT/IOMMU/VMM cycles; anchors re-derived at
+    87a2ce86; TCG-only evidence, never hardware. Prior-lane pin
+    fallout expected: r_tcb_audit1::readme_tally_row_present
+    asserts the pre-23 tally literal — the documented stale-
+    literal/whitelist class every audit lane lands. Prior lanes'
+    pins untouched per convention — the next corrective re-aims.
+    (The `| audit-leftover-1 |` row sits inside every prior
+    END-pin's `| audit-` whitelist — no ledger-row fallout; the
+    U19 row precedes it and is whitelisted in this lane's
+    successor-family set.)
+
+── GATE OUTPUT (verbatim) ──────────────────────────────────────────
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   Compiling r01a-host-invariants v0.1.0 (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host)
+   (warnings elided — unexpected_cfgs on iommu-program, as recorded by every prior lane)
+
+… (full test-name list elided — 3970 tests enumerated) …
+
+test result: FAILED. 3950 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in ~2.0s
+
+failures (verbatim — the single prior-lane pin, the documented
+stale-literal fallout class; all 12 r_lo_audit1 pins pass):
+
+    r_tcb_audit1::tests::readme_tally_row_present
+      panicked at src/r_tcb_audit1.rs:711:9:
+      assertion `audit tally drifted` — its pin asserts the
+      pre-23 `findings-filed` tally literal; the tally legitimately
+      bumped to 23 by this lane's report row. Same class as the
+      whitelist/tally fallout every audit lane records. Prior
+      lanes' pins untouched per convention — the next corrective
+      re-aims. (The `| audit-leftover-1 |` row sits inside every
+      prior END-pin's `| audit-` whitelist — no ledger-row
+      fallout.)
+
+$ ./tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+$ cargo check -p veridian-kernel
+   (warnings elided — 524 warnings, none new from this lane;
+   kernel/src byte-identical)
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.78s
+(exit=0)
+
+$ find kernel/src -name '*.rs' | wc -l
+248
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+146422
+Matches the commissioned recount cell exactly (248/146,422 — the
+recount pin asserts the same pair).
