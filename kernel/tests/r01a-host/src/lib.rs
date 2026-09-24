@@ -9392,3 +9392,20 @@ pub mod r_urt_rev1;
 // anchors), the ledger-row-END + sidecar fields, README tally 24
 // + the `| 24 |` row, and the kernel/src recount cell.
 pub mod r_plat_audit1;
+
+// r_urt_r1_corr — urt-r1-corr (corr/urt-r1) pins: the REV-URT-1
+// corrective at `a551a96d` — F-URT-REV-1-3 FIXED (stream_fetch
+// classifies `got < want` => typed refuse `D3_VFS_ERR_IO`, arm
+// precedes the fill arm; the tree-wide pull-site census is clean),
+// F-URT-REV-1-2 verified FIXED at merge (SHELL_STAGE_LIMIT=1405,
+// stale 3700-as-shell-window prose gone), F-URT-REV-1-1
+// dispositioned (span cell base:1340,limit:1405 exactly once; the
+// freed 3700..3759 band has no silent occupier — the vm-pager
+// transient window is freed-for-revalidation, not a reclaim; the
+// init/src chain doc narrates 944 → 3700..3760 → 1065..1128 →
+// 1340..1405; the vm-pager leg revival carried as a note), the
+// review lane's residual pins re-aimed at equal-or-greater
+// strength, the lane's report/ledger-END/sidecar fields, `pub mod
+// r_urt_r1_corr;` LAST, and the merged recount cells
+// 246/146,500/570/135.
+pub mod r_urt_r1_corr;
