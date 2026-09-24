@@ -342,10 +342,18 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (llm-rev-1): the review lane's `| llm-` row may
         // land at END — admitted equal-or-greater.
+        // Re-aim (g18-rev-1): the review lane's `| g18-rev-1` row
+        // lands after — the strict last-row pin admits the `| g18-`
+        // family (equal-or-greater); own-row needles pin below.
         assert!(
-            last.starts_with("| g18-multitool") || last.starts_with("| llm-"),
-            "the last U-ledger row is not the g18 lane's or a successor's"
+            last.starts_with("| g18-multitool") || last.starts_with("| llm-")
+                || last.starts_with("| g18-"),
+            "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| g18-multitool"))
+            .expect("g18-multitool row missing");
         for m in [
             "ai/g18-multitool",
             "ai g18:",
@@ -359,6 +367,7 @@ mod tests {
             let own = rows.iter().find(|r| r.starts_with("| g18-multitool"))
                 .expect("g18 row missing");
             assert!(own.contains(m), "g18 row missing {m}");
+            assert!(mine.contains(m), "g18 row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -414,12 +423,13 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        // Re-aim (llm-rev-1): the review lane's mod may sit at END.
+        // Re-aim (llm-rev-1 + g18-rev-1): the review lanes' mods may
+        // sit at END — the strict last-mod pin admits the successors.
+        let last = mods.last().map(|l| l.trim());
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_g18;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;"),
-            "the last module must be r_g18's or a successor's (found: {:?})",
-            mods.last()
+            last == Some("pub mod r_g18;") || last == Some("pub mod r_llm_rev1;")
+                || last == Some("pub mod r_g18_rev1;"),
+            "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
         let prior = lib

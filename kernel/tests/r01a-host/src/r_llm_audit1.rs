@@ -1805,12 +1805,14 @@ mod tests {
             .expect("r_llm_audit1 not registered in lib.rs");
         // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
         // lanes land at END — strict last-mod becomes a whitelist.
-        const LAST_OK: [&str; 5] = [
+        // Re-aim (g18-rev-1): the review lane lands at END.
+        const LAST_OK: [&str; 6] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
+            "pub mod r_g18_rev1;",
         ];
         // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
         // Re-aim (llm-rev-1): the review lane's mod lands at END.

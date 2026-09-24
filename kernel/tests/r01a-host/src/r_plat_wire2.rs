@@ -912,7 +912,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 8] = [
+        const SUCCESSORS: [&str; 9] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -921,8 +921,10 @@ mod tests {
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
+            // Re-aim (g18-rev-1): the review lane's mod lands at END.
+            "pub mod r_g18_rev1;",
         ];
-        for l in lib[mine..].lines().skip(1) {
+for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
                 assert!(

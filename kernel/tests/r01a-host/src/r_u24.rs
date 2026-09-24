@@ -519,8 +519,9 @@ mod tests {
                 || *last_mod == "pub mod r_u26;"
                 || *last_mod == "pub mod r_llm_corr1;"
                 || *last_mod == "pub mod r_g18;"
-                // Re-aim (llm-rev-1): the review lane lands at END.
-                || *last_mod == "pub mod r_llm_rev1;",
+                // Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
+                || *last_mod == "pub mod r_llm_rev1;"
+                || *last_mod == "pub mod r_g18_rev1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

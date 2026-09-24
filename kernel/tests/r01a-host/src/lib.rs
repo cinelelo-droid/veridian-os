@@ -9621,3 +9621,4 @@ pub mod r_g18;
 //   evasion-census enumerations (call-site counts), finding
 //   cells, re-aims equal-or-greater, merged recount.
 pub mod r_llm_rev1;
+pub mod r_g18_rev1;

@@ -1,0 +1,402 @@
+//! Track g18-rev-1 (rev/g18-1): adversarial + fidelity review of
+//! `ai/g18-multitool` — the multi-tool-turn lane (SeqStep walk +
+//! seq dispatch + per-call gate). REVIEW, not correction: this file
+//! pins the review's outcomes — the per-claim verified table, the
+//! evasion-shape census (call-site counts of `gate.propose`,
+//! `parse_seq_at`, `run_line_ok`), the filed findings, this lane's
+//! own row/end/sidecar cells, the `Re-aim (g18-rev-1)` whitelist
+//! repairs, and the merged-truth recount cells. Report:
+//! `docs/g18-rev-1.md` — verdict findings-filed 0c/0M/2m/8n.
+//!
+//! Findings filed (review reports, never fixes):
+//! - F-G18-REV-1-1 (minor): `multi_turn_within_prompt()` counts
+//!   result bytes as MULTI_CTX_MAX=512 though call 1's result rides
+//!   TOOL_RESULT_MAX=896 exempt — the true worst assembled turn is
+//!   exactly ASSIST_MAX_PROMPT_BYTES (zero slack), not the ~933B
+//!   the stated arithmetic claims.
+//! - F-G18-REV-1-2 (minor): the `ctx bound` stop fires AFTER the
+//!   triggering call executed — its `\n<call>\n<result>` row is
+//!   dropped, so an approved mutation's `applied` verdict (and a
+//!   Deny masked as `ctx`) never reaches the model.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const URT: &str = "userland_rt/src/toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const ASK: &str = "user/ask/src/main.rs";
+    const CASES: &str = "conformance/assist/src/cases.rs";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/g18-rev-1.md";
+    const SIDECAR: &str =
+        "kernel/logs/solo-integration/g18-rev-1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn assert_in_order(hay: &str, markers: &[&str]) {
+        let mut prev = 0usize;
+        for m in markers {
+            let idx = hay[prev..]
+                .find(m)
+                .map(|i| prev + i)
+                .unwrap_or_else(|| panic!("{m} not found"));
+            assert!(idx >= prev, "{m} out of order");
+            prev = idx + m.len();
+        }
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACK_U);
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
+        tracker[pos..].to_string()
+    }
+
+    /// (i) Per-claim verified table — every claim the mission
+    /// attacked resolved; the two minors are filed findings, the
+    /// rest verified clean on merged source.
+    #[test]
+    fn per_claim_verdict_table() {
+        // claim 1 — walk order + per-call gate independence:
+        // parse_seq_at walks through find_tag+parse_inner; each run
+        // calls gate.propose independently (ONE prod call site
+        // shared by solo and seq — no second dispatch exists).
+        let f = flat(&read_anchor(URT));
+        assert_in_order(
+            &f,
+            &[
+                "'seq:loop{",
+                "letcall=matchtc::parse_seq_at(cur,at){",
+                "at=next;",
+                "seq+=1;",
+                "ifseq>=2{",
+                "TOOL_MULTIseq=",
+                "out.calls+=1;",
+                "matchgate.propose(line.as_bytes()){",
+            ],
+        );
+        // claim 2 — too-many fires BEFORE at=next/dispatch (the
+        // 5th call's side-effects are structurally absent).
+        assert_in_order(
+            &f,
+            &[
+                "ifseq>=tc::MULTI_MAX{",
+                "TOOL_MULTIstop=too-many",
+                "break'seq;",
+                "at=next;",
+                "out.calls+=1;",
+            ],
+        );
+        // claim 3 — deny-at-N: denied set in the Deny arm, the
+        // denied row + `denied at <seq>` append, then break before
+        // the next parse — call N+1 never parses.
+        assert_in_order(
+            &f,
+            &[
+                "GateVerdict::Deny=>{",
+                "denied=true;",
+                "ifdenied{",
+                "TOOL_MULTIstop=denied",
+                "push_dec(turn_buf,tlen,seqasu64)",
+                "break'seq;",
+            ],
+        );
+        // claim 4 — run_line_ok rides the SAME exec match as solo:
+        // family -> whole-line -> bound -> propose, in that order.
+        assert_in_order(
+            &f,
+            &[
+                "if!tc::run_verb_ok(verb){",
+                "tool-unsupported",
+                "elseif!tc::run_line_ok(line){",
+                "run-verb",
+                "elseifout.runs>=tc::TOOL_RUN_MAX{",
+                "run-bound",
+                "matchgate.propose(line.as_bytes()){",
+            ],
+        );
+        // claim 5 — seq==1 splices through build_tool_turn; the
+        // seq>1 path appends \n<call>\n<result> rows.
+        assert_in_order(
+            &f,
+            &[
+                "ifseq==1{",
+                "tlen=tc::build_tool_turn(",
+                "}else{",
+                "tlen=push_str(turn_buf,tlen,b\"\\n\");",
+            ],
+        );
+        // claim 6 — toolseq emits the raw script verbatim (no wrap,
+        // no own parsing) through the same tool_loop; a raw
+        // `confirm:` parses ToolCall::Confirm -> confirm-required.
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "\"toolseq\"=>{",
+            "script[..arg.len()].copy_from_slice(arg.as_bytes());",
+            "TOOL_EMITscriptedseq=",
+        ] {
+            assert!(s.contains(m), "shell missing `{m}`");
+        }
+        assert_in_order(
+            &f,
+            &[
+                "tc::ToolCall::Confirm{..}=>{",
+                "confirm-required",
+            ],
+        );
+        // claim 7 — ask t23/t24 ride NoConfirm at BOTH tool_loop
+        // sites; t24's run-refusal is a row, not a stop.
+        let a = read_anchor(ASK);
+        assert_eq!(
+            a.matches("toolcall::NoConfirm").count(),
+            2,
+            "NoConfirm must gate BOTH tool_loop sites"
+        );
+        for m in [
+            "SCRIPT_SEQ_OBS",
+            "SCRIPT_SEQ_MIXED",
+            "[[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]]",
+        ] {
+            assert!(a.contains(m), "ask missing {m}");
+        }
+        // claim 8 — conformance 24->28 + long 96->104.
+        let c = flat(&read_anchor(CASES));
+        for m in [
+            "letchecks:[(&[u8],usize,tc::ToolParse);28]=[",
+            "letmutlong=[0u8;104];",
+            "tc::multi_turn_within_prompt()",
+        ] {
+            assert!(c.contains(m), "cases missing `{m}`");
+        }
+    }
+
+    /// (ii) Evasion-shape census pins — the call-site counts that
+    /// make "no second dispatch exists" a mechanical check: exactly
+    /// ONE production `gate.propose(` (the solo+seq shared arm),
+    /// ONE production `parse_seq_at(` (the `'seq` loop's stepper),
+    /// ONE production `run_line_ok(` (the exec match's whole-line
+    /// gate). A re-route through a second dispatch would grow a
+    /// site and trip this pin.
+    #[test]
+    fn evasion_shape_census() {
+        let urt = read_anchor(URT);
+        let tc = read_anchor(TOOLCALL);
+        let cases = read_anchor(CASES);
+        assert_eq!(
+            urt.matches("gate.propose(").count(),
+            1,
+            "a second propose site appeared — the per-call gate \
+             must stay singular across solo and seq dispatch"
+        );
+        assert_eq!(
+            urt.matches("parse_seq_at(").count(),
+            1,
+            "a second seq-walk site appeared — the 'seq loop owns \
+             the walk"
+        );
+        assert_eq!(
+            urt.matches("run_line_ok(").count(),
+            1,
+            "a second whole-line gate site appeared"
+        );
+        // The def sites live in shared — pin them too so the
+        // census totals stay honest.
+        assert_eq!(tc.matches("fn parse_seq_at").count(), 1);
+        assert_eq!(tc.matches("fn run_line_ok").count(), 1);
+        // The conformance probes call parse_seq_at directly — the
+        // walk's contract is pinned both sides of the wire.
+        assert!(
+            cases.matches("parse_seq_at(").count() >= 7,
+            "the seq-walk probes lost ground"
+        );
+    }
+
+    /// (iii) Finding-filed cells — the two minors exist verbatim in
+    /// this lane's report (review files findings; corrections pin
+    /// at equal-or-greater only, never here).
+    #[test]
+    fn findings_filed() {
+        let r = read_anchor(REPORT);
+        for m in [
+            "F-G18-REV-1-1",
+            "F-G18-REV-1-2",
+            "multi_turn_within_prompt()",
+            "TOOL_RESULT_MAX",
+            "ctx bound",
+            "0c/0M/2m/8n",
+            "findings-filed",
+        ] {
+            assert!(r.contains(m), "report missing `{m}`");
+        }
+        // The filed defects pin against the real shapes so a
+        // repair surfaces as a pin-trip (equal-or-greater only —
+        // this lane never edits the sources).
+        let f = flat(&read_anchor(TOOLCALL));
+        assert!(
+            f.contains("+MULTI_CTX_MAX+(MULTI_MAX-1)"),
+            "F-1 arithmetic moved — re-derive the bound proof"
+        );
+        let u = flat(&read_anchor(URT));
+        assert_in_order(
+            &u,
+            &[
+                "ifseq>=2&&ctx+rlen>tc::MULTI_CTX_MAX{",
+                "ctx+=rlen;",
+                "ifdenied{",
+            ],
+        );
+    }
+
+    /// (iv) `| g18-rev-1 |` at `## U-ledger` END + sidecar fields.
+    #[test]
+    fn own_row_and_sidecar() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| g18-rev-1"),
+            "the last U-ledger row is not this lane's: {last}"
+        );
+        for m in [
+            "rev/g18-1",
+            "g18-rev-1.cmd.txt",
+            "r_g18_rev1",
+            "findings",
+        ] {
+            assert!(last.contains(m), "rev row missing {m}");
+        }
+        let s = read_anchor(SIDECAR);
+        for m in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: rev/g18-1",
+            "SCOPE:",
+            "VERDICT:",
+            "GATES:",
+        ] {
+            assert!(s.contains(m), "sidecar missing {m}");
+        }
+    }
+
+    /// (v) `pub mod r_g18_rev1;` is the LAST module of lib.rs.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        assert_eq!(
+            mods.last().map(|l| l.trim()),
+            Some("pub mod r_g18_rev1;"),
+            "r_g18_rev1 is not the last module"
+        );
+        let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");
+        let mine = lib
+            .rfind("pub mod r_g18_rev1;")
+            .expect("r_g18_rev1 mod missing");
+        assert!(prior < mine, "r_g18_rev1 must land after r_g18");
+    }
+
+    /// (vi) Re-aim (g18-rev-1) whitelist repairs — every strict
+    /// last-mod / SUCCESSORS / last-row pin this lane trips admits
+    /// it at equal-or-greater, each carrying the marker.
+    #[test]
+    fn re_aims_equal_or_greater() {
+        // Last-mod pins that must now admit r_g18_rev1.
+        for f in [
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u24.rs",
+            "kernel/tests/r01a-host/src/r_u25.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_g18_rev1;\""),
+                "{f} last-mod whitelist missing this lane's mod"
+            );
+        }
+        // SUCCESSORS arrays that must now admit r_g18_rev1.
+        for f in [
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_u23.rs",
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_g18_rev1;\""),
+                "{f} SUCCESSORS missing this lane's mod"
+            );
+        }
+        // r_g18's own last-row pin admits the `| g18-` family.
+        let g18 = read_anchor("kernel/tests/r01a-host/src/r_g18.rs");
+        assert!(
+            g18.contains("\"| g18-\""),
+            "r_g18 last-row pin did not widen to the `| g18-` family"
+        );
+        // The Re-aim markers are stamped where the whitelists grew.
+        for f in [
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u25.rs",
+        ] {
+            assert!(
+                read_anchor(f).contains("Re-aim (g18-rev-1)"),
+                "{f} missing the Re-aim (g18-rev-1) marker"
+            );
+        }
+    }
+
+    /// (vii) kernel/src recount cell — merged truth carried
+    /// verbatim (this lane touches no kernel/src bytes): 246 .rs /
+    /// 147,624 LoC / 570 lexical unsafe / 135 `asm!`.
+    #[test]
+    fn recount_cells_merged_truth() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_624, 570, 135),
+            "kernel/src recount drifted off merged truth"
+        );
+    }
+}
