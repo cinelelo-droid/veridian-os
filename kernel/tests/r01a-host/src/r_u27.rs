@@ -561,7 +561,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last_any.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
-                || last_any.starts_with("| g20"),
+                || last_any.starts_with("| g20")
+                // Re-aim (a-shared-corr): the corrective's row may end.
+                || last_any.starts_with("| a-"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -625,7 +627,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || *last_mod == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || *last_mod == "pub mod r_g20;",
+                || *last_mod == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || *last_mod == "pub mod r_shared_corr;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
@@ -658,7 +662,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

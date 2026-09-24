@@ -113,8 +113,8 @@
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
-//! reserved-ignored. Reserved rows take no args: 67–69 return
-//! `SYS_ERR_DMA_UNSUPPORTED`; 72, 78–79 return `u64::MAX`.
+//! reserved-ignored. Reserved rows take no args: 67–69 and 72, 78–79
+//! return `SYS_ERR_DMA_UNSUPPORTED`.
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -528,6 +528,28 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 
+// ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
+/// The floor of the pull-classification lapse band, declared equal to
+/// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
+/// hand-picked code. Every armed `SYS_ERR_*` refusal and the generic
+/// `u64::MAX` sit at or above it, so a bounded pull can classify any
+/// of them `Lapsed` (the reply never arrived usefully); a word below
+/// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
+/// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
+/// down to it by name — the host pins census every armed refusal
+/// against the floor so the class cannot silently open again.
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;
+
+/// Pull-word lapse test, the single source the four pull sites consume:
+/// `w` is a transport lapse — generic `u64::MAX` or any armed
+/// `SYS_ERR_*` refusal — iff it sits at or above [`LAPSE_BAND_FLOOR`].
+/// This is a classification bound on pulled reply words, not a wire
+/// value: nothing about the request/reply encodings changes.
+#[inline]
+pub const fn is_lapse_word(w: u64) -> bool {
+    w >= LAPSE_BAND_FLOOR
+}
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
 pub const GMAP_PERM_WRITE: u64 = 1 << 1;
@@ -735,15 +757,23 @@ pub const REGISTRY_MAX_NAME_BYTES: usize = 32;
 pub const REGISTRY_MAX_NAME_WORDS: usize = 4;
 
 // ── CSpace Bootstrap Slot Conventions ──────────────────────────────
+//
+// a-shared-corr (F-SHARED-1-4): the canonical literals live in
+// `crate::slot_layout` (`BOOTSTRAP_ROOT_*` — that file is the declared
+// SSOT for the bootstrap root CNode's frozen layout). The
+// `CSPACE_*_SLOT` names below are literal-equal aliases kept for the
+// existing import paths — the two families can never drift. Host pins
+// assert the equality structurally.
 
 /// Slot 0: self-capability (CNode pointing to root CNode itself).
-pub const CSPACE_SELF_SLOT: u64 = 0;
+pub const CSPACE_SELF_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT;
 
 /// Slot 1: bootstrap untyped memory (4 MiB — kernel `BOOTSTRAP_UNTYPED_ORDER` = 10).
-pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1;
-pub const CSPACE_IOPORT_SLOT: u64 = 2;
-pub const CSPACE_INTERRUPT_SLOT: u64 = 3;
-pub const CSPACE_POLICY_SLOT: u64 = 30;
+pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 =
+    crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;
+pub const CSPACE_IOPORT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT;
+pub const CSPACE_INTERRUPT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT;
+pub const CSPACE_POLICY_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT;
 
 // ── Telemetry & Scheduling Policies ────────────────────────────────
 

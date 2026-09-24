@@ -493,8 +493,15 @@ const fn assist_op_known_const(op: u64) -> bool {
 /// Version negotiation, VB1's rule: the greatest version inside both
 /// windows. `None` → `ERR UNSUPPORTED_VERSION` — an unknown version is
 /// a typed refusal, never a silent fallback.
+///
+/// a-shared-corr (F-SHARED-1-8): `client_min == 0` is refused — a hello
+/// that never declared a real floor does not negotiate (a zero minimum
+/// is not "I accept any version", it is an unproclaimed lower bound).
 #[inline]
 pub const fn assist_negotiate_version(client_min: u16, client_max: u16) -> Option<u16> {
+    if client_min == 0 {
+        return None;
+    }
     if client_max < ASSIST_VERSION_MIN || client_min > ASSIST_VERSION_MAX {
         return None;
     }
@@ -611,7 +618,11 @@ mod tests {
     #[test]
     fn negotiation_is_vb1() {
         assert_eq!(assist_negotiate_version(1, 1), Some(1));
-        assert_eq!(assist_negotiate_version(0, 9), Some(2));
+        // F-SHARED-1-8: a zero client floor is typed-refused, never
+        // negotiated — `(0, 9)` and `(0, 1)` both fail.
+        assert_eq!(assist_negotiate_version(0, 9), None);
+        assert_eq!(assist_negotiate_version(0, 1), None);
+        assert_eq!(assist_negotiate_version(0, 0), None);
         assert_eq!(assist_negotiate_version(1, 2), Some(2));
         assert_eq!(assist_negotiate_version(2, 2), Some(2));
         assert_eq!(assist_negotiate_version(2, 9), Some(2));

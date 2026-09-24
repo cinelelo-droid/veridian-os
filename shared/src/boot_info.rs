@@ -124,6 +124,15 @@ pub enum PixelFormat {
 /// This structure is allocated by the bootloader in a memory region
 /// marked as `BootloaderReclaimable` and its physical address is passed
 /// to the kernel entry point.
+///
+/// F-SHARED-1-5 disposition (a-shared-corr): the `#[repr(C)]` claim on
+/// this struct fixes the OUTER field order and alignment only. The
+/// `Option<FramebufferInfo>` and `Option<u64>` fields are repr(Rust)
+/// sub-layouts — their tag/payload packing is toolchain-determined
+/// (niche optimization), consistent for the in-tree bootloader+kernel
+/// pair built by one toolchain, but NOT a foreign-writer-safe ABI: a
+/// non-Rust bootloader must not assume Rust's `Option` layout. A real
+/// version/length handshake stays deferred per F-BOOT-1-10 below.
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct BootInfo {

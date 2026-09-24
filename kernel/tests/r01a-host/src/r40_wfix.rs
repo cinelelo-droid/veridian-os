@@ -250,7 +250,9 @@ mod tests {
             last_row.starts_with("| 40-wfix-1 |")
                     || last_row.starts_with("| g")
                     // Re-aim (audit-shared-1): audit lanes' rows may end.
-                    || last_row.starts_with("| audit-"),
+                    || last_row.starts_with("| audit-")
+                    // Re-aim (a-shared-corr): the corrective lane's row may end.
+                    || last_row.starts_with("| a-"),
             "the wfix-1 row must be the ledger's last: {last_row}"
         );
         let sidecar = read_anchor(SIDECAR);

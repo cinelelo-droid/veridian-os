@@ -109,7 +109,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
-                || last.starts_with("| g20"),
+                || last.starts_with("| g20")
+                // Re-aim (a-shared-corr): the corrective's row may end.
+                || last.starts_with("| a-"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -169,7 +171,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || last.trim() == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last.trim() == "pub mod r_g20;",
+                || last.trim() == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_corr;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -610,7 +614,9 @@ mod tests {
         // union +1 again — the table now reads the post-fix sizes.
         // Re-aim (audit-shared-1): every union grew +1 again — the table
         // now reads the post-audit sizes.
-        for n in ["40", "33", "31", "28", "27", "24", "34", "36", "23"] {
+        // Re-aim (a-shared-corr): every union grew +1 again — the
+        // corrective's END admit landed.
+        for n in ["41", "34", "32", "29", "28", "25", "35", "37", "24"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }
@@ -621,10 +627,10 @@ mod tests {
     #[test]
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_624, 570, 135)"));
+        assert!(g17.contains("(246, 147_636, 570, 135)"));
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("147_624"));
+        assert!(corr.contains("merged truth") || corr.contains("147_636"));
     }
 }

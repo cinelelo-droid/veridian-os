@@ -34,7 +34,7 @@
 //!     SUCCESSORS (r_g17, r_u22, r_u24)" — never applied. After compile
 //!     repair alone, r_g17 still fails three ways (SUCCESSORS `[u24]`
 //!     misses `r_plat_wire2`, recount cell stale at 147_471 vs merged
-//!     147_624, last-row whitelist misses `| plat-`), r_u22 fails two
+//!     147_636, last-row whitelist misses `| plat-`), r_u22 fails two
 //!     (SUCCESSORS `[g17,u24]` misses `r_plat_wire2`, last-mod admits
 //!     only `u22|u24`, last-row misses `| plat-`), r_u24 fails two
 //!     (last-mod `== r_u24`, last-row `== | U24`).
@@ -411,15 +411,17 @@ mod tests {
         // Re-aim (llm-r2-corr): the corrective appended
         // `r_llm_r2_corr` to every union — each size grows +1.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 40),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 33),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 31),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 28),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 27),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 24),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 34),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 36),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 23),
+            // Re-aim (a-shared-corr): the corrective lane appended
+            // `r_shared_corr` to every union — each size grows +1.
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 41),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 34),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 32),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 29),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 28),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 25),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 35),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 37),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 24),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -506,6 +508,12 @@ mod tests {
                 src.contains("\"pub mod r_g20;\""),
                 "{path}: g20 successor not admitted"
             );
+            // Re-aim (a-shared-corr): the corrective lane's mod is
+            // admitted to every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_shared_corr;\""),
+                "{path}: a-shared-corr successor not admitted"
+            );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
                 src.contains(&size),
@@ -546,7 +554,7 @@ mod tests {
         // r_g17's recount cell must be at merged truth — the stale
         // 147_471 figure survived the merge.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_624, 570, 135)"));
+        assert!(g17.contains("(246, 147_636, 570, 135)"));
         assert!(!g17.contains("(246, 147_471, 570, 135)"));
         // r_u22's last-mod gate admits the wave.
         let u22 = read_anchor("kernel/tests/r01a-host/src/r_u22.rs");
@@ -787,7 +795,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 18] = [
+        const SUCCESSORS: [&str; 19] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -801,6 +809,8 @@ mod tests {
             "pub mod r_g18_r1_corr;",
             // Re-aim (g20): the repair lane's mod lands at END.
             "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
@@ -861,7 +871,7 @@ for l in lib[mine..].lines().skip(1) {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

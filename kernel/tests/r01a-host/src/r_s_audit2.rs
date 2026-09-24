@@ -585,7 +585,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit row may end.
                 || last_row.contains("| audit-shared-1 |")
                 // Re-aim (g20): the repair lane's row may end.
-                || last_row.contains("| g20 |"),
+                || last_row.contains("| g20 |")
+                // Re-aim (a-shared-corr): the corrective lane's row may end.
+                || last_row.contains("| a-shared-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

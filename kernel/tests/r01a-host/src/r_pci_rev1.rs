@@ -481,7 +481,7 @@ mod tests {
 
     /// The two filed residuals are re-aimed at the fixed truth:
     /// Re-aim (pci-r1-corr): recount cells re-derived 146_573 -> 146_596 on the
-    /// lane tree; merged truth 147_624 after the interleaved a-plat-corr. Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+    /// lane tree; merged truth 147_636 after the interleaved a-plat-corr. Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
     /// F-PCI-REV-1-1 — RESOLVED (pci-r1-corr): the hop-domain gate
     /// now lives INSIDE the PCI scope-type arm
     /// (`matches!(scope_type, ENDPOINT | BRIDGE)`) — unknown scope
@@ -679,7 +679,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 31] = [
+        const SUCCESSORS: [&str; 32] = [
             "pub mod r_pci_r1_corr;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -714,6 +714,8 @@ mod tests {
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.
             "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
@@ -762,7 +764,7 @@ let mine = mods
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_636, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

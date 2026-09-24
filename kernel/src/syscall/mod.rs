@@ -6630,6 +6630,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             );
             crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
         }
+        // a-shared-corr (F-SHARED-1-2): declared-but-unimplemented
+        // device rows refuse typed — same claim ⇒ same shape as the
+        // 67..=69 reserved arm, never the `_` tail's untyped `u64::MAX`.
+        crate::syscall::abi::SYS_DEVICE_RESERVED_72
+        | crate::syscall::abi::SYS_DEVICE_RESERVED_78
+        | crate::syscall::abi::SYS_DEVICE_RESERVED_79 => {
+            crate::serial_println!(
+                "[DEVICE] syscall {} not implemented in this step",
+                syscall_num
+            );
+            crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
+        }
         crate::syscall::abi::SYS_DEVICE_CLAIM => {
             // R0.8 §2 / R0_E1 §3.7 row 70:
             //   RDI = packed target (ns<<56 | reserved<<48 | id)

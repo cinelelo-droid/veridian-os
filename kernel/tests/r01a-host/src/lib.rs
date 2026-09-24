@@ -9733,3 +9733,11 @@ pub mod r_shared_audit1;
 // upstream of the identical parse+census+gate; `repaired:` names
 // every rewrite; zero authority minted, zero wire-shape change.
 pub mod r_g20;
+
+// a-shared-corr (corr/shared-1): the audit-shared-1 corrective —
+// F-SHARED-1-1..8 (LAPSE_BAND_FLOOR single-source + is_lapse_word
+// at all four pull sites; 72/78/79 typed refusal; true band comment;
+// CSPACE_* literal-equal aliases; BootInfo repr(Rust) residual
+// documented; ddenv clamps + saturating slots; negotiate min==0
+// refused). The pins assert the fixes stay closed.
+pub mod r_shared_corr;

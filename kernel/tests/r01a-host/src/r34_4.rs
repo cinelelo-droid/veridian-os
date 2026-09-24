@@ -56,10 +56,21 @@ mod tests {
             "the bootstrap untyped is carved by a single buddy allocate"
         );
         let abi = read_anchor(SYSCALL_ABI);
+        // Re-aim (a-shared-corr): F-SHARED-1-4 — the name is a
+        // literal-equal alias to the canonical slot_layout const;
+        // the value assert keeps slot 1 pinned, now structurally
+        // drift-proof.
         assert!(
-            abi.contains("pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1"),
+            abi.contains(
+                "pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 =\n    crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;"
+            ),
             "init root slot 1 is the bootstrap untyped"
         );
+        assert_eq!(
+            crate::syscall_abi::CSPACE_BOOTSTRAP_UNTYPED_SLOT,
+            crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT,
+        );
+        assert_eq!(crate::syscall_abi::CSPACE_BOOTSTRAP_UNTYPED_SLOT, 1);
         let layout = read_anchor(SLOT_LAYOUT);
         assert!(
             layout.contains("pub const BOOTSTRAP_ROOT_UNTYPED_SLOT: u64 = 1"),

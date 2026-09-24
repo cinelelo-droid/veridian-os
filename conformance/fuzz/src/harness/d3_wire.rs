@@ -100,10 +100,13 @@ enum PullWord {
 
 fn d3_pull_classify(w: u64) -> PullWord {
     // a-d3-corr/F-D3-A-2: the lapse band is the kernel's full error
-    // alphabet (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX`), not the
+    // alphabet (`LAPSE_BAND_FLOOR ..= u64::MAX`), not the
     // two-word set — COPYOUT/OBJECT_DESTROYED and every typed error
     // lapse the modeled pull like the real classifier.
-    if w >= crate::syscall_abi::SYS_ERR_MSI_KIND_ABSENT {
+    // a-shared-corr/F-SHARED-1-1: the floor moved down to
+    // `SYS_ERR_IPC_CANCELLED`; the single-source test is
+    // `is_lapse_word`, mirroring `userland_rt::d3_pull_word`.
+    if crate::syscall_abi::is_lapse_word(w) {
         PullWord::Lapsed
     } else if w == d3::D3_OP_DONE || d3::d3_vfs_is_err(w) {
         PullWord::Sentinel

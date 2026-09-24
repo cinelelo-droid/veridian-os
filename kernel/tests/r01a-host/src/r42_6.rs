@@ -374,7 +374,7 @@ mod tests {
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (plat-wire-1): +710 kernel/src LoC — 146_670 -> 147,380 (merged truth).
         // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
-        const RECOUNT_CELL: usize = 147_624;  // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        const RECOUNT_CELL: usize = 147_636;  // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
         const DOC_CELL: &str = "147,624";
         assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr

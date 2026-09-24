@@ -204,7 +204,9 @@ mod tests {
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last.starts_with("| g19"),
+                || last.starts_with("| g19")
+                // Re-aim (a-shared-corr): the corrective's row may end.
+                || last.starts_with("| a-"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -241,7 +243,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || last.trim() == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last.trim() == "pub mod r_g20;",
+                || last.trim() == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_corr;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -656,7 +660,7 @@ mod tests {
         // The lane touched only userland/shared/test files — the
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_624, 570, 135)"));
+        assert!(g17.contains("(246, 147_636, 570, 135)"));
     }
 
     /// Successor-whitelist fallout: every union the lane lands
@@ -732,7 +736,7 @@ mod tests {
         // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [40usize, 33, 31, 28, 27, 24, 34, 36, 23] {
+        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

@@ -257,15 +257,18 @@ mod tests {
     /// Lapsed on exactly `MAX`/`MAX-1` while the kernel returns
     /// `MAX-2` (COPYOUT) and `MAX-10` (OBJECT_DESTROYED); the host
     /// model now lands every band word as Lapsed (re-aimed
-    /// post-a-d3-corr — the finding is fixed).
+    /// post-a-d3-corr — the finding is fixed). Re-aim
+    /// (a-shared-corr): F-SHARED-1-1 re-floored the band at
+    /// `SYS_ERR_IPC_CANCELLED` (`MAX-19`) via `is_lapse_word`.
     #[test]
     fn f_d3_a_2_lapsed_set_vs_kernel_alphabet() {
         let urt = flat(&read_anchor(URT));
-        // Re-aimed post-a-d3-corr: the Lapsed set is the kernel's
-        // whole error band (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX`),
-        // not the two-word set the finding recorded.
+        // Re-aimed post-a-shared-corr: the Lapsed set is the kernel's
+        // whole error band (`LAPSE_BAND_FLOOR ..= u64::MAX`),
+        // consumed through `is_lapse_word` — not the two-word set
+        // the finding recorded, and no hand-drawn bound.
         assert_eq!(
-            urt.matches("ifw>=SYS_ERR_MSI_KIND_ABSENT{PullWord::Lapsed}").count(),
+            urt.matches("ifis_lapse_word(w){PullWord::Lapsed}").count(),
             2,
             "a pull classifier's Lapsed band moved — re-derive F-D3-A-2"
         );
@@ -274,15 +277,16 @@ mod tests {
             "SYS_ERR_IPC_TIMEOUT:u64=u64::MAX-1;",
             "SYS_ERR_IPC_COPYOUT:u64=u64::MAX-2;",
             "SYS_ERR_OBJECT_DESTROYED:u64=u64::MAX-10;",
+            "SYS_ERR_IPC_CANCELLED:u64=u64::MAX-19;",
         ] {
             assert!(abi.contains(needle), "kernel ABI lost `{needle}`");
         }
         // Host model — the post-fix `d3_pull_word` predicate order
-        // (re-aimed a-d3-corr): Lapsed = the kernel error band
-        // (`SYS_ERR_MSI_KIND_ABSENT ..= MAX`) → Sentinel {DONE |
+        // (re-aimed a-shared-corr): Lapsed = the kernel error band
+        // (`LAPSE_BAND_FLOOR ..= MAX`) → Sentinel {DONE |
         // exact 0x37} → Data.
         fn real_classify(w: u64) -> u8 {
-            if w >= u64::MAX - 18 {
+            if w >= u64::MAX - 19 {
                 return 2; // Lapsed
             }
             if w == 0x35 || w == 0x37 {
@@ -294,7 +298,8 @@ mod tests {
         assert_eq!(real_classify(u64::MAX - 10), 2, "DESTROYED still misclassifies");
         assert_eq!(real_classify(u64::MAX), 2);
         assert_eq!(real_classify(u64::MAX - 1), 2);
-        assert_eq!(real_classify(u64::MAX - 19), 0, "just-below-band must stay Data");
+        assert_eq!(real_classify(u64::MAX - 19), 2, "the floor itself lapses (IPC_CANCELLED)");
+        assert_eq!(real_classify(u64::MAX - 20), 0, "just-below-band must stay Data");
         // The can't-know arm's only exits are Sentinel/Lapsed — a
         // persistent Data-class error word never ends it.
         // (Structural — asserted by the verdict arms' presence.)
@@ -324,9 +329,14 @@ mod tests {
             "d3_vfs_is_err lost the exact set"
         );
         let vfs = flat(&read_anchor(VFS));
+        // Re-aim (a-shared-corr): F-SHARED-1-1 — the drain
+        // terminator consumes the canonical `is_lapse_word` floor
+        // (LAPSE_BAND_FLOOR == the lowest armed refusal); the claim
+        // "lapse class covers the kernel error alphabet" is now
+        // structural — CANCELLED and every future refusal lapse.
         assert!(
             vfs.contains(
-                "ifw==D3_OP_DONE||w==D3_OP_ERR||w>=SYS_ERR_MSI_KIND_ABSENT{"
+                "ifw==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w){"
             ),
             "domain_read_range's terminator set changed"
         );

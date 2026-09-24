@@ -69,7 +69,7 @@ use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
 };
 use veridian_shared::syscall_abi::{
-    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, SYS_ERR_MSI_KIND_ABSENT, TCB_SIZE_BITS,
+    CAP_TYPE_TCB, CSPACE_BOOTSTRAP_UNTYPED_SLOT, TCB_SIZE_BITS, is_lapse_word,
 };
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
@@ -909,7 +909,7 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
         let mut complete = true;
         while off < stream {
             let w = call_words_deadline(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], PULL_TIMEOUT_US);
-            if w == D3_OP_DONE || w == D3_OP_ERR || w >= SYS_ERR_MSI_KIND_ABSENT {
+            if w == D3_OP_DONE || w == D3_OP_ERR || is_lapse_word(w) {
                 // Early DONE (underrun) or a lapsed pull — the stream
                 // cursor state is uncertain; restart the whole range.
                 //
@@ -917,8 +917,9 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
                 // check is a VALUE test on a raw data word, so the
                 // terminator alphabet aliases payload — a data word
                 // equal to D3_OP_DONE (0x35), D3_OP_ERR (0x37), or in
-                // the kernel's error band (`SYS_ERR_MSI_KIND_ABSENT
-                // ..= u64::MAX`) terminates the read early and forces
+                // the kernel's error band (`LAPSE_BAND_FLOOR
+                // ..= u64::MAX` — floored at `SYS_ERR_IPC_CANCELLED`
+                // since F-SHARED-1-1) terminates the read early and forces
                 // a whole-range retry. That is a wire-protocol restriction
                 // on the D3 NEXT-stream: payload words in
                 // the sentinel/lapse set are unrepresentable. No

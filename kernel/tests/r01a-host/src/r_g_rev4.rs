@@ -162,7 +162,9 @@ mod tests {
         let l = flat(&read_anchor(URT_LIB));
         for needle in [
             // re-aimed post-a-d3-corr: Lapsed spans the kernel error band.
-            "ifw>=SYS_ERR_MSI_KIND_ABSENT{PullWord::Lapsed}elseifw==d3_contract::D3_OP_DONE||d3_contract::d3_vfs_is_err(w){PullWord::Sentinel}else{PullWord::Data}",
+            // Re-aim (a-shared-corr): F-SHARED-1-1 — the floor is
+            // `is_lapse_word` (LAPSE_BAND_FLOOR = SYS_ERR_IPC_CANCELLED).
+            "ifis_lapse_word(w){PullWord::Lapsed}elseifw==d3_contract::D3_OP_DONE||d3_contract::d3_vfs_is_err(w){PullWord::Sentinel}else{PullWord::Data}",
             "PullWord::Lapsed=>returnPullDrain::Lapsed{got}",
             "PullDrain::Ambiguous{got,word:w}",
             "PullDrain::Overrun{got,word:w}",

@@ -32,7 +32,7 @@ use libveridian::syscalls::{print, yield_now};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract;
 use veridian_shared::spawn_contract;
-use veridian_shared::syscall_abi::SYS_ERR_MSI_KIND_ABSENT;
+use veridian_shared::syscall_abi::is_lapse_word;
 
 // ── Entry contract (R0.8 §3) ───────────────────────────────────────
 
@@ -443,10 +443,12 @@ pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
 /// can emit as stream control (the DONE terminator or a bare refusal)
 /// that staged bytes can also alias on this wire; `Lapsed` is the
 /// transport's own error band — generic `u64::MAX` plus the typed
-/// `SYS_ERR_*` alphabet (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX` at the
+/// `SYS_ERR_*` alphabet (`LAPSE_BAND_FLOOR ..= u64::MAX` at the
 /// current alphabet; a-d3-corr/F-D3-A-2 widened the two-value set to
 /// the band so COPYOUT/OBJECT_DESTROYED and every typed error word
-/// lapse instead of classifying as Data) — the reply never arrived
+/// lapse instead of classifying as Data; a-shared-corr/F-SHARED-1-1
+/// moved the floor down to `SYS_ERR_IPC_CANCELLED` and routed every
+/// classifier through [`is_lapse_word`]) — the reply never arrived
 /// usefully, so the pull's cursor state is unknowable.
 pub enum PullWord {
     Data,
@@ -462,7 +464,7 @@ pub enum PullWord {
 /// words classify `Sentinel` too — on this wire that is exactly the
 /// ambiguity the bounded pull surfaces, not a misclassification.
 pub fn d3_pull_word(w: u64) -> PullWord {
-    if w >= SYS_ERR_MSI_KIND_ABSENT {
+    if is_lapse_word(w) {
         PullWord::Lapsed
     } else if w == d3_contract::D3_OP_DONE || d3_contract::d3_vfs_is_err(w) {
         PullWord::Sentinel
@@ -473,10 +475,11 @@ pub fn d3_pull_word(w: u64) -> PullWord {
 
 /// The pm reply alphabet's pull-word class: `SPAWN_OP_DONE` /
 /// `SPAWN_OP_ERR` low-32 control words; the kernel's error band
-/// (`SYS_ERR_MSI_KIND_ABSENT ..= u64::MAX` — the same F-D3-A-2
-/// widening) is transport lapses.
+/// (`LAPSE_BAND_FLOOR ..= u64::MAX` — the same F-D3-A-2 widening,
+/// floored at `SYS_ERR_IPC_CANCELLED` since F-SHARED-1-1) is
+/// transport lapses.
 pub fn spawn_pull_word(w: u64) -> PullWord {
-    if w >= SYS_ERR_MSI_KIND_ABSENT {
+    if is_lapse_word(w) {
         PullWord::Lapsed
     } else {
         let (class, _) = spawn_contract::spawn_reply_split(w);

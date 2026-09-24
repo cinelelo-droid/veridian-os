@@ -142,8 +142,9 @@ mod tests {
 
     /// Reserved and named-not-consumed rows that must never be
     /// emitted by a wrapper — the audit's trap class. 67–69 are
-    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`), 72/78/79 are
-    /// reserved-unknown (`u64::MAX`), and the two amendment-parked
+    /// reserved-typed (`SYS_ERR_DMA_UNSUPPORTED`); 72/78/79 are
+    /// reserved-typed too (Re-aim (a-shared-corr): F-SHARED-1-2 —
+    /// same claim ⇒ same shape), and the two amendment-parked
     /// names (A-37-1 @67, A-30-1 @72) have no const at all.
     const NEVER_EMITTED: &[&str] = &[
         "SYS_DMA_RESERVED_67",

@@ -360,7 +360,9 @@ mod tests {
         for needle in [
             // re-aimed post-a-d3-corr: the lapse set is the kernel's
             // whole error band, not {MAX, MAX-1}.
-            "w == D3_OP_DONE || w == D3_OP_ERR || w >= SYS_ERR_MSI_KIND_ABSENT",
+            // Re-aim (a-shared-corr): the floor is `is_lapse_word`'s
+            // LAPSE_BAND_FLOOR (F-SHARED-1-1).
+            "w == D3_OP_DONE || w == D3_OP_ERR || is_lapse_word(w)",
             "wire-protocol restriction",
             "unrepresentable",
         ] {

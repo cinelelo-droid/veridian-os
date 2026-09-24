@@ -118,7 +118,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.trim().starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
-                || last.trim().starts_with("| g20"),
+                || last.trim().starts_with("| g20")
+                // Re-aim (a-shared-corr): the corrective's row may end.
+                || last.trim().starts_with("| a-"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -173,7 +175,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || last.trim() == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last.trim() == "pub mod r_g20;",
+                || last.trim() == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_corr;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -573,7 +577,9 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (audit-shared-1): every union grew +1 again — the table
         // now reads the post-audit sizes.
-        for n in ["40", "33", "31", "28", "27", "24", "34", "36", "23"] {
+        // Re-aim (a-shared-corr): every union grew +1 again — the
+        // corrective's END admit landed.
+        for n in ["41", "34", "32", "29", "28", "25", "35", "37", "24"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -609,7 +615,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
         // The touched-file cell at this tree's real count.
