@@ -497,7 +497,7 @@ mod tests {
         // userland-only (zero kernel/src delta of its own).
         assert_eq!(
             (files, loc),
-            (246, 146_573),  // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+            (246, 146_647),  // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
             "kernel/src recount drifted — the lane is userland-only"
         );
     }

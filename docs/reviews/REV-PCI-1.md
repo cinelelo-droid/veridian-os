@@ -106,6 +106,6 @@ verbatim in the sidecar; no prior pin was re-aimed by this lane.
 
 - `cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib` — verbatim tail in sidecar
 - `tools/check-abi-freeze.sh` — verbatim tail in sidecar
-- Recount: 246/146,573/570/135 (mechanical, at `72ee2d87`)
+- Recount: 246/146,573/570/135 (mechanical, at `72ee2d87`). Merged truth post a-plat-corr: 246/146,647/570/135.
 
 TCG-only evidence, never hardware.

@@ -638,3 +638,25 @@ odd-length half-pair refuse, dev/fn `PciBdf`-domain bound),
 verdicts replacing the OR-fold); all arms are
 `forbid(unsafe_code)`-rooted safe code (+0 lexical unsafe, +0
 `asm!`).
+
+## a-plat-corr recount row (2026-09-24 — re-derived post-a-plat-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 146,647 LoC / 570 lexical unsafe / 135 `asm!`** — +74
+LoC net, +0 unsafe, +0 `asm!` over the a-pci-corr figure
+(146,573 / 570 / 135); the a-plat-corr kernel/src delta is the
+F-PLAT-1-1..5 discharge: `platform/device_tree` +34 (F-PLAT-1-2's
+`interrupt_source_synthetic` field + accessor +
+`with_synthetic_interrupt_source` builder — the synthetic-marker
+mechanism), `platform/wiring` +17 (F-PLAT-1-4's
+`topology.cpus.len() > 64` refuse + unified `[..cpu_count]`
+dedup window ×2 cfg twins + A-PLAT-1-2's reset-inside-guard
+reorder), `platform/iommu_wiring` +8 (F-PLAT-1-2's join mark +
+`isa_line_declared` exclusion + F-PLAT-1-3's `Ok(newly)`/
+`usize::from` arm), `platform/adapters/acpi_pci_dma` +5
+(F-PLAT-1-1's `u16::try_from` → `InvalidIortPciSegment` port),
+`platform/broker` +5 (F-PLAT-1-2's `deliver_irq` synthetic gate +
+A-PLAT-1-5's bump-before-clear ordering), `cap/space` +5
+(F-PLAT-1-2's `declares_msi` synthetic-primary exclusion); all
+arms are `forbid(unsafe_code)`-rooted safe code (+0 lexical
+unsafe, +0 `asm!`).

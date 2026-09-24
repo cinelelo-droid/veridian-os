@@ -172,7 +172,17 @@ mod tests {
         // The truncating arm inside process_iort's whole-host proof.
         let body = fn_body(&dma, "fn process_iort<");
         assert!(body.contains("fn process_iort<"));
-        assert!(flat(&body).contains("letrc_segment=read_u32_le(node.bytes(),28)?asu16;"));
+        // Re-aim (a-plat-corr): the `as u16` truncation is gone — the
+        // twin's `try_from` gate now stands on the identical dword,
+        // typed `InvalidIortPciSegment`. Old needle was
+        // `let rc_segment = read_u32_le(node.bytes(), 28)? as u16;`.
+        assert!(flat(&body).contains("letraw_segment=read_u32_le(node.bytes(),28)?"));
+        assert!(body.contains("u16::try_from(raw_segment)"));
+        assert!(body.contains("AdapterError::InvalidIortPciSegment { value: raw_segment }"));
+        assert!(
+            !flat(&body).contains("read_u32_le(node.bytes(),28)?asu16"),
+            "the as-u16 segment truncation regressed"
+        );
         assert!(body.contains("rc_segment != host.segment"));
         assert!(body.contains("prove_iort_whole_host::<"));
         // The field is the 4-byte dword at node offset 28.
@@ -198,14 +208,35 @@ mod tests {
         let iw = read_anchor(IOMMU_WIRING);
         let body = fn_body(&iw, "pub fn join_iommu_inventory<");
         assert!(body.contains("fn join_iommu_inventory"));
+        // Re-aim (a-plat-corr): the `PciMsi{bdf,0}` placeholder stays
+        // (the scope entry names the device's interrupt-source KIND
+        // only — it is not capability evidence) but the join now
+        // marks it synthetic, and every declared-source consumer
+        // excludes synthetic primaries — the fabrication can no
+        // longer mint phantom routes.
         assert!(flat(&body).contains("InterruptSource::PciMsi{bdf,message:0}"));
+        assert!(body.contains("with_synthetic_interrupt_source"));
         assert!(body.contains("DeviceCapabilities::from_bits(DeviceCapabilities::DMA)"));
         assert!(body.contains("scope.bus_scope"));
-        // The consumer gate the fabricated field defeats.
+        // The marker mechanism on PlatformDevice.
+        let dt = read_anchor(DTREE);
+        assert!(dt.contains("interrupt_source_synthetic: bool"));
+        assert!(dt.contains("pub const fn interrupt_source_synthetic("));
+        assert!(dt.contains("pub const fn with_synthetic_interrupt_source("));
+        // The consumer gate the fabricated field defeated — now
+        // excludes synthetic primaries; only real evidence declares.
         let cs = read_anchor(CAPSPACE);
         assert!(cs.contains("let declares_msi = claim_inventory_tree()"));
+        assert!(cs.contains("interrupt_source_synthetic()"));
         assert!(cs.contains("InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }"));
         assert!(cs.contains("return Err(MsiBindError::KindAbsent)"));
+        // The ISA-line census excludes a synthetic primary too.
+        assert!(iw.contains("!device.interrupt_source_synthetic()"));
+        // deliver_irq refuses a synthetic primary typed.
+        let br = read_anchor(BROKER);
+        let dir = fn_body(&br, "pub fn deliver_irq(");
+        assert!(dir.contains("device.interrupt_source_synthetic()"));
+        assert!(dir.contains("IrqNotDeclared"));
         // The claim-mint path mints Interrupt only from authored
         // LegacyIsaLine irq_sources — the fabricated field cannot
         // mint a cap; the bound named in the report holds.
@@ -248,7 +279,13 @@ mod tests {
         assert!(body.contains("fn author_bar_window<"));
         assert!(body.contains("slots_used >= MAX_MMIO_WINDOWS"));
         assert!(body.contains("tree.author_mmio_window(id, window)"));
-        assert!(body.contains("Ok(_) =>"));
+        // Re-aim (a-plat-corr): the identical re-declare arm counts
+        // honestly — `Ok(newly)` maps through `usize::from`, so
+        // `author_mmio_window`'s `Ok(false)` occupies no slot.
+        // Old needle was the unconditional-1 `Ok(_) =>` arm.
+        assert!(body.contains("Ok(newly) =>"));
+        assert!(flat(&body).contains("usize::from(newly)"));
+        assert!(!body.contains("Ok(_) =>"), "the unconditional-1 arm regressed");
         // The idempotent arm the caller discards.
         let dt = read_anchor(DTREE);
         let amw = fn_body(&dt, "pub fn author_mmio_window(");
@@ -271,8 +308,17 @@ mod tests {
         // Both cfg twins carry the same shape.
         assert!(w.contains("#[cfg(not(feature = \"pci-program\"))]\npub fn freeze_from_madt"));
         assert!(w.contains("#[cfg(feature = \"pci-program\")]\npub fn freeze_from_madt"));
+        // Re-aim (a-plat-corr): the bound is unified — a topology
+        // longer than the 64-slot dedup array refuses typed
+        // `InvalidProperty` before the scan, and the dedup window
+        // covers every stored id (`[..cpu_count]`).
         assert_eq!(
-            count_occurrences(&w, "cpu_apic_ids[..cpu_count.min(64)].contains(&cpu.apic_id)"),
+            count_occurrences(&w, "topology.cpus.len() > cpu_apic_ids.len()"),
+            2,
+            "the >64-CPU table refuse arm drifted"
+        );
+        assert_eq!(
+            count_occurrences(&w, "cpu_apic_ids[..cpu_count].contains(&cpu.apic_id)"),
             2,
             "freeze_from_madt dedup window drifted"
         );
@@ -280,6 +326,10 @@ mod tests {
             count_occurrences(&w, "if cpu_count < cpu_apic_ids.len()"),
             2,
             "store arm drifted"
+        );
+        assert!(
+            !w.contains("cpu_apic_ids[..cpu_count.min(64)]"),
+            "the min(64) dedup window regressed"
         );
     }
 
@@ -296,9 +346,12 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pci-program ="))
             .expect("pci-program feature row missing");
         assert!(line.contains("\"pci\"") && line.contains("\"virtio\"") && line.contains("\"iommu-program\""));
+        // Re-aim (a-plat-corr): the feature implication landed —
+        // pci-program now pulls the topology gate, so the lone
+        // feature compiles. Old needle asserted the dep's absence.
         assert!(
-            !line.contains("r02b-i1-logical-topology"),
-            "pci-program now pulls the topology gate — pin re-aim needed"
+            line.contains("r02b-i1-logical-topology"),
+            "pci-program lost the topology implication"
         );
         // The consumer arm: gated on the satisfied pair, names
         // platform::wiring unconditionally.
@@ -494,13 +547,20 @@ mod tests {
         let bi = fn_body(&w, "pub fn broker_init(");
         let reset_at = bi.find("reset_ownership").expect("reset_ownership missing");
         let guard_at = bi.find("guard.is_none()").expect("guard missing");
-        assert!(reset_at < guard_at, "broker_init ordering drifted");
+        // Re-aim (a-plat-corr): the reset moved INSIDE the guard —
+        // a repeat broker_init under a live broker no longer wipes
+        // claims it minted. Old assert was `reset_at < guard_at`.
+        assert!(guard_at < reset_at, "broker_init ordering drifted");
         // A-3: deliver_irq compares only interrupt_source, never
         // irq_sources; deliver_mmio is exercised by the virtio
         // selftest only.
         let br = read_anchor(BROKER);
         let dir = fn_body(&br, "pub fn deliver_irq(");
-        assert!(dir.contains("dev.interrupt_source()"));
+        assert!(dir.contains("device.interrupt_source()"));
+        // Re-aim (a-plat-corr): the check also refuses a synthetic
+        // (unverified) primary — the F-PLAT-1-2 invariant applied
+        // to the third declared-source consumer.
+        assert!(dir.contains("interrupt_source_synthetic()"));
         assert!(!dir.contains("irq_sources"), "deliver_irq now scans irq_sources — pin re-aim needed");
         let st = read_anchor(SELFTEST);
         assert!(count_occurrences(&st, "deliver_mmio(") >= 2);
@@ -512,7 +572,10 @@ mod tests {
         let clear = fn_body(&br, "pub fn clear_dma_attachment(");
         let domain_clear = clear.find("attachment_domain[index] = None").expect("domain clear missing");
         let epoch_bump = clear.find("checked_add(1)").expect("epoch bump missing");
-        assert!(domain_clear < epoch_bump, "clear ordering drifted");
+        // Re-aim (a-plat-corr): the bump is computed BEFORE the
+        // clears commit — a u64::MAX epoch leaves the attachment
+        // intact. Old assert was `domain_clear < epoch_bump`.
+        assert!(epoch_bump < domain_clear, "clear ordering drifted");
     }
 
     /// The `| audit-plat-1 |` row is the LAST row of `## U-ledger`
@@ -626,6 +689,7 @@ mod tests {
             }
         }
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+        assert_eq!((files, loc), (246, 146_647), "kernel/src recount drifted");
     }
 }

@@ -1,0 +1,127 @@
+# a-plat-corr — the audit-plat-1 corrective: all five findings of
+# docs/audits/AUDIT-REPORT-PLAT-1.md (0c/0M/2m/3n + 5 notes)
+# discharged on corr/plat-1, cut from hoplite/parion-f1e092d0 tip
+# 72ee2d87 (the merge that landed the audit). Corrective lane:
+# edits confined to the findings' surfaces —
+# kernel/src/platform/adapters/acpi_pci_dma.rs (F-PLAT-1-1 the IORT
+# RC PCI Segment Number dword goes through u16::try_from -> typed
+# InvalidIortPciSegment, never a wrong-host match — the
+# acpi_pci_msi.rs twin's gate ported verbatim),
+# kernel/src/platform/device_tree.rs + iommu_wiring.rs +
+# cap/space.rs + broker.rs (F-PLAT-1-2 the honest minimum leg (b):
+# join_iommu_inventory's authored PciMsi{bdf,0} placeholder now
+# carries PlatformDevice::interrupt_source_synthetic = true; the
+# three declared-source consumers exclude synthetic primaries —
+# declares_msi (MSI-bind -> KindAbsent), isa_line_declared (the
+# ISA-singleton census), deliver_irq (-> IrqNotDeclared); leg (a)
+# honestly deferred — enumerate_pci_semantics is a
+# fragment-emitting adapter pipeline needing a live
+# PciConfigAccess + boot enumeration surfaces, exactly the
+# "PCI-enumeration-driven records are a later lane's input" the
+# join's doc names), kernel/src/platform/iommu_wiring.rs
+# (F-PLAT-1-3 author_bar_window returns Ok(newly) =>
+# usize::from(newly) — identical re-declares contribute 0),
+# kernel/src/platform/wiring.rs (F-PLAT-1-4 topology.cpus.len() >
+# cpu_apic_ids.len() => InvalidProperty before the scan +
+# cpu_apic_ids[..cpu_count] dedup window, x2 cfg twins; A-PLAT-1-2
+# broker_init's reset_ownership() moved inside the
+# PHASE2_BROKER.is_none() arm), kernel/Cargo.toml (F-PLAT-1-5
+# pci-program now implies r02b-i1-logical-topology — the lone
+# combination compiles), kernel/src/platform/broker/broker.rs
+# (A-PLAT-1-5 clear_dma_attachment computes the epoch bump BEFORE
+# committing the clears).
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-293a1cc454b748259e31bfd944e2627d)
+BASE: hoplite/parion-f1e092d0 @ 72ee2d87
+BRANCH: corr/plat-1
+COMMITS: corr a-plat-corr: ×1
+SCOPE: F-PLAT-1-1 (minor -> FIXED) — u16::try_from segment gate,
+       parity with the MSI twin; F-PLAT-1-2 (minor -> FIXED via the
+       sanctioned honest minimum) — synthetic-primary marker +
+       three consumer exclusions; the enumerate_pci_semantics
+       wiring (leg a) deferred to the enumeration lane, zero-caller
+       census preserved; F-PLAT-1-3/-1-4/-1-5 (nits -> FIXED) —
+       honest slot count, unified madt bound via refuse-early,
+       feature implication. Notes A-PLAT-1-1..5 dispositioned
+       verbatim in docs/corr/PLAT-1-CORRECTIVE.md (A-1 VERIFIED
+       documented-bounded, A-2 FIXED, A-3 VERIFIED + synthetic-gate
+       strengthened, A-4 VERIFIED authority-equivalent, A-5 FIXED).
+METHOD: corr/plat-1 branched at hoplite/parion-f1e092d0 tip;
+        semantic fixes only — shared/ byte-identical
+        (check-abi-freeze PASS); pins r_plat_corr.rs at lib.rs END;
+        r_plat_audit1 buggy-shape needles re-aimed to fixed truth
+        at equal-or-greater strength with Re-aim (a-plat-corr)
+        markers; every recount cell renumbered 146_573 -> 146_647
+        with prior literals preserved in Re-aim comments
+        (cross-pin contains checks hold).
+PINS: +9 r_plat_corr — per-finding fixed-truth anchors: F-1
+      u16::try_from(raw_segment) + InvalidIortPciSegment arm inside
+      process_iort + zero 'as u16' on the segment + twin parity;
+      F-2 the field + accessor + builder + join mark + zero
+      fabricated-PciMsi claim-callers (enumerate_pci_semantics
+      zero-caller census pinned) + declares_msi/isa_line_declared/
+      deliver_irq exclusions; F-3 Ok(newly)/usize::from(newly);
+      F-4 refuse arm + [..cpu_count] window x2 twins; F-5 Cargo
+      feature implication + sidecar '--features pci-program'
+      compile evidence; >=5 Re-aim (a-plat-corr) markers; report
+      dispositions census; ledger-row-END + 22-family successor
+      whitelist + sidecar fields; kernel/src recount cell
+      246/146_647. Re-aimed in-lane: r_plat_audit1's defect pins
+      (9 markers). Collateral re-aims (each Re-aim (a-plat-corr)
+      or whitelisted successor): r_lo_rev1, r_iommu_audit1,
+      r_comp_rev1 (x2), r_urt_r1_corr, r_boot_rev1 (x2),
+      r_mem_rev1, r42_2, r_plat_audit1, r_iommu_rev1, r_lo_audit1,
+      r_urt_rev1, r_pci_corr (header+cell), r42_6
+      (RECOUNT_CELL+DOC_CELL), r_iommu_r1_corr, r_lo_corr,
+      r_iommu_corr, r_pci_audit1, r_urt_audit1, r_cnode_audit1,
+      r_urt_corr, r_cnode_audit1+r_cnode_rev1 space.rs LoC cells
+      (10,759 -> 10,764), r_comp_audit1 deliver_irq flat needle,
+      r_sys_rev1 cross-pin 146_500 needles preserved in
+      r_mem_rev1/r_iommu_rev1 chain comments, SUCCESSORS
+      whitelists +r_plat_corr (r_lo_rev1/r_urt_r1_corr/
+      r_urt_rev1). Doc recount rows: UNSAFE_INVENTORY /
+      RING0_COMPONENT_INVENTORY / KERNEL_INVARIANTS tails + R0_14
+      headline/hop-(xxxiv)/totals/cluster cells.
+GATES:
+---- verbatim gate output ----
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4087 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.95s
+(4087 = prior merged suite 4078 + 9 r_plat_corr pins; first
+ iteration surfaced the space.rs LoC cells (two sites), the
+ comp-audit deliver_irq flat needle, the 146_500 cross-pin needles
+ (r_mem_rev1/r_iommu_rev1 now carry the honest chains in comments),
+ the r_cnode_corr '10759' literal census, and four last-mod
+ SUCCESSORS whitelists — all re-aimed honestly at
+ equal-or-greater strength. Zero remaining failures.)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 524 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s
+    (524 warnings — pre-existing baseline classes unchanged)
+
+$ cargo check -p veridian-kernel --features pci-program
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1016 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 63 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+    (previously-failing combination — the E0433
+    'platform::wiring'/r02b-i1-logical-topology gap is resolved by
+    the feature implication; compiles clean)
+VERDICT: all five F-PLAT-1-* findings discharged — 5 FIXED, zero
+         carried; the 5 audit notes dispositioned verbatim in
+         docs/corr/PLAT-1-CORRECTIVE.md (A-1/A-4 VERIFIED, A-2/A-5
+         FIXED ordering corrections, A-3 VERIFIED + strengthened).
+         Ledger row `| a-plat-corr |` at END of `## U-ledger`; no
+         PR — pushed corr/plat-1 for the architect's merge.
+EVIDENCE-CLASS: TCG-only, never hardware. TCG leg honest status:
+         no finding's fix path is TCG-executable from this tree —
+         F-1's segment refuse needs an IORT table past the DMAR
+         probe harness (none exists); F-2's synthetic-primary
+         exclusion runs inside claim-MSI-bind paths no guest
+         exercises (MSI-bind needs a PciMsi kind the claim path
+         cannot author); F-3/F-4 are in-memory count/table arms;
+         F-5 is a compile gate. The fixes are compile-verified
+         (both cargo check arms) and pin-anchored, not
+         TCG-executed — documented honestly, never claimed.

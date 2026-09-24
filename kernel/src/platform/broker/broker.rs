@@ -345,11 +345,14 @@ impl<'a> DeviceBroker<'a> {
         if self.attachment_domain[index] != Some(domain_token) {
             return Err(BrokerError::ResourceGrantMismatch);
         }
-        self.attachment_domain[index] = None;
-        self.attachment_issued[index] = false;
-        self.attachment_epoch[index] = self.attachment_epoch[index]
+        // Fallible first: the epoch bump must succeed before any clear
+        // commits — a `u64::MAX` epoch leaves the attachment intact.
+        let next_epoch = self.attachment_epoch[index]
             .checked_add(1)
             .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        self.attachment_domain[index] = None;
+        self.attachment_issued[index] = false;
+        self.attachment_epoch[index] = next_epoch;
         Ok(())
     }
 
@@ -433,13 +436,15 @@ impl<'a> DeviceBroker<'a> {
             return Err(BrokerError::ResourceAlreadyDelivered);
         }
 
-        let declared = self
+        let device = self
             .manifest
             .devices()
             .find(|dev| dev.id() == id)
-            .map(|dev| dev.interrupt_source())
             .ok_or(BrokerError::UnknownDevice)?;
-        if declared != source {
+        // A synthetic primary (the DMAR join's unverified `PciMsi{bdf,0}`
+        // placeholder) declares nothing — only verified evidence can
+        // satisfy the declared-source check.
+        if device.interrupt_source_synthetic() || device.interrupt_source() != source {
             return Err(BrokerError::IrqNotDeclared);
         }
 

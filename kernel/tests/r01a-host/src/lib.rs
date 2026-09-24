@@ -9450,3 +9450,10 @@ pub mod r_pci_corr;
 // dispositions + the a-plat-corr carry, both filed residuals frozen,
 // report shape + ledger-row-END + sidecar fields + recount cell).
 pub mod r_pci_rev1;
+// a-plat-corr: the PLAT-1 corrective's fixed-truth pins (try_from
+// parity vs the MSI twin, the synthetic-primary marker + declared-
+// source consumer exclusions, the honest Ok(newly) slot count, the
+// unified freeze_from_madt dedup bound, the pci-program topology
+// implication), the audit pin re-aims, ledger row-END + sidecar,
+// and the renumbered kernel/src recount cell.
+pub mod r_plat_corr;

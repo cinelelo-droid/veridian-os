@@ -186,7 +186,9 @@ mod tests {
         // documented-dead comment blocks) + a-iommu-corr +19
         // (F-IOMMU-1-3 bound-domain refusal + dma ledger legs);
         // 10,721 → 10,759.
-        assert_eq!(space.lines().count(), 10759, "space.rs LoC drift");
+        // Re-aim (a-plat-corr): F-PLAT-1-2's declares_msi
+        // synthetic-primary exclusion — space.rs 10759 -> 10,764.
+        assert_eq!(space.lines().count(), 10764, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -776,7 +778,8 @@ mod tests {
                 // + a-iommu-corr (+489) = merged truth 146,422.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+        assert_eq!((files, loc), (246, 146_647), "kernel/src recount drifted");
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

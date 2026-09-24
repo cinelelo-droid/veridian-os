@@ -41,7 +41,7 @@
 //!     successor whitelist), the `pub mod` at lib.rs END, and the
 //!     sidecar's field set;
 //!   * the kernel/src recount cell is merged truth
-//!     (246 / 146,573 / 570 / 135).
+//!     (246 / 146,647 / 570 / 135).
 
 #[cfg(test)]
 mod tests {
@@ -541,7 +541,7 @@ mod tests {
             "EXT_CAP_VISITED_LEN",
             "status_declares_cap_list",
             "InvalidMcfg",
-            "146,573",
+            "146,647",
             "72ee2d87",
             "daf4ead4",
         ] {
@@ -610,7 +610,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_pci_r1_corr;"];
+        const SUCCESSORS: [&str; 2] = ["pub mod r_pci_r1_corr;", "pub mod r_plat_corr;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;")
@@ -624,7 +624,7 @@ mod tests {
     }
 
     /// The corrective's recount cell is merged truth — the
-    /// mechanical census re-derives 246/146,573/570/135 at this tip.
+    /// mechanical census re-derives 246/146,647/570/135 at this tip.
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");
@@ -649,7 +649,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_573, 570, 135),
+            (246, 146_647, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }
