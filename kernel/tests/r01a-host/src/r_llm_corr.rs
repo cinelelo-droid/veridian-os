@@ -316,7 +316,12 @@ mod tests {
             "the ungenerationed mask survived"
         );
         // Pointer retire + late-claimant validation.
-        assert!(main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 2);
+        // Re-aim (a-llm-corr): the five pointer stores consolidated
+        // into `retire_job_ptrs` (F-LLM-1-15's in-flight fence) —
+        // ≥1 store site inside the helper plus ≥2 call sites at the
+        // run_smp_* retire blocks carries the same claim.
+        assert!(main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 1);
+        assert!(main.matches("retire_job_ptrs();").count() >= 2);
         assert!(main.contains("a_ptr.is_null()") && main.contains("q_ptr.is_null()"));
         // The refuse arms return None — the job's result is
         // discarded, never consumed half-written.

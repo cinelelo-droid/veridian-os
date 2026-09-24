@@ -534,10 +534,12 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_u26;")
             .expect("r_u26 mod missing");
-        assert_eq!(
-            lib.rfind("pub mod ").expect("no pub mod"),
-            mine,
-            "r_u26 must be lib.rs's last pub mod"
+        // Re-aim (a-llm-corr): the corr lane's mod may sit at END.
+        let last_pos = lib.rfind("pub mod ").expect("no pub mod");
+        assert!(
+            last_pos == mine
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;"),
+            "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
         let (mut files, mut loc, mut unsafe_n, mut asm_n) =

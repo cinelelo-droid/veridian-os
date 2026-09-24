@@ -39,6 +39,11 @@ pub const MAX_LAYERS: usize = 32;
 /// Smaller is still honest (a miss refills); a row wider than the
 /// window fails closed at the read, never truncates.
 pub const PULL_WINDOW_BYTES: usize = 4096;
+/// The f64 exactness ceiling RoPE's promoted cast serves (F-LLM-1-14):
+/// `pos as f64` is lossless for every position below 2^53 — far
+/// beyond any ring's reach — where `pos as f32` aliased adjacent
+/// tokens above 2^24 on the unbounded `pos_head` counter.
+pub const ROPE_F64_POS_EXACT_MAX: u64 = 1 << 53;
 
 /// Per-layer weight handles (all resolved at load — the forward path
 /// never walks the file's tensor list again).
@@ -177,6 +182,13 @@ pub fn dequant_row<S: WeightsSource>(
     if row_bytes > enc.len() {
         return Err(DecodeError::WeightArenaTooSmall);
     }
+    // The dst contract binds before any arm writes — `dst` must
+    // hold all `k` decoded f32s or the call refuses typed (the
+    // panic class the pub surface could otherwise deliver — same
+    // bound the forward gate now owns for its nine fields).
+    if dst.len() < k {
+        return Err(DecodeError::BufferTooSmall);
+    }
     let rel_off = r
         .checked_mul(row_bytes)
         .ok_or(DecodeError::BadModel("row overflow"))?;
@@ -285,9 +297,14 @@ fn rmsnorm(x: &[f32], gamma: &[f32], eps: f32, out: &mut [f32]) {
 fn rope(head: &mut [f32], rope_dim: usize, pos: usize, theta: f32) {
     let mut i = 0usize;
     while i + 1 < rope_dim.min(head.len()) {
-        let freq = libm::powf(theta, -(2.0 * (i / 2) as f32) / rope_dim as f32);
-        let ang = pos as f32 * freq;
-        let (c, s) = (libm::cosf(ang), libm::sinf(ang));
+        // f64 promotion (F-LLM-1-14): the angle math — exponent,
+        // position product, trig — runs in f64 and narrows to f32
+        // only at the head write, so `pos` stays exact to
+        // ROPE_F64_POS_EXACT_MAX (2^53) where `pos as f32` aliased
+        // adjacent tokens above 2^24.
+        let freq = libm::pow(theta as f64, -(2.0 * (i / 2) as f64) / rope_dim as f64);
+        let ang = pos as f64 * freq;
+        let (c, s) = (libm::cos(ang) as f32, libm::sin(ang) as f32);
         let (x0, x1) = (head[i], head[i + 1]);
         head[i] = x0 * c - x1 * s;
         head[i + 1] = x0 * s + x1 * c;
@@ -423,6 +440,12 @@ impl<'f, S: WeightsSource> GgufModel<'f, S> {
             (out_norm.gtype, dim),
             (head.gtype, dim),
         ] {
+            // Load-time fail-close (F-LLM-1-13): a gtype without a
+            // row dequant arm refuses at bind — never lazily
+            // mid-forward at dequant_row's `_` arm.
+            if !gt.has_row_dequant() {
+                return Err(DecodeError::BadModel("ggml type without row dequant"));
+            }
             enc_bound = enc_bound.max(
                 gt.byte_size(k)
                     .map_err(|_| DecodeError::BadModel("row shape"))?,
@@ -476,6 +499,9 @@ impl<'f, S: WeightsSource> GgufModel<'f, S> {
                 (w.up.gtype, dim),
                 (w.down.gtype, hidden),
             ] {
+                if !gt.has_row_dequant() {
+                    return Err(DecodeError::BadModel("ggml type without row dequant"));
+                }
                 enc_bound = enc_bound.max(
                     gt.byte_size(k)
                         .map_err(|_| DecodeError::BadModel("row shape"))?,
@@ -557,11 +583,21 @@ impl<'f, S: WeightsSource> ForwardModel for GgufModel<'f, S> {
         if token as usize >= cfg.vocab {
             return Err(DecodeError::TokenOutOfVocab(token));
         }
+        let nq = cfg.n_heads * cfg.head_dim;
+        let nkv = cfg.kv_heads * cfg.head_dim;
+        // Every consumed buffer at its consumed length — all nine
+        // Scratch fields forward() touches, gated before the first
+        // use (F-LLM-1-9): an under-capacity field is the typed
+        // BufferTooSmall refusal, never a mid-layer panic.
         if scratch.logits.len() < cfg.vocab
             || scratch.x.len() < cfg.dim
-            || scratch.q.len() < cfg.n_heads * cfg.head_dim
-            || scratch.k_all.len() < cfg.kv_heads * cfg.head_dim
+            || scratch.xn.len() < cfg.dim
+            || scratch.q.len() < nq
+            || scratch.k_all.len() < nkv
+            || scratch.v_all.len() < nkv
+            || scratch.attn.len() < nq
             || scratch.scores.len() < kv.capacity_tokens()
+            || scratch.ff.len() < cfg.hidden
         {
             return Err(DecodeError::BufferTooSmall);
         }
@@ -569,13 +605,11 @@ impl<'f, S: WeightsSource> ForwardModel for GgufModel<'f, S> {
         // pos comes from the ring's absolute counter — unique across
         // evictions, so RoPE angles stay distinct post-cap (F-LLM-1-2).
         let pos = kv.pos_head();
-        let nq = cfg.n_heads * cfg.head_dim;
-        let nkv = cfg.kv_heads * cfg.head_dim;
         let eps = self.rms_eps;
 
         // x = embedding row
         dequant_row(&mut self.src, &mut *self.arena.enc, &self.emb, token as usize, cfg.dim, self.arena.row)?;
-        scratch.x.copy_from_slice(&self.arena.row[..cfg.dim]);
+        scratch.x[..cfg.dim].copy_from_slice(&self.arena.row[..cfg.dim]);
 
         for l in 0..cfg.n_layers {
             let w = self.layers[l].ok_or(DecodeError::BadModel("layer slot"))?;

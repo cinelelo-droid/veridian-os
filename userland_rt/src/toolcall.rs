@@ -2206,6 +2206,16 @@ pub fn tool_loop(
                     // caller's own set doesn't carry.
                     let n = push_str(res_buf, 0, tc::TOOL_REFUSED_UNSUPPORTED);
                     ExecOut::RefusedReason("tool-unsupported", n)
+                } else if !tc::run_line_ok(line) {
+                    // Whole-line gate (F-LLM-1-11): a `;`/`&&`/`||`
+                    // tail or `|` stage inside `<line>` rides the
+                    // confirm gate's own exec into the whole
+                    // dispatch alphabet — every chain-split segment
+                    // head must be in the union alphabet, else the
+                    // line refuses typed BEFORE any `propose` (the
+                    // gate never displays what it can't gate).
+                    let n = push_str(res_buf, 0, tc::TOOL_REFUSED_RUN_VERB);
+                    ExecOut::RefusedReason("run-verb", n)
                 } else if out.runs >= tc::TOOL_RUN_MAX {
                     mark_n(mark_prefix, "TOOL_RUN used=", out.runs as u64);
                     mark_n(

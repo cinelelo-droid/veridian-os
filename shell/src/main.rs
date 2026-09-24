@@ -7529,10 +7529,39 @@ struct ShellConfirmGate {
 /// literal `y` is Deny).
 const CONFIRM_LINE_MAX: usize = 8;
 
+/// Escaped console write for the consent display (F-LLM-1-16):
+/// bytes outside printable ASCII render `\xNN` — what the user
+/// approves is byte-exact what is displayed, so a forged line can
+/// no longer hide content inside control bytes.
+fn con_write_escaped(con: u64, line: &[u8]) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut esc = [0u8; tc::TOOL_RUN_LINE_MAX * 4];
+    let mut en = 0usize;
+    for &b in line {
+        let (wide, bytes): (usize, [u8; 4]) = if (0x20..=0x7e).contains(&b) {
+            (1, [b, 0, 0, 0])
+        } else {
+            (
+                4,
+                [b'\\', b'x', HEX[(b >> 4) as usize], HEX[(b & 0xf) as usize]],
+            )
+        };
+        if en + wide > esc.len() {
+            let _ = con_write(con, &esc[..en]);
+            en = 0;
+        }
+        esc[en..en + wide].copy_from_slice(&bytes[..wide]);
+        en += wide;
+    }
+    if en > 0 {
+        let _ = con_write(con, &esc[..en]);
+    }
+}
+
 impl toolcall::ConfirmGate for ShellConfirmGate {
     fn propose(&mut self, line: &[u8]) -> toolcall::GateVerdict {
         let _ = con_write(self.con, b"\r\nassist-run: ");
-        let _ = con_write(self.con, line);
+        con_write_escaped(self.con, line);
         let _ = con_write(self.con, b"\r\nconfirm? [y/n] ");
         con_flush(self.con);
         let mut ans = [0u8; CONFIRM_LINE_MAX];

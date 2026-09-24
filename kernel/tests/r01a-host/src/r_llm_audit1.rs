@@ -461,9 +461,17 @@ mod tests {
         );
         // The published pointer set is retired after consume/refuse
         // and late claimants null-check before touching it.
+        // Re-aim (a-llm-corr): the retire consolidated into
+        // `retire_job_ptrs` (F-LLM-1-15's in-flight fence) — the
+        // store count inside the helper plus ≥2 call sites carries
+        // the same claim.
         assert!(
-            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 2,
+            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 1,
             "a JOB_C_PTR retire arm moved"
+        );
+        assert!(
+            main.matches("retire_job_ptrs();").count() >= 2,
+            "a retire call site moved"
         );
         assert!(
             main.contains("a_ptr.is_null()") && main.contains("c_ptr.is_null()"),
@@ -760,54 +768,55 @@ mod tests {
 
     // ── F-LLM-1-9..16: this cycle's findings, pinned at HEAD ──────
 
-    /// F-LLM-1-9 (m) — `forward()`'s scratch gate verifies five of
-    /// nine consumed buffers; `xn`/`v_all`/`attn`/`ff` ride
-    /// unchecked into `rmsnorm`/`matvec` slice writes; `x` is
-    /// gated `≥` but consumed `==` (`copy_from_slice` panics on
-    /// length mismatch); `Scratch`'s fields are `pub` and
-    /// `dequant_row` is `pub` with `dst` never bounded against
-    /// `k`. The promised `BufferTooSmall` typed refusal is the
-    /// mechanism — the panic sites are what an unchecked field
-    /// delivers. Pin asserts the gate's exact five fields, the
-    /// `≥`-vs-`==` asymmetry, the pub-field surface, and the
-    /// absent `dst.len()` bound.
+    /// Re-aimed (a-llm-corr): resolved — `forward()`'s scratch gate
+    /// verifies all nine consumed buffers at their consumed
+    /// lengths (xn ≥ dim, q/attn ≥ nq, k_all/v_all ≥ nkv, ff ≥
+    /// hidden) before the first use; `x` copies at the gated
+    /// `[..cfg.dim]` span; `dequant_row` bounds `dst` against `k`
+    /// before `copy_from_slice`. Every panic arm is unreachable
+    /// under a valid-config engine. Pin asserts the nine gate
+    /// fields, the gate→first-use ordering, the pub-field
+    /// surface, and the `dst.len()` bound.
     #[test]
     fn f_llm_1_9_forward_gate_five_of_nine() {
         let gm = flat(&read_anchor(GGUF_MODEL));
-        // The gate enumerates exactly five fields.
+        // The gate enumerates all nine consumed fields at their
+        // consumed lengths.
         for needle in [
             "scratch.logits.len()<cfg.vocab",
             "||scratch.x.len()<cfg.dim",
-            "||scratch.q.len()<cfg.n_heads*cfg.head_dim",
-            "||scratch.k_all.len()<cfg.kv_heads*cfg.head_dim",
+            "||scratch.xn.len()<cfg.dim",
+            "||scratch.q.len()<nq",
+            "||scratch.k_all.len()<nkv",
+            "||scratch.v_all.len()<nkv",
+            "||scratch.attn.len()<nq",
             "||scratch.scores.len()<kv.capacity_tokens()",
+            "||scratch.ff.len()<cfg.hidden",
         ] {
             assert!(gm.contains(needle), "gguf gate field `{needle}` moved");
         }
-        // The four consumed-but-ungated fields never appear inside
-        // the gate expression — the window between the gate's first
-        // needle and the BufferTooSmall return carries no xn/v_all/
-        // attn/ff bound.
-        let gate = between(
-            &gm,
-            "scratch.logits.len()<cfg.vocab",
-            "returnErr(DecodeError::BufferTooSmall)",
-        );
-        for field in ["xn", "v_all", "attn", "ff.len"] {
-            assert!(
-                !gate.contains(field),
-                "the gguf gate learned a `{field}` bound — the finding's mechanism changed"
-            );
+        // nq/nkv are named once above the gate — the gate and the
+        // matvec legs read the same consumed length.
+        for needle in [
+            "letnq=cfg.n_heads*cfg.head_dim;",
+            "letnkv=cfg.kv_heads*cfg.head_dim;",
+        ] {
+            assert!(gm.contains(needle), "the `{needle}` name moved");
         }
-        // The `≥`-vs-`==` arm: x is gated `<` then copied `==`.
-        assert!(
-            gm.contains("scratch.x.copy_from_slice(&self.arena.row[..cfg.dim]);"),
-            "the exact-length x copy moved"
+        // The gate closes before the first scratch write — x copies
+        // at the same `..cfg.dim` bound the gate verifies.
+        assert_in_order(
+            &gm,
+            &[
+                "scratch.logits.len()<cfg.vocab",
+                "returnErr(DecodeError::BufferTooSmall);",
+                "scratch.x[..cfg.dim].copy_from_slice(&self.arena.row[..cfg.dim]);",
+            ],
         );
-        // The consumed-unchecked spans (the panic sites).
+        // The consumed spans are the gated spans.
         assert!(
             gm.contains("scratch.xn[..cfg.dim]") && gm.contains("scratch.v_all"),
-            "the unchecked xn/v_all consumption sites moved"
+            "the bounded xn/v_all consumption sites moved"
         );
         // `Scratch`'s fields are pub — caller-constructible and
         // caller-resizable outside ScratchPlan.
@@ -825,52 +834,46 @@ mod tests {
         ] {
             assert!(sc.contains(field), "Scratch field `{field}` moved");
         }
-        // `dequant_row` is pub and never bounds `dst` against `k` —
-        // the same public-contract class one level down.
+        // `dequant_row` bounds `dst` against `k` before
+        // `copy_from_slice` — the typed refusal, not a panic.
         let raw = read_anchor(GGUF_MODEL);
         let dq = fn_body(&raw, "pub fn dequant_row");
         assert!(
-            !dq.contains("dst.len()"),
-            "dequant_row learned a dst bound — the finding's mechanism changed"
+            dq.contains("dst.len()") && dq.contains("BufferTooSmall"),
+            "dequant_row's dst bound moved"
         );
-        // The stub's gate is the same five fields (its own
-        // divergence is F-LLM-1-10).
+        // The stub's gate is the same nine fields (its own
+        // divergence was F-LLM-1-10).
         let stub = flat(&read_anchor(STUB));
-        assert!(
-            stub.contains("scratch.logits.len()<cfg.vocab")
-                && stub.contains("||scratch.x.len()<cfg.dim"),
-            "the stub's five-field gate moved"
-        );
-        let stub_gate = between(
-            &stub,
+        for needle in [
             "scratch.logits.len()<cfg.vocab",
-            "returnErr(DecodeError::BufferTooSmall)",
-        );
-        for field in ["xn", "v_all", "attn", "ff.len"] {
-            assert!(
-                !stub_gate.contains(field),
-                "the stub gate learned a `{field}` bound"
-            );
+            "||scratch.x.len()<cfg.dim",
+            "||scratch.xn.len()<cfg.dim",
+            "||scratch.q.len()<nq",
+            "||scratch.k_all.len()<nkv",
+            "||scratch.v_all.len()<nkv",
+            "||scratch.attn.len()<nq",
+            "||scratch.ff.len()<cfg.hidden",
+        ] {
+            assert!(stub.contains(needle), "stub gate field `{needle}` moved");
         }
     }
 
-    /// F-LLM-1-10 (m) — the stub's scores bound checks
-    /// `cfg.context` where gguf checks `kv.capacity_tokens()`: an
-    /// over-capacity ring passes the gate then `scores[t]`/
-    /// `softmax[..len]` panic; and the stub's `rmsnorm`/`ff`
-    /// whole-slice spans diverge from gguf's `..cfg.dim`/`..hidden`
-    /// bounds. The parity impl checks a different variable than it
-    /// consumes.
+    /// Re-aimed (a-llm-corr): resolved — the stub's scores bound
+    /// now checks `kv.capacity_tokens()` verbatim, the same
+    /// variable the gguf path gates on, and the `rmsnorm`/`ff`
+    /// spans are bounded `..cfg.dim`/`..cfg.hidden` — the parity
+    /// impl checks the same quantity it consumes.
     #[test]
     fn f_llm_1_10_stub_parity_wrong_variable() {
         let stub = flat(&read_anchor(STUB));
         assert!(
-            stub.contains("||scratch.scores.len()<cfg.context"),
-            "the stub's cfg.context scores bound moved"
+            !stub.contains("||scratch.scores.len()<cfg.context"),
+            "the stub's cfg.context scores bound returned"
         );
         assert!(
-            !stub.contains("scratch.scores.len()<kv.capacity_tokens()"),
-            "the stub adopted the capacity bound — the finding's mechanism changed"
+            stub.contains("scratch.scores.len()<kv.capacity_tokens()"),
+            "the stub's capacity bound moved"
         );
         let gm = flat(&read_anchor(GGUF_MODEL));
         assert!(
@@ -887,44 +890,50 @@ mod tests {
             stub.contains("scratch.scores[t]=") && stub.contains("scratch.scores[..len]"),
             "the stub's scores[t]/softmax[..len] indexing moved"
         );
-        // Whole-slice arms vs gguf's bounded slices.
+        // Bounded-slice arms at the gated span — the stub's three
+        // rmsnorm calls carry `..cfg.dim`, the ff relu `..cfg.hidden`.
         assert_eq!(
-            stub.matches("rmsnorm(scratch.x,").count(),
+            stub.matches("rmsnorm(&scratch.x[..cfg.dim],").count(),
             3,
-            "the stub's whole-slice rmsnorm count moved"
+            "the stub's bounded rmsnorm count moved"
         );
         assert!(
-            stub.contains("forvinscratch.ff.iter_mut()"),
-            "the stub's whole-slice ff relu moved"
+            stub.contains("forvinscratch.ff[..cfg.hidden].iter_mut()"),
+            "the stub's bounded ff relu moved"
         );
         // gguf's bounded equivalents.
         assert!(
             gm.contains("rmsnorm(&scratch.x[..cfg.dim],&self.arena.row[..cfg.dim],eps,&mutscratch.xn[..cfg.dim])"),
             "gguf's bounded rmsnorm arm moved"
         );
-        // Host model — ring capacity C > cfg.context D, scores
-        // sized D: after D+1 pushes len = D+1 ≤ C and scores[D]
-        // indexes past the gate's bound.
+        // Host model — the ring-capacity bound is the right gate:
+        // capacity C > cfg.context D, scores sized C ≥ len, so
+        // scores[t] for t < len is always in-bounds — and a stale
+        // cfg.context bound would have been looser than the slice.
         let cfg_context = 4usize;
         let capacity = 8usize;
-        let scores = vec![0.0f32; cfg_context];
+        let scores = vec![0.0f32; capacity];
         let mut len = 0usize;
         for _ in 0..capacity {
             if len < capacity {
                 len += 1;
             }
         }
-        // t = cfg_context passes 0..len but is out of scores.
         assert!(cfg_context < len, "the ring can fill past cfg.context");
-        assert_eq!(scores.len(), cfg_context);
-        assert!(scores.get(cfg_context).is_none(), "t = cfg.context is OOB");
+        assert_eq!(scores.len(), capacity);
+        assert!(scores.get(len - 1).is_some(), "t < len ≤ capacity is in-bounds");
     }
 
-    /// F-LLM-1-11 (m) — `run_verb_ok` membership-tests the line's
-    /// FIRST token only; the confirmed line then rides
-    /// `dispatch_line`'s `;`/`&&`/`||`/`|` segmentation into the
-    /// full shell alphabet — the documented family refusal holds
-    /// only for segment 0.
+    /// Re-aimed (a-llm-corr): resolved — the first-token
+    /// `run_verb_ok` check now runs UNDER `run_line_ok`'s
+    /// whole-line gate: `<line>` is split on the same chain
+    /// grammar `dispatch_line` uses (`;`/`&&`/`||` segments, `|`
+    /// stages), and EVERY segment's head verb must sit in
+    /// TOOL_RUN_VERBS ∪ TOOL_VERBS (the 15-verb observation
+    /// alphabet) — a control keyword, an unknown verb, an empty
+    /// stage, or an eighth chain/pipe element is a typed
+    /// `run: verb not allowed` refusal at parse, before any
+    /// `propose`. The run payload is a command list, not a script.
     #[test]
     fn f_llm_1_11_run_verb_first_token_only() {
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -937,13 +946,27 @@ mod tests {
         ] {
             assert!(shared.contains(needle), "run_verb anchor `{needle}` moved");
         }
+        // The whole-line gate's mechanism — the dispatch grammar's
+        // chain/stage split reproduced verbatim, heads whitelisted
+        // against the union of both alphabets.
+        for needle in [
+            "pubfnrun_line_ok(line:&str)->bool{",
+            "fnrun_verb_union(verb:&[u8])->bool{",
+            "fnrun_stage_verb<'a>(stage:&'a[u8])->&'a[u8]",
+            "fnrun_assign_shape(head:&[u8])->bool{",
+            "constTOOL_RUN_CHAIN_MAX:usize=8;",
+            "constTOOL_RUN_STAGES_MAX:usize=8;",
+            "pubconstTOOL_REFUSED_RUN_VERB:&[u8]=b\"refusedrun:verbnotallowed\";",
+        ] {
+            assert!(shared.contains(needle), "run_line_ok anchor `{needle}` moved");
+        }
         // The nine-verb mutate family is verbatim.
         assert!(
             shared.contains("TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]"),
             "the TOOL_RUN_VERBS alphabet moved"
         );
-        // The exec layer's ordering — verb check on the WHOLE line's
-        // first token, then bound, then propose, then exec.
+        // The exec layer's ordering — first-token check, then the
+        // WHOLE-line whitelist gate, then the bound, then propose.
         let urt = flat(&read_anchor(TOOLCALL_URT));
         assert_in_order(
             &urt,
@@ -951,6 +974,8 @@ mod tests {
                 "tc::ToolCall::Run{line}=>{",
                 "letverb=tc::run_verb(line);",
                 "if!tc::run_verb_ok(verb){",
+                "}elseif!tc::run_line_ok(line){",
+                "}elseifout.runs>=tc::TOOL_RUN_MAX{",
             ],
         );
         // dispatch_line's segmentation — `;` + `&&`/`||` split +
@@ -997,12 +1022,12 @@ mod tests {
         );
     }
 
-    /// F-LLM-1-12 (m) — `stream_fetch` classifies the SEEK reply's
-    /// ERR/ACK classes but never compares the echoed `new_off`
-    /// (`r >> 32`) against the requested offset — the wire's
-    /// `ACK | new_off<<32` reply is the server's CLAMPED cursor,
-    /// and the same file's write arm verifies the same field —
-    /// asymmetric reply verification on the fetch leg.
+    /// Re-aimed (a-llm-corr): resolved — `stream_fetch` now
+    /// compares the SEEK reply's echoed `new_off` (`r >> 32`)
+    /// against the requested `off` exactly, after the ACK class
+    /// and before the `got < want` pull: a drifted echo is the
+    /// typed `seek echo drift` refusal, matching the write arm's
+    /// own `(r >> 32) != n` verification convention.
     #[test]
     fn f_llm_1_12_stream_fetch_seek_echo_unverified() {
         let raw = read_anchor(ASSISTANT);
@@ -1015,10 +1040,25 @@ mod tests {
         ] {
             assert!(f.contains(needle), "stream_fetch arm `{needle}` moved");
         }
-        // The echo is never read inside the fetch leg.
-        assert!(
-            !f.contains(">>32"),
-            "stream_fetch learned the new_off echo check — the finding's mechanism changed"
+        // The echo IS compared inside the fetch leg — exactly,
+        // against the requested cursor, before the pull resumes.
+        for needle in [
+            "if(r>>32)!=off{",
+            "[ASSIST]seekechodrift",
+        ] {
+            assert!(
+                f.contains(needle),
+                "stream_fetch's new_off echo check `{needle}` moved"
+            );
+        }
+        // The check sits after the ACK class and before the pull.
+        assert_in_order(
+            &f,
+            &[
+                "ifr&0xffff_ffff!=D3_OP_ACK",
+                "(r>>32)!=off",
+                "Ok(got)ifgot<want=>returnErr(D3_VFS_ERR_IO),",
+            ],
         );
         // The contrast: the same file's write arm verifies the
         // echoed field — the convention exists.
@@ -1045,11 +1085,12 @@ mod tests {
         );
     }
 
-    /// F-LLM-1-13 (n) — `bind()` accepts ggml types with no row
-    /// dequant path: `gt.byte_size(k)` succeeds for the direct types
-    /// (I8/I16/I32/I64/F64/F16) so the documented load-time
-    /// fail-close actually fires lazily at `dequant_row`'s `_` arm.
-    /// The doc's claim is a phase — the refusal is honest but late.
+    /// Re-aimed (a-llm-corr): resolved — `bind()`'s per-tensor
+    /// loops now consult `GgmlType::has_row_dequant()` before
+    /// `byte_size(k)`: a gtype without a row-dequant arm is the
+    /// typed `BadModel("ggml type without row dequant")` refusal
+    /// at bind, not a lazy mid-forward `_` arm. The doc's
+    /// fail-close claim is load-time truth again.
     #[test]
     fn f_llm_1_13_lazy_gtype_refusal() {
         let raw = read_anchor(GGUF_MODEL);
@@ -1065,13 +1106,26 @@ mod tests {
             bf.contains("gt.byte_size(k)"),
             "bind's byte_size sizing moved"
         );
-        // (The comment word "dequant" appears in bind's arena sizing;
-        // the mechanism check is that bind never CALLS a dequant gate.)
+        // bind() consults the dequant-path gate at BOTH per-tensor
+        // sizing loops — the typed refusal fires at load time.
         assert!(
-            !bf.contains("dequant_row(") && !bf.contains("has_row"),
-            "bind learned a dequant-path gate — the finding's mechanism changed"
+            bf.contains("if!gt.has_row_dequant(){"),
+            "bind's has_row_dequant gate moved"
         );
-        // The lazy refusal — reached only mid-forward.
+        assert_eq!(
+            bf.matches("if!gt.has_row_dequant(){").count(),
+            2,
+            "bind's dequant-path gate census moved"
+        );
+        // The production predicate and its census — exactly the
+        // seven row-dequant arms, nothing else.
+        let ggml_src = flat(&read_anchor(GGML));
+        assert!(
+            ggml_src.contains("pubconstfnhas_row_dequant(self)->bool{")
+                && ggml_src.contains("Self::F32|Self::F16|Self::Q4_0|Self::Q4_1|Self::Q5_0|Self::Q5_1|Self::Q8_0"),
+            "has_row_dequant's alphabet moved"
+        );
+        // The lazy refusal stays as the defense-in-depth arm.
         assert!(
             flat(&raw).contains("_=>returnErr(DecodeError::BadModel(\"ggmltypewithoutrowdequant\"))"),
             "dequant_row's lazy BadModel arm moved"
@@ -1087,19 +1141,36 @@ mod tests {
         }
     }
 
-    /// F-LLM-1-14 (n) — RoPE's `pos as f32 * freq` carries the f32
-    /// mantissa's 24-bit ceiling: pos_head is an unbounded absolute
-    /// counter, so positions past 2^24 alias adjacent tokens to
-    /// identical angles — unreachable at the shipped carve
-    /// (ctx_cap ≤ model_ctx) but unbounded in the mechanism's
-    /// advertised wrap mode.
+    /// Re-aimed (a-llm-corr): resolved — RoPE's angle leg promotes
+    /// to f64 at BOTH impls (`pos as f64 * freq`, `libm::pow`/
+    /// `libm::cos`/`libm::sin` in f64, the result narrowed to f32
+    /// once at the end), so `pos_head`'s unbounded absolute counter
+    /// stays exact to the named `ROPE_F64_POS_EXACT_MAX` (2^53)
+    /// bound — positions past 2^24 no longer alias adjacent tokens
+    /// to identical angles.
     #[test]
     fn f_llm_1_14_rope_f32_pos_ceiling() {
+        // The named bound — a pinned const, not a magic literal.
+        let gm = flat(&read_anchor(GGUF_MODEL));
+        assert!(
+            gm.contains("pubconstROPE_F64_POS_EXACT_MAX:u64=1<<53;"),
+            "ROPE_F64_POS_EXACT_MAX moved"
+        );
         for (file, name) in [(GGUF_MODEL, "gguf_model"), (STUB, "stub")] {
             let src = flat(&read_anchor(file));
+            for needle in [
+                "letfreq=libm::pow(thetaasf64,",
+                "letang=posasf64*freq;",
+                "let(c,s)=(libm::cos(ang)asf32,libm::sin(ang)asf32);",
+            ] {
+                assert!(
+                    src.contains(needle),
+                    "{name}'s f64-promotion arm `{needle}` moved"
+                );
+            }
             assert!(
-                src.contains("letang=posasf32*freq;"),
-                "{name}'s `pos as f32` RoPE arm moved"
+                !src.contains("letang=posasf32*freq;"),
+                "{name}'s f32 angle arm returned"
             );
         }
         // pos_head is unbounded by design (the F-LLM-1-2 fix) —
@@ -1109,26 +1180,54 @@ mod tests {
             ring.contains("pos_head:usize,") && ring.contains("self.pos_head+=1;"),
             "the unbounded pos_head counter moved"
         );
-        // Host model — adjacent positions alias at f32 resolution.
+        // Host model — adjacent positions alias at f32 resolution
+        // (the defect's mechanism) and stay distinct at f64 up to
+        // the named bound (the fix's claim).
         assert_eq!(
             (1usize << 24) as f32,
             ((1usize << 24) + 1) as f32,
             "the 2^24 f32 alias model"
         );
         assert_ne!((1usize << 22) as f32, ((1usize << 22) + 1) as f32);
+        assert_ne!(
+            (1u64 << 24) as f64,
+            ((1u64 << 24) + 1) as f64,
+            "the f64 promotion no longer aliases at 2^24"
+        );
+        assert_eq!(
+            (1u64 << 53) as f64,
+            ((1u64 << 53) + 1) as f64,
+            "the named bound is the real f64 mantissa ceiling"
+        );
     }
 
-    /// F-LLM-1-15 (n) — `run_smp_*` retires the published pointer
-    /// set after consume/refuse (fences late claimants via the
-    /// null-check) but nothing fences an IN-FLIGHT claimant against
-    /// the caller's buffers dying: the worker loads the pointers
-    /// once at job start, and `wait_for_worker_idle` appears only
-    /// at publish-prep — never between timeout and retire.
+    /// Re-aimed (a-llm-corr): resolved — `retire_job_ptrs` fences
+    /// in-flight claimants before the caller's buffers die: the
+    /// five pointer stores close the late-claimant window, the
+    /// `JOB_CLAIM_EPOCH` bump ejects a claimant that slipped
+    /// between its in-flight increment and its epoch re-load, and
+    /// a bounded drain spins `JOB_CLAIM_IN_FLIGHT` to zero before
+    /// return — the retired pointers are provably unreferenced.
+    /// Pin asserts the claim preamble (load-epoch → increment →
+    /// recheck → back-out), the retire sequence, and both call
+    /// sites.
     #[test]
     fn f_llm_1_15_smp_retire_vs_in_flight_claimant() {
         let main = flat(&read_anchor(LLM_MAIN));
-        // The claim loads once into locals, then null-checks — the
-        // fence covers only a claimant that loads AFTER retire.
+        // The claim preamble — the SeqCst Dekker pair against the
+        // retire side's epoch-bump-then-drain.
+        for needle in [
+            "staticJOB_CLAIM_IN_FLIGHT:AtomicUsize=AtomicUsize::new(0);",
+            "staticJOB_CLAIM_EPOCH:AtomicU64=AtomicU64::new(0);",
+            "letclaim_epoch=JOB_CLAIM_EPOCH.load(Ordering::SeqCst);",
+            "JOB_CLAIM_IN_FLIGHT.fetch_add(1,Ordering::SeqCst);",
+            "ifJOB_CLAIM_EPOCH.load(Ordering::SeqCst)!=claim_epoch{",
+            "JOB_CLAIM_IN_FLIGHT.fetch_sub(1,Ordering::SeqCst);",
+        ] {
+            assert!(main.contains(needle), "claim fence `{needle}` moved");
+        }
+        // The null-check arms stay — late claimants still fenced by
+        // the retired stores inside the claimed body.
         for needle in [
             "leta_ptr=JOB_A_PTR.load(Ordering::Relaxed)as*constf32;",
             "letc_ptr=JOB_C_PTR.load(Ordering::Relaxed)as*mutf32;",
@@ -1136,49 +1235,82 @@ mod tests {
         ] {
             assert!(main.contains(needle), "worker claim arm `{needle}` moved");
         }
-        // The retire arms — immediately post-wait, no idle drain
-        // between `wait_for_workers` and the pointer stores.
-        let refused_or_consumed = between(
-            &main,
-            "letok=wait_for_workers(active,job_gen);",
-            "JOB_C_PTR.store(0,Ordering::Relaxed);",
+        // The retire mechanism — pointer stores, epoch bump, then
+        // the bounded drain, inside the named helper both
+        // run_smp_* legs call.
+        for needle in [
+            "fnretire_job_ptrs(){",
+            "JOB_CLAIM_EPOCH.fetch_add(1,Ordering::SeqCst);",
+            "whileJOB_CLAIM_IN_FLIGHT.load(Ordering::SeqCst)!=0{",
+            "RETIRE_DRAIN_SPINS",
+            "retiredraintimeout",
+        ] {
+            assert!(main.contains(needle), "retire drain `{needle}` moved");
+        }
+        assert_eq!(
+            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count(),
+            1,
+            "the pointer retire moved out of retire_job_ptrs"
         );
         assert!(
-            !refused_or_consumed.contains("wait_for_worker_idle"),
-            "an idle-drain arm appeared between wait and retire — re-derive F-LLM-1-15"
+            main.matches("retire_job_ptrs();").count() >= 2,
+            "a retire call site moved"
         );
-        assert!(
-            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 2,
-            "a retire arm moved"
+        // The ordering inside the helper — stores, epoch bump, drain.
+        let raw = read_anchor(LLM_MAIN);
+        let retire = fn_body(&raw, "fn retire_job_ptrs");
+        let rf = flat(retire);
+        assert_in_order(
+            &rf,
+            &[
+                "JOB_C_PTR.store(0,Ordering::Relaxed);",
+                "JOB_CLAIM_EPOCH.fetch_add(1,Ordering::SeqCst);",
+                "whileJOB_CLAIM_IN_FLIGHT.load(Ordering::SeqCst)!=0{",
+            ],
         );
-        // The bench tensors are caller locals — their drop is the
-        // unfenced edge the finding names.
+        // The bench tensors are caller locals — the edge the drain
+        // now fences.
         assert!(
             main.contains("letbench32_a=make_bench_tensor(32,0.25);"),
             "the caller-local bench tensors moved"
         );
     }
 
-    /// F-LLM-1-16 (n) — `propose` writes the model's raw run line
-    /// to the console verbatim: control bytes render inside the
-    /// consent surface between `assist-run:` and `confirm? [y/n]`.
+    /// Re-aimed (a-llm-corr): resolved — `propose` renders the
+    /// line through `con_write_escaped`: printable ASCII passes
+    /// verbatim and every other byte displays as `\\xNN` inside the
+    /// line bound — what the user approves is byte-exact what is
+    /// displayed.
     #[test]
     fn f_llm_1_16_propose_writes_raw_line() {
         let raw = read_anchor(SHELL);
+        // The escaping layer — printable bytes verbatim, the rest
+        // `\xNN` lowercase-hex, chunked through the bounded buffer.
+        let body = fn_body(&raw, "fn con_write_escaped(");
+        let esc = flat(body);
+        for needle in [
+            "fncon_write_escaped(con:u64,line:&[u8]){",
+            "constHEX:&[u8;16]=b\"0123456789abcdef\";",
+            "letmutesc=[0u8;tc::TOOL_RUN_LINE_MAX*4];",
+            "(0x20..=0x7e).contains(&b)",
+            "[b'\\\\',b'x',HEX[(b>>4)asusize],HEX[(b&0xf)asusize]]",
+        ] {
+            assert!(esc.contains(needle), "escape arm `{needle}` moved");
+        }
         let body = fn_body(&raw, "fn propose(");
         let f = flat(body);
         for needle in [
             "con_write(self.con,b\"\\r\\nassist-run:\")",
-            "con_write(self.con,line);",
+            "con_write_escaped(self.con,line);",
             "con_write(self.con,b\"\\r\\nconfirm?[y/n]\")",
         ] {
             assert!(f.contains(needle), "propose arm `{needle}` moved");
         }
-        // No escaping layer: the line's bytes go to the terminal as
-        // written — no printable-only filter inside propose.
+        // The raw line never reaches the console unescaped — the
+        // display path is the escaped writer only.
         assert!(
-            !f.contains("escape") && !f.contains("is_ascii"),
-            "propose learned a sanitization leg — the finding's mechanism changed"
+            !f.contains("con_write(self.con,line);"),
+            "propose's raw-line write returned"
         );
         let all = flat(&raw);
         assert!(
@@ -1205,12 +1337,16 @@ mod tests {
         let decode = [
             ("assist_engine/decode/src/engine.rs", 140),
             ("assist_engine/decode/src/error.rs", 68),
-            ("assist_engine/decode/src/gguf_model.rs", 679),
+            // Re-aim (a-llm-corr): +34 — nine-field gate, dst bound,
+            // bind dequant gates, f64 RoPE.
+            ("assist_engine/decode/src/gguf_model.rs", 713),
             ("assist_engine/decode/src/lib.rs", 32),
             ("assist_engine/decode/src/model.rs", 78),
             ("assist_engine/decode/src/sampler.rs", 26),
             ("assist_engine/decode/src/scratch.rs", 97),
-            ("assist_engine/decode/src/stub.rs", 438),
+            // Re-aim (a-llm-corr): +17 — nine-field gate parity,
+            // bounded spans, checked embed row.
+            ("assist_engine/decode/src/stub.rs", 455),
             ("assist_engine/decode/src/weights.rs", 144),
         ];
         let mut total = 0usize;
@@ -1218,10 +1354,11 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_702, "decode cluster total drifted");
+        assert_eq!(total, 1_753, "decode cluster total drifted");
         let model = [
             ("assist_engine/model/src/error.rs", 63),
-            ("assist_engine/model/src/ggml.rs", 303),
+            // Re-aim (a-llm-corr): +18 — has_row_dequant.
+            ("assist_engine/model/src/ggml.rs", 321),
             ("assist_engine/model/src/lib.rs", 22),
             ("assist_engine/model/src/reader.rs", 432),
             ("assist_engine/model/src/value.rs", 328),
@@ -1231,7 +1368,7 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_148, "model cluster total drifted");
+        assert_eq!(total, 1_166, "model cluster total drifted");
         let tokenizer = [
             ("assist_engine/tokenizer/src/bpe.rs", 164),
             ("assist_engine/tokenizer/src/bytes.rs", 113),
@@ -1248,7 +1385,9 @@ mod tests {
         }
         assert_eq!(total, 1_385, "tokenizer cluster total drifted");
         let llm_agent = [
-            ("llm_agent/src/main.rs", 836),
+            // Re-aim (a-llm-corr): +51 — claim epoch/counter +
+            // retire_job_ptrs drain.
+            ("llm_agent/src/main.rs", 887),
             ("llm_agent/src/microtensor.rs", 733),
             ("llm_agent/src/kv_cache_smoke.rs", 14),
             ("llm_agent/src/microtensor_core_smoke.rs", 14),
@@ -1258,10 +1397,12 @@ mod tests {
             assert_eq!(count(f), n, "{f} line count drifted");
             total += n;
         }
-        assert_eq!(total, 1_597, "llm_agent cluster total drifted");
-        assert_eq!(count("assistant/src/main.rs"), 3_495);
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 959);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_352);
+        assert_eq!(total, 1_648, "llm_agent cluster total drifted");
+        // Re-aim (a-llm-corr): +10 seek echo check, +185 run_line_ok
+        // grammar, +10 whole-line gate arm.
+        assert_eq!(count("assistant/src/main.rs"), 3_505);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_144);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_362);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -1645,6 +1786,8 @@ mod tests {
 
     /// `pub mod r_llm_audit1;` is the LAST pub mod of lib.rs — the
     /// END convention this lane's placement claims.
+    /// Re-aim (a-llm-corr): the corr wave's `pub mod r_llm_corr1;`
+    /// sits at END after this decl.
     #[test]
     fn own_mod_at_lib_end() {
         let lib = read_anchor(LIB_RS);
@@ -1656,11 +1799,13 @@ mod tests {
             .iter()
             .position(|l| l.trim() == "pub mod r_llm_audit1;")
             .expect("r_llm_audit1 not registered in lib.rs");
+        // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
         assert!(
             *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
                 || *mods.last().unwrap() == "pub mod r_u25;"
-                || *mods.last().unwrap() == "pub mod r_u26;",
-            "r_llm_audit1 or a re-aimed successor must sit at lib.rs END"
+                || *mods.last().unwrap() == "pub mod r_u26;"
+                || *mods.last().unwrap() == "pub mod r_llm_corr1;",
+            "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
         assert_eq!(

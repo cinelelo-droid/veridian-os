@@ -167,15 +167,19 @@ mod tests {
         for (path, loc) in [
             // Re-aim (ai-g17): the confirm-gate trait/impls +
             // the run/confirm dispatch match (+201).
-            (TOOLCALL, 2352usize),
+            // Re-aim (a-llm-corr): the whole-line run gate arm
+            // (F-LLM-1-11's `run_line_ok` consult + refusal) (+10).
+            (TOOLCALL, 2362usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Run/Confirm call variants (+147).
-            (ASTOOL, 959),
+            // Re-aim (a-llm-corr): `run_line_ok` + the chain-
+            // grammar helpers + TOOL_REFUSED_RUN_VERB (+185).
+            (ASTOOL, 1144),
             (ASCONTRACT, 652),
-            // Re-aim (architect merge): U23+U25 merged 8,543 +
-            // U26 rc/source runner (+293) = merged 8,836.
-            (SHELL, 8836),
+            // Re-aim (architect merge): U23+U25+U26 merged 8,836 +
+            // a-llm-corr confirm-gate escape arm (+29) = 8,865.
+            (SHELL, 8865),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).

@@ -1636,6 +1636,15 @@ pub mod user_range;
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
 
+// a-llm-corr: the real ASSIST tool-call convention — r_llm_corr1's
+// probes run the production `run_line_ok` (F-LLM-1-11's whole-line
+// whitelist) instead of re-modeling the grammar.
+#[path = "../../../../shared/src/assist_contract.rs"]
+pub mod assist_contract;
+
+#[path = "../../../../shared/src/assist_toolcall.rs"]
+pub mod assist_toolcall;
+
 /// F-20-6g harness hygiene: ONE serialization point for every test that
 /// touches shared globals (CDT, PMM, BOOT_INFO, THREADS, the vmm
 /// registry, CAP_SPACE drain state). The previous per-module `TEST_LOCK`
@@ -9571,3 +9580,22 @@ pub mod r_u25;
 // r_u26 — U26 rc lane pins: startup-ordering, missing-file asymmetry, shared
 //   source runner, bound consts, err-nonabort + $? rule, recursion depth, census.
 pub mod r_u26;
+
+// Lane `corr/llm-1` (a-llm-corr): the audit-llm-1 correction
+// lane — all eight F-LLM-1-9..16 findings closed on the
+// sanctioned shapes: the run-tag gate splits `<line>` on the
+// U21 chain grammar and requires EVERY segment/stage head in
+// the mutate ∪ observation union before `propose`; both
+// engines' forward scratch gates bound all nine consumed
+// buffers against `kv.capacity_tokens()`; the SEEK echo arm
+// compares `(r >> 32) != off` exactly; `bind` gates dequant
+// gtypes up front (typed BadModel) and dequant_row bounds dst;
+// RoPE positions promote to f64 with the named const pinned;
+// llm_agent's pointer retire fences in-flight claimants
+// (claim-epoch + counter + bounded drain); the confirm gate's
+// display escapes every byte outside printable ASCII so the
+// consent surface is byte-exact. Probes run the real
+// `run_line_ok` (the shared file is `#[path]`-mounted above);
+// per-finding closed cells pin mechanism + site; ledger-END +
+// branch + sidecar + last-mod cells + merged recount.
+pub mod r_llm_corr1;

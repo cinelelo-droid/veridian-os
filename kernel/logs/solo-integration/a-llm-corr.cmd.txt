@@ -1,52 +1,111 @@
-# a-llm-corr — the audit-llm-1 corrective: the architect's
-# dispositions on docs/audits/AUDIT-REPORT-LLM-1.md made real.
-# lane: corr/llm-1 off hoplite/parion-f1e092d0 (head 6f082159)
+# a-llm-corr — the audit-llm-1 corrective (second pass): all eight
+# F-LLM-1-9..16 findings from docs/audit/AUDIT-LLM-1.md closed on the
+# architect's sanctioned shapes. (Wave 2 on this lane id — wave 1
+# closed F-LLM-1-1..8; its row lives under ## G-ledger.)
+# lane: corr/llm-1 off hoplite/parion-f1e092d0 (merge tip 639e2265)
 
-TIMESTAMP: 2026-09-23
-RUNNER: devin (session devin-e94ec67b273948b0a8ef3e2feefad1c3)
-BASE: hoplite/parion-f1e092d0 @ 6f082159
+TIMESTAMP: 2026-09-24T10:30Z
+RUNNER: devin session devin-089e8d16b16a446bb4b95528c0fc8d60
+  (corr lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 639e2265 (audit-llm-1 merge tip)
 BRANCH: corr/llm-1
-COMMITS: corr a-llm: ×2 (pending — see HEAD)
-SCOPE: llm_agent/src/microtensor.rs (from_safetensors_window checked
-       arithmetic + WeightsError typed refusals; signed_nibble
-       unified even→LOW; i32-widened dequant at scalar + AVX2);
-       llm_agent/src/main.rs (staged_weights_len descriptor probe +
-       gated weights legs; JOB_DONE_GEN per-worker done-generation;
-       bool waits + loud refusal; pointer retire + null-check);
-       libveridian/src/types.rs (LLM_WEIGHTS_INFO_VADDR/MAGIC —
-       outside the ABI freeze sources); init/src/loader.rs
-       (unconditional {magic, staged_len} info page for
-       AgentKind::Llm); crates/microtensor-kv-cache/src/ring.rs
-       (pos_head monotonic counter + getter + clear reset);
-       assist_engine/decode/src/gguf_model.rs + stub.rs (pos =
-       kv.pos_head()); crates/microtensor-kv-cache/src/paged.rs
-       (physical-slot return); planner.rs (saturating ceilings);
-       assist_engine/model/src/reader.rs + error.rs (prev_end
-       disjointness → TensorDataOverlap); assist_engine/decode/
-       src/sampler.rs (honest doc); assistant/src/main.rs (×2
-       ScratchPlan unwraps → err_reply); shared/src/
-       assist_toolcall.rs (+? more clamp stamp).
-METHOD: audit anchors re-derived at 6f082159; every fix per the
-architect's rulings — checked arithmetic end-to-end, smallest
-contract addition on the ring (pos_head), generation-stamped done
-bits, i32 widening per GGML semantics; notes fixed where safe,
-recorded verbatim otherwise; audit's negative-state pins re-aimed
-to post-fix anchors (never weakened — 9+ Re-aim markers in
-r_llm_audit1.rs); r_llm_corr.rs pins ×9 including a FUNCTIONAL
-pos_head-under-eviction reproducer on the real RingKvCache
-(microtensor-kv-cache added as a path dep of the host harness).
-GATES: r01a-host suite `cd /tmp && RUST_MIN_STACK=16777216 cargo
-       test --manifest-path ~/repos/veridian-os/kernel/tests/
-       r01a-host/Cargo.toml` — failures: 0 (audit re-aims + corr
-       pins green); tools/check-abi-freeze.sh PASS; cargo check
-       clean on llm_agent/init/libveridian/veridian-shared/
-       microtensor-kv-cache/assistant-decode/assistant-model/
-       assistant (x86_64-unknown-none).
-VERDICT: findings-resolved — 0c/2M/2m/4n dispositioned per the
-       architect's rulings; no amendment-class item needed.
-TCG: bound recorded — a hostile wrapped-len safetensors IS
-     stageable via the r21-2-style initramfs carrier's
-     dummy.safetensors slot (refusal marker expected on serial
-     pre-registration); the pos fix rides the g14 `ask` GGUF
-     carrier's engine path. TCG legs not run this lane (host +
-     functional ring evidence); never claimed hardware.
+COMMITS:
+  corr llm-1: ×8 — all F-LLM-1-9..16 closed; pins
+  kernel/tests/r01a-host/src/r_llm_corr1.rs at lib.rs END,
+  report docs/corr/A-LLM-1.md, `| a-llm-corr |` row at ##
+  U-ledger END, this sidecar; equal-or-greater re-aims for
+  every whitelist the appended mod/row trips.
+SCOPE: the audit-llm-1 ledger — shared/src/assist_toolcall.rs
+  (the whole-line run-verb gate); userland_rt/src/toolcall.rs
+  (exec-arm consult order); assist_engine/decode/src/
+  gguf_model.rs + stub.rs (nine-field scratch gate, ring-
+  capacity scores bound, RoPE f64); assist_engine/model/src/
+  ggml.rs (has_row_dequant census); assistant/src/main.rs
+  (stream_fetch SEEK echo compare); llm_agent/src/main.rs
+  (retire in-flight fence); shell/src/main.rs (byte-exact
+  consent display).
+METHOD: every fix per the architect's sanctioned shapes —
+  run_line_ok replays dispatch_line's ;/&&/||/| grammar and
+  requires every segment/stage head in TOOL_RUN_VERBS ∪
+  TOOL_VERBS (control keywords refuse like any unlisted head —
+  the payload is a command list, never a script); the scratch
+  gate covers all nine consumed buffers before the first use;
+  both engines bound scores by kv.capacity_tokens(); the SEEK
+  echo compares (r >> 32) != off exactly → typed drift refusal;
+  bind gates gtypes through has_row_dequant at load + the dst
+  bound precedes copy_from_slice; RoPE runs in f64 behind the
+  named const; retire_job_ptrs nulls → epoch bump → bounded
+  in-flight drain; con_write_escaped renders every non-printable
+  byte as \xNN so the consent surface is byte-exact. The real
+  assist_toolcall.rs is #[path]-mounted into the host harness —
+  r_llm_corr1's probes drive the production run_line_ok, not a
+  re-model.
+PINS: kernel/tests/r01a-host/src/r_llm_corr1.rs — 16 tests at
+  lib.rs END (`pub mod r_llm_corr1;`): lane artifacts; F-LLM-1-11
+  probe table on the production function (whitelisted chains
+  admit; `;`-tailed run/kill/if/echo, empty stages, unlisted
+  heads, over-bound chains/stages all refuse) + grammar-site /
+  exec-order needles; F-LLM-1-9 nine-field gate ×2 + dst bound;
+  F-LLM-1-10 identical bound variable + cfg.context absence +
+  bounded spans; F-LLM-1-12 (r >> 32) != off + arm ordering;
+  F-LLM-1-13 has_row_dequant census + typed bind arm + dst;
+  F-LLM-1-14 ROPE_F64_POS_EXACT_MAX + both-impl f64 + no code-
+  site `pos as f32` + f32-alias host model; F-LLM-1-15 claim-
+  epoch/in-flight/drain mechanism + ordering + call sites;
+  F-LLM-1-16 \xNN escape + propose-through-escape + raw write's
+  absence + host-model escape check; successor-whitelist census
+  ×14 + `| a-` family admissions ×3; re-aim-strength markers;
+  merged recount 246/147,624/570/135 (no kernel/src lines added).
+RE-AIMS (equal-or-greater, marked `Re-aim (a-llm-corr)`):
+  14 SUCCESSORS unions +1 admit `pub mod r_llm_corr1;` (r_u22 →7,
+  r_u23 →2, r_g17 →6, r_iommu_r1_corr →25, r_lo_rev1 →18,
+  r_pci_rev1 →16, r_pci_rev1_corr →13, r_plat_rev1 →12,
+  r_plat_wire2 →4, r_plat_wire_r1_corr →8, r_plat_wire_rev1 →9,
+  r_urt_r1_corr →19, r_urt_rev1 →21, r_plat_wire2_rev →3);
+  r_plat_wire2_rev f1 case table renumbered + membership assert;
+  r_u22 + r_u24 last_mod disjunctions + `| a-` last-row
+  admissions; r_urt_audit1 census (+10 toolcall / +185
+  assist_toolcall / +29 shell); r_llm_corr + r_llm_audit1 retire-
+  store counts re-aimed to the helper + call sites.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p assistant-decode -p assistant-model
+    -p assistant-tokenizer -p veridian-shared -p userland_rt
+    -p shell -p assistant
+  cargo check -p llm_agent --target x86_64-unknown-none
+GATE RESULTS (actual invocations + verbatim tails):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/
+      Cargo.toml --lib
+    test result: ok. 4272 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.76s
+  $ tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+    (assist_toolcall.rs grew +185 inside the convention's grammar
+    — the freeze manifest covers wire constants/tags, which are
+    untouched; reported honestly per the brief)
+  $ cargo check -p veridian-kernel
+    warning: `veridian-kernel` (bin "veridian-kernel") generated
+      532 warnings
+        Finished `dev` profile [unoptimized + debuginfo] target(s)
+        in 2.63s
+  $ cargo check -p assistant-decode -p assistant-model
+      -p assistant-tokenizer -p veridian-shared -p userland_rt
+      -p shell -p assistant
+        Finished `dev` profile [unoptimized + debuginfo] target(s)
+        in 0.02s
+  $ cargo check -p llm_agent --target x86_64-unknown-none
+    warning: `llm_agent` (bin "llm_agent") generated 4 warnings
+      (4 pre-existing dead-fn warnings in microtensor.rs)
+        Finished `dev` profile [unoptimized + debuginfo] target(s)
+        in 0.68s
+VERDICT: findings-closed — all eight F-LLM-1-9..16 CLOSED on the
+  sanctioned shapes; no named deviation taken (F-LLM-1-14 picked
+  f64 promotion + named const; F-LLM-1-15 picked claim-epoch +
+  in-flight counter + bounded drain — both inside the menu).
+TCG: not run this lane — the F-LLM-1-11 pins drive the real
+  run_line_ok directly (the refusal decision IS the function);
+  pin-anchored + production-function evidence is the stronger
+  class for this stack. Never claimed hardware.

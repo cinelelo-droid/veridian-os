@@ -472,8 +472,9 @@ mod tests {
         // Re-aim (u26): the rc lane's `| U` row may follow —
         // U25's own row stays asserted below.
         assert!(
-            last_any.starts_with("| U"),
-            "the last U-ledger row must be a `| U` wave row (found: {last_any})"
+            last_any.starts_with("| U") || last_any.starts_with("| a-")
+                || last_any.starts_with("| audit-") || last_any.starts_with("| rev-"),
+            "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
         let own = all
             .iter()
@@ -522,7 +523,8 @@ mod tests {
         // Re-aim (u26): the rc lane's mod may sit at END after
         // r_u25 — whitelisted successors only.
         assert!(
-            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_u26;",
+            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_u26;"
+                || *last_mod == "pub mod r_llm_corr1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

@@ -542,12 +542,14 @@ mod tests {
         // Re-aim (ai-g17): `| g` wave rows may follow.
         // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
+        // Re-aim (a-llm-corr): `| a-` family rows may follow.
         assert!(
             last_any.starts_with("| U")
                 || last_any.starts_with("| g")
                 || last_any.starts_with("| plat-")
-                || last_any.starts_with("| audit-"),
-            "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` wave row (found: {last_any})"
+                || last_any.starts_with("| audit-")
+                || last_any.starts_with("| a-"),
+            "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -588,7 +590,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 8] = [
+        const SUCCESSORS: [&str; 9] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -597,8 +599,9 @@ mod tests {
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
+            "pub mod r_llm_corr1;",
         ];
-        for m in &mods[mine + 1..] {
+for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),
                 "unexpected mod after r_u22: {m}"
@@ -617,7 +620,8 @@ mod tests {
                 || *last_mod == "pub mod r_u23;"
                 || *last_mod == "pub mod r_llm_audit1;"
                 || *last_mod == "pub mod r_u25;"
-                || *last_mod == "pub mod r_u26;",
+                || *last_mod == "pub mod r_u26;"
+                || *last_mod == "pub mod r_llm_corr1;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

@@ -462,10 +462,12 @@ mod tests {
             .collect();
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
+        // Re-aim (a-llm-corr): `| a-` family rows may follow.
         assert!(
             last_any.starts_with("| U") || last_any.starts_with("| g")
                 || last_any.starts_with("| plat-")
-                || last_any.starts_with("| audit-"),
+                || last_any.starts_with("| audit-")
+                || last_any.starts_with("| a-"),
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -508,7 +510,8 @@ mod tests {
                 || *last_mod == "pub mod r_u23;"
                 || *last_mod == "pub mod r_llm_audit1;"
                 || *last_mod == "pub mod r_u25;"
-                || *last_mod == "pub mod r_u26;",
+                || *last_mod == "pub mod r_u26;"
+                || *last_mod == "pub mod r_llm_corr1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

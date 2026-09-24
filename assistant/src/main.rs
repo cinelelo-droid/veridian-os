@@ -3055,6 +3055,16 @@ fn stream_fetch(off: u64, dst: &mut [u8]) -> Result<(), u64> {
     if r & 0xffff_ffff != D3_OP_ACK {
         return Err(D3_VFS_ERR_IO);
     }
+    // The ACK's high word is the server's CLAMPED cursor (the
+    // `ACK | new_off<<32` contract) — it must equal the requested
+    // `off` exactly; any other echo means the pull legs would read
+    // from a cursor the caller never asked for (F-LLM-1-12: typed
+    // drift refusal, never a silent clamp — the same check the
+    // write arm's `(r >> 32) != n` already owns).
+    if (r >> 32) != off {
+        print("[ASSIST] seek echo drift\n");
+        return Err(D3_VFS_ERR_IO);
+    }
     let mut filled = 0usize;
     while filled < dst.len() {
         let want = ((dst.len() - filled) as u64).min(D3_BULK_MAX as u64);
