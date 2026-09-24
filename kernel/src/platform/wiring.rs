@@ -309,10 +309,18 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
     let mut cpu_count = 0usize;
     let mut bsp_count = 0usize;
 
+    // The dedup array stores one apic id per CPU — a table longer than
+    // the array leaves a duplicate's first occurrence unrepresentable,
+    // so the gate refuses the table rather than silently stop covering
+    // (bound unified with the store arm: every scanned id is stored).
+    if topology.cpus.len() > cpu_apic_ids.len() {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
     for (index, cpu) in topology.cpus.iter().enumerate() {
         // Real-MADT constraint: apic ids are unique hardware identities.
         // Duplicate ids describe a malformed table (negative vector).
-        if cpu_apic_ids[..cpu_count.min(64)].contains(&cpu.apic_id) {
+        if cpu_apic_ids[..cpu_count].contains(&cpu.apic_id) {
             return Err(crate::platform::error::PlatformError::DuplicateNode);
         }
         let CpuDescriptor {
@@ -414,10 +422,18 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
     let mut cpu_count = 0usize;
     let mut bsp_count = 0usize;
 
+    // The dedup array stores one apic id per CPU — a table longer than
+    // the array leaves a duplicate's first occurrence unrepresentable,
+    // so the gate refuses the table rather than silently stop covering
+    // (bound unified with the store arm: every scanned id is stored).
+    if topology.cpus.len() > cpu_apic_ids.len() {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
     for (index, cpu) in topology.cpus.iter().enumerate() {
         // Real-MADT constraint: apic ids are unique hardware identities.
         // Duplicate ids describe a malformed table (negative vector).
-        if cpu_apic_ids[..cpu_count.min(64)].contains(&cpu.apic_id) {
+        if cpu_apic_ids[..cpu_count].contains(&cpu.apic_id) {
             return Err(crate::platform::error::PlatformError::DuplicateNode);
         }
         let CpuDescriptor {
@@ -532,12 +548,13 @@ pub static PHASE2_BROKER: spin::Mutex<Option<crate::platform::broker::DeviceBrok
 pub fn broker_init() -> core::result::Result<usize, &'static str> {
     let state = PHASE2_STATE.get().ok_or("platform state not installed")?;
     let count = state.device_tree.devices().count();
-    // R0.8 Phase 24.1: the ownership table starts empty at boot — no
-    // claims have been issued yet, and a re-init cannot leak stale
-    // ownership (nothing consults it outside tests until Phase 24.3+).
-    crate::platform::ownership::reset_ownership();
     let mut guard = PHASE2_BROKER.lock();
     if guard.is_none() {
+        // R0.8 Phase 24.1: the ownership table starts empty at boot —
+        // the reset belongs to the FIRST init only. A repeat call under a
+        // live broker must not wipe claims the surviving broker minted:
+        // the "Idempotent" contract is enforced, not load-bearing.
+        crate::platform::ownership::reset_ownership();
         *guard = Some(crate::platform::broker::DeviceBroker::new(
             &state.device_tree,
         ));

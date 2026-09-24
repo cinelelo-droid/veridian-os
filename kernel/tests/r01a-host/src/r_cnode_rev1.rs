@@ -319,7 +319,9 @@ mod tests {
             // lines on the three registry twins → 10,740.
             // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
             // and the dma ledger legs added 19 lines.
-            (SPACE_RS, 10759usize),
+            // Re-aim (a-plat-corr): declares_msi synthetic-primary
+            // exclusion — space.rs 10759 -> 10,764.
+            (SPACE_RS, 10764usize),
             (CDT_RS, 423),
             (CNODE_RS, 242),
             (CAPABILITY_RS, 661),

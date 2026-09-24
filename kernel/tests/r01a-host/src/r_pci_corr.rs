@@ -54,7 +54,7 @@
 //!     (successor-whitelist shape) and the sidecar carries the
 //!     convention fields;
 //!   * the kernel/src recount cell reflects the post-fix census
-//!     (246 files / 146,573 LoC).
+//!     (246 files / 146,647 LoC).
 
 #[cfg(test)]
 mod tests {
@@ -380,6 +380,7 @@ mod tests {
         }
         // Re-aim (a-pci-corr): the corrective's +73 LoC over the
         // a-lo-corr merged truth 146_500 → 246 / 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+        assert_eq!((files, loc), (246, 146_647), "kernel/src recount drifted");
     }
 }

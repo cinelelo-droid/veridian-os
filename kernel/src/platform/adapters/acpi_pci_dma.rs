@@ -1037,7 +1037,12 @@ fn process_iort<
                     byte_offset: node.byte_offset(),
                 });
             }
-            let rc_segment = read_u32_le(node.bytes(), 28)? as u16;
+            // The segment dword is validated, never truncated — the same
+            // `try_from` gate the MSI twin applies to the identical field:
+            // a wrapped `0x0001_xxxx` value is malformed, not segment `xxxx`.
+            let raw_segment = read_u32_le(node.bytes(), 28)?;
+            let rc_segment = u16::try_from(raw_segment)
+                .map_err(|_| AdapterError::InvalidIortPciSegment { value: raw_segment })?;
             if rc_segment != host.segment {
                 continue;
             }

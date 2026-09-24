@@ -524,6 +524,13 @@ pub struct PlatformDevice {
     device_type: DeviceType,
     capabilities: DeviceCapabilities,
     interrupt_source: InterruptSource,
+    /// Whether `interrupt_source` is an authored placeholder carrying no
+    /// capability evidence — `true` marks it synthetic. The DMAR join's
+    /// `PciMsi{bdf,0}` stand-in preserves the PCI identity of the PM-2
+    /// slot but is not MSI evidence, so consumers counting declared
+    /// sources must exclude it (see
+    /// [`Self::with_synthetic_interrupt_source`]).
+    interrupt_source_synthetic: bool,
     resources: DeviceResources,
 }
 
@@ -531,6 +538,11 @@ impl PlatformDevice {
     /// Construct a device record linking its capabilities and PM-2 interrupt
     /// source identity. Starts resource-empty; declare resources via the
     /// `try_with_*` builders before registration.
+    ///
+    /// A constructor-supplied primary is a caller declaration — real
+    /// evidence by construction (`interrupt_source_synthetic == false`).
+    /// Firmware-derived placeholders use
+    /// [`Self::with_synthetic_interrupt_source`] instead.
     #[must_use]
     pub const fn new(
         id: DeviceId,
@@ -543,6 +555,7 @@ impl PlatformDevice {
             device_type,
             capabilities,
             interrupt_source,
+            interrupt_source_synthetic: false,
             resources: DeviceResources::empty(),
         }
     }
@@ -569,6 +582,27 @@ impl PlatformDevice {
     #[must_use]
     pub const fn interrupt_source(self) -> InterruptSource {
         self.interrupt_source
+    }
+
+    /// Whether [`Self::interrupt_source`] is synthetic — an authored
+    /// placeholder, not verified capability evidence. A synthetic
+    /// primary is never a declaration: doors minting routes or grants
+    /// on declared-source evidence must refuse it typed.
+    #[must_use]
+    pub const fn interrupt_source_synthetic(self) -> bool {
+        self.interrupt_source_synthetic
+    }
+
+    /// Mark the PM-2 primary as synthetic. Used when the authoring
+    /// pass can name the device's interrupt-source KIND but holds no
+    /// probed evidence for it (the DMAR join's endpoint records: the
+    /// scope entry proves the device exists and its DMA boundary, not
+    /// that it declares MSI — the `PciMsi{bdf,0}` placeholder keeps
+    /// the PM-2 slot's PCI identity without fabricating a route).
+    #[must_use]
+    pub const fn with_synthetic_interrupt_source(mut self) -> Self {
+        self.interrupt_source_synthetic = true;
+        self
     }
 
     /// Return the declared resource list (R0.8 §1.2).

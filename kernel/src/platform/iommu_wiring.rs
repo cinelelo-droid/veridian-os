@@ -175,6 +175,11 @@ pub fn join_iommu_inventory<const N: usize>(
             if tree.device(&id).is_some() {
                 continue;
             }
+            // The scope entry proves the endpoint exists and names its DMA
+            // boundary — it does NOT prove MSI capability. The `PciMsi{bdf,0}`
+            // primary is a synthetic placeholder marked unverified so
+            // declared-source consumers (`declares_msi` at MSI-bind, the
+            // ISA-line census, `deliver_irq`) never count it as evidence.
             tree.register_device(
                 PlatformDevice::new(
                     id,
@@ -182,7 +187,8 @@ pub fn join_iommu_inventory<const N: usize>(
                     DeviceCapabilities::from_bits(DeviceCapabilities::DMA),
                     InterruptSource::PciMsi { bdf, message: 0 },
                 )
-                .with_dma_scope(DeviceScope::exact(id)),
+                .with_dma_scope(DeviceScope::exact(id))
+                .with_synthetic_interrupt_source(),
             )?;
             authored += 1;
         }
@@ -282,7 +288,8 @@ fn isa_line_declared<const N: usize>(tree: &DeviceTree<N>, line: u16) -> bool {
             .any(|source| {
                 matches!(source, InterruptSource::LegacyIsaLine { line: declared } if *declared == line)
             })
-            || matches!(device.interrupt_source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line && line != 0)
+            || (!device.interrupt_source_synthetic()
+                && matches!(device.interrupt_source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line && line != 0))
     })
 }
 
@@ -737,7 +744,8 @@ fn rom_extent(rom_mask: u32) -> Option<u64> {
 /// (33.3 / DQ-33-3 — atomic per BAR, never a partial prefix).
 /// `extent` is the size-probe-decoded length; `None` journals
 /// `BarUnsized`. Returns the number of record slots newly occupied
-/// (0 or 1).
+/// (0 or 1) — `author_mmio_window`'s `Ok(false)` identical re-declare
+/// occupies nothing, so it counts nothing.
 fn author_bar_window<const N: usize>(
     tree: &mut DeviceTree<N>,
     id: &DeviceId,
@@ -768,7 +776,7 @@ fn author_bar_window<const N: usize>(
         }
     };
     match tree.author_mmio_window(id, window) {
-        Ok(_) => {
+        Ok(newly) => {
             let _ = verdicts.push((
                 bdf,
                 EndpointMmioVerdict::BarWindow {
@@ -777,7 +785,7 @@ fn author_bar_window<const N: usize>(
                     pages: u32::try_from(len / 4096).unwrap_or(u32::MAX),
                 },
             ));
-            1
+            usize::from(newly)
         }
         Err(_) => {
             let _ = verdicts.push((bdf, EndpointMmioVerdict::BarConflict { bar, phys }));

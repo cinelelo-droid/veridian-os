@@ -329,7 +329,9 @@ mod tests {
         let flat_b = flat(&b);
         assert!(flat_b.contains("letend=base.checked_add(length)"));
         assert!(flat_b.contains("ifbase<b+l&&b<end{"));
-        assert!(flat_b.contains("ifdeclared!=source{returnErr(BrokerError::IrqNotDeclared);}"));
+        // Re-aim (a-plat-corr): the declared-source arm now also
+        // refuses a synthetic (unverified) primary — F-PLAT-1-2.
+        assert!(flat_b.contains("ifdevice.interrupt_source_synthetic()||device.interrupt_source()!=source{returnErr(BrokerError::IrqNotDeclared);}"));
         let o = read_anchor(OWNERSHIP);
         let flat_o = flat(&o);
         assert!(flat_o.contains("record.claim_state()==ClaimRecordState::Live"));

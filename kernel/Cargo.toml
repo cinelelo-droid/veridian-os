@@ -91,7 +91,7 @@ iommu-program-confirm = ["iommu-program"]
 # Phase 4: transport-neutral VirtIO core/queue/device-model port (S1).
 # Dependency-free; concrete PCI/DMA binding is gated separately (pci-program, S2).
 virtio = ["pci", "iommu"]
-pci-program = ["pci", "virtio", "iommu-program"]
+pci-program = ["pci", "virtio", "iommu-program", "r02b-i1-logical-topology"]
 storage-d1 = ["pci-program"]
 hypervisor-common = []
 hypervisor-vmx = ["hypervisor-common"]

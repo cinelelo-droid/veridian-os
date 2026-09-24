@@ -3565,21 +3565,26 @@ impl CapabilitySpace {
         // record must declare an MSI or MSI-X interrupt source
         // somewhere — on its PM-2 link or in the §1.2 resource list. An
         // INTx-only record is `KindAbsent`, never a silent INTx bind.
+        // A synthetic primary (the DMAR join's unverified `PciMsi{bdf,0}`
+        // placeholder) declares nothing — only real evidence counts: a
+        // non-synthetic primary or an authored `irq_sources` entry.
         let declares_msi = claim_inventory_tree()
             .and_then(|tree| tree.device(&device))
             .map(|record| {
-                matches!(
-                    record.interrupt_source(),
-                    InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
-                ) || record
-                    .resources()
-                    .irq_sources()
-                    .any(|src| {
-                        matches!(
-                            src,
-                            InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
-                        )
-                    })
+                (!record.interrupt_source_synthetic()
+                    && matches!(
+                        record.interrupt_source(),
+                        InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
+                    ))
+                    || record
+                        .resources()
+                        .irq_sources()
+                        .any(|src| {
+                            matches!(
+                                src,
+                                InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
+                            )
+                        })
             })
             .unwrap_or(false);
         if !declares_msi {

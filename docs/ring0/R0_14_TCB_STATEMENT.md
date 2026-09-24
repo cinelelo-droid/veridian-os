@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **146,573** | **+6,189** |
+| `kernel/src` LoC | 140,384 | **146,647** | **+6,263** |
 | lexical unsafe sites | 556 | **570** | +14 |
 | `asm!` invocations | 132 | **135** | +3 |
 
@@ -386,6 +386,23 @@ gates: reserved bytes +2/+3, odd length, dev/fn domain),
 verdicts) — 146,500 carried to 146,573. Hop (xxxiii) carries +0
 `unsafe` +0 `asm!` (the fixes are all safe Rust — the bitmap is a
 plain `[false; N]` const).
+(xxxiv) +74 — `a-plat-corr` (the audit-plat-1 corrective,
+F-PLAT-1-1..5 + 5 notes): `platform/device_tree` +34
+(F-PLAT-1-2's `interrupt_source_synthetic` field + accessor +
+`with_synthetic_interrupt_source` builder — the synthetic-marker
+mechanism), `platform/wiring` +17 (F-PLAT-1-4's
+`topology.cpus.len() > 64` refuse + `[..cpu_count]` dedup window
+×2 cfg twins + A-PLAT-1-2's reset-inside-guard reorder),
+`platform/iommu_wiring` +8 (F-PLAT-1-2's join mark +
+`isa_line_declared` exclusion + F-PLAT-1-3's `Ok(newly)`/
+`usize::from` arm), `platform/adapters/acpi_pci_dma` +5
+(F-PLAT-1-1's `u16::try_from` → `InvalidIortPciSegment` port),
+`platform/broker` +5 (F-PLAT-1-2's `deliver_irq` synthetic gate +
+A-PLAT-1-5's bump-before-clear ordering), `cap/space` +5
+(F-PLAT-1-2's `declares_msi` synthetic-primary exclusion) —
+146,573 carried to 146,647. Hop (xxxiv) carries +0 `unsafe` +0
+`asm!` (the fixes are all safe Rust — platform/ roots are
+`#![forbid(unsafe_code)]`).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -398,14 +415,14 @@ plain `[false; N]` const).
 | `sched/` | 8 | 7,344 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 900 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,950 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,568 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,573 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,153 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
-| `platform/` | 55 | 41,934 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `platform/` | 55 | 42,003 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | top-level (`kernel/src/*.rs`) | 7 | 5,406 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **146,573** | **570** | **135** | sums re-derived in-pin |
+| **total** | **246** | **146,647** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
