@@ -1283,6 +1283,11 @@ impl CapabilitySpace {
                 continue;
             }
             let Some(next) = slot.generation.checked_add(1) else {
+                // F-CNODE-1-5: documented-dead arm — GEN_RETIRED slots
+                // are skipped above and generations only ever climb, so
+                // `generation == u32::MAX` can never reach this point.
+                // Kept as a drift witness for callers grepping the
+                // retirement shape.
                 slot.generation = GEN_RETIRED;
                 continue;
             };
@@ -1391,6 +1396,11 @@ impl CapabilitySpace {
                 continue;
             }
             let Some(next) = slot.generation.checked_add(1) else {
+                // F-CNODE-1-5: documented-dead arm — GEN_RETIRED slots
+                // are skipped above and generations only ever climb, so
+                // `generation == u32::MAX` can never reach this point.
+                // Kept as a drift witness for callers grepping the
+                // retirement shape.
                 slot.generation = GEN_RETIRED;
                 continue;
             };
@@ -7626,6 +7636,15 @@ impl CapabilitySpace {
                 return;
             }
             let Some(next) = slot.generation.checked_add(1) else {
+                // F-CNODE-1-5: documented-dead arm — place() does not
+                // skip GEN_RETIRED slots the way the alloc arms do, but
+                // none can reach it empty: the sentinel is minted only
+                // inside the overflow arms themselves and the cfg(test)
+                // dma_domains-only seeder — a table place() never visits —
+                // and a legit climb to it lands the object installed
+                // (place() early-returns on `object.is_some()`). Kept as
+                // a drift witness for callers grepping the retirement
+                // shape.
                 slot.generation = GEN_RETIRED;
                 return;
             };

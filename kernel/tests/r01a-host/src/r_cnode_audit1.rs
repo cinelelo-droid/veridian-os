@@ -182,7 +182,10 @@ mod tests {
         assert_eq!(untyped.lines().count(), 263, "untyped.rs LoC drift");
         assert_eq!(capmod.lines().count(), 178, "mod.rs LoC drift");
         assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
-        assert_eq!(space.lines().count(), 10721, "space.rs LoC drift");
+        // Re-aim (cnode-r1-corr): +19 — the three F-CNODE-1-5
+        // documented-dead comment blocks on the registry twins
+        // (alloc_object/alloc_dma_domain ×5, place ×9); 10721 → 10740.
+        assert_eq!(space.lines().count(), 10740, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -380,6 +383,10 @@ mod tests {
 
     /// F-CNODE-1-5 — the `checked_add` else-arm in `alloc_node` is
     /// dead: free-list generations are always < u32::MAX.
+    /// Re-aim (cnode-r1-corr): CONTENT not ordering — every dead arm
+    /// now carries the `F-CNODE-1-5: documented-dead arm` comment as
+    /// the first line inside its else (cdt.rs `alloc_node` + all three
+    /// space.rs registry twins — F-CNODE-REV-1-1 discharged).
     #[test]
     fn f_cnode_1_5_dead_checked_add_arm() {
         let cdt = read_anchor(CDT);
@@ -389,6 +396,24 @@ mod tests {
         let tomb = alloc.find("NODE_GEN_RETIRED").expect("tombstone arm moved");
         let add = alloc.find("checked_add(1)").expect("checked_add arm moved");
         assert!(tomb < add, "arm ordering drifted");
+        // The marker is the first line inside the else arm (12-space
+        // comment under the 8-space `let-else`).
+        assert!(
+            alloc.contains(
+                "checked_add(1) else {\n            // F-CNODE-1-5: documented-dead arm"
+            ),
+            "cdt documented-dead comment gone"
+        );
+        let space = read_anchor(CAPSPACE);
+        assert_eq!(
+            space
+                .matches(
+                    "checked_add(1) else {\n                // F-CNODE-1-5: documented-dead arm"
+                )
+                .count(),
+            3,
+            "a registry twin lost its documented-dead comment"
+        );
     }
 
     /// F-CNODE-1-6 — revoke traversal truncation is silent.
@@ -742,7 +767,9 @@ mod tests {
             }
         }
         // At d30f3dde (post-ipc-r1-corr merged truth): 248 / 144,763.
-        assert_eq!((files, loc), (248, 145_828), "kernel/src recount drifted");
+        // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+        // registry twins (cap/space) -> 145,847.
+        assert_eq!((files, loc), (248, 145_847), "kernel/src recount drifted");
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

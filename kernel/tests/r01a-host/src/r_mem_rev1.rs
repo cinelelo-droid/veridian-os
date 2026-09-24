@@ -687,9 +687,11 @@ mod tests {
         // Re-aim (a-cnode-corr): +248 LoC over the a-vmm-corr merge —
         // cdt +39, space +184, cnode +12, untyped +9, capability +4;
         // unsafe/asm unchanged.
+        // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+        // registry twins (cap/space) -> 145,847.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_828, 564, 133),
+            (248, 145_847, 564, 133),
             "the post-a-cnode-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
