@@ -338,7 +338,7 @@ mod tests {
         // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 31] = [
+        const SUCCESSORS: [&str; 32] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -372,6 +372,8 @@ mod tests {
             "pub mod r_g18_rev1;",
             // Re-aim (llm-r1-corr): the corr lane's mod lands at END.
             "pub mod r_llm_r1_corr;",
+            // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+            "pub mod r_llm_r1_rev;",
         ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());

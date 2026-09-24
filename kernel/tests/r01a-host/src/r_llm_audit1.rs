@@ -1827,7 +1827,9 @@ mod tests {
                 || *mods.last().unwrap() == "pub mod r_llm_corr1;"
                 || *mods.last().unwrap() == "pub mod r_llm_rev1;"
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || *mods.last().unwrap() == "pub mod r_llm_r1_corr;",
+                || *mods.last().unwrap() == "pub mod r_llm_r1_corr;"
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || *mods.last().unwrap() == "pub mod r_llm_r1_rev;",
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

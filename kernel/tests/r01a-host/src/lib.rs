@@ -9642,3 +9642,16 @@ pub mod r_g18_rev1;
 // consumer order unchanged, re-aims equal-or-greater, merged
 // recount.
 pub mod r_llm_r1_corr;
+// Lane `rev/llm-r1` (llm-r1-rev): adversarial + fidelity review
+// of the merged llm-r1-corr corrective (40415ac6) — the
+// `run_line_ok` `$(` arm. REVIEW, not correction: every claim
+// re-derived on merged source; findings filed in
+// `docs/llm-r1-rev.md`. Pins: own row/end/sidecar cells; the
+// span close-scan twin verified byte-for-byte against
+// `u25_subst_close`; live probes on the production
+// `run_line_ok` demonstrating the admitted mutation legs
+// (`echo`'s `>`/`>>` arm, `NAME=VAL` assigns), the raw-vs-
+// expanded head divergences, and the name-only census misses
+// (mem/lookup, pipe roles); purity + consumer-order + consent-
+// display pins; re-aims equal-or-greater with markers.
+pub mod r_llm_r1_rev;

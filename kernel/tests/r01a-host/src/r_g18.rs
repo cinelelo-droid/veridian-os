@@ -430,7 +430,9 @@ mod tests {
             last == Some("pub mod r_g18;") || last == Some("pub mod r_llm_rev1;")
                 || last == Some("pub mod r_g18_rev1;")
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || last == Some("pub mod r_llm_r1_corr;"),
+                || last == Some("pub mod r_llm_r1_corr;")
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last == Some("pub mod r_llm_r1_rev;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

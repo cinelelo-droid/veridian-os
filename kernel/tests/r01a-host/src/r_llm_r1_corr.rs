@@ -104,11 +104,14 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (successor lanes): a later lane's row lands at
         // END after this one — the gate admits own-or-successor.
+        // Re-aim (llm-r1-rev): the review lane's `| llm-r1-rev |`
+        // row lands at END after this one — own-or-successor.
         assert!(
             last.starts_with("| llm-r1-corr |")
                 || last.starts_with("| corr-")
                 || last.starts_with("| rev-")
-                || last.starts_with("| audit-"),
+                || last.starts_with("| audit-")
+                || last.starts_with("| llm-r1-rev |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -155,10 +158,12 @@ mod tests {
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_r1_corr;",
-            "the last mod is not r_llm_r1_corr's: {last}"
+        // Re-aim (llm-r1-rev): the review lane's mod lands at END
+        // after this one — the gate admits own-or-successor.
+        assert!(
+            last.trim() == "pub mod r_llm_r1_corr;"
+                || last.trim() == "pub mod r_llm_r1_rev;",
+            "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib
             .find("pub mod r_llm_rev1;")

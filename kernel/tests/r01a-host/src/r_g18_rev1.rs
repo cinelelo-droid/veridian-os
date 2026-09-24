@@ -303,7 +303,9 @@ mod tests {
         // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_g18_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;")
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_rev;"),
             "r_g18_rev1 is not the last module"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");
