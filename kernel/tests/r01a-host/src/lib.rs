@@ -9510,3 +9510,4 @@ pub mod r_plat_wire_r1_corr;
 // review-lane cells (ledger row-END, sidecar fields, lib.rs last
 // mod, report pinned).
 pub mod r_u22;
+pub mod r_u24;
