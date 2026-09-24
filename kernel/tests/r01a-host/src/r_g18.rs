@@ -93,8 +93,13 @@ mod tests {
             "MULTI_CTX_MAX:usize=512",
             "pubconstfnmulti_turn_within_prompt()->bool",
             "MULTI_MAX*(TOOL_CALL_MAX+1)",
-            "TOOL_REFUSED_MULTI_DENIED.len()",
-            "<=ASSIST_MAX_PROMPT_BYTESasusize",
+            // Re-aim (g18-r1-corr): F-G18-REV-1-1 resolved — the
+            // bound now counts the exempt first result's
+            // TOOL_RESULT_MAX leg and the longest stop row; the
+            // composed worst must REACH the stage, never floor it.
+            "+TOOL_RESULT_MAX+MULTI_CTX_MAX",
+            "TOOL_REFUSED_MULTI_BAD.len()",
+            ">=ASSIST_MAX_PROMPT_BYTESasusize",
         ] {
             assert!(f.contains(m), "a multi bound moved: `{m}`");
         }
@@ -428,7 +433,9 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         assert!(
             last == Some("pub mod r_g18;") || last == Some("pub mod r_llm_rev1;")
-                || last == Some("pub mod r_g18_rev1;"),
+                || last == Some("pub mod r_g18_rev1;")
+                // Re-aim (g18-r1-corr): the corrective lane lands at END.
+                || last == Some("pub mod r_g18_r1_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

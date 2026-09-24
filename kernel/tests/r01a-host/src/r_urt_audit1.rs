@@ -169,15 +169,21 @@ mod tests {
             // the run/confirm dispatch match (+201).
             // Re-aim (a-llm-corr): the whole-line run gate arm
             // (F-LLM-1-11's `run_line_ok` consult + refusal) (+10).
-            (TOOLCALL, 2461usize),
+            // Re-aim (g18-r1-corr): the ctx-bound row-prefix arm
+            // (F-G18-REV-1-2's `keep` splice + comments) (+16).
+            (TOOLCALL, 2477usize),
             // Re-aim (ai-g18): the 'seq stepper + MULTI bound
             // arms + ctx threading (+99 over the g17 2352).
-            (TOOLCALL, 2461usize),
+            // Re-aim (g18-r1-corr): same arm, +16.
+            (TOOLCALL, 2477usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep/parse_seq_at +115 — merged truth 1,259.
-            (ASTOOL, 1259),
+            // Re-aim (g18-r1-corr): the honest-bound restatement +
+            // ctx-prefix docs (F-G18-REV-1-1/-2) — +26, merged
+            // truth 1,285.
+            (ASTOOL, 1285),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr escape arm +29, ai-g18
             // toolseq arm +23 — merged truth 8,888.

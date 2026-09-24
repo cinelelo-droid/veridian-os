@@ -1401,9 +1401,11 @@ mod tests {
         // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
         // (run_line_ok +185, whole-line arm +10) and the multi-tool
         // lane +115/+99 on top — merged truth census.
+        // Re-aim (g18-r1-corr): the honest-bound restatement +
+        // ctx-bound row-prefix arm — merged truth 1,285 / 2,477.
         assert_eq!(count("assistant/src/main.rs"), 3_505);
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_259);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_461);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_285);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_477);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -1806,13 +1808,15 @@ mod tests {
         // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
         // lanes land at END — strict last-mod becomes a whitelist.
         // Re-aim (g18-rev-1): the review lane lands at END.
-        const LAST_OK: [&str; 6] = [
+        const LAST_OK: [&str; 7] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_g18_rev1;",
+            // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
+            "pub mod r_g18_r1_corr;",
         ];
         // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
         // Re-aim (llm-rev-1): the review lane's mod lands at END.

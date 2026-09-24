@@ -13,11 +13,18 @@
 //!   result bytes as MULTI_CTX_MAX=512 though call 1's result rides
 //!   TOOL_RESULT_MAX=896 exempt — the true worst assembled turn is
 //!   exactly ASSIST_MAX_PROMPT_BYTES (zero slack), not the ~933B
-//!   the stated arithmetic claims.
+//!   the stated arithmetic claims. RESOLVED (g18-r1-corr): the
+//!   bound is restated as the honest accounting — call 1's exempt
+//!   `TOOL_RESULT_MAX` share counted, the composed worst proven to
+//!   reach the stage (`>= 1024`), zero slack as an upper bound via
+//!   the `turn_buf`-is-the-stage saturation construction.
 //! - F-G18-REV-1-2 (minor): the `ctx bound` stop fires AFTER the
 //!   triggering call executed — its `\n<call>\n<result>` row is
 //!   dropped, so an approved mutation's `applied` verdict (and a
-//!   Deny masked as `ctx`) never reaches the model.
+//!   Deny masked as `ctx`) never reaches the model. RESOLVED
+//!   (g18-r1-corr): the stop now lands the triggering call's row
+//!   as a bounded `\n<call>\n<result[..keep]>` prefix first — the
+//!   verdict leads, the stop row self-describes the cut.
 
 #[cfg(test)]
 mod tests {
@@ -235,16 +242,32 @@ mod tests {
         // The filed defects pin against the real shapes so a
         // repair surfaces as a pin-trip (equal-or-greater only —
         // this lane never edits the sources).
+        // Re-aim (g18-r1-corr): F-G18-REV-1-1 RESOLVED — the bound
+        // restated to the true accounting: call 1's exempt result
+        // counted via TOOL_RESULT_MAX, the longest stop row
+        // (`bad tool at ` + digit) named, and the composed worst
+        // proven to reach the stage (`>=`, never a `<=` floor
+        // claim). Asserting the POST-FIX shape is stronger than
+        // the stale buggy needle it replaces.
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
-            f.contains("+MULTI_CTX_MAX+(MULTI_MAX-1)"),
+            f.contains("+TOOL_RESULT_MAX+MULTI_CTX_MAX+(MULTI_MAX-1)")
+                && f.contains("TOOL_REFUSED_MULTI_BAD.len()")
+                && f.contains(">=ASSIST_MAX_PROMPT_BYTESasusize"),
             "F-1 arithmetic moved — re-derive the bound proof"
         );
+        // Re-aim (g18-r1-corr): F-G18-REV-1-2 RESOLVED — the ctx
+        // stop keeps the triggering call's row as a bounded prefix
+        // (`keep` capped at the budget left) BEFORE the stop row.
         let u = flat(&read_anchor(URT));
         assert_in_order(
             &u,
             &[
                 "ifseq>=2&&ctx+rlen>tc::MULTI_CTX_MAX{",
+                "TOOL_MULTIstop=ctx",
+                "letkeep=(tc::MULTI_CTX_MAX-ctx).min(rlen);",
+                "&res_buf[..keep]",
+                "tc::TOOL_REFUSED_MULTI_CTX",
                 "ctx+=rlen;",
                 "ifdenied{",
             ],
@@ -261,17 +284,27 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (g18-r1-corr): the corrective lane's row lands at
+        // END — the strict last-row pin admits the `| g18-` family
+        // (the same widening r_g18's own gate already carries).
         assert!(
-            last.starts_with("| g18-rev-1"),
-            "the last U-ledger row is not this lane's: {last}"
+            last.starts_with("| g18-rev-1") || last.starts_with("| g18-"),
+            "the last U-ledger row is not a `| g18-` family row: {last}"
         );
+        // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
+        // row itself — `last` may now be the corrective's row.
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| g18-rev-1 |"))
+            .copied()
+            .unwrap_or(last);
         for m in [
             "rev/g18-1",
             "g18-rev-1.cmd.txt",
             "r_g18_rev1",
             "findings",
         ] {
-            assert!(last.contains(m), "rev row missing {m}");
+            assert!(own.contains(m), "rev row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -295,10 +328,13 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18_rev1;"),
-            "r_g18_rev1 is not the last module"
+        // Re-aim (g18-r1-corr): the corrective lane's mod lands at
+        // END — the strict last-mod pin admits it.
+        let last = mods.last().map(|l| l.trim());
+        assert!(
+            last == Some("pub mod r_g18_rev1;")
+                || last == Some("pub mod r_g18_r1_corr;"),
+            "the last module is not r_g18_rev1's or the corrective lane's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");
         let mine = lib

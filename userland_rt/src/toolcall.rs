@@ -2384,11 +2384,27 @@ pub fn tool_loop(
             });
             // Result threading (G.18): from the second call on, the
             // accumulated result bytes bound at `MULTI_CTX_MAX` — a
-            // result that would push the running sum over refuses
-            // typed (`multi: ctx bound`), never a silent truncation.
-            // The first call keeps `TOOL_RESULT_MAX` verbatim.
+            // result that would push the running sum over stops the
+            // run with the typed `multi: ctx bound` refusal. The
+            // first call keeps `TOOL_RESULT_MAX` verbatim.
             if seq >= 2 && ctx + rlen > tc::MULTI_CTX_MAX {
                 mark(mark_prefix, &["TOOL_MULTI stop=ctx"]);
+                // The triggering call already ran — its
+                // `\n<call>\n<result>` row lands as a bounded
+                // PREFIX: the `\n<call>\n` framing verbatim plus
+                // the result's first `MULTI_CTX_MAX - ctx` bytes,
+                // so an `applied`/denied verdict at the row's head
+                // reaches the model and the `ctx bound` stop row
+                // discloses the cut. The prefix is one well-formed
+                // row — a truncated result is a row, never mid-row
+                // bytes leaking into the next turn — and appended
+                // result bytes still bind at `MULTI_CTX_MAX`
+                // (`ctx + keep <= MULTI_CTX_MAX` by construction).
+                let keep = (tc::MULTI_CTX_MAX - ctx).min(rlen);
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, &call_buf[..clen]);
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, &res_buf[..keep]);
                 tlen = push_str(turn_buf, tlen, b"\n");
                 tlen = push_str(turn_buf, tlen, tc::TOOL_REFUSED_MULTI_CTX);
                 break 'seq;
