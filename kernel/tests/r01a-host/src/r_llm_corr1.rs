@@ -251,7 +251,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || last.trim() == "pub mod r_shared_rev1;"
-                || last.trim() == "pub mod r_vfs_audit1;",
+                || last.trim() == "pub mod r_vfs_audit1;"
+                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+                || last.trim() == "pub mod r_vfs_corr1;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -742,7 +744,9 @@ mod tests {
         // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [43usize, 36, 34, 31, 30, 27, 37, 39, 26] {
+        // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
+        // the table's nine counts each grew +1 again.
+        for n in [44usize, 37, 35, 32, 31, 28, 38, 40, 27] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

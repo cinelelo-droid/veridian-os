@@ -405,6 +405,25 @@ pub const D3_VFS_ERR_IO: u64 = 12;
 /// wire-side twin. Well-formed in-tree names (`ServiceName::from_str`
 /// output) always pass — the bound only refuses raw-wire names no
 /// designed caller can author.
+///
+/// F-VFS-1-2 (a-vfs-corr) extends the bound to the name's alphabet —
+/// the classes a minted name must never carry:
+///   * control bytes `0x01..=0x04` (the wire's low control band);
+///   * `/` and `:` — the namespace grammar's separators (a `:`
+///     squats another provider's namespace; a `/` names what the
+///     flat grammar can't address — D1 parity);
+///   * the exact name `..` (the parent-dir spelling);
+///   * leading/trailing ASCII whitespace — the client's arg grammar
+///     can't mint it, so the bound refuses it (never stricter than
+///     the mint path itself);
+///   * sentinel-aliasing packed words: each of the dirent's four
+///     name words is u64-packed and compared against the wire's
+///     sentinel alphabet — `D3_OP_DONE`, `D3_OP_ERR` (the pull
+///     legs' exact-terminator class) and the lapse band via
+///     `is_lapse_word` — derived from the constants, never a
+///     hand-list. A 1-byte `\x35` name packs word0 = `0x35` = DONE
+///     verbatim and would censor every later LS row on every
+///     session's pull; that class is now unmintable.
 pub const fn d3_wire_name_ok(name: &[u8; 32]) -> bool {
     let mut len = 32;
     let mut i = 0;
@@ -421,6 +440,38 @@ pub const fn d3_wire_name_ok(name: &[u8; 32]) -> bool {
             return false;
         }
         j += 1;
+    }
+    let mut k = 0;
+    while k < len {
+        let b = name[k];
+        if (b >= 0x01 && b <= 0x04) || b == b'/' || b == b':' {
+            return false;
+        }
+        k += 1;
+    }
+    if len == 2 && name[0] == b'.' && name[1] == b'.' {
+        return false;
+    }
+    if len > 0
+        && (name[0].is_ascii_whitespace() || name[len - 1].is_ascii_whitespace())
+    {
+        return false;
+    }
+    let mut w = 0;
+    while w < 4 {
+        let mut word = 0u64;
+        let mut b = 0;
+        while b < 8 {
+            word |= (name[w * 8 + b] as u64) << (b * 8);
+            b += 1;
+        }
+        if word == D3_OP_DONE
+            || word == D3_OP_ERR
+            || crate::syscall_abi::is_lapse_word(word)
+        {
+            return false;
+        }
+        w += 1;
     }
     true
 }
