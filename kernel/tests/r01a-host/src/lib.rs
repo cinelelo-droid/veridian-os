@@ -9721,3 +9721,9 @@ pub mod r_s_audit2;
 // never a run head; admitted inside `$(` inner census and run
 // chain census wherever read verbs live.
 pub mod r_g19;
+
+/// audit-shared-1 (r_shared_audit1): the 27th external cycle —
+/// `shared/` the whole crate (door/error census, the toolcall wire,
+/// contract codecs, bound literals, twin-const parity, generation
+/// discipline; F-SHARED-1-1..7 filed; zero unsafe).
+pub mod r_shared_audit1;

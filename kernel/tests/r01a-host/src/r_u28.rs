@@ -530,7 +530,9 @@ mod tests {
                     // Re-aim (audit-shell-1): the audit mod lands at END.
                     || m.trim() == "pub mod r_s_audit2;"
                     // Re-aim (g19): the memsearch lane's mod lands at END.
-                    || m.trim() == "pub mod r_g19;",
+                    || m.trim() == "pub mod r_g19;"
+                    // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+                    || m.trim() == "pub mod r_shared_audit1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

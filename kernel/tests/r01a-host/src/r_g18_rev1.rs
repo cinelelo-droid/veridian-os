@@ -361,7 +361,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last == Some("pub mod r_llm_r2_corr;")
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last == Some("pub mod r_g19;"),
+                || last == Some("pub mod r_g19;")
+                // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+                || last == Some("pub mod r_shared_audit1;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");
