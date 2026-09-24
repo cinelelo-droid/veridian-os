@@ -1,0 +1,185 @@
+# audit-urt-1 — twenty-second external audit: userland_rt + the
+# toolcall/shell execution surface, never dedicated-audited (every
+# G/U wave landed here) — userland_rt/src/toolcall.rs whole (the
+# `[[tool:verb|args]]` exec arms, client-executed door machinery,
+# the armed-length/pull-leg census), userland_rt/src/lib.rs whole
+# (pull_bounded/d3_pull_word/d3_pull_bounded/vfs_read_bulk/
+# lookup_service/register_service), shared/src/assist_toolcall.rs
+# whole (find_tag/parse_inner/split_verb_arg/find_ns/parse_emission/
+# canonical_call/mem_name_ok/resolve_ns/build_tool_turn/
+# compose_prompt/tool_turn_within_prompt), shared/src/
+# assist_contract.rs (TOKEN/NEXT/ERR taxonomy + consts),
+# shell/src/main.rs whole (U13..U19 verbs — cp/mv/grep/find/sort/
+# uniq/du/df/mkdir/rmdir/touch/head/tail/wc/echo/redirects/
+# chaining — dispatch + line discipline), libveridian/src/types.rs
+# + ipc.rs (cap-transfer + MessageRegisters/RecvOutput/
+# ServiceName), shared/src/d3_contract.rs + spawn_contract.rs
+# (contract consts), tmpfs/src/main.rs (provider truth for the df
+# literals), user/ask + user/bulkread (the tool-loop driver + the
+# bulk-read harness).
+# Read-only lane: report + pins + ledger row + sidecar fields.
+# lane: audit/urt-1 off hoplite/parion-f1e092d0 (head e89192b9)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-aa710f06d45b4e1cb8ea06c1a1f3e18c)
+BASE: hoplite/parion-f1e092d0 @ e89192b9
+BRANCH: audit/urt-1
+COMMITS: audit urt-1: ×1
+SCOPE: userland_rt/src/toolcall.rs (all, 2134 LoC);
+       userland_rt/src/lib.rs (all, 677 LoC);
+       shared/src/assist_toolcall.rs (all, 812 LoC);
+       shared/src/assist_contract.rs (consts + NEXT/TOKEN
+       contract sections); shared/src/d3_contract.rs (consts);
+       shared/src/spawn_contract.rs (consts); shell/src/main.rs
+       (all, 5641 LoC); libveridian/src/types.rs (all, 183 LoC)
+       + libveridian/src/ipc.rs (all, 137 LoC);
+       tmpfs/src/main.rs (provider consts); user/ask/src/main.rs
+       (all, 501 LoC); user/bulkread/src/main.rs (all, 504 LoC).
+METHOD: mechanical read of the surface at HEAD (e89192b9) — every
+        anchor re-derived by line + needle; the seven commissioned
+        axes each dispositioned: (1) grammar fuzz — every malformed
+        `[[tool:` shape (unclosed/oversized window-miss, non-UTF8,
+        unknown verb, 2nd-space arg, write| empty-name) is Prose or
+        a typed exec refusal, never silent-ok, never panic, never
+        unbounded; (2) bound census — every TOOL_*/MEM_*/shell bound
+        traced to its consumer, none declared-but-unconsulted
+        (tool_turn_within_prompt consumed at conformance/cases.rs);
+        (3) pull-leg totality — every NEXT/pull leg armed-length or
+        can't-know-typed; the single sentinel-without-armed-length
+        residue is consumer-side: cmd_head/cmd_wc accept
+        vfs_read_bulk's folded short-Ok without `n < want`
+        (F-URT-1-1); (4) mutation containment R-U-4 — exec_write
+        binds literal "tmpfs" + mem_name_ok slug fence +
+        MEM_FILES_MAX census-before-create; shell mutators funnel
+        u14_write_gate (bare→refuse, blk:→provider read-only);
+        `/`+`..` are flat-wire literals — u14_parent_check's
+        5-of-9-verb coverage is the F-URT-1-2 grammar split, not a
+        containment break; (5) authority — every exec arm binds via
+        the CALLER's own registry slot (vfs_bind→lookup_service(REG,
+        svc)→deposited cap is the caller's own door); no arm mints
+        wider rights; exec_lookup revokes the probed cap; (6)
+        divergence — shell vs toolcall same-ops paired (cat/ls/
+        grep/find/df/file/wc/head/tail/stat): F-1 (shell unconverted
+        vs toolcall's honest-got read_window), F-3 (toolcall's one
+        unconverted decode vs shell's uniform u13_err), notes on
+        window-size + ty-check + df-literal divergences; (7)
+        recount + doc truth — kernel/src mechanically re-derived:
+        248/145,847/564/133 — matches the expected cell exactly;
+        df's /8//65536 literals truthful vs TMPFS_MAX_FILES/
+        TMPFS_ARENA_BYTES; D3_BULK_MAX's "16 KiB" comment stale vs
+        the 4096 const (A-URT-1-6). Carries re-verified, not
+        re-filed: A-G1-1 armed-length discipline at every leg
+        (exec_cat's `Done`⟹`got ≥ want` re-derived safe), m-G3-3's
+        `+? more` can't-know marker, n-G3-2's parse-vs-exec bound
+        layering, a-d3-corr's err_code-only-on-ERR at 8 of 9 sites
+        (F-3 names the ninth), F-ULIB-1-8's cap-transfer metadata
+        reading, M-G4-1's mem-census can't-know arm.
+PINS: kernel/tests/r01a-host/src/r_urt_audit1.rs at lib.rs END
+      (+11 tests): report shape + verdict cells + six surface rows
+      + section needles; all 4 finding field blocks + 9 notes;
+      per-finding anchors — F-1 fold + head/wc `Ok(n)`-sans-recheck
+      + five-sibling `n < want` census, F-2 parent-check caller
+      census (5 gated/5 ungated), F-3 unguarded
+      `d3_vfs_err_code(r)` vs `err_code_or_io` presence, F-4
+      whole-word sink/capture under the byte bound vs siblings'
+      `.min(cap)` trim; conformant anchors — armed/can't-know pull
+      census (exec_cat armed.div_ceil(8)+usize::MAX, read_window
+      win.div_ceil(8)+usize::MAX, ls_rows/mem_drain usize::MAX,
+      exec_ps count*SPAWN_ROW_WORDS, exec_stat STAT_WORDS,
+      mem_collect cap.div_ceil(8), PullWord three-class), grammar
+      cells (find_tag TOOL_TAG_MAX window, mem_name_ok
+      TOOL_WRITE_PREFIX/SLUG_MAX, exec_write vfs_bind("tmpfs")+
+      MEM_FILES_MAX, tool_loop TOOL_BUDGET, u14_write_gate bare
+      refusal at 8 mutating verbs), authority (vfs_bind→
+      lookup_service(REG) caller-slot, exec_lookup revoke,
+      lookup_service retries+extra_caps decode, register_service
+      cap_transfer[0], ServiceName ≤32 assert); note anchors
+      (badge/sender_tid zeroing, fs_stat_typed unchecked ty, tail
+      Ok(_) probe, 16 KiB comment vs 4096, no `export` verb,
+      exec_ps SPAWN_ROW_WORDS); census cells — file LoC ×12 +
+      bound constants ×30; ledger-END + sidecar fields; README
+      tally >=21 + row | 22 |; kernel/src recount cell
+      248/145,847.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+VERDICT: findings-filed — 0c/0M/1m/3n. F-URT-1-1 (m): cmd_head/
+    cmd_wc (shell/src/main.rs:2311-2343/:2460-2484) accept
+    vfs_read_bulk's folded short-Ok (Ambiguous|Lapsed →
+    Ok(got*8) at userland_rt/src/lib.rs:612-614) without the
+    `n < want` recheck — a staged word equal to bare 0x35/0x37 at
+    a word boundary, or a lapsed NEXT, silently holes bytes
+    mid-file (wc undercounts — its doc claims "never a silent
+    short count" — head drops a chunk with no marker) where
+    fs_copy/cmd_grep/scan_lines/u17_read_bytes/u17_scan_lines all
+    refuse io typed (:1546/:1884/:2904/:4410/:4445) and toolcall's
+    read_window carries honest got + `+? more`. F-URT-1-2 (n):
+    `/`-in-name grammar divergence — u14_parent_check
+    (shell:2019-2026) gates mkdir/touch/rmdir/echo>/sed
+    (:2054/:2118/:2186/:3769/:4088) while write/append/rm/cp/mv
+    carry `/` verbatim → `tmp:a/b` creatable but un-touchable by
+    half the write surface (containment unbroken — flat wire). F-
+    URT-1-3 (n): exec_write's WRITE reply decodes
+    d3_vfs_err_code(r) unguarded under fs_is_err
+    (toolcall.rs:1263-1268) — a lapse splices `refused
+    code=4294967295` (outside the 1..=12 band) where siblings emit
+    the typed IO class; the file's own err_code_or_io (:1287) sits
+    unconverted at this one site — the a-d3-corr class's residue.
+    F-URT-1-4 (n): assist_turn sinks + captures each pulled word
+    whole (toolcall.rs:289-325) — TOKEN's byte length bounds
+    termination (`pulled >= bound`) not the capture extent → ≤7
+    stage-pad bytes land as emission content on non-8-aligned
+    stages (siblings trim `(got*8).min(cap)` — "tail word's pad
+    never counts" :1063). Notes A-URT-1-1..9: vfs_read_bulk folds
+    Lapsed like Ambiguous (convention-carried, not typed);
+    call_deadline_us zeroes badge/sender_tid (no CALL-reply
+    provenance); fs_stat_typed/fs_stat_pair unchecked ty word;
+    tail's 1-B Ok(_) probe; `flen - pos` underflow on concurrent
+    truncate (typed-bounded, latent); D3_BULK_MAX stale comment;
+    usize::MAX can't-know legs provider-termination-bounded;
+    absent var-expansion surface ($x/$?/${x} echo literally);
+    mem_collect MEM_SKIP/MEM_FAIL unguarded decode ×3.
+HOLD DISCHARGE: read-only on kernel/src, user/, init/, bootloader/,
+    shared/ — file findings, never fix; conventions replicated
+    verbatim from the IOMMU/CNODE cycles; anchors re-derived at
+    e89192b9; TCG-only evidence, never hardware. Prior-lane pin
+    fallout expected: r_tcb_audit1::readme_tally_row_present
+    asserts the pre-22 tally literal — the documented stale-
+    literal/whitelist class every audit lane lands. Prior lanes'
+    pins untouched per convention — the next corrective re-aims.
+
+── GATE OUTPUT (verbatim) ──────────────────────────────────────────
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+   Compiling r01a-host-invariants v0.1.0 (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host)
+   (warnings elided — unexpected_cfgs on iommu-program, as recorded by every prior lane)
+
+… (full test-name list elided — 3910 tests enumerated) …
+
+test result: FAILED. 3890 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in ~2.2s
+
+failures (verbatim — the single prior-lane pin, the documented
+stale-literal fallout class; all 11 r_urt_audit1 pins pass):
+
+    r_tcb_audit1::tests::readme_tally_row_present
+      panicked at src/r_tcb_audit1.rs:711:9:
+      assertion `audit tally drifted` — its pin asserts the
+      pre-22 `findings-filed` tally literal; the tally legitimately
+      bumped to 22 by this lane's report row. Same class as the
+      whitelist/tally fallout every audit lane records. Prior
+      lanes' pins untouched per convention — the next corrective
+      re-aims. (The `| audit-urt-1 |` row sits inside every prior
+      END-pin's `| audit-` whitelist — no ledger-row fallout.)
+
+$ ./tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+(exit=0)
+
+$ find kernel/src -name '*.rs' | wc -l
+248
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+145847
+Matches the merged-truth recount cell exactly (248/145,847 — the
+recount pin asserts the same pair).
