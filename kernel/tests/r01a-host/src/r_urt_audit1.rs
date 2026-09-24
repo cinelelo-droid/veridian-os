@@ -162,7 +162,9 @@ mod tests {
             (URT_LIB, 677),
             (ASTOOL, 812),
             (ASCONTRACT, 652),
-            (SHELL, 5641),
+            // Re-aim (U19 merge): the shell gained the variable
+            // machinery (+391) — export/set/env/unset + $NAME expansion.
+            (SHELL, 6032),
             (D3, 426),
             (SPAWN, 414),
             (ASK, 501),
@@ -486,8 +488,10 @@ mod tests {
         // A-6: the stale "16 KiB" comment vs the 4096 const.
         assert!(d3.contains("16 KiB") || d3.contains("16KiB"));
         assert!(d3.contains("4096"));
-        // A-8: no var-expansion machinery — `$` never expands.
-        assert!(!sh.contains("export"), "shell gained an export verb");
+        // A-8 re-aim (U19 merge): var-expansion machinery EXISTS now —
+        // the audit's absent-surface note was true at audit time; the
+        // U19 export/set/env/unset verbs landed after. Pin the machinery.
+        assert!(sh.contains("export"), "U19 export verb missing");
         // exec_ps's armed total rides the provider's count.
         let tc = read_anchor(TOOLCALL);
         let ps = fn_body(&tc, "fn exec_ps(");

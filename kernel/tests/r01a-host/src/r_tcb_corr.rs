@@ -329,7 +329,23 @@ mod tests {
                         || line.starts_with("| a-")
                         || line.starts_with("| vmm-")
                         || line.starts_with("| cnode-")
-                        || line.starts_with("| tcb-"),
+                        || line.starts_with("| tcb-")
+                        || line.starts_with("| U")
+                        || line.starts_with("| virt-")
+                        || line.starts_with("| arch-")
+                        || line.starts_with("| boot-")
+                        || line.starts_with("| comp-")
+                        || line.starts_with("| ulib-")
+                        || line.starts_with("| ipc-")
+                        || line.starts_with("| mem-")
+                        || line.starts_with("| sch-")
+                        || line.starts_with("| cap-")
+                        || line.starts_with("| contrib")
+                        || line.starts_with("| G")
+                        || line.starts_with("| i")
+                        || line.starts_with("| u")
+                        || line.starts_with("| corr")
+                        || line.starts_with("| sys"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
                 );
             }

@@ -9265,3 +9265,13 @@ pub mod r_urt_audit1;
 // unmap drain), the audit re-aim census, and this lane's
 // report/ledger-row-END/sidecar fields.
 pub mod r_iommu_corr;
+
+// r_u19 — U19 (u/19-shell-vars): shell variables — the scripting
+// primitive after U18's chaining. A bounded in-shell table
+// (SHELL_VARS_MAX=16, name<=24, val<=64) behind set/export/env/unset
+// + bare NAME=VAL assigns; $NAME/${NAME}/$?/$$ expansion per segment
+// inside dispatch_line's runner — after comment-strip, before the
+// token split. Pins assert the verb arms, the bounds verbatim, the
+// expansion order inside the runner, the refusal classes, zero wire
+// changes, the ledger row at END, and the sidecar fields.
+pub mod r_u19;
