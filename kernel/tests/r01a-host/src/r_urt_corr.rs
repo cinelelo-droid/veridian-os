@@ -162,10 +162,10 @@ mod tests {
                 "{verb} doesn't gate both args"
             );
         }
-        // Census: 8+2 a-urt sites + U20's `edit` gate = 13 uses
-        // (merged truth — U20 gated its file arg through the same check).
+        // Census: 8+2 a-urt sites + U20's `edit` gate + U28's
+        // `history >` arm = 14 uses (merged truth — the same gate).
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 13, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 14, "u14_parent_check caller census drifted");
         // Each ungated-converted verb carries the lane marker.
         for sig in [
             "fn cmd_write(", "fn cmd_append(", "fn cmd_rm(",

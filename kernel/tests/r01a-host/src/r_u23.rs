@@ -490,8 +490,8 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            shell.contains(" edit test [ if for while break continue source\""),
-            "HELP_TEXT census row missing the control verbs (U26 appended `source`)"
+            shell.contains(" edit test [ if for while break continue source history\""),
+            "HELP_TEXT census row missing the control verbs (U28 appended `history`)"
         );
         for row in [
             "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)",
@@ -728,11 +728,12 @@ mod tests {
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 4] = [
+        const SUCCESSORS: [&str; 5] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
+            "pub mod r_u28;",
         ];
         for m in &mods[mine + 1..] {
             assert!(

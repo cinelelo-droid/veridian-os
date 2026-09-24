@@ -1804,7 +1804,8 @@ mod tests {
             *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
                 || *mods.last().unwrap() == "pub mod r_u25;"
                 || *mods.last().unwrap() == "pub mod r_u26;"
-                || *mods.last().unwrap() == "pub mod r_llm_corr1;",
+                || *mods.last().unwrap() == "pub mod r_llm_corr1;"
+                || *mods.last().unwrap() == "pub mod r_u28;",
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

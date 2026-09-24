@@ -9599,3 +9599,7 @@ pub mod r_u26;
 // per-finding closed cells pin mechanism + site; ledger-END +
 // branch + sidecar + last-mod cells + merged recount.
 pub mod r_llm_corr1;
+
+// U28: command history — the bounded in-RAM ring + `!n`/`!!`/`!prefix`
+// re-execution, recorded at the REPL read loop before dispatch.
+pub mod r_u28;

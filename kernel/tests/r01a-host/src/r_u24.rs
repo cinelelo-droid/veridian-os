@@ -511,7 +511,8 @@ mod tests {
                 || *last_mod == "pub mod r_llm_audit1;"
                 || *last_mod == "pub mod r_u25;"
                 || *last_mod == "pub mod r_u26;"
-                || *last_mod == "pub mod r_llm_corr1;",
+                || *last_mod == "pub mod r_llm_corr1;"
+                || *last_mod == "pub mod r_u28;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

@@ -905,13 +905,14 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 6] = [
+        const SUCCESSORS: [&str; 7] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
+            "pub mod r_u28;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

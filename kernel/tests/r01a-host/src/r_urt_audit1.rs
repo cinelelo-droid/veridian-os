@@ -179,7 +179,7 @@ mod tests {
             (ASCONTRACT, 652),
             // Re-aim (architect merge): U23+U25+U26 merged 8,836 +
             // a-llm-corr confirm-gate escape arm (+29) = 8,865.
-            (SHELL, 8865),
+            (SHELL, 9267), // Re-aim (u28): the history lane (+402).
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).
@@ -335,10 +335,11 @@ mod tests {
                 "{sig} doesn't gate both args"
             );
         }
-        // Count the callers: thirteen `u14_parent_check(` uses —
-        // the a-urt-corr 12 + U20's `edit` gate (merged truth).
+        // Count the callers: fourteen `u14_parent_check(` uses —
+        // the a-urt-corr 12 + U20's `edit` gate + U28's `history >`
+        // arm (merged truth).
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 13, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 14, "u14_parent_check caller census drifted");
     }
 
     /// F-URT-1-3 — RE-AIMED post-fix (a-urt-corr): `exec_write`'s
