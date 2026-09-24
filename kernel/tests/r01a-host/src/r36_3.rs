@@ -40,7 +40,7 @@ mod tests {
     use crate::pci::device::Bdf;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{
-        DeviceId, DeviceTree, DeviceType, IommuIrState, PlatformDevice,
+        DeviceId, DeviceTree, DeviceType, IommuIrState, PciMsiCapabilityEvidence, PlatformDevice,
     };
     use crate::platform::interrupt::{InterruptSource, PciBdf};
     use crate::platform::ownership::{self, ClaimRecordState};
@@ -91,8 +91,19 @@ mod tests {
         ((bdf.0 as u64) << 16) | ((bdf.1 as u64) << 11) | ((bdf.2 as u64) << 8)
     }
 
+    /// plat-wire: the cap-header evidence the enumeration carries —
+    /// MSI at 0x50, MSI-X at 0xB0 (the offsets the door's kind check
+    /// consumes; a declaration without covering evidence mints
+    /// nothing).
+    const MSI_EVIDENCE: PciMsiCapabilityEvidence = PciMsiCapabilityEvidence {
+        msi_offset: Some(0x50),
+        msix_offset: Some(0xB0),
+    };
+
     /// Inventory: three declared endpoints — PM-2 MSI-X, INTx-only, and
-    /// MSI-via-resources — plus the free endpoint.
+    /// MSI-via-resources — plus the free endpoint. Every MSI-class
+    /// declaration authors its covering evidence (plat-wire: the
+    /// door mints on real evidence only).
     fn msi_tree() -> &'static DeviceTree<512> {
         let mut tree = DeviceTree::<512>::new();
         tree.register_device(
@@ -104,7 +115,9 @@ mod tests {
                     bdf: pci_bdf(MSI_BDF),
                     table_entry: 0,
                 },
-            ),
+            )
+            .try_with_msi_capability(MSI_EVIDENCE)
+            .unwrap(),
         )
         .unwrap();
         tree.register_device(
@@ -124,10 +137,13 @@ mod tests {
             DeviceCapabilities::from_bits(0),
             InterruptSource::LegacyIsaLine { line: 9 },
         )
-        .try_with_irq_source(InterruptSource::PciMsiX {
-            bdf: pci_bdf(MSI_RES_BDF),
-            table_entry: 3,
-        })
+        .try_with_evidence_irq_source(
+            InterruptSource::PciMsiX {
+                bdf: pci_bdf(MSI_RES_BDF),
+                table_entry: 3,
+            },
+            MSI_EVIDENCE,
+        )
         .unwrap();
         tree.register_device(res_record).unwrap();
         tree.register_device(
@@ -139,7 +155,9 @@ mod tests {
                     bdf: pci_bdf(FREE_BDF),
                     message: 0,
                 },
-            ),
+            )
+            .try_with_msi_capability(MSI_EVIDENCE)
+            .unwrap(),
         )
         .unwrap();
         Box::leak(Box::new(tree))

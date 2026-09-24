@@ -516,7 +516,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.contains('|') && t.len() > 2 {
                 assert!(
-                    t.starts_with("| audit-")
+                    t.starts_with("| audit-") || t.starts_with("| plat-")
                         || t.starts_with("| a-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")
                         || t.starts_with("| cap-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")
                         || t.starts_with("| i") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")

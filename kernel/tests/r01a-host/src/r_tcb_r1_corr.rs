@@ -436,7 +436,7 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
-                    line.starts_with("| audit-")
+                    line.starts_with("| audit-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| pci-")
                         || line.starts_with("| tcb-") || line.starts_with("| pci-")
                         || line.starts_with("| cnode-") || line.starts_with("| pci-")

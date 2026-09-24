@@ -369,6 +369,6 @@ mod tests {
         }
         // The a-plat-corr corrective's +74 LoC over the a-pci-corr
         // merged truth 146,573 → 246 / 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");
     }
 }

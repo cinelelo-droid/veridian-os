@@ -331,7 +331,7 @@ mod tests {
         assert!(rev1_pos < mine, "r_iommu_r1_corr not after r_iommu_rev1");
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
-        const SUCCESSORS: [&str; 12] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;", "pub mod r_u20;", "pub mod r_urt_rev1;", "pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
+        const SUCCESSORS: [&str; 13] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;", "pub mod r_u20;", "pub mod r_urt_rev1;", "pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_wire1;"];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -385,7 +385,7 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
-                    line.starts_with("| audit-")
+                    line.starts_with("| audit-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
                         || line.starts_with("| tcb-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
                         || line.starts_with("| cnode-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
@@ -481,7 +481,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

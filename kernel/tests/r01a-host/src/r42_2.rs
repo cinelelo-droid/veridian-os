@@ -134,7 +134,7 @@ mod tests {
     // + loader/vmm/consumer/abi → 246 files / 146,500 / 570 / 135.
     // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
     // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-    const EXPECT_LOC: usize = 146_670;
+    const EXPECT_LOC: usize = 147_380;
     // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;

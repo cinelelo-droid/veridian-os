@@ -176,7 +176,7 @@ mod tests {
         assert!(dev
             .resources()
             .irq_sources()
-            .any(|s| *s == InterruptSource::LegacyIsaLine { line: 16 }));
+            .any(|s| s.source() == InterruptSource::LegacyIsaLine { line: 16 }));
         assert!(dev.capabilities().contains(DeviceCapabilities::INTERRUPT));
     }
 

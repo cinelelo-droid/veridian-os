@@ -171,7 +171,7 @@ mod tests {
             (ELF, 422usize),
             (LOADER, 262),
             (INV, 73),
-            (INVFILL, 143),
+            (INVFILL, 150),
             (TMPFS, 660),
             (VISION, 127),
             (REGISTRY, 285),
@@ -704,7 +704,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    t.starts_with("| audit-")
+                    t.starts_with("| audit-") || t.starts_with("| plat-")
                         || t.starts_with("| a-") || t.starts_with("| pci-")
                         || t.starts_with("| tcb-") || t.starts_with("| pci-")
                         || t.starts_with("| cnode-") || t.starts_with("| pci-")
@@ -798,6 +798,6 @@ mod tests {
         // files are gone; the loader/vmm/consumer/abi edits net +12.
         // Re-aim (a-pci-corr): the 246, 146_500 cell -> 246, 146_573 (+73 LoC).
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
     }
 }

@@ -453,7 +453,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    t.starts_with("| audit-")
+                    t.starts_with("| audit-") || t.starts_with("| plat-")
                         || t.starts_with("| a-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")
                         || t.starts_with("| tcb-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")
                         || t.starts_with("| cnode-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| pci-")
@@ -500,7 +500,7 @@ mod tests {
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 8] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
+        const SUCCESSORS: [&str; 9] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_wire1;"];
         for (i, _) in lib.match_indices("\npub mod ") {
             let m = i + 1;
             if m <= rev1_pos {
@@ -543,7 +543,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted off merged truth"
         );
     }

@@ -512,7 +512,7 @@ mod tests {
         for token in [
             "Interrupt{",
             "authored:Option<AuthoredIrqConfig>,",
-            "authored:resources.irq_config(*source),",
+            "authored:resources.irq_config(source.source()),",
             "cap.with_interrupt_authored(InterruptAuthored{",
             "level:matches!(config.trigger,IrqTrigger::Level),",
             "active_low:matches!(config.polarity,IrqPolarity::ActiveLow),",

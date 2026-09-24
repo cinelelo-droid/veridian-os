@@ -547,7 +547,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    t.starts_with("| audit-")
+                    t.starts_with("| audit-") || t.starts_with("| plat-")
                         || t.starts_with("| a-") || t.starts_with("| pci-")
                         || t.starts_with("| tcb-") || t.starts_with("| pci-")
                         || t.starts_with("| cnode-") || t.starts_with("| pci-")
@@ -642,6 +642,6 @@ mod tests {
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
     }
 }

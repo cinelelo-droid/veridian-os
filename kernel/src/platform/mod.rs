@@ -63,8 +63,9 @@ pub mod validation;
 pub use builder::PlatformGraphBuilder;
 pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
 pub use device_tree::{
-    AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceResources, DeviceScope, DeviceTree,
-    DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny, MmioWindow, PlatformDevice,
+    AuthorityGrantClass, AuthorityRecord, DeclaredInterruptSource, DeviceId, DeviceResources,
+    DeviceScope, DeviceTree, DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny,
+    MmioWindow, PciMsiCapabilityEvidence, PlatformDevice,
 };
 pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};

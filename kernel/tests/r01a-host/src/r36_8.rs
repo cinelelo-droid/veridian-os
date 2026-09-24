@@ -52,7 +52,7 @@ mod tests {
     use crate::pci::device::Bdf;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{
-        DeviceId, DeviceTree, DeviceType, IommuIrState, PlatformDevice,
+        DeviceId, DeviceTree, DeviceType, IommuIrState, PciMsiCapabilityEvidence, PlatformDevice,
     };
     use crate::platform::interrupt::{InterruptSource, PciBdf};
     use crate::platform::ownership::{self, ClaimRecordState};
@@ -95,6 +95,14 @@ mod tests {
         ((bdf.0 as u64) << 16) | ((bdf.1 as u64) << 11) | ((bdf.2 as u64) << 8)
     }
 
+    /// plat-wire: the record's MSI-X declaration must carry covering
+    /// cap-header evidence — the door's kind check consumes it (a
+    /// declaration without evidence mints nothing).
+    const MSI_EVIDENCE: PciMsiCapabilityEvidence = PciMsiCapabilityEvidence {
+        msi_offset: None,
+        msix_offset: Some(0xB0),
+    };
+
     fn msi_tree() -> &'static DeviceTree<512> {
         let mut tree = DeviceTree::<512>::new();
         tree.register_device(
@@ -106,7 +114,9 @@ mod tests {
                     bdf: pci_bdf(MSI_BDF),
                     table_entry: 0,
                 },
-            ),
+            )
+            .try_with_msi_capability(MSI_EVIDENCE)
+            .unwrap(),
         )
         .unwrap();
         Box::leak(Box::new(tree))

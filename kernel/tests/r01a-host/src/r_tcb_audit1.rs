@@ -659,7 +659,7 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
-                    line.starts_with("| audit-")
+                    line.starts_with("| audit-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
                         || line.starts_with("| cap-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
                         || line.starts_with("| i") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")

@@ -155,7 +155,8 @@ mod tests {
     /// The review lane's residual pin was re-aimed at
     /// equal-or-greater strength — the frozen buggy-truth needles are
     /// gone, the post-fix ordering shapes are asserted, and
-    /// `pub mod r_pci_rev1_corr;` is the LAST pub mod of lib.rs.
+    /// `pub mod r_pci_rev1_corr;` is the LAST pub mod of lib.rs
+    /// (successor-whitelist shape — r_plat_wire1 admitted).
     #[test]
     fn rev1_pins_re_aimed_and_lib_last_mod() {
         let rev1 = read_anchor(REV1_PINS);
@@ -189,7 +190,7 @@ mod tests {
         assert!(rev1_pos < mine, "r_pci_rev1_corr not after r_pci_rev1");
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
-        const SUCCESSORS: [&str; 0] = [];
+        const SUCCESSORS: [&str; 1] = ["pub mod r_plat_wire1;"];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -237,7 +238,7 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
-                    line.starts_with("| audit-") || line.starts_with("| pci-")
+                    line.starts_with("| audit-") || line.starts_with("| plat-") || line.starts_with("| pci-")
                         || line.starts_with("| a-") || line.starts_with("| pci-")
                         || line.starts_with("| tcb-") || line.starts_with("| pci-")
                         || line.starts_with("| cnode-") || line.starts_with("| pci-")
@@ -331,7 +332,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 146_670, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74
+            (246, 147_380, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -345,7 +346,10 @@ mod tests {
         let r0 = read_anchor(R0_14);
         assert!(r0.contains("146,596"), "R0_14 headline drifted");
         assert!(r0.contains("2,962"), "R0_14 acpi/ cluster row drifted");
-        assert!(r0.contains("42,014"), "R0_14 platform/ cluster row drifted");
+        // Re-aim (plat-wire-1): platform/ grew +503 — the
+        // DeclaredInterruptSource/evidence/author surface on
+        // device_tree + the EndpointMsi join in iommu_wiring.
+        assert!(r0.contains("42,517"), "R0_14 platform/ cluster row drifted");
         assert!(
             r0.contains("(xxxiv) +23"),
             "R0_14 missing hop (xxxiv) — the pci-r1-corr carry"

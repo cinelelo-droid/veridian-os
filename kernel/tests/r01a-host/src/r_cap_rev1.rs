@@ -518,7 +518,7 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             let r = next_row.trim_start();
             assert!(
-                r.starts_with("| audit-")
+                r.starts_with("| audit-") || r.starts_with("| plat-")
                     || r.starts_with("| a-") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
                     || r.starts_with("| cap-") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
                     || r.starts_with("| i") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")

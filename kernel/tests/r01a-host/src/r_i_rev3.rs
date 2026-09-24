@@ -643,7 +643,7 @@ mod tests {
         // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[rev_pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-")
+                next_row.starts_with("| audit-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| a-") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| i") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| cap-") || next_row.starts_with("| pci-") || next_row.starts_with("| mem-") || next_row.starts_with("| pci-")
@@ -661,7 +661,7 @@ mod tests {
                     || prev_row.starts_with("| a-v1-corr |") || prev_row.starts_with("| pci-")
                     || prev_row.starts_with("| i-rev-2 |") || prev_row.starts_with("| pci-")
                     || prev_row.starts_with("| i-rev-1 |") || prev_row.starts_with("| pci-")
-                    || prev_row.starts_with("| audit-") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| audit-") || prev_row.starts_with("| plat-") || prev_row.starts_with("| pci-")
                     || prev_row.starts_with("| a-") || prev_row.starts_with("| pci-")
                     || prev_row.starts_with("| i") || prev_row.starts_with("| pci-")
                     || prev_row.starts_with("| U") || prev_row.starts_with("| pci-")

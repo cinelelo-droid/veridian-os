@@ -26,8 +26,8 @@ use heapless::Vec;
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::device_tree::{
     ChainVerdict, DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId,
-    MmioWindow, PlatformDevice, RmrrDenyEntry, Sec65Evidence, MAX_BINDABLE_IRQ_LINE,
-    MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
+    MmioWindow, PciMsiCapabilityEvidence, PlatformDevice, RmrrDenyEntry, Sec65Evidence,
+    MAX_BINDABLE_IRQ_LINE, MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{
@@ -285,8 +285,8 @@ fn isa_line_declared<const N: usize>(tree: &DeviceTree<N>, line: u16) -> bool {
         device
             .resources()
             .irq_sources()
-            .any(|source| {
-                matches!(source, InterruptSource::LegacyIsaLine { line: declared } if *declared == line)
+            .any(|entry| {
+                matches!(entry.source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line)
             })
             || (!device.interrupt_source_synthetic()
                 && matches!(device.interrupt_source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line && line != 0))
@@ -371,8 +371,8 @@ fn author_one<const N: usize>(
     let Some(device) = tree.device(&id) else {
         return EndpointIrqVerdict::RecordAbsent;
     };
-    if device.resources().irq_sources().any(|source| {
-        matches!(source, InterruptSource::LegacyIsaLine { line: declared } if *declared == line)
+    if device.resources().irq_sources().any(|entry| {
+        matches!(entry.source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line)
     }) {
         return EndpointIrqVerdict::AlreadyDeclared { line };
     }
@@ -975,5 +975,182 @@ fn author_sec65_one<const N: usize>(
         // — a conflicting re-authorization refused.
         Err(PlatformError::NodeNotFound) => EndpointSec65Verdict::RecordAbsent,
         Err(_) => EndpointSec65Verdict::Conflict,
+    }
+}
+
+/// plat-wire (F-PLAT-1-2 / leg (a)): one type-1 DMAR endpoint scope's
+/// probed MSI capability evidence — the standard-list cap-header
+/// offsets the ECAM enumeration's walk observed on the endpoint's
+/// `PciDevice`, carried across the unsafe boundary as a plain value
+/// like the INTx/BAR/chain probes. The join's author pass graduates
+/// the record's synthetic `PciMsi{bdf,0}` placeholder to a real
+/// declaration only through this evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndpointMsiProbe {
+    /// The endpoint record's PCI identity (the BDF the join authors).
+    pub bdf: PciBdf,
+    /// MSI (0x05) cap-header offset within the standard list, when the
+    /// enumeration walk observed it.
+    pub msi_offset: Option<u8>,
+    /// MSI-X (0x11) cap-header offset within the standard list, when
+    /// the enumeration walk observed it.
+    pub msix_offset: Option<u8>,
+    /// The list walk broke on a malformed link — cap absence is
+    /// unproven (observed offsets still name real caps).
+    pub list_malformed: bool,
+}
+
+/// plat-wire: bound for the MSI-evidence probe list — one entry per
+/// type-1 DMAR endpoint scope, the same bound [`MAX_CHAIN_PROBES`]
+/// mirrors (`MAX_DMAR_DRHDS` × `MAX_DEVICE_SCOPES`).
+pub const MAX_MSI_PROBES: usize = MAX_IRQ_PROBES;
+
+/// plat-wire: bound for the MSI-evidence verdict journal — one verdict
+/// per endpoint scope evaluated.
+pub const MAX_MSI_VERDICTS: usize = MAX_MSI_PROBES;
+
+/// The join's per-endpoint MSI-evidence authoring outcome — the
+/// sibling journal of [`EndpointIrqVerdict`]/[`EndpointMmioVerdict`]/
+/// [`EndpointSec65Verdict`], emitted as `P-WIRE-MSI` markers by the
+/// caller (platform modules do not log).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointMsiVerdict {
+    /// Real capability evidence authored: the record's primary now
+    /// declares the first proven kind (`PciMsi` preferred for kind
+    /// continuity with the placeholder; `PciMsiX` when only MSI-X
+    /// proved), and a second proven kind carries a real `irq_sources`
+    /// entry. The fields name the offsets the walk observed.
+    Authored {
+        /// Proven MSI cap-header offset.
+        msi: Option<u8>,
+        /// Proven MSI-X cap-header offset.
+        msix: Option<u8>,
+    },
+    /// The primary graduated to real evidence, but a second proven
+    /// kind found `irq_sources` full — its declaration is dropped,
+    /// journaled honestly (the primary still declares real evidence).
+    PartialCapacity {
+        /// Proven MSI cap-header offset.
+        msi: Option<u8>,
+        /// Proven MSI-X cap-header offset.
+        msix: Option<u8>,
+    },
+    /// The record already declares identical real evidence — the
+    /// authoring pass stays idempotent.
+    AlreadyReal {
+        /// Proven MSI cap-header offset.
+        msi: Option<u8>,
+        /// Proven MSI-X cap-header offset.
+        msix: Option<u8>,
+    },
+    /// The walk ran and proved no MSI-class capability (well-formed
+    /// list or no list at all): the record keeps its synthetic
+    /// marker — honest degrade, never a fabricated route.
+    CapabilityAbsent,
+    /// The list walk broke on a malformed link or hop bound — cap
+    /// state is unproven, so nothing is authored and the record keeps
+    /// its synthetic marker (same honest degrade; distinct verdict so
+    /// the journal can tell "proven absent" from "unproven").
+    MalformedList,
+    /// No probe reached this endpoint — no config-space read happened
+    /// (the function was not enumerable under the MCFG); the record
+    /// keeps its synthetic marker.
+    Unprobed,
+    /// The record refused the evidence — a conflicting real
+    /// declaration already stands (authored evidence never silently
+    /// diverges).
+    Conflict,
+    /// No record names the BDF (defensive — a completed join authored
+    /// it; a rejected install never reaches the consumer).
+    RecordAbsent,
+}
+
+/// plat-wire / F-PLAT-1-2: author each type-1 endpoint's probed MSI
+/// capability evidence onto its record — the inventory pass, sibling
+/// of [`author_endpoint_irqs`]/[`author_endpoint_bars`]/
+/// [`author_endpoint_sec65`], riding the same pinned call shape as a
+/// sibling call inside `install_from_madt`. Fail-closed per endpoint:
+/// `msi_offset`/`msix_offset` observed ⇒ the record's primary (and,
+/// for a dual-capability function, an `irq_sources` entry) graduates
+/// from the join's synthetic placeholder to a real declaration;
+/// unprobed, malformed, or cap-absent endpoints keep the marker —
+/// honest degrade, never fabricate. `verdicts` journals every
+/// decision, in `endpoints` order, for the caller's `P-WIRE-MSI`
+/// markers.
+pub fn author_endpoint_msi<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    endpoints: &[PciBdf],
+    probes: &[EndpointMsiProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointMsiVerdict), MAX_MSI_VERDICTS>,
+) {
+    for &bdf in endpoints {
+        let _ = verdicts.push((bdf, author_msi_one(tree, bdf, probes)));
+    }
+}
+
+/// Author one endpoint's probed MSI evidence, journalling the outcome.
+fn author_msi_one<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    bdf: PciBdf,
+    probes: &[EndpointMsiProbe],
+) -> EndpointMsiVerdict {
+    let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
+        return EndpointMsiVerdict::Unprobed;
+    };
+    if probe.msi_offset.is_none() && probe.msix_offset.is_none() {
+        return if probe.list_malformed {
+            EndpointMsiVerdict::MalformedList
+        } else {
+            EndpointMsiVerdict::CapabilityAbsent
+        };
+    }
+    let id = DeviceId::Pci(bdf);
+    let evidence = PciMsiCapabilityEvidence {
+        msi_offset: probe.msi_offset,
+        msix_offset: probe.msix_offset,
+    };
+    // Prefer the MSI kind for the primary — the placeholder's own
+    // kind, so a proven MSI endpoint's real declaration is the same
+    // source value the fabrication stood in for. MSI-X-only functions
+    // declare `PciMsiX{bdf,0}` (the walk proved that kind).
+    let primary = if probe.msi_offset.is_some() {
+        InterruptSource::PciMsi { bdf, message: 0 }
+    } else {
+        InterruptSource::PciMsiX {
+            bdf,
+            table_entry: 0,
+        }
+    };
+    let authored = match tree.author_msi_interrupt_source(&id, primary, evidence) {
+        Ok(authored) => authored,
+        // `NodeNotFound` — no record names the scope; `InvalidProperty`
+        // — the record already carries a different real declaration.
+        Err(PlatformError::NodeNotFound) => return EndpointMsiVerdict::RecordAbsent,
+        Err(_) => return EndpointMsiVerdict::Conflict,
+    };
+    let mut partial = false;
+    if probe.msi_offset.is_some() && probe.msix_offset.is_some() {
+        // A dual-capability endpoint declares both kinds once each:
+        // MSI rides the primary, MSI-X an `irq_sources` entry.
+        match tree.author_msi_irq_source(
+            &id,
+            InterruptSource::PciMsiX {
+                bdf,
+                table_entry: 0,
+            },
+            evidence,
+        ) {
+            Ok(_) => {}
+            Err(PlatformError::DeviceCapacityExceeded) => partial = true,
+            Err(_) => return EndpointMsiVerdict::Conflict,
+        }
+    }
+    let (msi, msix) = (probe.msi_offset, probe.msix_offset);
+    if partial {
+        EndpointMsiVerdict::PartialCapacity { msi, msix }
+    } else if authored {
+        EndpointMsiVerdict::Authored { msi, msix }
+    } else {
+        EndpointMsiVerdict::AlreadyReal { msi, msix }
     }
 }

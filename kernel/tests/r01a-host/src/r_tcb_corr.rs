@@ -328,7 +328,7 @@ mod tests {
                 // family — the userland lanes append at the ledger's
                 // end like every other family does.
                 assert!(
-                    line.starts_with("| audit-")
+                    line.starts_with("| audit-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| pci-")
                         || line.starts_with("| U") || line.starts_with("| pci-")
                         || line.starts_with("| vmm-") || line.starts_with("| pci-")

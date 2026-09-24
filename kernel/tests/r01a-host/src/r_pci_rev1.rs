@@ -404,9 +404,13 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join("");
+        // Re-aim (plat-wire-1): the enumeration cap-evidence walk
+        // added 4 masked extractions/const casts in ecam.rs —
+        // `(command_status >> 16) as u16`, `CAP_PTR_OFFSET as u16`,
+        // `& 0xff) as u16` ×2 — all the same fielded classes.
         assert_eq!(
             count_occurrences(&pci, "as u16"),
-            17,
+            21,
             "pci/ as-u16 census drifted — re-census truncations"
         );
         // Every `as u16` in pci/ is a field extraction: a `>>`/`&`-
@@ -419,8 +423,10 @@ mod tests {
             let legit = line.contains(">>")
                 || line.contains("& 0xFF")
                 || line.contains("& 0xffff")
+                || line.contains("& 0xff")
                 || line.contains("index as u16")
                 || line.contains("dump[")
+                || line.contains("CAP_PTR_OFFSET")
                 || line.contains("vendor_device as u16")
                 || line.contains("command_status as u16")
                 || line.contains("body as u16");
@@ -459,9 +465,15 @@ mod tests {
             "enumerator gained a caller — carry state drifted"
         );
         let dev = read_anchor(DEVICE);
+        // Re-aim (plat-wire-1): the record-layer half of the carry
+        // state is resolved — `PciDevice` carries `capability_evidence`
+        // now; the enumerator stays zero-caller (asserted above).
         assert!(
-            !dev.contains("msi") && !dev.contains("Msi") && !dev.contains("capab"),
-            "PciDevice gained capability fields — carry state drifted"
+            dev.contains("pub capability_evidence: PciCapabilityEvidence")
+                && dev.contains("pub msi_offset: Option<u8>")
+                && dev.contains("pub msix_offset: Option<u8>")
+                && dev.contains("pub list_malformed: bool"),
+            "carry state drifted — the enumeration record lost its capability evidence"
         );
     }
 
@@ -469,7 +481,7 @@ mod tests {
 
     /// The two filed residuals are re-aimed at the fixed truth:
     /// Re-aim (pci-r1-corr): recount cells re-derived 146_573 -> 146_596 on the
-    /// lane tree; merged truth 146_670 after the interleaved a-plat-corr.
+    /// lane tree; merged truth 147_380 after the interleaved a-plat-corr.
     /// F-PCI-REV-1-1 — RESOLVED (pci-r1-corr): the hop-domain gate
     /// now lives INSIDE the PCI scope-type arm
     /// (`matches!(scope_type, ENDPOINT | BRIDGE)`) — unknown scope
@@ -604,11 +616,11 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
-            "| corr", "| iommu-", "| lo", "| pci",
+            "| corr", "| iommu-", "| lo", "| pci", "| plat-",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -639,7 +651,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 3] = ["pub mod r_pci_r1_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
+        const SUCCESSORS: [&str; 4] = ["pub mod r_pci_r1_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_wire1;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;")
@@ -678,7 +690,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted off merged truth"
         );
     }

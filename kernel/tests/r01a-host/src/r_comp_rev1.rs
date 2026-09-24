@@ -465,12 +465,12 @@ mod tests {
         // Re-aim (a-iommu-corr, merged): +489 LoC →
         // 146,500 / 570 / 135.
         // Re-aim (iommu-r1-corr): +66 LoC → 146,500.
-        assert_eq!(loc, 146_670, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!(loc, 147_380, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
         // 146,422 / 570 / 135.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!(loc, 146_670, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!(loc, 147_380, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");
@@ -542,7 +542,7 @@ mod tests {
         );
         for next_row in &rows[pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-")
+                next_row.starts_with("| audit-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| a-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| arch-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| boot-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")

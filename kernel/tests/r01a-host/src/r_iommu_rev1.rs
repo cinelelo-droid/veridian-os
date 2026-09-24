@@ -585,11 +585,11 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 24] = [
+        const FAMILIES: [&str; 25] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U",
             "| sys", "| virt-", "| arch-", "| boot-", "| comp-",
             "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-", "| mem-", "| sch-", "| cap-",
-            "| contrib", "| G", "| i", "| u", "| corr",
+            "| contrib", "| G", "| i", "| u", "| corr", "| plat-",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -655,7 +655,7 @@ mod tests {
         // 246 files / 146,500.
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted"
         );
     }

@@ -699,7 +699,7 @@ mod tests {
         // 246 files / 146,500.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
@@ -765,7 +765,7 @@ mod tests {
         );
         for next_row in &rows[pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-")
+                next_row.starts_with("| audit-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| a-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| i") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
                     || next_row.starts_with("| cap-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")

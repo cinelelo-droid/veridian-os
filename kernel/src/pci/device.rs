@@ -47,6 +47,22 @@ pub struct PciBar {
     pub kind: BarKind,
 }
 
+/// The standard capability-list walk's product for one enumerated
+/// function — the CAP-structure evidence the ECAM read observed
+/// (plat-wire). A `None` offset means "not observed": proven-absent
+/// only when the walk completed (`list_malformed == false`),
+/// unproven otherwise.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PciCapabilityEvidence {
+    /// MSI (0x05) cap-header offset within the standard list.
+    pub msi_offset: Option<u8>,
+    /// MSI-X (0x11) cap-header offset within the standard list.
+    pub msix_offset: Option<u8>,
+    /// The list walk broke on a malformed link — offsets still name
+    /// caps observed before the break, but absence is unproven.
+    pub list_malformed: bool,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct PciDevice {
     pub bdf: Bdf,
@@ -63,6 +79,9 @@ pub struct PciDevice {
     pub secondary_bus: Option<u8>,
     pub subordinate_bus: Option<u8>,
     pub bars: [Option<PciBar>; 6],
+    /// The standard-list capability evidence the enumeration's walk
+    /// observed — populated by `ecam::read_device`, never fabricated.
+    pub capability_evidence: PciCapabilityEvidence,
 }
 
 impl PciDevice {
