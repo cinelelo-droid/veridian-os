@@ -30,8 +30,8 @@ VERDICT: fixes-landed — F-SHARED-1-1..8 closed, all re-aimed
 GATES RUN (verbatim):
   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
-    → test result: ok. 4482 passed; 0 failed; 19 ignored
-    (baseline 4463 + r_shared_corr 13 + union-case growth; see TAIL below)
+    → test result: ok. 4476 passed; 0 failed; 19 ignored
+    (baseline 4463 + r_shared_corr 13; see TAIL below)
   bash tools/check-abi-freeze.sh
     → PASS: frozen surface identical to committed manifest
     (amendment row a-shared-corr recorded in [amendments]; dispatch
@@ -46,8 +46,8 @@ GATES RUN (verbatim):
     → clean (zero errors)
 
 GATE TAIL (host suite, verbatim):
-  test result: ok. 4482 passed; 0 failed; 19 ignored; 0 measured;
-  0 filtered out; finished in ~3s
+  test result: ok. 4476 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.91s
 
 GATE TAIL (abi freeze, verbatim):
   PASS: conformance/abi-freeze-1.0.manifest.txt is identical to the
