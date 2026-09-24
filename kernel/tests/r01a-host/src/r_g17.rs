@@ -436,9 +436,10 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (u24): `| U` wave rows may follow `| g17`.
+        // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
         assert!(
-            last.starts_with("| g") || last.starts_with("| U"),
-            "the last U-ledger row is not a `| g`/`| U` wave row"
+            last.starts_with("| g") || last.starts_with("| U") || last.starts_with("| plat-"),
+            "the last U-ledger row is not a `| g`/`| U`/`| plat-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
         let g17 = rows
@@ -508,7 +509,12 @@ mod tests {
             .position(|l| l.trim() == "pub mod r_g17;")
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_u24;"];
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        const SUCCESSORS: [&str; 3] = [
+            "pub mod r_u24;",
+            "pub mod r_plat_wire2;",
+            "pub mod r_plat_wire2_rev;",
+        ];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()),
@@ -545,7 +551,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_471, 570, 135),
+            (246, 147_624, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

@@ -535,9 +535,10 @@ mod tests {
             .collect();
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (ai-g17): `| g` wave rows may follow.
+        // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
         assert!(
-            last_any.starts_with("| U") || last_any.starts_with("| g"),
-            "the last U-ledger row must be a `| U` or `| g` wave row (found: {last_any})"
+            last_any.starts_with("| U") || last_any.starts_with("| g") || last_any.starts_with("| plat-"),
+            "the last U-ledger row must be a `| U` or `| g` or `| plat-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -575,7 +576,13 @@ mod tests {
             .position(|l| *l == "pub mod r_u22;")
             .expect("r_u22 registered");
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
-        const SUCCESSORS: [&str; 2] = ["pub mod r_g17;", "pub mod r_u24;"];
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        const SUCCESSORS: [&str; 4] = [
+            "pub mod r_g17;",
+            "pub mod r_u24;",
+            "pub mod r_plat_wire2;",
+            "pub mod r_plat_wire2_rev;",
+        ];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),
@@ -584,8 +591,12 @@ mod tests {
         }
         let last_mod = mods.last().expect("no mods");
         // Successor-whitelist: r_u24 appended at lib.rs END.
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         assert!(
-            *last_mod == "pub mod r_u22;" || *last_mod == "pub mod r_u24;",
+            *last_mod == "pub mod r_u22;"
+                || *last_mod == "pub mod r_u24;"
+                || *last_mod == "pub mod r_plat_wire2;"
+                || *last_mod == "pub mod r_plat_wire2_rev;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }
