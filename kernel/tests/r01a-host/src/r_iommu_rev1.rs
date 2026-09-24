@@ -647,13 +647,15 @@ mod tests {
         // Merged truth at `87a2ce86`: the corrective's +489 LoC /
         // +6 unsafe / +2 asm! over the audit merge's 145,828/564/133,
         // carrying the lane-cut + cnode-r1 + tcb-r1 deltas through the
-        // union merge → 146,488. Re-aim (iommu-r1-corr): the
+        // union merge → 146,500. Re-aim (iommu-r1-corr): the
         // F-IOMMU-REV-1-* discharge adds +66 LoC (+0 unsafe +0 asm!) →
-        // 146,488 — r42_2/r42_6 cells, inventory tails, and R0_14's
+        // 146,500 — r42_2/r42_6 cells, inventory tails, and R0_14's
         // hop-(xxxi) row all agree.
+        // Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
+        // 246 files / 146,500.
         assert_eq!(
             (files, loc, uns, asm),
-            (248, 146_488, 570, 135),
+            (246, 146_500, 570, 135),
             "kernel/src recount drifted"
         );
     }

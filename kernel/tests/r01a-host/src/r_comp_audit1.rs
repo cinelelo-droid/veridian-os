@@ -157,7 +157,9 @@ mod tests {
             .find("crate::mm::vmm::register_vspace_record(")
             .expect("register_vspace_record missing");
         let load_pos = flat_c
-            .find("crate::loader::elf::load_elf(elf,vspace,None)")
+            // Re-aim (a-lo-corr): load_elf gained the initramfs_size
+            // arg for the F-LO-1-3 reserved-window check.
+            .find("crate::loader::elf::load_elf(elf,vspace,None,0)")
             .expect("load_elf missing");
         assert!(
             rec_pos < load_pos,

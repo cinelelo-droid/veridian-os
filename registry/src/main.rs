@@ -3,39 +3,83 @@
 
 use core::panic::PanicInfo;
 use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-use libveridian::syscalls::{cnode_revoke, ipc_receive, ipc_reply_recv, print};
+use libveridian::syscalls::{
+    cnode_revoke, ipc_receive, ipc_reply_recv, print, tcb_bind_thread, thread_id,
+};
 use libveridian::types::{
-    CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
+    CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters,
+    REGISTRY_PROBE_TCB_SLOT, RecvOutput,
 };
 
 const MAX_SERVICES: usize = 32;
 
 struct Registry {
-    services: [(ServiceName, u64); MAX_SERVICES],
+    // F-LO-1-8: each row also carries the registrar's tid (kernel-
+    // written `sender_tid` on delivery — unforgeable) so the sweep can
+    // prove a dead holder instead of serving its row forever.
+    services: [(ServiceName, u64, u64); MAX_SERVICES],
     count: usize,
 }
 
 impl Registry {
     const fn new() -> Self {
         Self {
-            services: [(ServiceName([0; 32]), 0); MAX_SERVICES],
+            services: [(ServiceName([0; 32]), 0, 0); MAX_SERVICES],
             count: 0,
         }
     }
 
-    fn register(&mut self, name: ServiceName, cap: u64) -> bool {
+    fn register(&mut self, name: ServiceName, cap: u64, owner_tid: u64) -> bool {
         if self.count >= MAX_SERVICES {
             return false;
         }
-        self.services[self.count] = (name, cap);
+        self.services[self.count] = (name, cap, owner_tid);
         self.count += 1;
         true
     }
 
-    fn lookup(&self, name: &ServiceName) -> Option<u64> {
+    /// Releases row `i` — revokes the kept endpoint deposit (the
+    /// receiver CSpace is bounded) and removes the row. Swap-remove is
+    /// order-safe: names are unique (NAME_TAKEN gates duplicates).
+    fn release(&mut self, i: usize) {
+        let _ = cnode_revoke(self.services[i].1);
+        self.services[i] = self.services[self.count - 1];
+        self.count -= 1;
+        print("[registry] reaped dead-holder row\n");
+    }
+
+    /// F-LO-1-8: the dead-holder sweep — probes every row's owner tid
+    /// through the init-minted scratch TCB (the same
+    /// `SYS_TCB_BIND_THREAD` liveness discipline tmpfs's sessions-full
+    /// sweep and the spawn door's band reaper established: the bind
+    /// fails iff the tid has no live thread; its priority-apply on a
+    /// live thread is the same-priority no-op, retype default 128).
+    /// Caller only reaches here with the probe armed — nothing is
+    /// reclaimed without proof.
+    fn sweep_dead(&mut self) {
+        let mut i = 0;
+        while i < self.count {
+            if tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err() {
+                self.release(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<u64> {
         let target = name.to_str();
         for i in 0..self.count {
             if self.services[i].0.to_str() == target {
+                // F-LO-1-8: a row whose owner tid is proven dead is
+                // released, never served — otherwise a dead service's
+                // endpoint cap is handed out to callers forever.
+                if probe_armed
+                    && tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err()
+                {
+                    self.release(i);
+                    return None;
+                }
                 return Some(self.services[i].1);
             }
         }
@@ -48,6 +92,15 @@ pub extern "C" fn _start() -> ! {
     let endpoint = CHILD_CSPACE_REGISTRY_SLOT;
     let mut registry = Registry::new();
     let mut out = RecvOutput::new();
+
+    // F-LO-1-8: arm the sweep's liveness probe — init mints a scratch
+    // TCB at REGISTRY_PROBE_TCB_SLOT (WRITE|REVOKE: WRITE opens the
+    // bind door, REVOKE admits the rebind a sweep across roots needs).
+    // A self-bind proves the door works end-to-end (caller root ==
+    // target root always passes isolation). Unarmed → no sweep → the
+    // append-only posture stands (conservative: nothing reclaimed
+    // without proof).
+    let probe_armed = tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, thread_id()).is_ok();
 
     // Initial receive (no reply)
     ipc_receive(endpoint, &mut out);
@@ -63,7 +116,9 @@ pub extern "C" fn _start() -> ! {
         msg.words[4] = out.words[4];
         msg.info.label = out.label;
         msg.info.length = out.length as usize;
-        msg.info.extra_caps = out.extra_caps_count as usize;
+        // A-LO-1-4: no extra_caps copy — the decoders read
+        // `msg.info.length` only; cap presence is gated on
+        // `out.extra_caps_count` at the REGISTER arm itself.
 
         let mut status = 0; // OK
         let mut reply_cap = None;
@@ -93,11 +148,22 @@ pub extern "C" fn _start() -> ! {
                     // duplicate REGISTER refuses typed instead of
                     // appending an unreachable row (LOOKUP takes the
                     // first hit, so a dup would silently shadow).
-                    if registry.lookup(&req.name).is_some() {
+                    // F-LO-1-8: the consult is sweep-aware — a row
+                    // whose owner is proven dead is released, so a
+                    // respawned service's REGISTER no longer bricks
+                    // on its own stale NAME_TAKEN row.
+                    if registry.lookup(&req.name, probe_armed).is_some() {
                         status = 6; // NAME_TAKEN
                     } else if out.extra_caps_count > 0 {
                         let cap_cptr = out.cap_slots[0];
-                        if !registry.register(req.name, cap_cptr) {
+                        // F-LO-1-8: admission sweeps dead holders
+                        // before refusing (tmpfs's sessions-full
+                        // discipline) — a full table of dead rows
+                        // reclaims rather than refuses.
+                        if probe_armed && registry.count >= MAX_SERVICES {
+                            registry.sweep_dead();
+                        }
+                        if !registry.register(req.name, cap_cptr, out.sender_tid) {
                             status = 3; // REGISTRY_FULL
                         }
                     } else {
@@ -109,7 +175,11 @@ pub extern "C" fn _start() -> ! {
             }
             OP_LOOKUP => {
                 if let Some(req) = LookupRequest::from_message(&msg) {
-                    if let Some(cap) = registry.lookup(&req.name) {
+                    // F-LO-1-8: sweep-aware — a dead holder's row is
+                    // reaped and answered NOT_FOUND rather than
+                    // serving a stale endpoint cap that parks every
+                    // caller's ipc_call forever.
+                    if let Some(cap) = registry.lookup(&req.name, probe_armed) {
                         status = 0; // OK
                         reply_cap = Some(cap);
                     } else {

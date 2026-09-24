@@ -307,7 +307,7 @@ mod tests {
             "alloc-block unwind residue: buddy free",
             "alloc-block residue: record push full",
             "unprogram_device_context(&mut *self, domain, bdf, false)",
-            "146_488",
+            "146_500",
             "F-IOMMU-REV-1-1 FIXED",
             "F-IOMMU-REV-1-2 FIXED",
             "F-IOMMU-REV-1-3 FIXED",
@@ -364,6 +364,7 @@ mod tests {
             "aw resolve",
             "alloc-block",
             "top_fn_body",
+            // report's own merge truth (a-lo-corr landed after).
             "146,488",
             "iommu-r1-corr.cmd.txt",
             "TCG-only",
@@ -441,7 +442,7 @@ mod tests {
     }
 
     /// Mechanical recount pinned at merged truth: 248 .rs /
-    /// 146,488 LoC / 570 lexical unsafe / 135 `asm!` — and the three
+    /// 146,500 LoC / 570 lexical unsafe / 135 `asm!` — and the three
     /// inventory doc tails carry the iommu-r1-corr recount row; R0_14's
     /// §2 table + §3 iommu/ row carry the re-derived figures.
     #[test]
@@ -477,7 +478,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (248, 146_488, 570, 135),
+            (246, 146_500, 570, 135),
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -486,16 +487,18 @@ mod tests {
                 d.contains("iommu-r1-corr recount row"),
                 "{doc} missing the lane recount row"
             );
-            assert!(d.contains("146,488"), "{doc} recount figure drifted");
+            assert!(d.contains("146,500"), "{doc} recount figure drifted");
         }
         let r0 = read_anchor(R0_14);
-        assert!(r0.contains("146,488"), "R0_14 headline drifted");
+        assert!(r0.contains("146,500"), "R0_14 headline drifted");
         assert!(r0.contains("8,443"), "R0_14 iommu/ cluster row drifted");
         assert!(
             r0.contains("(xxxi) +66"),
             "R0_14 missing hop (xxxi) — the iommu-r1-corr carry"
         );
         let md = read_anchor(CORR_MD);
+        // Report cites its own merge truth (146,488/248) — per-merge-row
+        // convention, living cells track 246/146,500.
         for needle in ["248", "146,488", "570", "135"] {
             assert!(md.contains(needle), "report recount cell missing {needle}");
         }

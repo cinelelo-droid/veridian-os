@@ -454,7 +454,8 @@ mod tests {
             (files, loc, unsafe_lines, asm_lines)
         }
         let (files, loc, uns, asm) = recount_kernel_src();
-        assert_eq!(files, 248, ".rs file count drifted: {files}");
+        // Re-aim (a-lo-corr): object/ deleted → 246.
+        assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-vmm-corr): merged truth recounts at
         // 145,088 / 564 — the VMM corrective's +325 LoC / +5 unsafe
         // over the a-ipc-corr merged base.
@@ -462,9 +463,12 @@ mod tests {
         // unsafe over the a-vmm-corr figure -> 145,828.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
         // Re-aim (a-iommu-corr, merged): +489 LoC →
-        // 146,488 / 570 / 135.
-        // Re-aim (iommu-r1-corr): +66 LoC → 146,488.
-        assert_eq!(loc, 146_488, "kernel/src LoC drifted: {loc}");
+        // 146,500 / 570 / 135.
+        // Re-aim (iommu-r1-corr): +66 LoC → 146,500.
+        assert_eq!(loc, 146_500, "kernel/src LoC drifted: {loc}");
+        // 146,422 / 570 / 135.
+        // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,500.
+        assert_eq!(loc, 146_500, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");

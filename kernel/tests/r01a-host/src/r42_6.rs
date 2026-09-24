@@ -368,11 +368,11 @@ mod tests {
         // F-CNODE-1-5 registry twins (cap/space) — 145,828 → 145,847;
         // the doc tails gained a cnode-r1-corr recount row each.
         // Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
-        // → 146,488 / 570 / 135; the doc tails gained an iommu-r1-corr
-        // recount row each.
-        const RECOUNT_CELL: usize = 146_488;
-        const DOC_CELL: &str = "146,488";
-        assert_eq!(files, 248, ".rs file count drifted: {files}");
+        // Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
+        // tails gained an a-lo-corr recount row each.
+        const RECOUNT_CELL: usize = 146_500;
+        const DOC_CELL: &str = "146,500";
+        assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the

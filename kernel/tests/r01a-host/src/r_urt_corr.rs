@@ -488,11 +488,12 @@ mod tests {
                 }
             }
         }
-        // Lane-cut 145,933; merged carries iommu-r1-corr +66 →
-        // 146,488. The lane itself is userland-only (zero kernel/src delta).
+        // Lane-cut 145,933; merged carries iommu-r1 +66 + a-lo-corr
+        // (-153 object/ +165) → 246 files / 146,500. Lane is
+        // userland-only (zero kernel/src delta of its own).
         assert_eq!(
             (files, loc),
-            (248, 146_488),
+            (246, 146_500),
             "kernel/src recount drifted — the lane is userland-only"
         );
     }

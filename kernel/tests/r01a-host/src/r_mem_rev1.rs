@@ -695,9 +695,11 @@ mod tests {
         // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
         // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
         // +6 unsafe / +2 asm! over the audit-merge figure.
+        // Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
+        // 246 files / 146,500.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 146_488, 570, 135),
+            (246, 146_500, 570, 135),
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

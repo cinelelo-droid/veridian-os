@@ -426,7 +426,9 @@ mod tests {
         let registry = flat(&read_anchor(REGISTRY));
         for needle in [
             "constMAX_SERVICES:usize=32;",
-            "self.services[self.count]=(name,cap);self.count+=1;",
+            // Re-aim (a-lo-corr): rows carry owner_tid for the
+            // dead-holder sweep (F-LO-1-8).
+            "self.services[self.count]=(name,cap,owner_tid);self.count+=1;",
             "self.services[i].0.to_str()==target",
             "ifout.badge!=0{",
         ] {
@@ -434,8 +436,9 @@ mod tests {
         }
         // Re-aimed: the dedup lives in the OP_REGISTER arm — a dup
         // name refuses typed NAME_TAKEN before the cap check.
+        // Re-aim (a-lo-corr): the consult is sweep-aware (probe_armed).
         assert!(
-            registry.contains("ifregistry.lookup(&req.name).is_some(){status=6;//NAME_TAKEN"),
+            registry.contains("ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"),
             "the NAME_TAKEN dedup gate moved"
         );
         assert!(

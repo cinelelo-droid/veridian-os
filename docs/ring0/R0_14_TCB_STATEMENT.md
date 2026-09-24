@@ -44,8 +44,8 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
-| `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **146,488** | **+6,104** |
+| `kernel/src` `.rs` files | 248 | **246** | −2 |
+| `kernel/src` LoC | 140,384 | **146,500** | **+6,116** |
 | lexical unsafe sites | 556 | **570** | +14 |
 | `asm!` invocations | 132 | **135** | +3 |
 
@@ -362,27 +362,38 @@ F-IOMMU-REV-1-1 `preserve_irte` plumbing through
 (the `preserve_irte` parameter on `unprogram_device_context`, the
 `if !preserve_irte` IRTE-leg gate, and the doc note) — 146,422
 carried to 146,488. Hop (xxxi) carries +0 `unsafe` +0 `asm!`.
+(xxxi) +12 — `a-lo-corr` (the audit-leftover-1 corrective,
+F-LO-1-1..10 + 9 notes): `loader/elf` +116 (the
+`USER_CANONICAL_TOP`-derived bound + whole-extent checked-arith +
+`Option` mint + reserved-window exclusion + span/capacity/class
+gates), `loader/mod` +21 (hoisted window consts + `initramfs_size`
+threading), `loader/inventory` +6 (checked_add), `mm/vmm` +16
+(USER-kernel-half belt ×2 + telemetry const alias),
+`syscall/abi` +3 (mechanical alias), `component/consumer` +4
+(module-root consts), `main` −1 (`mod object;`), `object/` −153
+(the dead module deleted — F-LO-1-9) — 146,488 carried to
+146,500. Hop (xxxii) carries +0 `unsafe` +0 `asm!` (the gates are
+all `forbid(unsafe_code)`-rooted safe code).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,475 | **282** | **88** | splits in §3.1 |
-| `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,965 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `mm/` | 10 | 5,471 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
+| `syscall/` | 5 | 8,968 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
 | `sched/` | 8 | 7,344 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
-| `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
+| `loader/` | 4 | 900 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,920 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,568 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
 | `platform/` | 55 | 41,934 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
-| `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
-| `object/` | 2 | 153 | 0 | 0 | — |
-| top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **146,488** | **570** | **135** | sums re-derived in-pin |
+| `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
+| top-level (`kernel/src/*.rs`) | 7 | 5,392 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **246** | **146,500** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

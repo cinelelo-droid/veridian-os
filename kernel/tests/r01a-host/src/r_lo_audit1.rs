@@ -46,8 +46,6 @@ mod tests {
     const LOADER: &str = "kernel/src/loader/mod.rs";
     const INV: &str = "kernel/src/loader/inventory.rs";
     const INVFILL: &str = "kernel/src/loader/inventory_fill.rs";
-    const OBJ: &str = "kernel/src/object/kernel_object.rs";
-    const OBJMOD: &str = "kernel/src/object/mod.rs";
     const TMPFS: &str = "tmpfs/src/main.rs";
     const VISION: &str = "vision_agent/src/main.rs";
     const REGISTRY: &str = "registry/src/main.rs";
@@ -166,15 +164,17 @@ mod tests {
     #[test]
     fn census_counts_and_constants() {
         for (path, loc) in [
-            (ELF, 306usize),
-            (LOADER, 241),
-            (INV, 67),
+            // Re-aim (a-lo-corr): post-fix LoC — elf.rs carries the new
+            // gate set + reserved-window table; mod.rs the hoisted
+            // window consts; inventory.rs the A-9 checked_add; vision
+            // the bounded retry; registry the owner_tid sweep.
+            (ELF, 422usize),
+            (LOADER, 262),
+            (INV, 73),
             (INVFILL, 143),
-            (OBJ, 148),
-            (OBJMOD, 5),
             (TMPFS, 660),
-            (VISION, 113),
-            (REGISTRY, 215),
+            (VISION, 127),
+            (REGISTRY, 285),
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
@@ -183,6 +183,12 @@ mod tests {
                 path
             );
         }
+        // Re-aim (a-lo-corr): the dead shadow module is DELETED — the
+        // OBJ/OBJMOD rows are gone, and the directory must not exist.
+        assert!(
+            !repo_root().join("kernel/src/object").exists(),
+            "kernel/src/object resurrected"
+        );
         // loader bounds constants.
         let elf = read_anchor(ELF);
         for needle in ["MAX_LOADED_PAGES", "USER_SPACE_LIMIT", "PT_LOAD", "PF_X", "PF_W"] {
@@ -211,43 +217,65 @@ mod tests {
         assert!(d3s.contains("D3_BULK_MAX"));
     }
 
-    /// F-LO-1-1 — `USER_SPACE_LIMIT` is 2^63: the non-canonical hole
-    /// aliases the kernel-half PML4 slots the new vspace shares; the
-    /// walk writes into kernel-shared tables unconditionally. Pin the
-    /// buggy shape, not the fix — audit lane does not fix.
+    /// F-LO-1-1 — Re-aim (a-lo-corr): FIXED. The bound derives from
+    /// the paging layer's single constant (`USER_CANONICAL_TOP` + 1),
+    /// the whole phdr extent is checked under checked-arith, the
+    /// sibling literal census is unified, and map_page_no_flush /
+    /// map_huge_page carry the USER-kernel-half belt.
     #[test]
     fn f_lo_1_1_user_space_limit_aliases_kernel_half() {
         let elf = read_anchor(ELF);
-        // The wrong constant at both check sites.
+        // The wrong 2^63 literal is gone entirely; ONE derived bound.
         assert_eq!(
-            count_occurrences(&elf, "const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000"),
-            2,
-            "USER_SPACE_LIMIT const drift"
+            count_occurrences(&elf, "0x8000_0000_0000_0000"),
+            0,
+            "2^63 literal still present"
         );
+        assert_eq!(
+            count_occurrences(&elf, "const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;"),
+            1,
+            "USER_SPACE_LIMIT must derive from the paging constant once"
+        );
+        assert!(elf.contains("use crate::mm::user_range::USER_CANONICAL_TOP;"));
         assert!(elf.contains("start_vaddr >= USER_SPACE_LIMIT"));
+        // Whole phdr extent under checked-arith, not just the start.
+        assert!(elf.contains("let end_vaddr = start_vaddr.checked_add(phdr.p_memsz)?"));
         assert!(elf.contains("end_vaddr > USER_SPACE_LIMIT"));
         assert!(elf.contains("header.e_entry >= USER_SPACE_LIMIT"));
-        // The non-canonical hole arithmetic: 2^47 passes the check
+        // The non-canonical hole is now REFUSED: 2^47 >= the bound
         // and selects PML4 index 256 — the kernel-half band.
         let hole_va: u64 = 0x0000_8000_0000_0000;
-        let limit: u64 = 0x8000_0000_0000_0000;
-        assert!(hole_va < limit, "2^47 is refused today");
+        let limit: u64 = 0x0000_8000_0000_0000; // USER_CANONICAL_TOP + 1
+        assert!(hole_va >= limit, "2^47 must now refuse");
         assert_eq!((hole_va >> 39) & 0x1FF, 256, "hole aliases kernel half");
         // The copy that shares the kernel's upper-half tables.
         let loader = read_anchor(LOADER);
         assert!(loader.contains("Copy the top half of the PML4 (entries 256-511)"));
         assert!(loader.contains("add(256 * 8)"));
-        // The walk: present upper-half entries are walked into shared
-        // tables; a shared huge PD entry is split; the final PTE write
-        // is unconditional (no occupancy check).
+        // The walk still splits shared huge entries and writes the
+        // leaf unconditionally — but a USER page can no longer reach
+        // it: the belt refuses USER at kernel-half PML4 indices in
+        // both map paths, ahead of the walk.
         let vmm = read_anchor(VMM);
         let body = fn_body(&vmm, "pub fn map_page_no_flush(");
         assert!(body.contains("PageTable::pte_present(pml4.entries[pml4_idx])"));
         assert!(body.contains("PageTable::pte_huge(pd.entries[pd_idx])"));
         assert!(body.contains("Split 2 MiB huge page into 512"));
         assert!(flat(body).contains("pt.entries[pt_idx]=(phys.as_u64()&PTE_ADDR_MASK)|flags.bits();"));
-        // Between resolving the PT and writing the PTE there is no
-        // occupancy check — the write is unconditional (the
+        assert!(flat(body).contains(
+            "ifflags.contains(PageFlags::USER)&&virt.pml4_index()>=256{returnErr"
+        ));
+        let huge = fn_body(&vmm, "pub fn map_huge_page(");
+        assert!(flat(huge).contains(
+            "ifflags.contains(PageFlags::USER)&&virt.pml4_index()>=256{returnErr"
+        ));
+        assert_eq!(
+            count_occurrences(&vmm, "user page may not map into the kernel half"),
+            2,
+            "kernel-half belt missing on one map path"
+        );
+        // Between resolving the PT and writing the PTE there is still
+        // no occupancy check — the write is unconditional (the
         // `pte_present(pt.entries[pt_idx])` needles at unmap sites
         // elsewhere in the file are a different leg, honestly named).
         let pt_walk = body
@@ -261,27 +289,52 @@ mod tests {
             !body[pt_walk..write_at].contains("pte_present"),
             "map_page_no_flush gained an occupancy check"
         );
+        // Sibling-literal census: the user-half boundary appears at
+        // exactly one authoritative site kernel-wide (user_range.rs);
+        // abi.rs is a mechanical alias.
+        let abi = read_anchor("kernel/src/syscall/abi.rs");
+        assert!(flat(&abi).contains(
+            "pub(crate)constUSER_CANONICAL_TOP:u64=crate::mm::user_range::USER_CANONICAL_TOP;"
+        ));
+        let root = repo_root().join("kernel/src");
+        let mut stack = vec![root];
+        let mut bound_literals = 0usize;
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    let src = String::from_utf8_lossy(&bytes);
+                    bound_literals += count_occurrences(&src, "0x0000_7FFF_FFFF_FFFF");
+                    bound_literals += count_occurrences(&src, "0x8000_0000_0000_0000");
+                }
+            }
+        }
+        assert_eq!(bound_literals, 1, "user-half boundary literal drifted");
     }
 
-    /// F-LO-1-2 — `segment_page_flags` mints WRITABLE+executable for
-    /// `PF_W|PF_X`; the first-map arm feeds it to `map_page`'s W^X
-    /// `panic!` — `merge_page_flags` refuses the same shape via
-    /// `Option` but is consulted only on the dedup path.
+    /// F-LO-1-2 — Re-aim (a-lo-corr): FIXED. `segment_page_flags`
+    /// refuses W+X at the mint via `Option`, and the load path
+    /// propagates the refusal — the W^X `panic!` is unreachable from
+    /// the loader.
     #[test]
     fn f_lo_1_2_rwx_segment_reaches_panic() {
         let elf = read_anchor(ELF);
         let mint = fn_body(&elf, "fn segment_page_flags(");
-        assert!(flat(mint).contains("if(p_flags&PF_W)!=0{flags=flags.union(PageFlags::WRITABLE);}"));
-        assert!(flat(mint).contains("if(p_flags&PF_X)==0{flags=flags.union(PageFlags::NO_EXECUTE);}"));
-        // The refusal exists — on the merge path only.
+        assert!(mint.contains("-> Option<PageFlags>"));
+        assert!(flat(mint).contains("if(p_flags&PF_W)!=0&&(p_flags&PF_X)!=0{returnNone;}"));
+        assert!(flat(mint).contains("Some(flags)"));
+        // The merge path still refuses the same shape via Option.
         let merge = fn_body(&elf, "fn merge_page_flags(");
         assert!(merge.contains("writable && executable"));
         assert!(flat(merge).contains("returnNone;"));
-        // The first-map arm feeds seg_flags straight into map_page.
+        // The first-map arm propagates the refusal, never mints W+X.
         let load = fn_body(&elf, "pub fn load_elf(");
-        assert!(load.contains("let seg_flags = segment_page_flags(phdr.p_flags);"));
+        assert!(load.contains("let seg_flags = segment_page_flags(phdr.p_flags)?;"));
         assert!(load.contains(".expect(\"Failed to map ELF segment page\")"));
-        // The panic arm.
+        // The panic arm still stands for non-loader callers (honest).
         let vmm = read_anchor(VMM);
         let mp = fn_body(&vmm, "pub fn map_page_no_flush(");
         assert!(mp.contains("panic!"));
@@ -299,12 +352,15 @@ mod tests {
         assert!(loader.contains("0x7000_0000_0000"));
         assert!(loader.contains("0x6000_0000_0000"));
         assert!(loader.contains("inventory::publish(&mut vspace)"));
+        // Re-aim (a-lo-corr): the call carries the initramfs size so
+        // the reserved-window check can bound the post-load window.
         let load_at = loader
-            .find("elf::load_elf(elf_data, pml4_frame, cache_color)")
+            .find("elf::load_elf(")
             .expect("load_elf call missing");
         let telem_at = loader.find("telemetry_user_va").expect("telemetry arm missing");
         assert!(load_at < telem_at, "map order drifted — ELF maps first");
-        // The consumer's stack-first order + reserved band.
+        // The consumer's stack-first order + reserved band (hoisted to
+        // module scope so the loader's table derives from it).
         let consumer = read_anchor(CONSUMER);
         assert!(consumer.contains("const STACK_TOP: u64 = 0x7FFF_FFFF_F000"));
         // inventory reserved VA.
@@ -313,117 +369,135 @@ mod tests {
         let vmm = read_anchor(VMM);
         let huge = fn_body(&vmm, "pub fn map_huge_page(");
         assert!(huge.contains("already mapped"));
+        // Re-aim (a-lo-corr): FIXED — the exclusion list consults the
+        // hoisted consts and refuses inside load_elf BEFORE any map.
+        let elf = read_anchor(ELF);
+        let load = fn_body(&elf, "pub fn load_elf(");
+        assert!(load.contains("vaddr_overlaps_reserved(start_page, end_page, initramfs_size)"));
+        let reserved_at = load
+            .find("vaddr_overlaps_reserved(start_page, end_page, initramfs_size)")
+            .unwrap();
+        let map_at = load
+            .find("for page in 0..num_pages")
+            .expect("map loop missing");
+        assert!(reserved_at < map_at, "reserved-window check must precede maps");
     }
 
-    /// F-LO-1-4 — the cumulative `MAX_LOADED_PAGES` arm fires after
-    /// allocate + zero + map.
+    /// F-LO-1-4 — Re-aim (a-lo-corr): FIXED. The cumulative
+    /// `MAX_LOADED_PAGES` arm fires BEFORE allocate + zero + map.
     #[test]
     fn f_lo_1_4_capacity_check_after_side_effects() {
         let elf = read_anchor(ELF);
         let load = fn_body(&elf, "pub fn load_elf(");
+        let cap_at = load
+            .find("loaded_pages_count >= MAX_LOADED_PAGES")
+            .expect("capacity arm missing");
         let alloc_at = load
             .find("allocate_with_color")
             .expect("PMM alloc missing");
         let map_at = load
             .find("expect(\"Failed to map ELF segment page\")")
             .expect("map arm missing");
-        let cap_at = load
-            .find("loaded_pages_count >= MAX_LOADED_PAGES")
-            .expect("capacity arm missing");
-        assert!(alloc_at < map_at && map_at < cap_at,
-            "capacity arm ordering drifted");
+        assert!(cap_at < alloc_at && alloc_at < map_at,
+            "capacity arm must consult before any side effect");
         // The per-segment bound exists (it is not the cumulative one).
         assert!(load.contains("num_pages > MAX_LOADED_PAGES"));
     }
 
-    /// F-LO-1-5..7 — the strictness nits: `e_entry` never checked
-    /// against the loaded span set; `p_memsz < p_filesz` accepted;
-    /// EI_CLASS/EI_DATA/e_type/e_version never read.
+    /// F-LO-1-5..7 — Re-aim (a-lo-corr): FIXED. `e_entry` is checked
+    /// against the loaded span set; `filesz > memsz` refuses;
+    /// EI_CLASS/EI_DATA/EI_VERSION/e_type/e_version are all gated.
     #[test]
     fn f_lo_1_5_to_7_strictness_nits() {
         let elf = read_anchor(ELF);
         let load = fn_body(&elf, "pub fn load_elf(");
-        // F-5: entry checked vs the limit, returned raw — never
-        // compared to `loaded_pages`/segment ranges.
+        // F-5: entry checked vs the limit AND the loaded span set.
         assert!(load.contains("if header.e_entry >= USER_SPACE_LIMIT"));
         assert!(load.contains("Some(header.e_entry)"));
         assert!(
-            !load.contains("loaded_pages.iter().any"),
-            "e_entry span check appeared"
+            load.contains("loaded_pages[..loaded_pages_count]")
+                && load.contains("entry_mapped")
+                && load.contains("p.vaddr_page"),
+            "e_entry span check missing"
         );
-        // F-6: no filesz-vs-memsz comparison anywhere.
+        // F-6: filesz-vs-memsz refusal present, ahead of the memsz==0
+        // skip so memsz==0+filesz>0 refuses rather than drops.
         assert!(load.contains("phdr.p_memsz"));
         assert!(load.contains("phdr.p_filesz"));
-        assert!(
-            !load.contains("p_filesz > phdr.p_memsz")
-                && !load.contains("p_memsz < phdr.p_filesz")
-                && !load.contains("filesz > phdr.p_memsz"),
-            "memsz/filesz refusal appeared"
-        );
-        // F-7: the header class fields are declared but never read —
-        // each name occurs exactly once (the struct declaration).
-        for field in ["e_type", "e_version", "e_ehsize", "e_shoff", "e_shentsize", "e_shnum"] {
-            assert_eq!(
-                count_occurrences(&elf, field),
-                1,
-                "{} now consulted — pin re-aim needed",
-                field
-            );
+        assert!(load.contains("phdr.p_filesz > phdr.p_memsz"));
+        let filesz_at = load.find("phdr.p_filesz > phdr.p_memsz").unwrap();
+        let memsz0_at = load.find("phdr.p_memsz == 0").expect("memsz skip missing");
+        assert!(filesz_at < memsz0_at, "filesz refusal must precede memsz==0 skip");
+        // F-7: every header class field is consulted now.
+        for needle in [
+            "e_ident[4] != 2",
+            "e_ident[5] != 1",
+            "e_ident[6] != 1",
+            "e_version != 1",
+            "e_type != 2 && header.e_type != 3",
+        ] {
+            assert!(elf.contains(needle), "header check {} missing", needle);
         }
-        assert!(!elf.contains("e_ident[4]") && !elf.contains("e_ident[5]")
-            && !elf.contains("e_ident[6]"));
     }
 
-    /// F-LO-1-8 — the registry is append-only: no delete/unregister
-    /// op, no liveness sweep, no generation; the keep-copy pins the
-    /// deposited endpoint alive.
+    /// F-LO-1-8 — Re-aim (a-lo-corr): FIXED. Each row records the
+    /// registrar's kernel-delivered `sender_tid`; the sweep probes
+    /// owner tids through the init-minted scratch TCB — a proven-dead
+    /// holder's row is released (deposit revoked) rather than served
+    /// or blocking a respawn. Unarmed probe → no sweep.
     #[test]
     fn f_lo_1_8_registry_append_only_no_sweep() {
         let reg = read_anchor(REGISTRY);
         let register = fn_body(&reg, "fn register(");
         assert!(register.contains("count >= MAX_SERVICES"));
-        assert!(flat(register).contains("self.services[self.count]=(name,cap);"));
+        assert!(flat(register).contains("self.services[self.count]=(name,cap,owner_tid);"));
+        // The sweep exists and consults the liveness door.
+        let sweep = fn_body(&reg, "fn sweep_dead(");
+        assert!(sweep.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT"));
+        // Release revokes the kept deposit and removes the row.
+        let release = fn_body(&reg, "fn release(");
+        assert!(release.contains("cnode_revoke(self.services[i].1)"));
+        assert!(release.contains("self.services[i] = self.services[self.count - 1];"));
         let lookup = fn_body(&reg, "fn lookup(");
-        assert!(lookup.contains("for i in 0..self.count"));
-        // Absent disciplines: no delete/unregister/sweep/generation.
-        for absent in ["unregister", "tcb_bind_thread", "generation"] {
-            assert!(
-                !reg.contains(absent),
-                "registry gained {} — pin re-aim needed",
-                absent
-            );
-        }
-        assert!(!reg.contains("fn delete") && !reg.contains("fn release"));
-        // The kept-deposit hygiene pins the stale copy alive.
+        assert!(lookup.contains("probe_armed"));
+        assert!(lookup.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT"));
+        // The kept-deposit hygiene still stands.
         let body = fn_body(&reg, "fn _start(");
         assert!(body.contains("let kept = msg.words[0] == OP_REGISTER && status == 0;"));
         assert!(body.contains("cnode_revoke(out.cap_slots[i as usize])"));
-        // Callers block forever — no deadline on ipc_call/ipc_receive.
+        // owner_tid recorded from the kernel's unforgeable sender field.
+        assert!(body.contains("out.sender_tid"));
+        // The admission sweep fires before REGISTRY_FULL refuses.
+        assert!(body.contains("registry.count >= MAX_SERVICES"));
+        assert!(body.contains("registry.sweep_dead()"));
+        // Probe-arm discipline: self-bind proves the door works.
+        assert!(body.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, thread_id())"));
+        // The init-side mint exists (WRITE|REVOKE, staging slot).
+        let init = read_anchor("init/src/loader.rs");
+        assert!(init.contains("let probe_tcb_slot = 202 + agent_idx * 10;"));
+        assert!(init.contains("REGISTRY_PROBE_TCB_SLOT"));
+        assert!(flat(&init).contains("CapRights::WRITE.0|libveridian::types::CapRights::REVOKE.0"));
+        // Callers still lack a deadline on ipc_call/ipc_receive — the
+        // note's reach register (unchanged libveridian wire helpers).
         let sys = read_anchor(LIBV_SYS);
         assert!(count_occurrences(&sys, "inout(\"r15\") 0u64") >= 5);
     }
 
-    /// F-LO-1-9 — `kernel/src/object/` is a dead shadow module: every
-    /// item `#[allow(dead_code)]`, zero references outside the module,
-    /// live equivalents elsewhere.
+    /// F-LO-1-9 — Re-aim (a-lo-corr): FIXED. The dead shadow module
+    /// is deleted — `mod object;` is gone and `kernel/src/object/`
+    /// must not exist; the census keeps zero references kernel-wide.
     #[test]
     fn f_lo_1_9_dead_shadow_module() {
-        let obj = read_anchor(OBJ);
-        let objmod = read_anchor(OBJMOD);
-        assert!(objmod.contains("pub mod kernel_object;"));
-        assert!(obj.contains("exclusively through capabilities"));
-        // Every item is dead-allowed — the shadow vocabulary.
-        assert!(count_occurrences(&obj, "#[allow(dead_code)]") >= 11);
-        for shadow in ["pub struct Endpoint", "pub struct Notification",
-                       "pub struct VSpace", "pub struct FrameObject",
-                       "next_object_id"] {
-            assert!(obj.contains(shadow), "shadow item {} missing", shadow);
-        }
-        // Fixed 16-slot queues — the wired-in hazard the note names.
-        assert!(count_occurrences(&obj, "[u64; 16]") >= 3);
-        // Zero references outside kernel/src/object/ — the census.
+        // The module tree is gone.
+        assert!(
+            !repo_root().join("kernel/src/object").exists(),
+            "kernel/src/object resurrected"
+        );
         let main = read_anchor(MAINRS);
-        assert!(main.contains("mod object;"));
+        assert!(
+            !main.contains("mod object;"),
+            "main.rs still declares the deleted module"
+        );
         let root = repo_root().join("kernel/src");
         let mut stack = vec![root];
         let mut outside_refs = 0usize;
@@ -445,25 +519,24 @@ mod tests {
             }
         }
         assert_eq!(outside_refs, 0, "kernel_object gained consumers");
+        assert_eq!(count_occurrences(&main, "mod object"), 0, "mod object returned");
     }
 
-    /// F-LO-1-10 — vision_agent's registry lookup is an unbounded
-    /// retry loop with no attempt bound and no deadline.
+    /// F-LO-1-10 — Re-aim (a-lo-corr): FIXED. The lookup is bounded
+    /// (`for _ in 0..LOOKUP_RETRIES`) and exhaustion is a typed
+    /// refusal (print + park), never a forever-spin.
     #[test]
     fn f_lo_1_10_unbounded_lookup_retry() {
         let vis = read_anchor(VISION);
-        // The loop shape: ipc_call → break only on success → yield.
+        // The loop shape: bounded retries → break on success → yield.
         assert!(vis.contains("ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &lookup_msg, &mut out, 0)"));
         assert!(vis.contains("out.words[0] == 0 && out.extra_caps_count > 0"));
         assert!(vis.contains("yield_now()"));
-        // No attempt bound / deadline machinery in the file.
-        for absent in ["LOOKUP_RETRIES", "retries", "deadline"] {
-            assert!(
-                !vis.contains(absent),
-                "vision_agent gained {} — pin re-aim needed",
-                absent
-            );
-        }
+        // The attempt bound exists and the exhaustion arm refuses.
+        assert!(vis.contains("LOOKUP_RETRIES"));
+        assert!(vis.contains("for _ in 0..LOOKUP_RETRIES"));
+        assert!(vis.contains("llm_endpoint == u64::MAX"));
+        assert!(vis.contains("retries exhausted"));
         // A-6 anchors: fixed payload + dead store.
         assert!(vis.contains("b\"Matriz de Visao Pronta\\0\""));
         assert!(vis.contains("v.push(99);"));
@@ -585,16 +658,21 @@ mod tests {
         let write_at = fa.find("tfds[idx][h] = Some(TFd").expect("TFd write missing");
         let add_at = fa.find("sess.add_fd(idx, h as u64 + 1)?").expect("add_fd missing");
         assert!(write_at < add_at, "fd_alloc ordering drifted");
-        // A-4: the dead extra_caps bookkeeping copy.
-        assert!(reg.contains("msg.info.extra_caps = out.extra_caps_count as usize;"));
+        // A-4: the dead extra_caps bookkeeping copy is REMOVED — the
+        // decoders read `msg.info.length` only; cap presence gates on
+        // `out.extra_caps_count`.
+        assert!(!reg.contains("msg.info.extra_caps = out.extra_caps_count as usize;"));
+        assert!(reg.contains("no extra_caps copy"));
         // A-8: init path expects where the consumer unwinds.
-        assert!(loader.contains("elf::load_elf(elf_data, pml4_frame, cache_color).expect"));
+        assert!(loader.contains("elf::load_elf(")
+            && loader.contains(".expect(\"Failed to load ELF binary\")"));
         let consumer = read_anchor(CONSUMER);
         assert!(consumer.contains("unwind_spawn"));
-        // A-9: inventory.rs's unchecked `as` add vs elf.rs checked_add.
+        // A-9: inventory.rs now uses the same checked-add discipline.
         let inv = read_anchor(INV);
-        assert!(inv.contains("as_u64() + crate::mm::address::DIRECT_MAP_OFFSET")
-            || inv.contains("+ DIRECT_MAP_OFFSET"));
+        assert!(!inv.contains("as_u64() + crate::mm::address::DIRECT_MAP_OFFSET")
+            && !inv.contains("+ DIRECT_MAP_OFFSET"));
+        assert!(inv.contains("checked_add(DIRECT_MAP_OFFSET)"));
         assert!(elf.contains("checked_add(crate::mm::address::DIRECT_MAP_OFFSET)"));
     }
 
@@ -713,6 +791,8 @@ mod tests {
             }
         }
         // The commissioned recount cell at this head.
-        assert_eq!((files, loc), (248, 146_488), "kernel/src recount drifted");
+                // Re-aim (a-lo-corr): post-fix cell — the dead module's two
+        // files are gone; the loader/vmm/consumer/abi edits net +12.
+        assert_eq!((files, loc), (246, 146_500), "kernel/src recount drifted");
     }
 }

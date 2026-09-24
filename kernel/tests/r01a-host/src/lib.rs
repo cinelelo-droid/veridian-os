@@ -493,6 +493,11 @@ pub mod arch {
 }
 
 pub mod mm {
+    // The kernel's `crate::mm::user_range` path resolves here for
+    // `#[path]`-mounted sources (abi.rs's USER_CANONICAL_TOP alias) —
+    // the module itself is mounted top-level below.
+    pub use crate::user_range;
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -9217,7 +9222,7 @@ pub mod r_cnode_rev1;
 // fsts_ack_mask, authorize, fence-before-flush, detach order),
 // the census cells (file LoC ×14 + dmar/ivrs, 47 strict unsafe sites,
 // bounds constants), the ledger-row-END + sidecar + README-tally
-// fields, and the 248/146,488 recount cell.
+// fields, and the 246/146,500 recount cell.
 pub mod r_iommu_audit1;
 // r_tcb_rev1 — review/tcb-1: the adversarial + fidelity review of
 // a-tcb-corr (REV-TCB-1). Pins prove the reviewed source truth: the
@@ -9288,7 +9293,7 @@ pub mod r_u19;
 // arms), the report shape + `| iommu-rev-1 |` ledger END (the row
 // introduces the `| iommu-` family — added to NOTHING; the next
 // corrective re-aims), the sidecar fields, and the merged recount
-// cells 248/146,488/570/135.
+// cells 246/146,500/570/135.
 pub mod r_iommu_rev1;
 
 // r_lo_audit1 — audit-leftover-1: the twenty-third external
@@ -9316,7 +9321,7 @@ pub mod r_lo_audit1;
 // residues typed (aw resolve + alloc-block logs), the re-aimed
 // r_iommu_rev1/r_iommu_corr frozen-truth pins, the report +
 // `| iommu-r1-corr |` ledger END + sidecar fields, and the merged
-// recount cells 248/146,488/570/135.
+// recount cells 246/146,500/570/135.
 pub mod r_iommu_r1_corr;
 
 // r_urt_corr — a-urt-corr lane pins (corr/urt-1): the URT-1
@@ -9349,3 +9354,13 @@ pub mod r_urt_corr;
 // `| U20` ledger row ends the U-ledger immediately after `| U18`
 // with the u20.cmd.txt sidecar field shape.
 pub mod r_u20;
+
+// Lane `a-lo-corr` (corr/leftover-1) — the audit-leftover-1
+// corrective: every finding's FIXED-truth anchors (the single-constant
+// user-half bound + checked-arith extent + literal census + USER-
+// kernel-half belt, the W+X mint refusal, the reserved-window
+// exclusion, the pre-side-effect capacity arm, the strictness gates,
+// the owner-tid registry sweep, the deleted shadow module, the
+// bounded lookup), the note dispositions, the re-aimed audit pins,
+// the lane's ledger-row-END + sidecar fields, and the recount cell.
+pub mod r_lo_corr;

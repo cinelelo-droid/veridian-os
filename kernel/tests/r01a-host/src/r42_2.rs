@@ -42,7 +42,8 @@ mod tests {
     /// arch-r1-corr adds +139 (arch +120: interrupts +82, syscall +32,
     /// ioapic +4, context +2; sched +19) and +2 unsafe (the two
     /// fastpath fpu_save mirrors, arch syscall 10->12); asm unchanged.
-    const EXPECT_FILES: usize = 248;
+    // Re-aim (a-lo-corr): object/ deleted → 246 files.
+    const EXPECT_FILES: usize = 246;
     // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
     // +137 carried by the cap-r1-corr merge — published figure is
     // now 141,883 (post-a-mem-corr-merge).
@@ -122,17 +123,16 @@ mod tests {
     // + set_affinity's three mutation-hold re-checks + the demote/steal
     // gen captures + SAFETY comment blocks) → 145,933.
     // Re-aim (a-iommu-corr, merged): +489 LoC / +6 unsafe / +2 asm →
-    // 146,488 / 570 / 135 (the F-IOMMU-1-* fixes — iommu/mod +199:
+    // 146,500 / 570 / 135 (the F-IOMMU-1-* fixes — iommu/mod +199:
     // AlreadyMapped consult + staged alloc-block + internal IRTE
     // unwind + drain-by-record + bounded quiesce + field removal;
     // iommu/intel_vtd +97 + iommu/amd_vi +103: *_existing walks +
     // total unwinds + Option-did flush + bounds + invlpg;
     // intel_encoding +12, fault +8, selftest +10, acpi/ivrs +33,
     // acpi/dmar +8, cap/space +19).
-    // Re-aim (iommu-r1-corr): +66 LoC (the REV-IOMMU-1 discharge —
-    // preserve_irte plumbing + typed residue logs, no unsafe/asm delta) →
-    // 146,488 / 570 / 135.
-    const EXPECT_LOC: usize = 146_488;
+    // Re-aim (a-lo-corr merge): iommu-r1 +66 then a-lo -153 object/
+    // + loader/vmm/consumer/abi → 246 files / 146,500 / 570 / 135.
+    const EXPECT_LOC: usize = 146_500;
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;
 
@@ -321,11 +321,11 @@ mod tests {
         // Re-aim (a-cnode-corr): published figure is now 145,336 —
         // the a-vmm-corr hop carries still cite 145,088.
         // Re-aim (a-iommu-corr, merged): published figure is now
-        // 146,488 / 570 / 135 — the historical hop carries still cite
+        // 146,500 / 570 / 135 — the historical hop carries still cite
         // 145,336 / 564 / 133.
-        // Re-aim (iommu-r1-corr): published figure is now 146,488 —
-        // the a-iommu-corr hop carry still cites 146,488.
-        for s in ["248", "146,488", "570", "135", "146,488"] {
+        // Re-aim (iommu-r1-corr): published figure is now 146,500 —
+        // the a-iommu-corr hop carry still cites 146,500.
+        for s in ["248", "146,500", "570", "135", "146,500"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

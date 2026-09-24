@@ -13,6 +13,25 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
+/// F-LO-1-3: the user-VA windows this loader owns — named here once so
+/// the ELF reserved-window check derives from the same constants the
+/// map legs below use (a second literal per window could drift).
+///
+/// Telemetry page VA mapped read-only into every new VSpace.
+pub(crate) const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
+/// Initramfs window base mapped into the roottask's VSpace.
+pub(crate) const INITRAMFS_USER_VA: u64 = 0x6000_0000_0000;
+/// Roottask thread stack tops — each reserves a `USER_STACK_PAGES`-deep
+/// band below the top. Third top exists only under the SMP-migration
+/// feature, matching the InitThreadIndices layout.
+#[cfg(feature = "r01c2-smp-migration")]
+pub(crate) const USER_STACK_TOPS: [u64; 3] =
+    [0x7000_0000_0000, 0x7000_0001_0000, 0x7000_0002_0000];
+#[cfg(not(feature = "r01c2-smp-migration"))]
+pub(crate) const USER_STACK_TOPS: [u64; 2] = [0x7000_0000_0000, 0x7000_0001_0000];
+/// Pages per roottask thread stack band.
+pub(crate) const USER_STACK_PAGES: u64 = 4;
+
 fn map_user_stack(
     vspace: &mut PageTableManager,
     stack_top: VirtAddr,
@@ -108,15 +127,24 @@ pub fn spawn_user_process(
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] elf load begin");
     let entry_point =
-        elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
+        // initramfs_size flows through so the ELF can refuse any
+        // PT_LOAD colliding with the window this same function maps
+        // after the load (F-LO-1-3).
+        elf::load_elf(
+            elf_data,
+            pml4_frame,
+            cache_color,
+            initramfs_info.map(|(_, size)| size).unwrap_or(0),
+        )
+        .expect("Failed to load ELF binary");
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] elf load passed");
 
     let mut vspace = PageTableManager::new_for_process(pml4_frame);
 
-    // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
+    // Map telemetry page read-only for user-space at TELEMETRY_USER_VA
     let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
-    let telemetry_user_va = 0x7FFF_FF00_0000u64;
+    let telemetry_user_va = TELEMETRY_USER_VA;
     let pte_flags = PageFlags::PRESENT | PageFlags::USER;
     vspace
         .map_page(
@@ -135,16 +163,9 @@ pub fn spawn_user_process(
     // serialized from the boot-frozen authored tree. No query syscall.
     inventory::publish(&mut vspace);
 
-    #[cfg(feature = "r01c2-smp-migration")]
-    let stack_tops = [
-        VirtAddr(0x7000_0000_0000),
-        VirtAddr(0x7000_0001_0000),
-        VirtAddr(0x7000_0002_0000),
-    ];
-    #[cfg(not(feature = "r01c2-smp-migration"))]
-    let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0001_0000)];
+    let stack_tops = USER_STACK_TOPS.map(VirtAddr);
     for &stack_top in &stack_tops {
-        map_user_stack(&mut vspace, stack_top, 4, cache_color);
+        map_user_stack(&mut vspace, stack_top, USER_STACK_PAGES as usize, cache_color);
         serial_println!("[LOADER] User stack allocated at {:#x}", stack_top.0);
     }
 
@@ -152,7 +173,7 @@ pub fn spawn_user_process(
     let mut initramfs_user_va = 0;
     let mut initramfs_size = 0;
     if let Some((phys_start, size)) = initramfs_info {
-        initramfs_user_va = 0x6000_0000_0000;
+        initramfs_user_va = INITRAMFS_USER_VA;
         initramfs_size = size;
         let pages = (size as usize + PAGE_SIZE as usize - 1) / PAGE_SIZE as usize;
         let mut current_phys = phys_start;

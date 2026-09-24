@@ -996,6 +996,31 @@ pub fn spawn_agent(
         return;
     }
 
+    if agent_kind == AgentKind::Registry {
+        // F-LO-1-8: the registry's dead-holder sweep probe — a scratch
+        // TCB minted WRITE|REVOKE. WRITE opens the SYS_TCB_BIND_THREAD
+        // door; REVOKE admits the rebind a sweep across roots needs
+        // (the kernel refuses a rebind to a different tid without it).
+        // Fresh retype = unbound; the kernel's erase also unbinds it
+        // automatically when a probed tid dies. Rights are wider than
+        // the self-TCB's WRITE-only mint deliberately — the probe is
+        // the one contract where cross-root rebind is the sanctioned
+        // mechanism (same discipline tmpfs/spawn_door established).
+        let probe_tcb_slot = 202 + agent_idx * 10;
+        if retype_tcb(probe_tcb_slot) == u64::MAX
+            || cnode_mint(
+                probe_tcb_slot,
+                cnode_slot,
+                libveridian::types::REGISTRY_PROBE_TCB_SLOT,
+                libveridian::types::CapRights::WRITE.0 | libveridian::types::CapRights::REVOKE.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] Failed to inject registry probe TCB\n");
+            return;
+        }
+    }
+
     if agent_kind == AgentKind::VfsServer {
         // 27.5: the "mounted + serving" doorbell — one notification
         // object, init-root original at VFS_READY_NOTIF_SLOT plus this
