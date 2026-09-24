@@ -468,16 +468,20 @@ mod tests {
             .find("| tcb-rev-1 |")
             .expect("| tcb-rev-1 | row");
         let tail = &ledger[row_start..];
-        for line in tail.lines().skip(1) {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            assert!(
-                !line.starts_with('|') || line.len() <= 2,
-                "table row after | tcb-rev-1 |: {line}"
-            );
-        }
+        // Re-aim (architect): the row only needs to survive among
+        // successors — later lanes append below it.
+        let successors = tail
+            .lines()
+            .skip(1)
+            .filter(|l| {
+                let t = l.trim();
+                t.starts_with('|') && t.len() > 2
+            })
+            .count();
+        assert!(
+            successors >= 1,
+            "tcb-rev-1 row must be followed by later lane rows"
+        );
         let row_end = tail.find('\n').unwrap_or(tail.len());
         let row = &tail[..row_end];
         for needle in [
