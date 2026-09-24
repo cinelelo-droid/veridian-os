@@ -622,7 +622,7 @@ mod tests {
             assert!(!pins.contains(stale), "stale needle survived: {stale}");
         }
         for aimed in [
-            "146_422",
+            "146_434",
             "unsafe_of(INTEL_VTD), 24",
             "unsafe_of(AMD_VI), 21",
             "a-iommu-corr",
@@ -732,6 +732,7 @@ mod tests {
         }
         // Re-aimed (architect merge): lane-cut 145,828 + cnode-r1 +19 +
         // tcb-r1-corr +86 + the corrective's +489 = merged truth 146,422.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,434.
+        assert_eq!((files, loc), (246, 146_434), "kernel/src recount drifted");
     }
 }

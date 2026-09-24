@@ -42,7 +42,8 @@ mod tests {
     /// arch-r1-corr adds +139 (arch +120: interrupts +82, syscall +32,
     /// ioapic +4, context +2; sched +19) and +2 unsafe (the two
     /// fastpath fpu_save mirrors, arch syscall 10->12); asm unchanged.
-    const EXPECT_FILES: usize = 248;
+    // Re-aim (a-lo-corr): object/ deleted → 246 files.
+    const EXPECT_FILES: usize = 246;
     // Re-aim (a-sch-corr-merge): kernel/src 141,373 at lane-cut,
     // +137 carried by the cap-r1-corr merge — published figure is
     // now 141,883 (post-a-mem-corr-merge).
@@ -129,7 +130,9 @@ mod tests {
     // total unwinds + Option-did flush + bounds + invlpg;
     // intel_encoding +12, fault +8, selftest +10, acpi/ivrs +33,
     // acpi/dmar +8, cap/space +19).
-    const EXPECT_LOC: usize = 146_422;
+    // Re-aim (a-lo-corr): -153 object/ + loader/vmm/consumer/abi
+    // +165 → 246 / 146,434 / 570 / 135.
+    const EXPECT_LOC: usize = 146_434;
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;
 

@@ -843,3 +843,22 @@ refuse); `cap/space` +19 (F-1-3 DID-bound refusal); +6 lexical
 unsafe (the two `*_existing` unsafe fns + their deref blocks +
 `invlpg` `unsafe {}` blocks); +2 `asm!` (the two `invlpg` sites —
 `rg -o` occurrence count 136 vs the audit's line-count method 135).
+
+## a-lo-corr recount row (2026-09-24 — re-derived post-a-lo-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 146,434 LoC / 570 lexical unsafe / 135 `asm!`** — +12
+LoC net, +0 unsafe, +0 `asm!` over the a-iommu-corr figure
+(146,422 / 570 / 135); the a-lo-corr kernel/src delta is the
+F-LO-1-1..10 fixes + the dead-module deletion: `loader/elf` +116
+(the `USER_CANONICAL_TOP`-derived bound + whole-phdr-extent
+checked-arith + `Option` mint + reserved-window exclusion +
+span/capacity/class gates), `loader/mod` +21 (hoisted window
+consts + `initramfs_size` threading), `loader/inventory` +6
+(checked_add), `mm/vmm` +16 (USER-kernel-half belt ×2 + telemetry
+const alias), `syscall/abi` +3 (mechanical alias),
+`component/consumer` +4 (module-root consts), `main` −1
+(`mod object;`), `object/` −153 (the dead module deleted —
+F-LO-1-9, file count 248 → 246); all gates are
+`forbid(unsafe_code)`-rooted safe code (+0 lexical unsafe, +0
+`asm!`).

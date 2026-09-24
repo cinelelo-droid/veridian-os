@@ -302,18 +302,20 @@ mod tests {
             "RegisterRequest/LookupRequest both bound the declared length"
         );
         let registry = flat(&read_anchor(REGISTRY));
+        // Re-aim (a-lo-corr): the consult is sweep-aware (probe_armed)
+        // and rows carry owner_tid (F-LO-1-8).
         assert!(
-            registry.contains("ifregistry.lookup(&req.name).is_some(){status=6;//NAME_TAKEN"),
+            registry.contains("ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"),
             "the NAME_TAKEN dedup gate moved"
         );
         assert!(
             registry.contains("print(\"NAME_TAKEN\\n\");"),
             "the NAME_TAKEN debug arm moved"
         );
-        // Append-only inside register() itself is still the shape —
-        // the dedup is the single arm-level gate.
+        // Append-on-success inside register() itself is still the
+        // shape — the dedup is the single arm-level gate.
         assert!(
-            registry.contains("self.services[self.count]=(name,cap);self.count+=1;"),
+            registry.contains("self.services[self.count]=(name,cap,owner_tid);self.count+=1;"),
             "register()'s append moved"
         );
         // Verbatim record: no unregister op — amendment-adjacent.

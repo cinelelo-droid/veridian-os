@@ -169,7 +169,8 @@ mod tests {
             (SPAWN, 414),
             (ASK, 501),
             (BULKREAD, 504),
-            (TYPES, 183),
+            // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
+            (TYPES, 193),
             (IPC, 137),
             (TMPFS, 660),
         ] {
@@ -613,6 +614,7 @@ mod tests {
         }
         // Re-aimed (architect merge): lane-cut 145,847 + tcb-r1-corr
         // +86 sched + a-iommu-corr +489 = merged truth 146,422.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,434.
+        assert_eq!((files, loc), (246, 146_434), "kernel/src recount drifted");
     }
 }

@@ -608,7 +608,8 @@ mod tests {
         // hop-(xxx) row all agree (Axis 3 of the report).
         assert_eq!(
             (files, loc, uns, asm),
-            (248, 146_422, 570, 135),
+            // Re-aim (a-lo-corr): -153 object/ +165 elsewhere.
+            (246, 146_434, 570, 135),
             "kernel/src recount drifted"
         );
     }

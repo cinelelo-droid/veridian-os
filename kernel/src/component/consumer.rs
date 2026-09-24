@@ -467,13 +467,16 @@ pub fn resolve_binary_with_pins<'a>(
     Ok(elf)
 }
 
+/// F-LO-1-3: the component stack band — hoisted to module scope so the
+/// ELF loader's reserved-window check derives from the same constants
+/// the spawn map leg uses.
+pub(crate) const STACK_PAGES: u64 = 4;
+pub(crate) const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
+
 /// S3 §4.2 4d–4h: kernel-only spawn pipeline for one resolved component.
 #[cfg(all(target_os = "none", feature = "component-manifest"))]
 mod spawn {
-    use super::{BootedComponent, ManifestError};
-
-    const STACK_PAGES: u64 = 4;
-    const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
+    use super::{BootedComponent, ManifestError, STACK_PAGES, STACK_TOP};
 
     /// a-comp-corr (F-COMP-1-1): the spawn transaction's internal
     /// unwind. `spawn_component` commits five resources in order —
@@ -626,7 +629,8 @@ mod spawn {
         // 4e: load the ELF into the component VSpace. The slice was
         // hash-verified against the pin, so a load failure means the pin
         // table authorized a broken binary — an operator error.
-        let entry = match crate::loader::elf::load_elf(elf, vspace, None) {
+        // No initramfs window on the consumer path (F-LO-1-3: 0 = none).
+        let entry = match crate::loader::elf::load_elf(elf, vspace, None, 0) {
             Some(entry) => entry,
             None => {
                 unwind_spawn(vspace, vspace_generation, Some(root_cap.object_handle()), &[]);

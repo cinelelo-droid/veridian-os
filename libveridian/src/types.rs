@@ -30,6 +30,16 @@ pub use veridian_shared::slot_layout::{
 };
 pub const LLM_WORKER_COUNT: usize = 3;
 
+/// F-LO-1-8: the registry's liveness-probe slot — a scratch TCB init
+/// mints into the registry agent's cspace (WRITE|REVOKE) so its
+/// dead-holder sweep can `SYS_TCB_BIND_THREAD` each row's owner tid:
+/// the bind fails iff the tid has no live thread. Not in
+/// `slot_layout` — that layout is the shared frozen wire; this slot is
+/// a libveridian-local contract between init's spawn_agent and the
+/// registry agent. Slot 11 is the first slot past the named
+/// CHILD_CSPACE band (0-10) that no spawn_agent profile mints.
+pub const REGISTRY_PROBE_TCB_SLOT: u64 = 11;
+
 /// Llm domain's staged-weights descriptor page (F-LLM-1-1/5): the
 /// loader maps one page here unconditionally for `AgentKind::Llm`,
 /// carrying `{u64 magic, u64 staged_len}` — a zero `staged_len` (or a

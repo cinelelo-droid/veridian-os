@@ -11,6 +11,10 @@ use libveridian::types::{
 
 const SHARED_VADDR: u64 = 0x6000_0000_0000;
 const FRAME_MAP_WRITE: u64 = 1;
+/// F-LO-1-10: the registry lookup is bounded like every sibling
+/// caller (vfs's BLK_LOOKUP_RETRIES=4096) — an unbounded retry spun
+/// the agent forever on a lookup that never resolves.
+const LOOKUP_RETRIES: u32 = 4096;
 
 extern crate alloc;
 use alloc::{string::String, vec::Vec};
@@ -33,7 +37,7 @@ pub extern "C" fn _start() -> ! {
     let mut llm_endpoint = u64::MAX;
 
     // 1. Look up llm_agent from the Naming Server
-    loop {
+    for _ in 0..LOOKUP_RETRIES {
         let mut lookup_msg = MessageRegisters::new();
         lookup_msg.words[0] = OP_LOOKUP;
         let req = LookupRequest {
@@ -56,6 +60,16 @@ pub extern "C" fn _start() -> ! {
             break;
         } else {
             // Not found yet, yield and retry
+            yield_now();
+        }
+    }
+
+    // F-LO-1-10: typed refusal — the retry budget is spent and the
+    // service never resolved; park like every other failure arm here
+    // instead of spinning forever.
+    if llm_endpoint == u64::MAX {
+        print("[vision_agent] llm_agent lookup refused: retries exhausted\n");
+        loop {
             yield_now();
         }
     }

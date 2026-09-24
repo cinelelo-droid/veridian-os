@@ -477,7 +477,10 @@ pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
     | (1 << 18) // AC
     | (1 << 21); // ID
 pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
-pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+// F-LO-1-1: alias the paging layer's single constant — a second
+// literal for the user-half boundary was exactly the drift class the
+// loader's 2^63 bound demonstrated.
+pub(crate) const USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 /// G8 (architect ruling): 2 MiB frame objects — minted by the grant
 /// provisioning path at hugepage granularity so a large declared grant

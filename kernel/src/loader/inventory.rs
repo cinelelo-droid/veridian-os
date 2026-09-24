@@ -27,7 +27,13 @@ pub fn publish(vspace: &mut PageTableManager) {
     let mut page = InventoryPage::new();
     fill(&mut page);
 
-    let page_ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut InventoryPage;
+    // A-LO-1-9: same checked-arith discipline as the elf.rs copy legs —
+    // a phys base that cannot carry DIRECT_MAP_OFFSET refuses loudly
+    // rather than wrapping into a low-half write target.
+    let page_ptr = frame
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .expect("[INVENTORY] frame direct-map overflow") as *mut InventoryPage;
     unsafe {
         core::ptr::write(page_ptr, page);
     }

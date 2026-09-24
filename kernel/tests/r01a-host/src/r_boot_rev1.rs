@@ -536,7 +536,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 248, ".rs file count drifted: {files}");
+        // Re-aim (a-lo-corr): object/ deleted → 246.
+        assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-ipc-corr-merge): merged truth recounts at
         // 144,751 / 559 — the IPC corrective's +421 LoC / +1 unsafe
         // over the a-sys-corr base (lane cut pre-sys-merge at
@@ -551,7 +552,8 @@ mod tests {
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
         // Re-aim (a-iommu-corr, merged): +489 LoC →
         // 146,422 / 570 / 135.
-        assert_eq!(loc, 146_422, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,434.
+        assert_eq!(loc, 146_434, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 570, "lexical unsafe drifted: {uns}");

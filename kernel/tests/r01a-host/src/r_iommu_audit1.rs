@@ -923,6 +923,7 @@ mod tests {
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
         // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933,
         // + a-iommu-corr edits (+489) = merged truth 146,422.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,434.
+        assert_eq!((files, loc), (246, 146_434), "kernel/src recount drifted");
     }
 }

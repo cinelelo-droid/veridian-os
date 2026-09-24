@@ -5,6 +5,7 @@
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
 use crate::mm::address::{PhysAddr, VirtAddr, PAGE_SIZE};
+use crate::mm::user_range::USER_CANONICAL_TOP;
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
@@ -44,6 +45,63 @@ const PT_LOAD: u32 = 1;
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
 
+/// F-LO-1-1: the user-half boundary derives from the paging layer's
+/// single constant (`USER_CANONICAL_TOP`), never a second literal that
+/// can drift — the 2^63 bound this replaced let `[2^47, 2^63)` index
+/// kernel-half PML4 slots. Exclusive bound: a vaddr `>=` this refuses.
+const USER_SPACE_LIMIT: u64 = USER_CANONICAL_TOP + 1;
+
+/// F-LO-1-3: true iff the page band `[start_page, end_page)` collides
+/// with any VA window the loader reserves over (roottask path:
+/// telemetry/inventory/stacks mapped first, initramfs mapped after the
+/// ELF) or under (consumer path: the component stack band mapped before
+/// the ELF) — a PT_LOAD claiming one is refused rather than orphaned or
+/// clobbered. `initramfs_size` is caller-known, so it arrives as a
+/// parameter (0 = no initramfs window); every other window derives from
+/// the same constants the map legs use — a single literal truth.
+fn vaddr_overlaps_reserved(start_page: u64, end_page: u64, initramfs_size: u64) -> bool {
+    let overlaps = |base: u64, size: u64| -> bool {
+        start_page < base.saturating_add(size) && end_page > base
+    };
+    if overlaps(crate::loader::TELEMETRY_USER_VA, PAGE_SIZE)
+        || overlaps(veridian_shared::inventory::INVENTORY_MAP_VADDR, PAGE_SIZE)
+        || overlaps(
+            crate::loader::INITRAMFS_USER_VA,
+            initramfs_size.saturating_add(PAGE_SIZE - 1) & !(PAGE_SIZE - 1),
+        )
+    {
+        return true;
+    }
+    if crate::loader::USER_STACK_TOPS.iter().any(|&top| {
+        overlaps(
+            top - crate::loader::USER_STACK_PAGES * PAGE_SIZE,
+            crate::loader::USER_STACK_PAGES * PAGE_SIZE,
+        )
+    }) {
+        return true;
+    }
+    component_stack_overlaps(start_page, end_page)
+}
+
+/// The component stack band is reserved only under component-manifest
+/// (the band's consts live beside the map leg that reserves it).
+#[cfg(feature = "component-manifest")]
+fn component_stack_overlaps(start_page: u64, end_page: u64) -> bool {
+    let overlaps = |base: u64, size: u64| -> bool {
+        start_page < base.saturating_add(size) && end_page > base
+    };
+    overlaps(
+        crate::component::consumer::STACK_TOP
+            - crate::component::consumer::STACK_PAGES * PAGE_SIZE,
+        crate::component::consumer::STACK_PAGES * PAGE_SIZE,
+    )
+}
+
+#[cfg(not(feature = "component-manifest"))]
+fn component_stack_overlaps(_start_page: u64, _end_page: u64) -> bool {
+    false
+}
+
 #[derive(Clone, Copy)]
 struct LoadedPage {
     vaddr_page: u64,
@@ -51,7 +109,13 @@ struct LoadedPage {
     flags: PageFlags,
 }
 
-fn segment_page_flags(p_flags: u32) -> PageFlags {
+/// F-LO-1-2: refuse W+X at the mint — a writable+executable PTE is
+/// exactly the shape `map_page`'s W^X panic! rejects, so it must never
+/// reach the mapper (the same refusal merge_page_flags makes below).
+fn segment_page_flags(p_flags: u32) -> Option<PageFlags> {
+    if (p_flags & PF_W) != 0 && (p_flags & PF_X) != 0 {
+        return None;
+    }
     let mut flags = PageFlags::USER | PageFlags::PRESENT | PageFlags::ACCESSED;
     if (p_flags & PF_W) != 0 {
         flags = flags.union(PageFlags::WRITABLE);
@@ -59,7 +123,7 @@ fn segment_page_flags(p_flags: u32) -> PageFlags {
     if (p_flags & PF_X) == 0 {
         flags = flags.union(PageFlags::NO_EXECUTE);
     }
-    flags
+    Some(flags)
 }
 
 fn merge_page_flags(current: PageFlags, incoming: PageFlags) -> Option<PageFlags> {
@@ -85,7 +149,12 @@ fn merge_page_flags(current: PageFlags, incoming: PageFlags) -> Option<PageFlags
 
 /// Load an ELF binary into the given page table.
 /// Returns the entry point (RIP).
-pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>) -> Option<u64> {
+pub fn load_elf(
+    elf_data: &[u8],
+    pml4_phys: PhysAddr,
+    cache_color: Option<usize>,
+    initramfs_size: u64,
+) -> Option<u64> {
     if elf_data.len() < core::mem::size_of::<Elf64Ehdr>() {
         serial_println!("[ELF] Binary too small to contain header");
         return None;
@@ -103,6 +172,19 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         || header.e_ident[3] != b'F'
     {
         serial_println!("[ELF] Invalid magic number");
+        return None;
+    }
+
+    // F-LO-1-7: only ELF64 little-endian current-version EXEC/DYN —
+    // class/data/version/type were never read, so a BE or ELF32 or
+    // relocatable byte stream was parsed as an ELF64-LE executable.
+    if header.e_ident[4] != 2
+        || header.e_ident[5] != 1
+        || header.e_ident[6] != 1
+        || header.e_version != 1
+        || (header.e_type != 2 && header.e_type != 3)
+    {
+        serial_println!("[ELF] Unsupported ELF class/data/version/type");
         return None;
     }
 
@@ -149,6 +231,14 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         let phdr = unsafe { core::ptr::read_unaligned(phdr_ptr) };
 
         if phdr.p_type == PT_LOAD {
+            // F-LO-1-6: file bytes may never exceed the segment's
+            // in-memory extent (ELF spec: filesz <= memsz); the parser
+            // accepted the inverse and let extra file bytes land in
+            // tail-page slack.
+            if phdr.p_filesz > phdr.p_memsz {
+                serial_println!("[ELF] PT_LOAD filesz exceeds memsz");
+                return None;
+            }
             if phdr.p_memsz == 0 {
                 continue;
             }
@@ -162,7 +252,6 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
             // Validate that the segment maps into user space (lower half).
             // Without this, a malicious ELF could map segments into the
             // kernel's upper-half address space, overlapping kernel mappings.
-            const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
             let start_vaddr = phdr.p_vaddr;
             if start_vaddr >= USER_SPACE_LIMIT {
                 serial_println!("[ELF] PT_LOAD vaddr in kernel space");
@@ -175,7 +264,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                 return None;
             }
 
-            let seg_flags = segment_page_flags(phdr.p_flags);
+            let seg_flags = segment_page_flags(phdr.p_flags)?;
 
             // Align to pages
             let start_page = start_vaddr & !(PAGE_SIZE as u64 - 1);
@@ -187,6 +276,15 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                 return None;
             }
 
+            // F-LO-1-3: refuse a segment claiming a loader-reserved VA
+            // window (telemetry/inventory/stacks/initramfs mapped over
+            // the ELF, the component stack band mapped under it) —
+            // otherwise a later map clobbers the segment's PTEs or the
+            // segment's PTE write clobbers the reserved window.
+            if vaddr_overlaps_reserved(start_page, end_page, initramfs_size) {
+                serial_println!("[ELF] PT_LOAD collides with a reserved user VA window");
+                return None;
+            }
 
             let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
             if num_pages > MAX_LOADED_PAGES {
@@ -230,6 +328,16 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     }
                     existing.phys
                 } else {
+                    // F-LO-1-4: consult the bound BEFORE allocating,
+                    // zeroing, and mapping — the array capacity check
+                    // used to run after the page was already mapped,
+                    // leaving an untracked mapped frame as residue.
+                    if loaded_pages_count >= MAX_LOADED_PAGES {
+                        serial_println!(
+                            "[ELF] loaded_pages array capacity exceeded (max 512 pages)"
+                        );
+                        return None;
+                    }
                     let frame = crate::mm::pmm::PMM
                         .lock()
                         .allocate_with_color(0, cache_color)
@@ -246,12 +354,6 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     vspace
                         .map_page(vaddr, frame, seg_flags)
                         .expect("Failed to map ELF segment page");
-                    if loaded_pages_count >= MAX_LOADED_PAGES {
-                        serial_println!(
-                            "[ELF] loaded_pages array capacity exceeded (max 512 pages)"
-                        );
-                        return None;
-                    }
                     loaded_pages[loaded_pages_count] = Some(LoadedPage {
                         vaddr_page,
                         phys: frame,
@@ -296,9 +398,23 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     }
 
     // Validate entry point is in user space.
-    const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
     if header.e_entry >= USER_SPACE_LIMIT {
         serial_println!("[ELF] Entry point in kernel space");
+        return None;
+    }
+
+    // F-LO-1-5: the entry must land inside a page a PT_LOAD actually
+    // mapped — an entry into unmapped VA used to return Some()
+    // silently (the process then faults on an unmapped RIP).
+    let entry_mapped = loaded_pages[..loaded_pages_count]
+        .iter()
+        .filter_map(|p| *p)
+        .any(|p| {
+            header.e_entry >= p.vaddr_page
+                && header.e_entry < p.vaddr_page.saturating_add(PAGE_SIZE as u64)
+        });
+    if !entry_mapped {
+        serial_println!("[ELF] Entry point outside every loaded segment");
         return None;
     }
 

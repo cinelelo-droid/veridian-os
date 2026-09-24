@@ -493,6 +493,11 @@ pub mod arch {
 }
 
 pub mod mm {
+    // The kernel's `crate::mm::user_range` path resolves here for
+    // `#[path]`-mounted sources (abi.rs's USER_CANONICAL_TOP alias) —
+    // the module itself is mounted top-level below.
+    pub use crate::user_range;
+
     pub mod address {
         pub const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
         pub const PAGE_SIZE: u64 = 4096;
@@ -9308,3 +9313,13 @@ pub mod r_iommu_rev1;
 // note anchors, the ledger-row-END + sidecar fields, README tally
 // 23 + the | 23 | row, and the kernel/src recount cell.
 pub mod r_lo_audit1;
+
+// Lane `a-lo-corr` (corr/leftover-1) — the audit-leftover-1
+// corrective: every finding's FIXED-truth anchors (the single-constant
+// user-half bound + checked-arith extent + literal census + USER-
+// kernel-half belt, the W+X mint refusal, the reserved-window
+// exclusion, the pre-side-effect capacity arm, the strictness gates,
+// the owner-tid registry sweep, the deleted shadow module, the
+// bounded lookup), the note dispositions, the re-aimed audit pins,
+// the lane's ledger-row-END + sidecar fields, and the recount cell.
+pub mod r_lo_corr;

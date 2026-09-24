@@ -475,6 +475,15 @@ impl PageTableManager {
             return Err("physical address is not page-aligned");
         }
 
+        // F-LO-1-1 belt: a USER page may never land in a kernel-half
+        // PML4 slot (indices 256..512 are shared verbatim across every
+        // VSpace — a PTE write there edits kernel-shared tables). The
+        // loader's bound is the door; this is the invariant's own
+        // guard so the shape can never re-enter behind the parser.
+        if flags.contains(PageFlags::USER) && virt.pml4_index() >= 256 {
+            return Err("user page may not map into the kernel half");
+        }
+
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
         let pd_idx = virt.pd_index();
@@ -587,6 +596,11 @@ impl PageTableManager {
         }
         if phys.as_u64() & (HUGE_PAGE_SIZE - 1) != 0 {
             return Err("physical address is not 2 MiB-aligned");
+        }
+
+        // F-LO-1-1 belt: same kernel-half guard as map_page_no_flush.
+        if flags.contains(PageFlags::USER) && virt.pml4_index() >= 256 {
+            return Err("user page may not map into the kernel half");
         }
 
         let pml4_idx = virt.pml4_index();
@@ -1087,7 +1101,7 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
         if telemetry_phys != 0 {
             // Note: PageTableManager::map_page can be called directly or we can construct it
             let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
-            let telemetry_user_va = 0x7FFF_FF00_0000u64;
+            let telemetry_user_va = TELEMETRY_USER_VA;
             let pte_flags = PageFlags::PRESENT | PageFlags::USER;
             vspace_mgr
                 .map_page(
@@ -1514,7 +1528,9 @@ pub struct DestroyVSpaceReport {
 /// The shared kernel telemetry mapping installed by `create_new_vspace`.
 /// The frame is kernel-owned and shared by every VSpace: a VSpace destroy
 /// removes the mapping (by freeing its tables) but must NEVER reclaim it.
-const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
+/// F-LO-1-3: the VA derives from the loader's reserved-window constant —
+/// a second literal was already drifting into place at the map site.
+const TELEMETRY_USER_VA: u64 = crate::loader::TELEMETRY_USER_VA;
 
 /// Page-size bit (PS) in PD/PDPT entries: a huge leaf in the user half is
 /// not creatable by the in-tree map path, so treat it as a fail-closed
