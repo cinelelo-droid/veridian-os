@@ -1,0 +1,99 @@
+LANE: g18-r1-corr — corrective closing the REV-G18-1 findings.
+TIMESTAMP: 2026-09-24T13:30Z
+RUNNER: Devin session devin-9f51b0658ae441afafd59c0d824a3b78
+  (lane g18-r1-corr per orchestrator dispatch).
+BASE: merge tip 48bc0fe1 on corr/g18-r1 (branched off
+  hoplite/parion-f1e092d0 at e4121341).
+BRANCH: corr/g18-r1 (remote co-owned worktree — the orchestrator's
+  first push created the branch; corr commit at TAIL).
+COMMITS: g18 r1 corr: x1 (see ledger row | g18-r1-corr |).
+SCOPE: docs/g18-rev-1.md is binding — 2 minors + 8 notes
+  (0c/0M/2m/8n findings-filed). Sanctioned shapes only:
+  F-1 on the true-accounting/exempt-leg option; F-2 on the
+  row-prefix option.
+AXIS EVIDENCE:
+  shared/src/assist_toolcall.rs :320-395 — multi_turn_within_prompt
+    restated: sum = 2 + 4*(96+1) + 896 + 512 + 3 + 27 + 2 = 1830,
+    `>= ASSIST_MAX_PROMPT_BYTES` (assembled turn binds AT the
+    stage; under-counting trips the leg, not the stage).
+  userland_rt/src/toolcall.rs :2385-2411 — ctx-bound arm keeps the
+    triggering call's row as a bounded PREFIX:
+    `\n<call>\n<res_buf[..keep]>\n` + `refused multi: ctx bound`,
+    keep = (MULTI_CTX_MAX - ctx).min(rlen), then break 'seq.
+PINS: kernel/tests/r01a-host/src/r_g18_r1_corr.rs (+`pub mod
+  r_g18_r1_corr;` at lib.rs END). Real #[path]-mounted probes run
+  the production consts (composed=1830 >= 1024, assembled=1024
+  exact, stale floor shape absent); the URT ctx arm is pinned
+  in-order (stop=ctx -> keep bound -> call echo -> res prefix ->
+  stop row -> break -> ctx+=rlen -> if denied).
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+  cargo check -p veridian-shared -p userland_rt -p shell -p ask
+    --target x86_64-unknown-none
+  cd /tmp && RUST_MIN_STACK=16777216 cargo check --manifest-path
+    conformance/assist/Cargo.toml
+  cargo check -p assistant --features weights-stream
+VERDICT: DISCHARGED — both findings FIXED, all 8 notes
+  dispositioned (N5 re-verified; N8 partially addressed with the
+  TCG gap disclosed), zero carried.
+
+GATE RESULTS (verbatim tails):
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4339 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in ~2.7s
+Baseline at the merged tree was 4333/0/19 — the +6 are this
+  lane's r_g18_r1_corr pins; re-aim fallout was resolved in-lane
+  (r_g18 bound needles, r_g18_rev1 findings_filed + own-row
+  needle scope, r_urt_audit1 + r_llm_audit1 census cells, 14
+  SUCCESSORS unions +1, last-mod disjunctions + marker lands in
+  r_plat_wire2_rev's table + r_llm_corr1's mirror).
+  Pre-sidecar run: 4337 passed / 2 failed (this pin's
+  sidecar-missing check + r_g18_rev1's own-row needle
+  scope — both expected until the row/sidecar existed).
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+warning: 532 warnings (pre-existing baseline, unchanged)
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+---
+$ cargo check -p veridian-shared -p userland_rt -p shell -p ask
+    --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    Checking ask v0.1.0 (user/ask)
+    Finished `dev` profile
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo check --manifest-path
+    conformance/assist/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+---
+$ cargo check -p assistant --features weights-stream
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+---
+MERGED-TRUTH CENSUS (restated for touched files):
+  wc -l shared/src/assist_toolcall.rs -> 1285  (was 1,259)
+  wc -l userland_rt/src/toolcall.rs   -> 2477  (was 2,461)
+  wc -l shell/src/main.rs             -> 8888  (unchanged)
+  wc -l assistant/src/lib.rs          -> 3505  (unchanged)
+RECOUNT (mechanical, at this lane's tree — kernel/src untouched):
+  find kernel/src -name '*.rs' | wc -l                -> 246
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 147624
+  unsafe {/fn/impl census                             -> 570
+  asm! sites                                          -> 135
+  Identical to the rev lane's tree — this lane touches no
+  kernel/src lines.
+TCG leg: not run — N8's disclosed gap stands (the ctx arm is
+  exercised by hand-built inputs and pinned host-side in-order;
+  `stop_ctx=0` on the TCG matrix remains the honest record, and
+  N3's stage bound keeps the path unreachable via toolseq).
+  TCG-only evidence, never hardware.

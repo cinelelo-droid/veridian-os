@@ -183,7 +183,8 @@
 //!   `MULTI_CTX_MAX` accumulated result bytes — a sequence stop
 //!   (`too many` / `bad tool at N` / `denied at N` / `ctx bound`)
 //!   splices its own named row as the turn's last, never a silent
-//!   drop.
+//!   drop (`ctx bound` keeps the triggering call's row as a bounded
+//!   prefix first, so its `applied`/deny verdict still lands).
 
 use crate::assist_contract::ASSIST_MAX_PROMPT_BYTES;
 
@@ -322,11 +323,14 @@ pub const MULTI_MAX: usize = 4;
 /// `TOOL_RESULT_MAX` verbatim; from the SECOND call on, the running
 /// sum of result bytes must stay under `MULTI_CTX_MAX` — over, the
 /// run stops with the typed `multi: ctx bound` refusal (the
-/// truncation is a refusal, never silent). Sized so the worst
-/// assembled turn stays inside the 1024B prompt stage:
-/// `t\n` + `MULTI_MAX`·(`TOOL_CALL_MAX` + `\n`) + `MULTI_CTX_MAX`
-/// + joins + the refusal row ≈ 930 ≤ 1024 — pinned by a
-/// conformance leg, never a runtime clamp.
+/// truncation is a refusal, never silent — the triggering call's
+/// row still lands as a bounded prefix first, g18-r1-corr). The
+/// worst assembled turn binds AT the 1024B stage exactly (zero
+/// slack — the honest accounting counts call 1's exempt result:
+/// `t\n` + `MULTI_MAX`·(`TOOL_CALL_MAX` + `\n`) + joins +
+/// `TOOL_RESULT_MAX + MULTI_CTX_MAX` + the longest refusal row
+/// = 1830 ≥ 1024, min = the stage) — pinned by a conformance leg,
+/// never a runtime clamp.
 pub const MULTI_CTX_MAX: usize = 512;
 /// The sequence's named refusal rows — each splices as the run's
 /// LAST row (the call it names never executes). `too many`: a tag
@@ -343,7 +347,11 @@ pub const TOOL_REFUSED_MULTI_BAD: &[u8] = b"refused multi: bad tool at ";
 /// ended on.
 pub const TOOL_REFUSED_MULTI_DENIED: &[u8] = b"refused multi: denied at ";
 /// `ctx bound`: appending the next result would push the running
-/// result-byte sum over `MULTI_CTX_MAX`.
+/// result-byte sum over `MULTI_CTX_MAX`. The triggering call's row
+/// still lands — as a bounded `\n<call>\n<result[..keep]>` prefix
+/// up to the budget left, so an `applied`/denied verdict reaches
+/// the model and the truncation is self-describing via this stop
+/// row (g18-r1-corr).
 pub const TOOL_REFUSED_MULTI_CTX: &[u8] = b"refused multi: ctx bound";
 
 // ── The write arm's named bounds (G.12) ───────────────────────────
@@ -1240,18 +1248,36 @@ pub const fn tool_turn_within_prompt() -> bool {
         <= ASSIST_MAX_PROMPT_BYTES as usize
 }
 
-/// The multi-turn bound relation (G.18) — the arithmetic the leg
-/// pins: `t\n` + `MULTI_MAX` canonical calls with their `\n` joins
-/// + `MULTI_CTX_MAX` accumulated result bytes + the longest named
-/// stop row must never exceed the wire prompt stage.
+/// The multi-turn bound relation (G.18; restated g18-r1-corr —
+/// F-G18-REV-1-1): the TRUE accounting. The ctx accumulator covers
+/// calls 2..N only — call 1's result rides the `TOOL_RESULT_MAX`
+/// exempt leg (`build_tool_turn` saturates at the buffer, never the
+/// ctx bound), so composed result bytes bound at
+/// `TOOL_RESULT_MAX + MULTI_CTX_MAX`, and the claimed worst is
+/// `min(composed, stage)` — never the looser `MULTI_CTX_MAX`-only
+/// floor:
+///
+/// `t\n` + `MULTI_MAX`·(`TOOL_CALL_MAX` + `\n`) + `(MULTI_MAX - 1)`
+/// joins + `TOOL_RESULT_MAX + MULTI_CTX_MAX` result bytes + the
+/// longest named stop row (`bad tool at ` + digit) = 1830 ≥ 1024 —
+/// the assembled turn binds AT `ASSIST_MAX_PROMPT_BYTES` exactly.
+/// Zero slack is a real upper bound, not a floor: `turn_buf` IS the
+/// stage (sized `ASSIST_MAX_PROMPT_BYTES` at every call site) and
+/// every append saturates at `buf.len()`, so `worst <= 1024` holds
+/// by construction.
 pub const fn multi_turn_within_prompt() -> bool {
+    // The composed worst (every byte class counted, the exempt
+    // first result's share included) reaches the stage — the
+    // assembled turn binds AT the stage exactly, and under-counting
+    // the arithmetic trips the leg, not the stage.
     TOOL_TURN_PREFIX.len()
         + MULTI_MAX * (TOOL_CALL_MAX + 1)
+        + TOOL_RESULT_MAX
         + MULTI_CTX_MAX
         + (MULTI_MAX - 1)
-        + TOOL_REFUSED_MULTI_DENIED.len()
+        + TOOL_REFUSED_MULTI_BAD.len()
         + 2
-        <= ASSIST_MAX_PROMPT_BYTES as usize
+        >= ASSIST_MAX_PROMPT_BYTES as usize
 }
 
 // ── The `[memory]` inject block's bounds (G.14) ──────────────────

@@ -547,9 +547,15 @@ mod tests {
             .collect();
         let last_any = all.last().expect("ledger is empty");
         assert!(
-            last_any.starts_with("| U27"),
-            "the last U-ledger row must be U27's (found: {last_any})"
+            last_any.starts_with("| U27")
+                // Re-aim (g18-r1-corr): the corrective's row may land at END.
+                || last_any.starts_with("| g18-"),
+            "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
+        let own = all
+            .iter()
+            .find(|r| r.starts_with("| U27"))
+            .expect("U27 ledger row missing");
         for m in [
             "u/27-glob",
             "u27: ×",
@@ -557,7 +563,7 @@ mod tests {
             "u27.cmd.txt",
             "glob",
         ] {
-            assert!(last_any.contains(m), "U27 row missing {m}");
+            assert!(own.contains(m), "U27 row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -591,9 +597,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().expect("no mods");
-        assert_eq!(
-            *last_mod, "pub mod r_u27;",
-            "r_u27 must be lib.rs's last mod"
+        // Re-aim (g18-r1-corr): the corrective's mod may sit at END.
+        assert!(
+            *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;",
+            "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
 

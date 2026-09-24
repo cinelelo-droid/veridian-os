@@ -1401,12 +1401,16 @@ mod tests {
         // Re-aim (a-llm-corr + ai-g18): the corr grew the grammar
         // (run_line_ok +185, whole-line arm +10) and the multi-tool
         // lane +115/+99 on top — merged truth census.
+        // Re-aim (g18-r1-corr): the honest-bound restatement +
+        // ctx-bound row-prefix arm — merged truth 1,285 / 2,477.
         assert_eq!(count("assistant/src/main.rs"), 3_505);
         // Re-aim (llm-r1-corr): the `$(` close-scan twin +
         // inner-alphabet census + depth-tagged gate (+141), and
         // the toolcall gate-consult comment names it (+3).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_400);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_464);
+        // Re-aim (g18-r1-corr): +26 on assist_toolcall (bound
+        // restatement) and +16 on toolcall (row-prefix arm).
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_426);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_480);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -1742,7 +1746,7 @@ mod tests {
             "| lo",
             "| pci",
             "| g",
-];
+        ];
         for next_row in &rows[pos + 1..] {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
@@ -1810,7 +1814,7 @@ mod tests {
         // lanes land at END — strict last-mod becomes a whitelist.
         // Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
         // END — strict last-mod becomes a whitelist.
-        const LAST_OK: [&str; 9] = [
+        const LAST_OK: [&str; 10] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1820,9 +1824,12 @@ mod tests {
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
-        
+            "pub mod r_g18_r1_corr;",
+        // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

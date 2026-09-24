@@ -651,7 +651,7 @@ mod tests {
             "| pci",
             "| g",
             "| llm-",
-];
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -684,7 +684,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 19] = [
+        const SUCCESSORS: [&str; 20] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -704,10 +704,12 @@ mod tests {
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_g18_r1_corr;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
         ];
 let mine = mods
             .iter()

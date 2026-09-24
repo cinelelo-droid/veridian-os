@@ -880,7 +880,7 @@ mod tests {
             "| pci",
             "| g",
             "| llm-",
-];
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -910,7 +910,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 11] = [
+        const SUCCESSORS: [&str; 12] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -922,10 +922,12 @@ mod tests {
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_g18_r1_corr;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

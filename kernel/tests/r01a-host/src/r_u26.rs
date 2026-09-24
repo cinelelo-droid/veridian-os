@@ -553,7 +553,10 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_g18_rev1;")
                 || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;")
                 // Re-aim (u27): the glob lane's mod sits at END.
-                || lib[last_pos..].starts_with("pub mod r_u27;"),
+                || lib[last_pos..].starts_with("pub mod r_u27;")
+                || lib[last_pos..].starts_with("pub mod r_g18_rev1;")
+                // Re-aim (g18-r1-corr): the corrective lane lands at END.
+                || lib[last_pos..].starts_with("pub mod r_g18_r1_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

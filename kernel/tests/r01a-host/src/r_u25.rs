@@ -535,7 +535,10 @@ mod tests {
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
                 || *last_mod == "pub mod r_llm_r1_corr;"
                 // Re-aim (u27): the glob lane lands at END.
-                || *last_mod == "pub mod r_u27;",
+                || *last_mod == "pub mod r_u27;"
+                || *last_mod == "pub mod r_g18_rev1;"
+                // Re-aim (g18-r1-corr): the corrective lane lands at END.
+                || *last_mod == "pub mod r_g18_r1_corr;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

@@ -349,7 +349,7 @@ mod tests {
             "| plat-",
             "| g",
             "| llm-",
-];
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

@@ -167,21 +167,16 @@ mod tests {
         for (path, loc) in [
             // Re-aim (ai-g17): the confirm-gate trait/impls +
             // the run/confirm dispatch match (+201).
-            // Re-aim (a-llm-corr): the whole-line run gate arm
-            // (F-LLM-1-11's `run_line_ok` consult + refusal) (+10).
-            // Re-aim (llm-r1-corr): the gate-consult comment
-            // names the `$(` class (+3).
-            (TOOLCALL, 2464usize),
-            // Re-aim (ai-g18): the 'seq stepper + MULTI bound
-            // arms + ctx threading (+99 over the g17 2352).
-            (TOOLCALL, 2464usize),
+            // Re-aim (g18-r1-corr): merged a-llm-corr whole-line
+            // gate, ai-g18 seq stepper, llm-r1-corr `$(` class,
+            // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
+            (TOOLCALL, 2480usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
-            // SeqStep/parse_seq_at +115 — merged truth 1,259.
-            // Re-aim (llm-r1-corr): the `$(` close-scan twin +
-            // inner-alphabet census + depth-tagged gate (+141).
-            (ASTOOL, 1400),
+            // SeqStep +115, llm-r1-corr `$(` twin +141,
+            // g18-r1-corr bound restatement +26 — merged truth 1,426.
+            (ASTOOL, 1426),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr escape arm +29, ai-g18
             // toolseq arm +23 — merged truth 8,888.

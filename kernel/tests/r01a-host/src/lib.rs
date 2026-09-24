@@ -9662,3 +9662,4 @@ pub mod r_llm_r1_corr;
 // ledger-END + sidecar + last-mod cells, merged recount
 // 246/147,624/570/135, zero-wire.
 pub mod r_u27;
+pub mod r_g18_r1_corr;
