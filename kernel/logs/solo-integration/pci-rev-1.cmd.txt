@@ -1,0 +1,186 @@
+TIMESTAMP: 2026-09-24T04:05Z
+RUNNER: devin session devin-18e252313c1e43e2a0134b5b12bee930 (review lane)
+BASE: hoplite/parion-f1e092d0 @ 72ee2d87 (merged tip — carries a-pci-corr
+  at corrective daf4ead4)
+BRANCH: review/pci-1
+COMMITS:
+  review pci-rev-1: ×16 — pins r_pci_rev1.rs at lib.rs END, report
+  docs/reviews/REV-PCI-1.md, `| pci-rev-1 |` row at ## U-ledger END,
+  this sidecar.
+SCOPE: adversarial + fidelity review of `corr a-pci-corr`
+  (docs/corr/PCI-1-CORRECTIVE.md; corrective daf4ead4, reviewed at
+  merged tip 72ee2d87). Read-only on kernel/src, user/, init/,
+  bootloader/, shared/ — reported, never fixed. Edits:
+  r_pci_rev1.rs, lib.rs END mod, REV-PCI-1.md, TRACK-U row, this
+  sidecar.
+METHOD: mechanical re-derivation on merged truth — literal censuses
+  over kernel/src (bitmap sites, helper definitions, `Ok(McfgTable`
+  producers, `as u16` sites, zero-caller state), gate-ordering
+  positions inside walk_extended_caps/mcfg::parse/
+  collect_endpoint_bar_probes, fn-body slices for per-arm
+  verification, adapter-contrast reads for the type-scoped
+  convention, restore-order positions on the flattened body,
+  recount by byte census.
+
+AXIS EVIDENCE (abbreviated; full table in REV-PCI-1.md):
+  1 bitmap mechanically right: EXT_CAP_VISITED_LEN =
+    (EXT_CAP_MAX_OFFSET+4)/4 = 1024 >= max index 0xFFC/4 = 1023;
+    gate !(0x100..=0xFFC).contains && %4 precedes every index;
+    `visited[` reached only by dword_index (2 sites: check, mark);
+    ordering check<mark<read<next positional (capchain.rs:298-314);
+    no 0x400 substitute; MAX_EXT_CAP_HOPS=64 survives; pointer+4/
+    pointer+8 legs .ok()?-refuse through config_phys; `[false;`
+    census pci/+acpi/ = 1 — no second traversal or sibling bitmap.
+    PASS.
+  2 shared msix gate: ONE mechanism — helpers
+    status_declares_cap_list + standard_cap_link_valid each defined
+    exactly once (kernel/src census), called by BOTH
+    walk_standard_caps and door_msix_cap_offset; door body free of
+    re-inlined bounds (no 0x1000/STATUS_CAP_LIST/0xfc/CAP_MIN);
+    Status read via COMMAND_STATUS_OFFSET>>16; next==ptr + 32-hop
+    ceiling preserved; door_cfg_write_msix_mc RMWs only the
+    resolved offset (current&!mask | value&mask). PASS.
+  3 mcfg overlap: pairwise (segment, bus-interval) arm precedes
+    entries.push — typed Err(InvalidMcfg), never inert-skip; single
+    `Ok(McfgTable` producer; first-match resolvers
+    (door_entry_for_bdf/mcfg_entry_for_bus `.find()`) intact and
+    now unambiguous. PASS.
+  4 nits: per-slot armed=[false;6] + rom_armed honors
+    masks[i]=0->BarUnsized — code fixed to the contract; restore
+    order ROM->BARs->COMMAND positional; scope envelope unified at
+    the stricter arm — the ONE overshoot filed (F-PCI-REV-1-1).
+    PASS with nit.
+  5 evasion census: `[false;` bitmaps pci/+acpi/ = 1; `as u16` in
+    pci/ = 17 sites, all field extractions (>>/&-masked reads,
+    index-as-u16 casts, dump[..] u8 widens, low-half dword splits) —
+    no unfielded truncation; walks checked_add-bounded. PASS.
+  6 notes dispositions: A-PCI-1-1 carry honest — the corrective
+    names the platform corrective owner; the deferred state
+    persists at this tip (enumerate_pci_semantics zero-caller in
+    kernel/src, PciDevice fieldless) — in-scope, not dropped. A-2
+    won't-fix matches the audit's own assessment; A-3/4/5 verbatim.
+    PASS.
+  7 fidelity: r_pci_corr needles re-derive at merged tip;
+    r_pci_audit1 carries 6 `Re-aim (a-pci-corr)` markers at
+    fixed-truth strength; recount 246/146,573/570/135 byte-exact.
+    PASS.
+
+FINDINGS (filed, never fixed — this lane is read-only on src):
+  F-PCI-REV-1-1 (nit): parse_device_scopes applies the
+    dev>31/fn>7 hop-domain gate UNIFORMLY across scope types —
+    both richer adapters (acpi_pci_dma.rs:1591,
+    acpi_pci_device_routing.rs match arm) gate that domain only
+    inside the PCI scope-type arms and preserve unknown types
+    uninterpreted ("do not interpret path"). Spec-correct for
+    defined types 1-5 (all dev/fn path pairs); over-strict only
+    for unknown/future scope types — a future-valid scope refuses
+    the whole DMAR -> deny-all DMA authority. TCG-unreachable
+    (QEMU emits endpoint scopes only), fail-closed, consequence
+    undisclosed in the corrective.
+  F-PCI-REV-1-2 (nit): per-slot arm closes the 32-bit case but the
+    64-bit pair decode in bar_extent (iommu_wiring.rs:630,
+    masks[i+1]<<32 | lo&0xFFFF_FFF0) still fabricates an extent on
+    a split arm rather than BarUnsizing — the parent class
+    narrowed not closed. Doubly latent: arm writes fail
+    all-or-nothing on config_phys today; correct shape = pair-level
+    armed verdict.
+
+PINS: kernel/tests/r01a-host/src/r_pci_rev1.rs — 16 tests at
+  lib.rs END (`pub mod r_pci_rev1;`). Fixed-truth anchors
+  re-derived, both residuals frozen with adapter-contrast
+  evidence, carry-state pins, report-shape + verdict cells,
+  ledger-row-END + `| pci` successor whitelist, sidecar fields,
+  recount cell.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+VERDICT: REVISE (0c/0M/0m/2n)
+
+GATE RESULTS (verbatim tails):
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: FAILED. 4036 passed; 58 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 2.21s
+All 16 r_pci_rev1 pins PASS. All 58 failures are prior-lane
+successor-whitelist END pins tripped by the NEW `| pci` family
+(the `| pci-rev-1 |` row + `pub mod r_pci_rev1;` at lib.rs END) —
+expected fallout, none re-aimed. Failure classes verbatim —
+`ledger row after <lane> not whitelisted: | pci-rev-1 |` /
+`unexpected mod after <lane>: pub mod r_pci_rev1;`:
+    r_arch_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_arch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_boot_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_boot_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_cap_rev1::tests::rev_ledger_row_at_end
+    r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_iommu_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed
+    r_iommu_rev1::tests::report_shape_verdict_ledger_sidecar
+    r_ipc_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+    r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_rev1::tests::ledger_row_at_end_and_sidecar_fields
+    r_lo_rev1::tests::lib_rs_last_mod
+    r_mem_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_mem_r1_corr::tests::position_ledger_and_sidecar
+    r_mem_rev1::tests::ledger_row_at_end_and_sidecar
+    r_pci_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_pci_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_plat_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_sys_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_rev1::tests::report_ledger_row_and_sidecar
+    r_ulib_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod
+    r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+    r_virt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_virt_r1_corr::tests::position_ledger_and_sidecar
+    r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+    r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+WHITELIST FALLOUT (expected — `| pci` is a NEW family): the
+  `| pci-rev-1 |` ledger row and `pub mod r_pci_rev1;` at lib.rs END
+  trip prior lanes' successor-whitelist END pins by design; none
+  re-aimed by this lane. Failed-test enumeration verbatim in the
+  host tail above.
+RECOUNT (mechanical, at 72ee2d87):
+  find kernel/src -name '*.rs' | wc -l            -> 246
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 146573
+  unsafe {/fn/impl census                          -> 570
+  asm! sites                                       -> 135
+TCG leg: n/a — no DMAR-fabric harness exists in this tree (the
+  corrective's own documented honesty); TCG-only evidence, never
+  hardware.

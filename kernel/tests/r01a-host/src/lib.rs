@@ -9443,3 +9443,10 @@ pub mod r_pci_audit1;
 // pin re-aims, ledger row-END + sidecar, and the renumbered
 // kernel/src recount cell.
 pub mod r_pci_corr;
+// pci-rev-1: the review lane's pins (bitmap domain + mark ordering
+// mechanically re-derived, shared-gate single-mechanism census, mcfg
+// pairwise refuse ordering, per-slot arm contract + restore order,
+// scope envelope stricter-arm unification, evasion census, notes
+// dispositions + the a-plat-corr carry, both filed residuals frozen,
+// report shape + ledger-row-END + sidecar fields + recount cell).
+pub mod r_pci_rev1;
