@@ -113,9 +113,14 @@ mod tests {
     // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
-    const EXPECT_LOC: usize = 145_828;
+    const EXPECT_LOC: usize = 145_914;
     // Re-aim (merge): a-tcb-corr 145,580 + a-cnode-corr +248 (cdt +39,
     // cap/space +184, cnode +12, untyped +9, capability +4) → 145,828.
+    // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm dying
+    // consult + begin_remote_migration's expected_generation plumbing
+    // + set_affinity's three mutation-hold re-checks + the demote/steal
+    // gen captures + SAFETY comment blocks) → merged recount
+    // 145,914 / 564 / 133.
     const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 

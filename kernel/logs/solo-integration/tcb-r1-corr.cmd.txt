@@ -1,0 +1,155 @@
+# tcb-r1-corr — the REV-TCB-1 corrective discharge: the demote-arm
+# `dying` consult (F-TCB-REV-1-1 major), the `expected_generation`
+# re-checks hoisted into the mutation holds (F-TCB-REV-1-2 minor),
+# the note dispositions (F-TCB-REV-1-3/-1-4), the closed re-admission
+# census, pins + re-aims, doc + ledger row + this sidecar.
+# lane: corr/tcb-r1 off hoplite/parion-f1e092d0 (head 11423210)
+
+TIMESTAMP: 2026-09-23
+RUNNER: devin (session devin-48fa246036154f6b93e8eba06c11c7f2,
+       spawned by devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 11423210
+BRANCH: corr/tcb-r1
+COMMITS: corr tcb-r1-corr: ×1
+SCOPE: kernel/src/sched/scheduler.rs — the REV-TCB-1 semantic fixes:
+       (a) `reschedule_current_inner` demote arm gains the `dying`
+       consult BEFORE the Running→Ready re-queue — a marked current
+       parks `state = Inactive` (the reaper probe's collectable
+       shape `dying && Inactive` :4732) and `state_is_running` stays
+       false so neither the same-CPU push nor the migration handoff
+       runs for it (F-TCB-REV-1-1, the F-TCB-1-3 class in F-TCB-1-5's
+       shape — class closed by the census below, not one arm);
+       (b) `begin_remote_migration` gains
+       `expected_generation: Option<u64>` + the in-hold
+       `generation != expected_gen` recheck before the candidate
+       tuple; `set_affinity`'s three mutation holds (Ready-migrate
+       arm, direct-write arm, same-CPU arm) gain the same recheck;
+       the four begin callers forward an incarnation witness
+       (`expected_generation` ×2, `Some(incumbent_gen)` demote
+       handoff, `Some(stolen_gen)` steal) (F-TCB-REV-1-2);
+       (c) notes — the ungated unblock-shape arms (IPC-timeout
+       sweep, fastpath reply legs, request_current_thread_migration)
+       dispositioned provably-inert (shape preserved; gating would
+       strand the live waiter a refused delete restores), the
+       `teardown_booted_component` bare-`None` delete dispositioned
+       safe-by-construction, "14 held guards" corrected to the
+       mechanical 15, the 8/6/0 `dying` write census re-pinned.
+       shared/ byte-identical (check-abi-freeze PASS); no new wire
+       shape — every refusal reuses the &'static str convention.
+       docs/corr/TCB-R1-CORRECTIVE.md (dispositions + verbatim
+       re-admission census table + recount + gates + pins);
+       kernel/tests/r01a-host/src/r_tcb_r1_corr.rs x9 pins (+`pub mod
+       r_tcb_r1_corr;` at END of lib.rs); r_tcb_rev1/r_tcb_corr
+       re-aimed at equal-or-greater strength (demote pin asserts the
+       consult, split-hold pin asserts the begin signature + in-hold
+       recheck + set_affinity ×4, gen census 12/11 → 13/15, END-pin
+       widened to the 18-family successor whitelist);
+       r42_2/r42_6 recount cells + r_mem_rev1/r_boot_rev1/
+       r_cnode_audit1/r_comp_rev1/r_iommu_audit1 recount cells
+       re-aimed 145,828 → 145,914 (+ r_sys_rev1's strength cell
+       asserting the r_mem_rev1/r_comp_rev1 field text); the three
+       inventory doc tails +
+       R0_14 §1/§3 cells + hop (xxviii); one `| tcb-r1-corr |` row at
+       END of ## U-ledger in TRACK-U-NATIVE-USERLAND.md.
+PINS: kernel/tests/r01a-host/src/r_tcb_r1_corr.rs x9 —
+       f_tcb_rev_1_1_demote_arm_dying_gate,
+       f_tcb_rev_1_1_wedge_composition_closed,
+       readmission_census_complete,
+       f_tcb_rev_1_2_gen_rechecks_in_mutation_holds,
+       gen_surface_census_13_15,
+       f_tcb_rev_1_3_note_dispositions,
+       dying_write_census_8_6_0,
+       corr_report_ledger_row_and_sidecar_present,
+       mechanical_recount_cells (9 fns);
+       `pub mod r_tcb_r1_corr;` at END of lib.rs.
+METHOD: re-derived every review claim against HEAD code, applied the
+       sanctioned fix, then proved the class closed rather than one
+       arm: (1) demote consult target = the reaper's collectable
+       shape — verified `dying && Inactive` probe :4732 collects,
+       `pick_next_inner`'s `!dying` :1896 never selects, the pass
+       drains/picks/switches exactly as an ordinary exit-park
+       (do_switch_inner stamps switch_out_pending → clear_last_
+       switched_out clears it → the sweep's probe fires), and
+       `block_current`'s `s == state` arm backstops the no-IRQ path
+       — no third limbo; the delete's transient mark and this arm
+       serialize on the same CORE_QUEUES hold, so no live-Inactive
+       survivor exists either. (2) Census-complete: mechanical `rg`
+       of every `state = ThreadState::Ready` write + every
+       push_ready_back_inner/enqueue_remote_ready/demote site in
+       scheduler.rs + ipc/ + cap/ + arch/x86_64/syscall.rs — 8 Ready
+       writes (demote gated this lane; sweep + 2 fastpath legs +
+       request documented provably-inert; unblock/resume/start/
+       fault_reply/rollback/drain/begin/set_affinity/steal already
+       gated), fresh-TCB + cfg(test) dispositions, non-admissions
+       (set_thread_priority re-order, suspend remove, request's
+       pending_migration_target stamp) — the verbatim table lives in
+       the corrective doc. (3) Gen hoisted into mutation holds: the
+       probe→mutation window (ensure_fpu_saved between acquisitions,
+       begin's own hold) now carries the incarnation witness —
+       begin refuses `"thread incarnation changed since the
+       capability probe"` inside its THREADS hold, set_affinity's
+       three holds identically, callers forward the gen they
+       probed/observed. (4) Notes: `dying && BlockedOn*` exists only
+       inside a delete's transient mark→gate window that the same
+       delete always resolves (erase-any-state or refuse+restore) —
+       the wake is either consumed by the delete or owed to the
+       restored live waiter, so the arms stay ungated and are
+       documented inert; bare-`None` teardown is single-actor
+       spawn-unwind; the corrected held-guard count is 15 (11 +
+       begin + 3 set_affinity) and is pinned.
+VERDICT: all four findings discharged — F-TCB-REV-1-1 FIXED (gate +
+       census closed), F-TCB-REV-1-2 FIXED (gen inside the mutation
+       holds, docstrings made true), F-TCB-REV-1-3 DOCUMENTED-INERT
+       (shape preserved, disposition recorded — gating would create
+       a lost-wake class), F-TCB-REV-1-4 FIXED (dispositioned +
+       counts corrected/pinned).
+
+GATES:
+============================================================
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+all r_tcb_r1_corr pins PASS + zero whitelist fallout (`| tcb-`
+admitted by every successor whitelist since the tcb-rev-1 merge —
+see verbatim tail below):
+  test r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present ... ok
+  test r_tcb_r1_corr::tests::dying_write_census_8_6_0 ... ok
+  test r_tcb_r1_corr::tests::f_tcb_rev_1_1_demote_arm_dying_gate ... ok
+  test r_tcb_r1_corr::tests::f_tcb_rev_1_1_wedge_composition_closed ... ok
+  test r_tcb_r1_corr::tests::f_tcb_rev_1_2_gen_rechecks_in_mutation_holds ... ok
+  test r_tcb_r1_corr::tests::f_tcb_rev_1_3_note_dispositions ... ok
+  test r_tcb_r1_corr::tests::gen_surface_census_13_15 ... ok
+  test r_tcb_r1_corr::tests::mechanical_recount_cells ... ok
+  test r_tcb_r1_corr::tests::readmission_census_complete ... ok
+
+  test result: ok. 3886 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.08s
+============================================================
+$ cd ~/repos/veridian-os && tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+============================================================
+$ cd ~/repos/veridian-os && cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+(no error; the pre-existing 524 warning set is unchanged — lane
+adds none; `forbid(unsafe_code)` untouched)
+============================================================
+$ find kernel/src -name '*.rs' -exec cat {} + | wc -l
+145914
+$ grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+564
+$ grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+133
+$ find kernel/src -name '*.rs' | wc -l
+248
+(post-lane truth 145,914/564/133/248 — +86 LoC net over the merged
+145,828, entirely sched/scheduler.rs 4,927 → 5,013; r42_2/r42_6 +
+r_mem_rev1/r_boot_rev1/r_cnode_audit1/r_comp_rev1/r_iommu_audit1
+cells + 3 inventory doc tails + R0_14 §1/§3 + hop (xxviii) re-aimed)
+============================================================
+WHITELIST FALLOUT: zero — `| tcb-` is admitted by every prior-lane
+successor whitelist since the tcb-rev-1 merge re-aimed them, and
+this lane's own END-pin whitelists the 18 sanctioned families
+(| audit-, | a-, | tcb-, | cnode-, | vmm-, | U, | sys, | virt-,
+| arch-, | boot-, | comp-, | ulib-, | ipc-, | mem-, | sch-, | cap-,
+| contrib, | G). The r_tcb_rev1/r_tcb_corr pins asserting pre-fix
+truth were re-aimed at equal-or-greater strength in this commit.
+
+TCG-only evidence; no hardware claims.

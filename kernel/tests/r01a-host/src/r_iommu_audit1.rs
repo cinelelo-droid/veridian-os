@@ -816,6 +816,7 @@ mod tests {
         }
         // Re-aimed (architect merge): lane-cut 145,088 + a-tcb-corr
         // +492 + a-cnode-corr +248 = merged truth 145,828.
-        assert_eq!((files, loc), (248, 145_828), "kernel/src recount drifted");
+        // Re-aim (tcb-r1-corr): +86 sched/scheduler → 145,914.
+        assert_eq!((files, loc), (248, 145_914), "kernel/src recount drifted");
     }
 }

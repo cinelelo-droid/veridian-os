@@ -352,11 +352,17 @@ mod tests {
     /// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
     /// +5 unsafe +0 asm! — 248 .rs / 145,088 LoC / 564 unsafe /
     /// 133 asm!; the doc tails gained an a-vmm-corr recount row each.
+    /// Re-aim (tcb-r1-corr): the demote-arm dying consult +
+    /// begin_remote_migration `expected_generation` plumbing +
+    /// set_affinity's three mutation-hold re-checks + the demote/steal
+    /// gen captures carry `sched/scheduler` +86, +0 unsafe +0 asm! —
+    /// 248 .rs / 145,914 LoC / 564 unsafe / 133 asm!; the doc tails
+    /// gained a tcb-r1-corr recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
-        const RECOUNT_CELL: usize = 145_828;
-        const DOC_CELL: &str = "145,828";
+        const RECOUNT_CELL: usize = 145_914;
+        const DOC_CELL: &str = "145,914";
         assert_eq!(files, 248, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.

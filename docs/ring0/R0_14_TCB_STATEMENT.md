@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,828** | **+5,444** |
+| `kernel/src` LoC | 140,384 | **145,914** | **+5,530** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -313,6 +313,18 @@ typed `Result` insert), `cap/untyped` +9 (the F-CNODE-1-4 page-floor
 `AlignmentError` + doc), `cap/capability` +4 (the F-CNODE-1-8 badge
 mask + doc) — 145,088 carried to 145,336. Hop (xxvi) carries +0
 unsafe +0 `asm!`.
+(xxviii) +86 +0 `unsafe` +0 `asm!` — `tcb-r1-corr` (the
+REV-TCB-1 corrective): `sched/scheduler` +86 — the
+F-TCB-REV-1-1 demote-arm `dying` consult (a marked current
+parks `Inactive` — the reaper's collectable shape — and
+never re-enters `Ready`), the F-TCB-REV-1-2
+`expected_generation` plumbing hoisted into the mutation
+holds (`begin_remote_migration` gains the parameter + the
+in-hold re-check; `set_affinity`'s three mutation holds
+gain the re-check; the demote-path `Some(incumbent_gen)`
+and steal `Some(stolen_gen)` captures), and the SAFETY
+comment blocks — 145,828 carried to 145,914. Hop (xxviii)
+carries +0 `unsafe` +0 `asm!`.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -322,7 +334,7 @@ unsafe +0 `asm!`.
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 8,965 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
-| `sched/` | 8 | 7,258 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 7,344 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
 | `cap/` | 8 | 12,530 | 12 | 0 | `space` 12 |
@@ -333,7 +345,7 @@ unsafe +0 `asm!`.
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,828** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,914** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

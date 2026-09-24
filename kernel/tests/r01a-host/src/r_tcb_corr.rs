@@ -173,19 +173,24 @@ mod tests {
         ));
         // mutator surface: 12 entry points take the witness; 11
         // re-check it inside their holds.
+        // Re-aim (tcb-r1-corr): begin_remote_migration gained the
+        // `expected_generation` parameter (+1 signature, +1 in-hold
+        // re-check inside its mutation hold) and set_affinity's three
+        // mutation holds gained the re-check (+3) — the surface is now
+        // 13/15; the split-hold window F-TCB-REV-1-2 verified is closed.
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            12,
+            13,
             "expected_generation surface census drifted"
         );
         assert_eq!(
             sched.matches("generation!=expected_gen").count(),
-            11,
+            15,
             "in-hold generation re-check census drifted"
         );
         assert!(sched.matches(
             "\"threadincarnationchangedsincethecapabilityprobe\""
-        ).count() >= 11);
+        ).count() >= 15);
         // the delete family: door wrapper, reaping wrapper, impl.
         for needle in [
             "pubfndelete_thread(thread_idx:usize,expected_generation:Option<u64>,)",

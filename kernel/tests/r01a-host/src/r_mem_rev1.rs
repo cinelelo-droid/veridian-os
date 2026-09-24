@@ -687,9 +687,12 @@ mod tests {
         // Re-aim (a-cnode-corr): +248 LoC over the a-vmm-corr merge —
         // cdt +39, space +184, cnode +12, untyped +9, capability +4;
         // unsafe/asm unchanged.
+        // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm
+        // dying consult + begin_remote_migration gen plumbing +
+        // set_affinity's three mutation-hold rechecks) → 145,914.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_828, 564, 133),
+            (248, 145_914, 564, 133),
             "the post-a-cnode-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

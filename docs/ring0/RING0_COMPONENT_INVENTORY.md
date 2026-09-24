@@ -582,3 +582,17 @@ the `test_untyped_cap_edge` seam; `cnode` +12 — the F-CNODE-1-10
 merge bound + F-CNODE-1-7 typed `Result` insert; `untyped` +9 —
 the page-floor `AlignmentError`; `capability` +4 — the F-CNODE-1-8
 badge mask); `asm!` unchanged.
+
+## tcb-r1-corr recount row (2026-09-23 — re-derived post-tcb-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 145,914 LoC / 564 lexical unsafe / 133 `asm!`** — +86
+LoC net, +0 unsafe +0 `asm!` over the merged 145,828 figure; the
+tcb-r1-corr kernel/src delta is entirely `sched/scheduler` (+86:
+the F-TCB-REV-1-1 demote-arm `dying` consult — a marked current
+parks `Inactive` and never re-enters `Ready` — + the
+F-TCB-REV-1-2 `expected_generation` plumbing hoisted into the
+mutation holds: `begin_remote_migration` gains the parameter and
+the in-hold re-check, `set_affinity`'s three mutation holds gain
+the re-check, and the demote-path `Some(incumbent_gen)`/steal
+`Some(stolen_gen)` captures + the SAFETY comment blocks).

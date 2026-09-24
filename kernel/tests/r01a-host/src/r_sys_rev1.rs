@@ -323,12 +323,14 @@ mod tests {
         // corrective's +325 LoC over the a-ipc-corr merged base).
         // Re-aim (a-cnode-corr): the fields moved to 145_336 (the
         // corrective's +248 LoC cap/ delta).
+        // Re-aim (tcb-r1-corr): the fields moved to 145_914 (the
+        // demote-arm consult + gen plumbing's +86 sched/ delta).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
             ("kernel/tests/r01a-host/src/r_comp_rev1.rs", "r_comp_rev1"),
         ] {
             let f = read_anchor(path);
-            assert!(f.contains("145_828"), "{name} recount field drifted (a-tcb-corr renumber)");
+            assert!(f.contains("145_914"), "{name} recount field drifted (a-tcb-corr renumber)");
         }
     }
 

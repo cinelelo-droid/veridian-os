@@ -46,6 +46,11 @@ mod tests {
     /// the corrective's gate census missed. Pin: the arm's shape
     /// (demote, replenish, pending_migration_target handoff, push) and
     /// the ABSENCE of `dying` between the fn head and the push.
+    /// Re-aim (tcb-r1-corr): the consult landed — the arm now reads
+    /// `dying` BEFORE the Running re-queue and parks a marked current
+    /// in `Inactive` (the reaper's collectable shape) instead of
+    /// re-admitting it. The non-marked path keeps the demote +
+    /// replenish + pending_migration_target handoff + push verbatim.
     #[test]
     fn f_tcb_rev_1_1_demote_arm_lacks_dying_consult() {
         let f = flat(&read_anchor(SCHED_RS));
@@ -56,16 +61,21 @@ mod tests {
             .find("push_ready_back_inner(q,pri,cur_idx);")
             .expect("demote push");
         let arm = &f[rs_start..rs_start + push_off];
-        // The demote arm's shape: Running → Ready + replenish, then the push.
-        assert!(arm.contains(
-            "ifentry.tcb.state==ThreadState::Running{state_is_running=true;entry.tcb.state=ThreadState::Ready;"
-        ));
-        // No dying consult inside the arm before the push — this is the
-        // missed gate (asserted as absence, matching the reviewed source).
-        assert!(
-            !arm.contains(".dying"),
-            "reschedule_current_inner gained a dying consult — re-review the arm"
-        );
+        // The demote arm's gated shape: the Running-branch if, then
+        // (after the lane marker comment) the dying consult precedes
+        // the Running → Ready write; a marked current is parked
+        // Inactive (collectable), and `state_is_running` stays false
+        // so no push and no migration handoff runs for it.
+        let running_if = arm
+            .find("ifentry.tcb.state==ThreadState::Running{")
+            .expect("demote arm Running branch");
+        let gate_rel = arm[running_if..]
+            .find(
+                "ifentry.tcb.dying{entry.tcb.state=ThreadState::Inactive;}else{state_is_running=true;entry.tcb.state=ThreadState::Ready;entry.sched_ctx.replenish(q.local_ticks);"
+            )
+            .expect("dying gate before the re-queue");
+        assert!(arm[running_if..running_if + gate_rel]
+            .contains("a-tcb-r1-corr(F-TCB-REV-1-1)"));
         // Callers: the timer IRQ arm reaches it on exhaustion.
         let tt_start = f
             .find("fntimer_tick_inner(q:&mutCoreQueue,cpu:usize,elapsed_micros:u64)")
@@ -147,9 +157,12 @@ mod tests {
             .find("pubfnmigrate_thread_core")
             .expect("migrate fn follows set_affinity");
         let sa = &f[sa_start..sa_start + sa_len];
+        // Re-aim (tcb-r1-corr): probe hold + Ready-arm mutation hold +
+        // direct-write arm hold + same-CPU arm hold — four re-checks,
+        // every mutation hold now inside the (idx, gen) discipline.
         assert_eq!(
             sa.matches("ifletSome(expected_gen)=expected_generation").count(),
-            1,
+            4,
             "set_affinity gained/lost an expected_gen re-check — recount"
         );
         // The Ready-arm mutation hold re-checks assigned_cpu/state/
@@ -175,24 +188,34 @@ mod tests {
         let check = mg
             .find("ifletSome(expected_gen)=expected_generation")
             .expect("migrate gen check");
+        // Re-aim (tcb-r1-corr): the caller forwards the probe-bound
+        // incarnation into the mutation hold.
         let begin_call = mg
-            .find("begin_remote_migration(thread_idx,source_cpu,target_cpu)")
+            .find("begin_remote_migration(thread_idx,source_cpu,target_cpu,expected_generation)")
             .expect("begin call");
         assert!(check < begin_call, "migrate gen check must precede begin");
         assert!(mg[..check].contains("letthread=THREADS[thread_idx].lock();"));
-        // begin_remote_migration's signature carries no
-        // expected_generation — its hold cannot re-verify the
-        // incarnation at all.
+        // Re-aim (tcb-r1-corr): begin_remote_migration's signature
+        // carries `expected_generation` and its THREADS hold re-checks
+        // the incarnation before the candidate tuple — the split-hold
+        // window the review verified is closed at all three doors
+        // (migrate, affinity, and the internal callers pass what they
+        // observed: demote-path `Some(incumbent_gen)`, steal
+        // `Some(stolen_gen)`).
         assert!(f.contains(
-            "fnbegin_remote_migration(thread_idx:usize,source_cpu:usize,target_cpu:usize,)->Result<placement::MigrationMessage,&'staticstr>{"
+            "fnbegin_remote_migration(thread_idx:usize,source_cpu:usize,target_cpu:usize,expected_generation:Option<u64>,)->Result<placement::MigrationMessage,&'staticstr>{"
         ));
         let b_start = f
             .find("fnbegin_remote_migration(")
             .expect("begin fn");
         let b_end = f[b_start..].find("fnrollback_remote_migration").expect("rollback fn");
         let b = &f[b_start..b_start + b_end];
-        assert!(!b.contains("expected_gen"), "begin re-checks gen now — re-review");
+        assert!(b.contains(
+            "ifletSome(expected_gen)=expected_generation{ifentry.tcb.generation!=expected_gen{returnErr(\"threadincarnationchangedsincethecapabilityprobe\");}"
+        ));
         assert!(b.contains("message.generation=entry.tcb.generation;"));
+        assert!(f.contains("begin_remote_migration(cur_idx,cpu,assignedasusize,Some(incumbent_gen),)"));
+        assert!(f.contains("begin_remote_migration(idx,my_cpu,thief_cpu,Some(stolen_gen),)"));
         // Contrast: request_current_thread_migration's check IS inside
         // its mutation hold (the ThreadState::Running self-arm).
         let rq_start = f
@@ -364,17 +387,21 @@ mod tests {
     /// (the corrective doc's "14 held guards" overcounts — the pin's
     /// asserted 11 is the mechanical truth), 11 door probes
     /// destructuring `(target_idx, target_gen)`.
+    /// Re-aim (tcb-r1-corr): begin_remote_migration gained the
+    /// `expected_generation` parameter (+1 signature, +1 in-hold
+    /// re-check) and set_affinity's three mutation holds gained the
+    /// re-check (+3) — the surface is now 13/15.
     #[test]
     fn gen_surface_and_door_probe_census() {
         let sched = flat(&read_anchor(SCHED_RS));
         assert_eq!(
             sched.matches("expected_generation:Option<u64>").count(),
-            12,
+            13,
             "expected_generation surface census drifted"
         );
         assert_eq!(
             sched.matches("generation!=expected_gen").count(),
-            11,
+            15,
             "in-hold generation re-check census drifted"
         );
         let md = read_anchor(SYSCALL_MOD_RS);
@@ -468,15 +495,37 @@ mod tests {
             .find("| tcb-rev-1 |")
             .expect("| tcb-rev-1 | row");
         let tail = &ledger[row_start..];
+        // Re-aim (tcb-r1-corr): successor lanes append after this row —
+        // the END-pin class is positional; successors must be a
+        // whitelisted family.
         for line in tail.lines().skip(1) {
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
-            assert!(
-                !line.starts_with('|') || line.len() <= 2,
-                "table row after | tcb-rev-1 |: {line}"
-            );
+            if line.starts_with('|') && line.len() > 2 {
+                assert!(
+                    line.starts_with("| audit-")
+                        || line.starts_with("| a-")
+                        || line.starts_with("| tcb-")
+                        || line.starts_with("| cnode-")
+                        || line.starts_with("| vmm-")
+                        || line.starts_with("| U")
+                        || line.starts_with("| sys")
+                        || line.starts_with("| virt-")
+                        || line.starts_with("| arch-")
+                        || line.starts_with("| boot-")
+                        || line.starts_with("| comp-")
+                        || line.starts_with("| ulib-")
+                        || line.starts_with("| ipc-")
+                        || line.starts_with("| mem-")
+                        || line.starts_with("| sch-")
+                        || line.starts_with("| cap-")
+                        || line.starts_with("| contrib")
+                        || line.starts_with("| G"),
+                    "ledger row after | tcb-rev-1 | not whitelisted: {line}"
+                );
+            }
         }
         let row_end = tail.find('\n').unwrap_or(tail.len());
         let row = &tail[..row_end];
