@@ -594,7 +594,12 @@ pub fn vfs_read_bulk(ep: u64, fd: u64, len: u64, buf: &mut [u8]) -> Result<u64, 
     // `Ambiguous` here as a short `Ok` — the honest byte count — so a
     // caller that knows the declared length bounds `n` itself (the
     // `cp` STAT-then-`n < want` convention; the wire's ambiguity is
-    // recorded, never a silent hole). The sink stays bounded by
+    // recorded, never a silent hole). a-urt-corr/A-URT-1-1: the
+    // `Lapsed` arm folds the same way — a transport lapse mid-pull
+    // leaves the fd cursor unknowable, so the short `Ok` is
+    // defensible ONLY under that same caller-recheck contract
+    // (every consumer carries `n < want`; the convention is
+    // typed-enforced, not advisory). The sink stays bounded by
     // `buf`; the pull still drains the armed window once it fills.
     let want = (len.min(d3_contract::D3_BULK_MAX as u64) as usize).div_ceil(8);
     match d3_pull_bounded(ep, want, buf) {

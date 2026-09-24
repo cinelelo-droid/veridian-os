@@ -447,13 +447,13 @@ mod tests {
             // CPTR_CON_* rows, ~2.5× headroom over the ~10-slot
             // demand.
             "stage_span:SlotSpan{base:910,limit:934,}",
-            // shell staging (U.8 relocation): the U8 lifecycle
-            // surface grew the ELF's demand to 59 — over the
-            // CPTR-adjacent band's 55 — so the window moved to the
-            // free top band of the root map (3700..3759 clear of
-            // every declared span, band, and static row; the U11
-            // pool territory 3760..3888 abuts its limit).
-            "stage_span:SlotSpan{base:3700,limit:3760,}",
+            // shell staging (a-urt-corr relocation): the URT-1
+            // corrective surface grew the ELF's demand to 63 —
+            // over the 3700..3760 window's 60 — so the window moved
+            // to the U11-freed old-pool band 1065..1129 (above the
+            // door territory 1059..1064, below tmpfs's 1140..1199;
+            // the declared bound is the demand's own edge).
+            "stage_span:SlotSpan{base:1065,limit:1128,}",
             // tmpfs staging (U.6): the free band above the door +
             // the U11-freed old pool window (1059..1129 — the pool
             // territory relocated to 3760..3888), below the rodata

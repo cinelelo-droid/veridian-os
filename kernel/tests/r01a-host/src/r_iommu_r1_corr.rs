@@ -329,11 +329,17 @@ mod tests {
         let rev1_pos = lib.find("pub mod r_iommu_rev1;").expect("rev1 mod");
         let mine = lib.find("pub mod r_iommu_r1_corr;").expect("my mod");
         assert!(rev1_pos < mine, "r_iommu_r1_corr not after r_iommu_rev1");
-        assert_eq!(
-            lib.rfind("pub mod ").expect("no mods"),
-            mine,
-            "r_iommu_r1_corr is not the last mod"
-        );
+        // Successor-whitelist (architect merge): lanes landed after
+        // this one append their mods; only whitelisted successors.
+        const SUCCESSORS: [&str; 2] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;"];
+        for m in lib.match_indices("pub mod ").map(|(i, _)| i).filter(|&i| i > mine) {
+            let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
+            assert!(
+                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w),
+                "unexpected mod after r_iommu_r1_corr: {}",
+                &lib[m..line_end]
+            );
+        }
     }
 
     // ── lane artifacts ──────────────────────────────────────────────

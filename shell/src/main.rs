@@ -1251,9 +1251,22 @@ fn cmd_write(con: u64, arg: Option<&str>) {
         refuse_line(con, " not registered");
         return;
     };
+    // a-urt-corr/F-URT-1-2: one '/'-name grammar across every
+    // mutating+reading verb — write joins the gated verbs'
+    // `u14_parent_check` instead of carrying `/` verbatim to the
+    // wire.
+    print("[SHELL] write name=");
+    print(name);
+    if u14_parent_check(con, "write", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
     let fd = match fs_create(ep, path) {
         Ok(fd) => fd,
         Err(w) => {
+            print(" refused\n");
             fs_err_show(con, "write", w);
             vfs_bye(ep, None);
             let _ = cnode_revoke(ep);
@@ -1266,13 +1279,14 @@ fn cmd_write(con: u64, arg: Option<&str>) {
             print_dec_sid(con, n as u32);
             con_write(con, b" bytes to ");
             con_line(con, name);
-            print("[SHELL] write name=");
-            print(name);
             print(" bytes=");
             print_dec(n);
             print("\n");
         }
-        Err(w) => fs_err_show(con, "write", w),
+        Err(w) => {
+            print(" refused\n");
+            fs_err_show(con, "write", w);
+        }
     }
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
@@ -1304,9 +1318,21 @@ fn cmd_append(con: u64, arg: Option<&str>) {
         refuse_line(con, " not registered");
         return;
     };
+    // a-urt-corr/F-URT-1-2: the same '/'-name gate the other verbs
+    // carry — `tmp:a/b` can't be created, so it can't be appended
+    // either.
+    print("[SHELL] append name=");
+    print(name);
+    if u14_parent_check(con, "append", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
     let fd = match fs_open_name(ep, path) {
         Ok(fd) => fd,
         Err(w) => {
+            print(" refused\n");
             fs_err_show(con, "append", w);
             vfs_bye(ep, None);
             let _ = cnode_revoke(ep);
@@ -1320,15 +1346,19 @@ fn cmd_append(con: u64, arg: Option<&str>) {
                 print_dec_sid(con, n as u32);
                 con_write(con, b" bytes to ");
                 con_line(con, name);
-                print("[SHELL] append name=");
-                print(name);
                 print(" bytes=");
                 print_dec(n);
                 print("\n");
             }
-            Err(w) => fs_err_show(con, "append", w),
+            Err(w) => {
+                print(" refused\n");
+                fs_err_show(con, "append", w);
+            }
         },
-        Err(w) => fs_err_show(con, "append", w),
+        Err(w) => {
+            print(" refused\n");
+            fs_err_show(con, "append", w);
+        }
     }
     vfs_bye(ep, Some(fd));
     let _ = cnode_revoke(ep);
@@ -1355,15 +1385,26 @@ fn cmd_rm(con: u64, name: Option<&str>) {
         refuse_line(con, " not registered");
         return;
     };
+    // a-urt-corr/F-URT-1-2: the same '/'-name gate — a name no verb
+    // can create can't be deleted either.
+    print("[SHELL] rm name=");
+    print(name);
+    if u14_parent_check(con, "rm", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
     match fs_delete(ep, path) {
         Ok(()) => {
             con_write(con, b"deleted ");
             con_line(con, name);
-            print("[SHELL] rm name=");
-            print(name);
             print("\n");
         }
-        Err(w) => fs_err_show(con, "rm", w),
+        Err(w) => {
+            print(" refused\n");
+            fs_err_show(con, "rm", w);
+        }
     }
     vfs_bye(ep, None);
     let _ = cnode_revoke(ep);
@@ -1463,6 +1504,11 @@ fn fs_stat_typed(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     if fs_is_err(len) {
         Err(len)
+    } else if fs_is_err(ty) {
+        // a-urt-corr/A-URT-1-3: the type word takes the same
+        // err-shape check the length word gets — a sentinel/lapse
+        // word can't ride through as a valid type.
+        Err(ty)
     } else {
         Ok((len, ty))
     }
@@ -1620,6 +1666,20 @@ fn cmd_cp(con: u64, arg: Option<&str>) {
     print(sname);
     print(" dst=");
     print(dname);
+    // a-urt-corr/F-URT-1-2: one '/'-name grammar — both wire args
+    // take the same `u14_parent_check` the gated verbs carry.
+    if u14_parent_check(con, "cp", spath)
+        || u14_parent_check(con, "cp", dpath)
+    {
+        vfs_bye(sep, None);
+        let _ = cnode_revoke(sep);
+        if dep != sep {
+            vfs_bye(dep, None);
+            let _ = cnode_revoke(dep);
+        }
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
     match fs_copy(sep, spath, dep, dpath) {
         CopyVerdict::Copied(n) => {
             print(" bytes=");
@@ -1703,6 +1763,20 @@ fn cmd_mv(con: u64, arg: Option<&str>) {
     print(sname);
     print(" dst=");
     print(dname);
+    // a-urt-corr/F-URT-1-2: one '/'-name grammar — both wire args
+    // take the same `u14_parent_check` the gated verbs carry.
+    if u14_parent_check(con, "mv", spath)
+        || u14_parent_check(con, "mv", dpath)
+    {
+        vfs_bye(sep, None);
+        let _ = cnode_revoke(sep);
+        if dep != sep {
+            vfs_bye(dep, None);
+            let _ = cnode_revoke(dep);
+        }
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
     match fs_copy(sep, spath, dep, dpath) {
         CopyVerdict::Copied(n) => {
             // The honest end state: the copy landed — the src DELETE's
@@ -2312,8 +2386,18 @@ fn cmd_head(con: u64, arg: Option<&str>) {
         let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
             .min(HEAD_MAX_BYTES - consumed);
         match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
-            Ok(0) => break,
             Ok(n) => {
+                // a-urt-corr/F-URT-1-1: a folded short Ok — the
+                // sentinel-shaped content word or lapsed NEXT
+                // (`n < n_want`, the got==0 fold included) — is the
+                // wire's io class, never a silent hole mid-file.
+                // Same arm fs_copy/grep carry.
+                if n < n_want {
+                    print(" refused\n");
+                    u13_err(con, "head", D3_VFS_ERR_IO);
+                    refused = true;
+                    break;
+                }
                 let real =
                     core::cmp::min(n, flen - consumed) as usize;
                 for &b in &buf[..real] {
@@ -2461,8 +2545,18 @@ fn cmd_wc(con: u64, arg: Option<&str>) {
         let n_want = core::cmp::min(VFS_READ_WINDOW, flen - consumed)
             .min(WC_MAX_BYTES - consumed);
         match userland_rt::vfs_read_bulk(ep, fd, n_want, &mut buf) {
-            Ok(0) => break,
             Ok(n) => {
+                // a-urt-corr/F-URT-1-1: a folded short Ok — the
+                // sentinel-shaped content word or lapsed NEXT
+                // (`n < n_want`, the got==0 fold included) — is the
+                // wire's io class, never a silent hole mid-file.
+                // Same arm fs_copy/grep carry.
+                if n < n_want {
+                    print(" refused\n");
+                    u13_err(con, "wc", D3_VFS_ERR_IO);
+                    refused = true;
+                    break;
+                }
                 let real =
                     core::cmp::min(n, flen - consumed) as usize;
                 for &b in &buf[..real] {
@@ -3237,6 +3331,11 @@ fn fs_stat_pair(ep: u64, name: &str) -> Result<(u64, u64), u64> {
     let _ = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
     if fs_is_err(len) {
         Err(len)
+    } else if fs_is_err(ty) {
+        // a-urt-corr/A-URT-1-3: the type word takes the same
+        // err-shape check the length word gets — a sentinel/lapse
+        // word can't ride through as a valid type.
+        Err(ty)
     } else {
         Ok((len, ty))
     }

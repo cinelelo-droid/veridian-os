@@ -54,6 +54,17 @@
 #      `mkdir d2` bare gate → `touch blk:` read-only → `head`/`wc
 #      tmp:nope` typed not-found.
 #   9. `quit` — the epoch releases and the shell parks.
+#  10. a-urt-corr legs (URT-1 discharge): F-URT-1-2's uniform
+#      '/-name grammar — `write`/`cp`/`mv`/`rm`/`append` on
+#      `tmp:a/b` now refuse `err not-found` at the client gate
+#      (pre-fix they carried `/` verbatim — creatable-but-
+#      untouchable); F-URT-1-1's `n < want` recheck — `sent.bin`
+#      (staged via --extra-file) carries a sentinel-shaped content
+#      word (`0x35` LE = D3_OP_DONE at offset 8): the pull folds
+#      Ambiguous{got=1} → Ok(8) < want → `wc`/`head` surface
+#      `err io` typed instead of silently holing bytes mid-file
+#      (pre-fix wc reported a bogus undercount against its own
+#      "never a silent short count" doc).
 #
 # Initramfs: registry + virtio_blk_driver + vfs_server + assistant +
 # console + tmpfs + shell (no pool programs — the verbs are all
@@ -333,10 +344,15 @@ iommu_device="intel-iommu"
 blk_disk="/tmp/u13-disks/u13_d1.$$.img"
 [[ -n "$run_root" ]] && blk_disk="$run_root/disks/u13_d1.img"
 mkdir -p "$(dirname "$blk_disk")"
+# a-urt-corr/F-URT-1-1: `sent.bin` — 24 B whose second word is
+# `0x35` LE (D3_OP_DONE-shaped content): the pull classifies it
+# Sentinel mid-window → Ambiguous{got=1} → folded Ok(8) < want.
+sent_bin="$(dirname "$blk_disk")/sent.bin"
+printf 'AAAAAAAA\x35\x00\x00\x00\x00\x00\x00\x00BBBBBBBB' > "$sent_bin"
 if [[ "$with_assistant" -eq 1 && -f assist_engine/fixtures/stories260k.gguf ]]; then
-    python3 tools/build_d1_disk.py --model-file assist_engine/fixtures/stories260k.gguf "$blk_disk"
+    python3 tools/build_d1_disk.py --model-file assist_engine/fixtures/stories260k.gguf --extra-file "sent.bin=$sent_bin" "$blk_disk"
 else
-    python3 tools/build_d1_disk.py "$blk_disk"
+    python3 tools/build_d1_disk.py --extra-file "sent.bin=$sent_bin" "$blk_disk"
 fi
 blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
 
@@ -585,6 +601,13 @@ ORDER_PAIRS=(
     "[SHELL] wc name=m.bin|l=3 w=8 b=768"
     "[SHELL] mkdir name=d2|mkdir err code=8"
     "[SHELL] head name=nope n=10|head err code=5"
+    "[SHELL] write name=tmp:a/b|write err code=5"
+    "[SHELL] cp src=tmp:a/b|cp err code=5"
+    "[SHELL] mv src=tmp:a/b|mv err code=5"
+    "[SHELL] rm name=tmp:a/b|rm err code=5"
+    "[SHELL] append name=tmp:a/b|append err code=5"
+    "[SHELL] wc name=sent.bin|wc err code=12"
+    "[SHELL] head name=sent.bin|head err code=12"
     "[SHELL] cmd=quit|[SHELL] parked"
 )
 
@@ -764,8 +787,20 @@ for ((i = 1; i <= repeat_n; i++)); do
         send 61 'touch blk:t2'
         send 62 'head tmp:nope'
         send 63 'wc tmp:nope'
-        # 9) honest close — release the epoch, park (not shutdown).
-        send 64 'quit'
+        # 10) a-urt-corr legs — F-URT-1-2's uniform '/-grammar
+        #     (every mutating verb refuses `err not-found` at the
+        #     gate now) and F-URT-1-1's `n < want` recheck on the
+        #     sentinel-folded `sent.bin` (`err io`, never a holed
+        #     count).
+        send 64 'write tmp:a/b bad'
+        send 65 'cp tmp:a/b tmp:x.txt'
+        send 66 'mv tmp:a/b tmp:y.txt'
+        send 67 'rm tmp:a/b'
+        send 68 'append tmp:a/b x'
+        send 69 'wc sent.bin'
+        send 70 'head sent.bin'
+        # 11) honest close — release the epoch, park (not shutdown).
+        send 71 'quit'
         wait_marker "$iter_log" "[SHELL] parked" "$deadline" || true
     ) &
     inject_pid=$!
@@ -833,7 +868,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # Corroboration detail: the wire bytes the script produced —
     # every typed refusal verbatim, the content legs' bytes, the
     # U13 bounds and the truncation marker.
-    for detail in "registered (virtio-blk, D3 provider)" "registered - VRD1FS ro" "registered - RAM arena rw" "cp mv grep" "mkdir touch rmdir head wc" "cp: copied tmp:a.txt -> tmp:b.txt bytes=5" "cp: copied" "mv: moved tmp:a.txt -> tmp:c.txt bytes=5" "mv: moved" "hello" "cp: no-such-file" "cp: exists" "mv: no-such-file" "mv: exists" "bare names are read-path" "cp: err read-only" "copied-but-not-moved" "tag=read-only" "code=11" "file-too-large" "code=9" "too-many-files" "grep: no-match" "grep: pattern exceeds the 64-byte bound" "grep: err not-found" "VERIDIAN-D1-FILE-CONTENT-0" "<nutf8>" "+1808 more" "matched=1824 shown=16" "bulk_reads=" "chunked_equiv=" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "verdict=no-such-file" "verdict=exists" "refused" "mkdir: made" "mkdir: exists" "mkdir: err not-found" "mkdir: bare names are read-path" "mkdir: err read-only" "mkdir: name exceeds the 32-byte wire bound" "touch: made" "touch: ok" "rmdir: removed" "rmdir: not-empty" "rmdir: err not-found" "entries=8" "keepme" "wc: 0 1 6 tmp:w.txt" "wc: 1 4 49 hello.txt" "model.gguf +? more" "head: n exceeds the 64-line bound" "+? more" "head: err not-found" "wc: err not-found" "lines=1 more=0" "lines=4 more=0" "lines=2 more=1" "lines=10 more=1" "lines=3 more=1" "more=1" "b=16384 more=1" "wc: 3 " "l=0 w=1 b=6 more=0" "l=1 w=4 b=49 more=0" "verdict=made" "verdict=ok" "verdict=removed" "verdict=not-empty"; do
+    for detail in "registered (virtio-blk, D3 provider)" "registered - VRD1FS ro" "registered - RAM arena rw" "cp mv grep" "mkdir touch rmdir head wc" "cp: copied tmp:a.txt -> tmp:b.txt bytes=5" "cp: copied" "mv: moved tmp:a.txt -> tmp:c.txt bytes=5" "mv: moved" "hello" "cp: no-such-file" "cp: exists" "mv: no-such-file" "mv: exists" "bare names are read-path" "cp: err read-only" "copied-but-not-moved" "tag=read-only" "code=11" "file-too-large" "code=9" "too-many-files" "grep: no-match" "grep: pattern exceeds the 64-byte bound" "grep: err not-found" "VERIDIAN-D1-FILE-CONTENT-0" "<nutf8>" "+1808 more" "matched=1824 shown=16" "bulk_reads=" "chunked_equiv=" "console epoch released" "platform claim minted" "irq4 fired" "rx drained n=" "verdict=no-such-file" "verdict=exists" "refused" "mkdir: made" "mkdir: exists" "mkdir: err not-found" "mkdir: bare names are read-path" "mkdir: err read-only" "mkdir: name exceeds the 32-byte wire bound" "touch: made" "touch: ok" "rmdir: removed" "rmdir: not-empty" "rmdir: err not-found" "entries=8" "keepme" "wc: 0 1 6 tmp:w.txt" "wc: 1 4 49 hello.txt" "model.gguf +? more" "head: n exceeds the 64-line bound" "+? more" "head: err not-found" "wc: err not-found" "write: err not-found" "append: err not-found" "rm: err not-found" "cp: err not-found" "mv: err not-found" "wc: err io" "head: err io" "lines=1 more=0" "lines=4 more=0" "lines=2 more=1" "lines=10 more=1" "lines=3 more=1" "more=1" "b=16384 more=1" "wc: 3 " "l=0 w=1 b=6 more=0" "l=1 w=4 b=49 more=0" "verdict=made" "verdict=ok" "verdict=removed" "verdict=not-empty"; do
         line="$(grep -anF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"

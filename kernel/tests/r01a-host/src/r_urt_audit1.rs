@@ -12,6 +12,14 @@
 //! cells the report's `findings-filed` verdict stands on. Audit
 //! lanes fix nothing outside their own pins file.
 //!
+//! a-urt-corr RE-AIM: the four finding pins + the A-3/A-9 note
+//! anchors + the LoC cells now assert POST-FIX truth at
+//! equal-or-greater strength (0-of-7 delinquent bulk consumers,
+//! 10-verb/12-site `u14_parent_check` census, `err_code_or_io`
+//! everywhere, len-bound capture, `fs_is_err(ty)` in both twins,
+//! gated `mem_collect` decodes). The discharge pins live in
+//! `r_urt_corr`.
+//!
 //! What the pins prove without booting:
 //!
 //!   * the report exists at `docs/audits/AUDIT-REPORT-URT-1.md`,
@@ -21,13 +29,12 @@
 //!   * all four F-URT-1-N entries carry the entry fields and
 //!     `Audit lane does not fix`; all nine A-URT-1-N notes land;
 //!   * every load-bearing anchor re-derives at HEAD by content
-//!     search — F-URT-1-1's `cmd_head`/`cmd_wc` `Ok(n)`-with-no-
-//!     `n < want` shape against the five sibling legs that carry
-//!     it, F-URT-1-2's `u14_parent_check` caller census (five
-//!     gated verbs vs five ungated), F-URT-1-3's unguarded
-//!     `d3_vfs_err_code(r)` inside `exec_write` under `fs_is_err`
-//!     (vs the file's own `err_code_or_io`), F-URT-1-4's
-//!     whole-word `sink(&b)`+capture under the byte-length bound;
+//!     search — F-URT-1-1's `cmd_head`/`cmd_wc` now carry the
+//!     `n < n_want` recheck the five sibling legs keep,
+//!     F-URT-1-2's `u14_parent_check` caller census is ten gated
+//!     verbs (12 call sites), F-URT-1-3's `exec_write` WRITE reply
+//!     decodes through `err_code_or_io`, F-URT-1-4's capture is
+//!     `min(8, bound - pulled)`-bounded;
 //!   * conformant anchors — the armed-or-can't-know pull census,
 //!     the grammar's refusal needles, the bound↔site cells, the
 //!     tmpfs-only mutation gate, the caller-door authority shape,
@@ -158,13 +165,16 @@ mod tests {
     #[test]
     fn census_counts_and_constants() {
         for (path, loc) in [
-            (TOOLCALL, 2134usize),
-            (URT_LIB, 677),
+            // a-urt-corr re-aim: post-fix LoC (toolcall +17,
+            // lib +5, shell +99).
+            (TOOLCALL, 2151usize),
+            (URT_LIB, 682),
             (ASTOOL, 812),
             (ASCONTRACT, 652),
-            // Re-aim (U19 merge): the shell gained the variable
-            // machinery (+391) — export/set/env/unset + $NAME expansion.
-            (SHELL, 6032),
+            // Re-aim (architect merge): U19 vars machinery (6,032) +
+            // a-urt-corr fixes (+99) = merged truth 6,131. The lane's
+            // own 5,740 cell was its tree-cut (pre-U19) — deduped.
+            (SHELL, 6131),
             (D3, 426),
             (SPAWN, 414),
             (ASK, 501),
@@ -244,33 +254,37 @@ mod tests {
         assert!(tf.contains("TMPFS_ARENA_BYTES"));
     }
 
-    /// F-URT-1-1 — `cmd_head`/`cmd_wc` accept `vfs_read_bulk`'s
-    /// folded short-`Ok` without `n < want`; all five sibling legs
-    /// carry the recheck. Pin the shape, not the fix — audit lane
-    /// does not fix.
+    /// F-URT-1-1 — RE-AIMED post-fix (a-urt-corr): `cmd_head`/
+    /// `cmd_wc` carry the same `n < want` arm the five sibling legs
+    /// keep (`n_want` at these sites); the `Ok(0)` silent-yield arm
+    /// is gone — zero of seven content-read sites delinquent.
     #[test]
-    fn f_urt_1_1_head_wc_no_want_recheck() {
+    fn f_urt_1_1_head_wc_want_recheck() {
         let shell = read_anchor(SHELL);
         let lib = read_anchor(URT_LIB);
         // The shared fold exists — Ambiguous|Lapsed → short Ok.
         let bulk = fn_body(&lib, "pub fn vfs_read_bulk(");
         assert!(flat(bulk).contains("PullDrain::Ambiguous{got,..}|PullDrain::Lapsed{got}=>{Ok((got*8).min(buf.len())asu64)}"));
-        // head: the Ok arm scans `min(n, flen - consumed)` with no
-        // `n < n_want`/`n < want` trip.
+        // head: the Ok arm scans `min(n, flen - consumed)` behind
+        // the `n < n_want` io-class trip.
         let head = fn_body(&shell, "fn cmd_head(");
         assert!(head.contains("vfs_read_bulk"));
         assert!(head.contains("flen - consumed"));
         assert!(
-            !head.contains("if n < want") && !head.contains("if n < n_want"),
-            "cmd_head gained the n < want recheck"
+            head.contains("if n < n_want"),
+            "cmd_head lacks the n < n_want recheck"
         );
+        assert!(head.contains("D3_VFS_ERR_IO"));
+        assert!(!head.contains("Ok(0) => break"));
         let wc = fn_body(&shell, "fn cmd_wc(");
         assert!(wc.contains("vfs_read_bulk"));
         assert!(wc.contains("flen - consumed"));
         assert!(
-            !wc.contains("if n < want") && !wc.contains("if n < n_want"),
-            "cmd_wc gained the n < want recheck"
+            wc.contains("if n < n_want"),
+            "cmd_wc lacks the n < n_want recheck"
         );
+        assert!(wc.contains("D3_VFS_ERR_IO"));
+        assert!(!wc.contains("Ok(0) => break"));
         // The five sibling legs carry the convention.
         let fscopy = fn_body(&shell, "fn fs_copy(");
         assert!(fscopy.contains("n < want"));
@@ -288,73 +302,77 @@ mod tests {
         assert!(rw.contains("more_file"));
     }
 
-    /// F-URT-1-2 — `/`-in-name grammar divergence: the parent
-    /// check gates five mutating verbs while five siblings carry
-    /// the byte verbatim.
+    /// F-URT-1-2 — RE-AIMED post-fix (a-urt-corr): one '/'-name
+    /// grammar — `u14_parent_check` gates all ten mutating+reading
+    /// verbs (cp/mv check both args; 12 call sites).
     #[test]
-    fn f_urt_1_2_parent_check_divergence() {
+    fn f_urt_1_2_parent_check_uniform() {
         let shell = read_anchor(SHELL);
         assert!(shell.contains("fn u14_parent_check"));
-        // Five gated verbs.
-        for verb in ["mkdir", "touch", "rmdir", "echo", "sed"] {
+        // Ten gated verbs.
+        for verb in [
+            "mkdir", "touch", "rmdir", "echo", "sed",
+            "write", "append", "rm",
+        ] {
             let needle = format!("u14_parent_check(con, \"{verb}\"");
             assert!(
                 shell.contains(&needle),
                 "expected gated verb {verb}"
             );
         }
-        // Five ungated mutating verbs.
-        for (sig, name) in [
-            ("fn cmd_write(", "write"),
-            ("fn cmd_append(", "append"),
-            ("fn cmd_rm(", "rm"),
-            ("fn cmd_cp(", "cp"),
-            ("fn cmd_mv(", "mv"),
-        ] {
-            let body = fn_body(&shell, sig);
+        // cp/mv gate both wire args.
+        for sig in ["fn cmd_cp(", "fn cmd_mv("] {
+            let body = flat(fn_body(&shell, sig));
             assert!(
-                !body.contains("u14_parent_check"),
-                "{name} gained the parent check"
+                body.contains("u14_parent_check(con,") && body.contains(",dpath)"),
+                "{sig} doesn't gate both args"
             );
         }
-        // Count the callers: exactly five `u14_parent_check(` uses
+        // Count the callers: exactly twelve `u14_parent_check(` uses
         // outside the definition itself.
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 5, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 12, "u14_parent_check caller census drifted");
     }
 
-    /// F-URT-1-3 — `exec_write`'s WRITE reply decodes
-    /// `d3_vfs_err_code` unguarded under `fs_is_err`; the file's
-    /// own `err_code_or_io` exists unconverted at this site.
+    /// F-URT-1-3 — RE-AIMED post-fix (a-urt-corr): `exec_write`'s
+    /// WRITE reply routes through the file's own `err_code_or_io` —
+    /// the unguarded decode is gone.
     #[test]
-    fn f_urt_1_3_write_reply_unguarded_err_code() {
+    fn f_urt_1_3_write_reply_gated_err_code() {
         let tc = read_anchor(TOOLCALL);
         let body = fn_body(&tc, "fn exec_write(");
         assert!(body.contains("fs_is_err(r)"));
-        assert!(body.contains("d3::d3_vfs_err_code(r)"));
+        assert!(body.contains("err_code_or_io(r)"));
+        assert!(!body.contains("d3::d3_vfs_err_code(r)"));
         // Sibling sites in the same file gate the decode first.
         assert!(tc.contains("fn err_code_or_io("));
         let eci = fn_body(&tc, "fn err_code_or_io(");
         assert!(eci.contains("d3_vfs_err_reply"));
         // fs_is_err's band includes the lapse sentinels — the
-        // miscoded-code reach.
+        // miscoded-code reach the helper now closes here.
         assert!(tc.contains("u64::MAX"));
     }
 
-    /// F-URT-1-4 — `assist_turn` sinks and captures each pulled
-    /// word whole: `pulled >= bound` bounds termination, not the
-    /// capture extent — no byte-edge trim on the tail word.
+    /// F-URT-1-4 — RE-AIMED post-fix (a-urt-corr): `assist_turn`
+    /// captures `min(8, bound - pulled)` bytes — TOKEN's declared
+    /// len bounds the extent; the tail word's stage pad never lands
+    /// as emission content.
     #[test]
-    fn f_urt_1_4_armed_pull_pad_capture() {
+    fn f_urt_1_4_armed_pull_len_bound_capture() {
         let tc = read_anchor(TOOLCALL);
         let body = fn_body(&tc, "pub fn assist_turn(");
+        let fb = flat(body);
         assert!(body.contains("if out.pulled >= bound"));
-        assert!(body.contains("sink(&b)"));
+        assert!(fb.contains("sink(&b[..take])"));
         assert!(body.contains("out.captured += 1"));
         assert!(body.contains("out.pulled += 8"));
         assert!(
-            !body.contains("bound - out.pulled") && !body.contains(".min(bound"),
-            "assist_turn gained a byte-edge trim"
+            fb.contains("(bound-out.pulled).min(8)"),
+            "assist_turn lost the byte-edge trim"
+        );
+        assert!(
+            !fb.contains("sink(&b)"),
+            "assist_turn still sinks the whole word"
         );
         // Sibling armed legs trim to the declared length.
         let memc = fn_body(&tc, "fn mem_collect(");
@@ -477,10 +495,13 @@ mod tests {
         let cdu = fn_body(&lib, "pub fn call_deadline_us(");
         assert!(flat(cdu).contains("out.badge=0;"));
         assert!(flat(cdu).contains("out.sender_tid=0;"));
-        // A-3: fs_stat_typed checks `len`, returns `ty` unchecked.
+        // A-3: a-urt-corr FIXED — `ty` gets the same err-shape
+        // check `len` gets, in BOTH STAT twins.
         let st = fn_body(&sh, "fn fs_stat_typed(");
         assert!(st.contains("fs_is_err(len)"));
-        assert!(!st.contains("fs_is_err(ty)"));
+        assert!(st.contains("fs_is_err(ty)"));
+        let sp = fn_body(&sh, "fn fs_stat_pair(");
+        assert!(sp.contains("fs_is_err(ty)"));
         // A-4: tail's 1-byte probe takes `Ok(_)` unchecked.
         let tail = fn_body(&sh, "fn cmd_tail(");
         assert!(tail.contains("vfs_read_bulk(ep, fd, 1, &mut probe)"));
