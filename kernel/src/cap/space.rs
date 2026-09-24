@@ -54,7 +54,7 @@ use crate::platform::broker::policy::{
 };
 use crate::platform::device_tree::{
     AUTHORITY_RECORD_NAMESPACE, AuthorityGrantClass, DECLARED_DEVICE_NAMESPACE, DeviceId,
-    DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS, MmioWindow,
+    DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS, MmioWindow, msi_evidence_covers,
 };
 use crate::platform::interrupt::{
     AuthoredIrqConfig, InterruptSource, IrqPolarity, IrqTrigger, PciBdf,
@@ -3114,12 +3114,12 @@ impl CapabilitySpace {
                 }
             }
             for source in resources.irq_sources() {
-                if let InterruptSource::LegacyIsaLine { line } = *source {
+                if let InterruptSource::LegacyIsaLine { line } = source.source() {
                     // A-36-3: the authored config rides the source's
                     // record — the cap the claim mints carries it.
                     plan.push(ClaimSlot::Interrupt {
                         line,
-                        authored: resources.irq_config(*source),
+                        authored: resources.irq_config(source.source()),
                     })
                     .map_err(|_| ClaimError::Failed)?;
                 }
@@ -3566,24 +3566,37 @@ impl CapabilitySpace {
         // somewhere — on its PM-2 link or in the §1.2 resource list. An
         // INTx-only record is `KindAbsent`, never a silent INTx bind.
         // A synthetic primary (the DMAR join's unverified `PciMsi{bdf,0}`
-        // placeholder) declares nothing — only real evidence counts: a
-        // non-synthetic primary or an authored `irq_sources` entry.
+        // placeholder) declares nothing — only real evidence counts
+        // (plat-wire): a non-synthetic declaration the record's
+        // `msi_capability` evidence names — a primary graduated by the
+        // MSI author pass or a witness-carrying `irq_sources` entry.
         let declares_msi = claim_inventory_tree()
             .and_then(|tree| tree.device(&device))
             .map(|record| {
+                let evidence = record.resources().msi_capability();
                 (!record.interrupt_source_synthetic()
                     && matches!(
                         record.interrupt_source(),
                         InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
-                    ))
+                    )
+                    && evidence
+                        .map(|ev| {
+                            msi_evidence_covers(record.interrupt_source(), ev)
+                        })
+                        .unwrap_or(false))
                     || record
                         .resources()
                         .irq_sources()
-                        .any(|src| {
-                            matches!(
-                                src,
-                                InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
-                            )
+                        .any(|entry| {
+                            !entry.synthetic()
+                                && matches!(
+                                    entry.source(),
+                                    InterruptSource::PciMsi { .. }
+                                        | InterruptSource::PciMsiX { .. }
+                                )
+                                && evidence
+                                    .map(|ev| msi_evidence_covers(entry.source(), ev))
+                                    .unwrap_or(false)
                         })
             })
             .unwrap_or(false);

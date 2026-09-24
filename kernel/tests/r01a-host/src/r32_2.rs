@@ -346,7 +346,7 @@ mod tests {
             .expect("record")
             .resources()
             .irq_sources()
-            .any(|s| *s == InterruptSource::LegacyIsaLine { line: 11 }));
+            .any(|s| s.source() == InterruptSource::LegacyIsaLine { line: 11 }));
     }
 
     /// The real TCG routing shape: both INTxA endpoints share GSI 11 —

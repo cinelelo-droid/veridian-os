@@ -333,11 +333,32 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 26] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| pci-", "| plat-",
-            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
-        ];
+                const FAMILIES: [&str; 24] = [
+                    "| audit-",
+                    "| a-",
+                    "| tcb-",
+                    "| cnode-",
+                    "| vmm-",
+                    "| U",
+                    "| sys",
+                    "| virt-",
+                    "| arch-",
+                    "| boot-",
+                    "| comp-",
+                    "| ulib-",
+                    "| ipc-",
+                    "| pci-",
+                    "| plat-",
+                    "| lo-",
+                    "| mem-",
+                    "| sch-",
+                    "| cap-",
+                    "| contrib",
+                    "| G",
+                    "| i",
+                    "| u",
+                    "| corr",
+                ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -381,6 +402,6 @@ mod tests {
         // Re-aim (a-pci-corr): the corrective's +73 LoC over the
         // a-lo-corr merged truth 146_500 → 246 / 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
     }
 }

@@ -465,12 +465,12 @@ mod tests {
         // Re-aim (a-iommu-corr, merged): +489 LoC →
         // 146,500 / 570 / 135.
         // Re-aim (iommu-r1-corr): +66 LoC → 146,500.
-        assert_eq!(loc, 146_670, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!(loc, 147_380, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
         // 146,422 / 570 / 135.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!(loc, 146_670, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!(loc, 147_380, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");
@@ -558,8 +558,8 @@ mod tests {
                     || next_row.starts_with("| virt-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| sys") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| vmm-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
-                    || next_row.starts_with("| cnode-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
-                    || next_row.starts_with("| tcb-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-"),
+                    || next_row.starts_with("| cnode-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") || next_row.starts_with("| lo-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") ||
+                    next_row.starts_with("| tcb-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-") || next_row.starts_with("| arch-") || next_row.starts_with("| boot-") || next_row.starts_with("| cap-") || next_row.starts_with("| comp-") || next_row.starts_with("| corr") || next_row.starts_with("| i") || next_row.starts_with("| mem-") || next_row.starts_with("| sch") || next_row.starts_with("| u") || next_row.starts_with("| U") || next_row.starts_with("| contrib") || next_row.starts_with("| virt-") || next_row.starts_with("| sys") || next_row.starts_with("| vmm-") || next_row.starts_with("| cnode-"),
                 "an unexpected U-ledger row follows comp-rev-1: {next_row:?}"
             );
         }

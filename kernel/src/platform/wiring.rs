@@ -41,10 +41,11 @@ use crate::platform::interrupt::{
 };
 use crate::platform::iommu_wiring::{
     EndpointBarProbe, EndpointChainProbe, EndpointIrqProbe, EndpointIrqVerdict,
-    EndpointMmioVerdict, EndpointSec65Verdict, FirmwareIommuScope, FirmwareIommuUnit,
-    FirmwareRmrr, MAX_BAR_PROBES, MAX_CHAIN_PROBES, MAX_IRQ_PROBES, MAX_MMIO_VERDICTS,
-    MAX_SEC65_VERDICTS, author_endpoint_bars, author_endpoint_irqs, author_endpoint_sec65,
-    join_iommu_inventory, register_rmrr_deny_list,
+    EndpointMmioVerdict, EndpointMsiProbe, EndpointMsiVerdict, EndpointSec65Verdict,
+    FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr, MAX_BAR_PROBES, MAX_CHAIN_PROBES,
+    MAX_IRQ_PROBES, MAX_MMIO_VERDICTS, MAX_MSI_PROBES, MAX_MSI_VERDICTS,
+    MAX_SEC65_VERDICTS, author_endpoint_bars, author_endpoint_irqs, author_endpoint_msi,
+    author_endpoint_sec65, join_iommu_inventory, register_rmrr_deny_list,
 };
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
@@ -143,6 +144,15 @@ pub struct BootResourceHints {
     /// `Unprobed` and the claim path keeps its honest-unknown
     /// fail-closed defaults.
     pub endpoint_chains: Vec<EndpointChainProbe, MAX_CHAIN_PROBES>,
+    /// plat-wire (F-PLAT-1-2): the probed MSI/MSI-X cap-header offsets
+    /// per type-1 DMAR endpoint scope — the caller derives them from
+    /// the ECAM enumeration's `PciDevice::capability_evidence` (the
+    /// volatile access stays out of this module). The join graduates
+    /// each endpoint's synthetic `PciMsi{bdf,0}` placeholder to a real
+    /// declaration only through this evidence. Empty = nothing probed
+    /// → every type-1 endpoint verdicts `Unprobed` and every record
+    /// keeps its synthetic marker (honest degrade).
+    pub endpoint_msi: Vec<EndpointMsiProbe, MAX_MSI_PROBES>,
 }
 
 /// 27.6 IRQ-authoring journal: the verdict the join recorded for every
@@ -169,6 +179,15 @@ pub static ENDPOINT_MMIO_VERDICTS: spin::Mutex<
 /// serial markers. Cleared and rewritten per install attempt.
 pub static ENDPOINT_SEC65_VERDICTS: spin::Mutex<
     Vec<(PciBdf, EndpointSec65Verdict), MAX_SEC65_VERDICTS>,
+> = spin::Mutex::new(Vec::new());
+
+/// plat-wire MSI-evidence-authoring journal: the verdict the join
+/// recorded for every type-1 DMAR endpoint scope at
+/// `install_from_madt` — sibling of [`ENDPOINT_SEC65_VERDICTS`], read
+/// by the caller for its `P-WIRE-MSI` serial markers. Cleared and
+/// rewritten per install attempt.
+pub static ENDPOINT_MSI_VERDICTS: spin::Mutex<
+    Vec<(PciBdf, EndpointMsiVerdict), MAX_MSI_VERDICTS>,
 > = spin::Mutex::new(Vec::new());
 
 // `iommu_wiring` stays `crate::acpi`-free so `MAX_IRQ_PROBES` mirrors
@@ -881,9 +900,11 @@ pub fn install_from_madt(
             let mut verdicts = ENDPOINT_IRQ_VERDICTS.lock();
             let mut mmio_verdicts = ENDPOINT_MMIO_VERDICTS.lock();
             let mut chain_verdicts = ENDPOINT_SEC65_VERDICTS.lock();
+            let mut msi_verdicts = ENDPOINT_MSI_VERDICTS.lock();
             verdicts.clear();
             mmio_verdicts.clear();
             chain_verdicts.clear();
+            msi_verdicts.clear();
             // 36.5 (A-36-3): the already-parsed MADT interrupt-source
             // overrides join the IRQ-authoring pass — platform terms,
             // same capacity bound as the firmware table's list.
@@ -913,6 +934,19 @@ pub fn install_from_madt(
                 dmar_endpoint_bdfs(dmar).as_slice(),
                 &hints.endpoint_chains,
                 &mut chain_verdicts,
+            );
+            // plat-wire (F-PLAT-1-2): the MSI-evidence authoring leg —
+            // the same endpoint-scope list, the same pre-publish window
+            // and sibling-call convention. Each probed endpoint's
+            // synthetic `PciMsi{bdf,0}` placeholder graduates to a real
+            // declaration only through the enumeration's cap-header
+            // evidence; unprobed/malformed/cap-absent endpoints keep
+            // the marker (honest degrade, never fabricate).
+            author_endpoint_msi(
+                &mut state.device_tree,
+                dmar_endpoint_bdfs(dmar).as_slice(),
+                &hints.endpoint_msi,
+                &mut msi_verdicts,
             );
         }
         Ok::<_, crate::platform::error::PlatformError>(state)

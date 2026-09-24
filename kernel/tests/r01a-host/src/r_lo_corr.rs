@@ -568,12 +568,33 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 27] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| pci-", "| plat-",
-            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
-            "| corr", "| iommu-",
-        ];
+                const FAMILIES: [&str; 25] = [
+                    "| audit-",
+                    "| a-",
+                    "| tcb-",
+                    "| cnode-",
+                    "| vmm-",
+                    "| U",
+                    "| sys",
+                    "| virt-",
+                    "| arch-",
+                    "| boot-",
+                    "| comp-",
+                    "| ulib-",
+                    "| ipc-",
+                    "| pci-",
+                    "| plat-",
+                    "| lo-",
+                    "| mem-",
+                    "| sch-",
+                    "| cap-",
+                    "| contrib",
+                    "| G",
+                    "| i",
+                    "| u",
+                    "| corr",
+                    "| iommu-",
+                ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -618,6 +639,6 @@ mod tests {
         }
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
     }
 }

@@ -158,15 +158,84 @@ impl MmioWindow {
     }
 }
 
+/// The MSI/MSI-X capability evidence an enumeration or probe walk
+/// observed for one record (plat-wire): the standard-list cap-header
+/// offsets, authored only through the evidence paths
+/// ([`DeviceResources::push_evidence_irq_source`],
+/// [`DeviceTree::author_msi_interrupt_source`]) — never fabricated.
+/// A `None` offset declares no evidence for that kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PciMsiCapabilityEvidence {
+    /// MSI (0x05) cap-header offset within the standard list.
+    pub msi_offset: Option<u8>,
+    /// MSI-X (0x11) cap-header offset within the standard list.
+    pub msix_offset: Option<u8>,
+}
+
+/// A declared interrupt-source entry carrying its synthetic witness
+/// (plat-wire / F-PLAT-REV-1-2): every `PciMsi`/`PciMsiX` entry pushed
+/// through [`DeviceResources::push_irq_source`] is marked `synthetic`
+/// BY CONSTRUCTION — the witness is never an opt-in flag a caller can
+/// forget — and only the evidence path
+/// ([`DeviceResources::push_evidence_irq_source`]) authors a
+/// non-synthetic MSI-class entry. `LegacyIsaLine` entries are always
+/// real declarations (probed lines; the line bound still gates them).
+/// The same pair answers [`DeviceTree::resolve_interrupt_source`] so
+/// the primary's witness cannot be stripped silently either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeclaredInterruptSource {
+    source: InterruptSource,
+    synthetic: bool,
+}
+
+impl DeclaredInterruptSource {
+    /// The declared interrupt source this entry carries.
+    #[must_use]
+    pub const fn source(&self) -> InterruptSource {
+        self.source
+    }
+
+    /// Whether the entry is an authored placeholder carrying no
+    /// capability evidence — `true` marks it synthetic; consumers
+    /// minting routes or grants on declared-source evidence must
+    /// refuse it typed (same rule as a synthetic PM-2 primary).
+    #[must_use]
+    pub const fn synthetic(&self) -> bool {
+        self.synthetic
+    }
+
+    const fn new(source: InterruptSource, synthetic: bool) -> Self {
+        Self { source, synthetic }
+    }
+
+    const EMPTY: Self = Self::new(InterruptSource::LegacyIsaLine { line: 0 }, false);
+}
+
+/// Whether `evidence` names `source`'s MSI kind — an MSI cap-header
+/// offset for `PciMsi`, an MSI-X offset for `PciMsiX` (plat-wire).
+/// Non-MSI sources never carry capability evidence.
+#[must_use]
+pub(crate) fn msi_evidence_covers(
+    source: InterruptSource,
+    evidence: PciMsiCapabilityEvidence,
+) -> bool {
+    match source {
+        InterruptSource::PciMsi { .. } => evidence.msi_offset.is_some(),
+        InterruptSource::PciMsiX { .. } => evidence.msix_offset.is_some(),
+        InterruptSource::LegacyIsaLine { .. } => false,
+    }
+}
+
 /// The bounded resource list a device record declares (R0.8 §1.2 /
 /// Phase 24.1): MMIO windows, declared IRQ-source singletons, the DMA
-/// scope the device's DMA authority may cover (`None` = no DMA), and
-/// the §6.5 cap-chain evidence the join authored (33.1 / P33-R2).
+/// scope the device's DMA authority may cover (`None` = no DMA), the
+/// §6.5 cap-chain evidence the join authored (33.1 / P33-R2), and the
+/// MSI/MSI-X capability evidence the enumeration authored (plat-wire).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceResources {
     mmio: [MmioWindow; MAX_MMIO_WINDOWS],
     mmio_count: usize,
-    irq_sources: [InterruptSource; MAX_IRQ_SOURCES],
+    irq_sources: [DeclaredInterruptSource; MAX_IRQ_SOURCES],
     irq_count: usize,
     /// A-36-3: the authored redirection config per declared interrupt
     /// source — parallel-slot list keyed by source; `None` in slot `i`
@@ -176,6 +245,11 @@ pub struct DeviceResources {
     irq_configs: [Option<AuthoredIrqConfig>; MAX_IRQ_SOURCES],
     dma_scope: Option<DeviceScope>,
     sec65: Option<Sec65Evidence>,
+    /// The MSI/MSI-X cap-header evidence authored onto this record —
+    /// `Some` only after a probe-stamped push or primary upgrade
+    /// (plat-wire); the MSI-bind door refuses a `PciMsi`/`PciMsiX`
+    /// declaration the evidence does not name.
+    msi_capability: Option<PciMsiCapabilityEvidence>,
 }
 
 impl DeviceResources {
@@ -185,11 +259,12 @@ impl DeviceResources {
         Self {
             mmio: [MmioWindow::EMPTY; MAX_MMIO_WINDOWS],
             mmio_count: 0,
-            irq_sources: [InterruptSource::LegacyIsaLine { line: 0 }; MAX_IRQ_SOURCES],
+            irq_sources: [DeclaredInterruptSource::EMPTY; MAX_IRQ_SOURCES],
             irq_count: 0,
             irq_configs: [None; MAX_IRQ_SOURCES],
             dma_scope: None,
             sec65: None,
+            msi_capability: None,
         }
     }
 
@@ -198,9 +273,19 @@ impl DeviceResources {
         self.mmio[..self.mmio_count].iter()
     }
 
-    /// Iterate the declared interrupt-source singletons.
-    pub fn irq_sources(&self) -> impl Iterator<Item = &InterruptSource> + '_ {
+    /// Iterate the declared interrupt-source singletons — the
+    /// evidence-carrying entries, witness included (plat-wire /
+    /// F-PLAT-REV-1-2: callers must name `.source()` to look past the
+    /// synthetic witness; it cannot be stripped silently).
+    pub fn irq_sources(&self) -> impl Iterator<Item = &DeclaredInterruptSource> + '_ {
         self.irq_sources[..self.irq_count].iter()
+    }
+
+    /// The MSI/MSI-X capability evidence authored onto this record,
+    /// if any (plat-wire).
+    #[must_use]
+    pub const fn msi_capability(&self) -> Option<PciMsiCapabilityEvidence> {
+        self.msi_capability
     }
 
     /// The DMA scope the device's DMA authority may cover, if any.
@@ -230,6 +315,12 @@ impl DeviceResources {
     /// A `LegacyIsaLine` must name a line the IRQ path can actually
     /// program — `line >= MAX_BINDABLE_IRQ_LINE` fails closed so no
     /// unbindable line can ever reach a claim (24.8b/F-1).
+    ///
+    /// plat-wire / F-PLAT-REV-1-2: a `PciMsi`/`PciMsiX` source pushed
+    /// here carries NO capability evidence, so the entry marks
+    /// `synthetic` by construction — never an opt-in flag a caller can
+    /// forget. The only non-synthetic MSI-class entry arrives through
+    /// [`Self::push_evidence_irq_source`].
     pub fn push_irq_source(&mut self, source: InterruptSource) -> Result<()> {
         if let InterruptSource::LegacyIsaLine { line } = source {
             if line >= MAX_BINDABLE_IRQ_LINE {
@@ -239,12 +330,78 @@ impl DeviceResources {
         if self.irq_count >= MAX_IRQ_SOURCES {
             return Err(PlatformError::DeviceCapacityExceeded);
         }
-        if self.irq_sources[..self.irq_count].contains(&source) {
+        if self.irq_sources[..self.irq_count]
+            .iter()
+            .any(|existing| existing.source == source)
+        {
             return Err(PlatformError::InvalidProperty);
         }
-        self.irq_sources[self.irq_count] = source;
+        let synthetic = matches!(
+            source,
+            InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }
+        );
+        self.irq_sources[self.irq_count] = DeclaredInterruptSource::new(source, synthetic);
         self.irq_count += 1;
         Ok(())
+    }
+
+    /// Append an MSI-class interrupt-source singleton backed by real
+    /// capability evidence (plat-wire) — the only path authoring a
+    /// non-synthetic `PciMsi`/`PciMsiX` entry. `evidence` must name
+    /// the source's kind (an MSI offset for `PciMsi`, an MSI-X offset
+    /// for `PciMsiX`) and merges into the record's capability-evidence
+    /// stamp; a conflicting re-stamp refuses `InvalidProperty` —
+    /// authored evidence never silently diverges. Capacity and dedup
+    /// keep [`Self::push_irq_source`]'s shape.
+    pub fn push_evidence_irq_source(
+        &mut self,
+        source: InterruptSource,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<()> {
+        if !msi_evidence_covers(source, evidence) {
+            return Err(PlatformError::InvalidProperty);
+        }
+        if self.irq_count >= MAX_IRQ_SOURCES {
+            return Err(PlatformError::DeviceCapacityExceeded);
+        }
+        if self.irq_sources[..self.irq_count]
+            .iter()
+            .any(|existing| existing.source == source)
+        {
+            return Err(PlatformError::InvalidProperty);
+        }
+        self.merge_msi_capability(evidence)?;
+        self.irq_sources[self.irq_count] = DeclaredInterruptSource::new(source, false);
+        self.irq_count += 1;
+        Ok(())
+    }
+
+    /// Merge `evidence` into the record's stamped capability evidence —
+    /// union of the observed offsets; a `Some` offset can never be
+    /// re-stamped differently (read-only evidence never silently
+    /// diverges).
+    fn merge_msi_capability(&mut self, evidence: PciMsiCapabilityEvidence) -> Result<()> {
+        match &mut self.msi_capability {
+            None => {
+                self.msi_capability = Some(evidence);
+                Ok(())
+            }
+            Some(existing) => {
+                let msi_offset = match (existing.msi_offset, evidence.msi_offset) {
+                    (Some(a), Some(b)) if a != b => return Err(PlatformError::InvalidProperty),
+                    (a, b) => a.or(b),
+                };
+                let msix_offset = match (existing.msix_offset, evidence.msix_offset) {
+                    (Some(a), Some(b)) if a != b => return Err(PlatformError::InvalidProperty),
+                    (a, b) => a.or(b),
+                };
+                *existing = PciMsiCapabilityEvidence {
+                    msi_offset,
+                    msix_offset,
+                };
+                Ok(())
+            }
+        }
     }
 
     /// The authored redirection config for `source`, when one was
@@ -255,7 +412,7 @@ impl DeviceResources {
     pub fn irq_config(&self, source: InterruptSource) -> Option<AuthoredIrqConfig> {
         let index = self.irq_sources[..self.irq_count]
             .iter()
-            .position(|existing| *existing == source)?;
+            .position(|existing| existing.source == source)?;
         self.irq_configs[index]
     }
 
@@ -281,7 +438,7 @@ impl DeviceResources {
         }
         let index = self.irq_sources[..self.irq_count]
             .iter()
-            .position(|existing| *existing == source)
+            .position(|existing| existing.source == source)
             .ok_or(PlatformError::InvalidProperty)?;
         if let Some(existing) = self.irq_configs[index] {
             if existing == config {
@@ -621,6 +778,31 @@ impl PlatformDevice {
     /// Declare an interrupt-source singleton on this record.
     pub fn try_with_irq_source(mut self, source: InterruptSource) -> Result<Self> {
         self.resources.push_irq_source(source)?;
+        Ok(self)
+    }
+
+    /// Declare an MSI-class interrupt-source singleton backed by real
+    /// capability evidence (plat-wire) — see
+    /// [`DeviceResources::push_evidence_irq_source`].
+    pub fn try_with_evidence_irq_source(
+        mut self,
+        source: InterruptSource,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<Self> {
+        self.resources.push_evidence_irq_source(source, evidence)?;
+        Ok(self)
+    }
+
+    /// Stamp probed MSI/MSI-X capability evidence onto this record
+    /// (plat-wire): a `PciMsi`/`PciMsiX` primary authored by `new` is a
+    /// caller declaration — the MSI-bind door refuses it until this
+    /// evidence names its kind. The stamp merges union-wise; a
+    /// conflicting re-stamp refuses `InvalidProperty`.
+    pub fn try_with_msi_capability(
+        mut self,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<Self> {
+        self.resources.merge_msi_capability(evidence)?;
         Ok(self)
     }
 
@@ -1325,7 +1507,7 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         if device
             .resources
             .irq_sources()
-            .any(|existing| *existing == source)
+            .any(|existing| existing.source() == source)
         {
             return Ok(false);
         }
@@ -1424,6 +1606,107 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         }
     }
 
+    /// Upgrade an endpoint record's primary interrupt source to real
+    /// capability evidence (plat-wire / F-PLAT-1-2): the DMAR join's
+    /// synthetic `PciMsi{bdf,0}` placeholder graduates to a real
+    /// declaration only when `evidence` names the source's kind — the
+    /// witness clears and `msi_capability` stamps in the same pass, so
+    /// no record can end up non-synthetic without evidence. Fail-closed:
+    /// a non-MSI source, evidence that does not cover the kind, or an
+    /// existing DIFFERENT real primary all refuse `InvalidProperty` —
+    /// real declarations are never overwritten and placeholders never
+    /// silently become real. Idempotent: an identical real primary is
+    /// an `Ok(false)` no-op (the evidence still merges union-wise).
+    /// `Err(NodeNotFound)` when no record names `id`.
+    pub fn author_msi_interrupt_source(
+        &mut self,
+        id: &DeviceId,
+        source: InterruptSource,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<bool> {
+        if !msi_evidence_covers(source, evidence) {
+            return Err(PlatformError::InvalidProperty);
+        }
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::NodeNotFound);
+        };
+        if device.interrupt_source == source {
+            device.resources.merge_msi_capability(evidence)?;
+            if device.interrupt_source_synthetic {
+                device.interrupt_source_synthetic = false;
+                device.capabilities = DeviceCapabilities::from_bits(
+                    device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
+                );
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+        if !device.interrupt_source_synthetic {
+            return Err(PlatformError::InvalidProperty);
+        }
+        device.interrupt_source = source;
+        device.interrupt_source_synthetic = false;
+        device.resources.merge_msi_capability(evidence)?;
+        device.capabilities = DeviceCapabilities::from_bits(
+            device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
+        );
+        Ok(true)
+    }
+
+    /// Author a real MSI-class `irq_sources` entry backed by
+    /// capability evidence (plat-wire) — sibling of
+    /// [`Self::author_msi_interrupt_source`]: the second kind a
+    /// dual-capability endpoint declares when both MSI and MSI-X caps
+    /// prove out. An identical real entry is an `Ok(false)` no-op; an
+    /// identical SYNTHETIC entry (a placeholder pushed before
+    /// evidence existed) upgrades in place — the fabrication becomes
+    /// real on the same surface. `Err(NodeNotFound)` when no record
+    /// names `id`; capacity/dedup stay in
+    /// [`DeviceResources::push_evidence_irq_source`].
+    pub fn author_msi_irq_source(
+        &mut self,
+        id: &DeviceId,
+        source: InterruptSource,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<bool> {
+        if !msi_evidence_covers(source, evidence) {
+            return Err(PlatformError::InvalidProperty);
+        }
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::NodeNotFound);
+        };
+        if let Some(existing) = device.resources.irq_sources[..device.resources.irq_count]
+            .iter_mut()
+            .find(|entry| entry.source == source)
+        {
+            if existing.synthetic {
+                existing.synthetic = false;
+                device.resources.merge_msi_capability(evidence)?;
+                device.capabilities = DeviceCapabilities::from_bits(
+                    device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
+                );
+                return Ok(true);
+            }
+            device.resources.merge_msi_capability(evidence)?;
+            return Ok(false);
+        }
+        device.resources.push_evidence_irq_source(source, evidence)?;
+        device.capabilities = DeviceCapabilities::from_bits(
+            device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
+        );
+        Ok(true)
+    }
+
     /// The §6.5 assignment bundle the claim path gathers for `id` —
     /// the record's authored cap-chain evidence mapped 1:1 (33.1 /
     /// P33-R2); `FAIL_CLOSED` honest-unknown when the record is absent
@@ -1465,10 +1748,18 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         self.resolve_device_iommu(id)
     }
 
-    /// Resolve a registered device to its PM-2 interrupt source, if present.
+    /// Resolve a registered device to its PM-2 interrupt source —
+    /// source AND synthetic witness together (plat-wire /
+    /// F-PLAT-REV-1-2: the witness cannot be stripped silently;
+    /// callers must name `.source()` to look past it).
     #[must_use]
-    pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<InterruptSource> {
-        self.device(id).map(PlatformDevice::interrupt_source)
+    pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<DeclaredInterruptSource> {
+        self.device(id).map(|device| {
+            DeclaredInterruptSource::new(
+                device.interrupt_source(),
+                device.interrupt_source_synthetic(),
+            )
+        })
     }
 
     /// Iterate registered devices without allocating.

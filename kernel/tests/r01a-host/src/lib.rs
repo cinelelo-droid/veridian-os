@@ -9471,3 +9471,9 @@ pub mod r_pci_rev1_corr;
 // platform as-u16 census, both filed residuals frozen, report shape
 // + ledger-row-END + sidecar fields + recount cell).
 pub mod r_plat_rev1;
+// plat-wire-1: the F-PLAT-1-2 leg (a) follow-up + both plat-rev-1
+// residuals — real cap-header evidence on the enumeration record,
+// the sibling author_endpoint_msi join pass, the evidence-consuming
+// declares_msi door, the closed synthetic-witness surface, and the
+// re-derived merged recount cells.
+pub mod r_plat_wire1;

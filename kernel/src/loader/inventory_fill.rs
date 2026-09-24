@@ -96,7 +96,7 @@ pub fn fill_inventory_page<const MAX_DEVICES: usize>(
             entry.mmio_count += 1;
         }
         for source in device.resources().irq_sources() {
-            match *source {
+            match source.source() {
                 InterruptSource::LegacyIsaLine { line } => {
                     if entry.irq_count as usize >= INVENTORY_MAX_IRQ {
                         entry.overflow |= INV_DEV_IRQ_TRUNCATED;
@@ -105,7 +105,14 @@ pub fn fill_inventory_page<const MAX_DEVICES: usize>(
                     entry.irq_lines[entry.irq_count as usize] = line;
                     entry.irq_count += 1;
                 }
-                _ => entry.non_isa_irq_count = entry.non_isa_irq_count.saturating_add(1),
+                // plat-wire: an unevidenced (synthetic) entry declares
+                // nothing the published count should advertise — only
+                // real MSI-class declarations land in `non_isa_irq_count`.
+                _ => {
+                    if !source.synthetic() {
+                        entry.non_isa_irq_count = entry.non_isa_irq_count.saturating_add(1)
+                    }
+                }
             }
         }
 

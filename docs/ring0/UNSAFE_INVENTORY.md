@@ -685,3 +685,27 @@ Re-derived at merged tip: **246 .rs / 146,670 LoC / 570 lexical
 unsafe / 135 `asm!`** — the pci-r1-corr row's +23 applied over the
 interleaved a-plat-corr merge (146,573 -> 146,647 -> 146,670);
 +0 unsafe, +0 `asm!`.
+
+## plat-wire-1 merged truth (post-merge re-derive — 42.6 gate)
+
+Re-derived at merged tip: **246 .rs / 147,380 LoC / 570 lexical
+unsafe / 135 `asm!`** — the plat-wire-1 row's +710 applied over the
+pci-r1-corr merge (146,573 -> 146,647 -> 146,670 -> 147,380);
++0 unsafe, +0 `asm!`. All additions are `forbid(unsafe_code)`-rooted
+safe code: the ECAM standard-list cap-header walk (`pci/ecam`,
+`pci/capchain`, `pci/device`), the evidence-carrying
+`DeclaredInterruptSource` + `PciMsiCapabilityEvidence` surface
+(`platform/device_tree`), the sibling `author_endpoint_msi` join pass
+(`platform/iommu_wiring`, `platform/wiring`), the door's
+evidence-consuming `declares_msi` gate (`cap/space`), the published
+non-ISA count's synthetic filter (`loader/inventory_fill`), the two
+selftest fabricated-primary markings (`virtio/boot_selftest`), and
+the `P-WIRE-MSI` journal + collector (`main`).
+
+## plat-wire-1 merged truth (post-merge re-derive — 42.6 gate)
+
+Re-derived at merged tip: **246 .rs / 147,380 LoC / 570 lexical
+unsafe / 135 `asm!`** — the plat-wire-1 real-capability-evidence
+wiring (+710 kernel/src: record-layer MSI evidence fields, the
+author_endpoint_msi join pass, DeclaredInterruptSource witness,
+declares_msi evidence arms); +0 unsafe, +0 `asm!`.

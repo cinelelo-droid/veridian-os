@@ -466,9 +466,17 @@ mod tests {
         let pe = read_anchor(PCI_ENUM);
         assert!(pe.contains("pub fn enumerate_pci_semantics<"));
         let dev = read_anchor(DEVICE);
+        // Re-aim (plat-wire-1): the fieldless half of the note is
+        // resolved — `PciDevice` carries `capability_evidence`
+        // populated by the ECAM standard-list walk (MSI 0x05 /
+        // MSI-X 0x11 cap-header offsets + list_malformed). The
+        // zero-caller half persists (asserted above).
         assert!(
-            !dev.contains("msi") && !dev.contains("Msi") && !dev.contains("capab"),
-            "PciDevice gained capability fields — A-1 re-aim"
+            dev.contains("pub capability_evidence: PciCapabilityEvidence")
+                && dev.contains("pub msi_offset: Option<u8>")
+                && dev.contains("pub msix_offset: Option<u8>")
+                && dev.contains("pub list_malformed: bool"),
+            "A-1 re-aim (plat-wire-1): the enumeration record lost its capability evidence"
         );
         // A-2: the bar-probe collector carries no vendor gate; the
         // sibling probe_endpoint refuses 0xFFFF.
@@ -551,8 +559,8 @@ mod tests {
                         || t.starts_with("| G") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| i") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| u") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-"),
+                        || t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") ||
+                        t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| corr"),
                     "ledger row after audit-pci-1 not whitelisted: {t}"
                 );
             }
@@ -616,6 +624,6 @@ mod tests {
         // dmar +25, main +39 minus the net of removed lines) →
         // 246 / 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
     }
 }

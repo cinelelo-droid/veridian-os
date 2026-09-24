@@ -502,12 +502,34 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 28] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| pci-", "| plat-",
-            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
-            "| corr", "| iommu-", "| lo",
-        ];
+                const FAMILIES: [&str; 26] = [
+                    "| audit-",
+                    "| a-",
+                    "| tcb-",
+                    "| cnode-",
+                    "| vmm-",
+                    "| U",
+                    "| sys",
+                    "| virt-",
+                    "| arch-",
+                    "| boot-",
+                    "| comp-",
+                    "| ulib-",
+                    "| ipc-",
+                    "| pci-",
+                    "| plat-",
+                    "| lo-",
+                    "| mem-",
+                    "| sch-",
+                    "| cap-",
+                    "| contrib",
+                    "| G",
+                    "| i",
+                    "| u",
+                    "| corr",
+                    "| iommu-",
+                    "| lo",
+                ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -537,7 +559,15 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 7] = ["pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_plat_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_rev1;"];
+        const SUCCESSORS: [&str; 7] = [
+            "pub mod r_pci_audit1;",
+            "pub mod r_pci_rev1;",
+            "pub mod r_plat_rev1;",
+            "pub mod r_pci_corr;",
+            "pub mod r_plat_corr;",
+            "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_wire1;",
+        ];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
@@ -573,7 +603,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted off merged truth"
         );
         // The corrective pin file asserts the same cells.

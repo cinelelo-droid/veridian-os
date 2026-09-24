@@ -36,7 +36,8 @@ fn device_identity_and_pm2_interrupt_link_are_preserved() {
 
     assert_eq!(tree.device(&device.id()), Some(device));
     assert_eq!(
-        tree.resolve_interrupt_source(&device.id()),
+        tree.resolve_interrupt_source(&device.id())
+            .map(|declared| declared.source()),
         Some(device.interrupt_source())
     );
     assert_eq!(tree.device_count(), 1);

@@ -139,7 +139,9 @@ mod tests {
         assert!(door.contains("!record.interrupt_source_synthetic()"));
         assert!(door
             .contains("InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }"));
-        assert!(flat(&door).contains("record.resources().irq_sources().any(|src|"));
+        assert!(flat(&door).contains("record.resources().irq_sources().any(|entry|"));
+        assert!(door.contains("!entry.synthetic()"));
+        assert!(door.contains("msi_evidence_covers"));
         // The refuse arm: no declared MSI kind → typed KindAbsent.
         let gate = door.find("if !declares_msi").expect("declares_msi gate");
         assert!(door[gate..].contains("MsiBindError::KindAbsent"));
@@ -187,12 +189,12 @@ mod tests {
         let all = kernel_src_concat();
         assert_eq!(
             count_occurrences(&all, ".interrupt_source()"),
-            3,
+            5,
             "a new interrupt_source() reader — re-census the synthetic exclusion"
         );
         assert_eq!(
             count_occurrences(&all, "PlatformDevice::interrupt_source"),
-            1,
+            0,
             "a second indirect reader appeared — census the flag strip"
         );
         // resolve_interrupt_source: the definition only — no
@@ -266,10 +268,14 @@ mod tests {
         assert!(dt.contains("pub const fn with_synthetic_interrupt_source("));
         // Exactly one `= ` assignment — the true-only setter. A second
         // would be an unmark/copy-away path.
+        // Re-aim (plat-wire-1): 3 writers — the true-only setter plus
+        // the two evidence-graduation unmarks inside
+        // author_msi_interrupt_source (unmark requires an evidence merge;
+        // the strip-silently class is closed by construction).
         assert_eq!(
             count_occurrences(&dt, "interrupt_source_synthetic = "),
-            1,
-            "a second synthetic-flag writer exists — unmark path?"
+            3,
+            "synthetic-flag writer census drifted"
         );
         // Copy semantics: the derive carries the flag; `device()`
         // returns `.copied()` records.
@@ -341,10 +347,15 @@ mod tests {
     fn axis2_irq_source_entries_carry_no_synthetic_concept() {
         let dt = read_anchor(DTREE);
         let push = fn_body(&dt, "pub fn push_irq_source(");
-        assert!(
-            !push.contains("synthetic"),
-            "irq_sources gained a synthetic concept — re-review the nit"
-        );
+        // Re-aim (plat-wire-1): irq_sources gained the witness by
+        // construction — DeclaredInterruptSource{source,synthetic} and
+        // push auto-marks MSI-class; push_evidence_irq_source is the
+        // sole non-synthetic path.
+        assert!(push.contains("let synthetic = matches!("));
+        assert!(push.contains("DeclaredInterruptSource::new(source, synthetic)"));
+        let ev = fn_body(&dt, "pub fn push_evidence_irq_source(");
+        assert!(ev.contains("msi_evidence_covers(source, evidence)"));
+        assert!(ev.contains("DeclaredInterruptSource::new(source, false)"));
         assert!(push.contains("InterruptSource::LegacyIsaLine { line }"));
         assert!(push.contains("MAX_BINDABLE_IRQ_LINE"));
         let all = kernel_src_concat();
@@ -530,7 +541,7 @@ mod tests {
             "usize::from(newly)",
             "cpu_apic_ids.len()",
             "r02b-i1-logical-topology",
-            "146_670",
+            "147_380",
         ] {
             assert!(pins.contains(needle), "corrective pin missing {needle}");
         }
@@ -588,11 +599,34 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 30] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| pci-", "| plat-",
-            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
-            "| corr", "| iommu-", "| lo", "| pci", "| plat-",
+        const FAMILIES: [&str; 27] = [
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| lo",
+            "| pci",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -623,7 +657,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 0] = [];
+        const SUCCESSORS: [&str; 1] = ["pub mod r_plat_wire1;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_plat_rev1;")
@@ -662,7 +696,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_670, 570, 135),
+            (246, 147_380, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

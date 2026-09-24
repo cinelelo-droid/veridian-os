@@ -295,7 +295,7 @@ mod tests {
         let next_row = rows.get(pos + 1).copied();
         assert!(
             next_row.is_none()
-                || next_row.unwrap().starts_with("| audit-")
+                || next_row.unwrap().starts_with("| audit-") || next_row.unwrap().starts_with("| plat-")
                 || next_row.unwrap().starts_with("| G")
                 || next_row.unwrap().starts_with("| a-"),
             "an unexpected G-ledger row follows G16: {next_row:?}"

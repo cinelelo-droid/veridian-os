@@ -54,7 +54,7 @@ use super::topology::PciTopology;
 
 const VENDOR_DEVICE_OFFSET: usize = 0x00;
 const STATUS_OFFSET: usize = 0x06;
-const CAP_PTR_OFFSET: usize = 0x34;
+pub(crate) const CAP_PTR_OFFSET: usize = 0x34;
 const STATUS_CAP_LIST: u16 = 0x0010;
 const INVALID_VENDOR_ID: u16 = 0xffff;
 const CAP_ID_PCI_EXPRESS: u8 = 0x10;
@@ -62,7 +62,7 @@ const CAP_ID_PCI_EXPRESS: u8 = 0x10;
 /// list walk is additionally bounded by [`MAX_STANDARD_CAP_HOPS`].
 const STANDARD_CAP_MIN: u16 = 0x40;
 const STANDARD_CAP_MAX: u16 = 0xfc;
-const MAX_STANDARD_CAP_HOPS: usize = 48;
+pub(crate) const MAX_STANDARD_CAP_HOPS: usize = 48;
 /// Extended capability list base and bound (PCIe spec: `0x100..0x1000`).
 const EXT_CAP_BASE: u16 = 0x100;
 const EXT_CAP_MAX_OFFSET: u16 = 0xffc;

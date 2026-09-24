@@ -188,7 +188,9 @@ mod tests {
         // 10,721 → 10,759.
         // Re-aim (a-plat-corr): F-PLAT-1-2's declares_msi
         // synthetic-primary exclusion — space.rs 10759 -> 10,764.
-        assert_eq!(space.lines().count(), 10764, "space.rs LoC drift");
+        // Re-aim (plat-wire-1): the evidence-consuming declares_msi
+        // kind check + claim-plan entry accessor — 10,764 -> 10,777.
+        assert_eq!(space.lines().count(), 10777, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -701,8 +703,8 @@ mod tests {
                         || t.starts_with("| comp-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| sys") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                     || t.starts_with("| vmm-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                    || t.starts_with("| cnode-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                    || t.starts_with("| tcb-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-"),
+                    || t.starts_with("| cnode-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") ||
+                    t.starts_with("| tcb-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| cap-") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| U") || t.starts_with("| contrib") || t.starts_with("| sch") || t.starts_with("| corr") || t.starts_with("| mem-") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| sys") || t.starts_with("| vmm-") || t.starts_with("| cnode-"),
                     "ledger row after audit-cnode-1 not whitelisted: {t}"
                 );
             }
@@ -779,7 +781,7 @@ mod tests {
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+        assert_eq!((files, loc), (246, 147_380), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

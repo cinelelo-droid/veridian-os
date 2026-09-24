@@ -133,12 +133,19 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         message: 0,
     };
     broker_manifest
-        .register_device(crate::platform::device_tree::PlatformDevice::new(
-            broker_device_id,
-            crate::platform::device_tree::DeviceType::Generic(0),
-            crate::platform::attributes::DeviceCapabilities::from_bits(0),
-            declared_irq,
-        ))
+        .register_device(
+            crate::platform::device_tree::PlatformDevice::new(
+                broker_device_id,
+                crate::platform::device_tree::DeviceType::Generic(0),
+                crate::platform::attributes::DeviceCapabilities::from_bits(0),
+                declared_irq,
+            )
+            // plat-wire / F-PLAT-REV-1-1: the selftest manifest's
+            // `PciMsi{_,0}` primary is a fabrication — no config-space
+            // capability evidence stands behind it, so it carries the
+            // synthetic witness like the DMAR join's placeholder.
+            .with_synthetic_interrupt_source(),
+        )
         .expect("[PHASE4] broker manifest register failed");
     let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);
     let mut broker_session = match broker.provision_device::<16>(broker_device_id) {
@@ -424,12 +431,18 @@ pub fn register_claim_facing_virtio(mcfg_entries: &[McfgEntry], topology: &PciTo
             message: 0,
         };
         if broker_manifest
-            .register_device(crate::platform::device_tree::PlatformDevice::new(
-                broker_device_id,
-                crate::platform::device_tree::DeviceType::Generic(0),
-                crate::platform::attributes::DeviceCapabilities::from_bits(0),
-                declared_irq,
-            ))
+            .register_device(
+                crate::platform::device_tree::PlatformDevice::new(
+                    broker_device_id,
+                    crate::platform::device_tree::DeviceType::Generic(0),
+                    crate::platform::attributes::DeviceCapabilities::from_bits(0),
+                    declared_irq,
+                )
+                // plat-wire / F-PLAT-REV-1-1: same fabricated
+                // `PciMsi{_,0}` primary — the synthetic witness marks
+                // it as no capability evidence stands behind it.
+                .with_synthetic_interrupt_source(),
+            )
             .is_err()
         {
             continue;

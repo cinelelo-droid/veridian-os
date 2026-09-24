@@ -719,6 +719,24 @@ fn r02bi1_freeze_topology(
                     verdict
                 );
             }
+            // plat-wire (F-PLAT-1-2): name every type-1 endpoint
+            // scope's MSI-evidence verdict — sibling of the chain
+            // journal above (cap-header probes; real declarations,
+            // never fabricated).
+            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_MSI_VERDICTS
+                .lock()
+                .iter()
+                .copied()
+            {
+                crate::serial_println!(
+                    "[P-WIRE-MSI] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
+                    bdf.segment(),
+                    bdf.bus(),
+                    bdf.device(),
+                    bdf.function(),
+                    verdict
+                );
+            }
             // S8: broker ownership BEFORE user-space (PC-7 5.1-5.4; init-order
             // proof in kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md).
             match crate::platform::wiring::broker_init() {
@@ -1080,6 +1098,86 @@ fn collect_endpoint_chain_probes(
     probes
 }
 
+/// plat-wire (F-PLAT-1-2): collect each type-1 DMAR endpoint scope's
+/// MSI capability evidence from the ECAM enumeration — the standard-
+/// list cap-header offsets `read_device` populated on the endpoint's
+/// `PciDevice::capability_evidence`. A scope with no covering MCFG
+/// entry, an invalid BDF, or a function absent from the enumeration
+/// contributes no probe — the join verdicts that endpoint `Unprobed`
+/// and its record keeps the synthetic marker (honest degrade).
+#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
+fn collect_endpoint_msi_probes(
+    dmar: Option<&acpi::dmar::DmarTable>,
+    mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointMsiProbe,
+    { crate::platform::iommu_wiring::MAX_MSI_PROBES },
+> {
+    use crate::platform::iommu_wiring::{EndpointMsiProbe, MAX_MSI_PROBES};
+
+    let mut probes: heapless::Vec<EndpointMsiProbe, MAX_MSI_PROBES> = heapless::Vec::new();
+    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
+        return probes;
+    };
+    let mut topology = pci::topology::PciTopology::new();
+    if pci::ecam::enumerate_into(mcfg, &mut topology).is_err() {
+        crate::serial_println!("[P-WIRE-MSI] topology enumeration failed; msi probes empty");
+        return probes;
+    }
+    for drhd in dmar.drhds.iter() {
+        for scope in drhd.scopes.iter() {
+            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
+                continue;
+            }
+            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
+                drhd.segment,
+                scope.bus,
+                scope.device,
+                scope.function,
+            ) else {
+                continue;
+            };
+            let Some(device) = topology.devices.iter().find(|device| {
+                device.bdf.segment == drhd.segment
+                    && device.bdf.bus == scope.bus
+                    && device.bdf.device == scope.device
+                    && device.bdf.function == scope.function
+            }) else {
+                continue;
+            };
+            let ev = device.capability_evidence;
+            crate::serial_println!(
+                "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={}",
+                device.bdf,
+                ev.msi_offset,
+                ev.msix_offset,
+                ev.list_malformed
+            );
+            let _ = probes.push(EndpointMsiProbe {
+                bdf,
+                msi_offset: ev.msi_offset,
+                msix_offset: ev.msix_offset,
+                list_malformed: ev.list_malformed,
+            });
+        }
+    }
+    probes
+}
+
+/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
+/// probe-free `Unprobed` verdicts and every record keeps the synthetic
+/// marker — the door then refuses every MSI bind typed (plat-wire).
+#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
+fn collect_endpoint_msi_probes(
+    _dmar: Option<&acpi::dmar::DmarTable>,
+    _mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointMsiProbe,
+    { crate::platform::iommu_wiring::MAX_MSI_PROBES },
+> {
+    heapless::Vec::new()
+}
+
 /// `pci`-less twin: no ECAM exists in the build, so the join keeps its
 /// probe-free `Unprobed` verdicts and authors nothing.
 #[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
@@ -1114,6 +1212,7 @@ fn boot_resource_hints(
     let endpoint_irq = collect_endpoint_irq_probes(dmar.as_ref(), mcfg);
     let endpoint_bars = collect_endpoint_bar_probes(dmar.as_ref(), mcfg);
     let endpoint_chains = collect_endpoint_chain_probes(dmar.as_ref(), mcfg);
+    let endpoint_msi = collect_endpoint_msi_probes(dmar.as_ref(), mcfg);
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
     // `size.next_power_of_two()` for the untyped's size_bits). m-3
@@ -1151,6 +1250,7 @@ fn boot_resource_hints(
         endpoint_irq,
         endpoint_bars,
         endpoint_chains,
+        endpoint_msi,
     }
 }
 

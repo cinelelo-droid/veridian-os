@@ -1,0 +1,159 @@
+TIMESTAMP: 2026-09-24T05:20Z
+RUNNER: devin session devin-c5b9a065f48c4b92aba52e79bedf1664
+  (corrective lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ c42c6547 (merged tip — carries
+  pci-r1-corr + a-plat-corr)
+BRANCH: corr/plat-wire-1
+COMMITS:
+  corr plat-wire-1: ×N — F-PLAT-1-2 leg (a) record-layer wire +
+  F-PLAT-REV-1-1/-2 residuals folded by architect amendment;
+  PciDevice capability_evidence populated by the ecam bounded
+  standard-list walk; EndpointMsiProbe/author_endpoint_msi sibling
+  join; DeclaredInterruptSource witness-by-construction;
+  evidence-consuming declares_msi; pins r_plat_wire1.rs at lib.rs
+  END; report docs/corr/PLAT-WIRE-1.md; `| plat-wire-1 |` row at
+  ## U-ledger END; this sidecar.
+SCOPE: `docs/corr/PLAT-WIRE-1.md` — leg (a) of F-PLAT-1-2 (the
+  deferred production-wire leg of the a-plat-corr honest minimum)
+  plus both plat-rev-1 residuals (REVISE 0c/0M/0m/2n). Edits:
+  kernel/src/pci/device.rs (+PciCapabilityEvidence field),
+  kernel/src/pci/capchain.rs (CAP_PTR_OFFSET/MAX_STANDARD_CAP_HOPS
+  visibility), kernel/src/pci/ecam.rs (read_capability_evidence
+  walk), kernel/src/platform/device_tree.rs
+  (PciMsiCapabilityEvidence, DeclaredInterruptSource,
+  msi_evidence_covers, msi_capability field + merge/accessor,
+  push_evidence_irq_source, author_msi_interrupt_source,
+  author_msi_irq_source, resolve_interrupt_source pair),
+  kernel/src/platform/iommu_wiring.rs (EndpointMsiProbe/Verdict +
+  author_endpoint_msi), kernel/src/platform/wiring.rs
+  (endpoint_msi hints + ENDPOINT_MSI_VERDICTS + sibling call),
+  kernel/src/platform/mod.rs (re-exports),
+  kernel/src/cap/space.rs (declares_msi evidence consumption on
+  both arms + claim-plan entry accessor),
+  kernel/src/loader/inventory_fill.rs (synthetic filter),
+  kernel/src/virtio/boot_selftest.rs (two synthetic markings),
+  kernel/src/main.rs (collect_endpoint_msi_probes twins + journal),
+  test re-aims (r36_3/r36_8 evidence paths, pm3/r27_6/r32_2
+  accessor reads), pins r_plat_wire1.rs + lib.rs END mod,
+  70 inline ledger-whitelist + 9 FAMILIES + 6 SUCCESSORS sweeps,
+  23 recount cells, TRACK-U row, R0_14 §2/§3/§4 cells, three
+  inventory doc rows, this sidecar.
+METHOD: reuse-not-reimplement — the capability walk consumes
+  capchain's published invariants (status_declares_cap_list,
+  standard_cap_link_valid, CAP_PTR_OFFSET, MAX_STANDARD_CAP_HOPS)
+  rather than a second walk; platform modules stay
+  forbid(unsafe_code) (raw offsets cross via EndpointMsiProbe);
+  the sibling call rides install_from_madt's pinned ordering;
+  witness-by-construction via DeclaredInterruptSource — the
+  synthetic marker can no longer be stripped or skipped silently;
+  every refusal reuses existing typed arms.
+
+FIXES:
+  F-PLAT-1-2 leg (a) -> FIXED (record layer): PciDevice carries
+    capability_evidence populated by ecam::read_device's bounded
+    standard capability-list walk (MSI 0x05 / MSI-X 0x11 first-seen
+    cap-header offsets, list_malformed on a broken list —
+    "unproven" is never a fabricated "no MSI"). The join's
+    synthetic PciMsi{bdf,0} placeholder graduates ONLY through
+    author_endpoint_msi -> author_msi_interrupt_source /
+    author_msi_irq_source where observed offsets name the kind;
+    Unprobed / MalformedList / CapabilityAbsent keep the synthetic
+    marker — honest degrade, never fabricate. declares_msi
+    (SYS_INTERRUPT_MSI_BIND's door) mints only where
+    !synthetic AND msi_evidence_covers(source, msi_capability) —
+    on BOTH the primary and irq_sources arms. The wholesale
+    enumerate_pci_semantics adapter leg stays zero-caller — the
+    honest minimum, pinned and documented in the report.
+  F-PLAT-REV-1-1 -> FIXED: both fabricated PciMsi{_,0} primaries
+    in virtio/boot_selftest.rs carry
+    .with_synthetic_interrupt_source() — the class dies there
+    (new() deliberately NOT auto-marking: broker_delivery paths
+    legitimately author non-synthetic PciMsi primaries).
+  F-PLAT-REV-1-2 -> FIXED: synthetic witness by construction, not
+    opt-in — irq_sources entries are DeclaredInterruptSource
+    {source, synthetic}; push_irq_source auto-marks authored
+    MSI-class entries synthetic; push_evidence_irq_source is the
+    only non-synthetic entry path (the evidence must name the
+    kind); resolve_interrupt_source returns the pair (no silent
+    strip); merge_msi_capability unions proven offsets, conflicts
+    refuse InvalidProperty; inventory_fill's non_isa_irq_count
+    counts only real declarations.
+
+PINS: kernel/tests/r01a-host/src/r_plat_wire1.rs — 8 tests at
+  lib.rs END (`pub mod r_plat_wire1;`):
+  capability-field population pin (record fields + bounded walk
+    reusing capchain invariants),
+  MSI-bind-evidence census (both declares_msi arms consume
+    msi_evidence_covers; the closed-surface marks by construction),
+  honest-degrade census (8-variant verdict set + degrade arms +
+    sibling-call shape + 3 [P-WIRE-MSI] journal marks),
+  REV-1-1's two selftest synthetic markings,
+  zero-caller enumerator census (adapter leg honestly out),
+  report dispositions for all three findings,
+  ledger-row-END + `| plat-` family + sidecar fields,
+  recount cell 246/147_380/570/135 merged truth.
+  Cross-lane re-aims at equal-or-greater strength (Re-aim markers):
+  r36_5 irq_config needle -> entry.source(); r_cnode_audit1 /
+  r_cnode_rev1 space.rs cells 10,764 -> 10,777; r_lo_audit1
+  inventory_fill 143 -> 150; r42_2 cluster cells +710 distributed;
+  r_pci_audit1 + r_pci_rev1 axis5/axis6 PciDevice fieldless anchors
+  -> populated capability_evidence shape, as-u16 census 17 -> 21
+  with & 0xff / CAP_PTR_OFFSET legit classes; r_pci_rev1_corr
+  platform/ R0_14 cell 42,014 -> 42,517.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+VERDICT: DISCHARGED — F-PLAT-1-2 leg (a) record layer + both
+  plat-rev-1 residuals FIXED; the enumerate_pci_semantics
+  wholesale-wiring half documented as out-of-scope (zero-caller
+  census pinned).
+
+GATE RESULTS (verbatim tails):
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4116 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in ~2.3s
+Baseline at c42c6547 was 4108/0/19 — the +8 are this lane's
+r_plat_wire1 pins; the 71-file inline `| plat-` sweep + 9 FAMILIES
++ 6 SUCCESSORS admissions produced zero unexpected fallout.
+Pre-sidecar run: 4115 passed / 1 failed (this pin's
+sidecar-missing check — expected until this file existed).
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+warning: 1015 warnings (pre-existing baseline, unchanged)
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+warning: 1015 warnings (pre-existing baseline, unchanged)
+---
+RECOUNT (mechanical, at this lane's tree):
+  find kernel/src -name '*.rs' | wc -l            -> 246
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l -> 147380
+  unsafe {/fn/impl census                          -> 570
+  asm! sites                                       -> 135
+Delta vs the pci-r1-corr merged figure (146,670): +710 LoC, +0
+  unsafe, +0 asm! — platform/device_tree +503, main.rs +100,
+  pci/ +74, virtio/boot_selftest +13, cap/space +13,
+  loader/inventory_fill +7. All safe Rust — platform/ roots are
+  #![forbid(unsafe_code)]; no unsafe, no asm!.
+  Waterfall: R0_14 §2 headline 146,670->147,380 (+6,286 -> +6,996
+  drift) + §3 loader 900->907 / cap 12,573->12,586 / pci
+  1,153->1,227 / platform 42,014->42,517 / virtio 15,248->15,261 /
+  top-level 5,406->5,506 / total 147,380 + §4 PCI-ECAM row
+  1,153->1,227; UNSAFE_INVENTORY / RING0_COMPONENT_INVENTORY /
+  KERNEL_INVARIANTS each gained a `plat-wire-1 merged truth` row.
+TCG leg: n/a — no fix path is TCG-executable from this tree: the
+  capability walk runs inside ecam::read_device enumeration that
+  reaches the guest identically (the DMAR-join surface is
+  unchanged), and SYS_INTERRUPT_MSI_BIND needs a claim-minted
+  PciMsi kind the guest path cannot author (IRQ mint is
+  LegacyIsaLine-only by design). Compile-verified on both
+  check arms + pin-anchored; TCG-only evidence, never hardware.

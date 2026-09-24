@@ -19,6 +19,10 @@ const BAR0_OFFSET: u16 = 0x10;
 /// [15:8] secondary, [23:16] subordinate.
 const BUS_NUMBERS_OFFSET: u16 = 0x18;
 const INVALID_VENDOR_ID: u16 = 0xffff;
+/// MSI / MSI-X standard capability IDs (PCI spec); the cap-header's
+/// low byte carries the ID, byte 1 the next-list link.
+const CAP_ID_MSI: u8 = 0x05;
+const CAP_ID_MSIX: u8 = 0x11;
 
 pub fn enumerate(mcfg: &McfgTable) -> Result<PciTopology, PciError> {
     let mut topology = PciTopology::new();
@@ -114,6 +118,7 @@ fn read_device(entry: &McfgEntry, bdf: Bdf) -> Result<Option<PciDevice>, PciErro
     };
 
     let bars = read_bars(entry, bdf, header_type)?;
+    let capability_evidence = read_capability_evidence(entry, bdf, (command_status >> 16) as u16)?;
 
     Ok(Some(PciDevice {
         bdf,
@@ -131,7 +136,57 @@ fn read_device(entry: &McfgEntry, bdf: Bdf) -> Result<Option<PciDevice>, PciErro
         secondary_bus,
         subordinate_bus,
         bars,
+        capability_evidence,
     }))
+}
+
+/// Read the function's standard capability list (Status Cap-List gate,
+/// `0x34` head, dword-aligned links in `0x40..=0xFC`, bounded hops —
+/// the same invariants `pci::capchain` and the door's MSI-X walk
+/// enforce), collecting the MSI (0x05) and MSI-X (0x11) cap-header
+/// offsets the list carries. Read-only, never fabricated: a list
+/// breaking on a malformed link or hop bound leaves `list_malformed`
+/// set so consumers treat absence as unproven, never as a fabricated
+/// "no MSI" claim (plat-wire).
+fn read_capability_evidence(
+    entry: &McfgEntry,
+    bdf: Bdf,
+    status: u16,
+) -> Result<super::device::PciCapabilityEvidence, PciError> {
+    let mut evidence = super::device::PciCapabilityEvidence::default();
+    if !capchain::status_declares_cap_list(status) {
+        return Ok(evidence);
+    }
+    let mut pointer = (read_config_u32(entry, bdf, capchain::CAP_PTR_OFFSET as u16)? & 0xff) as u16;
+    let mut hops = 0usize;
+    while pointer != 0 {
+        if !capchain::standard_cap_link_valid(pointer) {
+            evidence.list_malformed = true;
+            break;
+        }
+        let dword = read_config_u32(entry, bdf, pointer)?;
+        let offset = pointer as u8;
+        match (dword & 0xff) as u8 {
+            CAP_ID_MSI => {
+                if evidence.msi_offset.is_none() {
+                    evidence.msi_offset = Some(offset);
+                }
+            }
+            CAP_ID_MSIX => {
+                if evidence.msix_offset.is_none() {
+                    evidence.msix_offset = Some(offset);
+                }
+            }
+            _ => {}
+        }
+        hops += 1;
+        if hops >= capchain::MAX_STANDARD_CAP_HOPS {
+            evidence.list_malformed = true;
+            break;
+        }
+        pointer = ((dword >> 8) & 0xff) as u16;
+    }
+    Ok(evidence)
 }
 
 fn read_bars(

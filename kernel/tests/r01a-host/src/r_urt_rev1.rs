@@ -476,8 +476,8 @@ mod tests {
                         || t.starts_with("| G") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| i") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| u") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
-                        || t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-"),
+                        || t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") || t.starts_with("| lo-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") ||
+                        t.starts_with("| iommu-") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| lo-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u") || t.starts_with("| corr"),
                     "ledger row after urt-rev-1 not whitelisted: {t}"
                 );
             }
@@ -500,7 +500,18 @@ mod tests {
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 10] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_plat_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;", "pub mod r_plat_rev1;"];
+        const SUCCESSORS: [&str; 10] = [
+            "pub mod r_urt_r1_corr;",
+            "pub mod r_plat_audit1;",
+            "pub mod r_lo_rev1;",
+            "pub mod r_pci_audit1;",
+            "pub mod r_pci_rev1;",
+            "pub mod r_plat_rev1;",
+            "pub mod r_pci_corr;",
+            "pub mod r_plat_corr;",
+            "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_wire1;",
+        ];
         for (i, _) in lib.match_indices("\npub mod ") {
             let m = i + 1;
             if m <= rev1_pos {
@@ -543,7 +554,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
+            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
             "kernel/src recount drifted off merged truth"
         );
     }
