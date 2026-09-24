@@ -14,11 +14,14 @@
 //!     program bands inside `[3760, 3888)` (the U11 bounded raise —
 //!     the pool territory relocated from the U5-vintage 1065..1129 to
 //!     the surveyed free span at the radix top, abutting the shell's
-//!     relocated staging window; the fence is `INIT_ROOT_SLOTS`
+//!     U8-vintage staging window; the fence is `INIT_ROOT_SLOTS`
 //!     itself), a 29-slot stage span per program (`elf + 4 stack + 1
 //!     DDENV`), every band disjoint, and the whole region clear of
 //!     the surveyed neighbours — the agent frame bands' contiguous
-//!     claim bound at the 3700 stage base, the LLM worker floors
+//!     claim bound at the vmm 3888 stage base (the shell window sits
+//!     at 1340..1405 since the U.20 relocation — below every agent
+//!     floor, so the 3700-vintage fence is
+//!     gone), the LLM worker floors
 //!     capped at 3696, the agent-mem untypeds at `1040..=1058`, the
 //!     shell band at 2000, the virtio window at 2820; (the count was
 //!     thought CDT-arena-bound — the earlier draft died inside
@@ -130,9 +133,11 @@ mod tests {
         assert_eq!(SPAWN_DOOR_TCB_SLOT, 1060);
         assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
         // The door's territory ends where the U5-vintage pool began;
-        // the U11 relocation freed 1065..1129 and moved the pool to
-        // the radix top — the door itself stays put (it is a live
-        // thread's minted objects, not a layout contract).
+        // the U11 relocation freed 1065..1129 (surveyed vacant since —
+        // the shell's U.20 window took the 1340..1405 band instead)
+        // and moved the pool to the radix top — the door itself stays
+        // put (it is a live thread's minted objects, not a layout
+        // contract).
         assert_eq!(SPAWN_DOOR_STACK_BASE + SPAWN_DOOR_STACK_PAGES, 1065);
 
         // The honest bounds: 4 programs (the U11 bounded raise —
@@ -147,12 +152,14 @@ mod tests {
         assert_eq!(SPAWN_POOL_BASE, 3760);
         assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
         assert_eq!(SPAWN_POOL_LIMIT, 3888);
-        // The region clears the surveyed neighbours: it begins
-        // exactly where the shell's relocated staging window ends
-        // (3700..3760 — the bound the agent bands' contiguous claim
-        // is fenced by, per `agent_frame_budget`) and ends inside
+        // The region clears the surveyed neighbours: it sits above
+        // the shell's U.20-relocated staging window (1340..1405 —
+        // the band above the transient rodata windows; the
+        // contiguous claim's fence above
+        // the agent bands is the vmm stage base at 3888 now, per
+        // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 3760; // loader.rs shell.elf stage_span.limit
+        const SHELL_STAGE_LIMIT: u64 = 1405; // loader.rs shell.elf stage_span.limit
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

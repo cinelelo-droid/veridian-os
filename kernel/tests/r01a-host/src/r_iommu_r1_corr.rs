@@ -331,7 +331,7 @@ mod tests {
         assert!(rev1_pos < mine, "r_iommu_r1_corr not after r_iommu_rev1");
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
-        const SUCCESSORS: [&str; 2] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;"];
+        const SUCCESSORS: [&str; 3] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;", "pub mod r_u20;"];
         for m in lib.match_indices("pub mod ").map(|(i, _)| i).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(

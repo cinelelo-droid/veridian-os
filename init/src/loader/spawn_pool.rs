@@ -9,9 +9,13 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1065..1128` (the a-urt-corr relocation — the demand outgrew
-//! 3700..3760; the door's M-U2-1 probe TCB at `944` rides the freed
-//! 944..999 window), the virtio driver window is 2820, and the
+//! `1340..1405` (the U.20 relocation — the a-urt-corr band at
+//! `1065..1128` could not hold the editor's demand 65 in 63 slots;
+//! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
+//! window), the virtio driver window is 2820, agent-3's contiguous
+//! claim is bounded by the vmm stage base at 3888 (the shell window
+//! sits below every agent floor — the U8-vintage 3700..3760 it
+//! vacated returns to the radix-top free span), and the
 //! test-rodata windows (1200/1300) are transient
 //! validation slots freed before the spawn sequence runs. The door
 //! keeps its own minted territory at `1059..1064` (the endpoint the
@@ -26,10 +30,10 @@
 //!     the auto-provisioned single page is too thin for the spawn
 //!     path's `Ddenv` + spec frame);
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
-//!     relocation and re-occupied by the shell's stage span at
-//!     `1065..1128` (a-urt-corr — the shell's demand outgrew its
-//!     3700..3760 window, which the pool's limit fences); `1128` and
-//!     the tmpfs band at `1130..1199` beside it are untouched);
+//!     relocation, briefly the shell's stage span at `1065..1128`
+//!     (a-urt-corr), then surveyed vacant again when U.20's demand
+//!     65 didn't fit and the shell moved to `1340..1405`; the tmpfs
+//!     band at `1130..1199` beside it is untouched);
 //!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
 //!     claims-free specs mint no anchors, the field keeps the spec
@@ -57,9 +61,10 @@
 //! per-RUN, a contract with nobody — so the raise relocates the
 //! territory, never a domain: 4 × 32 slots at `3760..3888`, the
 //! cleanest surveyed ≥128-slot run (the radix-top free span abutting
-//! the shell's U8 window — since re-vacated by the a-urt-corr move;
-//! the vm-pager's transient init-image window at 3700 is freed
-//! before the spawn sequence runs, the same
+//! the shell's U8-vintage window — vacated again at U.20, so the
+//! span's abutment is the freed 3700..3760 now; the vm-pager's
+//! transient init-image window is freed before the spawn sequence
+//! runs, the same
 //! absent-from-budget rule the agent bands ride). The fence
 //! invariant survives stronger: `SPAWN_POOL_LIMIT (3888) ≤
 //! next_fence (INIT_ROOT_SLOTS = 4096)` — 208 slots of headroom.
@@ -92,6 +97,10 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// (944..999, vacant since the 3700..3760 relocation; the
 /// service-tail anchors at 940..943 are minted but the window is
 /// surveyed free).
+/// (944..999, vacant since the U.8-vintage 3700..3760 relocation —
+/// the service-tail anchors at 940..943 are minted but the window
+/// is surveyed free; the shell window itself moved again at U.20
+/// to the band above the transient rodata — 1340..1405).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
@@ -100,6 +109,12 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// shell's stage span re-occupies its first 63 slots
 /// (a-urt-corr: the shell's demand outgrew the 3700..3760 window
 /// this pool's base fences; `3700..3760` is now vacant).
+/// relocation: the surveyed free span at the radix top, abutting
+/// the shell's U8-vintage staging window (3700..3760 — vacated
+/// again at U.20 and returned to the free span). The old territory
+/// `1065..1129` was re-surveyed for the shell's U.20 window and
+/// stays vacant (a slot short of the demand — the 1340..1405 band
+/// above the transient rodata windows owns it).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded
 /// raise: 4 bands. The declared bound is the band territory — 4 × 32

@@ -2362,9 +2362,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the blk-backed mount refuses typed-forever; its 64KiB arena is
     // internal bss, costing ~one spawned-domain of CDT headroom (the
     // U5 edge — recorded for disposition, not quietly grown).
-    // Slots: the free band above the door + the U11-freed old pool
-    // window (1059..1129 — the pool territory relocated to 3760..3888,
-    // leaving this span vacant) and below the transient rodata window
+    // Slots: the free band above the door + the U11-freed pool
+    // window (1059..1129 — the pool territory relocated to
+    // 3760..3888; re-surveyed for the shell's U.20 window and
+    // vacant again — the demand's edge landed at 1340..1405),
+    // below the transient rodata window
     // (1200). Pair 1130/1131; service staging tail 1132..1137 (the
     // 892..897 pattern); anchor base 1138
     // declared for shape uniformity but never minted (zero requests);
@@ -2414,21 +2416,32 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 1065..1128 — a-urt-corr relocation,
-    // the THIRD move for this spec: the window was 944..999 (demand
-    // 50 at U.4), then the U8 kill/status/budget surface grew the
-    // ELF's real demand to 58 and it moved to the free top band
-    // 3700..3760 (60 slots). The URT-1 corrective surface (uniform
-    // u14_parent_check across write/append/rm/cp/mv + the head/wc
-    // n<want recheck) grew the demand to 63 (58 PT_LOAD pages + 4
-    // stack + DDENV) — 3 over that window, which cannot widen: the
-    // U11-relocated pool abuts its limit at 3760..3888. The U11-freed
-    // old-pool band 1065..1129 (64 slots, surveyed vacant in
-    // spawn_pool.rs's module geometry — above the door territory
-    // 1059..1064, below tmpfs's 1140..1199) is the only declared-free
-    // window that holds it. The contract bound is the real demand's
-    // own edge — [1065,1128), exact, zero headroom (vfs 600..643
-    // precedent).
+    // requests). Staging window 1340..1405 — the FOURTH move for
+    // this spec: the window was 944..999 (demand 50 at U.4), then
+    // the U8 kill/status/budget surface moved it to 3700..3760,
+    // the a-urt-corr wave moved it to 1065..1128 (the U11-freed
+    // pool band, 63 slots — the URT-1 corrective's demand 63 fit
+    // exactly), and
+    // U8 moved the window 944..999 → 3700..3760 when the
+    // kill/status/budget surface grew the ELF's real demand past
+    // the old band's 55; later merges grew it again —
+    // shared/assist_toolcall's +190-line merge plus U.20's
+    // in-shell line editor carry the real demand to 65
+    // (60 PT_LOAD + 4 stack + DDENV) — 5 over the window's 60,
+    // one over the U11-freed pool band's 64 (1065..1129 — the
+    // first span surveyed, vacant but short). No 65-slot window
+    // remains at the radix top (LLM worker floors cap at 3696,
+    // the U11-relocated spawn pool owns 3760..3888, the 41-ev
+    // vmm window owns 3888..3947, and 3947..4096 stays the
+    // fence's headroom), so the window takes the surveyed-free
+    // band at 1340..1405 — between the transient test-echo
+    // rodata window (1300..1339) below and the llm idx-1 floor
+    // (1500) above, exactly the demand's own edge. The agent
+    // bands' contiguous claim is unfenced by it — every agent
+    // base ≥1500 sits above it and idx-0 still binds at vfs's
+    // 600 — and the vacated 3700..3760 returns to the radix-top
+    // free span (the vm-pager's transient init-image window
+    // there is freed before the spawn sequence runs, as ever).
     DriverDomainSpec {
         elf_name: "shell.elf",
         registry_door: false,
@@ -2436,8 +2449,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 936,
         anchor_base: 943,
         stage_span: SlotSpan {
-            base: 1065,
-            limit: 1128,
+            base: 1340,
+            limit: 1405,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

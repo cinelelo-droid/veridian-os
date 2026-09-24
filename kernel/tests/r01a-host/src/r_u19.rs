@@ -361,18 +361,25 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Successor-whitelist (architect merge): U20's row followed.
         assert!(
-            last.starts_with("| U19"),
-            "the last U-ledger U-row must be U19's (found: {last})"
+            last.starts_with("| U19") || last.starts_with("| U20"),
+            "the last U-ledger U-row must be U19's or a successor's (found: {last})"
         );
-        assert!(last.contains("u/19-shell-vars"));
+        // U19's own row (not necessarily last — successors land after).
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U19"))
+            .expect("the U19 row is still in the ledger");
+        assert!(mine.contains("u/19-shell-vars"));
         let u18_pos = rows
             .iter()
             .position(|r| r.starts_with("| U18"))
             .expect("the U18 row is still in the ledger");
+        // Successor-whitelist: U19 landed first, U20 may follow it.
         assert!(
-            rows[u18_pos + 1].starts_with("| U19"),
-            "U19's row sits immediately after U18's"
+            rows[u18_pos + 1].starts_with("| U19") || rows[u18_pos + 1].starts_with("| U20"),
+            "U19's row sits immediately after U18's (or a successor does)"
         );
         let side = read_anchor(SIDECAR);
         for field in [

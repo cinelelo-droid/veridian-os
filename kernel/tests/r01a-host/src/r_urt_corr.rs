@@ -162,9 +162,10 @@ mod tests {
                 "{verb} doesn't gate both args"
             );
         }
-        // Census: 8 single-arg + 2 dual-arg sites = 12 uses.
+        // Census: 8+2 a-urt sites + U20's `edit` gate = 13 uses
+        // (merged truth — U20 gated its file arg through the same check).
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 12, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 13, "u14_parent_check caller census drifted");
         // Each ungated-converted verb carries the lane marker.
         for sig in [
             "fn cmd_write(", "fn cmd_append(", "fn cmd_rm(",
@@ -443,15 +444,19 @@ mod tests {
     /// The shell's declared stage span is the real demand's own edge:
     /// the lane's URT-1 surface grew shell.elf to 63 staging slots
     /// (58 PT_LOAD + 4 stack + 1 DDENV), over the 3700..3760 window —
-    /// the span re-declared at the U11-freed band [1065,1128).
+    /// the span re-declared at the U11-freed band [1065,1128), then
+    /// U.20's editor demand (65 slots) superseded it at 1340..1405 —
+    /// re-aimed to the merged band (the lane's mechanism — relocated
+    /// to a surveyed-free band at the demand's own edge — is what
+    /// this pin guards; the band itself moved once more).
     #[test]
     fn shell_stage_span_relocated_to_freed_band() {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            src.matches("stage_span:SlotSpan{base:1065,limit:1128,}")
+            src.matches("stage_span:SlotSpan{base:1340,limit:1405,}")
                 .count(),
             1,
-            "shell stage span must be [1065,1128) exactly once"
+            "shell stage span must be [1340,1405) exactly once"
         );
         assert!(
             !src.contains("stage_span:SlotSpan{base:3700,limit:3760,}"),

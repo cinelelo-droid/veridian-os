@@ -171,10 +171,9 @@ mod tests {
             (URT_LIB, 682),
             (ASTOOL, 812),
             (ASCONTRACT, 652),
-            // Re-aim (architect merge): U19 vars machinery (6,032) +
-            // a-urt-corr fixes (+99) = merged truth 6,131. The lane's
-            // own 5,740 cell was its tree-cut (pre-U19) — deduped.
-            (SHELL, 6131),
+            // Re-aim (architect merge): U19 vars (6,032) +
+            // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
+            (SHELL, 6658),
             (D3, 426),
             (SPAWN, 414),
             (ASK, 501),
@@ -328,10 +327,10 @@ mod tests {
                 "{sig} doesn't gate both args"
             );
         }
-        // Count the callers: exactly twelve `u14_parent_check(` uses
-        // outside the definition itself.
+        // Count the callers: thirteen `u14_parent_check(` uses —
+        // the a-urt-corr 12 + U20's `edit` gate (merged truth).
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 12, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 13, "u14_parent_check caller census drifted");
     }
 
     /// F-URT-1-3 — RE-AIMED post-fix (a-urt-corr): `exec_write`'s
