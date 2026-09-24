@@ -514,12 +514,14 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 5] = [
+        // Re-aim (ai-g18): r_g18 admitted (multi-tool successor at END).
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_g18;",
         ];
         for m in &mods[mine + 1..] {
             assert!(
@@ -531,7 +533,8 @@ mod tests {
 
     /// (xi) kernel/src recount cell — merged truth carried verbatim
     /// (this lane touches no kernel/src bytes): 246 .rs /
-    /// 146,500 LoC / 570 lexical unsafe / 135 `asm!`.
+    /// 147,624 LoC / 570 lexical unsafe / 135 `asm!` — Re-aim
+    /// (plat-wire-2): +153 LoC carried from 147,471.
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");

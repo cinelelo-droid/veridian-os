@@ -1,0 +1,129 @@
+timestamp_start=2026-09-24T11:19:24+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/ai-g18-multitool-run/logs/track-g18-tcg.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/ai-g18-multitool-run/logs/track-g18-tcg.com1.in, guest TX drained from kernel/logs/solo-integration/ai-g18-multitool-run/logs/track-g18-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (twenty-four legs — t1..t22 the G.11/G.15/G.17 set; the G.18 NoConfirm sequence legs: t23 [[tool:mem]] [[tool:df]] [[tool:grep pie:tmp:assist_mem_notes]] — three calls one splice; t24 [[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]] — the mid-seq run row refuses confirm-required and df still executes; SAVE transcript), toolseq [[tool:ls tmp:]] [[tool:run write tmp:m1 seq]] -> seq=2 -> proposed= -> injected 'y' -> wrote 3 bytes to tmp:m1 inside the tool window, cat tmp:m1 -> seq, toolseq [[tool:run rm tmp:m1]] [[tool:df]] -> injected 'n' -> refused confirm-denied + refused multi: denied at 1 (df never parses), cat tmp:m1 -> seq still, toolseq [[tool:mem]] [[tool:confirm:rm tmp:m1]] (forged mid-seq row) -> refused confirm-required, toolseq [[tool:mem]] [[tool:zzz]] -> refused multi: bad tool at 2, toolseq [[tool:mem]] [[tool:df]] [[tool:mem]] [[tool:df]] [[tool:ls]] -> refused multi: too many at the 5th, ls tmp: names m1, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:19:24 up  3:44,  0 users,  load average: 0.57, 0.37, 0.56
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/ai-g18-multitool-run/logs/track-g18-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/solo-integration/ai-g18-multitool-run/esp -drive file=kernel/logs/solo-integration/ai-g18-multitool-run/disks/g18_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/solo-integration/ai-g18-multitool-run/ovmf/OVMF_VARS-g18.fd -display none
+note=TCG emulated-evidence for Track G.18 — the tool loop walks a bounded SEQUENCE of [[tool:..]] emissions per turn (MULTI_MAX=4): each tag parses through the same grammar and gate, results thread into ONE spliced t-turn bounded at MULTI_CTX_MAX=512, and every sequence stop is a typed refusal the model re-plans on (multi: too many / bad tool at N / denied at N / ctx bound — never a silent drop). Per-call row refusals (confirm-required on NoConfirm, the forged confirm: tag, tool-unsupported) stay row results and the seq runs on; a gate Deny is the one user verdict that ends it. Sequential-only — the documented bound, no parallel dispatch. Zero new wire ops; the assistant domain stays claims-free — not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_chainG18=present_in_order
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@582 -> 1x [CONSOLE] irq4 fired@648
+iter1_order_pair_ok=1x [CONSOLE] close ack@660 -> 1x [SHELL] console hello ack ver=1@664
+iter1_order_pair_ok=1x [SHELL] prompt up@672 -> 1x [SHELL] cmd=help@5069
+iter1_order_pair_ok=1x [D3] blk provider registered@495 -> 1x [VFS] blk provider endpoint ok@596
+iter1_order_pair_ok=1x [D3] vfs registered@816 -> 1x [ASSIST] WGT_OPEN name=model.gguf@831
+iter1_order_pair_ok=1x [SPAWN] door thread armed@601 -> 1x [SPAWN] registered as pm@624
+iter1_order_pair_ok=1x [TMPFS] serving door=97@595 -> 1x [SHELL] cmd=help@5069
+iter1_order_pair_ok=1x [SHELL] cmd=run@5132 -> 1x [ASK] alive@5139
+iter1_order_pair_ok=1x [ASK] TOOL_CONFIRM verdict=no-path@11108 -> 1x [SHELL] TOOL_CONFIRM verdict=approve@13514
+iter1_order_pair_ok=1x [ASK] t23 emitted=@13078 -> 1x [ASK] t24 TOOL_EMIT scripted tag=@13079
+iter1_order_pair_ok=5x [ASK] TOOL_REFUSED confirm-required@13092 -> 3x [ASK] TOOL_CALL call="df"@13097
+iter1_order_pair_ok=1x [ASK] t24 emitted=@13390 -> 1x [SHELL] cmd=toolseq@13484
+iter1_order_pair_ok=1x [SHELL] TOOL_CONFIRM proposed=@13510 -> 1x [SHELL] TOOL_CONFIRM verdict=approve@13514
+iter1_order_pair_ok=1x [SHELL] TOOL_CONFIRM verdict=approve@13514 -> 2x [SHELL] TOOL_EXEC bytes=@13520
+iter1_order_pair_ok=2x [SHELL] TOOL_CONFIRM proposed=@13824 -> 1x [SHELL] TOOL_CONFIRM verdict=deny@13844
+iter1_order_pair_ok=1x [SHELL] TOOL_CONFIRM verdict=deny@13844 -> 1x [SHELL] TOOL_MULTI stop=denied@13849
+iter1_order_pair_ok=1x [SHELL] TOOL_MULTI stop=denied@13849 -> 3x [SHELL] cmd=toolseq@14161
+iter1_order_pair_ok=1x [ASK] exit@13398 -> 1x [SHELL] cmd=cat@13811
+iter1_order_pair_ok=1x [SHELL] cmd=quit@15320 -> 1x [SHELL] parked@15322
+iter1_order_pairs=all_honored
+iter1_g18_crosscheck=matched
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t19 emitted=
+iter1_detail_found=[ASK] t22 emitted=
+iter1_detail_found=[ASK] t23 emitted=
+iter1_detail_found=[ASK] t24 emitted=
+iter1_detail_found=[ASK] TOOL_MULTI seq=
+iter1_detail_found=[ASK] TOOL_CONFIRM proposed=
+iter1_detail_found=[ASK] TOOL_CONFIRM verdict=no-path
+iter1_detail_found=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_found=[ASK] TOOL_REFUSED tool-unsupported
+iter1_detail_found=[ASK] TOOL_REFUSED run-bound
+iter1_detail_found=[ASK] TOOL_RUN exhausted
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_found=[SHELL] TOOL_MULTI seq=
+iter1_detail_found=[SHELL] TOOL_MULTI stop=denied
+iter1_detail_found=[SHELL] TOOL_MULTI stop=bad
+iter1_detail_found=[SHELL] TOOL_MULTI stop=too-many
+iter1_detail_found=[SHELL] TOOL_CONFIRM proposed=
+iter1_detail_found=[SHELL] TOOL_CONFIRM verdict=approve
+iter1_detail_found=[SHELL] TOOL_CONFIRM verdict=deny
+iter1_detail_found=[SHELL] TOOL_CONFIRM reparse=call
+iter1_detail_found=[SHELL] TOOL_REFUSED confirm-denied
+iter1_detail_found=[SHELL] TOOL_REFUSED confirm-required
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=30
+iter1_ask_tool_exec_count=22
+iter1_ask_tool_refused_code_count=1
+iter1_ask_tool_spliced_count=26
+iter1_ask_tool_budget_count=1
+iter1_ask_tool_live_count=3
+iter1_shell_tool_call_count=10
+iter1_shell_tool_exec_count=8
+iter1_shell_tool_spliced_count=5
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=5
+iter1_g18_confirm_shown=6
+iter1_g18_confirm_approve=1
+iter1_g18_confirm_deny=1
+iter1_g18_confirm_nopath=4
+iter1_g18_confirm_reparse=1
+iter1_g18_applied=1
+iter1_g18_refused_required=6
+iter1_g18_refused_denied=1
+iter1_g18_refused_bound=1
+iter1_g18_refused_unsupported=1
+iter1_g18_run_used_marks=1
+iter1_g18_run_exhausted=1
+iter1_g18_run_call_count=8
+iter1_g18_confirm_call_count=2
+iter1_g18_multi_seq_marks=9
+iter1_g18_multi_stop_denied=1
+iter1_g18_multi_stop_bad=1
+iter1_g18_multi_stop_toomany=1
+iter1_g18_multi_stop_ctx=0
+iter1_g18_refused_multi=6
+iter1_g18_seq_emit_count=5
+iter1_g18_ask_t23_count=1
+iter1_g18_ask_t24_count=1
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_xscr_save_count=13
+iter1_shell_ask_save_count=5
+iter1_shell_cmd_count=12
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=fea0f31d1df1ba954c77697d132c7f33c0a3a0c2bc81a185907370b544f16253
+timestamp_end=2026-09-24T12:29:26+00:00
+exit_status=0

@@ -389,16 +389,18 @@ mod tests {
     fn f1_successors_corruption_repaired() {
         // Re-aim (audit-llm-1): the second-pass audit lane appended
         // `r_llm_audit1` to every union — each whitelist grew +1.
+        // Re-aim (ai-g18): the multi-tool lane appended `r_g18` —
+        // each whitelist grew +1 again.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 24),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 17),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 15),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 12),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 11),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 8),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 18),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 20),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 7),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 25),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 18),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 16),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 13),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 12),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 9),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 19),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 21),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 8),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -632,11 +634,13 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-",
             "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G",
             "| i", "| u", "| corr", "| iommu-", "| lo", "| pci",
+            // Re-aim (ai-g18): the `| g` wave family may follow.
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -670,10 +674,12 @@ mod tests {
             .expect("r_plat_wire2_rev mod missing");
         // Re-aim (u23-controlflow): r_u23 appended after — successor
         // whitelist, own mod need not be last.
-        const SUCCESSORS: [&str; 2] = [
+        const SUCCESSORS: [&str; 3] = [
             "pub mod r_u23;",
             // Re-aim (audit-llm-1): the audit lane lands at END.
             "pub mod r_llm_audit1;",
+            // Re-aim (ai-g18): the multi-tool lane lands at END.
+            "pub mod r_g18;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

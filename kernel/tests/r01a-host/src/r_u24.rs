@@ -449,6 +449,8 @@ mod tests {
             assert!(mine.contains(m), "U24 row missing {m}");
         }
         // END position: no row of any family follows U24's.
+        // Re-aim (ai-g18): `| plat-` (plat-wire-2) + `| g` (g18)
+        // successor rows admitted — equal strength.
         let all: Vec<&str> = tracker[led..]
             .lines()
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
@@ -494,12 +496,14 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+        // Re-aim (ai-g18): r_g18 appended after.
         assert!(
             *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
                 || *last_mod == "pub mod r_plat_wire2_rev;"
                 || *last_mod == "pub mod r_u23;"
-                || *last_mod == "pub mod r_llm_audit1;",
+                || *last_mod == "pub mod r_llm_audit1;"
+                || *last_mod == "pub mod r_g18;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

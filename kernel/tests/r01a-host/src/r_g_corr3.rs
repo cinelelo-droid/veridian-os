@@ -133,10 +133,15 @@ mod tests {
             assert!(tf.contains(m), "window semantics missing {m}");
         }
         let sf = flat(&read_anchor(SHELL));
-        assert!(
-            sf.contains("arg.len()>tc::TOOL_TAG_INNER_MAX"),
-            "the tool gate still admits the dead 95-96 band"
-        );
+        // Re-aim (ai-g18): the bound is now a local — `raw` (the
+        // toolseq verbatim emitter) takes the 120B stage, every
+        // tag-emitting verb still takes INNER_MAX.
+        for m in [
+            "arg.len()>bound",
+            "else{tc::TOOL_TAG_INNER_MAX}",
+        ] {
+            assert!(sf.contains(m), "the tool gate still admits the dead 95-96 band");
+        }
     }
 
     /// m-G3-3: `+N more` markers inside the result budget on all

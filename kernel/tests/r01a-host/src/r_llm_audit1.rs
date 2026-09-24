@@ -1260,8 +1260,11 @@ mod tests {
         }
         assert_eq!(total, 1_597, "llm_agent cluster total drifted");
         assert_eq!(count("assistant/src/main.rs"), 3_495);
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 959);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_352);
+        // Re-aim (ai-g18): the multi-tool lane grew the grammar
+        // (SeqStep/parse_seq_at + MULTI_* consts) and the loop —
+        // census at merged truth +115/+99.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_074);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_451);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -1633,10 +1636,12 @@ mod tests {
             .iter()
             .position(|l| l.trim() == "pub mod r_llm_audit1;")
             .expect("r_llm_audit1 not registered in lib.rs");
-        assert_eq!(
-            *mods.last().expect("no mods"),
-            "pub mod r_llm_audit1;",
-            "r_llm_audit1 must sit at lib.rs END (successor lanes re-aim)"
+        // Re-aim (ai-g18): the multi-tool lane lands at END — the
+        // strict last-mod pin becomes a successor whitelist.
+        const LAST_OK: [&str; 2] = ["pub mod r_llm_audit1;", "pub mod r_g18;"];
+        assert!(
+            LAST_OK.contains(mods.last().expect("no mods")),
+            "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
         assert_eq!(

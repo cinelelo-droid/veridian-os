@@ -717,7 +717,11 @@ mod tests {
             .position(|l| *l == "pub mod r_u23;")
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_llm_audit1;"];
+        // Re-aim (ai-g18): the multi-tool lane lands at END.
+        const SUCCESSORS: [&str; 2] = [
+            "pub mod r_llm_audit1;",
+            "pub mod r_g18;",
+        ];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),

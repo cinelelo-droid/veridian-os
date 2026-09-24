@@ -165,28 +165,30 @@ mod tests {
     #[test]
     fn census_counts_and_constants() {
         for (path, loc) in [
-            // Re-aim (ai-g17): the confirm-gate trait/impls +
-            // the run/confirm dispatch match (+201).
-            (TOOLCALL, 2352usize),
+            // Re-aim (ai-g18): the 'seq stepper + MULTI bound
+            // arms + ctx threading (+99 over the g17 2352).
+            (TOOLCALL, 2451usize),
             (URT_LIB, 682),
-            // Re-aim (ai-g17): the G.17 bounds consts + the
-            // Run/Confirm call variants (+147).
-            (ASTOOL, 959),
+            // Re-aim (ai-g18): MULTI consts + SeqStep +
+            // parse_seq_at + multi_turn_within_prompt (+115).
+            (ASTOOL, 1074),
             (ASCONTRACT, 652),
             // Re-aim (architect merge): U19 vars (6,032) +
             // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
             // (+625) = merged 7,283.
-            (SHELL, 8255),
+            (SHELL, 8278),
             // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
             // Re-aim (ai-g17): ShellConfirmGate + CONFIRM_LINE_MAX +
             // the gate wiring on both tool_loop sites (+69).
-            (SHELL, 8255),
-            // (+625) + U23 control flow (+903) = merged 8,186.
-            (SHELL, 8255),
+            (SHELL, 8278),
+            // (+625) + U23 control flow (+903) = merged 8,255; the
+            // ai-g18 toolseq raw arm + HELP_TEXT (+23) = merged 8,278.
+            (SHELL, 8278),
             (D3, 426),
             (SPAWN, 414),
-            // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).
-            (ASK, 554),
+            // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
+            // NoConfirm sequence legs (+22 over the g17 554).
+            (ASK, 576),
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),

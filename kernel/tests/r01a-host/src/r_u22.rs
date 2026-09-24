@@ -581,13 +581,15 @@ mod tests {
             .expect("r_u22 registered");
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 6] = [
+        // Re-aim (ai-g18): r_g18 admitted (multi-tool successor at END).
+        const SUCCESSORS: [&str; 7] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_g18;",
         ];
         for m in &mods[mine + 1..] {
             assert!(
@@ -599,13 +601,15 @@ mod tests {
         // Successor-whitelist: r_u24 appended at lib.rs END.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+        // Re-aim (ai-g18): r_g18 appended after.
         assert!(
             *last_mod == "pub mod r_u22;"
                 || *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
                 || *last_mod == "pub mod r_plat_wire2_rev;"
                 || *last_mod == "pub mod r_u23;"
-                || *last_mod == "pub mod r_llm_audit1;",
+                || *last_mod == "pub mod r_llm_audit1;"
+                || *last_mod == "pub mod r_g18;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

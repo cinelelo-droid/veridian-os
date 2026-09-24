@@ -7361,32 +7361,47 @@ fn cmd_ask(con: u64, text: Option<&str>) {
 /// `write` takes (the scripted emission is the proposal; the
 /// keystroke is the real interactive path). The real turns and the
 /// tool records land in the same persistent sid's transcript.
+/// G.18's `toolseq <text>` emits the arg verbatim — the sequence's
+/// own tags ride in the text — so a multi-tag run walks the same
+/// 'seq loop a live model emission would.
 #[inline(never)]
-fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
+fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool, raw: bool) {
     let Some(arg) = arg else {
-        refuse_line(con, "usage: tool <call> | toolrep <call>");
+        refuse_line(con, "usage: tool <call> | toolrep <call> | toolseq <text>");
         return;
     };
     // The inner-span bound, not the whole tag — TOOL_TAG_MAX is the
     // `]]`-search window, so args past TOOL_TAG_INNER_MAX (the dead
     // 95–96 band) could never parse; the gate refuses them typed
     // rather than admitting a silent calls=0 (m-G3-2).
-    if arg.is_empty() || arg.len() > tc::TOOL_TAG_INNER_MAX {
-        refuse_line(con, "tool: call empty or over the tag bound");
+    // `raw` args carry their own tags — bound at the 128B script
+    // stage (the largest multi run fits: MULTI_MAX tags × ~24B).
+    let bound = if raw { 120usize } else { tc::TOOL_TAG_INNER_MAX };
+    if arg.is_empty() || arg.len() > bound {
+        refuse_line(con, "tool: call empty or over the stage bound");
         return;
     }
     let mut script = [0u8; 128];
     let mut slen = 0usize;
-    for part in [b"[[tool:" as &[u8], arg.as_bytes(), b"]]"] {
-        if slen + part.len() <= script.len() {
-            script[slen..slen + part.len()].copy_from_slice(part);
-            slen += part.len();
+    if raw {
+        script[..arg.len()].copy_from_slice(arg.as_bytes());
+        slen = arg.len();
+    } else {
+        for part in [b"[[tool:" as &[u8], arg.as_bytes(), b"]]"] {
+            if slen + part.len() <= script.len() {
+                script[slen..slen + part.len()].copy_from_slice(part);
+                slen += part.len();
+            }
         }
     }
     let Some((ep, sid)) = ask_bind(con) else {
         return;
     };
-    print("[SHELL] TOOL_EMIT scripted tag=\"");
+    print(if raw {
+        "[SHELL] TOOL_EMIT scripted seq=\""
+    } else {
+        "[SHELL] TOOL_EMIT scripted tag=\""
+    });
     print(arg);
     print("\"\n");
     let mut emit = [0u8; ac::ASSIST_MAX_OUT_BYTES as usize];
@@ -7955,7 +7970,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -8159,9 +8174,17 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
             refuse_line(con, ": stray");
         }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
-        "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
+        "tool" => cmd_tool(
+            con,
+            arg.and_then(|r| core::str::from_utf8(r).ok()),
+            false,
+            false,
+        ),
         "toolrep" => {
-            cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), true)
+            cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), true, false)
+        }
+        "toolseq" => {
+            cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false, true)
         }
         "run" => cmd_run(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "kill" => cmd_kill(con, arg),

@@ -150,6 +150,17 @@ const SCRIPT_RUN_KILL: &[u8] = b"[[tool:run kill 3]]";
 /// round until `TOOL_RUN_MAX` binds: `refused run-bound` +
 /// `TOOL_RUN exhausted` with zero keystrokes.
 const SCRIPT_RUN_TOUCH: &[u8] = b"[[tool:run touch tmp:askpad]]";
+/// G.18 sequence leg — three observation tags in ONE emission run
+/// back-to-back through `NoConfirm` verbatim: `mem` + `df` +
+/// `grep` each splice their result into the same spliced turn.
+const SCRIPT_SEQ_OBS: &[u8] =
+    b"[[tool:mem]] [[tool:df]] [[tool:grep pie:tmp:assist_mem_notes]]";
+/// G.18 gate leg — a `run` row inside a sequence on `NoConfirm`
+/// takes its `confirm-required` refusal AS THE CALL'S RESULT and
+/// the sequence continues past it: the observation verbs on either
+/// side still execute (the row refusal is never a silent drop).
+const SCRIPT_SEQ_MIXED: &[u8] =
+    b"[[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]]";
 
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
@@ -511,6 +522,17 @@ pub extern "C" fn rust_entry() -> ! {
     // bound closes.
     let n22 = tool_leg(ep, sid as u32, SCRIPT_RUN_TOUCH,true,"t22", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.18 legs — bounded multi-emission runs on NoConfirm ──
+    // t23: three observation tags in ONE emission — mem + df +
+    // grep execute back-to-back; each result threads into the
+    // turn's ctx verbatim and the three ride ONE spliced turn.
+    let n23 = tool_leg(ep, sid as u32, SCRIPT_SEQ_OBS,false,"t23", &mut emit, &mut res, &mut callb, &mut turn);
+    // t24: a `run` row mid-sequence on NoConfirm — the row takes
+    // `refused confirm-required` as its result and the seq runs
+    // on: mem executes before, df after — refusing is a row
+    // result, never a silent drop and never an unauthorized run.
+    let n24 = tool_leg(ep, sid as u32, SCRIPT_SEQ_MIXED,false,"t24", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -535,7 +557,7 @@ pub extern "C" fn rust_entry() -> ! {
     // instead of printing a wrapped count.
     if [
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
-        n17, n18, n19, n20, n21, n22,
+        n17, n18, n19, n20, n21, n22, n23, n24,
     ]
     .contains(&u64::MAX)
     {
@@ -544,7 +566,7 @@ pub extern "C" fn rust_entry() -> ! {
         print("[ASK] emitted=");
         print_dec(
             n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
-                + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22,
+                + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24,
         );
         print("\n");
     }

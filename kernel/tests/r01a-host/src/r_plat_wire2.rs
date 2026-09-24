@@ -850,11 +850,11 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-",
             "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G",
-            "| i", "| u", "| corr", "| iommu-", "| lo", "| pci",
+            "| i", "| u", "| corr", "| iommu-", "| lo", "| pci", "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -873,17 +873,20 @@ mod tests {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }
         // last-mod: this module is the LAST pub mod of lib.rs.
-        // Re-aim (plat-wire-2-rev): the review lane's mod may sit after
-        // it at END — the only permitted successor.
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (ai-g18): `pub mod r_g18;` admitted — the strict
+        // END pin stays a successor whitelist.
         let lib = read_anchor(LIB);
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 3] = [
+        const SUCCESSORS: [&str; 4] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
             "pub mod r_llm_audit1;",
+            // Re-aim (ai-g18): the multi-tool lane lands at END.
+            "pub mod r_g18;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

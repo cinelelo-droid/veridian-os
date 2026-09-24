@@ -2146,39 +2146,85 @@ pub fn tool_loop(
             _ => &emit_buf[..cur_len],
         };
         round += 1;
-        // Parse the current emission — pulled text already streamed
-        // to the user verbatim (tag included: the emission is the
-        // model's honest output), so nothing here re-prints it.
-        let (_plen, parsed) = tc::parse_emission(cur);
-        let tc::ToolParse::Call(call) = parsed else {
-            break;
-        };
-        // The named bound: a parsed call arriving after TOOL_BUDGET
-        // executions is refused by the budget — typed, logged, and
-        // the loop ends (the session never wedges).
-        if out.calls >= tc::TOOL_BUDGET {
-            print("[");
-            print(mark_prefix);
-            print("] TOOL_BUDGET used=");
-            print_dec(out.calls as u64);
-            print(" bound=");
-            print_dec(tc::TOOL_BUDGET as u64);
-            print("\n");
-            mark(mark_prefix, &["TOOL_BUDGET exhausted"]);
-            out.exhausted = true;
-            break;
-        }
-        out.calls += 1;
-        // Canonicalize + mark before anything can overwrite `cur`.
-        let clen = tc::canonical_call(&call, call_buf);
-        mark(
-            mark_prefix,
-            &[
-                "TOOL_CALL call=\"",
-                core::str::from_utf8(&call_buf[..clen]).unwrap_or("?"),
-                "\"",
-            ],
-        );
+        // G.18 — an emission may carry a bounded RUN of `[[tool:..]]`
+        // tags. The stepper walks them in order (sequential-only —
+        // the documented bound): each through the same grammar,
+        // budget, and gate a solo call takes, accumulating ONE `t\n`
+        // turn that threads every result, so call N reads calls
+        // 1..N-1's outputs verbatim. A tagless emission is prose and
+        // ends the loop exactly like `parse_emission`'s `Prose` —
+        // the solo-tag path stays byte-for-byte.
+        let mut at = 0usize;
+        let mut seq = 0usize;
+        let mut tlen = 0usize;
+        let mut ctx = 0usize;
+        'seq: loop {
+            let call = match tc::parse_seq_at(cur, at) {
+                tc::SeqStep::Done => break 'seq,
+                tc::SeqStep::Bad => {
+                    if seq == 0 {
+                        // Prose — no call in this emission at all.
+                        break 'seq;
+                    }
+                    // A `[[tool:` opener the grammar refuses, found
+                    // mid-sequence — the run stops with the typed
+                    // refusal naming the 1-based position.
+                    mark(mark_prefix, &["TOOL_MULTI stop=bad"]);
+                    tlen = push_str(turn_buf, tlen, b"\n");
+                    tlen = push_str(turn_buf, tlen, tc::TOOL_REFUSED_MULTI_BAD);
+                    tlen = push_dec(turn_buf, tlen, (seq + 1) as u64);
+                    break 'seq;
+                }
+                tc::SeqStep::Call { next, call } => {
+                    if seq >= tc::MULTI_MAX {
+                        // The bounded run's named refusal — spliced
+                        // into the turn so the model re-plans, never
+                        // a silent drop.
+                        mark(mark_prefix, &["TOOL_MULTI stop=too-many"]);
+                        tlen = push_str(turn_buf, tlen, b"\n");
+                        tlen = push_str(
+                            turn_buf,
+                            tlen,
+                            tc::TOOL_REFUSED_MULTI_TOO_MANY,
+                        );
+                        break 'seq;
+                    }
+                    at = next;
+                    seq += 1;
+                    if seq >= 2 {
+                        mark_n(mark_prefix, "TOOL_MULTI seq=", seq as u64);
+                    }
+                    call
+                }
+            };
+            // The named bound: a parsed call arriving after
+            // TOOL_BUDGET executions is refused by the budget —
+            // typed, logged, and the loop ends (the session never
+            // wedges). Mid-sequence the accumulated turn still
+            // splices — the calls already run keep their results.
+            if out.calls >= tc::TOOL_BUDGET {
+                print("[");
+                print(mark_prefix);
+                print("] TOOL_BUDGET used=");
+                print_dec(out.calls as u64);
+                print(" bound=");
+                print_dec(tc::TOOL_BUDGET as u64);
+                print("\n");
+                mark(mark_prefix, &["TOOL_BUDGET exhausted"]);
+                out.exhausted = true;
+                break 'seq;
+            }
+            out.calls += 1;
+            // Canonicalize + mark before anything can overwrite `cur`.
+            let clen = tc::canonical_call(&call, call_buf);
+            mark(
+                mark_prefix,
+                &[
+                    "TOOL_CALL call=\"",
+                    core::str::from_utf8(&call_buf[..clen]).unwrap_or("?"),
+                    "\"",
+                ],
+            );
         // Execute through the client's own doors — refused legs land
         // as `refused code=..`/`refused absent` result text. The
         // sink'd status line tells the user what the tool did.
@@ -2188,145 +2234,198 @@ pub fn tool_loop(
         // only an Approve re-enters the parser with the gate's own
         // `confirm:` tag; a `confirm:` parsed off a raw emission is
         // `refused confirm-required` — never a silent mutation path.
-        // The run family's bound, verb, and gate verdicts all land
-        // as typed refusals spliced verbatim like any other refused
-        // call.
-        let ex = match call {
-            tc::ToolCall::Confirm { .. } => {
-                let n =
-                    push_str(res_buf, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
-                ExecOut::RefusedReason("confirm-required", n)
-            }
-            tc::ToolCall::Run { line } => {
-                let verb = tc::run_verb(line);
-                if !tc::run_verb_ok(verb) {
-                    // `run` carrying a verb outside the mutate
-                    // family — `run kill`, `run uptime` — refuses
-                    // the convention's typed name for a verb the
-                    // caller's own set doesn't carry.
-                    let n = push_str(res_buf, 0, tc::TOOL_REFUSED_UNSUPPORTED);
-                    ExecOut::RefusedReason("tool-unsupported", n)
-                } else if out.runs >= tc::TOOL_RUN_MAX {
-                    mark_n(mark_prefix, "TOOL_RUN used=", out.runs as u64);
-                    mark_n(
-                        mark_prefix,
-                        "TOOL_RUN bound=",
-                        tc::TOOL_RUN_MAX as u64,
-                    );
-                    out.run_exhausted = true;
-                    let n = push_str(res_buf, 0, tc::TOOL_REFUSED_RUN_BOUND);
-                    ExecOut::RefusedReason("run-bound", n)
-                } else {
-                    out.runs += 1;
-                    mark(
-                        mark_prefix,
-                        &["TOOL_CONFIRM proposed=\"", line, "\""],
-                    );
-                    match gate.propose(line.as_bytes()) {
-                        GateVerdict::Approve => {
-                            mark(
-                                mark_prefix,
-                                &["TOOL_CONFIRM verdict=approve"],
-                            );
-                            // The confirm reply re-enters the
-                            // toolcall parser: the gate's own
-                            // `[[tool:confirm:<line>]]` is built
-                            // client-side and fed back through
-                            // parse_emission — it must land
-                            // `Confirm` of the SAME line verbatim
-                            // (TOOL_RUN_LINE_MAX keeps the re-wrap
-                            // inside the tag window), else the
-                            // reply refuses confirm-required.
-                            let mut ctag = [0u8; 7
-                                + tc::TOOL_CONFIRM_PREFIX.len()
-                                + tc::TOOL_RUN_LINE_MAX
-                                + 2];
-                            let mut cn = 0usize;
-                            for part in [
-                                tc::TOOL_TAG_OPEN,
-                                tc::TOOL_CONFIRM_PREFIX.as_bytes(),
-                                line.as_bytes(),
-                                tc::TOOL_TAG_CLOSE,
-                            ] {
-                                cn = push_str(&mut ctag, cn, part);
-                            }
-                            let (_, cparsed) = tc::parse_emission(&ctag[..cn]);
-                            match cparsed {
-                                tc::ToolParse::Call(
-                                    tc::ToolCall::Confirm { line: cl },
-                                ) if cl == line => {
-                                    mark(
-                                        mark_prefix,
-                                        &["TOOL_CONFIRM reparse=call"],
-                                    );
-                                    gate.exec_line(line.as_bytes(), res_buf)
+            // The run family's bound, verb, and gate verdicts all land
+            // as typed refusals spliced verbatim like any other refused
+            // call.
+            let mut denied = false;
+            let ex = match call {
+                tc::ToolCall::Confirm { .. } => {
+                    let n =
+                        push_str(res_buf, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+                    ExecOut::RefusedReason("confirm-required", n)
+                }
+                tc::ToolCall::Run { line } => {
+                    let verb = tc::run_verb(line);
+                    if !tc::run_verb_ok(verb) {
+                        // `run` carrying a verb outside the mutate
+                        // family — `run kill`, `run uptime` — refuses
+                        // the convention's typed name for a verb the
+                        // caller's own set doesn't carry.
+                        let n = push_str(res_buf, 0, tc::TOOL_REFUSED_UNSUPPORTED);
+                        ExecOut::RefusedReason("tool-unsupported", n)
+                    } else if out.runs >= tc::TOOL_RUN_MAX {
+                        mark_n(mark_prefix, "TOOL_RUN used=", out.runs as u64);
+                        mark_n(
+                            mark_prefix,
+                            "TOOL_RUN bound=",
+                            tc::TOOL_RUN_MAX as u64,
+                        );
+                        out.run_exhausted = true;
+                        let n = push_str(res_buf, 0, tc::TOOL_REFUSED_RUN_BOUND);
+                        ExecOut::RefusedReason("run-bound", n)
+                    } else {
+                        out.runs += 1;
+                        mark(
+                            mark_prefix,
+                            &["TOOL_CONFIRM proposed=\"", line, "\""],
+                        );
+                        match gate.propose(line.as_bytes()) {
+                            GateVerdict::Approve => {
+                                mark(
+                                    mark_prefix,
+                                    &["TOOL_CONFIRM verdict=approve"],
+                                );
+                                // The confirm reply re-enters the
+                                // toolcall parser: the gate's own
+                                // `[[tool:confirm:<line>]]` is built
+                                // client-side and fed back through
+                                // parse_emission — it must land
+                                // `Confirm` of the SAME line verbatim
+                                // (TOOL_RUN_LINE_MAX keeps the re-wrap
+                                // inside the tag window), else the
+                                // reply refuses confirm-required.
+                                let mut ctag = [0u8; 7
+                                    + tc::TOOL_CONFIRM_PREFIX.len()
+                                    + tc::TOOL_RUN_LINE_MAX
+                                    + 2];
+                                let mut cn = 0usize;
+                                for part in [
+                                    tc::TOOL_TAG_OPEN,
+                                    tc::TOOL_CONFIRM_PREFIX.as_bytes(),
+                                    line.as_bytes(),
+                                    tc::TOOL_TAG_CLOSE,
+                                ] {
+                                    cn = push_str(&mut ctag, cn, part);
                                 }
-                                _ => {
-                                    mark(
-                                        mark_prefix,
-                                        &["TOOL_CONFIRM reparse=failed"],
-                                    );
-                                    let n = push_str(
-                                        res_buf,
-                                        0,
-                                        tc::TOOL_REFUSED_CONFIRM_REQUIRED,
-                                    );
-                                    ExecOut::RefusedReason(
-                                        "confirm-required",
-                                        n,
-                                    )
+                                let (_, cparsed) = tc::parse_emission(&ctag[..cn]);
+                                match cparsed {
+                                    tc::ToolParse::Call(
+                                        tc::ToolCall::Confirm { line: cl },
+                                    ) if cl == line => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM reparse=call"],
+                                        );
+                                        gate.exec_line(line.as_bytes(), res_buf)
+                                    }
+                                    _ => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM reparse=failed"],
+                                        );
+                                        let n = push_str(
+                                            res_buf,
+                                            0,
+                                            tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                        );
+                                        ExecOut::RefusedReason(
+                                            "confirm-required",
+                                            n,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        GateVerdict::Deny => {
-                            mark(mark_prefix, &["TOOL_CONFIRM verdict=deny"]);
-                            let n = push_str(
-                                res_buf,
-                                0,
-                                tc::TOOL_REFUSED_CONFIRM_DENIED,
-                            );
-                            ExecOut::RefusedReason("confirm-denied", n)
-                        }
-                        GateVerdict::NoPath => {
-                            mark(
-                                mark_prefix,
-                                &["TOOL_CONFIRM verdict=no-path"],
-                            );
-                            let n = push_str(
-                                res_buf,
-                                0,
-                                tc::TOOL_REFUSED_CONFIRM_REQUIRED,
-                            );
-                            ExecOut::RefusedReason("confirm-required", n)
+                            GateVerdict::Deny => {
+                                mark(mark_prefix, &["TOOL_CONFIRM verdict=deny"]);
+                                denied = true;
+                                let n = push_str(
+                                    res_buf,
+                                    0,
+                                    tc::TOOL_REFUSED_CONFIRM_DENIED,
+                                );
+                                ExecOut::RefusedReason("confirm-denied", n)
+                            }
+                            GateVerdict::NoPath => {
+                                mark(
+                                    mark_prefix,
+                                    &["TOOL_CONFIRM verdict=no-path"],
+                                );
+                                let n = push_str(
+                                    res_buf,
+                                    0,
+                                    tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                );
+                                ExecOut::RefusedReason("confirm-required", n)
+                            }
                         }
                     }
                 }
+                _ => exec(&call, res_buf),
+            };
+            let rlen = ex.len();
+            match ex.refused() {
+                None => mark_n(mark_prefix, "TOOL_EXEC bytes=", rlen as u64),
+                Some(Refused::Absent) => mark(mark_prefix, &["TOOL_REFUSED absent"]),
+                Some(Refused::Code(code)) => mark_n(mark_prefix, "TOOL_REFUSED code=", code),
+                Some(Refused::Reason(r)) => mark(mark_prefix, &["TOOL_REFUSED ", r]),
             }
-            _ => exec(&call, res_buf),
-        };
-        let rlen = ex.len();
-        match ex.refused() {
-            None => mark_n(mark_prefix, "TOOL_EXEC bytes=", rlen as u64),
-            Some(Refused::Absent) => mark(mark_prefix, &["TOOL_REFUSED absent"]),
-            Some(Refused::Code(code)) => mark_n(mark_prefix, "TOOL_REFUSED code=", code),
-            Some(Refused::Reason(r)) => mark(mark_prefix, &["TOOL_REFUSED ", r]),
+            mark_n(mark_prefix, "TOOL_RESULT bytes=", rlen as u64);
+            if let Ok(s) = core::str::from_utf8(&res_buf[..rlen]) {
+                print(s);
+            } else {
+                print("<nutf8>");
+            }
+            sink(b"\ntool ");
+            sink(&call_buf[..clen]);
+            sink(match ex.refused() {
+                None => b" ok\n" as &[u8],
+                Some(Refused::Absent) => b" refused absent\n",
+                Some(_) => b" refused\n",
+            });
+            // Result threading (G.18): from the second call on, the
+            // accumulated result bytes bound at `MULTI_CTX_MAX` — a
+            // result that would push the running sum over refuses
+            // typed (`multi: ctx bound`), never a silent truncation.
+            // The first call keeps `TOOL_RESULT_MAX` verbatim.
+            if seq >= 2 && ctx + rlen > tc::MULTI_CTX_MAX {
+                mark(mark_prefix, &["TOOL_MULTI stop=ctx"]);
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, tc::TOOL_REFUSED_MULTI_CTX);
+                break 'seq;
+            }
+            ctx += rlen;
+            // The turn assembles `t\n<call>\n<result>` + one
+            // `\n<call>\n<result>` row per later call — call 1 goes
+            // through `build_tool_turn` so a solo tag splices
+            // byte-for-byte what it always did.
+            if seq == 1 {
+                tlen = tc::build_tool_turn(
+                    turn_buf,
+                    &call_buf[..clen],
+                    &res_buf[..rlen],
+                );
+            } else {
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, &call_buf[..clen]);
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, &res_buf[..rlen]);
+            }
+            if denied {
+                // The gate's `n` stops the run — the denied call's
+                // `refused confirm-denied` row stays verbatim and the
+                // sequence's own row names the 1-based position.
+                mark(mark_prefix, &["TOOL_MULTI stop=denied"]);
+                tlen = push_str(turn_buf, tlen, b"\n");
+                tlen = push_str(turn_buf, tlen, tc::TOOL_REFUSED_MULTI_DENIED);
+                tlen = push_dec(turn_buf, tlen, seq as u64);
+                break 'seq;
+            }
+            if out.run_exhausted {
+                // The run family's typed bound ends the turn — the
+                // accumulated rows splice below, `TOOL_RUN exhausted`
+                // marks after, and the loop breaks the same way.
+                break 'seq;
+            }
         }
-        mark_n(mark_prefix, "TOOL_RESULT bytes=", rlen as u64);
-        if let Ok(s) = core::str::from_utf8(&res_buf[..rlen]) {
-            print(s);
-        } else {
-            print("<nutf8>");
+        if tlen == 0 {
+            // Prose round (or a call that hit the budget before it
+            // could run) — the loop ends exactly like
+            // `parse_emission`'s `Prose` break did.
+            break;
         }
-        sink(b"\ntool ");
-        sink(&call_buf[..clen]);
-        sink(match ex.refused() {
-            None => b" ok\n" as &[u8],
-            Some(Refused::Absent) => b" refused absent\n",
-            Some(_) => b" refused\n",
-        });
-        // Splice `t\n<call>\n<result>` as the next user turn — the
-        // ordinary PROMPT path, opaque bytes on the wire.
-        let tlen = tc::build_tool_turn(turn_buf, &call_buf[..clen], &res_buf[..rlen]);
+        // Splice the assembled `t\n` turn as the next user turn — the
+        // ordinary PROMPT path, opaque bytes on the wire; one turn
+        // carries the whole sequence's calls + results.
         let t = assist_turn(ep, sid, &turn_buf[..tlen], emit_buf, sink);
         out.pulled += t.pulled;
         print("[");
@@ -2341,10 +2440,10 @@ pub fn tool_loop(
         // re-emits the script regardless.
         cur_len = t.captured;
         if out.run_exhausted {
-            // The run family's typed bound ends the turn like
-            // TOOL_BUDGET's — the refusal already spliced, the
-            // session never wedges on a proposal flood.
             mark(mark_prefix, &["TOOL_RUN exhausted"]);
+            break;
+        }
+        if out.exhausted {
             break;
         }
     }
