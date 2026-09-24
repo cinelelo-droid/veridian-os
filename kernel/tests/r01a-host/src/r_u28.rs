@@ -534,7 +534,9 @@ mod tests {
                     // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                     || m.trim() == "pub mod r_shared_audit1;"
                     // Re-aim (g20): the repair lane's mod lands at END.
-                    || m.trim() == "pub mod r_g20;",
+                    || m.trim() == "pub mod r_g20;"
+                    // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                    || m.trim() == "pub mod r_shared_corr;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }
@@ -561,7 +563,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }

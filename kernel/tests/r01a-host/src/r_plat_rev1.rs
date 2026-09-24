@@ -563,7 +563,7 @@ mod tests {
             "usize::from(newly)",
             "cpu_apic_ids.len()",
             "r02b-i1-logical-topology",
-            "147_624",
+            "147_636",
         ] {
             assert!(pins.contains(needle), "corrective pin missing {needle}");
         }
@@ -684,7 +684,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 27] = [
+        const SUCCESSORS: [&str; 28] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -715,6 +715,8 @@ mod tests {
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.
             "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
@@ -763,7 +765,7 @@ let mine = mods
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 146,670 -> 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_636, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 146,670 -> 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

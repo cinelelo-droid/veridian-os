@@ -24,10 +24,11 @@ mod tests {
     const POLICY_MD: &str = "docs/ring0/ABI_POLICY.md";
 
     /// The freeze artifact exists and declares the frozen set's shape:
-    /// 74 implemented rows (0–66, 70, 71, 73–77), 3 reserved-typed
-    /// (67–69 → `SYS_ERR_DMA_UNSUPPORTED`), 3 reserved-unknown
-    /// (72/78/79 → `u64::MAX`), 0 dead rows, and the const twin census
-    /// (86 names / 80 rows / 77 arm-pattern members).
+    /// 74 implemented rows (0–66, 70, 71, 73–77), 6 reserved-typed
+    /// (67–69 + 72/78/79 → `SYS_ERR_DMA_UNSUPPORTED`).
+    /// Re-aim (a-shared-corr): F-SHARED-1-2 armed 72/78/79, the §13
+    /// amendment is recorded, 0 reserved-unknown rows remain, and the
+    /// const twin census is 86 names / 80 rows / 80 arm-pattern members.
     #[test]
     fn freeze_doc_declares_the_frozen_set() {
         let doc = read_anchor(FREEZE_MD);
@@ -38,7 +39,7 @@ mod tests {
             "u64::MAX",
             "0 dead rows",
             "86 `pub const SYS_*` names over 80 rows",
-            "77 dispatch arm-pattern members",
+            "80 dispatch arm-pattern members",
         ] {
             assert!(doc.contains(needle), "freeze doc missing: {needle}");
         }

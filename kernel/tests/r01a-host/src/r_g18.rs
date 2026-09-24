@@ -360,6 +360,8 @@ mod tests {
                 || last.starts_with("| U")
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
+                // Re-aim (a-shared-corr): the corrective's row ends the ledger.
+                || last.starts_with("| a-")
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
@@ -465,7 +467,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || last == Some("pub mod r_shared_audit1;")
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last == Some("pub mod r_g20;"),
+                || last == Some("pub mod r_g20;")
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last == Some("pub mod r_shared_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
@@ -547,7 +551,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

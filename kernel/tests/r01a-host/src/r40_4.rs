@@ -20,13 +20,16 @@ mod tests {
     #[test]
     fn manifest_exists_and_member_count_matches_frozen_set() {
         let manifest = read_anchor(MANIFEST);
+        // Re-aim (a-shared-corr): F-SHARED-1-2 armed 72/78/79 —
+        // the frozen membership is 80 members over 76 arms (74 +
+        // the 67–69 alternation + the 72|78|79 alternation).
         assert!(
-            manifest.contains("members = 77"),
-            "manifest must carry the frozen dispatch membership (77 members)"
+            manifest.contains("members = 80"),
+            "manifest must carry the frozen dispatch membership (80 members)"
         );
         assert!(
-            manifest.contains("arms = 75"),
-            "manifest must carry the frozen arm count (75 arms: 74 + reserved alternation)"
+            manifest.contains("arms = 76"),
+            "manifest must carry the frozen arm count (76 arms: 74 + 2 reserved alternations)"
         );
         let rows = manifest.lines().filter(|l| l.starts_with("row ")).count();
         assert_eq!(rows, 74, "manifest must enumerate the 74 implemented rows");

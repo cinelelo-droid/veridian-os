@@ -553,7 +553,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || *last_mod == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || *last_mod == "pub mod r_g20;",
+                || *last_mod == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || *last_mod == "pub mod r_shared_corr;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }
@@ -586,7 +588,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

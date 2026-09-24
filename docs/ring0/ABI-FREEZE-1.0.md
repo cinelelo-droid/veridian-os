@@ -49,11 +49,14 @@ does not have to re-litigate them.
 - **74 implemented rows** — rows **0–66, 70, 71, 73–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
   shape of §3–§4 verbatim.
-- **3 reserved-typed rows** — rows **67–69**: the single alternation
-  arm returns `SYS_ERR_DMA_UNSUPPORTED` (`u64::MAX-6`). Frozen *as a
-  refusal shape*: the typed refusal is the contract for these numbers.
-- **3 reserved-unknown rows** — rows **72, 78, 79**: the `_` arm returns
-  `u64::MAX`. Frozen *as unknown-syscall behavior*.
+- **6 reserved-typed rows** — rows **67–69, 72, 78, 79**: the two
+  reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
+  (`u64::MAX-6`). Frozen *as a refusal shape*: the typed refusal is the
+  contract for these numbers. (Amended at a-shared-corr — rows
+  72/78/79 joined the typed refusal arm, §13.)
+- **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
+  only numbers outside the declared set (≥80 and any undeclared
+  number).
 - **2 named-not-consumed slots** — recorded in their slots, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere) and **A-30-1
@@ -67,7 +70,8 @@ does not have to re-litigate them.
 Const twin: **86 `pub const SYS_*` names over 80 rows** — the six
 `SYS_DEVICE_RESERVED_*` aliases dual-name the reserved rows
 (deliberate allocation history; `abi_gates` asserts twin parity).
-**77 dispatch arm-pattern members** in the frozen `match`.
+**80 dispatch arm-pattern members** in the frozen `match` (amended at
+a-shared-corr — the 72/78/79 reserved-door alternation arm, §13).
 
 ## 3. Per-row freeze table
 
@@ -202,9 +206,9 @@ EXECUTE).
 | 67 | `SYS_DMA_RESERVED_67` — named for A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; allocate only via A-37-1 |
 | 68 | `SYS_DMA_RESERVED_68` | MAX-6 | keep-reserved verbatim |
 | 69 | `SYS_DMA_RESERVED_69` | MAX-6 | keep-reserved verbatim |
-| 72 | `SYS_DEVICE_RESERVED_72` — named for A-30-1 `SYS_VCPU_SREGS` | `u64::MAX` (`_` arm) | keep-reserved verbatim; name parked, never consumed |
-| 78 | `SYS_DEVICE_RESERVED_78` | `u64::MAX` | keep-reserved verbatim |
-| 79 | `SYS_DEVICE_RESERVED_79` | `u64::MAX` | keep-reserved verbatim |
+| 72 | `SYS_DEVICE_RESERVED_72` — named for A-30-1 `SYS_VCPU_SREGS` | `SYS_ERR_DMA_UNSUPPORTED` (MAX-6) | keep-reserved verbatim; name parked, never consumed; refusal re-typed at a-shared-corr |
+| 78 | `SYS_DEVICE_RESERVED_78` | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr |
+| 79 | `SYS_DEVICE_RESERVED_79` | MAX-6 | keep-reserved verbatim; refusal re-typed at a-shared-corr |
 
 ## 5. Feature-conditional return matrix (pinned verbatim — F-40-1-4)
 
@@ -336,7 +340,7 @@ gate as a new ABI surface; no new door is opened here.
 | Finding | Disposition |
 |---|---|
 | F-40-1-1 (L) | corrected in contract §2 — band is `MAX-1..=MAX-18` |
-| F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm |
+| F-40-1-2 (L) | corrected in contract §3.5 tail — §3.7 allocates 70–77; only unallocated numbers (72 pending its named amendment, 78–79, ≥80) take the `_`→MAX arm (superseded at a-shared-corr: 72/78/79 re-typed to `SYS_ERR_DMA_UNSUPPORTED`, §13; the `_` arm now serves only ≥80 and undeclared numbers) |
 | F-40-1-3 (L) | corrected in contract §9 feature list — 42/43 named under `pci-program`, 45 under `iommu-program`; §5 matrix pins the full per-row truth |
 | F-40-1-4 (M) | **pinned per-row in §5** — the freeze explicitly freezes the fail-open degrade shape; no corrective row named (the shape is the ratified wire) |
 | F-40-1-5 (M) | **known divergence — recorded verbatim**: `SYS_VIRTIO_DMA_UNMAP` unmaps the IOMMU iova and flushes but never clears the recorded `entry.window` (`virtio/handoff.rs:362` `get_or_insert` — first window wins, no removal path). The freeze pins the residual-record shape *as-is* today; a corrective row may rewrite the residual's lifecycle in a later phase (flagged for a 41.x follow-up). This clause asserts the divergence *exists* — its resolution is not frozen here. (Re-dispositioned at 40.7 — **carried-to-owner: a 41.x corrective row**, the 40.5 sign-off's verbatim assignment; PLAN-PHASE40's Carries table names it.) (Re-dispositioned at 41.6 — **owner row id named verbatim**: **`41-corr`** (scheduled — post-freeze §8-gated fix; subject: `entry.window` clear on UNMAP), per P42-R4(b) resolved at `0131c321`; PLAN-PHASE41's Carries table names it — the fix remains a §8-gated change whenever its lane lands.) |
@@ -395,6 +399,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | m-40rev-1/m-40rev-2 discharge | Phase 40-rev-corr | the guard itself: `tools/freeze_manifest.py` watch-set extension (§7 wire `.rs` `pub const` surface now extracted; `FIELD_RE` non-`pub` fields watched; `//`-comment const swallow fixed) + `.github/workflows/abi-freeze.yml` `abi_gates` CI step | record-class: guard-hardening (ADR-0012); zero ABI rows, zero wire values changed — the same pinned surface, now mechanically watched |
 | a-i1-corr (A-I1-1) | corr/a-i1 | `shared/src/spawn_contract.rs` — `SPAWN_ERR_STALE_BINDING` `16` adjoined; `SPAWN_ERR_CODES_V2` `[u64; 5]` → `[u64; 6]` | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed |
 | a-sch-corr (A-SCH-1-1) | corr/sched-1 | `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — `SYS_ERR_IPC_CANCELLED` `u64::MAX - 19` adjoined under the `SYS_ERR_*` tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by `SYS_TCB_SUSPEND` now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed |
+| a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | `kernel/src/syscall/mod.rs` — `SYS_DEVICE_RESERVED_72/78/79` adjoined to a second typed reserved arm → `SYS_ERR_DMA_UNSUPPORTED`; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR` const + `is_lapse_word` adjoined; `CSPACE_*_SLOT` RHS re-pointed to `crate::slot_layout::BOOTSTRAP_ROOT_*` (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the `_`-tail `u64::MAX` — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed |
 
 ---
 

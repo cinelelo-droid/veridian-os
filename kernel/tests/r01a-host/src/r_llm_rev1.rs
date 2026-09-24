@@ -228,7 +228,9 @@ mod tests {
                 || last.starts_with("| rev-")
                 || last.starts_with("| g")
                 // Re-aim (u27): a `| U` wave row may end the family.
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (a-shared-corr): the corrective's row may end.
+                || last.starts_with("| a-"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -277,7 +279,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || last.trim() == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last.trim() == "pub mod r_g20;",
+                || last.trim() == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_corr;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -901,11 +905,11 @@ mod tests {
     #[test]
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-        assert!(g17.contains("(246, 147_624, 570, 135)"));
+        assert!(g17.contains("(246, 147_636, 570, 135)"));
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         // The corr lane's own recount pin still holds.
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("147_624"));
+        assert!(corr.contains("merged truth") || corr.contains("147_636"));
     }
 }

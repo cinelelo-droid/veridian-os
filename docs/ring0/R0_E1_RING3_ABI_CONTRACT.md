@@ -226,10 +226,13 @@ Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
 | 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 | 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 
-**Unallocated numbers** — row 72 (pending its named A-30-1 amendment),
-78–79, and anything ≥80 — take generic `u64::MAX` via the
-unknown-syscall arm. Rows 70–77 are allocated in §3.7; rows 67–69
-return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above.
+**Unallocated numbers** — anything ≥80 — take generic `u64::MAX` via
+the unknown-syscall arm. Rows 70–77 are allocated in §3.7; rows 67–69
+return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above, and rows
+72/78/79 now return the same typed `SYS_ERR_DMA_UNSUPPORTED` refusal
+(re-typed at a-shared-corr, F-SHARED-1-2 — a declared-but-unimplemented
+door claims the same refusal class as 67–69; the `u64::MAX` tail
+owns only genuinely undeclared numbers).
 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
@@ -252,13 +255,13 @@ return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above.
 |---|---|---|---|---|
 | 70 | `SYS_DEVICE_CLAIM` | RDI=target packed: bits 63:56=namespace (**0**=PCI-BDF, **1**=Platform device, **2**=Authority record), **bits 55:48=reserved-zero (non-zero → `SYS_ERR_CLAIM_INVALID`)**, bits 47:0=id (PCI: `bus<<16\|dev<<11\|fn<<8`; platform/authority: record id); RSI=target CNode cptr (caller-addressed); RDX=base slot (window start); R10=access (0=Exclusive, 1=Shared→resolves Exclusive per R0.8 §1.5); R8=anchor slot in the **caller's** root CNode; R9, R12–R15=0 (**R11 is never captured** — the CPU writes the RFLAGS image into R11 at `syscall` entry, so no reserved check applies to it) | `0` + **RDX=claim_generation**; typed `SYS_ERR_DEVICE_*`/`CLAIM_INVALID` (`MAX-11..15`), `u64::MAX` for cap/rights plumbing failures | **SystemManager root profile only.** Kernel mints the device's whole resource set into the target window — IoMem cap per declared MMIO window, singleton Interrupt cap per declared IRQ source, `DEVICE_DMA` Authority cap when the record declares DMA scope, pure `VirtioDevice` device handle — plus a revocable claim-anchor `Authority` cap (grant class `BROKER_FACING`) at R8; the entire installed set derives CDT-child of the anchor, so `SYS_CNODE_REVOKE(anchor)` is the release path (R0.8 §2/§4.2). All-or-nothing: any failure installs nothing |
 | 71 | `SYS_VCPU_REGS` (**ALLOCATED** — A-29-1, Phase 30.1) | RDI=vcpu_cptr, RSI=op (`VCPU_REGS_OP_*`: 0=read, 1=write, 2=set-RIP, 3=read-NRIP — ops 2/3 ignore reg_id), RDX=reg_id (`VCPU_REG_*`, 0–18) in / value out (ops 0/3), R10=value in (ops 1/2) | `0` + **RDX=value** (ops 0/3); typed `SYS_ERR_VM_*`; `u64::MAX` for malformed cptr plumbing | Vcpu+WRITE; scalars in/out — no user pointer (DQ-30-2, P30-R4); parked, non-dying vcpu only (`Entered`→VcpuNotParked, dying→VcpuDying, unallocated op/reg-id & NRIP write→`SYS_ERR_VM_INVALID`); `VCPU_REG_END`=19 is the closed-extensible append point for A-30-1; §9.5 currency untouched by door ops |
-| 72 | reserved — named for A-30-1 `SYS_VCPU_SREGS` | — | `u64::MAX` | named, not consumed — never allocate without an amendment |
+| 72 | reserved — named for A-30-1 `SYS_VCPU_SREGS` | — | `SYS_ERR_DMA_UNSUPPORTED` (re-typed at a-shared-corr, F-SHARED-1-2) | named, not consumed — never allocate without an amendment |
 | 73 | `SYS_GMEM_MAP_RANGE` (**ALLOCATED** — A-30-2, Phase 30.2) | RDI=gmem_cptr, RSI=window CNode cptr, RDX=gpa_base in / committed pages out, R10=perms (`GMAP_PERM_*`), R8=page_count, R9=slot_base | `0` + **RDX=pages committed** (the maximal contiguous-phys prefix of the window, ≤ page_count — the caller re-issues at `slot_base+=ret`, `gpa+=ret*4K`); typed `SYS_ERR_VM_*`; `u64::MAX` for malformed cptr plumbing | GuestMemory+WRITE; window CNode+WRITE holding live 4 KiB `Frame` caps; perms validated once up front; at most one tracker interval per call; partial failure unwinds the committed prefix in map-reverse order |
 | 74 | `SYS_GMEM_MAP_IOMEM` (**ALLOCATED** — A-32-1, Phase 32.1) | — | — | allocated by A-32-1 at Phase 32 — normative text lives in `PLAN-PHASE32.md` §Amendments |
 | 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1) — **bounded extension:** Phase-36.4 architect ruling, ratified 36.7 | RDI=device_cptr (the claim-minted `VirtioDevice` handle — both mints resolve: a working handle → `VIRTIO_DEVICES` entry BDF; a tagged-inert handle → packed-target decode, PCI namespace only), RSI=offset (dword-aligned, `< 0x1000`), RDX=dir (`DEVICE_CFG_DIR_*`: 0=read, 1=write), R10=value (writes) | `0` + **RDX=dword read** (dir 0); `u64::MAX` outside the permitted write mask | Reads reach any offset of the claimed function's config space over `pci::ecam`; writes are a read-modify-write gated to exactly two targets — `offset`=0x04 (the PCI_COMMAND/PCI_STATUS pair) with `value & !PCI_COMMAND_DOOR_MASK`==0 (mask `0x0407`: IO\|MEM\|BME\|INTX_DISABLE — the RMW means the status half never sees a write-1-to-clear), **or** `offset`=the function's walked MSI-X (`0x11`) capability base with `value & !MSIX_MSG_CTRL_DOOR_MASK`==0 (mask `0xC000_0000`: msg-ctrl Enable bit + Function Mask bit only — cap id/next/table-size never see the write; the bounded A-32-4 extension, Phase 36.4); every other offset and bit is a typed refusal. Ownership: the caller's root must own the handle's claim generation (CDT liveness + `ownership::owner_of` match — the same gate shape as A-32-1) covering every write before the BDF resolves; accepted writes are journaled (`SYS_DEVICE_CFG: msix mc bdf=… off=… enable=… fmask=…`) |
 | 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1) | RDI=vcpu_cptr (WRITE) | `0`; typed `SYS_ERR_VM_*` (denied: wrong cap type / missing WRITE / dead CDT ancestry; invalid: unknown or dying vcpu); `u64::MAX` for malformed cptr plumbing | Latches the kick flag on the vcpu — never spinning on the vcpu latch (`try_lock` only for the dying refusal). A resident vcpu (`Entered{cpu}` — the resident mirror names a cpu) additionally takes the kick IPI at `VCPU_KICK_IPI_VECTOR` (254) so the armed INTR intercept forces the in-flight `vmrun` out (DQ-36-1(a)); a parked vcpu consumes the flag at next run entry before backend dispatch. The consuming run reports `VCPU_RUN_EXIT_KICK`=16 — never a host-vector `ExternalInterrupt` (DQ-36-2(a)). Returns on latch+IPI — "current or next run observes the kick", no latency bound (P36-R2); a second kick on a latched flag coalesces to `Ok` |
 | 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3) | RDI=device_cptr (the claim-minted `VirtioDevice` handle), RSI=MSI/MSI-X table index, RDX=notification_cptr (WRITE), R10=badge, R9=out_slot in the caller's root CNode | `0` + **RDX=remappable message address, R8=message data**; typed `SYS_ERR_MSI_*` (`MAX-16..18` — IR absent/unarmed on the covering unit → `MSI_IR_ABSENT`; IRTE/vector/binding band exhausted → `MSI_BAND_EXHAUSTED`; record declares no MSI/MSI-X kind → `MSI_KIND_ABSENT`) / `SYS_ERR_CLAIM_INVALID` (occupied out_slot, malformed index, duplicate `(claim,index)`); `u64::MAX` for cap/rights plumbing | VirtioDevice+WRITE under the claim-authority owner gate (CDT liveness + owner match — the `SYS_DEVICE_CFG` shape); Notification+WRITE; out_slot empty. Lazily mints a per-vector singleton `Interrupt` cap at out_slot bound to one table entry of the claimed function; the kernel owns the IRTE index band above the direct-mapped sid ceiling (DQ-36-4(a)) and the reserved IDT vector band above the IOAPIC ceiling (DQ-36-5(a)) — dispatch routes vector → binding → `signal_and_consume`; `SYS_IRQ_ACK` on the cap re-arms the binding slot (edge semantics, §7). The attach-time sid-indexed parked entry is untouched — never a compatibility-format message (P36-R3) |
-| 78–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
+| 78–79 | reserved | — | `SYS_ERR_DMA_UNSUPPORTED` (re-typed at a-shared-corr, F-SHARED-1-2) | never allocate without an A-20-1 amendment |
 
 Semantics are normative in `docs/ring0/R0_8_DRIVER_DOMAINS.md` §2 — this
 row fixes only the encoding. Generation-exact issuance, the re-claim
@@ -678,7 +681,10 @@ invisible to the syscall contract).
   verbatim in `docs/ring0/ABI-FREEZE-1.0.md` — 74 implemented rows
   (0–66, 70, 71, 73–77); reserved-typed 67–69 frozen as the
   `SYS_ERR_DMA_UNSUPPORTED` refusal; reserved-unknown 72/78/79 frozen
-  as `u64::MAX`; A-30-1/A-37-1 named-not-consumed in their slots.
+  as `u64::MAX` (later re-typed to `SYS_ERR_DMA_UNSUPPORTED` by the
+  a-shared-corr corrective, F-SHARED-1-2 — recorded as an ABI-FREEZE
+  §13 amendment row; §3.7 rows above carry the post-fix surface);
+  A-30-1/A-37-1 named-not-consumed in their slots.
   Zero ABI rows allocated or consumed; zero contract text rewritten in
   place — the corrections above are the census-flagged doc-drift
   reconciliations (§2 error-band bound, §3.5 tail, §3.2 dual-gate,

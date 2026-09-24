@@ -729,7 +729,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 17] = [
+        const SUCCESSORS: [&str; 18] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -750,6 +750,8 @@ mod tests {
             "pub mod r_shared_audit1;",
             // Re-aim (g20): successor admitted at END.
             "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
@@ -799,7 +801,7 @@ for m in &mods[mine + 1..] {
             (files, loc, unsafe_n, asm_n),
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

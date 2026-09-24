@@ -321,10 +321,21 @@ impl Ddenv {
             crate::inventory::ResolvedClaim::Device { index, .. } => {
                 let rec = &page.devices[index];
                 entry.class_tag = rec.class_tag;
-                entry.mmio_count = rec.mmio_count;
-                entry.irq_count = rec.irq_count;
+                // a-shared-corr (F-SHARED-1-6): the declared counts can
+                // exceed either array's bound — clamp to BOTH bounds
+                // (the inventory.rs:269 shape) and publish the CLAMPED
+                // counts so a corrupt record count never reaches a
+                // panic index on write or read.
+                let mmio_n = (rec.mmio_count as usize)
+                    .min(rec.mmio.len())
+                    .min(DDENV_MAX_MMIO);
+                let irq_n = (rec.irq_count as usize)
+                    .min(rec.irq_lines.len())
+                    .min(DDENV_MAX_IRQ);
+                entry.mmio_count = mmio_n as u8;
+                entry.irq_count = irq_n as u8;
                 let mut slot = base_slot;
-                for (j, window) in rec.mmio[..rec.mmio_count as usize].iter().enumerate() {
+                for (j, window) in rec.mmio[..mmio_n].iter().enumerate() {
                     // A-38-1: the claim installs one IoMem cap per
                     // admitted CHUNK of the window — the entry's
                     // cap_slot is the first chunk's slot and the run
@@ -341,17 +352,22 @@ impl Ddenv {
                     };
                     slot = slot.saturating_add(chunk_count);
                 }
-                for (k, &line) in rec.irq_lines[..rec.irq_count as usize].iter().enumerate() {
+                for (k, &line) in rec.irq_lines[..irq_n].iter().enumerate() {
                     entry.irq[k] = DdenvIrq {
                         line,
                         cap_slot: slot,
                         _reserved: 0,
                     };
-                    slot += 1;
+                    // a-shared-corr (F-SHARED-1-7): saturate like the
+                    // chunk run above — a slot program that already
+                    // reached `u16::MAX` stays there (== DDENV_SLOT_NONE,
+                    // "not installed") instead of wrapping into a small
+                    // aliased slot.
+                    slot = slot.saturating_add(1);
                 }
                 if rec.has_dma_scope != 0 {
                     entry.dma_authority_slot = slot;
-                    slot += 1;
+                    slot = slot.saturating_add(1);
                 }
                 entry.handle_slot = slot;
             }

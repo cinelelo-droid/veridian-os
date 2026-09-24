@@ -135,7 +135,9 @@ mod tests {
         assert!(
             last.starts_with("| audit-shared-1 |")
                 // Re-aim (g20): the repair lane's row may end.
-                || last.starts_with("| g20 |"),
+                || last.starts_with("| g20 |")
+                // Re-aim (a-shared-corr): the corrective lane's row may end.
+                || last.starts_with("| a-shared-corr |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -179,7 +181,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_shared_audit1;"
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || last.trim() == "pub mod r_g20;",
+                || last.trim() == "pub mod r_g20;"
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_corr;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }
@@ -187,9 +191,11 @@ mod tests {
     /// (iv) Door census — every door shared declares is armed or
     /// documented-reserved; no number is reused or shadowed; no
     /// armed door is undeclared. The dispatch in
-    /// `kernel/src/syscall/mod.rs` is the ground truth: 67-69 take
-    /// the typed `SYS_ERR_DMA_UNSUPPORTED` arm; 72/78/79 fall to
-    /// the `_ → u64::MAX` tail the file documents.
+    /// `kernel/src/syscall/mod.rs` is the ground truth: 67-69 AND
+    /// 72/78/79 take typed `SYS_ERR_DMA_UNSUPPORTED` arms —
+    /// Re-aim (a-shared-corr): F-SHARED-1-2 landed, same claim ⇒
+    /// same shape; only ≥80/undeclared fall to the `_ → u64::MAX`
+    /// tail the file documents.
     #[test]
     fn door_census_declared_vs_armed() {
         use crate::syscall_abi as abi;
@@ -198,6 +204,9 @@ mod tests {
         let kf = flat(&km);
         for needle in [
             "SYS_DMA_RESERVED_67|crate::syscall::abi::SYS_DMA_RESERVED_68|crate::syscall::abi::SYS_DMA_RESERVED_69=>",
+            // Re-aim (a-shared-corr): F-SHARED-1-2 — the declared-
+            // but-unimplemented device rows joined the typed refusal.
+            "SYS_DEVICE_RESERVED_72|crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{",
             "SYS_ERR_DMA_UNSUPPORTED",
             "_=>{",
             "u64::MAX//-1",
@@ -327,68 +336,69 @@ mod tests {
         }
     }
 
-    /// (vi) F-SHARED-1-1 — the lapse-band hole, verbatim at every
-    /// site. `SYS_ERR_IPC_CANCELLED` (`u64::MAX-19`) sits ONE SLOT
-    /// below the band floor every pull classifier consults
-    /// (`w >= SYS_ERR_MSI_KIND_ABSENT`, `u64::MAX-18`) — the
-    /// a-sch-corr mint postdates the F-D3-A-2 band widening and no
-    /// classifier was re-floored. A suspended pull's cancelled word
-    /// classifies `Data` and lands in the staged window.
+    /// (vi) F-SHARED-1-1 — the lapse-band hole, CLOSED at every
+    /// site. Re-aim (a-shared-corr): the corrective moved the floor
+    /// to a single source of truth — `LAPSE_BAND_FLOOR` names the
+    /// LOWEST armed refusal (`SYS_ERR_IPC_CANCELLED`, `u64::MAX-19`)
+    /// and `is_lapse_word(w)` is the helper all four pull sites
+    /// consume. `SYS_ERR_MSI_KIND_ABSENT` (`u64::MAX-18`) stays an
+    /// ordinary in-band code. The hole's own arithmetic pins remain
+    /// (CANCELLED was the escapee; it is now the floor).
     #[test]
     fn f_shared_1_1_lapse_band_hole() {
         use crate::syscall_abi as abi;
-        // The arithmetic: CANCELLED escapes the band.
+        // The arithmetic: the floor IS the lowest armed refusal.
         assert_eq!(abi::SYS_ERR_MSI_KIND_ABSENT, u64::MAX - 18);
         assert_eq!(abi::SYS_ERR_IPC_CANCELLED, u64::MAX - 19);
-        assert!(
-            abi::SYS_ERR_IPC_CANCELLED < abi::SYS_ERR_MSI_KIND_ABSENT,
-            "the band floor must sit above IPC_CANCELLED for the hole to exist"
-        );
-        assert!(!(abi::SYS_ERR_IPC_CANCELLED >= abi::SYS_ERR_MSI_KIND_ABSENT));
-        // The four consumer sites carry the stale bound verbatim.
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_CANCELLED);
+        // The floor is NOT SYS_ERR_*-prefixed — refusal-alphabet
+        // censuses that iterate the SYS_ERR_* names never count it.
+        let sha = read_anchor(SHARED_ABI);
+        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;"));
+        assert!(sha.contains("pub const fn is_lapse_word"));
+        // The four consumer sites carry the post-fix classifier
+        // verbatim — the helper call, never a hand-drawn bound.
         let urt = read_anchor(URT);
         assert_eq!(
-            urt.matches("if w >= SYS_ERR_MSI_KIND_ABSENT {").count(),
+            urt.matches("if is_lapse_word(w) {").count(),
             2,
-            "userland_rt's two pull classifiers lost the stale bound"
+            "userland_rt's two pull classifiers lost the canonical floor"
+        );
+        assert!(
+            !urt.contains("w >= SYS_ERR_MSI_KIND_ABSENT"),
+            "userland_rt kept a stale hand-drawn bound"
         );
         assert!(urt.contains("pub fn d3_pull_word"));
         assert!(urt.contains("pub fn spawn_pull_word"));
         let vfs = read_anchor(VFS);
         assert!(
-            vfs.contains("w == D3_OP_DONE || w == D3_OP_ERR || w >= SYS_ERR_MSI_KIND_ABSENT"),
-            "vfs_server's pull leg lost the stale bound"
+            vfs.contains("|| is_lapse_word(w)"),
+            "vfs_server's pull leg lost the canonical floor"
+        );
+        assert!(
+            !vfs.contains("w >= SYS_ERR_MSI_KIND_ABSENT"),
+            "vfs_server kept a stale hand-drawn bound"
         );
         let d3w = read_anchor(D3WIRE);
         assert!(
-            d3w.contains("if w >= crate::syscall_abi::SYS_ERR_MSI_KIND_ABSENT {"),
-            "conformance's classify lost the stale bound"
+            d3w.contains("if crate::syscall_abi::is_lapse_word(w) {"),
+            "conformance's classify lost the canonical floor"
         );
         // The kernel's emit side mints CANCELLED on the suspended-
-        // IPC path — the reach the band missed.
+        // IPC path — the reach the band now covers.
         let km = read_anchor(KERNEL_MOD);
         let kf = flat(&km);
         assert!(
             kf.contains("ipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}"),
             "the suspended-IPC emit arm lost `return SYS_ERR_IPC_CANCELLED`"
         );
-        // And the classifier shape the hole mints — Data for the
-        // cancelled word under the recorded band rule.
-        enum Pw { Data, Sentinel, Lapsed }
-        fn classify(w: u64) -> Pw {
-            if w >= abi::SYS_ERR_MSI_KIND_ABSENT {
-                Pw::Lapsed
-            } else if w == crate::d3_contract::D3_OP_DONE
-                || crate::d3_contract::d3_vfs_is_err(w)
-            {
-                Pw::Sentinel
-            } else {
-                Pw::Data
-            }
-        }
-        assert!(matches!(classify(abi::SYS_ERR_IPC_CANCELLED), Pw::Data));
-        assert!(matches!(classify(u64::MAX), Pw::Lapsed));
-        assert!(matches!(classify(abi::SYS_ERR_MSI_KIND_ABSENT), Pw::Lapsed));
+        // The classifier shape the fix mints — Lapsed for the
+        // cancelled word, and for every word at-or-above the floor.
+        assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_CANCELLED));
+        assert!(abi::is_lapse_word(u64::MAX));
+        assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
+        assert!(!abi::is_lapse_word(u64::MAX - 20));
+        assert!(!abi::is_lapse_word(crate::d3_contract::D3_OP_DONE));
     }
 
     /// (vii) Verb-alphabet parity — TOOL_VERBS (16) is the ToolCall
@@ -512,8 +522,12 @@ mod tests {
         bad[0] = b'X';
         assert_eq!(vb::decode_header(&bad), Err(vb::VB_ERR_MALFORMED));
         // ASSIST version window — negotiate inside [1,2].
+        // Re-aim (a-shared-corr): F-SHARED-1-8 — `client_min == 0`
+        // is refused (a hello that never declared a real floor does
+        // not negotiate); `(0, 9)`/`(0, 0)` land `None` now.
         assert_eq!(ac::assist_negotiate_version(1, 1), Some(1));
-        assert_eq!(ac::assist_negotiate_version(0, 9), Some(2));
+        assert_eq!(ac::assist_negotiate_version(0, 9), None);
+        assert_eq!(ac::assist_negotiate_version(0, 0), None);
         let _ = ac::ASSIST_OP_HELLO;
     }
 
@@ -715,6 +729,12 @@ mod tests {
         }
         // The census: 167 kernel literals all shared-identical,
         // shared's 219-const superset.
+        // Re-aim (a-shared-corr): +`LAPSE_BAND_FLOOR` (F-SHARED-1-1)
+        // lands in the census; −1: `CSPACE_BOOTSTRAP_UNTYPED_SLOT`'s
+        // alias rhs wraps to the next line, so the line-wise census
+        // no longer counts it — its value stays pinned literal-equal
+        // (F-SHARED-1-4) by r_shared_corr's alias-equality asserts
+        // and r34_4's value check. Net: 220 − 1 = 219.
         assert_eq!(kernel_count, 167, "kernel twin const count drifted");
         assert_eq!(shared.len(), 219, "shared ABI const count drifted");
     }
@@ -737,18 +757,28 @@ mod tests {
         ] {
             assert!(bi.contains(needle), "boot_info lost `{needle}`");
         }
-        // The ddenv corroborate asymmetry — the nit's verbatim
-        // anchors: resolve() clamps its slice; corroborate() does
-        // not, and `slot += 1` can wrap after saturating_add.
+        // The ddenv corroborate asymmetry — RESOLVED
+        // (Re-aim (a-shared-corr), F-SHARED-1-6/1-7): corroborate()
+        // now clamps both slice bounds AND publishes the clamped
+        // counts (the inventory.rs:269 shape), and `slot += 1`
+        // became `saturating_add(1)` — the u16::MAX wrap is dead.
         let dd = read_anchor(DDENV);
         for needle in [
-            "rec.mmio[..rec.mmio_count as usize]",
-            "rec.irq_lines[..rec.irq_count as usize]",
+            ".min(DDENV_MAX_MMIO)",
+            ".min(DDENV_MAX_IRQ)",
+            "rec.mmio[..mmio_n]",
+            "rec.irq_lines[..irq_n]",
+            "entry.mmio_count = mmio_n as u8;",
+            "entry.irq_count = irq_n as u8;",
             "slot = slot.saturating_add(chunk_count);",
-            "slot += 1;",
+            "slot = slot.saturating_add(1);",
         ] {
             assert!(dd.contains(needle), "corroborate lost `{needle}`");
         }
+        assert!(
+            !dd.contains("slot += 1;"),
+            "the wrapping slot bump survived the corrective"
+        );
         let inv = read_anchor("shared/src/inventory.rs");
         assert!(
             inv.contains("(rec.mmio_count as usize).min(INVENTORY_MAX_MMIO)"),
@@ -775,15 +805,20 @@ mod tests {
         );
     }
 
-    /// (xiv) The console-band comment nit — the file's "D3 ends at
-    /// 0x43" predates D3 v2's 0x4A tail (a comment, not a bound —
-    /// pinned so the correction lands).
+    /// (xiv) The console-band comment nit — FIXED
+    /// (Re-aim (a-shared-corr), F-SHARED-1-3): the comment now names
+    /// the true D3 band end `0x4A` (`D3_VFS_READ_BULK`), so the
+    /// band-disjointness claim a future allocation reads is true.
     #[test]
     fn stale_band_comment_nit() {
         let c = read_anchor(CONSOLE);
         assert!(
-            c.contains("0x43"),
-            "console_contract's stale D3-band comment drifted"
+            c.contains("D3 ends at 0x4A"),
+            "console_contract's D3-band comment lost the corrected tail"
+        );
+        assert!(
+            !c.contains("D3 ends at 0x43"),
+            "console_contract's stale 0x43 band-end comment survived"
         );
         let d3 = read_anchor("shared/src/d3_contract.rs");
         assert!(
@@ -820,7 +855,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

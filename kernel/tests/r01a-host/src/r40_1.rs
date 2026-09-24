@@ -11,7 +11,10 @@
 //! AUDIT-BRIEF-PHASE40-40.1.md): 80 rows; 74 implemented
 //! (0–66, 70, 71, 73–77); 3 reserved-typed (67–69 →
 //! `SYS_ERR_DMA_UNSUPPORTED` via the alternation arm); 3
-//! reserved-unknown (72, 78, 79 → `u64::MAX` via `_`); 6 dual-named
+//! reserved-unknown — Re-aim (a-shared-corr): F-SHARED-1-2 moved
+//! 72, 78, 79 to the typed `SYS_ERR_DMA_UNSUPPORTED` refusal
+//! (same claim ⇒ same shape as 67–69; the `_` tail now only owns
+//! ≥80/undeclared); 6 dual-named
 //! rows (71, 73–77 `SYS_DEVICE_RESERVED_*` aliases); 2
 //! named-not-consumed verb slots (A-30-1 @72, A-37-1 @67) with no
 //! const ever allocated.
@@ -62,15 +65,18 @@ mod tests {
         out
     }
 
-    /// The whole arm set: exactly 77 arm-pattern members — the 74
-    /// implemented rows plus the 67|68|69 reserved alternation. Any
+    /// The whole arm set: 80 arm-pattern members — the 74
+    /// implemented rows plus the 67|68|69 reserved alternation and
+    /// the 72|78|79 reserved alternation (Re-aim (a-shared-corr):
+    /// F-SHARED-1-2 armed the declared-but-unimplemented device rows
+    /// at the typed refusal — the freeze amended via §13). Any
     /// silent allocation or retirement trips this pin, which is the
     /// freeze's machine tripwire.
     #[test]
     fn dispatch_arm_set_is_the_frozen_77() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        assert_eq!(members.len(), 77, "arm members: {members:?}");
+        assert_eq!(members.len(), 80, "arm members: {members:?}");
         let expected: Vec<&str> = vec![
             "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
             "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
@@ -101,10 +107,12 @@ mod tests {
             "SYS_DMA_DOMAIN_QUIESCE", "SYS_DMA_DOMAIN_GETFAULT",
             "SYS_DMA_ATTACH_DEVICE", "SYS_DMA_DETACH_DEVICE",
             "SYS_DMA_RESERVED_67", "SYS_DMA_RESERVED_68",
-            "SYS_DMA_RESERVED_69", "SYS_DEVICE_CLAIM",
+            "SYS_DMA_RESERVED_69", "SYS_DEVICE_RESERVED_72",
+            "SYS_DEVICE_RESERVED_78", "SYS_DEVICE_RESERVED_79",
+            "SYS_DEVICE_CLAIM",
             "SYS_INTERRUPT_MSI_BIND", "SYS_DEVICE_CFG",
         ];
-        assert_eq!(expected.len(), 77);
+        assert_eq!(expected.len(), 80);
         let mut got = members.clone();
         got.sort();
         let mut want = expected.clone();
@@ -112,10 +120,12 @@ mod tests {
         assert_eq!(got, want);
     }
 
-    /// The reserved-unknown rows: `SYS_DEVICE_RESERVED_{72,78,79}`
-    /// exist as consts but must never appear at arm position — they
-    /// fall to `_` → `u64::MAX` (A-30-1 parks 72; 78–79 are the last
-    /// free slots; all amendment-gated).
+    /// Re-aim (a-shared-corr): F-SHARED-1-2 — the declared-but-
+    /// unimplemented rows `SYS_DEVICE_RESERVED_{72,78,79}` now sit
+    /// at arm position in the typed-refusal alternation (same claim
+    /// ⇒ same shape as the 67–69 arm; A-30-1's parked name and the
+    /// 78–79 free slots stay amendment-gated — an arm returning
+    /// `SYS_ERR_DMA_UNSUPPORTED` is not an allocation).
     #[test]
     fn reserved_unknown_rows_stay_unarmed() {
         let src = read_anchor(DISPATCH_RS);
@@ -125,8 +135,21 @@ mod tests {
             "SYS_DEVICE_RESERVED_78",
             "SYS_DEVICE_RESERVED_79",
         ] {
-            assert!(!members.iter().any(|m| m == name), "{name} armed");
+            assert!(
+                members.iter().any(|m| m == name),
+                "{name} lost its typed-refusal arm"
+            );
         }
+        // The arm returns the reserved-typed code, not the `_` tail's
+        // untyped `u64::MAX` — pinned verbatim in (the parity pin
+        // below's window reaches it).
+        let kf: String = src.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            kf.contains(
+                "SYS_DEVICE_RESERVED_72|crate::syscall::abi::SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
+            ),
+            "the 72|78|79 typed alternation moved"
+        );
     }
 
     /// The two named-not-consumed verb slots have no const allocated —
@@ -146,9 +169,11 @@ mod tests {
         }
     }
 
-    /// The reserved-typed alternation: `SYS_DMA_RESERVED_{67,68,69}`
-    /// share one arm returning `SYS_ERR_DMA_UNSUPPORTED` — a different
-    /// fail-closed code than the `_`-arm rows, pinned verbatim.
+    /// The reserved-typed alternations: `SYS_DMA_RESERVED_{67,68,69}`
+    /// and `SYS_DEVICE_RESERVED_{72,78,79}` (Re-aim (a-shared-corr):
+    /// F-SHARED-1-2) share typed arms returning
+    /// `SYS_ERR_DMA_UNSUPPORTED` — a different fail-closed code than
+    /// the `_`-arm rows, pinned verbatim.
     #[test]
     fn reserved_typed_arm_returns_dma_unsupported() {
         let src = read_anchor(DISPATCH_RS);
@@ -161,6 +186,16 @@ mod tests {
         assert!(
             window.contains("SYS_ERR_DMA_UNSUPPORTED"),
             "reserved arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window}"
+        );
+        // The 72|78|79 arm is the same shape (Re-aim a-shared-corr).
+        let arm2 = lines
+            .iter()
+            .position(|l| l.contains("SYS_DEVICE_RESERVED_79 => {"))
+            .expect("the 72|78|79 alternation arm must exist");
+        let window2: String = lines[arm2..arm2 + 6].join("\n");
+        assert!(
+            window2.contains("SYS_ERR_DMA_UNSUPPORTED"),
+            "72|78|79 arm must return SYS_ERR_DMA_UNSUPPORTED:\n{window2}"
         );
     }
 

@@ -579,7 +579,9 @@ mod tests {
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_shared_audit1;")
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g20;"),
+                || lib[last_pos..].starts_with("pub mod r_g20;")
+                // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_shared_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -605,7 +607,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -664,7 +666,7 @@ mod tests {
         for needle in [
             "\"pub mod r_u26;\"",
             "| U26",
-            "147_624",
+            "147_636",
             "break continue source history\\\"", // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");

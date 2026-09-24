@@ -174,43 +174,57 @@ mod tests {
 
     /// F-D3-A-2 — both pull classifiers lapse on the kernel's whole
     /// error band; the vfs drain terminator carries the same band.
+    /// Re-aim (a-shared-corr): F-SHARED-1-1 — the floor moved to
+    /// `LAPSE_BAND_FLOOR = SYS_ERR_IPC_CANCELLED` (the alphabet's
+    /// lowest armed refusal) and every site consumes
+    /// `is_lapse_word` — the class dies structurally, not by a
+    /// hand-drawn bound.
     #[test]
     fn lapsed_covers_kernel_err_alphabet() {
         let urt = flat(&read_anchor(URT));
         assert_eq!(
-            urt.matches("ifw>=SYS_ERR_MSI_KIND_ABSENT{PullWord::Lapsed}")
+            urt.matches("ifis_lapse_word(w){PullWord::Lapsed}")
                 .count(),
             2,
             "a pull classifier's Lapsed band moved"
         );
         assert!(
-            urt.contains("useveridian_shared::syscall_abi::SYS_ERR_MSI_KIND_ABSENT;"),
-            "userland_rt lost the abi import"
-        );
-        // The band floor is the kernel's real alphabet end — pinned
-        // to the mounted const so an alphabet extension trips this.
-        assert_eq!(
-            syscall_abi::SYS_ERR_MSI_KIND_ABSENT,
-            u64::MAX - 18,
-            "the kernel's typed-error alphabet moved past the pinned floor"
+            urt.contains("useveridian_shared::syscall_abi::is_lapse_word;"),
+            "userland_rt lost the is_lapse_word import"
         );
         assert!(
-            syscall_abi::SYS_ERR_MSI_KIND_ABSENT
+            !urt.contains("w>=SYS_ERR_MSI_KIND_ABSENT"),
+            "a stale hand-drawn floor survived"
+        );
+        // The band floor is the alphabet's LOWEST armed refusal —
+        // pinned to the mounted const so a mint below it never
+        // escapes the class.
+        assert_eq!(
+            syscall_abi::LAPSE_BAND_FLOOR,
+            syscall_abi::SYS_ERR_IPC_CANCELLED,
+            "LAPSE_BAND_FLOOR must name the lowest armed refusal"
+        );
+        assert_eq!(
+            syscall_abi::SYS_ERR_IPC_CANCELLED,
+            u64::MAX - 19,
+            "the kernel's typed-error alphabet end moved"
+        );
+        assert!(
+            syscall_abi::LAPSE_BAND_FLOOR
                 < syscall_abi::SYS_ERR_IPC_COPYOUT,
             "the band must floor BELOW every typed error"
         );
-        // Model check on the real const: every typed error + the
+        // Model check on the real helper: every typed error + the
         // generic MAX lapse; representable data does not.
-        let floor = syscall_abi::SYS_ERR_MSI_KIND_ABSENT;
-        for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, floor] {
-            assert!(w >= floor, "{w:#x} should lapse");
+        for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, syscall_abi::SYS_ERR_IPC_CANCELLED] {
+            assert!(syscall_abi::is_lapse_word(w), "{w:#x} should lapse");
         }
-        assert!(floor - 1 < floor, "the word just below the band stays data");
-        assert!(0xA5A5_0000_0000_0037u64 < floor, "sentinel-aliased data stays data");
+        assert!(!syscall_abi::is_lapse_word(u64::MAX - 20), "the word just below the band stays data");
+        assert!(0xA5A5_0000_0000_0037u64 < syscall_abi::LAPSE_BAND_FLOOR, "sentinel-aliased data stays data");
         // vfs's drain terminator carries the same band.
         let vfs = flat(&read_anchor(VFS));
         assert!(
-            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||w>=SYS_ERR_MSI_KIND_ABSENT{"),
+            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w){"),
             "domain_read_range's lapse band moved"
         );
     }
@@ -435,8 +449,11 @@ mod tests {
             h.contains("letwant=(servedasusize).div_ceil(8);"),
             "the harness's want model didn't move to the armed bound"
         );
+        // Re-aim (a-shared-corr): F-SHARED-1-1 — the harness
+        // classifies through the canonical `is_lapse_word` floor
+        // (the whole armed-refusal alphabet, structurally covered).
         assert!(
-            h.contains("w>=crate::syscall_abi::SYS_ERR_MSI_KIND_ABSENT"),
+            h.contains("crate::syscall_abi::is_lapse_word(w)"),
             "the harness's Lapsed band didn't widen"
         );
         assert!(

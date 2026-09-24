@@ -175,7 +175,10 @@ mod tests {
             (TOOLCALL, 2711usize),
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
-            (URT_LIB, 682),
+            // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
+            // + the two classifiers re-flattened to the canonical
+            // floor (F-SHARED-1-1).
+            (URT_LIB, 685),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -184,7 +187,9 @@ mod tests {
             // merged truth 1,526.
             (ASTOOL, 1936),
             // Re-aim (g20): the repair ladder + stepper (+332).
-            (ASCONTRACT, 652),
+            // Re-aim (a-shared-corr): +11 — the client_min==0
+            // refusal arm + the VB1 test's new arms (F-SHARED-1-8).
+            (ASCONTRACT, 663),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
@@ -687,6 +692,6 @@ mod tests {
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!((files, loc), (246, 147_624), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        assert_eq!((files, loc), (246, 147_636), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
     }
 }

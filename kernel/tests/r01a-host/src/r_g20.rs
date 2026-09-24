@@ -706,9 +706,18 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g20 |"),
+            last.starts_with("| g20 |")
+                // Re-aim (a-shared-corr): the corrective lane's row may end.
+                || last.starts_with("| a-shared-corr |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
+        // Re-aim (a-shared-corr): the content census targets this
+        // lane's own row — a successor row may sit at END.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| g20 |"))
+            .expect("g20 row missing");
         for m in [
             "ai/g20-toolrepair",
             "g20:",
@@ -719,7 +728,7 @@ mod tests {
             "r_g20",
             "docs/g20.md",
         ] {
-            assert!(last.contains(m), "| g20 | row missing {m}");
+            assert!(mine.contains(m), "| g20 | row missing {m}");
         }
         // The report exists with the sanctioned sections.
         assert!(anchor_path(REPORT).exists(), "docs/g20.md missing");
@@ -789,10 +798,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_g20;"),
-            "the last module is not r_g20 (found: {last:?})"
+        // Re-aim (a-shared-corr): the corrective lane's mod may sit at END.
+        assert!(
+            last == Some("pub mod r_g20;")
+                || last == Some("pub mod r_shared_corr;"),
+            "the last module is not r_g20 or a successor (found: {last:?})"
         );
         // And it sits after the g19 lane's module.
         let prior = lib
@@ -886,7 +896,7 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [40usize, 33, 31, 28, 27, 24, 34, 36, 23] {
+        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -895,7 +905,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g20): every union grew +1 vs g19's table.
         // Re-aim (merged): every union grew +2 vs g19's table.
-        assert!(c1.contains("[40usize, 33, 31, 28, 27, 24, 34, 36, 23]"));
+        assert!(c1.contains("[41usize, 34, 32, 29, 28, 25, 35, 37, 24]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.
@@ -945,7 +955,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_624, 570, 135),
+            (246, 147_636, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }
