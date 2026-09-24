@@ -708,12 +708,22 @@ mod tests {
     #[test]
     fn u23_lib_end() {
         let lib = read_anchor("kernel/tests/r01a-host/src/lib.rs");
-        let last_mod = lib
+        let mods: Vec<&str> = lib
             .lines()
-            .filter(|l| l.starts_with("pub mod "))
-            .last()
-            .expect("no mods");
-        assert_eq!(last_mod, "pub mod r_u23;", "r_u23 must end lib.rs");
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let mine = mods
+            .iter()
+            .position(|l| *l == "pub mod r_u23;")
+            .expect("r_u23 registered");
+        // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_llm_audit1;"];
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == *m),
+                "unexpected mod after r_u23: {m}"
+            );
+        }
     }
 
     /// Merged-truth recount: 246 files / 147,624 LoC / 570 unsafe /

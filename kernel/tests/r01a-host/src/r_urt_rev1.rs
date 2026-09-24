@@ -486,7 +486,7 @@ mod tests {
         // Successor-whitelist (architect merge): audit/review lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 19] = [
+        const SUCCESSORS: [&str; 20] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -506,6 +506,7 @@ mod tests {
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
+            "pub mod r_llm_audit1;",
         ];
         let mods: Vec<&str> = lib
             .lines()

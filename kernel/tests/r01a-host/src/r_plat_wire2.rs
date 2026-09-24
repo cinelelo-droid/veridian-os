@@ -879,10 +879,11 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 2] = [
+        const SUCCESSORS: [&str; 3] = [
             "pub mod r_plat_wire2_rev;",
-            // Re-aim (u23-controlflow): r_u23 appended at lib.rs END.
             "pub mod r_u23;",
+            // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+            "pub mod r_llm_audit1;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

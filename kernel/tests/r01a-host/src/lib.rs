@@ -8679,21 +8679,6 @@ pub mod r_cap_corr;
 
 
 
-// Lane `audit/llm-1` (audit-llm-1): the eighth external audit — the
-// llm_agent inference surface: the bench domain + the real engine
-// layer (assist_engine reader/dequant/tokenizer/decode, microtensor-
-// kv-cache, the prompt/memory/transcript splice, the G6 quant
-// migrator). Report/field-block pins, per-finding anchors (the `8+n`
-// header wrap + no-extent safetensors parse, wrap-mode RoPE pos
-// freeze at both real forward impls, ungenerationed SMP done bits,
-// i8 zero-point wrap, absent-weights arm, claims-honesty cluster,
-// inverted nibble convention, paged return wart), dequant block +
-// bound-check census, conformant anchors, coverage matrix, ledger-
-// row-END + sidecar fields.
-pub mod r_llm_audit1;
-
-
-
 // Lane `contrib-4` (contrib/stack-4): the final contribution-
 // experience polish — docs/GOVERNANCE.md (the audit->corrective->
 // review pipeline for outsiders: lane-kind disciplines, the defect-
@@ -9541,3 +9526,24 @@ pub mod r_plat_wire2_rev;
 // r_u23 — U23 control-flow lane pins: census-ahead-of-dispatch, construct grammar,
 //   test verb, loop machinery, bounds, R-U-4/pipe-census exclusions, ledger+runner.
 pub mod r_u23;
+
+
+
+// Lane `audit/llm-1` (audit-llm-1): the twenty-sixth external
+// audit — second pass over the AI engine stack (assist_engine
+// decode/model/tokenizer forward impls + engine + sampler +
+// scratch + weights streams, assistant ask/provider domain,
+// llm_agent wire legs, the assist_toolcall grammar + toolcall exec
+// + shell confirm/dispatch chain, microtensor-kv-cache). Prior
+// cycle's F-LLM-1-1..8 re-aims kept verbatim; new findings
+// F-LLM-1-9..16 pinned (5-of-9 scratch gate + ≥-vs-== copy arm +
+// pub Scratch fields + unbounded dequant_row dst, stub parity
+// cfg.context-vs-capacity + whole-slice spans, first-token
+// run_verb family vs dispatch_line chain segmentation, stream_fetch
+// SEEK echo never verified beside the file's own `(r>>32)!=n` arm,
+// lazy gtype refusal vs the doc's load-time claim, `pos as f32`
+// RoPE ceiling, retire-vs-in-flight claimant gap, verbatim consent
+// display), cluster census + tool-alphabet recount, conformant
+// anchors, coverage matrix, U-ledger-row-END + sidecar fields +
+// own-mod-at-END + merged recount.
+pub mod r_llm_audit1;
