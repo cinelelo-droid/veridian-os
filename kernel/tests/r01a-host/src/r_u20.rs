@@ -393,11 +393,11 @@ mod tests {
         // the last row is a `| U` family row; U20's own row must
         // still carry `userland/u20`.
         let last = rows.last().expect("ledger has no U rows");
-        // Successor-whitelist (architect merge): U22's row followed.
+        // Successor-whitelist (architect merge): U22's row followed,
+        // then U24's (`u/24-p8-arm`).
         assert!(
-            last.starts_with("| U20") || last.starts_with("| U22")
-                    || last.starts_with("| g"),
-            "the last U-ledger U-row must be U20's or a successor's (found: {last})"
+            last.starts_with("| U") || last.starts_with("| g"),
+            "the last U-ledger U-row must be a `| U`/`| g` wave row (found: {last})"
         );
         let u20 = rows
             .iter()

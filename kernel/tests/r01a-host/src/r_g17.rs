@@ -435,11 +435,16 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (u24): `| U` wave rows may follow `| g17`.
         assert!(
-            last.starts_with("| g17-assistant-mutate ")
-                    || last.starts_with("| g"),
-            "the g17 row is not the U-ledger's last row"
+            last.starts_with("| g") || last.starts_with("| U"),
+            "the last U-ledger row is not a `| g`/`| U` wave row"
         );
+        // Re-aim (u24): the fields check runs on g17's OWN row.
+        let g17 = rows
+            .iter()
+            .find(|r| r.starts_with("| g17-assistant-mutate"))
+            .expect("g17 row gone");
         for m in [
             "ai/g17",
             "ai g17:",
@@ -450,7 +455,7 @@ mod tests {
             "r_g17",
             "u14_parent_check",
         ] {
-            assert!(last.contains(m), "g17 row missing {m}");
+            assert!(g17.contains(m), "g17 row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -498,11 +503,18 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g17;"),
-            "r_g17 must be the LAST pub mod of lib.rs"
-        );
+        let mine = mods
+            .iter()
+            .position(|l| l.trim() == "pub mod r_g17;")
+            .expect("r_g17 registered");
+        // Re-aim (u24): `pub mod r_u24;` appended after.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_u24;"];
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                "unexpected mod after r_g17: {m}"
+            );
+        }
     }
 
     /// (xi) kernel/src recount cell — merged truth carried verbatim

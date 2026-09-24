@@ -508,19 +508,27 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Successor-whitelist (architect merge): U24's `| U` row
+        // may follow — U22's own row stays asserted below.
         assert!(
-            last.starts_with("| U22"),
-            "the last U-ledger U-row must be U22's (found: {last})"
+            last.starts_with("| U22") || last.starts_with("| U24"),
+            "the last U-ledger U-row must be U22's or a successor's (found: {last})"
         );
+        // U22's own row (not necessarily last — successors land after).
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U22"))
+            .expect("the U22 row is still in the ledger");
         for m in [
             "u/22-vmpager",
             "docs/u22.md",
             "u22.cmd.txt",
             "vm-pager",
         ] {
-            assert!(last.contains(m), "U22 row missing {m}");
+            assert!(mine.contains(m), "U22 row missing {m}");
         }
-        // END position: no row of any family follows U22's.
+        // END position: only a whitelisted `| U` successor row may
+        // follow U22's.
         let all: Vec<&str> = tracker[led..]
             .lines()
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
@@ -567,12 +575,18 @@ mod tests {
             .position(|l| *l == "pub mod r_u22;")
             .expect("r_u22 registered");
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_g17;"];
+        const SUCCESSORS: [&str; 2] = ["pub mod r_g17;", "pub mod r_u24;"];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),
                 "unexpected mod after r_u22: {m}"
             );
         }
+        let last_mod = mods.last().expect("no mods");
+        // Successor-whitelist: r_u24 appended at lib.rs END.
+        assert!(
+            *last_mod == "pub mod r_u22;" || *last_mod == "pub mod r_u24;",
+            "the last mod must be r_u22's or a successor's (found: {last_mod})"
+        );
     }
 }

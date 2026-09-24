@@ -9532,3 +9532,4 @@ pub mod r_u22;
 // U-ledger row at END + sidecar + runner shape, and the merged
 // recount cells 246/146,500/570/135.
 pub mod r_g17;
+pub mod r_u24;
