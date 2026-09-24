@@ -220,7 +220,8 @@ mod tests {
         }
         // Parse-surface LoC (a-iommu-corr recount).
         // Re-aim (a-pci-corr): F-PCI-1-5 envelope gates grew dmar 334 -> 350.
-        assert_eq!(read_anchor(DMAR).lines().count(), 350);
+        // Re-aim (pci-r1-corr): F-PCI-REV-1-1 scope-arm grew dmar 350 -> 362.
+        assert_eq!(read_anchor(DMAR).lines().count(), 362);
         assert_eq!(read_anchor(IVRS).lines().count(), 284);
 
         // Bounds constants.
@@ -928,6 +929,7 @@ mod tests {
                 // + a-iommu-corr edits (+489) = merged truth 146,422.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        assert_eq!((files, loc), (246, 146_596), "kernel/src recount drifted");
     }
 }

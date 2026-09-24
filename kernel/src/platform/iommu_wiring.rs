@@ -627,6 +627,17 @@ fn bar_extent(
     let size = match (bars[i] >> 1) & 3 {
         // 64-bit BAR: the mask's upper dword lives in the next slot.
         2 if i + 1 < PCI_BAR_SLOTS => {
+            // F-PCI-REV-1-2: a 64-bit BAR is a PAIR — the decode is
+            // honest only when BOTH dwords probed. `masks[i] = 0` is
+            // the per-slot arm's unarmed record (F-PCI-1-4), and a
+            // zero high slot either marks the unarmed half or names
+            // a non-expressible ~2^64 extent — folding the other
+            // slot's readback in either case fabricates a claimable
+            // window. Refuse the pair instead: `None` journals
+            // `BarUnsized`.
+            if lo == 0 || masks[i + 1] == 0 {
+                return None;
+            }
             let m = (u64::from(masks[i + 1]) << 32) | u64::from(lo & 0xFFFF_FFF0);
             (!m).wrapping_add(1)
         }

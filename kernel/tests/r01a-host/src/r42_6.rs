@@ -371,8 +371,9 @@ mod tests {
         // Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
         // tails gained an a-lo-corr recount row each.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-        const RECOUNT_CELL: usize = 146_573;
-        const DOC_CELL: &str = "146,573";
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        const RECOUNT_CELL: usize = 146_596;
+        const DOC_CELL: &str = "146,596";
         assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.

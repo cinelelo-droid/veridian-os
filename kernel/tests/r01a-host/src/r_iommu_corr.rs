@@ -753,6 +753,7 @@ mod tests {
         // Re-aim (iommu-r1-corr): +66 iommu/ LoC → 146,500.
                 // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        assert_eq!((files, loc), (246, 146_596), "kernel/src recount drifted");
     }
 }

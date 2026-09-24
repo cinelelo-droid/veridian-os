@@ -467,22 +467,36 @@ mod tests {
 
     // ── Axis 7: findings + fidelity + bookkeeping ────────────────
 
-    /// The two filed residuals are frozen with their evidence:
-    /// F-PCI-REV-1-1 — the hop-domain gate applies to EVERY scope
-    /// type in `parse_device_scopes` while the richer adapters gate
-    /// it only inside the PCI scope-type arms; F-PCI-REV-1-2 —
-    /// `bar_extent`'s 64-bit pair decode combines `masks[i+1]` with
-    /// a possibly-unarmed `masks[i] = 0`, no pair-level armed
-    /// verdict.
+    /// The two filed residuals are re-aimed at the fixed truth:
+    /// F-PCI-REV-1-1 — RESOLVED (pci-r1-corr): the hop-domain gate
+    /// now lives INSIDE the PCI scope-type arm
+    /// (`matches!(scope_type, ENDPOINT | BRIDGE)`) — unknown scope
+    /// types keep the record and skip path interpretation, matching
+    /// the richer adapters ("do not interpret path", never refuse);
+    /// F-PCI-REV-1-2 — RESOLVED (pci-r1-corr): `bar_extent`'s 64-bit
+    /// pair decode refuses unless BOTH dwords probed — `None`
+    /// journals `BarUnsized`, never a fabricated extent.
     #[test]
     fn axis7_residuals_frozen_at_merged_tip() {
         let dmar = read_anchor(DMAR);
         let body = fn_body(&dmar, "fn parse_device_scopes(");
-        // F-PCI-REV-1-1: uniform (not type-scoped) in the collector.
+        // Re-aim (pci-r1-corr): F-PCI-REV-1-1 resolved — the gate
+        // sits inside the matches! arm: arm < hop loop < gate (the
+        // uniform reserved/parity checks stay outside it).
         assert!(body.contains("device > 31 || function > 7"));
+        let fb = flat(&body);
+        let arm_pos = fb
+            .find("matches!(scope_type,DMAR_SCOPE_TYPE_ENDPOINT|DMAR_SCOPE_TYPE_BRIDGE)")
+            .expect("PCI scope-type arm moved");
+        let loop_pos = fb
+            .find("forhopin0..declared_path_len")
+            .expect("hop loop moved");
+        let gate_pos = fb
+            .find("device>31||function>7")
+            .expect("hop gate moved");
         assert!(
-            !body.contains("DMAR_SCOPE_TYPE") && !body.contains("matches!"),
-            "the domain gate gained type-scoping — re-review the nit"
+            arm_pos < loop_pos && loop_pos < gate_pos,
+            "hop gate left the PCI scope-type arm — re-review"
         );
         // Both adapters keep the domain gate type-scoped: dma's
         // matches! arm covers ENDPOINT|BRIDGE; routing's match arm
@@ -492,14 +506,27 @@ mod tests {
         let routing = read_anchor(ROUTING_ADAPTER);
         assert!(routing.contains("DMAR_SCOPE_TYPE_ENDPOINT =>"));
         assert!(dma.contains("do not interpret path"));
-        // F-PCI-REV-1-2: the pair decode still folds masks[i+1]
-        // without requiring armed[i].
+        // Re-aim (pci-r1-corr): F-PCI-REV-1-2 resolved — the 64-bit
+        // arm now requires BOTH dwords probed before the combine:
+        // arm < pair-level refusal < decode, and the `None` →
+        // `BarUnsized` journal channel is unchanged.
         let wiring = read_anchor(WIRING);
         let ext = fn_body(&wiring, "fn bar_extent(");
         assert!(ext.contains("(u64::from(masks[i + 1]) << 32) | u64::from(lo & 0xFFFF_FFF0)"));
+        let fe = flat(&ext);
+        let split_pos = fe.find("2ifi+1<PCI_BAR_SLOTS=>").expect("64-bit arm moved");
+        let refuse_pos = fe
+            .find("lo==0||masks[i+1]==0{returnNone;")
+            .expect("pair-level refusal moved");
+        let decode_pos = fe.find("(u64::from(masks[i+1])<<32)").expect("pair decode moved");
         assert!(
-            !ext.contains("armed"),
-            "bar_extent gained a pair-level armed verdict — re-review the nit"
+            split_pos < refuse_pos && refuse_pos < decode_pos,
+            "pair decode lost its armed verdict — re-review"
+        );
+        assert!(
+            wiring.contains("let Some(len) = extent else")
+                && wiring.contains("EndpointMmioVerdict::BarUnsized"),
+            "None -> BarUnsized journal channel moved"
         );
     }
 
@@ -610,7 +637,9 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_pci_r1_corr;"];
+        // Re-aim (pci-r1-corr): the r1 corrective's pins join the
+        // whitelist below r_pci_rev1.
+        const SUCCESSORS: [&str; 2] = ["pub mod r_pci_r1_corr;", "pub mod r_pci_rev1_corr;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_pci_rev1;")
@@ -649,7 +678,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_573, 570, 135),
+            (246, 146_596, 570, 135), // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
             "kernel/src recount drifted off merged truth"
         );
     }

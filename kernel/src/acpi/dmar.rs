@@ -300,22 +300,34 @@ fn parse_device_scopes(
         let declared_path_len = (length - 6) / 2;
         let mut path = Vec::new();
         let mut path_truncated = false;
-        for hop in 0..declared_path_len {
-            let device = bytes[offset + 6 + 2 * hop];
-            let function = bytes[offset + 6 + 2 * hop + 1];
-            // F-PCI-1-5: every hop names a real PCI coordinate —
-            // device <= 31, function <= 7, `PciBdf::new`'s domain.
-            // Refusing out-of-range hops at the envelope unifies the
-            // downstream postures on the strictest semantic: neither
-            // the join's whole-install abort nor the collectors' skip
-            // can fire on a parsed table.
-            if device > 31 || function > 7 {
-                return Err(AcpiError::InvalidDmar);
-            }
-            let entry = DeviceScopePath { device, function };
-            if path.push(entry).is_err() {
-                path_truncated = true;
-                break;
+        // F-PCI-REV-1-1: the hop-domain gate lives inside the PCI
+        // scope-type arm, matching both richer adapters — only
+        // ENDPOINT/BRIDGE records declare a {dev,fn} PCI path to
+        // interpret. Unknown/future scope types keep the record but
+        // skip path interpretation ("do not interpret path"): their
+        // encoding is open, so gating it could refuse a valid scope —
+        // and the whole DMAR with it.
+        if matches!(
+            scope_type,
+            DMAR_SCOPE_TYPE_ENDPOINT | DMAR_SCOPE_TYPE_BRIDGE
+        ) {
+            for hop in 0..declared_path_len {
+                let device = bytes[offset + 6 + 2 * hop];
+                let function = bytes[offset + 6 + 2 * hop + 1];
+                // F-PCI-1-5: every hop names a real PCI coordinate —
+                // device <= 31, function <= 7, `PciBdf::new`'s domain.
+                // Refusing out-of-range hops at the envelope unifies
+                // the downstream postures on the strictest semantic:
+                // neither the join's whole-install abort nor the
+                // collectors' skip can fire on a parsed table.
+                if device > 31 || function > 7 {
+                    return Err(AcpiError::InvalidDmar);
+                }
+                let entry = DeviceScopePath { device, function };
+                if path.push(entry).is_err() {
+                    path_truncated = true;
+                    break;
+                }
             }
         }
 

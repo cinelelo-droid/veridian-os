@@ -380,6 +380,7 @@ mod tests {
         }
         // Re-aim (a-pci-corr): the corrective's +73 LoC over the
         // a-lo-corr merged truth 146_500 → 246 / 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        assert_eq!((files, loc), (246, 146_596), "kernel/src recount drifted");
     }
 }

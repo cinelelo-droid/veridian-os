@@ -133,7 +133,8 @@ mod tests {
     // Re-aim (a-lo-corr merge): iommu-r1 +66 then a-lo -153 object/
     // + loader/vmm/consumer/abi → 246 files / 146,500 / 570 / 135.
     // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
-    const EXPECT_LOC: usize = 146_573;
+    // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+    const EXPECT_LOC: usize = 146_596;
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;
 

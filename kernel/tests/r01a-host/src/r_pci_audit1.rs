@@ -615,6 +615,7 @@ mod tests {
         // 146_500 merged base (capchain +34, ecam +13, mcfg +12,
         // dmar +25, main +39 minus the net of removed lines) →
         // 246 / 146,573.
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        assert_eq!((files, loc), (246, 146_596), "kernel/src recount drifted");
     }
 }

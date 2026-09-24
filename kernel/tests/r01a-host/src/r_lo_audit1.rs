@@ -797,6 +797,7 @@ mod tests {
                 // Re-aim (a-lo-corr): post-fix cell — the dead module's two
         // files are gone; the loader/vmm/consumer/abi edits net +12.
         // Re-aim (a-pci-corr): the 246, 146_500 cell -> 246, 146_573 (+73 LoC).
-        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+        // Re-aim (pci-r1-corr): +23 kernel/src LoC — 146_573 -> 146,596.
+        assert_eq!((files, loc), (246, 146_596), "kernel/src recount drifted");
     }
 }
