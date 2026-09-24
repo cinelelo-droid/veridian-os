@@ -9245,3 +9245,12 @@ pub mod r_tcb_rev1;
 // 8/6/0 dying write census, the 13/15 gen surface, and the
 // report/ledger-row-END/sidecar fields.
 pub mod r_tcb_r1_corr;
+
+// r_urt_audit1 — audit-urt-1 lane pins: the URT-1 report shape,
+// verdict cells, per-finding anchors (head/wc folded short-Ok
+// without n < want, the /-name parent-check divergence, the
+// exec_write unguarded err_code decode, the assist_turn pad
+// capture), the conformant pull-leg/grammar/mutation/authority
+// censuses, note anchors, census cells, ledger-row-END + sidecar
+// fields, README tally, and the kernel/src recount cell.
+pub mod r_urt_audit1;

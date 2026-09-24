@@ -1,0 +1,612 @@
+//! Lane `audit/urt-1` (audit-urt-1): the twenty-second external
+//! adversarial audit cycle — userland_rt + the toolcall/shell
+//! execution surface, never dedicated-audited (every G/U wave
+//! landed here): `userland_rt/src/toolcall.rs` whole (the
+//! `[[tool:verb|args]]` exec arms, the client-executed door
+//! machinery, the pull-leg census), `userland_rt/src/lib.rs` whole
+//! (pull_bounded/d3_pull_word/vfs_read_bulk/registry client),
+//! `shared/src/assist_toolcall.rs` whole (the grammar parse),
+//! `shell/src/main.rs` whole (the U13..U19 verbs + dispatch),
+//! the contract crates, and `user/ask`/`user/bulkread`.
+//! Conventions replicated verbatim. The pins are the structural
+//! cells the report's `findings-filed` verdict stands on. Audit
+//! lanes fix nothing outside their own pins file.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the report exists at `docs/audits/AUDIT-REPORT-URT-1.md`,
+//!     names the audited tree `e89192b9`, covers all six
+//!     commissioned surfaces with verdicts, and carries every
+//!     required section;
+//!   * all four F-URT-1-N entries carry the entry fields and
+//!     `Audit lane does not fix`; all nine A-URT-1-N notes land;
+//!   * every load-bearing anchor re-derives at HEAD by content
+//!     search — F-URT-1-1's `cmd_head`/`cmd_wc` `Ok(n)`-with-no-
+//!     `n < want` shape against the five sibling legs that carry
+//!     it, F-URT-1-2's `u14_parent_check` caller census (five
+//!     gated verbs vs five ungated), F-URT-1-3's unguarded
+//!     `d3_vfs_err_code(r)` inside `exec_write` under `fs_is_err`
+//!     (vs the file's own `err_code_or_io`), F-URT-1-4's
+//!     whole-word `sink(&b)`+capture under the byte-length bound;
+//!   * conformant anchors — the armed-or-can't-know pull census,
+//!     the grammar's refusal needles, the bound↔site cells, the
+//!     tmpfs-only mutation gate, the caller-door authority shape,
+//!     ServiceName's unreachable assert;
+//!   * the `| audit-urt-1 |` row is the last row of `## U-ledger`
+//!     and the sidecar exists at the convention path.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audits/AUDIT-REPORT-URT-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-urt-1.cmd.txt";
+    const README_MD: &str = "docs/audits/README.md";
+    const TOOLCALL: &str = "userland_rt/src/toolcall.rs";
+    const URT_LIB: &str = "userland_rt/src/lib.rs";
+    const ASTOOL: &str = "shared/src/assist_toolcall.rs";
+    const ASCONTRACT: &str = "shared/src/assist_contract.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const D3: &str = "shared/src/d3_contract.rs";
+    const SPAWN: &str = "shared/src/spawn_contract.rs";
+    const ASK: &str = "user/ask/src/main.rs";
+    const BULKREAD: &str = "user/bulkread/src/main.rs";
+    const TYPES: &str = "libveridian/src/types.rs";
+    const IPC: &str = "libveridian/src/ipc.rs";
+    const TMPFS: &str = "tmpfs/src/main.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    /// Count occurrences of a needle in a source string.
+    fn count_occurrences(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    /// Slice a function body by signature needle -> the next item
+    /// boundary (these files declare fns at column 0, so the slice
+    /// ends at the next `fn`/`pub fn`/doc-comment/attribute/const).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = [
+            "\nfn ", "\npub fn ", "\n///", "\n#[", "\nimpl ",
+            "\nconst ", "\npub const ", "\nstatic ", "\nmod ",
+        ]
+        .iter()
+        .filter_map(|b| tail[1..].find(b).map(|i| 1 + i))
+        .min()
+        .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    /// The report exists at the convention path, names the audited
+    /// tree, covers every commissioned surface with a verdict, and
+    /// carries the mandated sections.
+    #[test]
+    fn report_present_with_surface_rows_sections_and_verdict() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("AUDIT-REPORT-URT-1"));
+        assert!(report.contains("e89192b9"));
+        assert!(report.contains("findings-filed"));
+        assert!(report.contains("0c/0M/1m/3n"));
+        // Six commissioned surfaces in §A.
+        for marker in [
+            "grammar + parse",
+            "toolcall exec surface",
+            "shell verbs + dispatch",
+            "userland_rt core",
+            "registry client calls",
+            "user/* binaries",
+        ] {
+            assert!(
+                report.contains(marker),
+                "missing surface row: {}",
+                marker
+            );
+        }
+        // Mandated sections.
+        for section in [
+            "## A. Surfaces table",
+            "## B. Surface dispositions",
+            "## Findings",
+            "## C. Coverage matrix",
+            "## E. Findings summary",
+            "## F. Context register",
+            "## G. Gaps",
+            "## H. Recommendations",
+            "## I. Verdict command summary",
+        ] {
+            assert!(report.contains(section), "missing section {}", section);
+        }
+    }
+
+    /// Every F-URT-1-N id appears with its severity tag and the
+    /// audit lane's "does not fix" discipline marker; every
+    /// A-URT-1-N note id lands.
+    #[test]
+    fn finding_field_blocks_and_ids() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("F-URT-1-1 (minor)"));
+        for n in 2..=4 {
+            let tag = format!("F-URT-1-{} (nit)", n);
+            assert!(report.contains(&tag), "missing nit tag {}", tag);
+        }
+        for n in 1..=4 {
+            let id = format!("F-URT-1-{}", n);
+            assert!(report.contains(&id), "missing finding {}", id);
+        }
+        for n in 1..=9 {
+            let id = format!("A-URT-1-{}", n);
+            assert!(report.contains(&id), "missing note {}", id);
+        }
+        assert!(report.contains("Audit lane does not fix"));
+    }
+
+    /// Census pins — file LoC and the bounds constants the report's
+    /// numbers stand on.
+    #[test]
+    fn census_counts_and_constants() {
+        for (path, loc) in [
+            (TOOLCALL, 2134usize),
+            (URT_LIB, 677),
+            (ASTOOL, 812),
+            (ASCONTRACT, 652),
+            (SHELL, 5641),
+            (D3, 426),
+            (SPAWN, 414),
+            (ASK, 501),
+            (BULKREAD, 504),
+            (TYPES, 183),
+            (IPC, 137),
+            (TMPFS, 660),
+        ] {
+            assert_eq!(
+                read_anchor(path).lines().count(),
+                loc,
+                "{} LoC drift",
+                path
+            );
+        }
+        // toolcall/shared bounds.
+        let tc = read_anchor(TOOLCALL);
+        let at = read_anchor(ASTOOL);
+        for needle in [
+            "TOOL_TAG_MAX",
+            "TOOL_TAG_INNER_MAX",
+            "TOOL_CALL_MAX",
+            "TOOL_RESULT_MAX",
+            "TOOL_ROW_MAX",
+            "TOOL_BUDGET",
+            "TOOL_WRITE_PREFIX",
+            "TOOL_WRITE_SLUG_MAX",
+            "TOOL_WRITE_TEXT_MAX",
+            "TOOL_WIN_MAX",
+            "TOOL_HEAD_LINES",
+            "MEM_FILES_MAX",
+            "MEM_INJECT_FILE_MAX",
+            "MEM_INJECT_TOTAL_MAX",
+        ] {
+            assert!(
+                tc.contains(needle) || at.contains(needle),
+                "bound {} missing",
+                needle
+            );
+        }
+        for needle in [
+            "LOOKUP_RETRIES",
+            "ASK_SETTLE_SPINS",
+            "ASK_STALE_MAX",
+            "ASK_MAX_NEW",
+        ] {
+            assert!(tc.contains(needle), "bound {} missing", needle);
+        }
+        // shell bounds.
+        let sh = read_anchor(SHELL);
+        for needle in [
+            "LINE_CAP",
+            "VFS_NAME_CAP",
+            "VFS_READ_WINDOW",
+            "GREP_LINE_MAX",
+            "HEAD_MAX_BYTES",
+            "WC_MAX_BYTES",
+            "TAIL_MAX_BYTES",
+            "TAIL_SLOTS",
+            "CHAIN_MAX",
+        ] {
+            assert!(sh.contains(needle), "shell bound {} missing", needle);
+        }
+        // contract + provider bounds.
+        let d3 = read_anchor(D3);
+        let sp = read_anchor(SPAWN);
+        let ac = read_anchor(ASCONTRACT);
+        let tf = read_anchor(TMPFS);
+        assert!(d3.contains("D3_BULK_MAX"));
+        assert!(d3.contains("D3_VFS_WRITE_BYTES"));
+        assert!(d3.contains("D3_VFS_ERR_IO"));
+        assert!(sp.contains("SPAWN_ROW_WORDS"));
+        assert!(ac.contains("ASSIST_MAX_PROMPT_BYTES"));
+        assert!(ac.contains("ASSIST_MAX_OUT_BYTES"));
+        assert!(ac.contains("ASSIST_CHUNK_BYTES"));
+        assert!(tf.contains("TMPFS_MAX_FILES"));
+        assert!(tf.contains("TMPFS_ARENA_BYTES"));
+    }
+
+    /// F-URT-1-1 — `cmd_head`/`cmd_wc` accept `vfs_read_bulk`'s
+    /// folded short-`Ok` without `n < want`; all five sibling legs
+    /// carry the recheck. Pin the shape, not the fix — audit lane
+    /// does not fix.
+    #[test]
+    fn f_urt_1_1_head_wc_no_want_recheck() {
+        let shell = read_anchor(SHELL);
+        let lib = read_anchor(URT_LIB);
+        // The shared fold exists — Ambiguous|Lapsed → short Ok.
+        let bulk = fn_body(&lib, "pub fn vfs_read_bulk(");
+        assert!(flat(bulk).contains("PullDrain::Ambiguous{got,..}|PullDrain::Lapsed{got}=>{Ok((got*8).min(buf.len())asu64)}"));
+        // head: the Ok arm scans `min(n, flen - consumed)` with no
+        // `n < n_want`/`n < want` trip.
+        let head = fn_body(&shell, "fn cmd_head(");
+        assert!(head.contains("vfs_read_bulk"));
+        assert!(head.contains("flen - consumed"));
+        assert!(
+            !head.contains("if n < want") && !head.contains("if n < n_want"),
+            "cmd_head gained the n < want recheck"
+        );
+        let wc = fn_body(&shell, "fn cmd_wc(");
+        assert!(wc.contains("vfs_read_bulk"));
+        assert!(wc.contains("flen - consumed"));
+        assert!(
+            !wc.contains("if n < want") && !wc.contains("if n < n_want"),
+            "cmd_wc gained the n < want recheck"
+        );
+        // The five sibling legs carry the convention.
+        let fscopy = fn_body(&shell, "fn fs_copy(");
+        assert!(fscopy.contains("n < want"));
+        let grep = fn_body(&shell, "fn cmd_grep(");
+        assert!(grep.contains("n < want"));
+        let scan = fn_body(&shell, "fn scan_lines(");
+        assert!(scan.contains("n < want"));
+        let u17rb = fn_body(&shell, "fn u17_read_bytes(");
+        assert!(u17rb.contains("want"));
+        let u17sl = fn_body(&shell, "fn u17_scan_lines(");
+        assert!(u17sl.contains("n < want"));
+        // toolcall's window carries the honest `got`/`more_file`.
+        let tc = read_anchor(TOOLCALL);
+        let rw = fn_body(&tc, "fn read_window(");
+        assert!(rw.contains("more_file"));
+    }
+
+    /// F-URT-1-2 — `/`-in-name grammar divergence: the parent
+    /// check gates five mutating verbs while five siblings carry
+    /// the byte verbatim.
+    #[test]
+    fn f_urt_1_2_parent_check_divergence() {
+        let shell = read_anchor(SHELL);
+        assert!(shell.contains("fn u14_parent_check"));
+        // Five gated verbs.
+        for verb in ["mkdir", "touch", "rmdir", "echo", "sed"] {
+            let needle = format!("u14_parent_check(con, \"{verb}\"");
+            assert!(
+                shell.contains(&needle),
+                "expected gated verb {verb}"
+            );
+        }
+        // Five ungated mutating verbs.
+        for (sig, name) in [
+            ("fn cmd_write(", "write"),
+            ("fn cmd_append(", "append"),
+            ("fn cmd_rm(", "rm"),
+            ("fn cmd_cp(", "cp"),
+            ("fn cmd_mv(", "mv"),
+        ] {
+            let body = fn_body(&shell, sig);
+            assert!(
+                !body.contains("u14_parent_check"),
+                "{name} gained the parent check"
+            );
+        }
+        // Count the callers: exactly five `u14_parent_check(` uses
+        // outside the definition itself.
+        let uses = count_occurrences(&shell, "u14_parent_check(con,");
+        assert_eq!(uses, 5, "u14_parent_check caller census drifted");
+    }
+
+    /// F-URT-1-3 — `exec_write`'s WRITE reply decodes
+    /// `d3_vfs_err_code` unguarded under `fs_is_err`; the file's
+    /// own `err_code_or_io` exists unconverted at this site.
+    #[test]
+    fn f_urt_1_3_write_reply_unguarded_err_code() {
+        let tc = read_anchor(TOOLCALL);
+        let body = fn_body(&tc, "fn exec_write(");
+        assert!(body.contains("fs_is_err(r)"));
+        assert!(body.contains("d3::d3_vfs_err_code(r)"));
+        // Sibling sites in the same file gate the decode first.
+        assert!(tc.contains("fn err_code_or_io("));
+        let eci = fn_body(&tc, "fn err_code_or_io(");
+        assert!(eci.contains("d3_vfs_err_reply"));
+        // fs_is_err's band includes the lapse sentinels — the
+        // miscoded-code reach.
+        assert!(tc.contains("u64::MAX"));
+    }
+
+    /// F-URT-1-4 — `assist_turn` sinks and captures each pulled
+    /// word whole: `pulled >= bound` bounds termination, not the
+    /// capture extent — no byte-edge trim on the tail word.
+    #[test]
+    fn f_urt_1_4_armed_pull_pad_capture() {
+        let tc = read_anchor(TOOLCALL);
+        let body = fn_body(&tc, "pub fn assist_turn(");
+        assert!(body.contains("if out.pulled >= bound"));
+        assert!(body.contains("sink(&b)"));
+        assert!(body.contains("out.captured += 1"));
+        assert!(body.contains("out.pulled += 8"));
+        assert!(
+            !body.contains("bound - out.pulled") && !body.contains(".min(bound"),
+            "assist_turn gained a byte-edge trim"
+        );
+        // Sibling armed legs trim to the declared length.
+        let memc = fn_body(&tc, "fn mem_collect(");
+        assert!(memc.contains("(got * 8).min(cap)"));
+        let contract = read_anchor(ASCONTRACT);
+        assert!(contract.contains("len"));
+    }
+
+    /// Conformant — the pull-leg census: every NEXT/pull leg in
+    /// the exec surface is armed-length or can't-know-typed.
+    #[test]
+    fn conformant_pull_leg_census() {
+        let tc = read_anchor(TOOLCALL);
+        // Armed legs.
+        let cat = fn_body(&tc, "fn exec_cat(");
+        assert!(cat.contains("armed.div_ceil(8)"));
+        assert!(cat.contains("usize::MAX")); // can't-know fallback
+        let rw = fn_body(&tc, "fn read_window(");
+        assert!(rw.contains("(win as usize).div_ceil(8)"));
+        assert!(rw.contains("usize::MAX"));
+        let ps = fn_body(&tc, "fn exec_ps(");
+        assert!(ps.contains("count as u64) * sc::SPAWN_ROW_WORDS"));
+        let stat = fn_body(&tc, "fn exec_stat(");
+        assert!(stat.contains("d3::D3_VFS_STAT_WORDS"));
+        let memc = fn_body(&tc, "fn mem_collect(");
+        assert!(memc.contains("cap.div_ceil(8)"));
+        // Can't-know legs carry the MAX arm.
+        let lsr = fn_body(&tc, "fn ls_rows(");
+        assert!(lsr.contains("usize::MAX"));
+        let md = fn_body(&tc, "fn mem_drain(");
+        assert!(md.contains("usize::MAX"));
+        // The shared machinery.
+        let lib = read_anchor(URT_LIB);
+        assert!(lib.contains("pub fn pull_bounded("));
+        assert!(lib.contains("pub fn d3_pull_bounded("));
+        assert!(lib.contains("pub enum PullWord"));
+        let pw = fn_body(&lib, "pub fn d3_pull_word(");
+        assert!(pw.contains("PullWord::Lapsed"));
+        assert!(pw.contains("PullWord::Sentinel"));
+        assert!(pw.contains("PullWord::Data"));
+    }
+
+    /// Conformant — grammar refusals + bound↔site cells + the
+    /// tmpfs-only mutation gate.
+    #[test]
+    fn conformant_grammar_bounds_and_mutation() {
+        let at = read_anchor(ASTOOL);
+        let tc = read_anchor(TOOLCALL);
+        let sh = read_anchor(SHELL);
+        // The tag window is TOOL_TAG_MAX-bounded.
+        let ft = fn_body(&at, "fn find_tag(");
+        assert!(ft.contains("TOOL_TAG_MAX"));
+        // mem_name_ok fences `assist_mem_` + slug grammar.
+        let mn = fn_body(&at, "pub fn mem_name_ok(");
+        assert!(mn.contains("TOOL_WRITE_PREFIX"));
+        assert!(mn.contains("TOOL_WRITE_SLUG_MAX"));
+        assert!(at.contains("\"assist_mem_\""));
+        // exec_write binds literal "tmpfs" + census-before-create.
+        let ew = fn_body(&tc, "fn exec_write(");
+        assert!(ew.contains("mem_name_ok"));
+        assert!(ew.contains("vfs_bind(\"tmpfs\")"));
+        assert!(ew.contains("MEM_FILES_MAX"));
+        // TOOL_BUDGET binds at the loop.
+        let tl = fn_body(&tc, "pub fn tool_loop(");
+        assert!(tl.contains("TOOL_BUDGET"));
+        // shell mutating verbs all gate bare names — the U14 verbs
+        // funnel `u14_write_gate`; write/append/rm/cp/mv carry the
+        // same `bare names are read-path` arm inline.
+        let wg = fn_body(&sh, "fn u14_write_gate");
+        assert!(wg.contains("bare names are read-path"));
+        for verb in [
+            "fn cmd_write(", "fn cmd_append(", "fn cmd_rm(",
+            "fn cmd_cp(", "fn cmd_mv(", "fn cmd_mkdir(",
+            "fn cmd_touch(", "fn cmd_rmdir(", "fn cmd_echo(",
+            "fn cmd_sed(",
+        ] {
+            let body = fn_body(&sh, verb);
+            assert!(
+                body.contains("u14_write_gate")
+                    || body.contains("bare names are read-path"),
+                "{verb} lost the bare-name gate"
+            );
+        }
+    }
+
+    /// Conformant — authority: exec arms bind via the CALLER's own
+    /// registry slot; lookup decode; ServiceName's ≤32 assert is
+    /// construction-side and unreachable through audited callers.
+    #[test]
+    fn conformant_authority_and_registry() {
+        let tc = read_anchor(TOOLCALL);
+        let lib = read_anchor(URT_LIB);
+        let ipc = read_anchor(IPC);
+        // vfs_bind resolves through the caller's own REG slot.
+        let vb = fn_body(&tc, "fn vfs_bind(");
+        assert!(vb.contains("lookup_service(REG"));
+        // exec_lookup revokes the probed cap.
+        let el = fn_body(&tc, "fn exec_lookup(");
+        assert!(el.contains("cnode_revoke"));
+        // lookup_service: retry-bounded + status/cap decode.
+        let ls = fn_body(&lib, "pub fn lookup_service(");
+        assert!(ls.contains("0..retries"));
+        assert!(ls.contains("extra_caps_count > 0"));
+        assert!(ls.contains("u64::MAX"));
+        // register_service deposits cap_transfer[0].
+        let rs = fn_body(&lib, "pub fn register_service(");
+        assert!(rs.contains("cap_transfer[0]"));
+        // ServiceName asserts the 32-byte wire field at construction.
+        let fs = fn_body(&ipc, "pub fn from_str(");
+        assert!(fs.contains("bytes.len() <= 32"));
+    }
+
+    /// Note anchors — the A-URT-1 cells re-derive at HEAD.
+    #[test]
+    fn conformant_note_anchors() {
+        let lib = read_anchor(URT_LIB);
+        let sh = read_anchor(SHELL);
+        let d3 = read_anchor(D3);
+        // A-2: CALL replies carry no provenance — zeroed fields.
+        let cdu = fn_body(&lib, "pub fn call_deadline_us(");
+        assert!(flat(cdu).contains("out.badge=0;"));
+        assert!(flat(cdu).contains("out.sender_tid=0;"));
+        // A-3: fs_stat_typed checks `len`, returns `ty` unchecked.
+        let st = fn_body(&sh, "fn fs_stat_typed(");
+        assert!(st.contains("fs_is_err(len)"));
+        assert!(!st.contains("fs_is_err(ty)"));
+        // A-4: tail's 1-byte probe takes `Ok(_)` unchecked.
+        let tail = fn_body(&sh, "fn cmd_tail(");
+        assert!(tail.contains("vfs_read_bulk(ep, fd, 1, &mut probe)"));
+        assert!(tail.contains("Ok(_) => probe[0] != b'\\n'"));
+        // A-6: the stale "16 KiB" comment vs the 4096 const.
+        assert!(d3.contains("16 KiB") || d3.contains("16KiB"));
+        assert!(d3.contains("4096"));
+        // A-8: no var-expansion machinery — `$` never expands.
+        assert!(!sh.contains("export"), "shell gained an export verb");
+        // exec_ps's armed total rides the provider's count.
+        let tc = read_anchor(TOOLCALL);
+        let ps = fn_body(&tc, "fn exec_ps(");
+        assert!(ps.contains("SPAWN_ROW_WORDS"));
+    }
+
+    /// The `| audit-urt-1 |` row is the LAST row of `## U-ledger`
+    /// (only whitelisted families may follow) and carries the
+    /// lane's fields.
+    #[test]
+    fn ledger_row_at_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| audit-urt-1 |")
+            .expect("audit-urt-1 ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "audit/urt-1",
+            "AUDIT-REPORT-URT-1.md",
+            "e89192b9",
+            "findings-filed",
+            "F-URT-1-1",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        // Only whitelisted lane prefixes may follow the row.
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    t.starts_with("| audit-")
+                        || t.starts_with("| a-")
+                        || t.starts_with("| tcb-")
+                        || t.starts_with("| cnode-")
+                        || t.starts_with("| vmm-")
+                        || t.starts_with("| U")
+                        || t.starts_with("| sys")
+                        || t.starts_with("| virt-")
+                        || t.starts_with("| arch-")
+                        || t.starts_with("| boot-")
+                        || t.starts_with("| comp-")
+                        || t.starts_with("| ulib-")
+                        || t.starts_with("| ipc-")
+                        || t.starts_with("| mem-")
+                        || t.starts_with("| sch-")
+                        || t.starts_with("| cap-")
+                        || t.starts_with("| contrib")
+                        || t.starts_with("| G")
+                        || t.starts_with("| i")
+                        || t.starts_with("| u")
+                        || t.starts_with("| corr"),
+                    "ledger row after audit-urt-1 not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "METHOD", "PINS", "GATES", "VERDICT", "audit/urt-1",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// README tally counts twenty-two cycles with this report's row.
+    #[test]
+    fn readme_tally_counts_twentytwo() {
+        let readme = read_anchor(README_MD);
+        assert!(readme.contains("AUDIT-REPORT-URT-1.md"));
+        let idx = readme
+            .find("findings-filed")
+            .expect("README tally line missing");
+        let tail = &readme[idx..];
+        let num_start = tail
+            .find(char::is_numeric)
+            .expect("tally count missing");
+        let num_end = tail[num_start..]
+            .find(|c: char| !c.is_numeric())
+            .map(|i| num_start + i)
+            .unwrap();
+        let n: u32 = tail[num_start..num_end].parse().unwrap();
+        assert!(n >= 21, "README findings-filed tally {n} < 21");
+        // Row | 22 | must name this report.
+        assert!(readme.contains("| 22 |"), "README row 22 missing");
+        let row_pos = readme.find("| 22 |").unwrap();
+        let row_end = readme[row_pos..]
+            .find('\n')
+            .map(|i| row_pos + i)
+            .unwrap();
+        let row = &readme[row_pos..row_end];
+        assert!(row.contains("AUDIT-REPORT-URT-1.md"));
+    }
+
+    /// Recount cell — kernel/src census at the audited tree.
+    #[test]
+    fn kernel_src_recount_cell() {
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    loc += std::fs::read(&p)
+                        .expect("rs unreadable")
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count();
+                }
+            }
+        }
+        assert_eq!((files, loc), (248, 145_847), "kernel/src recount drifted");
+    }
+}
