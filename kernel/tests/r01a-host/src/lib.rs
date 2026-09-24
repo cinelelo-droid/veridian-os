@@ -9480,3 +9480,11 @@ pub mod r_plat_wire1;
 // r_u21 — A-U21-PIPES lane pins: pipe sentinel parse-order, census, staged execution,
 //   status propagation, refusal classes, consumer arms, R-U-4, ledger + runner shape.
 pub mod r_u21;
+// plat-wire-rev-1: the review lane's pins — the bounded walk's
+// validate-before-deref + first-seen invariants, the degrade/graduate
+// split, the closed witness-flag census (3+1 writers) and sole
+// non-synthetic entry path, both declares_msi arms evidence-gated,
+// the four filed findings frozen at current truth, the zero-caller
+// boundary non-vacuous, report shape + ledger-row-END + sidecar
+// fields + the merged recount cells.
+pub mod r_plat_wire_rev1;
