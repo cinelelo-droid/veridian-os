@@ -207,6 +207,65 @@ fn con_hello(con: u64) -> bool {
     false
 }
 
+/// Read one edited input line — the shared line discipline the top
+/// loop and `edit`'s sub-REPL both run: printable ASCII accumulates
+/// to `buf`'s bound (overflow bytes drop), backspace writes the
+/// `\x08 \x08` erase (the rx worker already echoed the byte), CR/LF
+/// ends the line and returns its length. Empty rx rings poll under
+/// `RX_POLL_SPINS`; a con_read ERR streak logs once per run on COM1 —
+/// the console itself is the suspect channel there, so the marker
+/// goes via SYS_PRINT.
+fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
+    let mut len = 0usize;
+    let mut err_streak = 0u32;
+    loop {
+        let byte = match con_read(con) {
+            ConRead::Byte(b) => {
+                err_streak = 0;
+                b
+            }
+            ConRead::None => {
+                for _ in 0..RX_POLL_SPINS {
+                    let _ = yield_now();
+                }
+                continue;
+            }
+            ConRead::Err(code) => {
+                // m-U-5: a busy/error reply is never "no byte" —
+                // surface the class once per consecutive streak on
+                // the debug channel (the console itself is the
+                // suspect channel, so report via SYS_PRINT).
+                if err_streak == 0 {
+                    print("[SHELL] con_read ERR=");
+                    print_dec(code);
+                    print("\n");
+                }
+                err_streak = err_streak.saturating_add(1);
+                for _ in 0..RX_POLL_SPINS {
+                    let _ = yield_now();
+                }
+                continue;
+            }
+        };
+        match byte {
+            b'\r' | b'\n' => return len,
+            0x08 | 0x7f => {
+                if len > 0 {
+                    len -= 1;
+                    let _ = con_write(con, b"\x08 \x08");
+                }
+            }
+            0x20..=0x7e => {
+                if len < buf.len() {
+                    buf[len] = byte;
+                    len += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 // ── registry probe (ps / domains / mounts) ────────────────────────
 
 /// Probe one name - `Some(slot)` deposits the door copy which we
@@ -5346,9 +5405,519 @@ fn print_dec_sid(con: u64, v: u32) {
     con_write(con, &num[i..]);
 }
 
+// ── U20: `edit` — the in-shell line editor (ed-subset) ────────────
+//
+// `edit <tmp:path>` stages the file's lines in the shared
+// `SORT_LINES`/`SORT_LENS` arena (no new statics — the sibling wave's
+// staging discipline verbatim) and enters a sub-REPL on the shell's
+// own line discipline (`con_read_line`), prompting `ed> ` until `q`.
+// Every print is numbered (`<n>\t<line>` — always numbered, no `n`
+// toggle: the documented choice over a numbering flag). The command
+// set is the bounded ed-subset: `p` print current, `l` list all,
+// `N`/`$`/`.` addresses = select + print (a bare newline is ed's
+// `+1`: advance + print), `a`/`i` append/insert input-mode ended by
+// `.` alone, `d` delete current, `s/OLD/NEW/[g]` the `sed`-grammar
+// literal substitute on the current line (first match, `g` all —
+// literals only, no regex: the named bound), `w` write back + byte
+// count, `q` quit, `=` print the current number. Anything malformed
+// answers `?` and re-prompts — never a panic, never a silent no-op.
+// A modified-and-unwritten buffer warns on `q` (`?` + COM1
+// `ed warn`): a second consecutive `q` exits, `q!` force-quits —
+// the two-key ed convention verbatim. `edit` on an absent name
+// opens an empty buffer — `w` CREATEs the file (the ed convention);
+// a file past `EDIT_MAX_LINES`/`EDIT_MAX_BYTES` refuses
+// `edit: too-large` typed, never a silent truncate. The write gate
+// is `u14_write_gate` — bare names are read-path; `blk:` stages
+// read-only and `w` earns the wire's `read-only` (R-U-4 intact:
+// tmpfs-only writes through the same `fs_create`/`fs_write_all`
+// door `cp`/`write`/`sed` use). Zero wire-shape changes: every leg
+// composes the D3 ops already carried.
+
+/// `edit`'s staged-line bound — sibling-class row cap on the same
+/// `SORT_LINES` staging the other verbs rent.
+const EDIT_MAX_LINES: usize = 256;
+/// `edit`'s per-line bound — the shared line-grammar span (the
+/// command line IS `LINE_CAP` bytes, so no stored or typed line can
+/// outgrow it).
+const EDIT_MAX_LINE: usize = LINE_CAP;
+/// `edit`'s staged-byte bound — the `256 × (DIFF_LINE_LEN + 1)`
+/// rows-plus-newlines envelope, same math as `SED_MAX_BYTES`.
+const EDIT_MAX_BYTES: u64 =
+    EDIT_MAX_LINES as u64 * (DIFF_LINE_LEN as u64 + 1);
+/// The editor's prompt — distinct from `veridian> ` so the scripted
+/// session and the log reader always know which REPL owns the line.
+const EDIT_PROMPT: &[u8] = b"ed> ";
+
+/// U20's typed refusals — the sibling convention verbatim:
+/// `verb: err <tag>` on the console + the COM1 code/tag marker.
+#[inline(never)]
+fn u20_err(con: u64, verb: &str, code: u64) {
+    fail();
+    let tag = fs_err_tag(code);
+    // One write per medium — a two-call verdict can interleave
+    // with another domain's COM1 print and split the literal.
+    let mut b = [0u8; 96];
+    let m = push_str(&mut b, 0, verb.as_bytes());
+    let m = push_str(&mut b, m, b": err ");
+    let m = push_str(&mut b, m, tag);
+    let m = push_str(&mut b, m, b"\r\n");
+    con_write(con, &b[..m]);
+    let mut l = [0u8; 128];
+    let k = push_str(&mut l, 0, b"[SHELL] ");
+    let k = push_str(&mut l, k, verb.as_bytes());
+    let k = push_str(&mut l, k, b" err code=");
+    let k = push_dec(&mut l, k, code);
+    let k = push_str(&mut l, k, b" tag=");
+    let k = push_str(&mut l, k, tag);
+    let k = push_str(&mut l, k, b"\n");
+    print(core::str::from_utf8(&l[..k]).unwrap_or("?\n"));
+}
+
+/// `<num>\t<line>` — the editor's numbered row shape (every print
+/// carries the line number; no `n` toggle).
+fn ed_row(con: u64, num: usize, line: &[u8]) {
+    // One write for the whole `num\tline` row — the console
+    // verdicts are single-IPC lines so kernel-side prints can't
+    // split a pinned literal.
+    let mut b = [0u8; 24 + EDIT_MAX_LINE];
+    let m = push_dec(&mut b, 0, num as u64);
+    let m = push_str(&mut b, m, b"\t");
+    let m = push_str(&mut b, m, line);
+    let m = push_str(&mut b, m, b"\r\n");
+    con_write(con, &b[..m]);
+}
+
+/// The ed `?` — a malformed or impossible command: print `?`, mark
+/// the COM1 needle, re-prompt. Interactive responses — a stray `?`
+/// is not the `edit` command failing, so `fail()` stays unmarked
+/// here (open-time and `w`-time typed refusals mark; the session
+//  itself is exit-0).
+fn ed_bad(con: u64) {
+    con_line(con, "?");
+    print("[SHELL] ed bad\n");
+}
+
+/// `w` — write the buffer back through the tmpfs create+write path:
+/// a fresh epoch, `fs_create` truncates/creates in place, one
+/// `\n`-terminated row per staged line, the byte count printed.
+/// Every wire refusal lands typed via `u20_err` and marks the
+/// command failed (the `w` verdict IS a shell-level refusal, not a
+/// `?`-class interactive note). Returns true when the write landed.
+fn ed_write(
+    con: u64,
+    svc: &str,
+    path: &str,
+    name: &str,
+    buf: &[[u8; SORT_LINE_LEN]],
+    lens: &[u16],
+    n: usize,
+) -> bool {
+    let Some(wep) = u17_epoch(con, "edit", svc, path) else {
+        return false;
+    };
+    let wfd = match fs_create(wep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            u20_err(con, "edit", d3_vfs_err_code(w));
+            u17_release(wep, None);
+            return false;
+        }
+    };
+    let mut wrote: u64 = 0;
+    for i in 0..n {
+        let l = &buf[i][..lens[i] as usize];
+        if let Err(w) = fs_write_all(wep, wfd, l) {
+            print(" refused\n");
+            u20_err(con, "edit", d3_vfs_err_code(w));
+            u17_release(wep, Some(wfd));
+            return false;
+        }
+        wrote += l.len() as u64;
+        if let Err(w) = fs_write_all(wep, wfd, b"\n") {
+            print(" refused\n");
+            u20_err(con, "edit", d3_vfs_err_code(w));
+            u17_release(wep, Some(wfd));
+            return false;
+        }
+        wrote += 1;
+    }
+    u17_release(wep, Some(wfd));
+    let mut row = [0u8; 96];
+    let m = push_str(&mut row, 0, b"edit: wrote ");
+    let m = push_dec(&mut row, m, wrote);
+    let m = push_str(&mut row, m, b" bytes to ");
+    let m = push_str(&mut row, m, name.as_bytes());
+    let m = push_str(&mut row, m, b"\r\n");
+    con_write(con, &row[..m]);
+    let mut l = [0u8; 48];
+    let k = push_str(&mut l, 0, b"[SHELL] edit wrote=");
+    let k = push_dec(&mut l, k, wrote);
+    let k = push_str(&mut l, k, b"\n");
+    print(core::str::from_utf8(&l[..k]).unwrap_or("?\n"));
+    true
+}
+
+/// `edit <tmp:path>` (alias `ed`) — the line editor over the staged
+/// buffer; see the U20 banner for the command set + conventions.
+#[inline(never)]
+fn cmd_edit(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        refuse_line(con, "usage: edit <tmp:path>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        refuse_line(con, "usage: edit <tmp:path>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "edit", name) else {
+        return;
+    };
+    if u14_parent_check(con, "edit", path) {
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let slens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (buf, _) = stage.split_at_mut(EDIT_MAX_LINES);
+    let (elens, _) = slens.split_at_mut(EDIT_MAX_LINES);
+    let mut n = 0usize;
+    // Read leg — one epoch: STAT distinguishes `not-found` (the
+    // new-file arm — `w` CREATEs on write, the ed convention) from
+    // every other typed refusal.
+    let Some(ep) = u17_epoch(con, "edit", svc, path) else {
+        return;
+    };
+    match fs_stat_typed(ep, path) {
+        Ok((flen, ty)) => {
+            if ty == D3_VFS_TYPE_DIR {
+                print(" is-dir\n");
+                fail();
+                con_write(con, b"edit: is-dir\r\n");
+                u17_release(ep, None);
+                return;
+            }
+            if flen > EDIT_MAX_BYTES {
+                fail();
+                con_write(con, b"edit: too-large\r\n");
+                let mut l = [0u8; 64];
+                let k = push_str(&mut l, 0, b" verdict=too-large flen=");
+                let k = push_dec(&mut l, k, flen);
+                let k = push_str(&mut l, k, b"\n");
+                print(core::str::from_utf8(&l[..k]).unwrap_or("?\n"));
+                u17_release(ep, None);
+                return;
+            }
+            match fs_open_name(ep, path) {
+                Ok(fd) => {
+                    let scan = u17_scan_lines(
+                        ep,
+                        fd,
+                        flen,
+                        EDIT_MAX_LINES,
+                        &mut |l: &[u8]| {
+                            buf[n][..l.len()].copy_from_slice(l);
+                            elens[n] = l.len() as u16;
+                            n += 1;
+                        },
+                    );
+                    u17_release(ep, Some(fd));
+                    match scan {
+                        LineScan::Done { .. } => {
+                            // ed prints the byte count on read —
+                            // one COM1 line + one console write so
+                            // a kernel print can't split either.
+                            let mut l = [0u8; 96];
+                            let k = push_str(&mut l, 0, b" staged lines=");
+                            let k = push_dec(&mut l, k, n as u64);
+                            let k = push_str(&mut l, k, b" bytes=");
+                            let k = push_dec(&mut l, k, flen);
+                            let k = push_str(&mut l, k, b"\n");
+                            print(core::str::from_utf8(&l[..k])
+                                .unwrap_or("?\n"));
+                            let mut b = [0u8; 48];
+                            let m = push_str(&mut b, 0, b"edit: ");
+                            let m = push_dec(&mut b, m, flen);
+                            let m = push_str(&mut b, m, b" bytes\r\n");
+                            con_write(con, &b[..m]);
+                        }
+                        LineScan::TooLarge { .. } => {
+                            fail();
+                            con_write(con, b"edit: too-large\r\n");
+                            return;
+                        }
+                        LineScan::Err { code } => {
+                            print(" refused\n");
+                            u20_err(con, "edit", code);
+                            return;
+                        }
+                    }
+                }
+                Err(w) => {
+                    print(" refused\n");
+                    u20_err(con, "edit", d3_vfs_err_code(w));
+                    u17_release(ep, None);
+                    return;
+                }
+            }
+        }
+        Err(w) => {
+            if d3_vfs_err_code(w)
+                == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+            {
+                // The new-file arm — empty buffer; `w` CREATEs.
+                print(" new-file\n");
+                con_line(con, "edit: new file");
+            } else {
+                print(" refused\n");
+                u20_err(con, "edit", d3_vfs_err_code(w));
+                u17_release(ep, None);
+                return;
+            }
+            u17_release(ep, None);
+        }
+    }
+    // The sub-REPL — `cur` is 1-based (0 on an empty buffer); `dirty`
+    // arms the quit guard; `quit_warned` is the ed two-key warning.
+    let mut cur: usize = n;
+    let mut dirty = false;
+    let mut quit_warned = false;
+    print("[SHELL] edit repl\n");
+    let mut eline = [0u8; EDIT_MAX_LINE];
+    'repl: loop {
+        let _ = con_write(con, EDIT_PROMPT);
+        let len = con_read_line(con, &mut eline);
+        let mut cm = [0u8; 64 + EDIT_MAX_LINE];
+        let t = push_str(&mut cm, 0, b"[SHELL] ed cmd=");
+        let t = push_str(&mut cm, t, &eline[..len]);
+        let t = push_str(&mut cm, t, b"\n");
+        print(core::str::from_utf8(&cm[..t]).unwrap_or("?\n"));
+        let cmd = &eline[..len];
+        if len == 0 {
+            // A bare newline is ed's `+1` — advance + print.
+            if n == 0 {
+                ed_bad(con);
+                continue 'repl;
+            }
+            cur = if cur >= n { n } else { cur + 1 };
+            ed_row(con, cur, &buf[cur - 1][..elens[cur - 1] as usize]);
+            continue 'repl;
+        }
+        let mut was_q = false;
+        match cmd[0] {
+            b'p' | b'.' if len == 1 => {
+                if cur == 0 {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                ed_row(con, cur, &buf[cur - 1][..elens[cur - 1] as usize]);
+            }
+            b'l' if len == 1 => {
+                for i in 0..n {
+                    ed_row(con, i + 1, &buf[i][..elens[i] as usize]);
+                }
+            }
+            b'=' if len == 1 => {
+                let mut b = [0u8; 24];
+                let m = push_dec(&mut b, 0, cur as u64);
+                let m = push_str(&mut b, m, b"\r\n");
+                con_write(con, &b[..m]);
+            }
+            b'$' if len == 1 => {
+                if n == 0 {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                cur = n;
+                ed_row(con, cur, &buf[cur - 1][..elens[cur - 1] as usize]);
+            }
+            b'0'..=b'9' => {
+                // N — an address: select + print (ed convention).
+                let mut v = 0usize;
+                let mut ok = true;
+                for &b in cmd {
+                    if !b.is_ascii_digit() {
+                        ok = false;
+                        break;
+                    }
+                    v = v.saturating_mul(10).saturating_add((b - b'0') as usize);
+                    if v > EDIT_MAX_LINES {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok || v == 0 || v > n {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                cur = v;
+                ed_row(con, cur, &buf[cur - 1][..elens[cur - 1] as usize]);
+            }
+            b'a' | b'i' if len == 1 => {
+                // Input mode — each line stages until `.` alone.
+                let ins_after = cmd[0] == b'a';
+                loop {
+                    let ilen = con_read_line(con, &mut eline);
+                    let il = &eline[..ilen];
+                    print("[SHELL] ed data\n");
+                    if ilen == 1 && il[0] == b'.' {
+                        break;
+                    }
+                    // `a` inserts after cur, `i` before (cur is
+                    // 1-based; 0 means the empty buffer).
+                    let at = if ins_after {
+                        cur
+                    } else {
+                        cur.saturating_sub(1)
+                    };
+                    if n >= EDIT_MAX_LINES {
+                        // The capacity refusal ends input mode —
+                        // the named bound, never a silent drop.
+                        ed_bad(con);
+                        break;
+                    }
+                    buf.copy_within(at..n, at + 1);
+                    elens.copy_within(at..n, at + 1);
+                    buf[at][..ilen].copy_from_slice(il);
+                    elens[at] = ilen as u16;
+                    n += 1;
+                    cur = at + 1;
+                    dirty = true;
+                }
+            }
+            b'd' if len == 1 => {
+                if cur == 0 || n == 0 {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                buf.copy_within(cur..n, cur - 1);
+                elens.copy_within(cur..n, cur - 1);
+                n -= 1;
+                if cur > n {
+                    cur = n;
+                }
+                dirty = true;
+            }
+            b's' => {
+                if cur == 0 || n == 0 {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                // `s`+delim+OLD+delim+NEW+delim+[`g`] — the `sed`
+                // grammar verbatim, literals only.
+                let e = cmd;
+                let mut trail = e.len();
+                let mut g = false;
+                if trail > 1 && e[trail - 1] == b'g' {
+                    g = true;
+                    trail -= 1;
+                }
+                if trail < 4 || e[trail - 1] != e[1] {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                let d = e[1];
+                let mut mid = 0usize;
+                let mut i = 2;
+                while i < trail - 1 {
+                    if e[i] == d {
+                        mid = i;
+                        break;
+                    }
+                    i += 1;
+                }
+                if mid == 0 {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                let old = &e[2..mid];
+                let new = &e[mid + 1..trail - 1];
+                if old.is_empty() {
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                let l = &buf[cur - 1][..elens[cur - 1] as usize];
+                let mut out = [0u8; EDIT_MAX_LINE];
+                let mut w = 0usize;
+                let mut r = 0usize;
+                let mut done = false;
+                let mut hit = false;
+                let mut overflow = false;
+                while r <= l.len() {
+                    if !done
+                        && old.len() <= l.len() - r
+                        && l[r..r + old.len()] == *old
+                    {
+                        if w + new.len() > EDIT_MAX_LINE {
+                            overflow = true;
+                            break;
+                        }
+                        out[w..w + new.len()].copy_from_slice(new);
+                        w += new.len();
+                        r += old.len();
+                        hit = true;
+                        done = !g;
+                    } else if r < l.len() {
+                        if w + 1 > EDIT_MAX_LINE {
+                            overflow = true;
+                            break;
+                        }
+                        out[w] = l[r];
+                        w += 1;
+                        r += 1;
+                    } else {
+                        r += 1;
+                    }
+                }
+                if overflow || !hit {
+                    // A substitution that can't fit the line bound,
+                    // or no match at all — both are `?` (ed
+                    // convention: no-match answers `?`).
+                    ed_bad(con);
+                    continue 'repl;
+                }
+                buf[cur - 1][..w].copy_from_slice(&out[..w]);
+                elens[cur - 1] = w as u16;
+                dirty = true;
+            }
+            b'w' if len == 1 => {
+                if ed_write(con, svc, path, name, buf, elens, n) {
+                    dirty = false;
+                }
+            }
+            b'q' => {
+                was_q = true;
+                if len == 2 && cmd[1] == b'!' {
+                    break 'repl;
+                }
+                if len == 1 {
+                    if dirty && !quit_warned {
+                        // The ed quit guard — `?` once; a second
+                        // consecutive `q` exits.
+                        quit_warned = true;
+                        con_line(con, "?");
+                        print("[SHELL] ed warn\n");
+                        continue 'repl;
+                    }
+                    break 'repl;
+                }
+                ed_bad(con);
+            }
+            _ => ed_bad(con),
+        }
+        if !was_q {
+            // Any command other than a bare `q` clears the warning —
+            // the second `q` must be consecutive.
+            quit_warned = false;
+        }
+    }
+    print("[SHELL] edit closed\n");
+    let _ = con_write(con, b"\r\n");
+}
+
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed edit";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -5371,6 +5940,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
+    con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -5497,6 +6067,10 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "basename" => cmd_basename(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "dirname" => cmd_dirname(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "sed" => cmd_sed(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U20 line editor (A-U20-EDIT) ───
+        "edit" | "ed" => {
+            cmd_edit(con, arg.and_then(|r| core::str::from_utf8(r).ok()))
+        }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {
@@ -5568,74 +6142,27 @@ pub extern "C" fn rust_entry() -> ! {
     print("[SHELL] prompt up\n");
 
     let mut line = [0u8; LINE_CAP];
-    let mut len = 0usize;
-    let mut read_err_streak = 0u32;
     loop {
-        let byte = match con_read(con) {
-            ConRead::Byte(b) => {
-                read_err_streak = 0;
-                b
-            }
-            ConRead::None => {
-                for _ in 0..RX_POLL_SPINS {
-                    let _ = yield_now();
-                }
-                continue;
-            }
-            ConRead::Err(code) => {
-                // m-U-5: a busy/error reply is never "no byte" —
-                // surface the class once per consecutive streak on
-                // the debug channel (the console itself is the
-                // suspect channel, so report via SYS_PRINT).
-                if read_err_streak == 0 {
-                    print("[SHELL] con_read ERR=");
-                    print_dec(code);
-                    print("\n");
-                }
-                read_err_streak = read_err_streak.saturating_add(1);
-                for _ in 0..RX_POLL_SPINS {
-                    let _ = yield_now();
-                }
-                continue;
-            }
+        // rx already echoed the newline; dispatch, re-prompt.
+        let len = con_read_line(con, &mut line);
+        let keep = if len > 0 {
+            dispatch_line(con, &line[..len])
+        } else {
+            true
         };
-        match byte {
-            b'\r' | b'\n' => {
-                // rx already echoed the newline; dispatch, re-prompt.
-                let keep = if len > 0 {
-                    dispatch_line(con, &line[..len])
-                } else {
-                    true
-                };
-                len = 0;
-                if !keep {
-                    con_line(
-                        con,
-                        "shell: console epoch released, parking (not a shutdown)",
-                    );
-                    con_flush(con);
-                    let _ = call_words(
-                        con,
-                        &[cc::CONSOLE_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0],
-                    );
-                    print("[SHELL] parked\n");
-                    park();
-                }
-                let _ = con_write(con, PROMPT);
-            }
-            0x08 | 0x7f => {
-                if len > 0 {
-                    len -= 1;
-                    let _ = con_write(con, b"\x08 \x08");
-                }
-            }
-            0x20..=0x7e => {
-                if len < LINE_CAP {
-                    line[len] = byte;
-                    len += 1;
-                }
-            }
-            _ => {}
+        if !keep {
+            con_line(
+                con,
+                "shell: console epoch released, parking (not a shutdown)",
+            );
+            con_flush(con);
+            let _ = call_words(
+                con,
+                &[cc::CONSOLE_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0],
+            );
+            print("[SHELL] parked\n");
+            park();
         }
+        let _ = con_write(con, PROMPT);
     }
 }

@@ -188,11 +188,13 @@ mod tests {
             // Declared DRIVER_DOMAINS stage-window bases above the
             // floor (the G3 assistant domain's 704 never binds: it
             // sits below every agent band floor ≥1500 and loses to
-            // vfs's 600 under the idx-0 min; the 41-ev-relocated vmm
+            // vfs's 600 under the idx-0 min; the shell window sits in
+            // the same never-binding class at 1340 (the U.20
+            // relocation); the 41-ev-relocated vmm
             // 3888 binds only at idx-3 — the llm worker floors
             // 3536/3600 out-claim it when populated, otherwise it IS
             // idx-3's nearest claimant).
-            for stage_base in [282, 342, 465, 600, 704, 3888] {
+            for stage_base in [282, 342, 465, 600, 704, 1340, 3888] {
                 if stage_base >= base {
                     limit = limit.min(stage_base);
                 }
@@ -342,11 +344,11 @@ mod tests {
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
     /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
-    /// U.4's shell band 935..943 + staging 944..999 (the free band
-    /// below the CPTR_CON_* rows at 1000), and U.6's tmpfs band
-    /// 1130..1140 + staging 1140..1199 — the free band above the
-    /// door + the U11-freed old pool window (1059..1129 — the pool
-    /// territory relocated to 3760..3888) and below the rodata
+    /// U.4's shell band 935..943 + staging 1340..1405 (the U.20
+    /// relocation — the surveyed-free band between the transient
+    /// test-echo rodata window 1300..1339 and the llm idx-1 floor
+    /// 1500, the demand's own 65-slot edge), and U.6's tmpfs band
+    /// 1130..1140 + staging 1140..1199 — below the rodata
     /// window (1200).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
@@ -399,7 +401,7 @@ mod tests {
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
-            (3700, 3760, "shell staging (U.8 relocation — demand 58 outgrew 944..999)"),
+            (1340, 1405, "shell staging (U.20 relocation — demand 65 outgrew 3700..3760)"),
             (1130, 1140, "tmpfs pair + service tail + declared anchor (U.6)"),
             (1140, 1199, "tmpfs staging (U.6)"),
         ];
@@ -434,7 +436,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:3700,limit:3760,}",
+            "stage_span:SlotSpan{base:1340,limit:1405,}",
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

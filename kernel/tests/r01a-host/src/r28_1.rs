@@ -326,7 +326,7 @@ mod tests {
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
-        let occupied: [(u64, u64, &str); 48] = [
+        let occupied: [(u64, u64, &str); 49] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -366,6 +366,7 @@ mod tests {
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
             (1300, 1340, "test-echo rodata staging 1300..1339"),
+            (1340, 1405, "shell staging window 1340..1404 (U.20 relocation — demand's own edge 65, below the llm floor)"),
             (1500, 1600, "llm frame staging (idx-1 stride floor 1500)"),
             (2000, 2040, "shell objects CPTR_SHELL_* 2000..2039"),
             (2500, 2600, "vision frame staging (idx-2 stride floor 2500)"),
@@ -373,7 +374,7 @@ mod tests {
             (3100, 3200, "P8 init-image frames 3100.."),
             (3500, 3536, "vfs-agent frames + llm worker TCB band 3500..3535"),
             (3600, 3640, "llm worker notif band 3600..3639"),
-            (3700, 3800, "shell staging window 3700..3759 (U.8 relocation) + vm-pager init-image frames 3700.. (transient — freed pre-spawn)"),
+            (3700, 3800, "vm-pager init-image frames 3700.. (transient — freed pre-spawn; shell staging vacated U.20 → 1340..1405)"),
             (3760, 3888, "spawn pool band territory 3760..3887 — 4×32 bands (U.11 relocation from the freed 1065..1129)"),
         ];
         for (lo, hi) in vfs_ranges {

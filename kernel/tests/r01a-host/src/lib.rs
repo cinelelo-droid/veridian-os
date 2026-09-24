@@ -9245,3 +9245,22 @@ pub mod r_tcb_rev1;
 // 8/6/0 dying write census, the 13/15 gen surface, and the
 // report/ledger-row-END/sidecar fields.
 pub mod r_tcb_r1_corr;
+// r_u20 — userland/u20: the U20 in-shell line editor lane
+// (A-U20-EDIT). Pins prove the `edit`/`ed` dispatch arm is
+// additive (between U18's `sed` and `ask`), the sub-REPL rides the
+// extracted `con_read_line` (one line discipline — rust_entry's
+// loop calls it too, no read_err_streak residue), the bounds are
+// verbatim (`EDIT_MAX_LINES`=256/`EDIT_MAX_LINE`=`LINE_CAP`/
+// `EDIT_MAX_BYTES`=256×129/`EDIT_PROMPT`=`ed> `), staging is the
+// `SORT_LINES`/`SORT_LENS` split (zero new statics), the ed
+// conventions hold (`?`+`ed bad` on malformed, `.` alone ends
+// input mode, the `ed warn` two-key quit guard + `q!`, numbered
+// `<n>\t<line>` rows, the `ed cmd=`/`ed data`/`edit repl`/
+// `edit wrote=`/`edit closed` COM1 markers), R-U-4 is intact
+// (write gate → parent check → read epoch → `ed_write`'s second
+// epoch through fs_create/fs_write_all), every refusal class is
+// verbatim (`usage:`/`too-large`/`is-dir`/`not-found`/`read-only`
+// via `u20_err`), zero wire changes (0x4A top op), and the
+// `| U20` ledger row ends the U-ledger immediately after `| U18`
+// with the u20.cmd.txt sidecar field shape.
+pub mod r_u20;

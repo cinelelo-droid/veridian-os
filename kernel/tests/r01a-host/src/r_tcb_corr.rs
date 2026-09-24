@@ -324,9 +324,13 @@ mod tests {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
+                // Re-aim (u20): `| U` is a whitelisted successor
+                // family — the userland lanes append at the ledger's
+                // end like every other family does.
                 assert!(
                     line.starts_with("| audit-")
                         || line.starts_with("| a-")
+                        || line.starts_with("| U")
                         || line.starts_with("| vmm-")
                         || line.starts_with("| cnode-")
                         || line.starts_with("| tcb-"),

@@ -9,10 +9,13 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `3700..3760` (the U8 relocation — the door's M-U2-1 probe TCB at
-//! `944` rides the freed 944..999 window), the virtio driver window
-//! is 2820, agent-3's contiguous claim is bounded by the 3700 stage
-//! base, and the test-rodata windows (1200/1300) are transient
+//! `1065..1129` (the U.20 relocation into the U11-freed pool band —
+//! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
+//! window), the virtio driver window is 2820, agent-3's contiguous
+//! claim is bounded by the vmm stage base at 3888 (the shell window
+//! sits below every agent floor now — the U8-vintage 3700..3760 it
+//! vacated returns to the radix-top free span), and the
+//! test-rodata windows (1200/1300) are transient
 //! validation slots freed before the spawn sequence runs. The door
 //! keeps its own minted territory at `1059..1064` (the endpoint the
 //! registry publishes as `pm`, the thread's TCB and staged stack);
@@ -26,8 +29,11 @@
 //!     the auto-provisioned single page is too thin for the spawn
 //!     path's `Ddenv` + spec frame);
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
-//!     relocation (vacant; the tmpfs band at `1130..1199` beside it is
-//!     untouched);
+//!     relocation and surveyed vacant since (the U.20 shell
+//!     relocation re-surveyed it for staging and passed — one slot
+//!     short of the demand — for the 1340..1405 band above the
+//!     transient rodata windows; the tmpfs band at `1130..1199`
+//!     beside it is untouched);
 //!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
 //!     claims-free specs mint no anchors, the field keeps the spec
@@ -55,7 +61,9 @@
 //! per-RUN, a contract with nobody — so the raise relocates the
 //! territory, never a domain: 4 × 32 slots at `3760..3888`, the
 //! cleanest surveyed ≥128-slot run (the radix-top free span abutting
-//! the shell's relocated window; the vm-pager's transient init-image
+//! the shell's U8-vintage window — vacated again at U.20, so the
+//! span's abutment is the freed 3700..3760 now; the vm-pager's
+//! transient init-image
 //! window is freed before the spawn sequence runs, the same
 //! absent-from-budget rule the agent bands ride). The fence
 //! invariant survives stronger: `SPAWN_POOL_LIMIT (3888) ≤
@@ -86,15 +94,19 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// same-priority no-op the band-reap probe established — the retyped
 /// object carries the default priority 128 every ring-3 domain runs
 /// at. 944 sits inside the shell's U8-freed staging window
-/// (944..999, vacant since the 3700..3760 relocation — the
-/// service-tail anchors at 940..943 are minted but the window is
-/// surveyed free).
+/// (944..999, vacant since the U.8-vintage 3700..3760 relocation —
+/// the service-tail anchors at 940..943 are minted but the window
+/// is surveyed free; the shell window itself moved again at U.20
+/// to the band above the transient rodata — 1340..1405).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
-/// relocation: the surveyed free span at the radix top, abutting the
-/// shell's relocated staging window (3700..3760). The old territory
-/// `1065..1129` is freed (vacant, recorded in the module geometry).
+/// relocation: the surveyed free span at the radix top, abutting
+/// the shell's U8-vintage staging window (3700..3760 — vacated
+/// again at U.20 and returned to the free span). The old territory
+/// `1065..1129` was re-surveyed for the shell's U.20 window and
+/// stays vacant (a slot short of the demand — the 1340..1405 band
+/// above the transient rodata windows owns it).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded
 /// raise: 4 bands. The declared bound is the band territory — 4 × 32
