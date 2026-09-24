@@ -9230,3 +9230,18 @@ pub mod r_iommu_audit1;
 // caller, the 8/6/0 dying census + 12/11 gen surface, the door-probe
 // census, and the report/ledger-row-END/sidecar fields.
 pub mod r_tcb_rev1;
+// r_tcb_r1_corr — corr/tcb-r1: the REV-TCB-1 corrective discharge
+// (TCB-R1-CORRECTIVE). Pins prove post-fix truth: the demote arm's
+// dying consult (marked current → Inactive — the reaper's collectable
+// shape — never re-enters Ready), the closed re-admission census
+// (every →Ready write / push / enqueue / demote site gated or
+// provably-inert documented), the gen re-checks hoisted into the
+// mutation holds (begin_remote_migration carries expected_generation;
+// set_affinity's three holds re-check; demote/steal callers forward
+// the observed incarnation), the note dispositions (ungated unblock
+// arms documented inert; bare-None teardown safe-by-construction),
+// the corrected held-guard count (15 — the doc's "14" was an
+// overcount of the mechanical 11, now 15 post-fix), the re-pinned
+// 8/6/0 dying write census, the 13/15 gen surface, and the
+// report/ledger-row-END/sidecar fields.
+pub mod r_tcb_r1_corr;

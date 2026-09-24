@@ -689,9 +689,13 @@ mod tests {
         // unsafe/asm unchanged.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
         // registry twins (cap/space) -> 145,847.
+        // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm
+        // dying consult + begin_remote_migration gen plumbing +
+        // set_affinity's three mutation-hold rechecks) → 145,914.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
             (248, 145_847, 564, 133),
+            (248, 145_914, 564, 133),
             "the post-a-cnode-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

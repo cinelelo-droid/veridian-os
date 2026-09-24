@@ -114,10 +114,16 @@ mod tests {
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
     const EXPECT_LOC: usize = 145_847;
+    const EXPECT_LOC: usize = 145_914;
     // Re-aim (merge): a-tcb-corr 145,580 + a-cnode-corr +248 (cdt +39,
     // cap/space +184, cnode +12, untyped +9, capability +4) → 145,828.
     // Re-aim (cnode-r1-corr): +19 comment lines on the three
     // F-CNODE-1-5 registry twins (cap/space) → 145,847.
+    // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm dying
+    // consult + begin_remote_migration's expected_generation plumbing
+    // + set_affinity's three mutation-hold re-checks + the demote/steal
+    // gen captures + SAFETY comment blocks) → merged recount
+    // 145,914 / 564 / 133.
     const EXPECT_UNSAFE: usize = 564;
     const EXPECT_ASM: usize = 133;
 

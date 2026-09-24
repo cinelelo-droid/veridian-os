@@ -1116,10 +1116,19 @@ fn enqueue_remote_ready(message: placement::MigrationMessage) -> bool {
 /// Reserve exactly one identity for a Ready TCB before it leaves its source
 /// queue. Ownership remains at `source_cpu` until `drain_push_mailbox` accepts
 /// the matching message on the destination.
+///
+/// `expected_generation` — a-tcb-r1-corr (F-TCB-REV-1-2) incarnation
+/// discipline: when the caller's probe bound `(idx, gen)`, the mutation
+/// hold below re-checks it before the stamp, so an erase+recreate in the
+/// ensure_fpu_saved/second-acquisition window can never carry the probed
+/// thread's migration onto the slot's next occupant. Callers that did not
+/// probe (internal steal, staged self-migration) pass the generation they
+/// themselves observed, or `None` where no probe exists.
 fn begin_remote_migration(
     thread_idx: usize,
     source_cpu: usize,
     target_cpu: usize,
+    expected_generation: Option<u64>,
 ) -> Result<placement::MigrationMessage, &'static str> {
     if !placement::valid_cpu(source_cpu) || !placement::valid_cpu(target_cpu) {
         return Err("invalid migration CPU");
@@ -1145,6 +1154,16 @@ fn begin_remote_migration(
     }
     let mut thread = THREADS[thread_idx].lock();
     let entry = thread.as_mut().ok_or("thread not found")?;
+    // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold re-checks the
+    // incarnation the caller's probe bound — the probe hold cannot cover
+    // the ensure_fpu_saved/second-acquisition window, and the
+    // stamp/message must name the probed occupant, not the slot's next
+    // thread.
+    if let Some(expected_gen) = expected_generation {
+        if entry.tcb.generation != expected_gen {
+            return Err("thread incarnation changed since the capability probe");
+        }
+    }
     if entry.tcb.assigned_cpu as usize != source_cpu
         || entry.tcb.state != ThreadState::Ready
         || entry.tcb.active_on_cpu.is_some()
@@ -1919,33 +1938,51 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
         let mut state_is_running = false;
         let mut pri = 0;
         let mut assigned = cpu as u8;
+        let mut incumbent_gen = 0u64;
         {
             let mut threads = THREADS[cur_idx].lock();
             if let Some(ref mut entry) = *threads {
                 pri = entry.tcb.priority as usize;
                 assigned = entry.tcb.assigned_cpu;
+                incumbent_gen = entry.tcb.generation;
                 if entry.tcb.state == ThreadState::Running {
-                    state_is_running = true;
-                    entry.tcb.state = ThreadState::Ready;
-                    entry.sched_ctx.replenish(q.local_ticks);
-                    // A running TCB may request its own migration, but the
-                    // request becomes effective only at this handoff.  This
-                    // keeps its source execution context and source queue
-                    // ownership intact until it is no longer running.
-                    if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
-                        assigned = target_cpu;
-                    }
-                    // `assigned_cpu` may have been set by an affinity request
-                    // while this CPU was still executing the TCB. Keep source
-                    // ownership until the mailbox consumer accepts delivery.
-                    if assigned as usize != cpu {
-                        entry.tcb.assigned_cpu = cpu as u8;
-                        // This reschedule is the handoff boundary: the old
-                        // context is no longer permitted to claim execution
-                        // on the source while its sole runnable placement is
-                        // moved through the remote mailbox.
-                        // `clear_last_switched_out` may clear it later too.
-                        entry.tcb.active_on_cpu = None;
+                    // a-tcb-r1-corr (F-TCB-REV-1-1): a marked current must
+                    // not re-enter Ready. SYS_PROCESS_EXIT marks then
+                    // blocks, and a timer IRQ in that mark→block window
+                    // demotes the just-marked exiter here: `dying &&
+                    // Ready` is a permanent wedge — pick_next_inner's
+                    // `!dying` never selects it, the reaper probes
+                    // `dying && Inactive`, and the committed-exit gate
+                    // refuses the delete — so this arm parks it in the
+                    // collectable shape instead. The rest of this pass
+                    // drains, picks, and switches away exactly as an
+                    // ordinary exit-park does; `block_current(Inactive)`
+                    // remains the backstop for the no-IRQ path.
+                    if entry.tcb.dying {
+                        entry.tcb.state = ThreadState::Inactive;
+                    } else {
+                        state_is_running = true;
+                        entry.tcb.state = ThreadState::Ready;
+                        entry.sched_ctx.replenish(q.local_ticks);
+                        // A running TCB may request its own migration, but the
+                        // request becomes effective only at this handoff.  This
+                        // keeps its source execution context and source queue
+                        // ownership intact until it is no longer running.
+                        if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
+                            assigned = target_cpu;
+                        }
+                        // `assigned_cpu` may have been set by an affinity request
+                        // while this CPU was still executing the TCB. Keep source
+                        // ownership until the mailbox consumer accepts delivery.
+                        if assigned as usize != cpu {
+                            entry.tcb.assigned_cpu = cpu as u8;
+                            // This reschedule is the handoff boundary: the old
+                            // context is no longer permitted to claim execution
+                            // on the source while its sole runnable placement is
+                            // moved through the remote mailbox.
+                            // `clear_last_switched_out` may clear it later too.
+                            entry.tcb.active_on_cpu = None;
+                        }
                     }
                 }
             }
@@ -1972,7 +2009,12 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                     return do_switch_inner(q, cpu, cur_idx, next_idx);
                 }
 
-                let message = match begin_remote_migration(cur_idx, cpu, assigned as usize) {
+                let message = match begin_remote_migration(
+                    cur_idx,
+                    cpu,
+                    assigned as usize,
+                    Some(incumbent_gen),
+                ) {
                     Ok(message) => message,
                     Err(_) => {
                         push_ready_back_inner(q, pri, cur_idx);
@@ -3309,6 +3351,16 @@ pub fn set_affinity(
             {
                 let thread = THREADS[thread_idx].lock();
                 let entry = thread.as_ref().ok_or("thread not found")?;
+                // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold
+                // re-checks the incarnation the probe hold bound — an
+                // erase+recreate inside the ensure_fpu_saved window can
+                // recycle the slot, and remove/begin must name the
+                // probed occupant.
+                if let Some(expected_gen) = expected_generation {
+                    if entry.tcb.generation != expected_gen {
+                        return Err("thread incarnation changed since the capability probe");
+                    }
+                }
                 // F-21-2-1 (21.4a): a staged in-flight migration must be
                 // rejected before remove/begin — the thread is not queued
                 // anywhere, and the begin-failure restore below would
@@ -3327,7 +3379,12 @@ pub fn set_affinity(
             if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
                 entry.tcb.affinity_mask = affinity_mask;
             }
-            let message = match begin_remote_migration(thread_idx, current_cpu, valid_cpu) {
+            let message = match begin_remote_migration(
+                thread_idx,
+                current_cpu,
+                valid_cpu,
+                expected_generation,
+            ) {
                 Ok(message) => message,
                 Err(err) => {
                     if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
@@ -3368,6 +3425,15 @@ pub fn set_affinity(
             }
             let mut thread = THREADS[thread_idx].lock();
             if let Some(entry) = thread.as_mut() {
+                // a-tcb-r1-corr (F-TCB-REV-1-2): the mutation hold
+                // re-checks the probe-bound incarnation on the
+                // direct-write path too — the (idx, gen) discipline
+                // does not exempt it.
+                if let Some(expected_gen) = expected_generation {
+                    if entry.tcb.generation != expected_gen {
+                        return Err("thread incarnation changed since the capability probe");
+                    }
+                }
                 // a-tcb-corr (A-TCB-1-1): a direct affinity write under
                 // an in-flight migration diverges the drain's source
                 // revalidation — refuse instead of stranding the
@@ -3396,6 +3462,13 @@ pub fn set_affinity(
             yield_now();
         }
     } else if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+        // a-tcb-r1-corr (F-TCB-REV-1-2): same-hold incarnation recheck —
+        // a recycled slot must not take the probed occupant's mask write.
+        if let Some(expected_gen) = expected_generation {
+            if entry.tcb.generation != expected_gen {
+                return Err("thread incarnation changed since the capability probe");
+            }
+        }
         entry.tcb.affinity_mask = affinity_mask;
     }
 
@@ -3453,7 +3526,7 @@ pub fn migrate_thread_core(
     }
 
     let mut source_queue = CORE_QUEUES[source_cpu].lock();
-    let message = begin_remote_migration(thread_idx, source_cpu, target_cpu)?;
+    let message = begin_remote_migration(thread_idx, source_cpu, target_cpu, expected_generation)?;
     remove_from_ready_queues_inner(&mut source_queue, thread_idx);
     #[cfg(feature = "r01c2-smp-migration")]
     if r01c2_is_tracked(thread_idx) {
@@ -4853,9 +4926,10 @@ pub fn handle_pull_task_ipi() {
             continue;
         }
 
-        let stolen_idx = {
+        let (stolen_idx, stolen_gen) = {
             let mut q = CORE_QUEUES[my_cpu].lock();
             let mut candidate = None;
+            let mut candidate_gen = 0u64;
 
             for pri in 0..NUM_PRIORITIES {
                 let mut current_opt = q.ready[pri].head;
@@ -4878,6 +4952,13 @@ pub fn handle_pull_task_ipi() {
                                 && (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0
                             {
                                 valid = true;
+                                // a-tcb-r1-corr (F-TCB-REV-1-2): the
+                                // candidate's incarnation rides to the
+                                // mutation hold — a slot recycled between
+                                // this scan and begin_remote_migration
+                                // cannot carry the steal onto the next
+                                // occupant.
+                                candidate_gen = entry.tcb.generation;
                             }
                         }
                     }
@@ -4895,7 +4976,7 @@ pub fn handle_pull_task_ipi() {
             if let Some(idx) = candidate {
                 remove_from_ready_queues_inner(&mut q, idx);
             }
-            candidate
+            (candidate, candidate_gen)
         };
 
         if let Some(idx) = stolen_idx {
@@ -4907,7 +4988,12 @@ pub fn handle_pull_task_ipi() {
                 push_ready_back_inner(&mut source_queue, priority, idx);
                 continue;
             }
-            let message = match begin_remote_migration(idx, my_cpu, thief_cpu) {
+            let message = match begin_remote_migration(
+                idx,
+                my_cpu,
+                thief_cpu,
+                Some(stolen_gen),
+            ) {
                 Ok(message) => message,
                 Err(_) => {
                     let priority = priority_for_thread(idx);
