@@ -4309,6 +4309,36 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             print("\n");
             continue;
         }
+        // U19: `$` expansion — AFTER the scan's comment-strip (a `#`
+        // tail never reaches this buffer) and BEFORE `dispatch`'s
+        // token split; the flag `$?` reads is still the previous
+        // segment's (the clear sits below). Expanded bytes never
+        // re-enter connector/comment detection. A refused segment
+        // fails like any refused command and never dispatches.
+        let mut expanded = [0u8; LINE_CAP];
+        let seg = match u19_expand(seg, &mut expanded) {
+            Ok(elen) => &expanded[..elen],
+            Err(U19ExpandErr::TooLong) => {
+                con_write(con, b"expand");
+                refuse_line(con, ": line too long after expansion");
+                print("[SHELL] expand too-long\n");
+                last_ok = false;
+                continue;
+            }
+            Err(U19ExpandErr::Unterminated) => {
+                con_write(con, b"expand");
+                refuse_line(con, ": unterminated ${name");
+                print("[SHELL] expand unterminated\n");
+                last_ok = false;
+                continue;
+            }
+        };
+        // A `$…`-only segment can expand to nothing — an empty
+        // command succeeds (the `true` verdict) and runs no verb.
+        if seg.is_empty() {
+            last_ok = true;
+            continue;
+        }
         unsafe { CMD_FAILED = false; }
         if !dispatch(con, seg) {
             return false;
@@ -4316,6 +4346,335 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         last_ok = !unsafe { CMD_FAILED };
     }
     true
+}
+
+// ── U19: shell variables — the scripting primitive after U18's
+// chains ──────────────────────────────────────────────────────────
+//
+// A bounded in-shell variable table (in-memory only — never the fs,
+// R-U-4 intact) plus `$` expansion inside `dispatch_line`'s
+// preprocessor: each segment expands AFTER the scan's comment-strip
+// (`#` tails are already dropped) and BEFORE `dispatch`'s verb/arg
+// token split — the mandated order. Expansion output never re-
+// enters the connector/comment pass (`a;b` out of `$S` is text,
+// never a chain), gated-out segments never expand (the `chain
+// skip` marker prints the raw `$` text), and `$?` still reads the
+// previous command's recorded flag — expansion runs before the
+// runner's `CMD_FAILED` clear.
+// `export NAME=VAL` / `set NAME=VAL` / bare `NAME=VAL` all assign
+// (no separate export table — and `X=ok cmd` keeps the assignment
+// persistent: the named carry, no temp-scope). `env`, bare `set`,
+// and bare `export` list `NAME=VAL` rows; `unset NAME` removes
+// (silent on a miss). `$NAME`/`${NAME}` expand; unknown names
+// splice empty — the sh convention, picked over a `refused
+// unknown-var` refusal and applied uniformly. `$?` is the last
+// command's recorded status (`0`/`1`); `$$` emits a literal `$` —
+// the escape for stored text, since write/append/echo/ask/tool
+// bodies DO expand (a literal `$NAME` in payload text rides
+// `$$`); a `$` not followed by `$`/`?`/`{`/name-start stays
+// literal (`cost $5` keeps `$5`). Every bound refuses typed —
+// never a silent truncate.
+
+/// The variable table's slot bound — 16 live names.
+const SHELL_VARS_MAX: usize = 16;
+/// Variable-name bound — `[A-Za-z_][A-Za-z0-9_]*` ≤24 bytes.
+const SHELL_VAR_NAME_MAX: usize = 24;
+/// Variable-value bound — ≤64 bytes.
+const SHELL_VAR_VAL_MAX: usize = 64;
+
+/// The table: parallel name/value arenas + len books — the only
+/// U19 statics (no staging reuse; nothing bigger rents them).
+static mut SHELL_VAR_NAMES: [[u8; SHELL_VAR_NAME_MAX]; SHELL_VARS_MAX] =
+    [[0; SHELL_VAR_NAME_MAX]; SHELL_VARS_MAX];
+static mut SHELL_VAR_VALS: [[u8; SHELL_VAR_VAL_MAX]; SHELL_VARS_MAX] =
+    [[0; SHELL_VAR_VAL_MAX]; SHELL_VARS_MAX];
+static mut SHELL_VAR_NLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
+static mut SHELL_VAR_VLENS: [u8; SHELL_VARS_MAX] = [0; SHELL_VARS_MAX];
+
+/// `[A-Za-z_][A-Za-z0-9_]*` — chars only; the 24-byte bound is a
+/// separate refusal class so `set LONG…=v` names the bound, not
+/// `malformed name`.
+fn u19_name_shape(name: &[u8]) -> bool {
+    !name.is_empty()
+        && (name[0].is_ascii_alphabetic() || name[0] == b'_')
+        && name[1..]
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// First slot already holding `name`, else `None`.
+fn u19_slot(name: &[u8]) -> Option<usize> {
+    let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
+    let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+    (0..SHELL_VARS_MAX).find(|&i| {
+        nlens[i] > 0 && &names[i][..nlens[i] as usize] == name
+    })
+}
+
+/// `name`'s value bytes — empty on a miss (the expansion's
+/// empty-splice leg reads through here).
+fn u19_lookup(name: &[u8]) -> &'static [u8] {
+    match u19_slot(name) {
+        Some(i) => {
+            let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+            let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+            &vals[i][..vlens[i] as usize]
+        }
+        None => b"",
+    }
+}
+
+/// Store `name=val` — the single write path behind `set`, `export`,
+/// and the bare `NAME=VAL` assign arm. Every refusal is typed via
+/// `refuse_line` (`<verb>: <class>` — the caller picks the tag);
+/// `true` on success. Overwrites reuse the slot, so a full table
+/// still takes existing-name writes.
+#[inline(never)]
+fn u19_assign(con: u64, verb: &str, name: &[u8], val: &[u8]) -> bool {
+    if !u19_name_shape(name) {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": malformed name");
+        return false;
+    }
+    if name.len() > SHELL_VAR_NAME_MAX {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": name exceeds the 24-byte bound");
+        return false;
+    }
+    if val.len() > SHELL_VAR_VAL_MAX {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": value exceeds the 64-byte bound");
+        return false;
+    }
+    let i = match u19_slot(name) {
+        Some(i) => i,
+        None => {
+            let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+            match (0..SHELL_VARS_MAX).find(|&i| nlens[i] == 0) {
+                Some(i) => i,
+                None => {
+                    con_write(con, verb.as_bytes());
+                    refuse_line(con, ": variable table full (16 vars)");
+                    return false;
+                }
+            }
+        }
+    };
+    let names = unsafe { &mut *(&raw mut SHELL_VAR_NAMES) };
+    let vals = unsafe { &mut *(&raw mut SHELL_VAR_VALS) };
+    let nlens = unsafe { &mut *(&raw mut SHELL_VAR_NLENS) };
+    let vlens = unsafe { &mut *(&raw mut SHELL_VAR_VLENS) };
+    names[i][..name.len()].copy_from_slice(name);
+    nlens[i] = name.len() as u8;
+    vals[i][..val.len()].copy_from_slice(val);
+    vlens[i] = val.len() as u8;
+    print("[SHELL] var set ");
+    print(core::str::from_utf8(name).unwrap_or("?"));
+    print("\n");
+    true
+}
+
+/// Remove `name` — a miss is a silent success (the unset
+/// convention); survivors shift so `env` keeps insertion order.
+#[inline(never)]
+fn u19_unset(name: &[u8]) {
+    let Some(i) = u19_slot(name) else {
+        return;
+    };
+    let names = unsafe { &mut *(&raw mut SHELL_VAR_NAMES) };
+    let vals = unsafe { &mut *(&raw mut SHELL_VAR_VALS) };
+    let nlens = unsafe { &mut *(&raw mut SHELL_VAR_NLENS) };
+    let vlens = unsafe { &mut *(&raw mut SHELL_VAR_VLENS) };
+    for j in i..SHELL_VARS_MAX - 1 {
+        names[j] = names[j + 1];
+        vals[j] = vals[j + 1];
+        nlens[j] = nlens[j + 1];
+        vlens[j] = vlens[j + 1];
+    }
+    nlens[SHELL_VARS_MAX - 1] = 0;
+    vlens[SHELL_VARS_MAX - 1] = 0;
+    print("[SHELL] var unset ");
+    print(core::str::from_utf8(name).unwrap_or("?"));
+    print("\n");
+}
+
+/// `NAME=VAL` rows in insertion order — the `env` / bare `set` /
+/// bare `export` list.
+#[inline(never)]
+fn u19_list(con: u64) {
+    let names = unsafe { &*(&raw const SHELL_VAR_NAMES) };
+    let vals = unsafe { &*(&raw const SHELL_VAR_VALS) };
+    let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
+    let vlens = unsafe { &*(&raw const SHELL_VAR_VLENS) };
+    for i in 0..SHELL_VARS_MAX {
+        if nlens[i] == 0 {
+            continue;
+        }
+        con_write(con, &names[i][..nlens[i] as usize]);
+        con_write(con, b"=");
+        con_write(con, &vals[i][..vlens[i] as usize]);
+        con_write(con, b"\r\n");
+    }
+}
+
+/// `env` — list the variable table (arguments earn `usage:`).
+#[inline(never)]
+fn cmd_env(con: u64, arg: Option<&str>) {
+    if arg.map(|a| !a.trim().is_empty()).unwrap_or(false) {
+        refuse_line(con, "usage: env");
+        return;
+    }
+    u19_list(con);
+}
+
+/// `set` — bare lists; `NAME=VAL` assigns (operand is the whole
+/// rest of the line, so quoted multi-word values land whole).
+#[inline(never)]
+fn cmd_set(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg.is_empty() {
+        u19_list(con);
+        return;
+    }
+    let Some((n, v)) = arg.split_once('=') else {
+        refuse_line(con, "usage: set <name=val>");
+        return;
+    };
+    u19_assign(con, "set", n.as_bytes(), v.as_bytes());
+}
+
+/// `export` — `set`'s twin (there is no separate export table —
+/// the table IS the shell's env).
+#[inline(never)]
+fn cmd_export(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg.is_empty() {
+        u19_list(con);
+        return;
+    }
+    let Some((n, v)) = arg.split_once('=') else {
+        refuse_line(con, "usage: export <name=val>");
+        return;
+    };
+    u19_assign(con, "export", n.as_bytes(), v.as_bytes());
+}
+
+/// `unset <name>` — remove one var (miss is a silent success).
+#[inline(never)]
+fn cmd_unset(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg.is_empty() || arg.contains(' ') {
+        refuse_line(con, "usage: unset <name>");
+        return;
+    }
+    if !u19_name_shape(arg.as_bytes()) {
+        con_write(con, b"unset");
+        refuse_line(con, ": malformed name");
+        return;
+    }
+    u19_unset(arg.as_bytes());
+}
+
+/// Expansion failures — the segment never dispatches; the chain
+/// sees a refused command (`fail()` marked at print time).
+enum U19ExpandErr {
+    /// Output would pass `LINE_CAP` — never truncated silent.
+    TooLong,
+    /// `${` without a closing `}` inside the segment.
+    Unterminated,
+}
+
+/// `$`-expansion for one chain segment — see the U19 header for the
+/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, literal `$`). Writes the
+/// expanded command into `out`, returns the used length.
+#[inline(never)]
+fn u19_expand(seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U19ExpandErr> {
+    let mut w = 0usize;
+    let mut i = 0usize;
+    let mut emit = |w: &mut usize, s: &[u8]| -> bool {
+        if *w + s.len() > LINE_CAP {
+            return false;
+        }
+        out[*w..*w + s.len()].copy_from_slice(s);
+        *w += s.len();
+        true
+    };
+    while i < seg.len() {
+        if seg[i] != b'$' {
+            if !emit(&mut w, &seg[i..i + 1]) {
+                return Err(U19ExpandErr::TooLong);
+            }
+            i += 1;
+            continue;
+        }
+        match seg.get(i + 1).copied() {
+            // `$$` — the literal-`$` escape (payload text's way to
+            // keep a dollar byte).
+            Some(b'$') => {
+                if !emit(&mut w, b"$") {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
+            // `$?` — the last executed command's recorded result:
+            // the runner clears `CMD_FAILED` only AFTER this call,
+            // so the flag read here is the previous segment's.
+            Some(b'?') => {
+                let st: &[u8] = if unsafe { CMD_FAILED } { b"1" } else { b"0" };
+                if !emit(&mut w, st) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
+            // `${NAME}` — braces bound the name; no `}` is the
+            // unterminated refusal.
+            Some(b'{') => {
+                let close = seg[i + 2..]
+                    .iter()
+                    .position(|&b| b == b'}')
+                    .map(|p| i + 2 + p);
+                let Some(close) = close else {
+                    return Err(U19ExpandErr::Unterminated);
+                };
+                if !emit(&mut w, u19_lookup(&seg[i + 2..close])) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i = close + 1;
+            }
+            // `$NAME` — a name-start char begins a name scan;
+            // anything else leaves the `$` literal (`$5`, `$-`).
+            Some(c) if c.is_ascii_alphabetic() || c == b'_' => {
+                let mut j = i + 2;
+                while j < seg.len()
+                    && (seg[j].is_ascii_alphanumeric() || seg[j] == b'_')
+                {
+                    j += 1;
+                }
+                if !emit(&mut w, u19_lookup(&seg[i + 1..j])) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i = j;
+            }
+            _ => {
+                if !emit(&mut w, b"$") {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 1;
+            }
+        }
+    }
+    Ok(w)
+}
+
+/// `NAME=VAL` command-shape probe for `dispatch`'s leading-assign
+/// loop: an `=` past a name-shaped head. Value bound/shape checks
+/// stay `u19_assign`'s (the refusal classes live there).
+fn u19_assign_shape(head: &[u8]) -> Option<(&[u8], &[u8])> {
+    let eq = head.iter().position(|&b| b == b'=')?;
+    if eq == 0 || !u19_name_shape(&head[..eq]) {
+        return None;
+    }
+    Some((&head[..eq], &head[eq + 1..]))
 }
 
 /// A U17 command's provider epoch + its operand marker — `fs_open`'s
@@ -5348,7 +5707,7 @@ fn print_dec_sid(con: u64, v: u32) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -5371,6 +5730,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
+    con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -5440,6 +5800,31 @@ fn cmd_mounts(con: u64) {
 /// Dispatch one edited line - the name is bytes up to the first space,
 /// the rest is the single string argument.
 fn dispatch(con: u64, line: &[u8]) -> bool {
+    let mut line = line;
+    // U19: leading `NAME=VAL` words assign before the verb runs —
+    // bare `X=ok` IS the whole command (the `X=ok ; echo $X` leg);
+    // `X=ok cmd` persists (the named carry — expansion already ran,
+    // so `X=1 echo $X` still expands `$X` to the prior value, the
+    // same left-to-right order sh uses). Each loop eats ≥`N=`+blank.
+    loop {
+        let head_end = line
+            .iter()
+            .position(|&b| b == b' ')
+            .unwrap_or(line.len());
+        let Some((n, v)) = u19_assign_shape(&line[..head_end]) else {
+            break;
+        };
+        if !u19_assign(con, "assign", n, v) {
+            return true;
+        }
+        match line[head_end..]
+            .iter()
+            .position(|&b| b != b' ')
+        {
+            Some(p) => line = &line[head_end + p..],
+            None => return true,
+        }
+    }
     let (name, arg) = match line.iter().position(|&b| b == b' ') {
         Some(i) => (&line[..i], {
             let rest = &line[i + 1..];
@@ -5497,6 +5882,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "basename" => cmd_basename(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "dirname" => cmd_dirname(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "sed" => cmd_sed(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U19 variable verbs — one table; `set`/`export` twins,
+        // `env`/bare-`set` list, `unset` removes ───
+        "set" => cmd_set(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "export" => cmd_export(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "env" => cmd_env(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "unset" => cmd_unset(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {

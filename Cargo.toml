@@ -57,3 +57,15 @@ opt-level = "z"
 # Package-scoped: no other member's codegen changes.
 [profile.release.package.shell]
 opt-level = "z"
+
+# U19 (A-U19-SHELLVARS carry): the e8b4fae4 union — U18's chaining
+# verbs plus G15's nine OBSERVATION verbs inside toolcall.rs — grew
+# the shell's staged demand to 63 over its 60-slot span (the shell
+# was spawn-denied before any U19 code; U19 itself adds 0 PT_LOAD
+# pages). The span cannot grow (spawn-pool bands own 3760..3888
+# above, the j=3 LLM notif band ends at 3700 below), so the runtime
+# crate the shell links builds size-optimized — the shell/vmm_smoke
+# precedent verbatim; staged demand 52<=60. Package-scoped: every
+# member that links it only gains headroom.
+[profile.release.package.userland_rt]
+opt-level = "z"
