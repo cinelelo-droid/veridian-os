@@ -9480,3 +9480,6 @@ pub mod r_plat_wire1;
 // r_u21 — A-U21-PIPES lane pins: pipe sentinel parse-order, census, staged execution,
 //   status propagation, refusal classes, consumer arms, R-U-4, ledger + runner shape.
 pub mod r_u21;
+// r_u23 — U23 control-flow lane pins: census-ahead-of-dispatch, construct grammar,
+//   test verb, loop machinery, bounds, R-U-4/pipe-census exclusions, ledger+runner.
+pub mod r_u23;

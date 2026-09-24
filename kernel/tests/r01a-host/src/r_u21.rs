@@ -150,9 +150,12 @@ mod tests {
             "chain skip must retranslate 0x01 to `|`"
         );
         // The stage split is AFTER `u19_expand` — `$`-spliced `|`
-        // bytes are literal, never connectors.
+        // bytes are literal, never connectors. U23 re-aim (equal
+        // strength): the per-segment core extracted to
+        // `u23_run_segment` — the expand→split order holds there.
+        let seg = flat(fn_body(&shell, "fn u23_run_segment"));
         assert_in_order(
-            &body,
+            &seg,
             &[
                 "u19_expand(seg,&mutexpanded)",
                 "seg.iter().enumerate()",
@@ -274,14 +277,18 @@ mod tests {
                 "returntrue;",
             ],
         );
-        let body = flat(fn_body(&shell, "fn dispatch_line"));
+        // U23 re-aim (equal strength): the per-segment core —
+        // single-command path through the pipeline — extracted to
+        // `u23_run_segment`; the runner returns `(keep, ok)` pairs
+        // where the pre-U23 loop used `last_ok` directly.
+        let body = flat(fn_body(&shell, "fn u23_run_segment"));
         // Single-command path stays the pre-pipe dispatch.
         assert_in_order(
             &body,
             &[
                 "ifnstages==1{",
                 "if!dispatch(con,seg){",
-                "last_ok=!unsafe{CMD_FAILED};",
+                "return(true,!unsafe{CMD_FAILED});",
             ],
         );
         // The per-stage flag dance: input armed on non-first
@@ -308,7 +315,7 @@ mod tests {
                 "(&mut*(&rawmutPIPE_IN))[..out_len].copy_from_slice(",
                 "PIPE_IN_LEN=out_len;",
                 "unsafe{PIPE_IN_ACTIVE=false;}",
-                "last_ok=pipe_ok;",
+                "(true,pipe_ok)",
             ],
         );
     }
@@ -317,11 +324,13 @@ mod tests {
     /// EXECUTED stage's: `pipe_ok = stage_ok` on the last stage,
     /// the mid-stage arms replay the staged rows then stop (the
     /// last stage never dispatches), and `last_ok = pipe_ok` feeds
-    /// the `&&`/`||` chain gate.
+    /// the `&&`/`||` chain gate. U23 re-aim: the pipeline moved to
+    /// `u23_run_segment` — `ok = pipe_ok` in the return pair now
+    /// feeds the same gate.
     #[test]
     fn u21_status_propagation() {
         let shell = read_anchor(SHELL_MAIN);
-        let body = flat(fn_body(&shell, "fn dispatch_line"));
+        let body = flat(fn_body(&shell, "fn u23_run_segment"));
         assert_in_order(
             &body,
             &[
@@ -359,7 +368,7 @@ mod tests {
             ],
         );
         // The verdict feeds the chain gate verbatim.
-        assert!(body.contains("last_ok=pipe_ok;"), "pipeline status must feed last_ok");
+        assert!(body.contains("(true,pipe_ok)"), "pipeline status must feed last_ok");
     }
 
     /// Every refusal class the lane briefs is a verbatim console
@@ -538,11 +547,17 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // U23 re-aim (equal-or-greater): the family whitelist — the
+        // last row is whatever lane landed latest (U23 control flow
+        // today); U21's own row still sits in the ledger.
         assert!(
-            last.starts_with("| U21"),
-            "the last U-ledger U-row must be U21's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a lane row (found: {last})"
         );
-        assert!(last.contains("userland/u21"));
+        assert!(
+            rows.iter().any(|r| r.starts_with("| U21") && r.contains("userland/u21")),
+            "the U21 row must still be in the ledger"
+        );
         let u20_pos = rows
             .iter()
             .position(|r| r.starts_with("| U20"))

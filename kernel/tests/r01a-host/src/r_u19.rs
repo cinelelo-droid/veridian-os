@@ -193,6 +193,9 @@ mod tests {
     /// clear (`$?` still reads the previous segment's flag), both
     /// refusal arms fail the command and never dispatch, and the
     /// expanded-to-empty case succeeds without a verb.
+    /// U23 re-aim (equal strength): the per-segment core — expand
+    /// through dispatch — extracted to `u23_run_segment` when
+    /// constructs landed; `dispatch_line`'s loop delegates to it.
     #[test]
     fn u19_expansion_order_inside_runner() {
         let shell = read_anchor(SHELL_MAIN);
@@ -201,14 +204,22 @@ mod tests {
             &f,
             &[
                 "print(\"[SHELL]chainskip\");",
+                "u23_run_segment(con,seg)",
+                "last_ok=ok;",
+            ],
+        );
+        let f = flat(fn_body(&shell, "fn u23_run_segment"));
+        assert_in_order(
+            &f,
+            &[
                 "letmutexpanded=[0u8;LINE_CAP];",
                 "letseg=matchu19_expand(seg,&mutexpanded){",
                 "refuse_line(con,\":linetoolongafterexpansion\");",
                 "refuse_line(con,\":unterminated${name\");",
-                "ifseg.is_empty(){last_ok=true;continue;}",
+                "ifseg.is_empty(){return(true,true);}",
                 "unsafe{CMD_FAILED=false;}",
-                "if!dispatch(con,seg){returnfalse;}",
-                "last_ok=!unsafe{CMD_FAILED};",
+                "if!dispatch(con,seg){return(false,false);}",
+                "return(true,!unsafe{CMD_FAILED});",
             ],
         );
         // Both expand refusals fail the chain leg — the segment
@@ -216,7 +227,7 @@ mod tests {
         for tok in [
             "Err(U19ExpandErr::TooLong)=>{",
             "Err(U19ExpandErr::Unterminated)=>{",
-            "last_ok=false;continue;",
+            "return(true,false);",
         ] {
             assert!(f.contains(tok), "expand refusal leg missing `{tok}`");
         }

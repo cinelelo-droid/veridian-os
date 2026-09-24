@@ -4834,8 +4834,32 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
     if comment {
         print("[SHELL] comment\n");
     }
+    // U23: the control-flow parse census — `if`/`for`/`while` construct
+    // spans are validated wholesale BEFORE anything dispatches (a
+    // half-parsed construct never runs its lists); delimiter keywords
+    // outside a construct are `<kw>: stray` refusals. `consumed` marks
+    // the segments a construct owns; `ctrl_at[head]` indexes `ctrl`.
+    let mut consumed = [false; CHAIN_MAX];
+    let mut ctrl = [U23Span {
+        kind: 0,
+        head: 0,
+        kw: 0,
+        alt: usize::MAX,
+        end: 0,
+    }; CHAIN_MAX];
+    let mut ctrl_at = [usize::MAX; CHAIN_MAX];
+    if u23_census(con, &segs, &lens, &ops, n, &mut ctrl, &mut ctrl_at, &mut consumed)
+        == usize::MAX
+    {
+        return true;
+    }
     let mut last_ok = true;
     for i in 0..=n {
+        if consumed[i] && ctrl_at[i] == usize::MAX {
+            // A construct's non-head segments — the head carries
+            // `ctrl_at` and still runs through the gate/exec below.
+            continue;
+        }
         let seg = &segs[i][..lens[i]];
         let mut s = 0usize;
         let mut e = seg.len();
@@ -4870,218 +4894,1072 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             print("\n");
             continue;
         }
-        // U19: `$` expansion — AFTER the scan's comment-strip (a `#`
-        // tail never reaches this buffer) and BEFORE `dispatch`'s
-        // token split; the flag `$?` reads is still the previous
-        // segment's (the clear sits below). Expanded bytes never
-        // re-enter connector/comment detection. A refused segment
-        // fails like any refused command and never dispatches.
-        let mut expanded = [0u8; LINE_CAP];
-        let seg = match u19_expand(seg, &mut expanded) {
-            Ok(elen) => &expanded[..elen],
-            Err(U19ExpandErr::TooLong) => {
-                con_write(con, b"expand");
-                refuse_line(con, ": line too long after expansion");
-                print("[SHELL] expand too-long\n");
-                last_ok = false;
-                continue;
-            }
-            Err(U19ExpandErr::Unterminated) => {
-                con_write(con, b"expand");
-                refuse_line(con, ": unterminated ${name");
-                print("[SHELL] expand unterminated\n");
-                last_ok = false;
-                continue;
-            }
-        };
-        // A `$…`-only segment can expand to nothing — an empty
-        // command succeeds (the `true` verdict) and runs no verb.
-        if seg.is_empty() {
-            last_ok = true;
-            continue;
-        }
-        // U21: split the expanded segment on the pipe sentinels —
-        // the split happens AFTER expansion so `$`-spliced `|` bytes
-        // stay text (expanded output never re-enters connector
-        // detection). `|` binds tighter than `;`/`&&`/`||` — `a | b
-        // && c` is `(a | b) && c` — and each `;`-segment splits
-        // independently; `0x01` is the sentinel (unreachable from
-        // the printable-ASCII console, kept verbatim by `u19_expand`
-        // since it isn't `$`-syntax).
-        let mut stages = [(0usize, 0usize); PIPE_SEGS_MAX];
-        let mut nstages = 0usize;
-        let mut sfrom = 0usize;
-        let mut pipe_over = false;
-        for (k, &b) in seg.iter().enumerate() {
-            if b != 0x01 {
-                continue;
-            }
-            if nstages >= PIPE_SEGS_MAX - 1 {
-                pipe_over = true;
-                break;
-            }
-            stages[nstages] = (sfrom, k);
-            nstages += 1;
-            sfrom = k + 1;
-        }
-        if !pipe_over {
-            stages[nstages] = (sfrom, seg.len());
-            nstages += 1;
-        }
-        if pipe_over {
-            u21_err(con, "pipe", b"malformed");
-            print("[SHELL] pipe stages-over\n");
-            last_ok = false;
-            continue;
-        }
-        if nstages == 1 {
-            unsafe { CMD_FAILED = false; }
-            if !dispatch(con, seg) {
+        // U23: a construct head executes its whole span — the census
+        // already proved the grammar; `CMD_FAILED` after is the last
+        // EXECUTED command's flag (the documented `$?` rule).
+        if ctrl_at[i] != usize::MAX {
+            if !u23_exec(con, &segs, &lens, &ops, &ctrl[ctrl_at[i]]) {
                 return false;
             }
             last_ok = !unsafe { CMD_FAILED };
             continue;
         }
-        // ── the pipeline ──────────────────────────────────────────
-        // Stage bounds tighten to the space-trimmed text; an empty
-        // stage (`a |`, `| b`, `a | | b`) is the malformed class.
-        let mut verbs = [b"".as_slice(); PIPE_SEGS_MAX];
-        let mut malformed = false;
-        for j in 0..nstages {
-            let (s0, e0) = stages[j];
-            let st = &seg[s0..e0];
-            let mut x = 0usize;
-            let mut y = st.len();
-            while x < y && st[x] == b' ' {
-                x += 1;
-            }
-            while y > x && st[y - 1] == b' ' {
-                y -= 1;
-            }
-            stages[j] = (s0 + x, s0 + y);
-            if x == y {
-                malformed = true;
-                break;
-            }
-            verbs[j] = u21_stage_verb(&st[x..y]);
-            // An assign-only stage has no verb — no subshell exists
-            // for the assignment to die inside, so it's the
-            // malformed grammar class, not an unsupported verb.
-            if verbs[j].is_empty() {
-                malformed = true;
-                break;
-            }
+        let (keep, ok) = u23_run_segment(con, seg);
+        if !keep {
+            return false;
         }
-        if malformed {
-            u21_err(con, "pipe", b"malformed");
-            print("[SHELL] pipe empty-stage\n");
-            last_ok = false;
-            continue;
-        }
-        // The census is a PARSE-time check — before stage 0 ever
-        // dispatches, so a refused pipeline runs nothing at all:
-        // stage 0 must produce, middles produce+consume, the last
-        // consumes. Anything else is `pipe: err unsupported`.
-        let mut bad_verb: Option<&[u8]> = None;
-        if !u21_produces(verbs[0]) {
-            bad_verb = Some(verbs[0]);
-        } else if !u21_consumes(verbs[nstages - 1]) {
-            bad_verb = Some(verbs[nstages - 1]);
-        } else if let Some(v) = verbs[1..nstages - 1]
-            .iter()
-            .find(|v| !(u21_produces(v) && u21_consumes(v)))
-        {
-            bad_verb = Some(v);
-        }
-        if let Some(v) = bad_verb {
-            u21_err(con, "pipe", b"unsupported");
-            print("[SHELL] pipe refused verb=");
-            print(core::str::from_utf8(v).unwrap_or("?"));
-            print("\n");
-            last_ok = false;
-            continue;
-        }
-        // Execute left-to-right: a non-last stage's con_write output
-        // captures into `PIPE_OUT` (never the wire) and copies to
-        // `PIPE_IN` at handoff (producer and consumer never share a
-        // buffer). Only the LAST stage's output reaches con. The
-        // pipeline's status is the last EXECUTED stage's — a
-        // mid-stage failure stops the run and replays the failing
-        // stage's staged rows (its refusal evidence isn't lost).
-        unsafe {
-            PIPE_CAP = false;
-            PIPE_IN_ACTIVE = false;
-            PIPE_OUT_LEN = 0;
-            PIPE_IN_LEN = 0;
-            PIPE_OFLOW = false;
-        }
-        print("[SHELL] pipe stages=");
-        print_dec(nstages as u64);
-        print("\n");
-        let mut pipe_ok = true;
-        for j in 0..nstages {
-            let last = j + 1 == nstages;
-            unsafe {
-                PIPE_IN_ACTIVE = j > 0;
-                PIPE_OUT_LEN = 0;
-                PIPE_OFLOW = false;
-                PIPE_CAP = !last;
-                CMD_FAILED = false;
-            }
-            let (s0, e0) = stages[j];
-            if !dispatch(con, &seg[s0..e0]) {
-                unsafe {
-                    PIPE_CAP = false;
-                    PIPE_IN_ACTIVE = false;
-                }
-                return false;
-            }
-            let stage_ok = !unsafe { CMD_FAILED };
-            let out_len = unsafe { PIPE_OUT_LEN };
-            let oflow = unsafe { PIPE_OFLOW };
-            unsafe { PIPE_CAP = false; }
-            if last {
-                // Pipeline status = the last segment's status.
-                pipe_ok = stage_ok;
-                break;
-            }
-            if oflow {
-                // The truncated staging replays, then the typed
-                // refusal — the producer's real rows are shown and
-                // the bound is named, never a silent cut.
-                let _ = con_write(
-                    con,
-                    unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
-                );
-                u21_err(con, "pipe", b"too-large");
-                print("[SHELL] pipe overflow stage=");
-                print_dec(j as u64);
-                print("\n");
-                pipe_ok = false;
-                break;
-            }
-            if !stage_ok {
-                let _ = con_write(
-                    con,
-                    unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
-                );
-                print("[SHELL] pipe stop stage=");
-                print_dec(j as u64);
-                print("\n");
-                pipe_ok = false;
-                break;
-            }
-            unsafe {
-                (&mut *(&raw mut PIPE_IN))[..out_len].copy_from_slice(
-                    &(&*(&raw const PIPE_OUT))[..out_len],
-                );
-                PIPE_IN_LEN = out_len;
-            }
-        }
-        unsafe { PIPE_IN_ACTIVE = false; }
-        last_ok = pipe_ok;
+        last_ok = ok;
     }
     true
+}
+
+// ── U23: shell control flow — `test`/`[`, `if`, `for`, `while` ────
+//
+// The last structural primitive: the shell's line runner gains a
+// parse census that maps each `if`/`for`/`while` construct's segment
+// span BEFORE any dispatch — a half-parsed construct is a typed
+// refusal and never runs a list. `then`/`else`/`fi`/`do`/`done` are
+// delimiters, never verbs: each must arrive on its own `;`-segment
+// (trailing text on `then`/`do`/`else` is that list's first command;
+// `fi`/`done` stand bare). One input line is the grammar's whole
+// extent — `LINE_CAP` is the honest cap and ONE level of nesting is
+// the parse bound (`<kw>: too deep` inside a construct).
+//
+// Execution is client-side over existing machinery — zero wire
+// changes, no opcode minted (R-U-4 stands: read-only verbs plus the
+// tmpfs legs verbs in a list already carry). Conditions are whole
+// segment ranges: `if a && b`/`while a | b` run the range through
+// the same per-segment runner single commands take, so expansion,
+// pipes, and `&&`/`||` gating apply verbatim inside a condition or
+// list. `CMD_FAILED` after a construct is the LAST EXECUTED
+// command's flag (a construct that ran nothing — an empty `for`
+// list, a false `if` without `else` — leaves the incoming status
+// untouched, matching the skipped-segment rule). `break`/`continue`
+// are dispatch verbs gated on `LOOP_ACTIVE`; outside a loop they
+// refuse `not in a loop`. `WHILE_MAX_ITER`/`FOR_MAX_WORDS`/
+// `TEST_WORDS_MAX` are the honest bounds — each a typed refusal,
+// never a silent clamp.
+
+/// `for`'s word-list bound — a scripted list longer than 32 refuses
+/// `for: too many words`.
+const FOR_MAX_WORDS: usize = 32;
+/// `while`'s iteration bound — an unbounded `while` is the one line
+/// that could never return, so the 65th iteration refuses
+/// `while: iteration cap` (a completed verdict, not a hang).
+const WHILE_MAX_ITER: usize = 64;
+/// `test`'s expression bound — word count past it refuses
+/// `test: too many words`.
+const TEST_WORDS_MAX: usize = 32;
+
+/// Construct kinds recorded by the census.
+const U23_IF: u8 = 1;
+const U23_FOR: u8 = 2;
+const U23_WHILE: u8 = 3;
+
+/// One parsed construct: `head` is the `if`/`for`/`while` segment,
+/// `kw` the `then`/`do` segment, `alt` the `else` (`if` only),
+/// `end` the `fi`/`done`. The `if`/`while` condition spans
+/// `head..kw`; every list spans its delimiter segment through `end`
+/// (the delimiter's trailing text is the list's first command).
+#[derive(Clone, Copy)]
+struct U23Span {
+    kind: u8,
+    head: usize,
+    kw: usize,
+    alt: usize,
+    end: usize,
+}
+
+/// Loop depth flags — `break`/`continue` verbs set the bails; the
+/// `for`/`while` executors poll them after each list segment. A
+/// single flag set suffices: nested constructs are `too deep`
+/// refusals, so only one loop is ever live.
+static mut LOOP_ACTIVE: bool = false;
+static mut LOOP_BREAK: bool = false;
+static mut LOOP_CONT: bool = false;
+
+/// ASCII-space trim — the chain runner's segment-trim shape.
+fn u23_trim(seg: &[u8]) -> &[u8] {
+    let mut s = 0usize;
+    let mut e = seg.len();
+    while s < e && seg[s] == b' ' {
+        s += 1;
+    }
+    while e > s && seg[e - 1] == b' ' {
+        e -= 1;
+    }
+    &seg[s..e]
+}
+
+/// The first space-delimited word of a (trimmed) segment.
+fn u23_head(seg: &[u8]) -> &[u8] {
+    let e = seg.iter().position(|&b| b == b' ').unwrap_or(seg.len());
+    &seg[..e]
+}
+
+/// The text after a `kw`-byte keyword head + its spaces — `then`'s
+/// trailing text is its list's first command.
+fn u23_rest(seg: &[u8], kw: usize) -> &[u8] {
+    let t = u23_trim(seg);
+    let r = &t[kw.min(t.len())..];
+    let a = r.iter().position(|&b| b != b' ').unwrap_or(r.len());
+    &r[a..]
+}
+
+/// Delimiter keywords — never a top-level verb.
+fn u23_delim(h: &[u8]) -> bool {
+    h == b"then" || h == b"else" || h == b"fi" || h == b"do" || h == b"done" || h == b"in"
+}
+
+/// `<verb>: <tail>` as a typed refusal — the census's emission shape.
+fn u23_refuse(con: u64, verb: &[u8], tail: &str) {
+    con_write(con, verb);
+    refuse_line(con, tail);
+}
+
+/// The parse census: classify every segment, map each construct's
+/// span, and refuse malformed grammar BEFORE any dispatch — the
+/// return is the construct count or `usize::MAX` for "already
+/// refused on the console".
+#[inline(never)]
+fn u23_census(
+    con: u64,
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    ops: &[u8; CHAIN_MAX],
+    n: usize,
+    ctrl: &mut [U23Span; CHAIN_MAX],
+    ctrl_at: &mut [usize; CHAIN_MAX],
+    consumed: &mut [bool; CHAIN_MAX],
+) -> usize {
+    let mut nctrl = 0usize;
+    let mut i = 0usize;
+    while i <= n {
+        let head = u23_head(u23_trim(&segs[i][..lens[i]]));
+        if head == b"if" || head == b"for" || head == b"while" {
+            match u23_parse_ctrl(con, segs, lens, ops, n, i, &mut ctrl[nctrl])
+            {
+                Some(end) => {
+                    ctrl_at[i] = nctrl;
+                    let mut k = i;
+                    while k <= end {
+                        consumed[k] = true;
+                        k += 1;
+                    }
+                    nctrl += 1;
+                    i = end + 1;
+                    continue;
+                }
+                None => return usize::MAX,
+            }
+        }
+        if u23_delim(head) {
+            u23_refuse(con, head, ": stray");
+            return usize::MAX;
+        }
+        i += 1;
+    }
+    nctrl
+}
+
+/// Map one construct starting at segment `i` — every refusal prints
+/// the typed line and yields `None`; `Some(end)` is the `fi`/`done`
+/// segment index with `c` filled. The head keyword is `if`/`for`/
+/// `while`; `then`/`do`/`else`/`fi`/`done` must be `;`-joined.
+#[inline(never)]
+fn u23_parse_ctrl(
+    con: u64,
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    ops: &[u8; CHAIN_MAX],
+    n: usize,
+    i: usize,
+    c: &mut U23Span,
+) -> Option<usize> {
+    let head_seg = u23_trim(&segs[i][..lens[i]]);
+    let head = u23_head(head_seg);
+    let (kind, kwd, endd) = if head == b"if" {
+        (U23_IF, &b"then"[..], &b"fi"[..])
+    } else if head == b"for" {
+        (U23_FOR, &b"do"[..], &b"done"[..])
+    } else {
+        (U23_WHILE, &b"do"[..], &b"done"[..])
+    };
+    c.kind = kind;
+    c.head = i;
+    c.alt = usize::MAX;
+    if kind == U23_FOR {
+        // `for NAME in W...` is metadata, not a condition: name
+        // shape, `in`, and the raw word list validate at parse; the
+        // words themselves splice (post-expansion) at exec.
+        let mut nm = b"".as_slice();
+        let mut ws = [(0u8, 0u8); FOR_MAX_WORDS];
+        let mut nw = 0usize;
+        if !u23_for_parse(con, u23_rest(head_seg, 3), &mut nm, &mut ws, &mut nw) {
+            return None;
+        }
+    }
+    // Find the `then`/`do` delimiter: another opener is `too deep`,
+    // a stray delimiter is the missing-`then`/`do` class.
+    let mut kw = usize::MAX;
+    let mut j = i + 1;
+    while j <= n {
+        let h = u23_head(u23_trim(&segs[j][..lens[j]]));
+        if h == kwd {
+            if ops[j] != 0 {
+                u23_refuse(con, kwd, ": err malformed");
+                return None;
+            }
+            kw = j;
+            break;
+        }
+        if h == b"if" || h == b"for" || h == b"while" {
+            u23_refuse(con, h, ": too deep");
+            return None;
+        }
+        if u23_delim(h) || h == b"elif" {
+            u23_refuse(con, head, if kind == U23_IF { ": missing then" } else { ": missing do" });
+            return None;
+        }
+        j += 1;
+    }
+    if kw == usize::MAX {
+        u23_refuse(con, head, if kind == U23_IF { ": missing then" } else { ": missing do" });
+        return None;
+    }
+    if kind == U23_FOR {
+        // `do` must follow the word list immediately — a segment in
+        // between means the construct never opened its body marker.
+        if kw != i + 1 {
+            u23_refuse(con, head, ": missing do");
+            return None;
+        }
+    } else {
+        // `if`/`while` need ≥1 non-empty command in `head..kw` — the
+        // head's own rest counts (`if test -f x; then`).
+        let mut any = !u23_rest(head_seg, head.len()).is_empty();
+        let mut k = i + 1;
+        while k < kw {
+            any = any || !u23_trim(&segs[k][..lens[k]]).is_empty();
+            k += 1;
+        }
+        if !any {
+            u23_refuse(con, head, ": missing cond");
+            return None;
+        }
+    }
+    c.kw = kw;
+    // Find the end delimiter (and `else` for `if`); an opener here is
+    // `too deep`, a delimiter or a second `else` is malformed.
+    let mut end = usize::MAX;
+    let mut k = kw + 1;
+    while k <= n {
+        let h = u23_head(u23_trim(&segs[k][..lens[k]]));
+        if h == endd {
+            if ops[k] != 0 || !u23_rest(&segs[k][..lens[k]], endd.len()).is_empty() {
+                u23_refuse(con, endd, ": err malformed");
+                return None;
+            }
+            end = k;
+            break;
+        }
+        if kind == U23_IF && h == b"else" && c.alt == usize::MAX {
+            if ops[k] != 0 {
+                u23_refuse(con, b"else", ": err malformed");
+                return None;
+            }
+            c.alt = k;
+            k += 1;
+            continue;
+        }
+        if h == b"if" || h == b"for" || h == b"while" {
+            u23_refuse(con, h, ": too deep");
+            return None;
+        }
+        if u23_delim(h) || h == b"elif" {
+            u23_refuse(con, head, ": err malformed");
+            return None;
+        }
+        k += 1;
+    }
+    if end == usize::MAX {
+        u23_refuse(con, head, if kind == U23_IF { ": missing fi" } else { ": missing done" });
+        return None;
+    }
+    // Every list must hold ≥1 command — an empty arm is a parse
+    // refusal, not a silent no-op.
+    let then_to = if c.alt != usize::MAX { c.alt } else { end };
+    if !u23_list_nonempty(segs, lens, kw, then_to, kwd.len()) {
+        u23_refuse(con, head, ": empty list");
+        return None;
+    }
+    if c.alt != usize::MAX && !u23_list_nonempty(segs, lens, c.alt, end, 4) {
+        u23_refuse(con, head, ": empty list");
+        return None;
+    }
+    c.end = end;
+    Some(end)
+}
+
+/// A list `from..to` holds a runnable command iff `from`'s
+/// keyword-stripped rest or a later segment is non-empty.
+fn u23_list_nonempty(
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    from: usize,
+    to: usize,
+    strip: usize,
+) -> bool {
+    if !u23_rest(&segs[from][..lens[from]], strip).is_empty() {
+        return true;
+    }
+    let mut k = from + 1;
+    while k < to {
+        if !u23_trim(&segs[k][..lens[k]]).is_empty() {
+            return true;
+        }
+        k += 1;
+    }
+    false
+}
+
+/// `for NAME in W...` — parse name + word offsets out of `rest`, the
+/// text past the `for` keyword (raw at census, expanded at exec; the
+/// caller re-derives it via `u23_rest(text, 3)` so the word offsets
+/// index into the same slice it keeps). Every failure is the typed
+/// refusal with `false`; success fills `name`/`words`/`nw`.
+#[inline(never)]
+fn u23_for_parse<'t>(
+    con: u64,
+    rest: &'t [u8],
+    name: &mut &'t [u8],
+    words: &mut [(u8, u8); FOR_MAX_WORDS],
+    nw: &mut usize,
+) -> bool {
+    let nl = rest.iter().position(|&b| b == b' ').unwrap_or(rest.len());
+    let nm = &rest[..nl];
+    if nm.is_empty() {
+        u23_refuse(con, b"for", ": missing in");
+        return false;
+    }
+    if !u19_name_shape(nm) {
+        u23_refuse(con, b"for", ": malformed name");
+        return false;
+    }
+    if nm.len() > SHELL_VAR_NAME_MAX {
+        u23_refuse(con, b"for", ": name exceeds the 24-byte bound");
+        return false;
+    }
+    let mut p = nl;
+    while p < rest.len() && rest[p] == b' ' {
+        p += 1;
+    }
+    let ie = rest[p..]
+        .iter()
+        .position(|&b| b == b' ')
+        .map(|e| p + e)
+        .unwrap_or(rest.len());
+    if &rest[p..ie] != b"in" {
+        u23_refuse(con, b"for", ": missing in");
+        return false;
+    }
+    *nw = 0;
+    let mut p = ie;
+    while p < rest.len() {
+        while p < rest.len() && rest[p] == b' ' {
+            p += 1;
+        }
+        if p >= rest.len() {
+            break;
+        }
+        let s = p;
+        while p < rest.len() && rest[p] != b' ' {
+            p += 1;
+        }
+        if *nw >= FOR_MAX_WORDS {
+            u23_refuse(con, b"for", ": too many words");
+            return false;
+        }
+        if p - s > SHELL_VAR_VAL_MAX {
+            u23_refuse(con, b"for", ": word exceeds the 64-byte bound");
+            return false;
+        }
+        words[*nw] = (s as u8, (p - s) as u8);
+        *nw += 1;
+    }
+    *name = nm;
+    true
+}
+
+/// One chain-segment's full execution — U19 expansion, the pipe
+/// split on the `0x01` sentinel, the produce/consume census, and the
+/// stage loop — verbatim the per-segment body `dispatch_line` ran
+/// before U23 (now shared with `u23_run_list`'s conditions and
+/// bodies). Returns `(keep, ok)`: `keep=false` on the `quit` family,
+/// `ok` is the chain verdict (`CMD_FAILED` untouched for a
+/// `$…`-only-empty segment — the flag still holds the last EXECUTED
+/// command's status, so `$?` reads honestly).
+fn u23_run_segment(con: u64, seg: &[u8]) -> (bool, bool) {
+    // U19: `$` expansion — AFTER the scan's comment-strip (a `#`
+    // tail never reaches this buffer) and BEFORE `dispatch`'s
+    // token split; the flag `$?` reads is still the previous
+    // segment's (the clear sits below). Expanded bytes never
+    // re-enter connector/comment detection. A refused segment
+    // fails like any refused command and never dispatches.
+    let mut expanded = [0u8; LINE_CAP];
+    let seg = match u19_expand(seg, &mut expanded) {
+        Ok(elen) => &expanded[..elen],
+        Err(U19ExpandErr::TooLong) => {
+            con_write(con, b"expand");
+            refuse_line(con, ": line too long after expansion");
+            print("[SHELL] expand too-long\n");
+            return (true, false);
+        }
+        Err(U19ExpandErr::Unterminated) => {
+            con_write(con, b"expand");
+            refuse_line(con, ": unterminated ${name");
+            print("[SHELL] expand unterminated\n");
+            return (true, false);
+        }
+    };
+    // A `$…`-only segment can expand to nothing — an empty
+    // command succeeds (the `true` verdict) and runs no verb.
+    if seg.is_empty() {
+        return (true, true);
+    }
+    // U21: split the expanded segment on the pipe sentinels —
+    // the split happens AFTER expansion so `$`-spliced `|` bytes
+    // stay text (expanded output never re-enters connector
+    // detection). `|` binds tighter than `;`/`&&`/`||` — `a | b
+    // && c` is `(a | b) && c` — and each `;`-segment splits
+    // independently; `0x01` is the sentinel (unreachable from
+    // the printable-ASCII console, kept verbatim by `u19_expand`
+    // since it isn't `$`-syntax).
+    let mut stages = [(0usize, 0usize); PIPE_SEGS_MAX];
+    let mut nstages = 0usize;
+    let mut sfrom = 0usize;
+    let mut pipe_over = false;
+    for (k, &b) in seg.iter().enumerate() {
+        if b != 0x01 {
+            continue;
+        }
+        if nstages >= PIPE_SEGS_MAX - 1 {
+            pipe_over = true;
+            break;
+        }
+        stages[nstages] = (sfrom, k);
+        nstages += 1;
+        sfrom = k + 1;
+    }
+    if !pipe_over {
+        stages[nstages] = (sfrom, seg.len());
+        nstages += 1;
+    }
+    if pipe_over {
+        u21_err(con, "pipe", b"malformed");
+        print("[SHELL] pipe stages-over\n");
+        return (true, false);
+    }
+    if nstages == 1 {
+        unsafe { CMD_FAILED = false; }
+        if !dispatch(con, seg) {
+            return (false, false);
+        }
+        return (true, !unsafe { CMD_FAILED });
+    }
+    // ── the pipeline ──────────────────────────────────────────
+    // Stage bounds tighten to the space-trimmed text; an empty
+    // stage (`a |`, `| b`, `a | | b`) is the malformed class.
+    let mut verbs = [b"".as_slice(); PIPE_SEGS_MAX];
+    let mut malformed = false;
+    for j in 0..nstages {
+        let (s0, e0) = stages[j];
+        let st = &seg[s0..e0];
+        let mut x = 0usize;
+        let mut y = st.len();
+        while x < y && st[x] == b' ' {
+            x += 1;
+        }
+        while y > x && st[y - 1] == b' ' {
+            y -= 1;
+        }
+        stages[j] = (s0 + x, s0 + y);
+        if x == y {
+            malformed = true;
+            break;
+        }
+        verbs[j] = u21_stage_verb(&st[x..y]);
+        // An assign-only stage has no verb — no subshell exists
+        // for the assignment to die inside, so it's the
+        // malformed grammar class, not an unsupported verb.
+        if verbs[j].is_empty() {
+            malformed = true;
+            break;
+        }
+    }
+    if malformed {
+        u21_err(con, "pipe", b"malformed");
+        print("[SHELL] pipe empty-stage\n");
+        return (true, false);
+    }
+    // The census is a PARSE-time check — before stage 0 ever
+    // dispatches, so a refused pipeline runs nothing at all:
+    // stage 0 must produce, middles produce+consume, the last
+    // consumes. Anything else is `pipe: err unsupported`.
+    let mut bad_verb: Option<&[u8]> = None;
+    if !u21_produces(verbs[0]) {
+        bad_verb = Some(verbs[0]);
+    } else if !u21_consumes(verbs[nstages - 1]) {
+        bad_verb = Some(verbs[nstages - 1]);
+    } else if let Some(v) = verbs[1..nstages - 1]
+        .iter()
+        .find(|v| !(u21_produces(v) && u21_consumes(v)))
+    {
+        bad_verb = Some(v);
+    }
+    if let Some(v) = bad_verb {
+        u21_err(con, "pipe", b"unsupported");
+        print("[SHELL] pipe refused verb=");
+        print(core::str::from_utf8(v).unwrap_or("?"));
+        print("\n");
+        return (true, false);
+    }
+    // Execute left-to-right: a non-last stage's con_write output
+    // captures into `PIPE_OUT` (never the wire) and copies to
+    // `PIPE_IN` at handoff (producer and consumer never share a
+    // buffer). Only the LAST stage's output reaches con. The
+    // pipeline's status is the last EXECUTED stage's — a
+    // mid-stage failure stops the run and replays the failing
+    // stage's staged rows (its refusal evidence isn't lost).
+    unsafe {
+        PIPE_CAP = false;
+        PIPE_IN_ACTIVE = false;
+        PIPE_OUT_LEN = 0;
+        PIPE_IN_LEN = 0;
+        PIPE_OFLOW = false;
+    }
+    print("[SHELL] pipe stages=");
+    print_dec(nstages as u64);
+    print("\n");
+    let mut pipe_ok = true;
+    for j in 0..nstages {
+        let last = j + 1 == nstages;
+        unsafe {
+            PIPE_IN_ACTIVE = j > 0;
+            PIPE_OUT_LEN = 0;
+            PIPE_OFLOW = false;
+            PIPE_CAP = !last;
+            CMD_FAILED = false;
+        }
+        let (s0, e0) = stages[j];
+        if !dispatch(con, &seg[s0..e0]) {
+            unsafe {
+                PIPE_CAP = false;
+                PIPE_IN_ACTIVE = false;
+            }
+            return (false, false);
+        }
+        let stage_ok = !unsafe { CMD_FAILED };
+        let out_len = unsafe { PIPE_OUT_LEN };
+        let oflow = unsafe { PIPE_OFLOW };
+        unsafe { PIPE_CAP = false; }
+        if last {
+            // Pipeline status = the last segment's status.
+            pipe_ok = stage_ok;
+            break;
+        }
+        if oflow {
+            // The truncated staging replays, then the typed
+            // refusal — the producer's real rows are shown and
+            // the bound is named, never a silent cut.
+            let _ = con_write(
+                con,
+                unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
+            );
+            u21_err(con, "pipe", b"too-large");
+            print("[SHELL] pipe overflow stage=");
+            print_dec(j as u64);
+            print("\n");
+            pipe_ok = false;
+            break;
+        }
+        if !stage_ok {
+            let _ = con_write(
+                con,
+                unsafe { &(&*(&raw const PIPE_OUT))[..out_len] },
+            );
+            print("[SHELL] pipe stop stage=");
+            print_dec(j as u64);
+            print("\n");
+            pipe_ok = false;
+            break;
+        }
+        unsafe {
+            (&mut *(&raw mut PIPE_IN))[..out_len].copy_from_slice(
+                &(&*(&raw const PIPE_OUT))[..out_len],
+            );
+            PIPE_IN_LEN = out_len;
+        }
+    }
+    unsafe { PIPE_IN_ACTIVE = false; }
+    (true, pipe_ok)
+}
+
+/// Run segment range `from..to` as a command list — `strip` drops
+/// the leading keyword bytes (`if`/`then`/`do`/`else`/`while`) on
+/// `from`; interior `&&`/`||`/`;` connectors gate exactly as they do
+/// at line level. `LOOP_BREAK`/`LOOP_CONT` bail mid-list (the loop
+/// executor notices). `CMD_FAILED` lands on the last executed
+/// command's verdict; `false` propagates the `quit` family.
+#[inline(never)]
+fn u23_run_list(
+    con: u64,
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    ops: &[u8; CHAIN_MAX],
+    from: usize,
+    to: usize,
+    strip: usize,
+) -> bool {
+    let mut last_ok = true;
+    let mut k = from;
+    while k < to {
+        let mut seg = u23_trim(&segs[k][..lens[k]]);
+        if k == from {
+            seg = u23_trim(&seg[strip.min(seg.len())..]);
+        }
+        if !seg.is_empty() {
+            let run = if k == from {
+                true
+            } else {
+                match ops[k] {
+                    1 => last_ok,
+                    2 => !last_ok,
+                    _ => true,
+                }
+            };
+            if !run {
+                print("[SHELL] chain skip ");
+                let mut disp = [0u8; LINE_CAP];
+                let mut dl = 0usize;
+                for &b in seg {
+                    if dl < LINE_CAP {
+                        disp[dl] = if b == 0x01 { b'|' } else { b };
+                        dl += 1;
+                    }
+                }
+                print(core::str::from_utf8(&disp[..dl]).unwrap_or("?"));
+                print("\n");
+                k += 1;
+                continue;
+            }
+            let (keep, ok) = u23_run_segment(con, seg);
+            if !keep {
+                return false;
+            }
+            last_ok = ok;
+            if unsafe { LOOP_BREAK || LOOP_CONT } {
+                return true;
+            }
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Execute a census-approved construct — `if` runs its condition
+/// once, `for` iterates the word list, `while` re-evaluates its
+/// condition per iteration up to `WHILE_MAX_ITER`.
+#[inline(never)]
+fn u23_exec(
+    con: u64,
+    segs: &[[u8; LINE_CAP]; CHAIN_MAX],
+    lens: &[usize; CHAIN_MAX],
+    ops: &[u8; CHAIN_MAX],
+    c: &U23Span,
+) -> bool {
+    if c.kind == U23_IF {
+        // Condition = `head..kw` (strip `if`); the flag it leaves
+        // picks the then- or else-list — or neither.
+        if !u23_run_list(con, segs, lens, ops, c.head, c.kw, 2) {
+            return false;
+        }
+        if !unsafe { CMD_FAILED } {
+            print("[SHELL] if take=then\n");
+            u23_run_list(
+                con,
+                segs,
+                lens,
+                ops,
+                c.kw,
+                if c.alt != usize::MAX { c.alt } else { c.end },
+                4,
+            )
+        } else if c.alt != usize::MAX {
+            print("[SHELL] if take=else\n");
+            u23_run_list(con, segs, lens, ops, c.alt, c.end, 4)
+        } else {
+            print("[SHELL] if take=none\n");
+            true
+        }
+    } else if c.kind == U23_FOR {
+        // The word list expands ONCE (the head is metadata — `$?`
+        // inside it reads the prior command, not a prior iteration).
+        // `NAME` splices through `u19_store`, the same slot write
+        // `u19_assign` takes, so `$NAME` in the body resolves per
+        // iteration on the U19 path verbatim.
+        let head_txt = u23_trim(&segs[c.head][..lens[c.head]]);
+        let mut expanded = [0u8; LINE_CAP];
+        let etxt = match u19_expand(head_txt, &mut expanded) {
+            Ok(l) => &expanded[..l],
+            Err(U19ExpandErr::TooLong) => {
+                con_write(con, b"expand");
+                refuse_line(con, ": line too long after expansion");
+                print("[SHELL] expand too-long\n");
+                return true;
+            }
+            Err(U19ExpandErr::Unterminated) => {
+                con_write(con, b"expand");
+                refuse_line(con, ": unterminated ${name");
+                print("[SHELL] expand unterminated\n");
+                return true;
+            }
+        };
+        let rest = u23_rest(etxt, 3);
+        let mut nm = b"".as_slice();
+        let mut ws = [(0u8, 0u8); FOR_MAX_WORDS];
+        let mut nw = 0usize;
+        if !u23_for_parse(con, rest, &mut nm, &mut ws, &mut nw) {
+            return true;
+        }
+        print("[SHELL] ctrl=for words=");
+        print_dec(nw as u64);
+        print("\n");
+        unsafe { LOOP_ACTIVE = true; }
+        let mut wi = 0usize;
+        while wi < nw {
+            let (o, l) = ws[wi];
+            if !u19_store(nm, &rest[o as usize..(o + l) as usize]) {
+                u23_refuse(con, b"for", ": variable table full (16 vars)");
+                unsafe { LOOP_ACTIVE = false; }
+                return true;
+            }
+            print("[SHELL] for var=");
+            print(core::str::from_utf8(nm).unwrap_or("?"));
+            print("\n");
+            if !u23_run_list(con, segs, lens, ops, c.kw, c.end, 2) {
+                unsafe { LOOP_ACTIVE = false; }
+                return false;
+            }
+            if unsafe { LOOP_BREAK } {
+                unsafe { LOOP_BREAK = false; }
+                break;
+            }
+            if unsafe { LOOP_CONT } {
+                unsafe { LOOP_CONT = false; }
+            }
+            wi += 1;
+        }
+        unsafe { LOOP_ACTIVE = false; }
+        true
+    } else {
+        unsafe { LOOP_ACTIVE = true; }
+        let mut iter = 0usize;
+        loop {
+            iter += 1;
+            if iter > WHILE_MAX_ITER {
+                u23_refuse(con, b"while", ": iteration cap");
+                break;
+            }
+            print("[SHELL] while iter=");
+            print_dec(iter as u64);
+            print("\n");
+            // The condition re-runs whole — its expansion reads
+            // `$?`/`$NAME` fresh each iteration (the loop reads
+            // honest state, never a cached verdict).
+            if !u23_run_list(con, segs, lens, ops, c.head, c.kw, 5) {
+                unsafe { LOOP_ACTIVE = false; }
+                return false;
+            }
+            if unsafe { LOOP_BREAK } {
+                unsafe { LOOP_BREAK = false; }
+                break;
+            }
+            if unsafe { LOOP_CONT } {
+                unsafe { LOOP_CONT = false; }
+                continue;
+            }
+            if unsafe { CMD_FAILED } {
+                break;
+            }
+            if !u23_run_list(con, segs, lens, ops, c.kw, c.end, 2) {
+                unsafe { LOOP_ACTIVE = false; }
+                return false;
+            }
+            if unsafe { LOOP_BREAK } {
+                unsafe { LOOP_BREAK = false; }
+                break;
+            }
+            if unsafe { LOOP_CONT } {
+                unsafe { LOOP_CONT = false; }
+            }
+        }
+        unsafe { LOOP_ACTIVE = false; }
+        true
+    }
+}
+
+/// `break` — bail the innermost (only) loop; outside one it's the
+/// `not in a loop` refusal.
+#[inline(never)]
+fn cmd_break(con: u64) {
+    if unsafe { LOOP_ACTIVE } {
+        unsafe { LOOP_BREAK = true; }
+        print("[SHELL] break\n");
+    } else {
+        u23_refuse(con, b"break", ": not in a loop");
+    }
+}
+
+/// `continue` — skip to the next iteration; outside a loop it
+/// refuses like `break`.
+#[inline(never)]
+fn cmd_continue(con: u64) {
+    if unsafe { LOOP_ACTIVE } {
+        unsafe { LOOP_CONT = true; }
+        print("[SHELL] continue\n");
+    } else {
+        u23_refuse(con, b"continue", ": not in a loop");
+    }
+}
+
+// ── `test`/`[` — the status-only predicate verb ────────────────────
+//
+// Grammar (POSIX's core subset): `test E`/`[ E ]` where `E` is
+// `!E` | `E -a E` | `E -o E` | `-f|-d|-e PATH` | `-z|-n S` |
+// `S =|!= S` | `N -eq|-ne|-lt|-le|-gt|-ge N` | `S`. The verdict
+// writes `CMD_FAILED` and prints NOTHING on the console — only the
+// COM1 `[SHELL] test ok|fail` marker. `-a` binds tighter than `-o`;
+// `!` negates one level (`! !` is `test: unsupported`); a unary op
+// without an operand falls back to the bare-string test like POSIX.
+// `-f`/`-d`/`-e` ride `fs_stat_typed` — `not-found` is `false` (not
+// an error), any other wire ERR is the `test: err <tag>` refusal.
+
+/// `-f`/`-d`/`-e`'s STAT leg on a bound epoch — `None` already
+/// printed a typed refusal (`<svc> not registered`, `test: err`,
+/// the name bound); `Some(false)` is `not-found`, an honest verdict.
+fn u23_test_path(con: u64, op: &[u8], operand: &[u8]) -> Option<bool> {
+    let Ok(name) = core::str::from_utf8(operand) else {
+        u23_refuse(con, b"test", ": err malformed");
+        return None;
+    };
+    let (svc, path) = resolve_ns(name);
+    if path.is_empty() {
+        return Some(false);
+    }
+    if path.len() > VFS_NAME_CAP {
+        u23_refuse(con, b"test", ": name exceeds the 32-byte wire bound");
+        return None;
+    }
+    let Some(ep) = u17_epoch(con, "test", svc, path) else {
+        return None;
+    };
+    let v = match fs_stat_typed(ep, path) {
+        Ok((_, ty)) => {
+            if op == b"-f" {
+                Some(ty == D3_VFS_TYPE_FILE)
+            } else if op == b"-d" {
+                Some(ty == D3_VFS_TYPE_DIR)
+            } else {
+                Some(true)
+            }
+        }
+        Err(w) => {
+            if d3_vfs_err_code(w) == 5 {
+                Some(false)
+            } else {
+                fs_err_show(con, "test", w);
+                None
+            }
+        }
+    };
+    vfs_bye(ep, None);
+    let _ = cnode_revoke(ep);
+    v
+}
+
+/// One test atom: `!`-negation or a primary (unary file/string op,
+/// binary comparison, or the bare-string test). `None` = a typed
+/// refusal already printed.
+fn u23_test_atom(con: u64, w: &[&[u8]], pos: &mut usize) -> Option<bool> {
+    if *pos >= w.len() {
+        u23_refuse(con, b"test", ": err malformed");
+        return None;
+    }
+    if w[*pos] == b"!" {
+        *pos += 1;
+        if *pos >= w.len() {
+            u23_refuse(con, b"test", ": err malformed");
+            return None;
+        }
+        if w[*pos] == b"!" {
+            u23_refuse(con, b"test", ": unsupported");
+            return None;
+        }
+        return u23_test_atom(con, w, pos).map(|v| !v);
+    }
+    let t = w[*pos];
+    // Unary primaries — only when an operand actually follows (a
+    // trailing `-z` is POSIX's bare-string case, always true).
+    if *pos + 1 < w.len() {
+        let arg = w[*pos + 1];
+        if t == b"-f" || t == b"-d" || t == b"-e" {
+            *pos += 2;
+            return u23_test_path(con, t, arg);
+        }
+        let unary = if t == b"-z" {
+            Some(arg.is_empty())
+        } else if t == b"-n" {
+            Some(!arg.is_empty())
+        } else {
+            None
+        };
+        if unary.is_some() {
+            *pos += 2;
+            return unary;
+        }
+    }
+    // Binary primaries — `a op b`; the integer ops parse i64.
+    if *pos + 2 < w.len() {
+        let (l, op, r) = (w[*pos], w[*pos + 1], w[*pos + 2]);
+        let binary = if op == b"=" {
+            Some(l == r)
+        } else if op == b"!=" {
+            Some(l != r)
+        } else {
+            None
+        };
+        if binary.is_some() {
+            *pos += 3;
+            return binary;
+        }
+        if op == b"-eq" || op == b"-ne" || op == b"-lt" || op == b"-le"
+            || op == b"-gt" || op == b"-ge"
+        {
+            let li = core::str::from_utf8(l)
+                .ok()
+                .and_then(|s| s.parse::<i64>().ok());
+            let ri = core::str::from_utf8(r)
+                .ok()
+                .and_then(|s| s.parse::<i64>().ok());
+            let (Some(li), Some(ri)) = (li, ri) else {
+                u23_refuse(con, b"test", ": bad integer");
+                return None;
+            };
+            *pos += 3;
+            return Some(if op == b"-eq" {
+                li == ri
+            } else if op == b"-ne" {
+                li != ri
+            } else if op == b"-lt" {
+                li < ri
+            } else if op == b"-le" {
+                li <= ri
+            } else if op == b"-gt" {
+                li > ri
+            } else {
+                li >= ri
+            });
+        }
+    }
+    // A binary operator word can't be a bare-string primary — a
+    // leading `= x`/`-eq 1` is the malformed-expression class.
+    if t == b"=" || t == b"!=" || t == b"-eq" || t == b"-ne" || t == b"-lt"
+        || t == b"-le" || t == b"-gt" || t == b"-ge" || t == b"-a" || t == b"-o"
+    {
+        u23_refuse(con, b"test", ": err malformed");
+        return None;
+    }
+    // The bare-string primary — one word, true iff non-empty.
+    *pos += 1;
+    Some(!t.is_empty())
+}
+
+/// `-a`-level: atoms joined by `-a` (tighter than `-o`).
+fn u23_test_and(con: u64, w: &[&[u8]], pos: &mut usize) -> Option<bool> {
+    let mut v = u23_test_atom(con, w, pos)?;
+    while *pos < w.len() && w[*pos] == b"-a" {
+        *pos += 1;
+        // Both operands always evaluate — a short-circuit would
+        // leave `pos` short of the consumed word and the tail
+        // check would read a well-formed `-a` chain as malformed.
+        let r = u23_test_atom(con, w, pos)?;
+        v = v && r;
+    }
+    Some(v)
+}
+
+/// The expression level: `-a`-groups joined by `-o`.
+fn u23_test_or(con: u64, w: &[&[u8]], pos: &mut usize) -> Option<bool> {
+    let mut v = u23_test_and(con, w, pos)?;
+    while *pos < w.len() && w[*pos] == b"-o" {
+        *pos += 1;
+        let r = u23_test_and(con, w, pos)?;
+        v = v || r;
+    }
+    Some(v)
+}
+
+/// `test EXPR` / `[ EXPR ]` — `bracket` requires the trailing `]`.
+/// The console only ever sees a typed refusal; verdicts go to
+/// `CMD_FAILED` (and COM1's `test ok|fail` marker).
+#[inline(never)]
+fn cmd_test(con: u64, arg: Option<&[u8]>, bracket: bool) {
+    let arg = arg.unwrap_or(b"");
+    let mut w = [b"".as_slice(); TEST_WORDS_MAX];
+    let mut nw = 0usize;
+    let mut i = 0usize;
+    while i < arg.len() {
+        while i < arg.len() && arg[i] == b' ' {
+            i += 1;
+        }
+        if i >= arg.len() {
+            break;
+        }
+        let s = i;
+        while i < arg.len() && arg[i] != b' ' {
+            i += 1;
+        }
+        if nw >= TEST_WORDS_MAX {
+            u23_refuse(con, b"test", ": too many words");
+            return;
+        }
+        w[nw] = &arg[s..i];
+        nw += 1;
+    }
+    if bracket {
+        if nw == 0 || w[nw - 1] != b"]" {
+            u23_refuse(con, b"[", ": missing ]");
+            return;
+        }
+        nw -= 1;
+    }
+    let mut pos = 0usize;
+    match u23_test_or(con, &w[..nw], &mut pos) {
+        Some(v) => {
+            if pos != nw {
+                u23_refuse(con, b"test", ": err malformed");
+                return;
+            }
+            if !v {
+                fail();
+            }
+            print("[SHELL] test ");
+            print(if v { "ok" } else { "fail" });
+            print("\n");
+        }
+        None => {}
+    }
 }
 
 // ── U19: shell variables — the scripting primitive after U18's
@@ -5182,17 +6060,29 @@ fn u19_assign(con: u64, verb: &str, name: &[u8], val: &[u8]) -> bool {
         refuse_line(con, ": value exceeds the 64-byte bound");
         return false;
     }
+    if !u19_store(name, val) {
+        con_write(con, verb.as_bytes());
+        refuse_line(con, ": variable table full (16 vars)");
+        return false;
+    }
+    print("[SHELL] var set ");
+    print(core::str::from_utf8(name).unwrap_or("?"));
+    print("\n");
+    true
+}
+
+/// The raw slot write behind `u19_assign` — U23's `for` variable
+/// takes the same path so `$NAME` resolves on one expansion leg.
+/// Callers validate name/val lengths first; `false` is the table-
+/// full verdict (overwrites reuse the slot and always fit).
+fn u19_store(name: &[u8], val: &[u8]) -> bool {
     let i = match u19_slot(name) {
         Some(i) => i,
         None => {
             let nlens = unsafe { &*(&raw const SHELL_VAR_NLENS) };
             match (0..SHELL_VARS_MAX).find(|&i| nlens[i] == 0) {
                 Some(i) => i,
-                None => {
-                    con_write(con, verb.as_bytes());
-                    refuse_line(con, ": variable table full (16 vars)");
-                    return false;
-                }
+                None => return false,
             }
         }
     };
@@ -5204,9 +6094,6 @@ fn u19_assign(con: u64, verb: &str, name: &[u8], val: &[u8]) -> bool {
     nlens[i] = name.len() as u8;
     vals[i][..val.len()].copy_from_slice(val);
     vlens[i] = val.len() as u8;
-    print("[SHELL] var set ");
-    print(core::str::from_utf8(name).unwrap_or("?"));
-    print("\n");
     true
 }
 
@@ -6999,7 +7886,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -7025,6 +7912,9 @@ fn cmd_help(con: u64) {
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
+    con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
+    con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
+    con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -7185,6 +8075,19 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         // ─── U20 line editor (A-U20-EDIT) ───
         "edit" | "ed" => {
             cmd_edit(con, arg.and_then(|r| core::str::from_utf8(r).ok()))
+        }
+        // ─── U23 control flow — `test`/`[`/`break`/`continue` are
+        // real verbs; the construct keywords reach this table only
+        // unclaimed by `u23_census` (e.g. past its span scan), where
+        // they refuse `<kw>: stray` ───
+        "test" => cmd_test(con, arg, false),
+        "[" => cmd_test(con, arg, true),
+        "break" => cmd_break(con),
+        "continue" => cmd_continue(con),
+        "if" | "for" | "while" | "then" | "else" | "fi" | "do" | "done"
+        | "in" => {
+            con_write(con, name.as_bytes());
+            refuse_line(con, ": stray");
         }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
