@@ -218,8 +218,11 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (successor lanes): a later lane's row lands at
         // END after this one — the gate admits own-or-successor.
+        // Re-aim (llm-r1-corr): the corrective's `| llm-` row lands
+        // at END — the family is admitted wholesale.
         assert!(
             last.starts_with("| llm-rev-1 |")
+                || last.starts_with("| llm-")
                 || last.starts_with("| audit-")
                 || last.starts_with("| corr-")
                 || last.starts_with("| rev-"),
@@ -245,10 +248,12 @@ mod tests {
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_rev1;",
-            "the last mod is not r_llm_rev1's: {last}"
+        // Re-aim (llm-r1-corr): the corrective's mod lands at END —
+        // own-or-successor.
+        assert!(
+            last.trim() == "pub mod r_llm_rev1;"
+                || last.trim() == "pub mod r_llm_r1_corr;",
+            "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
             .find("pub mod r_llm_corr1;")
@@ -265,13 +270,14 @@ mod tests {
     /// connector scan detects `$(` (u25_subst_close, the verbatim
     /// copy into the segment buffer) and u19_expand's `$(` arm
     /// re-enters FULL `dispatch_line` on the inner text — while
-    /// the shared gate's scan has NO `$(` arm at all (no `b'('`,
-    /// `0x24`, or subst handling anywhere in assist_toolcall.rs).
-    /// The gate's `;`/`&&`/`||`/`|` sentinels fire on the INNER
-    /// connectors, so the inner script's post-connector heads are
-    /// what the gate actually censuses.
+    /// the shared gate's scan carried NO `$(` arm at file time.
+    /// Re-aim (llm-r1-corr): the finding is CLOSED — the gate now
+    /// classifies `$(` exactly as dispatch does (verbatim span
+    /// copy through the `u25_subst_close` twin + a one-level
+    /// recursive inner census); the machinery is pinned PRESENT,
+    /// and the probes below prove the payload refusals.
     #[test]
-    fn f_rev_1_1_subst_arm_absent_from_gate_present_in_shell() {
+    fn f_rev_1_1_subst_arm_present_in_gate_parity_with_shell() {
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
         // The gate's grammar arms exist — segments, stages,
         // quotes, comments, the union census.
@@ -285,12 +291,26 @@ mod tests {
         ] {
             assert!(tc.contains(needle), "gate grammar missing `{needle}`");
         }
-        // THE FINDING: no `$(` handling — the whole U25 connector
-        // class is absent from the gate's scan.
-        for absent in ["b'('", "0x24", "u25_subst_close", "SUBST_"] {
+        // Re-aim (llm-r1-corr): the `$(` arm is now REQUIRED —
+        // the close-scan twin, the depth-tagged recursive gate,
+        // and the inner-algebra census are all present. The
+        // shell's own symbol names stay absent (the gate mirrors
+        // the scan shape, never calls into it).
+        for present in [
+            "b'('",
+            "enumRunSubst{Closed(usize),TooDeep,Unclosed,}",
+            "fnrun_subst_close(line:&[u8],open:usize)->RunSubst{",
+            "fnrun_subst_verb_ok(verb:&[u8])->bool{",
+            "fnrun_subst_arm(",
+            "fnrun_line_gate(line:&[u8],depth:usize)->bool{",
+            "run_line_gate(line.as_bytes(),0)",
+        ] {
+            assert!(tc.contains(present), "gate `$(` arm missing `{present}`");
+        }
+        for absent in ["0x24", "SUBST_"] {
             assert!(
                 !tc.contains(absent),
-                "gate unexpectedly grew a `$(` arm — re-derive the finding: {absent}"
+                "gate grew an unexpected `$(` shape — re-derive: {absent}"
             );
         }
         // The shell side: `$(` IS a connector class — verbatim
@@ -309,40 +329,37 @@ mod tests {
     }
 
     /// Production probes on the REAL `run_line_ok` (the
-    /// `#[path]`-mounted shared function): the evasion payloads
-    /// are ADMITTED — this is the finding, pinned as observed
-    /// behavior, not asserted-safe. `touch $(rm tmp:x)` passes
-    /// (head `touch` ∈ union; `$(` is an arg to the gate),
-    /// `$(rm x; cat a)` passes (post-connector head `cat` ∈
-    /// union), and the payload class reaches every unlisted
-    /// verb: `run`, `kill`, `source`, `edit`, `echo`, `tool`,
-    /// `ask` — and the file-staged `$(source tmp:f)` amplifier.
-    /// The honest confines pin too: an UNLISTED post-connector
-    /// head inside `$(` still trips the census incidentally
-    /// (`$(rm x; rm y)` refuses — `rm y)` is a head), and the
-    /// `)` gloms onto the inner's last word (`$(rm x|wc)` →
-    /// head `wc)` ∉ union refuses) — the reliable evasion shape
-    /// is `; <union>`/`&& <union>`/`|| <union>` tails or bare
-    /// single commands.
+    /// `#[path]`-mounted shared function). Re-aim (llm-r1-corr):
+    /// the F-LLM-REV-1-1 evasion class is CLOSED — the gate now
+    /// classifies `$(` exactly as `dispatch_line` does: the span
+    /// copies verbatim, and the INNER line is censused
+    /// recursively at one level against the observation/
+    /// production alphabet (the consent shows inner text, never
+    /// its effect — mutations refuse inside `$(`). Every payload
+    /// the review drove refuses: `$(rm …)`, `$(run …)`,
+    /// `$(kill …)`, `$(source …)`/`$(. …)`, `$(edit)`,
+    /// `$(tool run …)`, `$(ask …)` — bare, with `;`/`&&`/`||`/`|`
+    /// tails, or quoted; nested `$(` is the grammar's own
+    /// too-deep refusal, unclosed spans refuse typed. The
+    /// all-observation inner still admits (`cat $(echo tmp:x)`),
+    /// and the outer-line grammar is untouched.
     #[test]
-    fn f_rev_1_1_gate_admits_subst_payloads_probes() {
+    fn f_rev_1_1_gate_refuses_subst_payloads_probes() {
         use crate::assist_toolcall as tc;
         for line in [
-            // Bare inner command — head check sees only `touch`.
+            // Bare inner mutations — the inner head refuses.
             "touch $(rm tmp:x)",
             "touch $(run /bin/x)",
             "touch $(kill 1)",
             "touch $(source tmp:f)",
             "touch $(. tmp:f)",
             "touch $(edit tmp:a)",
-            "touch $(echo hi)",
-            "ls $(cat tmp:x)",
             "touch $(tool run rm tmp:x)",
             "touch $(ask y)",
-            // Chain/pipe tails shaped union — the gate's own
-            // connectors now fire INSIDE `$(`, so a `; cat a`
-            // tail satisfies the census while dispatch runs the
-            // whole inner line — the complete evasion shape.
+            // Chain/pipe tails — the gate's own connectors now
+            // census INSIDE `$(`, so the `rm`/`run`/`kill`/`source`/
+            // `edit` head refuses before a `cat` tail can launder
+            // it. The complete evasion shape is closed.
             "touch $(rm tmp:x; cat tmp:a)",
             "touch $(rm tmp:x && cat tmp:a)",
             "touch $(rm tmp:x || cat tmp:a)",
@@ -351,38 +368,58 @@ mod tests {
             "touch $(source tmp:f; cat tmp:a)",
             "touch $(rm tmp:x | wc; cat tmp:a)",
             "touch $(edit tmp:a; cat tmp:b)",
-            // The all-union inner passes AND executes — the
-            // deepest shape: nothing unlisted anywhere and the
-            // inner still runs two verbs as one consented line.
+            // Every inner head mutating still refuses.
             "touch $(rm tmp:x; rm tmp:y)",
-            // Quoted `$(` — the scan strips the delimiters; the
-            // inner bytes land verbatim and dispatch substitutes
-            // under any quoting (its own POSIX deviation).
+            // Quoted `$(` — the delimiters strip before
+            // expansion, so the span classifies identically.
             "touch \"$(rm tmp:x)\"",
             "touch '$(rm tmp:x)'",
-        ] {
-            assert!(
-                tc::run_line_ok(line),
-                "the gate unexpectedly refuses the `$(` payload — \
-                 the F-LLM-REV-1-1 hole moved: {line}"
-            );
-        }
-        // The honest confines — the hole is real but not magic:
-        // post-`$(` heads the gate DOES census must be union.
-        for line in [
-            // Second inner head unlisted → the census trips
-            // incidentally (the `)` rides the last word).
+            // Unlisted post-`$(` heads refuse at the inner census.
             "touch $(rm tmp:x; run /bin/x)",
             "touch $(rm tmp:x | wc)",
             // An `$(`-only line's head is `$(cmd` — not union.
             "$(rm tmp:x)",
             "$(rm tmp:x; cat tmp:a)",
+            // Nested spans refuse — the grammar's own one-level
+            // bound carried verbatim.
+            "touch $(echo $(cat x))",
+            "cat $(echo $(ls))",
+            // Unclosed spans refuse — dispatch's own class.
+            "touch $(echo hi",
+            // The mutate family + `write` all refuse INSIDE `$(`
+            // — the consent can show the inner text, never its
+            // effect.
+            "cat $(write tmp:a x)",
+            "cat $(append tmp:a x)",
+            "cat $(sed s/a/b/ tmp:a)",
+            "cat $(cp a b)",
+            "cat $(mv a b)",
+            "cat $(mkdir d)",
+            "cat $(touch x)",
+            "cat $(rmdir d)",
             // The bounds arms still bind on `$(`-carrying lines.
             "ls;ls;ls;ls;ls;ls;ls;ls;$(cat x)",
         ] {
             assert!(
                 !tc::run_line_ok(line),
-                "a line the gate SHOULD refuse passed: {line}"
+                "a `$(` payload the gate MUST refuse passed: {line}"
+            );
+        }
+        // The all-observation inner admits — the gate admits iff
+        // the live grammar admits, never stricter: `echo` is the
+        // production verb the inner alphabet adds, the fourteen
+        // observation verbs minus `write` ride inside.
+        for line in [
+            "cat $(echo tmp:x)",
+            "touch $(echo hi)",
+            "ls $(cat tmp:x)",
+            "cat $(ls; cat tmp:x)",
+            "cat $(ls | grep x)",
+            "cat $(X=1 cat tmp:x)",
+        ] {
+            assert!(
+                tc::run_line_ok(line),
+                "a legitimate `$(` line refused — the gate over-closed: {line}"
             );
         }
         // The outer-line grammar stays exact — non-subst chains
@@ -390,6 +427,7 @@ mod tests {
         assert!(!tc::run_line_ok("ls; run /bin/x"));
         assert!(!tc::run_line_ok("ls; kill 1"));
         assert!(!tc::run_line_ok("ls; source tmp:f"));
+        assert!(!tc::run_line_ok("ls; echo hi"));
         assert!(tc::run_line_ok("touch tmp:a; cat tmp:a"));
     }
 
@@ -443,22 +481,36 @@ mod tests {
     /// The gate's own exec path re-dispatches the TAGGED line
     /// verbatim — `exec_line` calls `dispatch_line(self.con,
     /// line)` where `line` is the consented tag text (never
-    /// pre-expanded on the `[[tool:run]]` path). The pinning
-    /// comment asserts the opposite — "No raw `$(` can reach
+    /// pre-expanded on the `[[tool:run]]` path). The pinned
+    /// comment asserted the opposite — "No raw `$(` can reach
     /// this line" / "always displays the final command" — true
     /// only for the typed `tool run` path whose args pass
-    /// u19_expand during REPL dispatch. The cell pins BOTH the
-    /// comment and the counter-site.
+    /// u19_expand during REPL dispatch. Re-aim (llm-r1-corr):
+    /// the comment is RESTATED — the gate is named as the shared
+    /// authority over the FULL connector grammar (`$(` included)
+    /// for BOTH typed and tag-sourced dispatch; the falsified
+    /// sentences are pinned ABSENT, the new ones present.
     #[test]
-    fn f_rev_1_2_exec_line_comment_is_false_for_tag_lines() {
+    fn f_rev_1_2_exec_line_comment_restated_for_tag_lines() {
         let shell = flat(&read_anchor(SHELL));
-        // The falsified invariant text exists in exec_line's doc.
+        // The restated invariant sits in exec_line's body: the
+        // live `$(` on tag-sourced lines is named, and the gate
+        // owns the full connector grammar for both intakes.
         let exec = fn_body(&shell, "fnexec_line(&mutself,line:&[u8],out:&mut[u8])->toolcall::ExecOut{");
         for needle in [
+            "araw`$(`CANreachthisline",
+            "isthereforethesharedauthority",
+            "connectorgrammar",
+            "BOTHtypedandtag-sourceddispatch",
+        ] {
+            assert!(exec.contains(needle), "the restated invariant moved: {needle}");
+        }
+        // The falsified sentences are gone.
+        for gone in [
             "Noraw`$(`canreachthis",
             "thegateinheritsthefullgrammarforfree",
         ] {
-            assert!(exec.contains(needle), "the falsified invariant comment moved: {needle}");
+            assert!(!exec.contains(gone), "the falsified invariant still stands: {gone}");
         }
         // The counter-site: exec_line dispatches the raw line —
         // and u19_expand's `$(` arm inside it dispatches the
@@ -482,19 +534,24 @@ mod tests {
 
     // ── F-LLM-REV-1-3 (n): corr-doc anchor drift ───────────────
 
-    /// The corr doc's F-LLM-1-16 anchors are stale post-merge:
+    /// The corr doc's F-LLM-1-16 anchors were stale post-merge:
     /// `con_write_escaped` cited :7254-7277 + `propose` :7282 —
     /// the live sites are shell/src/main.rs :7536-7559/:7564
     /// (u25/u26 grew the file ~300 lines under the merge tip).
-    /// Pinned as filed: the doc carries the stale numbers, the
-    /// live code carries the mechanism.
+    /// Re-aim (llm-r1-corr): the doc now carries the LIVE
+    /// numbers — the stale citations are pinned absent.
     #[test]
-    fn f_rev_1_3_doc_anchor_drift_filed() {
+    fn f_rev_1_3_doc_anchor_drift_closed() {
         let doc = read_anchor(CORR_MD);
+        // The live anchors are cited; the stale ones are gone.
         assert!(
-            doc.contains("con_write_escaped` :7254-7277")
-                || doc.contains(":7254"),
-            "the corr doc's stale anchor moved — re-derive the drift"
+            doc.contains("con_write_escaped` :7536-7559"),
+            "the corr doc's live anchor missing"
+        );
+        assert!(doc.contains(":7564"), "the propose call anchor missing");
+        assert!(
+            !doc.contains(":7254") && !doc.contains(":7282"),
+            "the corr doc still carries the stale anchors"
         );
         let shell = read_anchor(SHELL);
         assert!(shell.contains("fn con_write_escaped(con: u64, line: &[u8]) {"));
@@ -605,10 +662,11 @@ mod tests {
         }
         let propose = fn_body(&shell, "fnpropose(&mutself,line:&[u8])->toolcall::GateVerdict{");
         assert!(!propose.contains("con_write(self.con,line)"));
-        // F-LLM-1-11 — NOT VERIFIED: the exec arm ORDER is right
-        // (run_verb_ok → run_line_ok → bound → propose → reparse →
-        // exec) but the gate's grammar omits `$(` — closed against
-        // the pre-u25 dispatch_line only.
+        // F-LLM-1-11 — Re-aim (llm-r1-corr): VERIFIED. The exec
+        // arm ORDER is right (run_verb_ok → run_line_ok → bound →
+        // propose → reparse → exec) and the gate now carries the
+        // `$(` connector class — closed against the LIVE
+        // dispatch_line grammar.
         let urt = flat(&read_anchor(TOOLCALL_URT));
         let exec = between(&urt, "tc::ToolCall::Run{line}", "}else{out.runs+=1;");
         assert_in_order(
@@ -622,7 +680,9 @@ mod tests {
             ],
         );
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
-        assert!(!tc.contains("b'('"), "F-LLM-1-11 unverified: no `$(` arm");
+        assert!(tc.contains("b'('"), "F-LLM-1-11 verified: the `$(` arm exists");
+        assert!(tc.contains("fnrun_subst_close("), "the close-scan twin missing");
+        assert!(tc.contains("run_subst_verb_ok"), "the inner census missing");
     }
 
     // ── evasion census ──────────────────────────────────────────

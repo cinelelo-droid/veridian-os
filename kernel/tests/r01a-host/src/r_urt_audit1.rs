@@ -169,19 +169,25 @@ mod tests {
             // the run/confirm dispatch match (+201).
             // Re-aim (a-llm-corr): the whole-line run gate arm
             // (F-LLM-1-11's `run_line_ok` consult + refusal) (+10).
-            (TOOLCALL, 2461usize),
+            // Re-aim (llm-r1-corr): the gate-consult comment
+            // names the `$(` class (+3).
+            (TOOLCALL, 2464usize),
             // Re-aim (ai-g18): the 'seq stepper + MULTI bound
             // arms + ctx threading (+99 over the g17 2352).
-            (TOOLCALL, 2461usize),
+            (TOOLCALL, 2464usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep/parse_seq_at +115 — merged truth 1,259.
-            (ASTOOL, 1259),
+            // Re-aim (llm-r1-corr): the `$(` close-scan twin +
+            // inner-alphabet census + depth-tagged gate (+141).
+            (ASTOOL, 1400),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr escape arm +29, ai-g18
             // toolseq arm +23 — merged truth 8,888.
-            (SHELL, 8888),
+            // Re-aim (llm-r1-corr): exec_line's restated
+            // invariant comment (+4).
+            (SHELL, 8892),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24

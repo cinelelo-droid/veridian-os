@@ -7576,11 +7576,15 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
 
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> toolcall::ExecOut {
         unsafe { CMD_FAILED = false; }
-        // U25: the gated line is post-splice text — `$(...)` is
-        // evaluated by the outer line's expansion before `tool`'s
-        // dispatch ever parses a verb name, so `proposed=` always
-        // displays the final command. No raw `$(` can reach this
-        // line: the gate inherits the full grammar for free.
+        // U25: a raw `$(` CAN reach this line — tag-sourced
+        // `[[tool:run|line]]` text arrives with substitution live
+        // (u19_expand's `$(` arm dispatches the inner text inside
+        // this same dispatch), unlike the typed `tool run` intake
+        // whose args arrive post-splice. The gate — `run_line_ok`
+        // — is therefore the shared authority over the FULL
+        // connector grammar (`;`/`&&`/`||`/`|`/`$(` alike) for
+        // BOTH typed and tag-sourced dispatch (F-LLM-REV-1-1);
+        // `proposed=` still displays the final command.
         let ran = dispatch_line(self.con, line);
         if !ran {
             let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);

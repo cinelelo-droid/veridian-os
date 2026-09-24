@@ -397,16 +397,18 @@ mod tests {
         // each whitelist grew +1 again.
         // Re-aim (llm-rev-1): the review lane appended `r_llm_rev1`
         // to every union — each whitelist grew +1 again.
+        // Re-aim (llm-r1-corr): the corr lane appended `r_llm_r1_corr`
+        // to every union — each whitelist grew +1 again.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 29),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 22),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 20),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 17),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 16),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 13),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 23),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 25),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 12),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 30),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 23),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 21),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 18),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 17),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 14),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 24),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 26),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 13),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -446,6 +448,12 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_llm_rev1;\""),
                 "{path}: llm-rev-1 successor not admitted"
+            );
+            // Re-aim (llm-r1-corr): the corr lane's mod is admitted
+            // to every union it lands in.
+            assert!(
+                src.contains("\"pub mod r_llm_r1_corr;\""),
+                "{path}: llm-r1-corr successor not admitted"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -725,7 +733,7 @@ mod tests {
             .expect("r_plat_wire2_rev mod missing");
         // Re-aim (u23-controlflow): r_u23 appended after — successor
         // whitelist, own mod need not be last.
-        const SUCCESSORS: [&str; 7] = [
+        const SUCCESSORS: [&str; 8] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -733,6 +741,8 @@ mod tests {
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
+            // Re-aim (llm-r1-corr): the corr lane's mod lands at END.
+            "pub mod r_llm_r1_corr;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

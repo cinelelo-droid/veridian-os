@@ -417,7 +417,9 @@ mod tests {
         // Re-aim (llm-rev-1): the review lane's mod may sit at END.
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_g18;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;")
+                // Re-aim (llm-r1-corr): the corr lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;"),
             "the last module must be r_g18's or a successor's (found: {:?})",
             mods.last()
         );
