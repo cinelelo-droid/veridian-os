@@ -5714,15 +5714,72 @@ fn ask_save(con: u64, ep: u64, sid: u32) {
     }
 }
 
+// ── G.17: `[[tool:run]]` — the shell-side confirm gate ──────────
+//
+// The mutation proposal a parsed `run` call carries never executes
+// off the emission: `propose` prints the line on the console and
+// requires the user's literal `y` keystroke on the bounded
+// `con_read_line` (any other answer — `n`, empty, a longer line —
+// denies). `exec_line` runs an APPROVED line through
+// `dispatch_line` — the SAME machinery a typed command takes (the
+// chain scan, `$` expansion, per-segment `CMD_FAILED` verdicts, and
+// every verb's own `u14_write_gate`/`u14_parent_check`/`D3_VFS_*`
+// arms — single mechanism, no parallel impl). An `exit`-family
+// segment inside a run line (keep == false) refuses typed — the
+// gate never parks the caller's REPL from inside a tool turn.
+struct ShellConfirmGate {
+    con: u64,
+}
+
+/// The confirm answer's line bound — a bounded `con_read_line`; a
+/// longer line still reads whole and denies (anything but the
+/// literal `y` is Deny).
+const CONFIRM_LINE_MAX: usize = 8;
+
+impl toolcall::ConfirmGate for ShellConfirmGate {
+    fn propose(&mut self, line: &[u8]) -> toolcall::GateVerdict {
+        let _ = con_write(self.con, b"\r\nassist-run: ");
+        let _ = con_write(self.con, line);
+        let _ = con_write(self.con, b"\r\nconfirm? [y/n] ");
+        con_flush(self.con);
+        let mut ans = [0u8; CONFIRM_LINE_MAX];
+        let n = con_read_line(self.con, &mut ans);
+        let _ = con_write(self.con, b"\r\n");
+        if n == 1 && ans[0] == b'y' {
+            toolcall::GateVerdict::Approve
+        } else {
+            toolcall::GateVerdict::Deny
+        }
+    }
+
+    fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> toolcall::ExecOut {
+        unsafe { CMD_FAILED = false; }
+        if !dispatch_line(self.con, line) {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            return toolcall::ExecOut::RefusedReason("dispatch", n);
+        }
+        if unsafe { CMD_FAILED } {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            toolcall::ExecOut::RefusedReason("dispatch", n)
+        } else {
+            let n = push_str(out, 0, b"applied");
+            toolcall::ExecOut::Ok(n)
+        }
+    }
+}
+
 /// `ask <text>` — the shell's conversation session: prompt, pull,
 /// then the G.11 tool loop scans the emission for a `[[tool:..]]`
 /// tag — a parsed call executes read-only through the shell's own
 /// vfs/registry/pm doors and splices `t\n<call>\n<result>` back as
 /// the next turn, on the ordinary wire — zero new ops, the assistant
-/// domain stays claims-free. `TOOL_LIVE tag=` records whether the
-/// live model's emission carried a real call (parsed) or only
-/// chatted (prose — the honest bound, never faked). The sid persists
-/// (no close) so the conversation continues across commands.
+/// domain stays claims-free. G.17's `run` proposals present on the
+/// console and require the user's `y` before the confirmed line
+/// rides `dispatch_line` (ShellConfirmGate). `TOOL_LIVE tag=`
+/// records whether the live model's emission carried a real call
+/// (parsed) or only chatted (prose — the honest bound, never
+/// faked). The sid persists (no close) so the conversation
+/// continues across commands.
 #[inline(never)]
 fn cmd_ask(con: u64, text: Option<&str>) {
     let Some(text) = text else {
@@ -5743,6 +5800,7 @@ fn cmd_ask(con: u64, text: Option<&str>) {
     let mut sink = |b: &[u8]| {
         let _ = con_write(con, b);
     };
+    let mut gate = ShellConfirmGate { con };
     let t = toolcall::assist_turn(ep, sid, text.as_bytes(), &mut emit, &mut sink);
     let _ = con_write(con, b"\r\n");
     if t.lapsed {
@@ -5765,11 +5823,14 @@ fn cmd_ask(con: u64, text: Option<&str>) {
         &mut callb,
         &mut turn,
         &mut sink,
+        &mut gate,
     );
     print("[SHELL] TOOL_LIVE tag=");
     print(if out.calls > 0 { "parsed" } else { "prose" });
     print(" calls=");
     print_dec(out.calls as u64);
+    print(" runs=");
+    print_dec(out.runs as u64);
     print("\n");
     ask_save(con, ep, sid);
     let _ = cnode_revoke(ep);
@@ -5783,8 +5844,12 @@ fn cmd_ask(con: u64, text: Option<&str>) {
 /// parse→exec→splice→pull path a model emission would — only the
 /// emit step is scripted (the test double the machinery legs run on).
 /// `toolrep` re-emits the tag every round until TOOL_BUDGET binds —
-/// the named-budget leg. The real turns and the tool records land in
-/// the same persistent sid's transcript.
+/// the named-budget leg. G.17's `run`/`confirm:` calls take the
+/// confirm gate too — `tool run write tmp:x hi` proposes on the
+/// console and the user's `y` arms the same `dispatch_line` a typed
+/// `write` takes (the scripted emission is the proposal; the
+/// keystroke is the real interactive path). The real turns and the
+/// tool records land in the same persistent sid's transcript.
 #[inline(never)]
 fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
     let Some(arg) = arg else {
@@ -5825,6 +5890,7 @@ fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
     } else {
         toolcall::Emit::Once(&script[..slen])
     };
+    let mut gate = ShellConfirmGate { con };
     let out = toolcall::tool_loop(
         ep,
         sid,
@@ -5836,12 +5902,15 @@ fn cmd_tool(con: u64, arg: Option<&str>, repeat: bool) {
         &mut callb,
         &mut turn,
         &mut sink,
+        &mut gate,
     );
     let _ = con_write(con, b"\r\n");
     ask_save(con, ep, sid);
     let _ = cnode_revoke(ep);
     print("[SHELL] tool done calls=");
     print_dec(out.calls as u64);
+    print(" runs=");
+    print_dec(out.runs as u64);
     print(" bytes=");
     print_dec(out.pulled);
     print("\n");

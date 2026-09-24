@@ -406,11 +406,13 @@ mod tests {
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 22] = [
+        // Re-aim (ai-g17): `| g` joins — the gNN lanes' lowercase
+        // family.
+        const FAMILIES: [&str; 23] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
-            "| corr", "| iommu-",
+            "| corr", "| iommu-", "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -430,15 +432,21 @@ mod tests {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }
         let lib = read_anchor(LIB_RS);
-        let mods: Vec<&str> = lib
-            .lines()
-            .filter(|l| l.trim_start().starts_with("pub mod "))
-            .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_urt_r1_corr;"),
-            "r_urt_r1_corr must be the LAST pub mod of lib.rs"
-        );
+        // Re-aim (ai-g17): the AI-pillar gNN lane appends
+        // `pub mod r_g17;` below this corrective — the
+        // positional + successor-whitelist shape.
+        let mine = lib
+            .find("pub mod r_urt_r1_corr;")
+            .expect("my mod");
+        const SUCCESSORS: [&str; 1] = ["pub mod r_g17;"];
+        for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
+            let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
+            assert!(
+                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w),
+                "unexpected mod after r_urt_r1_corr: {}",
+                &lib[m..line_end]
+            );
+        }
     }
 
     /// kernel/src recount cell — merged truth carried verbatim

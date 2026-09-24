@@ -474,7 +474,11 @@ mod tests {
                         || t.starts_with("| i")
                         || t.starts_with("| u")
                         || t.starts_with("| corr")
-                        || t.starts_with("| iommu-"),
+                        || t.starts_with("| iommu-")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || t.starts_with("| g"),
                     "ledger row after urt-rev-1 not whitelisted: {t}"
                 );
             }
@@ -497,7 +501,9 @@ mod tests {
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 2] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;"];
+        // Re-aim (ai-g17): `pub mod r_g17;` joins — the AI-pillar
+        // gNN lane lands below.
+        const SUCCESSORS: [&str; 3] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_g17;"];
         for (i, _) in lib.match_indices("\npub mod ") {
             let m = i + 1;
             if m <= rev1_pos {

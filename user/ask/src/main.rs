@@ -22,6 +22,14 @@
 //! forever: the assistant domain stays claims-free, the wire gains
 //! zero ops (the convention's doc-comment records why no v3 exists).
 //!
+//! G.17's mutation legs run the `NoConfirm` gate — this spawned
+//! program owns no console door, so every `run`/`confirm:` call
+//! refuses `confirm-required` typed: the honest no-path answer a
+//! console-less client gives a mutation it can never authenticate
+//! (the `confirm:` tag parsed off an emission is a forge — refused
+//! the same). The `toolrep run` leg proves `TOOL_RUN_MAX` binds
+//! without a single keystroke.
+//!
 //! A RESUME refusal (typed `malformed` on a hostile-file
 //! transcript, `fault` on a backend failure) prints the named code
 //! and exits early — the resume knob never mints a session over
@@ -122,6 +130,26 @@ const SCRIPT_HEAD_MEM: &[u8] = b"[[tool:head tmp:assist_mem_notes]]";
 const SCRIPT_TAIL_MEM: &[u8] = b"[[tool:tail tmp:assist_mem_notes]]";
 /// `grep pie:` — the matching line verbatim.
 const SCRIPT_GREP_MEM: &[u8] = b"[[tool:grep pie:tmp:assist_mem_notes]]";
+
+// ── G.17 scripted legs — the mutation wrappers on the always-closed
+// gate: no console door exists here, so every `run`/`confirm:`
+// call refuses `confirm-required` typed (the honest no-path arm),
+// an emission-carried `confirm:` tag is the forge leg, and `run
+// kill` names the `tool-unsupported` class (outside the mutate
+// family AND outside the read alphabet).
+/// `run write` — a real mutate proposal on a console-less client:
+/// refused `confirm-required`, nothing ever touches tmpfs.
+const SCRIPT_RUN_WRITE: &[u8] = b"[[tool:run write tmp:askrun hello]]";
+/// `confirm:` forged in an emission — refused `confirm-required`
+/// (the wire never authenticates a mutation).
+const SCRIPT_CONFIRM_FORGE: &[u8] = b"[[tool:confirm:rm tmp:askrun]]";
+/// `run kill` — a verb outside the mutate family AND outside the
+/// read alphabet: refused `tool-unsupported` typed.
+const SCRIPT_RUN_KILL: &[u8] = b"[[tool:run kill 3]]";
+/// `run touch` on `toolrep` — the repeat emitter re-proposes every
+/// round until `TOOL_RUN_MAX` binds: `refused run-bound` +
+/// `TOOL_RUN exhausted` with zero keystrokes.
+const SCRIPT_RUN_TOUCH: &[u8] = b"[[tool:run touch tmp:askpad]]";
 
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
@@ -276,6 +304,7 @@ fn ask_turn(
     let mut utf8 = Utf8Sink::new();
     let mut sink_fn = |b: &[u8]| utf8.write(b);
     let mut sink: &mut dyn FnMut(&[u8]) = &mut sink_fn;
+    let mut gate = toolcall::NoConfirm;
     let out = toolcall::tool_loop(
         ep,
         sid,
@@ -287,6 +316,7 @@ fn ask_turn(
         callb,
         turn,
         &mut sink,
+        &mut gate,
     );
     utf8.flush();
     // The live-model verdict: whether the model's own emission
@@ -333,7 +363,11 @@ fn tool_leg(
     } else {
         toolcall::Emit::Once(script)
     };
-    let out = toolcall::tool_loop(ep, sid, 0, &mode, "ASK", emit, res, callb, turn, &mut sink);
+    let mut gate = toolcall::NoConfirm;
+    let out = toolcall::tool_loop(
+        ep, sid, 0, &mode, "ASK", emit, res, callb, turn, &mut sink,
+        &mut gate,
+    );
     utf8.flush();
     print("\n[ASK] ");
     print(tag);
@@ -458,6 +492,25 @@ pub extern "C" fn rust_entry() -> ! {
     // t18 `grep pie:` — the matching line verbatim.
     let n18 = tool_leg(ep, sid as u32, SCRIPT_GREP_MEM,false,"t18", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.17 legs — the mutation wrappers on the always-closed
+    // gate: this spawned program has no console door, so nothing
+    // mutating can ever be authenticated here — the honest no-path
+    // proof (the shell carries the interactive leg's `y`/`n`).
+    // t19 `run write` — a real proposal refused `confirm-required`.
+    let n19 = tool_leg(ep, sid as u32, SCRIPT_RUN_WRITE,false,"t19", &mut emit, &mut res, &mut callb, &mut turn);
+    // t20 `confirm:` forged in the emission — refused
+    // `confirm-required` (the tag shape is never authenticated off
+    // the wire).
+    let n20 = tool_leg(ep, sid as u32, SCRIPT_CONFIRM_FORGE,false,"t20", &mut emit, &mut res, &mut callb, &mut turn);
+    // t21 `run kill` — outside the mutate family AND outside the
+    // read alphabet — refused `tool-unsupported`.
+    let n21 = tool_leg(ep, sid as u32, SCRIPT_RUN_KILL,false,"t21", &mut emit, &mut res, &mut callb, &mut turn);
+    // t22 `toolrep run touch` — TOOL_RUN_MAX's typed bound: two
+    // `confirm-required` refusals then `refused run-bound` +
+    // `TOOL_RUN exhausted` — no keystroke needed to prove the
+    // bound closes.
+    let n22 = tool_leg(ep, sid as u32, SCRIPT_RUN_TOUCH,true,"t22", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -482,7 +535,7 @@ pub extern "C" fn rust_entry() -> ! {
     // instead of printing a wrapped count.
     if [
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
-        n17, n18,
+        n17, n18, n19, n20, n21, n22,
     ]
     .contains(&u64::MAX)
     {
@@ -491,7 +544,7 @@ pub extern "C" fn rust_entry() -> ! {
         print("[ASK] emitted=");
         print_dec(
             n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
-                + n14 + n15 + n16 + n17 + n18,
+                + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22,
         );
         print("\n");
     }

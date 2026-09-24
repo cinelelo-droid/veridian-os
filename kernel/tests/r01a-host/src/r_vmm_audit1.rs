@@ -533,7 +533,11 @@ mod tests {
                         || t.starts_with("| sys")
                     || t.starts_with("| vmm-")
                     || t.starts_with("| cnode-")
-                    || t.starts_with("| tcb-"),
+                    || t.starts_with("| tcb-")
+                    // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                    // the AI-pillar gNN lanes' lowercase family (case-distinct
+                    // from `| G`); `| g17-assistant-mutate` lands below.
+                    || t.starts_with("| g"),
                     "ledger row after audit-vmm-1 not whitelisted: {t}"
                 );
             }

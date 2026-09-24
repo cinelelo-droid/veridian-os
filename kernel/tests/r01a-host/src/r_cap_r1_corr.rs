@@ -486,7 +486,11 @@ mod tests {
                     || next_row.starts_with("| sys")
                     || next_row.starts_with("| vmm-")
                     || next_row.starts_with("| cnode-")
-                    || next_row.starts_with("| tcb-"),
+                    || next_row.starts_with("| tcb-")
+                    // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                    // the AI-pillar gNN lanes' lowercase family (case-distinct
+                    // from `| G`); `| g17-assistant-mutate` lands below.
+                    || next_row.starts_with("| g"),
                 "an unexpected U-ledger row follows cap-r1-corr: {next_row:?}"
             );
         }

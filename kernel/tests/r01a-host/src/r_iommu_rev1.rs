@@ -584,12 +584,13 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Successor whitelist — the CURRENT family set (21): the row's
-        // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 21] = [
+        // own `| iommu-` family is deliberately absent. Re-aim
+        // (ai-g17): `| g` joins — the gNN lanes' lowercase family.
+        const FAMILIES: [&str; 22] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U",
             "| sys", "| virt-", "| arch-", "| boot-", "| comp-",
             "| ulib-", "| ipc-", "| mem-", "| sch-", "| cap-",
-            "| contrib", "| G", "| i", "| u", "| corr",
+            "| contrib", "| G", "| i", "| u", "| corr", "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

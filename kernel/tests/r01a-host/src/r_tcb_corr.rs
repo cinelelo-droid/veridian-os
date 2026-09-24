@@ -349,7 +349,11 @@ mod tests {
                         || line.starts_with("| i")
                         || line.starts_with("| u")
                         || line.starts_with("| corr")
-                        || line.starts_with("| sys"),
+                        || line.starts_with("| sys")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || line.starts_with("| g"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
                 );
             }

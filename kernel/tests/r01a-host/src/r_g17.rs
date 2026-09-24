@@ -1,0 +1,539 @@
+//! Track G.17 (ai/g17): the assistant ACTS — the sanctioned WRITE
+//! side of the `[[tool:..]]` convention. G14/G15 gave the model
+//! read-only senses (15 verbs, all client-executed through the
+//! caller's own doors); this lane adds the write half as a two-step:
+//! `[[tool:run <verb> <args>]]` proposes a mutation line — it NEVER
+//! executes off the emission — the client's `ConfirmGate` presents
+//! the line, and only an `Approve` re-enters the parser through the
+//! gate's own `[[tool:confirm:<line>]]` (the confirm reply re-parses
+//! through `parse_emission` — no second grammar) before
+//! `gate.exec_line` dispatches the line through the caller's OWN
+//! machinery. On the shell that machinery is `dispatch_line` — the
+//! same chain scan, `$` expansion, per-segment `CMD_FAILED`
+//! verdicts, `u14_write_gate`, `u14_parent_check` and routed
+//! `D3_VFS_*` arms a typed command takes: single mechanism, no
+//! parallel impl, and the u14 census stays 13 sites exactly (the
+//! lane adds zero). `user/ask` — a console-less spawned program —
+//! runs the always-closed `NoConfirm` gate: every `run`/`confirm:`
+//! refuses `confirm-required` typed, the honest no-path answer a
+//! client with no keystroke surface gives.
+//!
+//! The typed refusals are the boundary: a `confirm:` tag on a raw
+//! emission is `refused confirm-required` (the wire never
+//! authenticates a mutation); a `run` verb outside the mutate
+//! family is `refused tool-unsupported`; the per-turn proposal
+//! count `TOOL_RUN_MAX = 2` earns `refused run-bound` +
+//! `TOOL_RUN exhausted`; a Deny (`n`, any non-`y`) is
+//! `refused confirm-denied`; a dispatch that ran and refused is
+//! `refused dispatch`. Zero new wire ops, kernel/src untouched,
+//! R-U-4 intact.
+//!
+//! Pins: the run/confirm grammar arms + family alphabet +
+//! canonical echoes; the gate trait + the never-silent ordering
+//! (verb-check → bound → runs+=1 → proposed → verdict → reparse →
+//! exec_line — Confirm refuses before every one of them); the
+//! u14_parent_check census; the bounds verbatim; the ask t19..t22
+//! NoConfirm legs; the conformance run/confirm legs; the
+//! `| g17-assistant-mutate |` row at `## U-ledger` END; the sidecar
+//! fields + runner shape; the merged recount cells
+//! 246/146,500/570/135.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const URT: &str = "userland_rt/src/toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const ASK: &str = "user/ask/src/main.rs";
+    const CASES: &str = "conformance/assist/src/cases.rs";
+    const ASSISTANT: &str = "assistant/src/main.rs";
+    const CONTRACT: &str = "shared/src/assist_contract.rs";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const RUNNER: &str = "tools/run-ai-g17-tcg.sh";
+    const SIDECAR: &str = "kernel/logs/solo-integration/ai-g17.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn pos(src: &str, needle: &str) -> usize {
+        src.find(needle)
+            .unwrap_or_else(|| panic!("anchor {needle:?} not found"))
+    }
+
+    fn assert_in_order(hay: &str, markers: &[&str]) {
+        let mut prev = 0usize;
+        for m in markers {
+            let idx = hay[prev..]
+                .find(m)
+                .map(|i| prev + i)
+                .unwrap_or_else(|| panic!("{m} not found"));
+            assert!(idx >= prev, "{m} out of order");
+            prev = idx + m.len();
+        }
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACK_U);
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
+        tracker[pos..].to_string()
+    }
+
+    /// (i) The mutate family + grammar arms: `TOOL_RUN_VERBS` is the
+    /// nine row-verb mutations verbatim (`edit` is OUT — a REPL, not
+    /// a one-shot), `Run`/`Confirm` variants parse under the
+    /// `run `/`confirm:` prefixes, `run_verb`/`run_verb_ok` name the
+    /// family-membership check the exec layer owns (n-G3-2: the
+    /// grammar owns shape, exec owns verdicts), and the canonical
+    /// echoes splice `run <line>` / `confirm:<line>` verbatim.
+    #[test]
+    fn mutate_family_and_grammar() {
+        let f = flat(&read_anchor(TOOLCALL));
+        for m in [
+            "TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]",
+            "Run{line:&'astr},",
+            "Confirm{line:&'astr},",
+            "inner.strip_prefix(TOOL_RUN_PREFIX)",
+            "inner.strip_prefix(TOOL_CONFIRM_PREFIX)",
+            "rest.is_empty()||rest.len()>TOOL_RUN_LINE_MAX",
+            "ToolParse::Call(ToolCall::Run{line:rest})",
+            "ToolParse::Call(ToolCall::Confirm{line:rest})",
+            "pubfnrun_verb(line:&str)->&str",
+            "pubfnrun_verb_ok(verb:&str)->bool",
+            "TOOL_RUN_VERBS.contains(&verb)",
+            "ToolCall::Run{line}=>{push(b\"run\");",
+            "ToolCall::Confirm{line}=>{push(b\"confirm:\");",
+        ] {
+            assert!(f.contains(m), "assist_toolcall missing `{m}`");
+        }
+    }
+
+    /// (ii) The bounds are verbatim and every prior cap stands:
+    /// TOOL_RUN_MAX=2 per turn (tighter than TOOL_BUDGET — a
+    /// mutation is the risk surface), the `run `/`confirm:` prefixes,
+    /// TOOL_RUN_LINE_MAX = TOOL_TAG_INNER_MAX −
+    /// TOOL_CONFIRM_PREFIX.len() (86 — the confirm re-wrap always
+    /// fits the tag window by construction), the five refusal texts
+    /// verbatim, and the unchanged read-family caps.
+    #[test]
+    fn bounds_and_refusals() {
+        let f = flat(&read_anchor(TOOLCALL));
+        for m in [
+            "TOOL_RUN_MAX:u32=2",
+            "TOOL_RUN_PREFIX:&str=\"run\"",
+            "TOOL_CONFIRM_PREFIX:&str=\"confirm:\"",
+            "TOOL_RUN_LINE_MAX:usize=TOOL_TAG_INNER_MAX-TOOL_CONFIRM_PREFIX.len();",
+            "TOOL_BUDGET:u32=4",
+            "TOOL_ROW_MAX:u32=16",
+            "TOOL_RESULT_MAX:usize=896",
+            "TOOL_TAG_MAX:usize=96",
+        ] {
+            assert!(f.contains(m), "a bound moved: `{m}`");
+        }
+        // The refusal texts pin VERBATIM — the raw source (flat
+        // would eat the spaces inside the literals).
+        let raw = read_anchor(TOOLCALL);
+        for m in [
+            "b\"refused tool-unsupported\"",
+            "b\"refused confirm-required\"",
+            "b\"refused confirm-denied\"",
+            "b\"refused run-bound\"",
+            "b\"refused dispatch\"",
+        ] {
+            assert!(raw.contains(m), "refusal text moved: `{m}`");
+        }
+    }
+
+    /// (iii) The confirm-gate surface — the mechanism needles that
+    /// prove a mutation can never run silently: the trait, the
+    /// verdict enum, the always-closed no-path gate, the marker
+    /// vocabulary (proposed / verdict / reparse / bound), and the
+    /// LoopOut census fields.
+    #[test]
+    fn confirm_gate_shape() {
+        let f = flat(&read_anchor(URT));
+        for m in [
+            "pubtraitConfirmGate{",
+            "fnpropose(&mutself,line:&[u8])->GateVerdict;",
+            "fnexec_line(&mutself,line:&[u8],out:&mut[u8])->ExecOut;",
+            "pubenumGateVerdict{",
+            "GateVerdict::Approve",
+            "GateVerdict::Deny",
+            "GateVerdict::NoPath",
+            "pubstructNoConfirm;",
+            "implConfirmGateforNoConfirm{",
+            "pubruns:u32,",
+            "pubrun_exhausted:bool,",
+            "gate:&mutdynConfirmGate,",
+            "TOOL_CONFIRMproposed=",
+            "TOOL_CONFIRMverdict=approve",
+            "TOOL_CONFIRMverdict=deny",
+            "TOOL_CONFIRMverdict=no-path",
+            "TOOL_CONFIRMreparse=call",
+            "TOOL_CONFIRMreparse=failed",
+            "TOOL_RUNused=",
+            "TOOL_RUNbound=",
+            "TOOL_RUNexhausted",
+        ] {
+            assert!(f.contains(m), "toolcall missing `{m}`");
+        }
+        // The shell-side gate — the REAL interactive leg: bounded
+        // con_read_line for the keystroke, `y` is the only approve,
+        // exec_line delegates to the caller's own dispatch_line.
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "structShellConfirmGate{con:u64,}",
+            "constCONFIRM_LINE_MAX:usize=8;",
+            "impltoolcall::ConfirmGateforShellConfirmGate{",
+            "con_read_line(self.con,&mutans)",
+            "n==1&&ans[0]==b'y'",
+            "toolcall::GateVerdict::Approve",
+            "toolcall::GateVerdict::Deny",
+            "unsafe{CMD_FAILED=false;}",
+            "if!dispatch_line(self.con,line){",
+            "push_str(out,0,b\"applied\")",
+            "letmutgate=ShellConfirmGate{con};",
+        ] {
+            assert!(s.contains(m), "shell missing `{m}`");
+        }
+        // The UX gate's prompt text pins VERBATIM (raw, not flat).
+        let sraw = read_anchor(SHELL);
+        for m in ["b\"\\r\\nassist-run: \"", "b\"\\r\\nconfirm? [y/n] \""] {
+            assert!(sraw.contains(m), "confirm prompt moved: `{m}`");
+        }
+        // The gate binds at BOTH tool_loop call sites.
+        assert_eq!(
+            s.matches("letmutgate=ShellConfirmGate{con};").count(),
+            2,
+            "the gate must bind at cmd_ask AND cmd_tool"
+        );
+        // `runs=` lands on both done lines (TOOL_LIVE + tool done).
+        assert_eq!(
+            s.matches("print(\"runs=\");").count(),
+            2,
+            "runs= must print on the done lines"
+        );
+    }
+
+    /// (iv) Never a silent mutation path — the ordering is the
+    /// proof: a `Confirm` parsed off a raw emission refuses
+    /// confirm-required BEFORE anything else; a `Run` checks verb
+    /// membership BEFORE the bound (unsupported costs no run), the
+    /// bound BEFORE `runs += 1` and the gate; only Approve builds
+    /// the gate's own `[[tool:confirm:<line>]]` and re-parses it —
+    /// the reply re-enters the SAME parser — and only a reparse of
+    /// the SAME line reaches `gate.exec_line`. `TOOL_RUN exhausted`
+    /// fires after the bound's splice (the verdict lands in the
+    /// transcript, then the loop ends).
+    #[test]
+    fn never_silent_mutation_path() {
+        let f = flat(&read_anchor(URT));
+        assert_in_order(
+            &f,
+            &[
+                "tc::ToolCall::Confirm{..}=>{",
+                "tc::ToolCall::Run{line}=>{",
+                "letverb=tc::run_verb(line);",
+                "if!tc::run_verb_ok(verb){",
+                "ExecOut::RefusedReason(\"tool-unsupported\",n)",
+                "}elseifout.runs>=tc::TOOL_RUN_MAX{",
+                "out.run_exhausted=true;",
+                "ExecOut::RefusedReason(\"run-bound\",n)",
+                "out.runs+=1;",
+                "gate.propose(line.as_bytes())",
+                "GateVerdict::Approve=>{",
+                "tc::parse_emission(&ctag[..cn])",
+                "tc::ToolCall::Confirm{line:cl},)ifcl==line=>{",
+                "gate.exec_line(line.as_bytes(),res_buf)",
+                "GateVerdict::Deny=>{",
+                "ExecOut::RefusedReason(\"confirm-denied\",n)",
+                "GateVerdict::NoPath=>{",
+                "ExecOut::RefusedReason(\"confirm-required\",n)",
+            ],
+        );
+        // The `confirm:`-off-the-wire arm refuses confirm-required —
+        // the first thing the Confirm match arm does.
+        assert!(
+            f.contains(
+                "tc::ToolCall::Confirm{..}=>{letn=push_str(res_buf,0,tc::TOOL_REFUSED_CONFIRM_REQUIRED);"
+            ),
+            "the forged-confirm arm stopped refusing first"
+        );
+        // The exhausted verdict lands AFTER the splice — the bound's
+        // `refused run-bound` records in the transcript, then break.
+        assert_in_order(
+            &f,
+            &[
+                "]TOOL_SPLICEDsid=",
+                "ifout.run_exhausted{",
+                "TOOL_RUNexhausted",
+                "break;",
+            ],
+        );
+        // The door arms stay behind the `_` arm — Run/Confirm never
+        // reach `exec`'s dispatch.
+        assert!(
+            f.contains("_=>exec(&call,res_buf),"),
+            "the door dispatch lost its interception"
+        );
+    }
+
+    /// (v) The delegation is single-mechanism: the gate's exec_line
+    /// rides `dispatch_line` so EVERY mutation takes the same
+    /// `u14_write_gate`/`u14_parent_check`/`D3_VFS_*` arms a typed
+    /// command takes — the lane adds ZERO new u14_parent_check sites
+    /// (the census stays exactly 13).
+    #[test]
+    fn parent_check_census_uniform() {
+        let s = read_anchor(SHELL);
+        assert_eq!(
+            s.matches("u14_parent_check(con,").count(),
+            13,
+            "the u14_parent_check census moved off 13"
+        );
+        let f = flat(&s);
+        for m in [
+            "fnu14_parent_check(con:u64",
+            "fnu14_write_gate<'a>(con:u64",
+            "if!dispatch_line(self.con,line){",
+        ] {
+            assert!(f.contains(m), "shell gate/dispatch shape moved: `{m}`");
+        }
+        // exec_line delegates — the whole gate impl carries no
+        // parallel `cmd_*` call: the only dispatch arm inside the
+        // impl is `dispatch_line`, the same machinery a typed
+        // command takes (no per-verb reimplementation).
+        let gate_span = f
+            .split("impltoolcall::ConfirmGateforShellConfirmGate{")
+            .nth(1)
+            .expect("ShellConfirmGate impl missing")
+            .split("fncmd_ask")
+            .next()
+            .unwrap_or("")
+            .to_string();
+        assert!(
+            gate_span.contains("dispatch_line"),
+            "exec_line lost the dispatch_line delegation"
+        );
+        assert!(
+            !gate_span.contains("cmd_"),
+            "exec_line grew a parallel cmd_* call"
+        );
+    }
+
+    /// (vi) Zero new wire ops — the claims-free domain stays blind:
+    /// no `[[tool:` awareness, no gate, no dispatch surface in the
+    /// assistant domain; the v2 op set is unchanged.
+    #[test]
+    fn no_new_wire_surface() {
+        let a = read_anchor(ASSISTANT);
+        for gone in [
+            "[[tool:",
+            "assist_toolcall",
+            "ConfirmGate",
+            "dispatch_line",
+            "tool_loop",
+            "TOOL_RUN",
+            "exec_line",
+        ] {
+            assert!(!a.contains(gone), "domain gained tool awareness: {gone}");
+        }
+        let c = flat(&read_anchor(CONTRACT));
+        assert!(
+            c.contains("ASSIST_REQUEST_OPS_V2:[u64;1]=[ASSIST_OP_SAVE]"),
+            "v2 op set gained an op"
+        );
+        for gone in ["ASSIST_OP_TOOL", "ASSIST_OP_RUN", "ASSIST_OP_CONFIRM", "ASSIST_OP_MUTATE"] {
+            assert!(!c.contains(gone), "a mutate op code point landed: {gone}");
+        }
+    }
+
+    /// (vii) The ask legs pin the console-less discipline: the
+    /// NoConfirm gate on BOTH tool_loop sites, t19..t22 in order
+    /// (the real proposal, the forged confirm:, the unsupported
+    /// verb, the toolrep bound), and the emitted= aggregate across
+    /// all twenty-two legs.
+    #[test]
+    fn ask_no_confirm_legs() {
+        let a = read_anchor(ASK);
+        for m in [
+            "SCRIPT_RUN_WRITE",
+            "SCRIPT_CONFIRM_FORGE",
+            "SCRIPT_RUN_KILL",
+            "SCRIPT_RUN_TOUCH",
+            "[[tool:run write tmp:askrun hello]]",
+            "[[tool:confirm:rm tmp:askrun]]",
+            "[[tool:run kill 3]]",
+            "[[tool:run touch tmp:askpad]]",
+        ] {
+            assert!(a.contains(m), "ask missing {m}");
+        }
+        assert_eq!(
+            a.matches("toolcall::NoConfirm").count(),
+            2,
+            "NoConfirm must gate BOTH tool_loop sites"
+        );
+        assert_in_order(
+            &a,
+            &[
+                "SCRIPT_GREP_MEM,false,\"t18\"",
+                "SCRIPT_RUN_WRITE,false,\"t19\"",
+                "SCRIPT_CONFIRM_FORGE,false,\"t20\"",
+                "SCRIPT_RUN_KILL,false,\"t21\"",
+                "SCRIPT_RUN_TOUCH,true,\"t22\"",
+                "ASSIST_OP_SAVE",
+            ],
+        );
+        let f = flat(&a);
+        assert!(
+            f.contains(
+                "n1+n2+n3+n4+n5+n6+n7+n8+n9+n10+n11+n12+n13+n14+n15+n16+n17+n18+n19+n20+n21+n22"
+            ),
+            "emitted= aggregate dropped a leg"
+        );
+    }
+
+    /// (viii) The conformance legs pin the wrappers: `run`/`confirm:`
+    /// parse to typed calls with the line verbatim, the malformed
+    /// shapes stay prose, `TOOL_RUN_MAX` rides under TOOL_BUDGET, the
+    /// line bound re-derives from the tag window, and every refusal
+    /// text re-checks verbatim.
+    #[test]
+    fn conformance_run_confirm() {
+        let f = flat(&read_anchor(CASES));
+        for m in [
+            "line:\"writetmp:xhithere\"",
+            "line:\"seds/ab/c/gtmp:x\"",
+            "line:\"rmtmp:x\"",
+            "line:\"kill3\"",
+            "line:\"touchtmp:x\"",
+            "b\"[[tool:run]]\"",
+            "b\"[[tool:confirm:]]\"",
+            "TOOL_RUN_VERBS!=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]",
+            "(1..=tc::TOOL_BUDGET).contains(&tc::TOOL_RUN_MAX)",
+            "tc::TOOL_RUN_LINE_MAX!=tc::TOOL_TAG_INNER_MAX-tc::TOOL_CONFIRM_PREFIX.len()",
+            "b\"refusedtool-unsupported\"",
+            "b\"refusedconfirm-required\"",
+            "b\"refusedconfirm-denied\"",
+            "b\"refusedrun-bound\"",
+            "b\"refuseddispatch\"",
+        ] {
+            assert!(f.contains(m), "cases missing `{m}`");
+        }
+    }
+
+    /// (ix) The `| g17-assistant-mutate |` row lands at `## U-ledger`
+    /// END; the sidecar + runner carry the run's fields.
+    #[test]
+    fn ledger_row_sidecar_runner() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| g17-assistant-mutate "),
+            "the g17 row is not the U-ledger's last row"
+        );
+        for m in [
+            "ai/g17",
+            "ai g17:",
+            "TOOL_RUN_MAX",
+            "confirm",
+            "run-ai-g17-tcg",
+            "ai-g17.cmd.txt",
+            "r_g17",
+            "u14_parent_check",
+        ] {
+            assert!(last.contains(m), "g17 row missing {m}");
+        }
+        let s = read_anchor(SIDECAR);
+        for m in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: ai/g17",
+            "SCOPE:",
+            "VERDICT:",
+            "GATES:",
+            "run-ai-g17-tcg.sh",
+            "marker_chains=",
+            "order_pairs=",
+            "script=",
+            "g17_confirm_shown",
+            "g17_applied",
+            "g17_refused",
+            "log_sha256=",
+        ] {
+            assert!(s.contains(m), "sidecar missing {m}");
+        }
+        let r = read_anchor(RUNNER);
+        for m in [
+            "run-ai-g17-tcg.sh",
+            "ai-g17.cmd.txt",
+            "TOOL_CONFIRM proposed=",
+            "verdict=approve",
+            "verdict=deny",
+            "TOOL_RUN exhausted",
+            "refused confirm-required",
+            "toolrep run touch tmp:pad",
+            "printf 'y\\n' >&8",
+            "printf 'n\\n' >&8",
+            "[ASK] exit",
+        ] {
+            assert!(r.contains(m), "runner missing {m}");
+        }
+    }
+
+    /// (x) `pub mod r_g17;` is the LAST module of lib.rs.
+    #[test]
+    fn lib_mod_last() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        assert_eq!(
+            mods.last().map(|l| l.trim()),
+            Some("pub mod r_g17;"),
+            "r_g17 must be the LAST pub mod of lib.rs"
+        );
+    }
+
+    /// (xi) kernel/src recount cell — merged truth carried verbatim
+    /// (this lane touches no kernel/src bytes): 246 .rs /
+    /// 146,500 LoC / 570 lexical unsafe / 135 `asm!`.
+    #[test]
+    fn recount_cells_merged_truth() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 146_500, 570, 135),
+            "kernel/src recount drifted off merged truth"
+        );
+    }
+}

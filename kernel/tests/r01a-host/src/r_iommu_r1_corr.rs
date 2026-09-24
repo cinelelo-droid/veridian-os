@@ -331,7 +331,9 @@ mod tests {
         assert!(rev1_pos < mine, "r_iommu_r1_corr not after r_iommu_rev1");
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
-        const SUCCESSORS: [&str; 6] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;", "pub mod r_u20;", "pub mod r_urt_rev1;", "pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;"];
+        // Re-aim (ai-g17): `pub mod r_g17;` joins — the AI-pillar
+        // gNN lane lands below.
+        const SUCCESSORS: [&str; 7] = ["pub mod r_urt_corr;", "pub mod r_lo_corr;", "pub mod r_u20;", "pub mod r_urt_rev1;", "pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_g17;"];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -406,7 +408,11 @@ mod tests {
                         || line.starts_with("| i")
                         || line.starts_with("| u")
                         || line.starts_with("| corr")
-                        || line.starts_with("| iommu-"),
+                        || line.starts_with("| iommu-")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || line.starts_with("| g"),
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
                 );
             }

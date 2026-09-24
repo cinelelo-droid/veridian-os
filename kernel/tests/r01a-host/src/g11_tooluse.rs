@@ -179,7 +179,19 @@ mod tests {
             "pubfnassist_turn",
             "pubfntool_loop",
             "pubenumEmit<'a>{Model,Once(&'a[u8]),Every(&'a[u8]),}",
-            "pubstructLoopOut{pubpulled:u64,pubcalls:u32,pubexhausted:bool,}",
+            // Re-aim (ai-g17): LoopOut gained runs + run_exhausted.
+            "pubstructLoopOut{pubpulled:u64,pubcalls:u32,pubexhausted:bool,pubruns:u32,pubrun_exhausted:bool,}",
+            // G.17 — the confirm-gate surface + the always-closed
+            // no-path gate (a console-less client can never
+            // authenticate a mutation).
+            "pubtraitConfirmGate{",
+            "fnpropose(&mutself,line:&[u8])->GateVerdict;",
+            "fnexec_line(&mutself,line:&[u8],out:&mut[u8])->ExecOut;",
+            "pubenumGateVerdict{",
+            "GateVerdict::Approve",
+            "GateVerdict::Deny",
+            "GateVerdict::NoPath",
+            "pubstructNoConfirm;",
             "out.calls>=tc::TOOL_BUDGET",
             "TOOL_BUDGETused=",
             "TOOL_BUDGETexhausted",

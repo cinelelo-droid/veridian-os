@@ -427,7 +427,11 @@ mod tests {
                         || t.starts_with("| sch-")
                         || t.starts_with("| cap-")
                         || t.starts_with("| contrib")
-                        || t.starts_with("| G"),
+                        || t.starts_with("| G")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || t.starts_with("| g"),
                     "ledger row after a-urt-corr not whitelisted: {t}"
                 );
             }

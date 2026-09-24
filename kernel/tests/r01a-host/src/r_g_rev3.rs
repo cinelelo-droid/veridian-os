@@ -203,12 +203,15 @@ mod tests {
     /// (axis 7) The budget binds BEFORE exec — `out.calls >=
     /// TOOL_BUDGET` is evaluated before the exec dispatch inside
     /// `tool_loop`, so a parsed call past the bound is refused typed,
-    /// never executed.
+    /// never executed. Re-aim (ai-g17): the dispatch is now a match
+    /// over Run/Confirm (the gate intercepts them) with the door
+    /// arms the `_` arm's `exec(&call, res_buf)` — the budget check
+    /// still precedes the whole dispatch.
     #[test]
     fn budget_binds_before_exec() {
         let src = read_anchor(URT);
         let check = pos(&src, "if out.calls >= tc::TOOL_BUDGET");
-        let exec = pos(&src, "let ex = exec(&call, res_buf);");
+        let exec = pos(&src, "let ex = match call {");
         assert!(check < exec, "budget check must precede the exec dispatch");
         let f = flat(&src);
         assert!(f.contains("TOOL_BUDGETexhausted"), "exhausted marker missing");

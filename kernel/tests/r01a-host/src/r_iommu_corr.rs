@@ -702,11 +702,13 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Successor whitelist: a later lane may append only these
-        // families below the row.
-        const FAMILIES: [&str; 19] = [
+        // families below the row. Re-aim (ai-g17): `| g` joins —
+        // the AI-pillar gNN lanes' lowercase family (its rows are
+        // `| gNN-*`, a case-distinct family from `| G`).
+        const FAMILIES: [&str; 20] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
-            "| mem-", "| sch-", "| cap-", "| G", "| iommu-", "| u",
+            "| mem-", "| sch-", "| cap-", "| G", "| iommu-", "| u", "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

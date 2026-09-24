@@ -563,7 +563,11 @@ mod tests {
                         || t.starts_with("| i")
                         || t.starts_with("| u")
                         || t.starts_with("| corr")
-                        || t.starts_with("| iommu-"),
+                        || t.starts_with("| iommu-")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || t.starts_with("| g"),
                     "ledger row after audit-plat-1 not whitelisted: {t}"
                 );
             }

@@ -9409,3 +9409,25 @@ pub mod r_plat_audit1;
 // r_urt_r1_corr;` LAST, and the merged recount cells
 // 246/146,500/570/135.
 pub mod r_urt_r1_corr;
+
+// r_g17 — ai/g17 pins: Track G.17 (the assistant ACTS) — the
+// sanctioned WRITE side of the [[tool:..]] convention: [[tool:run
+// <verb> <args>]] proposes a mutation line (never executes off the
+// emission), the client's ConfirmGate presents it — the shell's
+// console prints the proposed line + requires the literal y/n
+// keystroke on the bounded con_read_line; only Approve re-enters
+// parse_emission with the gate's own [[tool:confirm:<line>]] and
+// exec_line dispatches through the shell's own dispatch_line (the
+// same u14_write_gate/u14_parent_check/D3_VFS_* arms — the u14
+// census stays exactly 13); user/ask's NoConfirm gate is the
+// console-less fallback (every run/confirm: refuses
+// confirm-required). Pins: TOOL_RUN_VERBS [&str;9] + TOOL_RUN_MAX=2
+// + TOOL_RUN_LINE_MAX arithmetic + the five typed refusals, the
+// never-silent ordering (Confirm refuses before every arm;
+// verb-check → bound → runs+=1 → proposed → verdict → reparse →
+// exec_line), the gate trait/verdict/NoConfirm/ShellConfirmGate
+// mechanism needles, the ask t19..t22 legs, the conformance
+// run/confirm legs, R-U-4 intact, the | g17-assistant-mutate |
+// U-ledger row at END + sidecar + runner shape, and the merged
+// recount cells 246/146,500/570/135.
+pub mod r_g17;
