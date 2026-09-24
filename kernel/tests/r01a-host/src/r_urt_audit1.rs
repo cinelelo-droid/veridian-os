@@ -640,6 +640,7 @@ mod tests {
         // Re-aim (iommu-r1-corr): +66 iommu/ LoC → 146,500.
                 // +86 sched + a-iommu-corr +489 = merged truth 146,422.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 246/146,500.
-        assert_eq!((files, loc), (246, 146_500), "kernel/src recount drifted");
+        // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
     }
 }

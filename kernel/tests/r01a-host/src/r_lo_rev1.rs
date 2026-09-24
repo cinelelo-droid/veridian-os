@@ -537,7 +537,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_pci_audit1;"];
+        const SUCCESSORS: [&str; 2] = ["pub mod r_pci_audit1;", "pub mod r_pci_corr;"];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
@@ -573,7 +573,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_500, 570, 135),
+            (246, 146_573, 570, 135),  // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
             "kernel/src recount drifted off merged truth"
         );
         // The corrective pin file asserts the same cells.

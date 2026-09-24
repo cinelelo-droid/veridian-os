@@ -9437,3 +9437,9 @@ pub mod r_lo_rev1;
 // sidecar fields, README tally 25 + the `| 25 |` row, and the
 // kernel/src recount cell.
 pub mod r_pci_audit1;
+// a-pci-corr: the PCI-1 corrective's fixed-truth pins (visited-bitmap
+// domain const + mark ordering, shared msix gate helpers, mcfg
+// overlap refuse, per-slot armed, scope-envelope gates), the audit
+// pin re-aims, ledger row-END + sidecar, and the renumbered
+// kernel/src recount cell.
+pub mod r_pci_corr;

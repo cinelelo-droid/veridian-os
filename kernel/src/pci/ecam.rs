@@ -5,6 +5,7 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::vmm::{PageFlags, VMM};
 
 use super::PciError;
+use super::capchain;
 use super::device::{BarKind, Bdf, PciBar, PciClass, PciDevice};
 use super::topology::PciTopology;
 
@@ -383,19 +384,27 @@ pub fn door_cfg_write_command(bdf: Bdf, value: u32) -> Result<(), PciError> {
 
 /// 36.4's bounded second write target: walk the claimed function's
 /// capability chain through the door's own reads and return the
-/// MSI-X (`0x11`) cap's offset — `None` when the chain carries none
-/// (or is malformed: pointers below `0x40`, a loop, or 32 hops).
-/// Capability pointers are dword-aligned `next` links at byte +1 —
-/// the same walk the vmm shadow does, read-only.
+/// MSI-X (`0x11`) cap's offset — `None` when the function declares
+/// no capability list, the chain carries none, or the chain is
+/// malformed (a link outside `0x40..=0xFC`, an unaligned pointer, a
+/// loop, or 32 hops). Capability pointers are dword-aligned `next`
+/// links at byte +1 — the same walk the vmm shadow does, read-only.
+/// The Status gate and the pointer bound are the probe path's own
+/// checks — both walks share `capchain::status_declares_cap_list` and
+/// `capchain::standard_cap_link_valid` so the door can never steer the
+/// MSI-X write to an offset the function never declared (F-PCI-1-2).
 pub fn door_msix_cap_offset(bdf: Bdf) -> Option<u16> {
     const CAP_PTR: u16 = 0x34;
-    const CAP_MIN: u16 = 0x40;
     const CAP_MSIX: u32 = 0x11;
     door_entry_for_bdf(bdf).ok()?;
+    let status = (door_cfg_read(bdf, COMMAND_STATUS_OFFSET).ok()? >> 16) as u16;
+    if !capchain::status_declares_cap_list(status) {
+        return None;
+    }
     let mut ptr = (door_cfg_read(bdf, CAP_PTR).ok()? & 0xFF) as u16;
     let mut hops = 0u16;
     while ptr != 0 {
-        if ptr < CAP_MIN || ptr + 4 > 0x1000 || hops >= 32 {
+        if !capchain::standard_cap_link_valid(ptr) || hops >= 32 {
             return None;
         }
         let dword = door_cfg_read(bdf, ptr).ok()?;

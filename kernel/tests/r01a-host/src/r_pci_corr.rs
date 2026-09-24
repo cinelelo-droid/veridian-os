@@ -1,0 +1,385 @@
+//! Lane `a-pci-corr` (corr/pci-1): the audit-pci-1 corrective —
+//! the architect's sanctioned dispositions on
+//! `docs/audits/AUDIT-REPORT-PCI-1.md` (1c/0M/2m/2n + notes
+//! A-PCI-1-1..5) made real.
+//!
+//! F-PCI-1-1 (critical): `walk_extended_caps`'s cycle bitmap now
+//! spans the whole pointer domain — `EXT_CAP_VISITED_LEN` =
+//! `(EXT_CAP_MAX_OFFSET + 4) / 4` = 1024 entries, one per config
+//! dword from `0x100` through `0xFFC`, so `visited[pointer / 4]` is
+//! a `None` verdict on a cycle, never an out-of-bounds index. The
+//! mark-before-read ordering is pinned (a self-pointing cap still
+//! terminates the loop), and no `< 0x400` gate was substituted —
+//! legitimate deep caps still walk.
+//!
+//! F-PCI-1-2 (minor): `door_msix_cap_offset` takes the sibling's
+//! gates — the Status word is read through the door and
+//! `Status.CapList` plus the `0x40..=0xFC` + dword-alignment bound
+//! are enforced by the shared helpers
+//! `capchain::status_declares_cap_list` /
+//! `capchain::standard_cap_link_valid`, the single mechanism
+//! `walk_standard_caps` itself calls. No duplicated check code.
+//!
+//! F-PCI-1-3 (minor): `mcfg::parse` refuses a (segment, bus-range)
+//! overlap against any prior entry with typed
+//! `AcpiError::InvalidMcfg` before the entry lands — parse is
+//! fail-closed elsewhere (refused length, refused bus inversion),
+//! so overlap refuses too; first-match consumers can no longer be
+//! steered to the wrong ECAM window.
+//!
+//! F-PCI-1-4 (nit): `collect_endpoint_bar_probes`'s arm verdict is
+//! per-slot — `armed[index]` gates each BAR's mask read-back and
+//! `rom_armed` gates the ROM mask, honoring the `masks[i] = 0`
+//! (`BarUnsized`) contract on a refused arm.
+//!
+//! F-PCI-1-5 (nit): `parse_device_scopes` refuses nonzero reserved
+//! bytes +2/+3, odd `length` (a dangling half-pair), and path hops
+//! outside `PciBdf`'s domain (device > 31, function > 7) — all at
+//! the envelope, which unifies the downstream postures on the
+//! strictest semantic: a malformed scope can no longer reach the
+//! join's whole-install abort or the collectors' per-scope skip.
+//!
+//! Notes A-PCI-1-1..5 dispositioned in
+//! `docs/corr/PCI-1-CORRECTIVE.md` (A-1's real root cause — the
+//! `PciDevice` record carries no capability fields — is recorded
+//! for the platform corrective; the enumerator is NOT wired here).
+//!
+//! What the pins prove without booting:
+//!
+//!   * every finding's fixed-truth anchors re-derive at HEAD by
+//!     content search (per-finding tests below);
+//!   * the audit lane's pins were re-aimed to the post-fix truth at
+//!     equal-or-greater strength (`Re-aim (a-pci-corr)` markers);
+//!   * the lane's `| a-pci-corr |` row is at END of `## U-ledger`
+//!     (successor-whitelist shape) and the sidecar carries the
+//!     convention fields;
+//!   * the kernel/src recount cell reflects the post-fix census
+//!     (246 files / 146,573 LoC).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/a-pci-corr.cmd.txt";
+    const REPORT: &str = "docs/corr/PCI-1-CORRECTIVE.md";
+    const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_pci_audit1.rs";
+    const CAPCHAIN: &str = "kernel/src/pci/capchain.rs";
+    const ECAM: &str = "kernel/src/pci/ecam.rs";
+    const MCFG: &str = "kernel/src/acpi/mcfg.rs";
+    const DMAR: &str = "kernel/src/acpi/dmar.rs";
+    const MAIN: &str = "kernel/src/main.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    fn count_occurrences(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    /// Slice a function body by signature needle -> the next item
+    /// boundary (these files declare fns at column 0, so the slice
+    /// ends at the next `fn`/`pub fn`/doc-comment/attribute).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = [
+            "\nfn ", "\npub fn ", "\npub(crate) fn ", "\n///", "\n#[",
+            "\nimpl ", "\nconst ", "\npub const ", "\nstatic ", "\nmod ",
+        ]
+        .iter()
+        .filter_map(|b| tail[1..].find(b).map(|i| 1 + i))
+        .min()
+        .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    /// F-PCI-1-1 FIXED — the visited bitmap spans the whole extended
+    /// pointer domain; a link to `0xFFC` indexes bit 1023 of a
+    /// 1024-entry bitmap, and the mark precedes the next-hop read.
+    #[test]
+    fn f_1_1_visited_bitmap_covers_the_pointer_domain() {
+        let cc = read_anchor(CAPCHAIN);
+        // The bound is one entry per config dword over the gate.
+        assert!(cc.contains(
+            "const EXT_CAP_VISITED_LEN: usize = (EXT_CAP_MAX_OFFSET as usize + 4) / 4;"
+        ));
+        let body = fn_body(&cc, "fn walk_extended_caps(");
+        assert!(flat(&body).contains("letmutvisited=[false;EXT_CAP_VISITED_LEN];"));
+        assert!(
+            !flat(&body).contains("[false;256]"),
+            "the 256-entry buggy bitmap regressed"
+        );
+        // Index basis is dwords: pointer/4 with pointer <= 0xFFC
+        // reaches 1023 < 1024.
+        assert!(flat(&body).contains("letdword_index=(pointer/4)asusize;"));
+        // Mark-visited BEFORE the next-hop read — a self-pointing cap
+        // marks its own dword, reads `next`, and the next iteration's
+        // visited check returns None (the loop still terminates).
+        let check = body.find("if visited[dword_index]").expect("visited check");
+        let mark = body.find("visited[dword_index] = true").expect("visited mark");
+        let read = body.find("let raw = ecam::read_config_dword").expect("hop read");
+        let next = body.find("let next =").expect("next decode");
+        assert!(
+            check < mark && mark < read && read < next,
+            "visited-mark ordering drifted: {check} {mark} {read} {next}"
+        );
+        // The substitute gate was NOT taken: no `< 0x400`/`>= 0x400`
+        // refuse that would drop legitimate deep caps.
+        assert!(
+            !flat(&body).contains("0x400"),
+            "a 0x400 gate would refuse legitimate deep caps"
+        );
+        // Both production entry points still feed the walk.
+        let uc = fn_body(&cc, "fn unsafe_capabilities(");
+        assert!(uc.contains("match walk_extended_caps"));
+        let ae = fn_body(&cc, "fn acs_evidence(");
+        assert!(ae.contains("walk_extended_caps(entry, bdf)"));
+    }
+
+    /// F-PCI-1-2 FIXED — the door walk enforces the sibling's gates
+    /// through the SHARED helpers; the helpers exist once and both
+    /// walks call them (no duplicated check code).
+    #[test]
+    fn f_1_2_door_walk_shares_the_sibling_gates() {
+        let cc = read_anchor(CAPCHAIN);
+        // Single mechanism: each helper is defined once, in capchain.
+        assert_eq!(
+            count_occurrences(&cc, "fn status_declares_cap_list("),
+            1,
+            "status_declares_cap_list duplicated"
+        );
+        assert_eq!(
+            count_occurrences(&cc, "fn standard_cap_link_valid("),
+            1,
+            "standard_cap_link_valid duplicated"
+        );
+        assert!(cc.contains("pub fn status_declares_cap_list(status: u16)"));
+        assert!(cc.contains("pub fn standard_cap_link_valid(pointer: u16)"));
+        // The standard walk itself routes through them.
+        let walk = fn_body(&cc, "fn walk_standard_caps(");
+        assert!(walk.contains("status_declares_cap_list("));
+        assert!(walk.contains("standard_cap_link_valid(pointer)"));
+        // The door walk calls the same helpers — Status word through
+        // the door, then the shared pointer bound on every hop.
+        let ecam = read_anchor(ECAM);
+        let door = fn_body(&ecam, "pub fn door_msix_cap_offset(");
+        assert!(flat(&door).contains("door_cfg_read(bdf,COMMAND_STATUS_OFFSET)"));
+        assert!(door.contains("capchain::status_declares_cap_list(status)"));
+        assert!(door.contains("capchain::standard_cap_link_valid(ptr)"));
+        // No re-inlined copy of the bounds in the door body.
+        assert!(
+            !flat(&door).contains("0xfc")
+                && !flat(&door).contains("0x1000")
+                && !flat(&door).contains("STATUS_CAP_LIST"),
+            "door_msix_cap_offset re-inlined the sibling bounds"
+        );
+        // Self-loop guard + 32-hop bound survive.
+        assert!(flat(&door).contains("next==ptr"));
+        assert!(flat(&door).contains("hops>=32"));
+        // The write leg still consumes the walked offset.
+        let wr = fn_body(&ecam, "pub fn door_cfg_write_msix_mc(");
+        assert!(flat(&wr).contains("(current&!mask)|(value&mask)"));
+    }
+
+    /// F-PCI-1-3 FIXED — `mcfg::parse` refuses a (segment, bus)
+    /// overlap against every prior entry, typed `InvalidMcfg`,
+    /// before the entry lands in the table.
+    #[test]
+    fn f_1_3_mcfg_parse_refuses_overlapping_bus_ranges() {
+        let mcfg = read_anchor(MCFG);
+        let parse = fn_body(&mcfg, "pub fn parse(");
+        let arm = parse
+            .find("entries.iter().any(|prior: &McfgEntry|")
+            .expect("overlap check missing");
+        assert!(parse.contains("prior.segment_group == segment_group"));
+        assert!(parse.contains("start_bus <= prior.end_bus"));
+        assert!(parse.contains("prior.start_bus <= end_bus"));
+        let push = parse
+            .find("entries.push(entry)")
+            .expect("entries.push missing");
+        assert!(arm < push, "overlap check must precede entries.push");
+        // The refuse is typed, not a silent skip.
+        let arm_tail = &parse[arm..push];
+        assert!(arm_tail.contains("return Err(AcpiError::InvalidMcfg)"));
+        // First-match resolvers still stand — the check is what
+        // makes first-match safe.
+        let ecam = read_anchor(ECAM);
+        let door = fn_body(&ecam, "fn door_entry_for_bdf(");
+        assert!(door.contains(".find("));
+        let cc = read_anchor(CAPCHAIN);
+        let probe_entry = fn_body(&cc, "fn entry_for_bdf(");
+        assert!(probe_entry.contains(".find("));
+    }
+
+    /// F-PCI-1-4 FIXED — per-slot arm verdicts honor the
+    /// `masks[i] = 0` contract; the OR-fold is gone.
+    #[test]
+    fn f_1_4_arm_verdict_is_per_slot() {
+        let main = read_anchor(MAIN);
+        let body = fn_body(&main, "fn collect_endpoint_bar_probes(");
+        assert!(flat(&body).contains("letmutarmed=[false;6];"));
+        assert_eq!(
+            count_occurrences(&flat(body), "armed[index]=pci::ecam::write_config_u32"),
+            1,
+            "per-slot arm write drifted"
+        );
+        assert!(flat(&body).contains("letrom_armed=pci::ecam::write_config_u32"));
+        // Read-back is gated per slot / per ROM arm — never folded.
+        assert!(flat(&body).contains("ifarmed[index]{"));
+        assert!(flat(&body).contains("masks[index]=mask;"));
+        assert!(flat(&body).contains("ifrom_armed{"));
+        assert!(flat(&body).contains("rom_mask=mask;"));
+        assert!(
+            !flat(&body).contains("armed|=") && !flat(&body).contains("masks=read_back;"),
+            "OR-folded armed regressed"
+        );
+        // The documented contract and its decoder still stand.
+        assert!(body.contains("masks[i] = 0"));
+        assert!(body.contains("BarUnsized"));
+    }
+
+    /// F-PCI-1-5 FIXED — the scope envelope refuses reserved bytes,
+    /// odd length, and out-of-range path hops; the strictest
+    /// downstream semantic is unified because malformed scopes never
+    /// reach join or collectors.
+    #[test]
+    fn f_1_5_scope_envelope_gates_unify_downstream() {
+        let dmar = read_anchor(DMAR);
+        let scopes = fn_body(&dmar, "fn parse_device_scopes(");
+        assert!(flat(&scopes).contains("bytes[offset+2]!=0"));
+        assert!(flat(&scopes).contains("bytes[offset+3]!=0"));
+        assert!(flat(&scopes).contains("length%2!=0"));
+        assert!(flat(&scopes).contains("device>31||function>7"));
+        // All refusals are typed InvalidDmar (envelope bound,
+        // reserved/odd-length arm, path-hop arm — plus the base
+        // `bytes.len() - offset < 8` arm), never a silent skip.
+        assert!(
+            count_occurrences(&scopes, "Err(AcpiError::InvalidDmar)") >= 4,
+            "invalid-dmar refuse arms drifted"
+        );
+        // The strict arms downstream are preserved (belt, not fired).
+        let iw = read_anchor("kernel/src/platform/iommu_wiring.rs");
+        let join = fn_body(&iw, "pub fn join_iommu_inventory<");
+        assert!(flat(&join).contains("PciBdf::new(unit.segment,scope.bus,scope.device,scope.function)"));
+        let w = read_anchor("kernel/src/platform/wiring.rs");
+        let bdfs = fn_body(&w, "pub fn dmar_endpoint_bdfs(");
+        assert!(bdfs.contains("if let Ok(bdf) = PciBdf::new("));
+    }
+
+    /// The audit lane's buggy-truth needles were re-aimed at
+    /// equal-or-greater strength, honestly marked.
+    #[test]
+    fn residual_audit_pins_reaimed_at_equal_strength() {
+        let audit = read_anchor(AUDIT_PINS);
+        assert!(
+            count_occurrences(&audit, "Re-aim (a-pci-corr)") >= 5,
+            "a-pci-corr re-aim markers missing"
+        );
+        // Each re-aimed needle asserts the fixed shape.
+        assert!(audit.contains("EXT_CAP_VISITED_LEN"));
+        assert!(audit.contains("capchain::status_declares_cap_list"));
+        assert!(audit.contains("entries.iter().any(|prior: &McfgEntry|"));
+        assert!(audit.contains("letmutarmed=[false;6];"));
+        assert!(audit.contains("bytes[offset+2]!=0"));
+    }
+
+    /// The corrective report exists at the convention path and names
+    /// every finding + note disposition.
+    #[test]
+    fn corrective_report_dispositions_all_findings() {
+        let report = read_anchor(REPORT);
+        for n in 1..=5 {
+            let id = format!("F-PCI-1-{n}");
+            assert!(report.contains(&id), "report missing {id}");
+        }
+        for n in 1..=5 {
+            let id = format!("A-PCI-1-{n}");
+            assert!(report.contains(&id), "report missing {id}");
+        }
+        assert!(report.contains("a-pci-corr"));
+    }
+
+    /// The `| a-pci-corr |` row is at END of `## U-ledger` (only
+    /// whitelisted families may follow) and carries the lane's
+    /// fields; the sidecar carries the convention fields.
+    #[test]
+    fn ledger_row_at_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| a-pci-corr |")
+            .expect("a-pci-corr ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "corr/pci-1",
+            "PCI-1-CORRECTIVE.md",
+            "F-PCI-1-1",
+            "a-pci-corr.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        // Successor whitelist: a later lane may append only these
+        // families below the row (the audit pin's own list).
+        const FAMILIES: [&str; 22] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
+            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
+        ];
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "ledger row after a-pci-corr not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "METHOD", "PINS", "GATES", "VERDICT", "corr/pci-1",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// kernel/src recount cell after the corrective edits.
+    #[test]
+    fn kernel_src_recount_cell() {
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    loc += std::fs::read(&p)
+                        .expect("rs unreadable")
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count();
+                }
+            }
+        }
+        // Re-aim (a-pci-corr): the corrective's +73 LoC over the
+        // a-lo-corr merged truth 146_500 → 246 / 146,573.
+        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
+    }
+}

@@ -655,7 +655,7 @@ mod tests {
         // 246 files / 146,500.
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 146_500, 570, 135),
+            (246, 146_573, 570, 135),  // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
             "kernel/src recount drifted"
         );
     }

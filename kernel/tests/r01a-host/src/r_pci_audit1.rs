@@ -37,6 +37,12 @@
 //!     and the sidecar exists at the convention path; README tally
 //!     is 25 with the `| 25 |` row naming this report;
 //!   * the kernel/src recount cell (246/146,500) still holds.
+//!
+//! Re-aimed (a-pci-corr): the buggy-truth needles now assert the
+//! FIXED truth at equal-or-greater strength (the dispositions in
+//! `docs/corr/PCI-1-CORRECTIVE.md` are what hold), the census cells
+//! reflect the post-fix recount, and the ledger-row pin keeps the
+//! `| a-` whitelist that `| a-pci-corr |` rides on.
 
 #[cfg(test)]
 mod tests {
@@ -172,8 +178,12 @@ mod tests {
         assert!(cc.contains("const EXT_CAP_MAX_OFFSET: u16 = 0xffc;"));
         let body = fn_body(&cc, "fn walk_extended_caps(");
         assert!(body.contains("fn walk_extended_caps"));
-        // The buggy cell: 256 entries over a 64..=1023 index domain.
-        assert!(flat(&body).contains("letmutvisited=[false;256];"));
+        // Re-aim (a-pci-corr): 256-entry buggy cell → the
+        // `EXT_CAP_VISITED_LEN` bitmap — one bit per config dword
+        // over `0x100..=0xFFC` ((0xFFC + 4) / 4 = 1024 entries).
+        assert!(cc.contains("const EXT_CAP_VISITED_LEN: usize = (EXT_CAP_MAX_OFFSET as usize + 4) / 4;"));
+        assert!(flat(&body).contains("letmutvisited=[false;EXT_CAP_VISITED_LEN];"));
+        assert!(!flat(&body).contains("letmutvisited=[false;256];"), "256-bitmap regression");
         assert!(flat(&body).contains("letdword_index=(pointer/4)asusize;"));
         assert!(body.contains("visited[dword_index]"));
         // The range gate that admits the OOB pointers unchanged.
@@ -204,19 +214,34 @@ mod tests {
         let ecam = read_anchor(ECAM);
         let body = fn_body(&ecam, "pub fn door_msix_cap_offset(");
         assert!(body.contains("fn door_msix_cap_offset"));
-        // No Status.Capabilities-List gate: the 0x34 pointer is
-        // read unconditionally — no STATUS/Status word read at all.
+        // Re-aim (a-pci-corr): the gateless-walk needles now assert
+        // the ported gates — the Status word IS read through the door
+        // and BOTH gates are the sibling's own shared helpers, not a
+        // duplicated inline copy.
+        assert!(flat(&body).contains("door_cfg_read(bdf,COMMAND_STATUS_OFFSET)"));
+        assert!(body.contains("capchain::status_declares_cap_list"));
+        assert!(body.contains("capchain::standard_cap_link_valid"));
         assert!(
-            !body.contains("STATUS") && !body.contains("status"),
-            "door_msix_cap_offset gained a status gate — re-aim F-2"
+            !flat(&body).contains("0xfc") && !flat(&body).contains("0x1000")
+                && !flat(&body).contains("STATUS_CAP_LIST"),
+            "door_msix_cap_offset re-inlined the sibling bounds — share the helpers"
         );
         assert!(flat(&body).contains("door_cfg_read(bdf,CAP_PTR)"));
-        // The bound admits pointers into the extended region.
-        assert!(flat(&body).contains("ptr+4>0x1000"));
-        // The sibling walk carries both missing gates.
+        // The sibling walk carries both gates — Re-aim
+        // (a-pci-corr): via the shared helpers, each defined once.
         let cc = read_anchor(CAPCHAIN);
         let walk = fn_body(&cc, "fn walk_standard_caps(");
-        assert!(walk.contains("STATUS_CAP_LIST"));
+        assert!(walk.contains("status_declares_cap_list("));
+        assert!(walk.contains("standard_cap_link_valid(pointer)"));
+        assert_eq!(
+            count_occurrences(&cc, "fn status_declares_cap_list("), 1,
+            "status helper duplicated"
+        );
+        assert_eq!(
+            count_occurrences(&cc, "fn standard_cap_link_valid("), 1,
+            "link helper duplicated"
+        );
+        assert!(fn_body(&cc, "fn status_declares_cap_list(").contains("STATUS_CAP_LIST"));
         assert!(cc.contains("const STANDARD_CAP_MAX: u16 = 0xfc;"));
         // The write leg consumes the walked offset directly.
         let wr = fn_body(&ecam, "pub fn door_cfg_write_msix_mc(");
@@ -235,10 +260,17 @@ mod tests {
         assert!(parse.contains("fn parse"));
         assert!(parse.contains("start_bus > end_bus"));
         assert!(parse.contains("entries.push(entry)"));
-        assert!(
-            !parse.contains("overlap"),
-            "mcfg::parse gained an overlap check — re-aim F-3"
-        );
+        // Re-aim (a-pci-corr): the absent-check needle now asserts
+        // the typed refuse — (segment, bus-range) overlap against
+        // every prior entry, positioned BEFORE the push.
+        let overlap_arm = parse
+            .find("entries.iter().any(|prior: &McfgEntry|")
+            .expect("overlap check missing");
+        assert!(parse.contains("prior.segment_group == segment_group"));
+        assert!(parse.contains("start_bus <= prior.end_bus"));
+        assert!(parse.contains("prior.start_bus <= end_bus"));
+        let push = parse.find("entries.push(entry)").unwrap();
+        assert!(overlap_arm < push, "overlap check must precede push");
         // First-match resolvers.
         let ecam = read_anchor(ECAM);
         let door = fn_body(&ecam, "fn door_entry_for_bdf(");
@@ -259,15 +291,25 @@ mod tests {
         let main = read_anchor(MAIN);
         let body = fn_body(&main, "fn collect_endpoint_bar_probes(");
         assert!(body.contains("fn collect_endpoint_bar_probes"));
-        // The OR-accumulated arm and the unconditional read-back.
-        assert!(flat(&body).contains("letmutarmed=false;"));
+        // Re-aim (a-pci-corr): the OR-fold now asserts the per-slot
+        // contract — `armed[index]` gates each BAR's read-back and
+        // `rom_armed` gates the ROM mask, so a refused arm keeps
+        // `masks[i] = 0` (`BarUnsized`) instead of decoding the
+        // un-armed dword as a size mask.
+        assert!(flat(&body).contains("letmutarmed=[false;6];"));
         assert_eq!(
-            count_occurrences(&flat(body), "armed|=pci::ecam::write_config_u32"),
-            2,
-            "armed arms drifted"
+            count_occurrences(&flat(body), "armed[index]=pci::ecam::write_config_u32"),
+            1,
+            "per-slot arm drifted"
         );
-        assert!(flat(&body).contains("ifarmed{"));
-        assert!(flat(&body).contains("masks=read_back;"));
+        assert!(flat(&body).contains("letrom_armed=pci::ecam::write_config_u32"));
+        assert!(flat(&body).contains("ifarmed[index]{"));
+        assert!(flat(&body).contains("masks[index]=mask;"));
+        assert!(flat(&body).contains("ifrom_armed{"));
+        assert!(
+            !flat(&body).contains("armed|=") && !flat(&body).contains("masks=read_back;"),
+            "OR-folded armed regression"
+        );
         // The doc contract the code doesn't honor.
         assert!(body.contains("masks[i] = 0"));
         assert!(body.contains("BarUnsized"));
@@ -295,12 +337,15 @@ mod tests {
         assert!(bdfs.contains("if let Ok(bdf) = PciBdf::new("));
         let dmar = read_anchor(DMAR);
         let scopes = fn_body(&dmar, "fn parse_device_scopes(");
-        // Reserved bytes +2/+3 are never read or refused.
+        // Re-aim (a-pci-corr): reserved bytes +2/+3, odd length, and
+        // out-of-range path hops now refuse at the envelope — the
+        // strictest downstream semantic, unified: neither the join's
+        // abort nor the collectors' skip can fire on a parsed table.
         assert!(flat(&scopes).contains("letenumeration_id=bytes[offset+4];"));
-        assert!(
-            !flat(&scopes).contains("bytes[offset+2]"),
-            "scope reserved bytes now read — re-aim F-5"
-        );
+        assert!(flat(&scopes).contains("bytes[offset+2]!=0"));
+        assert!(flat(&scopes).contains("bytes[offset+3]!=0"));
+        assert!(flat(&scopes).contains("length%2!=0"));
+        assert!(flat(&scopes).contains("device>31||function>7"));
         // Odd length truncates a dangling byte.
         assert!(flat(&scopes).contains("(length-6)/2"));
         // The strict arm one function up.
@@ -566,6 +611,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc), (246, 146_500), "kernel/src recount drifted");
+        // Re-aim (a-pci-corr): the corrective's +73 LoC over the
+        // 146_500 merged base (capchain +34, ecam +13, mcfg +12,
+        // dmar +25, main +39 minus the net of removed lines) →
+        // 246 / 146,573.
+        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
     }
 }

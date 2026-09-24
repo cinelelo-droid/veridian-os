@@ -915,10 +915,17 @@ fn collect_endpoint_bar_probes(
                     )
                     .is_ok()
                     {
-                        let mut armed = false;
+                        // The arm verdict is per-slot: a refused arm
+                        // write must leave `masks[i] = 0` (`BarUnsized`),
+                        // so an OR-folded `armed` cannot stand — it would
+                        // re-read a failed slot's UN-ARMED original dword
+                        // and decode it as a size mask (a fabricated
+                        // extent). Each slot reads back only when its own
+                        // arm succeeded (F-PCI-1-4).
+                        let mut armed = [false; 6];
                         for index in 0..6 {
                             let offset = 0x10 + index as u16 * 4;
-                            armed |= pci::ecam::write_config_u32(
+                            armed[index] = pci::ecam::write_config_u32(
                                 entry,
                                 pci_bdf,
                                 offset,
@@ -926,17 +933,24 @@ fn collect_endpoint_bar_probes(
                             )
                             .is_ok();
                         }
-                        armed |= pci::ecam::write_config_u32(
+                        let rom_armed = pci::ecam::write_config_u32(
                             entry,
                             pci_bdf,
                             crate::platform::iommu_wiring::PCI_ROM_BAR_OFFSET,
                             ROM_BAR_ARM_VALUE,
                         )
                         .is_ok();
-                        if armed {
-                            if let Ok(read_back) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
-                                masks = read_back;
+                        for index in 0..6 {
+                            if armed[index] {
+                                let offset = 0x10 + index as u16 * 4;
+                                if let Ok(mask) =
+                                    pci::ecam::read_config_dword(entry, pci_bdf, offset)
+                                {
+                                    masks[index] = mask;
+                                }
                             }
+                        }
+                        if rom_armed {
                             if let Ok(mask) = pci::ecam::read_config_dword(
                                 entry,
                                 pci_bdf,

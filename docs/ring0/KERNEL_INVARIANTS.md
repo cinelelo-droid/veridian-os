@@ -874,3 +874,23 @@ const alias), `syscall/abi` +3 (mechanical alias),
 F-LO-1-9, file count 248 → 246); all gates are
 `forbid(unsafe_code)`-rooted safe code (+0 lexical unsafe, +0
 `asm!`).
+
+## a-pci-corr recount row (2026-09-24 — re-derived post-a-pci-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 146,573 LoC / 570 lexical unsafe / 135 `asm!`** — +73
+LoC net, +0 unsafe, +0 `asm!` over the a-lo-corr figure
+(146,500 / 570 / 135); the a-pci-corr kernel/src delta is the
+F-PCI-1-1..5 discharge: `pci/capchain` +20 (F-PCI-1-1's
+`EXT_CAP_VISITED_LEN` — the 1024-entry visited bitmap spanning
+`pointer/4` over `0x100..=0xFFC` — and F-PCI-1-2's shared
+`status_declares_cap_list`/`standard_cap_link_valid` gate
+helpers), `pci/ecam` +9 (F-PCI-1-2's door-side Status read +
+shared gate calls), `acpi/mcfg` +14 (F-PCI-1-3's typed
+`InvalidMcfg` (segment, bus-range) overlap refuse), `acpi/dmar`
++16 (F-PCI-1-5's scope-envelope gates — reserved bytes +2/+3,
+odd-length half-pair refuse, dev/fn `PciBdf`-domain bound),
+`main` +14 (F-PCI-1-4's per-slot `armed[index]`/`rom_armed`
+verdicts replacing the OR-fold); all arms are
+`forbid(unsafe_code)`-rooted safe code (+0 lexical unsafe, +0
+`asm!`).

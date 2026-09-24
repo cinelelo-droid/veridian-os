@@ -124,8 +124,11 @@ mod tests {
     }
 
     /// The claimed endpoint's cap chain: `0x34 → 0xC8 (PM) → 0xE0
-    /// (MSI-X) → 0`.
+    /// (MSI-X) → 0`. Re-aim (a-pci-corr): F-PCI-1-2's Status.CapList
+    /// gate means the walk engages only when the status word declares
+    /// a list — seed it (dword at 0x04 = status<<16 | command).
     fn seed_msix_chain(bdf: PciBdf) {
+        seed_shadow(ecam_phys(bdf, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(bdf, 0x34), 0x0000_00C8);
         seed_shadow(ecam_phys(bdf, 0xC8), 0x0000_E001);
         seed_shadow(ecam_phys(bdf, MSIX_OFF), 0x0000_0011);
@@ -442,21 +445,33 @@ mod tests {
         ecam::ECAM_TEST_SHADOW.lock().clear();
         assert_eq!(ecam::door_msix_cap_offset(bdf), None);
 
-        // A chain with no 0x11 — PM only.
+        // A chain with no 0x11 — PM only. Re-aim (a-pci-corr): CapList
+        // set so the None still comes from the chain, not the gate.
         ecam::ECAM_TEST_SHADOW.lock().clear();
+        seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00C8);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0xC8), 0x0000_0001);
         assert_eq!(ecam::door_msix_cap_offset(bdf), None);
 
         // A self-loop on a non-MSI-X cap — terminates as None.
         ecam::ECAM_TEST_SHADOW.lock().clear();
+        seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00E0);
         seed_shadow(ecam_phys(CLAIMED_BDF, MSIX_OFF), 0x0000_E001);
         assert_eq!(ecam::door_msix_cap_offset(bdf), None);
 
         // A pointer into the header — bounded refusal.
         ecam::ECAM_TEST_SHADOW.lock().clear();
+        seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0010_0000);
         seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_0020);
+        assert_eq!(ecam::door_msix_cap_offset(bdf), None);
+
+        // F-PCI-1-2's gate itself: CapList clear → the 0x34 pointer
+        // is never trusted even when seeded.
+        ecam::ECAM_TEST_SHADOW.lock().clear();
+        seed_shadow(ecam_phys(CLAIMED_BDF, 0x04), 0x0000_0000);
+        seed_shadow(ecam_phys(CLAIMED_BDF, 0x34), 0x0000_00E0);
+        seed_shadow(ecam_phys(CLAIMED_BDF, MSIX_OFF), 0x0000_0011);
         assert_eq!(ecam::door_msix_cap_offset(bdf), None);
     }
 

@@ -67,6 +67,11 @@ const MAX_STANDARD_CAP_HOPS: usize = 48;
 const EXT_CAP_BASE: u16 = 0x100;
 const EXT_CAP_MAX_OFFSET: u16 = 0xffc;
 const MAX_EXT_CAP_HOPS: usize = 64;
+/// The extended-walk cycle bitmap spans the whole pointer domain:
+/// `pointer / 4` indexes `0xFFC / 4 = 1023` at most, so one entry per
+/// config dword keeps the visited check a `None` verdict, never an
+/// out-of-bounds index (F-PCI-1-1).
+const EXT_CAP_VISITED_LEN: usize = (EXT_CAP_MAX_OFFSET as usize + 4) / 4;
 /// Upstream-chain hop bound (switch depth on real platforms is ~3).
 const MAX_CHAIN_HOPS: usize = 8;
 
@@ -192,14 +197,29 @@ enum CapWalk {
 /// empty list (`Absent`, never malformed). Bounded: every entry must be
 /// a dword-aligned offset in `0x40..=0xFC` and the walk gives up after
 /// `MAX_STANDARD_CAP_HOPS` links.
+/// The Status Capabilities-List gate every standard-list walk passes
+/// first: a function whose bit is clear has no list to walk — `0x34`
+/// is not a pointer (F-PCI-1-2; shared with the door's MSI-X walk).
+pub fn status_declares_cap_list(status: u16) -> bool {
+    status & STATUS_CAP_LIST != 0
+}
+
+/// The standard-link bound every standard-list walk enforces: a link
+/// must be a dword-aligned offset inside `0x40..=0xFC` — anything else
+/// (below the region, past `0xFC`, unaligned) is malformed, never a
+/// capability pointer (F-PCI-1-2; shared with the door's MSI-X walk).
+pub fn standard_cap_link_valid(pointer: u16) -> bool {
+    (STANDARD_CAP_MIN..=STANDARD_CAP_MAX).contains(&pointer) && pointer % 4 == 0
+}
+
 fn walk_standard_caps(dump: &[u8; 256], id: u8) -> CapWalk {
-    if dump_u16(dump, STATUS_OFFSET) & STATUS_CAP_LIST == 0 {
+    if !status_declares_cap_list(dump_u16(dump, STATUS_OFFSET)) {
         return CapWalk::Absent;
     }
     let mut pointer = dump[CAP_PTR_OFFSET] as u16;
     let mut hops = 0usize;
     while pointer != 0 {
-        if !(STANDARD_CAP_MIN..=STANDARD_CAP_MAX).contains(&pointer) || pointer % 4 != 0 {
+        if !standard_cap_link_valid(pointer) {
             return CapWalk::Malformed;
         }
         let offset = pointer as usize;
@@ -269,7 +289,7 @@ fn walk_extended_caps(entry: &McfgEntry, bdf: Bdf) -> Option<ExtCaps> {
     }
     let mut caps = ExtCaps::default();
     let mut pointer = EXT_CAP_BASE;
-    let mut visited = [false; 256];
+    let mut visited = [false; EXT_CAP_VISITED_LEN];
     let mut hops = 0usize;
     loop {
         if pointer == 0 {

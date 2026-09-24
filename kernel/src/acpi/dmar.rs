@@ -282,6 +282,14 @@ fn parse_device_scopes(
         {
             return Err(AcpiError::InvalidDmar);
         }
+        // F-PCI-1-5: bytes 2..4 are spec-reserved — nonzero refuses,
+        // the same strictness `parse_rmrr`/`parse_drhd` enforce on
+        // their reserved fields one structure up. A scope's PCI path
+        // is {dev,fn} PAIRS: an odd `length` would truncate a dangling
+        // byte — refuse it rather than silently misread the record.
+        if bytes[offset + 2] != 0 || bytes[offset + 3] != 0 || length % 2 != 0 {
+            return Err(AcpiError::InvalidDmar);
+        }
         let enumeration_id = bytes[offset + 4];
         let bus = bytes[offset + 5];
         let device = bytes[offset + 6];
@@ -293,10 +301,18 @@ fn parse_device_scopes(
         let mut path = Vec::new();
         let mut path_truncated = false;
         for hop in 0..declared_path_len {
-            let entry = DeviceScopePath {
-                device: bytes[offset + 6 + 2 * hop],
-                function: bytes[offset + 6 + 2 * hop + 1],
-            };
+            let device = bytes[offset + 6 + 2 * hop];
+            let function = bytes[offset + 6 + 2 * hop + 1];
+            // F-PCI-1-5: every hop names a real PCI coordinate —
+            // device <= 31, function <= 7, `PciBdf::new`'s domain.
+            // Refusing out-of-range hops at the envelope unifies the
+            // downstream postures on the strictest semantic: neither
+            // the join's whole-install abort nor the collectors' skip
+            // can fire on a parsed table.
+            if device > 31 || function > 7 {
+                return Err(AcpiError::InvalidDmar);
+            }
+            let entry = DeviceScopePath { device, function };
             if path.push(entry).is_err() {
                 path_truncated = true;
                 break;

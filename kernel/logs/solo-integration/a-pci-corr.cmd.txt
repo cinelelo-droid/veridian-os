@@ -1,0 +1,95 @@
+# a-pci-corr — the audit-pci-1 corrective: all five findings of
+# docs/audits/AUDIT-REPORT-PCI-1.md (1c/0M/2m/2n) discharged on
+# corr/pci-1, cut from hoplite/parion-f1e092d0 tip 7829e707 (the
+# merge that landed the audit). Corrective lane: edits confined to
+# the findings' surfaces — kernel/src/pci/capchain.rs (F-PCI-1-1 the
+# EXT_CAP_VISITED_LEN 1024-entry visited bitmap — one bit per config
+# dword over 0x100..=0xFFC, mark-before-next-hop-read ordering kept;
+# F-PCI-1-2 the shared helpers status_declares_cap_list +
+# standard_cap_link_valid, both now called by walk_standard_caps),
+# kernel/src/pci/ecam.rs (F-PCI-1-2 door_msix_cap_offset reads the
+# Status word through door_cfg_read(COMMAND_STATUS_OFFSET) and gates
+# every hop on the same two helpers — no re-inlined bound),
+# kernel/src/acpi/mcfg.rs (F-PCI-1-3 (segment, bus-range) overlap
+# refuse InvalidMcfg before entries.push — typed refuse, parse is
+# fail-closed elsewhere), kernel/src/main.rs (F-PCI-1-4 per-slot
+# armed[index] + rom_armed verdicts replacing the OR-fold — masks[i]=0
+# contract honored), kernel/src/acpi/dmar.rs (F-PCI-1-5 scope-envelope
+# gates — reserved bytes +2/+3, odd-length half-pair refuse, dev>31/
+# fn>7 hop bound, all InvalidDmar — join-abort vs collector-skip
+# unified at the strictest semantic: malformed scopes never parse).
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-a97e1a2607d344b4bead1958586c0303)
+BASE: hoplite/parion-f1e092d0 @ 7829e707
+BRANCH: corr/pci-1
+COMMITS: corr a-pci-corr: ×1
+SCOPE: F-PCI-1-1 (critical -> FIXED) — EXT_CAP_VISITED_LEN bitmap
+       covers pointer/4 up to 1023, no <0x400 gate substituted;
+       F-PCI-1-2 (minor -> FIXED) — shared gate helpers, no
+       duplicated check code; F-PCI-1-3 (minor -> FIXED) — typed
+       InvalidMcfg overlap refuse; F-PCI-1-4/-1-5 (nits -> FIXED) —
+       per-slot armed + envelope gates unifying downstream on the
+       strictest semantic. Notes A-PCI-1-1..5 dispositioned verbatim
+       in docs/corr/PCI-1-CORRECTIVE.md (A-1's real root cause —
+       fieldless PciDevice record — recorded for the platform
+       corrective; enumerator NOT wired per the work order).
+METHOD: corr/pci-1 branched at hoplite/parion-f1e092d0 tip; semantic
+        fixes only — shared/ byte-identical (check-abi-freeze PASS);
+        pins r_pci_corr.rs at lib.rs END; r_pci_audit1 buggy-shape
+        needles re-aimed to fixed truth at equal-or-greater strength
+        with Re-aim (a-pci-corr) markers; every recount cell
+        renumbered 146_500 -> 146_573 with the literal preserved in
+        Re-aim comments (cross-pin contains checks hold).
+PINS: +9 r_pci_corr — per-finding fixed-truth anchors: bitmap domain
+      const + [false; EXT_CAP_VISITED_LEN] + pointer/4 basis +
+      mark<read<next ordering + no 0x400 gate + both entry points;
+      shared-helper census (defined once, called by both walks) +
+      door body free of re-inlined bounds; overlap arm before
+      entries.push + typed refuse + first-match resolvers;
+      [false; 6] per-slot armed + rom_armed + masks[i]=0 contract,
+      no armed|= or masks=read_back; envelope reserved/odd/domain
+      gates + >=4 InvalidDmar arms + join/collector belts preserved;
+      >=5 Re-aim (a-pci-corr) markers; report census; ledger-row-END
+      + 22-family successor whitelist + sidecar fields; kernel/src
+      recount cell 246/146_573. Re-aimed in-lane: r_pci_audit1's five
+      defect pins. Collateral recount re-aims (each Re-aim
+      (a-pci-corr)): r_lo_rev1, r_iommu_audit1, r_comp_rev1 (x2),
+      r_urt_r1_corr, r_boot_rev1 (x2), r_mem_rev1, r42_2 EXPECT_LOC,
+      r_plat_audit1, r_iommu_rev1, r_lo_audit1, r_urt_rev1,
+      r42_6 RECOUNT_CELL, r_iommu_r1_corr, r_lo_corr, r_iommu_corr,
+      r_urt_audit1, r_cnode_audit1, r_urt_corr. Doc recount rows:
+      UNSAFE_INVENTORY / RING0_COMPONENT_INVENTORY /
+      KERNEL_INVARIANTS tails + R0_14 headline/hop-(xxxiii)/totals/
+      cluster cells.
+GATES:
+---- verbatim gate output ----
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4078 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.17s
+(4078 = prior merged suite + 9 r_pci_corr pins + re-aimed audit cells +
+ renumbered recount cells; first iteration surfaced the F-PCI-1-2 door
+ fixture needing Status.CapList seeded — r36_4's ECAM_TEST_SHADOW now
+ seeds 0x04 with CapList, and four predecessor last-mod SUCCESSORS
+ whitelists + r_iommu_audit1's dmar LoC cell (334->350) were re-aimed
+ honestly. Zero remaining failures.)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+    (524 warnings — pre-existing baseline classes unchanged; the
+    pci/iommu feature arm also checks clean: 0 errors under
+    --features "pci,virtio,iommu-program,r02b-i1-logical-topology,r02b-i2-bootstrap-slot")
+VERDICT: all five F-PCI-1-* findings discharged — 5 FIXED, zero
+         carried; the 5 audit notes dispositioned verbatim in
+         docs/corr/PCI-1-CORRECTIVE.md (A-1 VERIFIED+RECORDED root
+         cause, A-4/A-5 VERIFIED, A-2/A-3 won't-fix with reasons).
+         Ledger row `| a-pci-corr |` at END of `## U-ledger`; no PR —
+         pushed corr/pci-1 for the architect's merge.
+EVIDENCE-CLASS: TCG-only, never hardware. TCG leg honest status: the
+         F-PCI-1-1 crash path is TCG-reachable in principle (boot-time
+         DMAR-scope probe) but no DMAR-fabric harness exists to place
+         a fabricated cap cycle/deep offset behind the probe — the fix
+         is compile-verified under the probe features and
+         pin-anchored, not TCG-executed.

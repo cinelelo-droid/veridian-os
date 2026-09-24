@@ -370,7 +370,8 @@ mod tests {
         // Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
         // Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
         // tails gained an a-lo-corr recount row each.
-        const RECOUNT_CELL: usize = 146_500;
+        // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+        const RECOUNT_CELL: usize = 146_573;
         const DOC_CELL: &str = "146,500";
         assert_eq!(files, 246, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr

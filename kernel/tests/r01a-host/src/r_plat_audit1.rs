@@ -625,6 +625,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc), (246, 146_500), "kernel/src recount drifted");
+        // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
+        assert_eq!((files, loc), (246, 146_573), "kernel/src recount drifted");
     }
 }

@@ -76,6 +76,20 @@ pub fn parse(desc: SdtDescriptor) -> Result<McfgTable, AcpiError> {
             .checked_add(entry.ecam_size()?.saturating_sub(1))
             .ok_or(AcpiError::AddressOverflow)?;
 
+        // F-PCI-1-3: every (segment, bus) consumer resolves first-match,
+        // so a second entry covering the same segment's buses would
+        // silently steer reads/door writes to the first entry's ECAM
+        // window. Every other malformedness in this parser refuses the
+        // table — overlap refuses too (typed `InvalidMcfg`, never an
+        // inert-skip: half-coverage is worse than none).
+        if entries.iter().any(|prior: &McfgEntry| {
+            prior.segment_group == segment_group
+                && start_bus <= prior.end_bus
+                && prior.start_bus <= end_bus
+        }) {
+            return Err(AcpiError::InvalidMcfg);
+        }
+
         if entries.push(entry).is_err() {
             crate::serial_println!("[ACPI] MCFG entry list full; remaining entries truncated");
             break;
