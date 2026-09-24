@@ -235,6 +235,10 @@ mod tests {
     /// word start comments to end-of-line, the ops-ladder gate,
     /// `chain skip` for gated-out segments, the `CHAIN_MAX`
     /// wholesale refusal, `dispatch`'s `false` propagating.
+    /// U23 re-aim (equal strength): the per-segment execution core
+    /// extracted to `u23_run_segment` when constructs landed — the
+    /// scan/gate/skip needles stay here; the expand→dispatch→verdict
+    /// needles move to the extracted body.
     #[test]
     fn u18_dispatch_line_structure() {
         let shell = read_anchor(SHELL_MAIN);
@@ -253,12 +257,13 @@ mod tests {
                 "ifb==b';'||wide.is_some(){",
                 "ifn>=CHAIN_MAX{u18_err(con,\"chain\",D3_VFS_ERR_MALFORMED);returntrue;}",
                 "ifcomment{print(\"[SHELL]comment\\n\");}",
+                "u23_census(con,&segs,&lens,&ops,n,",
                 "1=>last_ok,",
                 "2=>!last_ok,",
                 "print(\"[SHELL]chainskip\");",
-                "unsafe{CMD_FAILED=false;}",
-                "if!dispatch(con,seg){returnfalse;}",
-                "last_ok=!unsafe{CMD_FAILED};",
+                "u23_exec(con,&segs,&lens,&ops,&ctrl[ctrl_at[i]])",
+                "u23_run_segment(con,seg)",
+                "last_ok=ok;",
             ],
         );
         // The malformed refusal is `chain: err malformed` on the
@@ -266,6 +271,19 @@ mod tests {
         assert!(
             f.contains("u18_err(con,\"chain\",D3_VFS_ERR_MALFORMED)"),
             "the >8 segment refusal must be the typed u18_err"
+        );
+        // The extracted per-segment core — expansion, the
+        // flag-clear, dispatch, and the verdict all moved verbatim.
+        let seg = flat(fn_body(&shell, "fn u23_run_segment"));
+        assert_in_order(
+            &seg,
+            &[
+                "letmutexpanded=[0u8;LINE_CAP];",
+                "u19_expand(seg,&mutexpanded)",
+                "unsafe{CMD_FAILED=false;}",
+                "if!dispatch(con,seg){return(false,false);}",
+                "return(true,!unsafe{CMD_FAILED});",
+            ],
         );
     }
 

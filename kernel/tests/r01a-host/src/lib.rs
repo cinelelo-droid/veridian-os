@@ -9538,3 +9538,6 @@ pub mod r_plat_wire2;
 // (review/plat-wire-2-rev): adversarial + fidelity review of the
 // merged plat-wire-2 wholesale MSI-evidence leg.
 pub mod r_plat_wire2_rev;
+// r_u23 — U23 control-flow lane pins: census-ahead-of-dispatch, construct grammar,
+//   test verb, loop machinery, bounds, R-U-4/pipe-census exclusions, ledger+runner.
+pub mod r_u23;

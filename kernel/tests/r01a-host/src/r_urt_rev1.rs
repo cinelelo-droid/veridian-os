@@ -235,8 +235,10 @@ mod tests {
             );
         }
         assert!(shell.contains("fn u19_name_shape("));
-        // Expansion precedes dispatch inside dispatch_line.
-        let dl = fn_body(&shell, "fn dispatch_line(");
+        // Expansion precedes dispatch — U23 re-aim (equal strength):
+        // the per-segment core extracted to `u23_run_segment`; the
+        // expand→dispatch order holds verbatim inside it.
+        let dl = fn_body(&shell, "fn u23_run_segment(");
         let xi = dl.find("u19_expand(seg").expect("expand call gone");
         let di = dl.find("dispatch(con, seg)").expect("dispatch call gone");
         assert!(xi < di, "expansion must run before dispatch");
@@ -504,6 +506,14 @@ mod tests {
             "pub mod r_plat_wire2;",
             // Re-aim (plat-wire-2-rev): the review lane lands at END.
             "pub mod r_plat_wire2_rev;",
+        // Re-aim (u23-controlflow): r_u23 appended at lib.rs END.
+        const SUCCESSORS: [&str; 12] = [
+            "pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;",
+            "pub mod r_lo_rev1;", "pub mod r_pci_audit1;",
+            "pub mod r_pci_corr;", "pub mod r_pci_rev1;",
+            "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_rev1;", "pub mod r_plat_wire1;",
+            "pub mod r_u21;", "pub mod r_u23;",
         ];
         let mods: Vec<&str> = lib
             .lines()

@@ -692,6 +692,7 @@ mod tests {
             // Re-aim (plat-wire-2-rev): the review lane lands at END.
             "pub mod r_plat_wire2_rev;",
         ];
+        const SUCCESSORS: [&str; 3] = ["pub mod r_plat_wire1;", "pub mod r_u21;", "pub mod r_u23;"];
         let mine = mods
             .iter()
             .position(|m| m.trim() == "pub mod r_plat_rev1;")
