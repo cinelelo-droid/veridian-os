@@ -453,7 +453,8 @@ mod tests {
                         || line.starts_with("| sch-")
                         || line.starts_with("| cap-")
                         || line.starts_with("| contrib")
-                        || line.starts_with("| G"),
+                        || line.starts_with("| G")
+                        || line.starts_with("| iommu-"),
                     "ledger row after | tcb-r1-corr | not whitelisted: {line}"
                 );
             }
