@@ -585,8 +585,8 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-                const FAMILIES: [&str; 24] = [
-                    "| audit-",
+        const FAMILIES: [&str; 24] = [
+            "| audit-",
                     "| a-",
                     "| tcb-",
                     "| cnode-",

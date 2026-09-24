@@ -538,11 +538,12 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Re-aim (u22): the last row is a `| U` wave row.
         assert!(
-            last.starts_with("| U21"),
-            "the last U-ledger U-row must be U21's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
-        assert!(last.contains("userland/u21"));
+        assert!(rows.iter().any(|r| r.contains("userland/u21")));
         let u20_pos = rows
             .iter()
             .position(|r| r.starts_with("| U20"))

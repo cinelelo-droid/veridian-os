@@ -3973,6 +3973,13 @@ const CPTR_P5_NOTIFICATION: u64 = 172;
 const CPTR_P5_FRAME: u64 = 173;
 
 fn vm_pager_test_thread_entry() {
+    // The parent persona arms the fault-rendezvous receiver only after
+    // tcb_start returns; a #PF fired before that arm drops the forward
+    // (F-IPC-1-7) and wedges the leg. Wait out the arm badge and yield
+    // once before touching the unmapped page — the parent is inside
+    // recv_word long before this thread reaches the faulting read.
+    let _ = sys_wait(CPTR_P5_NOTIFICATION);
+    yield_now();
     print("[init-pager-test] Reading from unmapped address 0x5000_0000...\n");
     let ptr = TEST_UNMAPPED_VADDR as *const u64;
     // This read will generate a page fault (#PF) which will be intercepted
@@ -4051,13 +4058,24 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
+    print("[init] Test thread started. Waiting for Page Fault via Exception IPC...\n");
+
+    // Post the arm badge BEFORE tcb_start: the child's #PF must find
+    // recv_word already armed — an unarmed fault forward is dropped
+    // (F-IPC-1-7) and the rendezvous wedges with init blocked on
+    // recv_word forever. The badge latches until the child's sys_wait
+    // consumes it, so the fault cannot precede this post; the only
+    // remaining gap (tcb_start -> recv_word) carries no door-print.
+    if sys_signal(CPTR_P5_NOTIFICATION, 0x1) == u64::MAX {
+        print("[init] VM Pager: failed to arm test thread\n");
+        return false;
+    }
+
     // Start test thread
     if tcb_start(CPTR_P5_TEST_TCB) == u64::MAX {
         print("[init] VM Pager: failed to start test thread\n");
         return false;
     }
-
-    print("[init] Test thread started. Waiting for Page Fault via Exception IPC...\n");
 
     // Receive the page fault message
     let mut fault_msg = RecvOutput::new();

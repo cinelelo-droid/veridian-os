@@ -333,8 +333,8 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-                const FAMILIES: [&str; 24] = [
-                    "| audit-",
+        const FAMILIES: [&str; 24] = [
+            "| audit-",
                     "| a-",
                     "| tcb-",
                     "| cnode-",

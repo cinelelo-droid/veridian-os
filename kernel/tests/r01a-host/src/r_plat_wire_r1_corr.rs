@@ -332,13 +332,17 @@ mod tests {
             .find("pub mod r_plat_wire_r1_corr;")
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
-        assert!(
-            !lib[mine..]
-                .lines()
-                .skip(1)
-                .any(|l| l.trim_start().starts_with("pub mod ")),
-            "a pub mod line sits after r_plat_wire_r1_corr — it must be at END"
-        );
+        // Re-aim (u22): successor lanes append whitelisted mods.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_u22;"];
+        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire_r1_corr: {t}"
+                );
+            }
+        }
     }
 
     // ── lane artifacts ─────────────────────────────────────────────

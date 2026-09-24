@@ -393,15 +393,22 @@ mod tests {
         // the last row is a `| U` family row; U20's own row must
         // still carry `userland/u20`.
         let last = rows.last().expect("ledger has no U rows");
+        // Successor-whitelist (architect merge): U22's row followed.
         assert!(
-            last.starts_with("| U"),
-            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
+            last.starts_with("| U20") || last.starts_with("| U22"),
+            "the last U-ledger U-row must be U20's or a successor's (found: {last})"
         );
         let u20 = rows
             .iter()
             .find(|r| r.starts_with("| U20"))
             .expect("the U20 ledger row is gone");
         assert!(u20.contains("userland/u20"));
+        // U20's own row (not necessarily last — successors land after).
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U20"))
+            .expect("the U20 row is still in the ledger");
+        assert!(mine.contains("userland/u20"));
         let u18_pos = rows
             .iter()
             .position(|r| r.starts_with("| U18"))

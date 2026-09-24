@@ -364,6 +364,7 @@ mod tests {
         // Re-aim (u21-pipes): U21's `| U` row may follow U20's —
         // the last row is a `| U` family row; U19's own row must
         // still be present (checked below).
+        // Successor-whitelist (architect merge): U22's row followed.
         assert!(
             last.starts_with("| U"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"

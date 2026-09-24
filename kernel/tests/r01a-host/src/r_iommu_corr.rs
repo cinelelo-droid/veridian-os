@@ -703,8 +703,8 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row.
-                const FAMILIES: [&str; 22] = [
-                    "| audit-",
+        const FAMILIES: [&str; 22] = [
+            "| audit-",
                     "| a-",
                     "| tcb-",
                     "| cnode-",

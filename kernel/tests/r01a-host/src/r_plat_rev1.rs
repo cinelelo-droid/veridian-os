@@ -679,8 +679,9 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 4] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
+        const SUCCESSORS: [&str; 5] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;", "pub mod r_plat_wire_r1_corr;",
+            "pub mod r_u22;",
         ];
         let mine = mods
             .iter()
