@@ -549,10 +549,8 @@ mod tests {
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
         // unsafe over the a-vmm-corr figure -> 145,828.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-        // registry twins (cap/space) -> 145,847.
-        assert_eq!(loc, 145_847, "kernel/src LoC drifted: {loc}");
-        // Re-aim (tcb-r1-corr): +86 sched/scheduler → 145,914.
-        assert_eq!(loc, 145_914, "kernel/src LoC drifted: {loc}");
+        // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
+        assert_eq!(loc, 145_933, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 564, "lexical unsafe drifted: {uns}");

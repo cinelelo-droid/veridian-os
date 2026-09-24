@@ -361,13 +361,11 @@ mod tests {
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
-        const RECOUNT_CELL: usize = 145_847;
-        const DOC_CELL: &str = "145,847";
         // Re-aim (cnode-r1-corr): +19 comment lines on the three
         // F-CNODE-1-5 registry twins (cap/space) — 145,828 → 145,847;
         // the doc tails gained a cnode-r1-corr recount row each.
-        const RECOUNT_CELL: usize = 145_914;
-        const DOC_CELL: &str = "145,914";
+        const RECOUNT_CELL: usize = 145_933;
+        const DOC_CELL: &str = "145,933";
         assert_eq!(files, 248, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.

@@ -692,10 +692,10 @@ mod tests {
         // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm
         // dying consult + begin_remote_migration gen plumbing +
         // set_affinity's three mutation-hold rechecks) → 145,914.
+        // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_847, 564, 133),
-            (248, 145_914, 564, 133),
+            (248, 145_933, 564, 133),
             "the post-a-cnode-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

@@ -810,8 +810,8 @@ deadness proof — comment-only, zero code delta); `asm!` unchanged.
 ## tcb-r1-corr recount row (2026-09-23 — re-derived post-tcb-r1-corr)
 
 Re-derived under the stated convention at the lane tree:
-**248 .rs / 145,914 LoC / 564 lexical unsafe / 133 `asm!`** — +86
-LoC net, +0 unsafe +0 `asm!` over the merged 145,828 figure; the
+**248 .rs / 145,933 LoC / 564 lexical unsafe / 133 `asm!`** — +105
+LoC net, +0 unsafe +0 `asm!` over the merged 145,828 figure (cnode-r1 +19 then tcb-r1-corr +86); the
 tcb-r1-corr kernel/src delta is entirely `sched/scheduler` (+86:
 the F-TCB-REV-1-1 demote-arm `dying` consult — a marked current
 parks `Inactive` and never re-enters `Ready` — + the

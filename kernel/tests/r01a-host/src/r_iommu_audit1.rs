@@ -817,9 +817,7 @@ mod tests {
         // Re-aimed (architect merge): lane-cut 145,088 + a-tcb-corr
         // +492 + a-cnode-corr +248 = merged truth 145,828.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-        // registry twins (cap/space) -> 145,847.
-        assert_eq!((files, loc), (248, 145_847), "kernel/src recount drifted");
-        // Re-aim (tcb-r1-corr): +86 sched/scheduler → 145,914.
-        assert_eq!((files, loc), (248, 145_914), "kernel/src recount drifted");
+        // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
+        assert_eq!((files, loc), (248, 145_933), "kernel/src recount drifted");
     }
 }

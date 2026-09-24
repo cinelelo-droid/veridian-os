@@ -411,6 +411,8 @@ mod tests {
         for needle in [
             "re-admission census",
             "demote",
+            // lane-cut truth: the report cites its own 145,914;
+            // merged truth 145,933 lives in the doc tails/pins.
             "145,914",
             "tcb-r1-corr.cmd.txt",
         ] {
@@ -485,12 +487,14 @@ mod tests {
         }
     }
 
-    /// Mechanical recount pinned at this lane's tree: 248 .rs /
-    /// 145,914 LoC / 564 lexical unsafe / 133 `asm!` — and the three
+    /// Mechanical recount pinned at merged truth: 248 .rs /
+    /// 145,933 LoC / 564 lexical unsafe / 133 `asm!` — and the three
     /// inventory doc tails carry the tcb-r1-corr recount row.
     #[test]
     fn mechanical_recount_cells() {
         let md = read_anchor(CORR_MD);
+        // report = lane-cut truth (145,914); merged truth 145,933 is
+        // asserted on the doc tails below.
         for needle in ["145,914", "564", "133", "248"] {
             assert!(md.contains(needle), "report recount cell missing {needle}");
         }
@@ -500,7 +504,7 @@ mod tests {
                 d.contains("tcb-r1-corr recount row"),
                 "{doc} missing the lane recount row"
             );
-            assert!(d.contains("145,914"), "{doc} recount figure drifted");
+            assert!(d.contains("145,933"), "{doc} recount figure drifted");
         }
     }
 }

@@ -45,8 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,847** | **+5,463** |
-| `kernel/src` LoC | 140,384 | **145,914** | **+5,530** |
+| `kernel/src` LoC | 140,384 | **145,933** | **+5,549** |
 | lexical unsafe sites | 556 | **564** | +8 |
 | `asm!` invocations | 132 | **133** | +1 |
 
@@ -321,7 +320,7 @@ comment landed at the three registry twins (`alloc_object`/
 place`'s ×9 variant naming its different deadness proof — zero code
 delta) — 145,828 carried to 145,847. Hop (xxviii) carries +0
 `unsafe` +0 `asm!` (comments only).
-(xxviii) +86 +0 `unsafe` +0 `asm!` — `tcb-r1-corr` (the
+(xxix) +86 +0 `unsafe` +0 `asm!` — `tcb-r1-corr` (the
 REV-TCB-1 corrective): `sched/scheduler` +86 — the
 F-TCB-REV-1-1 demote-arm `dying` consult (a marked current
 parks `Inactive` — the reaper's collectable shape — and
@@ -331,7 +330,7 @@ holds (`begin_remote_migration` gains the parameter + the
 in-hold re-check; `set_affinity`'s three mutation holds
 gain the re-check; the demote-path `Some(incumbent_gen)`
 and steal `Some(stolen_gen)` captures), and the SAFETY
-comment blocks — 145,828 carried to 145,914. Hop (xxviii)
+comment blocks — 145,847 carried to 145,933. Hop (xxix)
 carries +0 `unsafe` +0 `asm!`.
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
@@ -353,8 +352,7 @@ carries +0 `unsafe` +0 `asm!`.
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,847** | **564** | **133** | sums re-derived in-pin |
-| **total** | **248** | **145,914** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **145,933** | **564** | **133** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 
