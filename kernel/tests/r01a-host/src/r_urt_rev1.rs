@@ -25,9 +25,10 @@
 //!     the `assist_mem_` prefix — no `/` reachable), the dispatch
 //!     table carries no alias verb to an ungated mutation path;
 //!   * the relocation cells — shell `stage_span` is exactly
-//!     `[1065,1128)` once (the U11-freed pool band, above the door
-//!     territory `1059..1064`, below tmpfs's `1140..1199`), the
-//!     `3700..3760` span is gone, and `agent_frame_budget` still
+//!     `[1340,1405)` once (U.20's editor demand superseded the
+//!     1065..1128 band the a-urt-corr cut had surveyed — re-aimed
+//!     at architect merge; above the door territory `1059..1064`),
+//!     the `3700..3760` span is gone, and `agent_frame_budget` still
 //!     fences on `spec.stage_span.base` dynamically;
 //!   * the REVISE residuals this lane files — F-URT-REV-1-1 the
 //!     relocation's stated premise (demand 63 over 60) is
@@ -35,12 +36,13 @@
 //!     merged between cut and merge; merged shell.elf demand
 //!     measures 54 ≤ 60 — the move is dead ceremony wrt demand,
 //!     kept honest here); F-URT-REV-1-2 the missed `3700` census
-//!     site (`u5_spawn`'s `SHELL_STAGE_LIMIT = 3760` literal +
-//!     "3700 stage base" prose stale — pinned present so a
-//!     corrective sees it break); F-URT-REV-1-3 the fold doc's
-//!     "every consumer" contract overclaim (assistant
-//!     `stream_fetch` re-arms pulls on the unknowable cursor —
-//!     pinned present);
+//!     site — resolved at merge (U.20's relocation re-aimed
+//!     `SHELL_STAGE_LIMIT` to 1405; the merged cell is pinned —
+//!     urt-r1-corr records the disposition); F-URT-REV-1-3 the
+//!     fold doc's "every consumer" contract overclaim (assistant
+//!     `stream_fetch` re-armed pulls on the unknowable cursor —
+//!     pinned present; discharged by urt-r1-corr, which now pins
+//!     the classified arm — `Re-aim (urt-r1-corr)`);
 //!   * this report's shape, verdict cells, the `| urt-rev-1 |`
 //!     ledger row at `## U-ledger` END (the `| u` family is in the
 //!     canonical whitelist — pins carrying the EXPANDED set pass;
@@ -275,13 +277,14 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1065,1128)`
-    /// once, the U8-era `3700..3760` span is gone, and the band's
-    /// vacancy is real: the door territory ends at 1064 (EP 1059 /
-    /// TCB 1060 / stack base 1061 +4 pages), tmpfs's pair starts at
-    /// 1130, and `agent_frame_budget` still fences on
-    /// `spec.stage_span.base` dynamically — the budget self-tracks
-    /// the moved window.
+    /// The shell's declared stage span is exactly `[1340,1405)`
+    /// once (U.20's 65-slot editor demand superseded the surveyed
+    /// `1065..1128` band — re-aimed at architect merge), the U8-era
+    /// `3700..3760` span is gone, and the band's vacancy is real:
+    /// the door territory ends at 1064 (EP 1059 / TCB 1060 / stack
+    /// base 1061 +4 pages), tmpfs's pair starts at 1130, and
+    /// `agent_frame_budget` still fences on `spec.stage_span.base`
+    /// dynamically — the budget self-tracks the moved window.
     #[test]
     fn relocation_span_and_vacancy_cells() {
         let loader = flat(&read_anchor(INIT_LOADER));
@@ -319,14 +322,16 @@ mod tests {
 
     // ── REVISE residuals, pinned present for the corrective ──────
 
-    /// F-URT-REV-1-2: the missed `3700` census site — `u5_spawn`'s
-    /// `SHELL_STAGE_LIMIT` literal still mirrors the vacated
-    /// `3700..3760` window (the real limit is 1128), its assert is
-    /// tautological, and the "3700 stage base" prose is stale. The
-    /// pin asserts the stale cells' presence; the corrective
-    /// re-aims.
+    /// F-URT-REV-1-2 FIXED at merge — the missed `3700` census
+    /// site: U.20's relocation already re-aimed `u5_spawn`'s
+    /// `SHELL_STAGE_LIMIT` to the merged band's real limit (1405)
+    /// and rewrote the prose; the stale `3760` literal and "3700
+    /// stage base" framing are gone (`3760` legitimately stays as
+    /// `SPAWN_POOL_BASE` in the pool file). Re-aim (urt-r1-corr):
+    /// renamed for the discharged state; the pin keeps the merged
+    /// cell present.
     #[test]
-    fn f_urt_rev_1_2_stale_u5_spawn_literal_present() {
+    fn f_urt_rev_1_2_u5_spawn_merged_band_pinned() {
         let u5 = read_anchor(U5_SPAWN_PINS);
         // Disposition (architect merge): U.20's relocation already
         // re-aimed the literal to the merged band — resolved at
@@ -347,15 +352,25 @@ mod tests {
     /// F-URT-REV-1-3: the fold doc's "every consumer carries
     /// `n < want`" contract is falsified tree-wide — `assistant`'s
     /// `stream_fetch` (`#[cfg(feature = "weights-stream")]`) accepts
-    /// a non-zero short `Ok` and re-arms a pull on the unknowable
-    /// cursor (`filled += got`, no `got < want` trip), and
-    /// `user/bulkread` takes the short `Ok` without recheck
+    /// a non-zero short `Ok` — assistant `stream_fetch` folded it
+    /// into `filled += got` and re-armed a pull on the unknowable
+    /// cursor; `user/bulkread` takes the short `Ok` without recheck
     /// (smoke binary — `served=` records it, benign). The claim
-    /// text is pinned present; the delinquent shapes are pinned
-    /// present; the corrective narrows the claim or gates the
-    /// caller.
+    /// text is pinned present.
+    ///
+    /// Re-aim (urt-r1-corr): FIXED — the corrective classified the
+    /// pull like the seven bounded shell sites. `Ok(got) if
+    /// got < want => return Err(D3_VFS_ERR_IO),` is the typed
+    /// classification arm, and it precedes the fill arm so a short
+    /// `Ok` can never re-arm; refuse (not truncate) is the only arm
+    /// the strictly-sized `Result<(), u64>` fetch contract can
+    /// express. The pin now binds the classified shape at equal-or-
+    /// greater strength — the old `filled += got` needle matched
+    /// the legitimate fill arm too (vacuous post-fix), so the re-
+    /// aimed pins assert guard-arm presence + ordering, which the
+    /// unfixed shape cannot satisfy.
     #[test]
-    fn f_urt_rev_1_3_contract_overclaim_pinned() {
+    fn f_urt_rev_1_3_stream_fetch_classifies_pull() {
         let lib = read_anchor(URT_LIB);
         assert!(
             lib.contains("every consumer carries `n < want`"),
@@ -364,8 +379,20 @@ mod tests {
         let ass = read_anchor(ASSISTANT);
         let sf = flat(fn_body(&ass, "fn stream_fetch("));
         assert!(
+            sf.contains("Ok(got)ifgot<want=>returnErr(D3_VFS_ERR_IO),"),
+            "stream_fetch lost the got < want classification arm — F-3 regressed"
+        );
+        assert!(
             sf.contains("Ok(got)=>filled+=gotasusize,"),
-            "stream_fetch gained a recheck — F-3 discharged"
+            "stream_fetch lost the fill arm"
+        );
+        // Ordering: the classify arm precedes the fill arm — a
+        // short Ok is refused before it can re-arm the pull.
+        let sfo = fn_body(&ass, "fn stream_fetch(");
+        assert!(
+            sfo.find("Ok(got) if got < want").unwrap()
+                < sfo.find("Ok(got) => filled").unwrap(),
+            "the classify arm must precede the fill arm"
         );
         let br = read_anchor(BULKREAD);
         assert!(
@@ -378,11 +405,12 @@ mod tests {
 
     /// The review report exists at the convention path with its
     /// verdict line and every finding id; the `| urt-rev-1 |` row
-    /// sits at `## U-ledger` END and names its own anchors; the
-    /// sidecar exists with the convention fields; `pub mod
-    /// r_urt_rev1;` is the LAST `pub mod` of lib.rs (successor
-    /// lanes append after it — the whitelist-fallout class each
-    /// review lane records for the architect).
+    /// sits at `## U-ledger` end-of-review-stack and names its own
+    /// anchors (Re-aim (urt-r1-corr): the row is no longer LAST —
+    /// the landing corrective appends its own; rows after it must
+    /// be whitelisted families); the sidecar exists with the
+    /// convention fields; `pub mod r_urt_rev1;` is followed only by
+    /// whitelisted successor mods in lib.rs.
     #[test]
     fn report_ledger_sidecar_and_last_mod() {
         assert!(anchor_path(REPORT_MD).exists(), "review report missing");
@@ -416,15 +444,40 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        // The row is the LAST table row — the canonical `| u`
-        // family whitelist admits it for pins carrying the expanded
-        // set; older 18-family whitelists trip (recorded fallout).
+        // Re-aim (urt-r1-corr): the row was LAST when this lane
+        // landed; the corrective appended `| urt-r1-corr |` after
+        // it — the canonical whitelisted-families shape this pin
+        // now guards (a successor lane's row is a whitelisted
+        // family, not a failure).
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
-            assert!(
-                !(t.starts_with('|') && t.matches('|').count() >= 2),
-                "a table row follows urt-rev-1: {t}"
-            );
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    t.starts_with("| audit-")
+                        || t.starts_with("| a-")
+                        || t.starts_with("| tcb-")
+                        || t.starts_with("| cnode-")
+                        || t.starts_with("| vmm-")
+                        || t.starts_with("| U")
+                        || t.starts_with("| sys")
+                        || t.starts_with("| virt-")
+                        || t.starts_with("| arch-")
+                        || t.starts_with("| boot-")
+                        || t.starts_with("| comp-")
+                        || t.starts_with("| ulib-")
+                        || t.starts_with("| ipc-")
+                        || t.starts_with("| mem-")
+                        || t.starts_with("| sch-")
+                        || t.starts_with("| cap-")
+                        || t.starts_with("| contrib")
+                        || t.starts_with("| G")
+                        || t.starts_with("| i")
+                        || t.starts_with("| u")
+                        || t.starts_with("| corr")
+                        || t.starts_with("| iommu-"),
+                    "ledger row after urt-rev-1 not whitelisted: {t}"
+                );
+            }
         }
         assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
         let sidecar = read_anchor(SIDECAR);
@@ -434,16 +487,29 @@ mod tests {
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }
+        // Re-aim (urt-r1-corr): this lane's mod was LAST; the
+        // landing corrective appends `pub mod r_urt_r1_corr;`
+        // after it — positional + successor-whitelist shape.
         let lib = read_anchor(LIB_RS);
-        let mods: Vec<&str> = lib
-            .lines()
-            .filter(|l| l.trim_start().starts_with("pub mod "))
-            .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_urt_rev1;"),
-            "r_urt_rev1 must be the LAST pub mod of lib.rs"
-        );
+        // Line-anchored so the doc-comment mention above the mod
+        // doesn't win the find.
+        let rev1_pos = lib
+            .find("\npub mod r_urt_rev1;")
+            .map(|i| i + 1)
+            .expect("rev1 mod");
+        const SUCCESSORS: [&str; 1] = ["pub mod r_urt_r1_corr;"];
+        for (i, _) in lib.match_indices("\npub mod ") {
+            let m = i + 1;
+            if m <= rev1_pos {
+                continue;
+            }
+            let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
+            assert!(
+                SUCCESSORS.iter().any(|w| lib[m..line_end].trim() == *w),
+                "unexpected mod after r_urt_rev1: {}",
+                &lib[m..line_end]
+            );
+        }
     }
 
     /// Merged-truth recount: 246 files / 146,500 LoC / 570 unsafe /

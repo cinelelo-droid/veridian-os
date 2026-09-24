@@ -104,11 +104,6 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
-/// relocation: the surveyed free span at the radix top. The old
-/// territory `1065..1129` was freed by the relocation — and the
-/// shell's stage span re-occupies its first 63 slots
-/// (a-urt-corr: the shell's demand outgrew the 3700..3760 window
-/// this pool's base fences; `3700..3760` is now vacant).
 /// relocation: the surveyed free span at the radix top, abutting
 /// the shell's U8-vintage staging window (3700..3760 — vacated
 /// again at U.20 and returned to the free span). The old territory

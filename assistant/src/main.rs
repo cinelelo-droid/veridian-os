@@ -3032,6 +3032,19 @@ fn stream_armed() -> bool {
 /// staged bytes through the armed-window pull the staging leg
 /// already proves. A typed refusal or the wire-fault class surfaces
 /// as `Err` — the window is never silently partial.
+///
+/// F-URT-REV-1-3 (urt-r1-corr): every pull is classified like the
+/// shell's seven bounded sites — `got < want` is the lapsed-fold
+/// class the `vfs_read_bulk` doc's caller-recheck contract names.
+/// The fetch leg is strictly sized like the staged path (`Pulled::
+/// read_at` refuses `end > len` before any fetch and clamps `want`
+/// to the file's remainder), so a short `Ok` is never a legitimate
+/// EOF — it is a drifted served extent, and re-arming would pull
+/// off a cursor the transport no longer pins. Refuse is the only
+/// arm the `Result<(), u64>` signature can express (no truncate);
+/// the io-class code matches the shell sites, and the zero-yield
+/// `Ok(0)` case folds under the same `got < want` bound (`want ≥ 1`
+/// in-loop).
 #[cfg(feature = "weights-stream")]
 fn stream_fetch(off: u64, dst: &mut [u8]) -> Result<(), u64> {
     let (ep, fd) = unsafe { (STREAM_EP, STREAM_FD) };
@@ -3046,7 +3059,7 @@ fn stream_fetch(off: u64, dst: &mut [u8]) -> Result<(), u64> {
     while filled < dst.len() {
         let want = ((dst.len() - filled) as u64).min(D3_BULK_MAX as u64);
         match userland_rt::vfs_read_bulk(ep, fd, want, &mut dst[filled..]) {
-            Ok(0) => return Err(D3_VFS_ERR_IO),
+            Ok(got) if got < want => return Err(D3_VFS_ERR_IO),
             Ok(got) => filled += got as usize,
             Err(code) => return Err(code),
         }
