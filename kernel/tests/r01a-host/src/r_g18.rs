@@ -340,9 +340,11 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (llm-rev-1): the review lane's `| llm-` row may
+        // land at END — admitted equal-or-greater.
         assert!(
-            last.starts_with("| g18-multitool"),
-            "the last U-ledger row is not the g18 lane's"
+            last.starts_with("| g18-multitool") || last.starts_with("| llm-"),
+            "the last U-ledger row is not the g18 lane's or a successor's"
         );
         for m in [
             "ai/g18-multitool",
@@ -354,7 +356,9 @@ mod tests {
             "r_g18",
             "toolseq",
         ] {
-            assert!(last.contains(m), "g18 row missing {m}");
+            let own = rows.iter().find(|r| r.starts_with("| g18-multitool"))
+                .expect("g18 row missing");
+            assert!(own.contains(m), "g18 row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -410,10 +414,12 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18;"),
-            "r_g18 is not the last module"
+        // Re-aim (llm-rev-1): the review lane's mod may sit at END.
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_g18;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;"),
+            "the last module must be r_g18's or a successor's (found: {:?})",
+            mods.last()
         );
         // And it sits after the plat-wire-2 module.
         let prior = lib

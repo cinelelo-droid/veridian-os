@@ -9600,3 +9600,24 @@ pub mod r_u26;
 // branch + sidecar + last-mod cells + merged recount.
 pub mod r_llm_corr1;
 pub mod r_g18;
+
+// Lane `rev/llm-1` (llm-rev-1): the adversarial + fidelity review
+// lane over the merged corr/llm-1 corrective — REVISE, 0c/1M/1m/1n.
+// F-LLM-REV-1-1 (M): run_line_ok replays the U18/U21 chain grammar
+//   but omits the U25 `$(...)` connector class entirely — `$(rm
+//   x; cat a)` passes the gate (post-connector head `cat` is union)
+//   while u19_expand re-enters FULL dispatch_line on the inner
+//   text; `$(source tmp:f)`/`$(. tmp:f)` run staged row files;
+//   `$(tool run …)` nests a blind consent under SUBST_CAP.
+//   F-LLM-REV-1-2 (m): exec_line's "No raw `$(` can reach this
+//   line" invariant is false for tag-sourced lines (only the
+//   typed `tool run` path is post-splice). F-LLM-REV-1-3 (n):
+//   corr-doc anchor drift (con_write_escaped :7254 → :7536).
+//   The other seven claims verify at the mechanism level
+//   (nine-field scratch gates both engines, capacity_tokens
+//   parity, SEEK echo high-word, has_row_dequant at bind ×2,
+//   f64 RoPE, retire fence, byte-exact consent display).
+//   Pins: own row/end/sidecar cells, per-claim verified table,
+//   evasion-census enumerations (call-site counts), finding
+//   cells, re-aims equal-or-greater, merged recount.
+pub mod r_llm_rev1;

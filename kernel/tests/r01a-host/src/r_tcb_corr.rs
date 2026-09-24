@@ -328,6 +328,8 @@ mod tests {
                 // family — the userland lanes append at the ledger's
                 // end like every other family does.
                 assert!(
+                    // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    line.starts_with("| llm-") ||
                     line.starts_with("| audit-") ||
                     line.starts_with("| a-") ||
                     line.starts_with("| plat-") ||

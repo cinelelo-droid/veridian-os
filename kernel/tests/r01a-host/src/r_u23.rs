@@ -728,12 +728,13 @@ mod tests {
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 5] = [
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
+            "pub mod r_llm_rev1;",
         ];
         for m in &mods[mine + 1..] {
             assert!(

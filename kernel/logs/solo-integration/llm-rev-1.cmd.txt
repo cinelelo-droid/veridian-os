@@ -1,0 +1,101 @@
+# llm-rev-1 — adversarial + fidelity review of the merged corr/llm-1
+# corrective (a-llm-corr, baf9e477, merge tip 4aa048f0). REVIEW ONLY —
+# no implementation edits; findings filed severity-graded in
+# docs/llm-rev-1.md.
+# lane: rev/llm-1 off hoplite/parion-f1e092d0 tip 4aa048f0
+
+TIMESTAMP: 2026-09-24T11:55Z
+RUNNER: devin session devin-9acd93a0cad8451bad87c2134f6dfe00
+  (review lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 4aa048f0 (corr/llm-1 merge tip)
+BRANCH: rev/llm-1
+COMMITS:
+  rev llm-1: ×3 — review findings F-LLM-REV-1-1..3 filed; pins
+  kernel/tests/r01a-host/src/r_llm_rev1.rs at lib.rs END,
+  report docs/llm-rev-1.md, `| llm-rev-1 |` row at ##
+  U-ledger END, this sidecar; equal-or-greater re-aims for
+  every whitelist the appended mod/row trips.
+SCOPE: the corr/llm-1 claim set — shared/src/assist_toolcall.rs
+  (run_line_ok whole-line gate vs the LIVE dispatch_line
+  grammar incl. the U25 $( connector class); userland_rt/src/
+  toolcall.rs (exec-arm order, propose-before-exec, confirm
+  reparse); shell/src/main.rs (u19_expand $( arm, SUBST_CAP
+  capture door, u26 source/. runner, exec_line invariant
+  comment, con_write_escaped + propose); assist_engine/decode/
+  src/gguf_model.rs + stub.rs (nine-field scratch gate, bound
+  parity, f64 RoPE); assist_engine/model/src/ggml.rs
+  (has_row_dequant); assistant/src/main.rs (SEEK echo);
+  llm_agent/src/main.rs (retire fence); docs/corr/A-LLM-1.md
+  (claims vs code + anchor fidelity).
+METHOD: read-only census + production-function probes — the
+  real assist_toolcall.rs is #[path]-mounted in the host
+  harness; r_llm_rev1's evasion table drives run_line_ok
+  directly (admissions are asserted AS the finding's evidence,
+  the honest-confine refusals asserted alongside). All five
+  attack axes exercised: evasion census (every dispatch_line
+  call site enumerated — 4 in shell + the toolcall pair),
+  fidelity (refusal-before-propose, escape coverage, 86*4
+  staging, SEEK high-word compare vs the ACK contract), fence
+  (claim-epoch TOCTOU, drain bound + loud timeout), scratch
+  census (nine buffers before first use, both engines),
+  side-effect honesty (shared/ diff = +185 gate internals;
+  alphabet unchanged, one new refusal payload string).
+PINS: kernel/tests/r01a-host/src/r_llm_rev1.rs — 14 tests at
+  lib.rs END (`pub mod r_llm_rev1;`): lane artifacts; the
+  F-LLM-REV-1-1 cells (gate-side: no `$(`/b'('/0x24/SUBST arm
+  exists; shell-side: verbatim copy + inner dispatch_line +
+  SUBST_CAP capture + u26 source rows; production probes: the
+  gate ADMITS `touch $(rm tmp:x)`, `$(rm x; cat a)`, `$(run
+  /bin/x; cat a)`, `$(kill 1; cat a)`, `$(source tmp:f; cat
+  a)`, `$(tool run rm x)`, `$(ask y)`, quoted `$(`, `| wc`
+  tails and all-union inners — refuses `$(run …)` tails only
+  when an unlisted head follows a connector, `$(…)`-only
+  lines, over-bound chains); F-LLM-REV-1-2 falsified-invariant
+  comment pinned against the counter-site; F-LLM-REV-1-3 doc
+  anchor drift pinned; per-claim verified table (7/8 VERIFIED,
+  F-LLM-1-11 NOT); evasion-census call-site counts; re-aim
+  marker census; merged recount 246/147,624/570/135.
+RE-AIMS (equal-or-greater, marked `Re-aim (llm-rev-1)`): the
+  sweep fallout — 14 SUCCESSORS unions +1 admit `pub mod
+  r_llm_rev1;`; `| llm-` last-row family admissions (r_u22,
+  r_u24, r_u25, r_g17 + 15 older FAMILIES sweeps: r_iommu_corr,
+  r_iommu_rev1, r_lo_corr, r_lo_rev1, r_pci_corr, r_pci_rev1,
+  r_plat_corr, r_plat_rev1, r_plat_wire1, r_plat_wire2,
+  r_plat_wire2_rev, r_plat_wire_r1_corr, r_plat_wire_rev1,
+  r_urt_r1_corr, r_urt_rev1 — each sized +1); last-mod
+  disjunctions (r_u26, r_llm_corr1, r_llm_audit1); r_llm_corr1's
+  case-table size list re-aimed to the +1 values; misc family
+  lists across the audit/corr sweep files. Every prior
+  admission preserved.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+GATE RESULTS (actual invocations + verbatim tails):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/
+      Cargo.toml --lib
+    test result: ok. 4315 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.60s
+  $ tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+  $ cargo check -p veridian-kernel
+    warning: `veridian-kernel` (bin "veridian-kernel") generated
+      532 warnings
+        Finished `dev` profile [unoptimized + debuginfo] target(s)
+        in 12.77s
+  $ cargo check -p veridian-kernel --features pci-program
+    warning: `veridian-kernel` (bin "veridian-kernel") generated
+      1014 warnings
+        Finished `dev` profile [unoptimized + debuginfo] target(s)
+        in 5.11s
+VERDICT: REVISE — F-LLM-REV-1-1 (M): run_line_ok omits the U25
+  $( connector class — the gate is closed only against the
+  pre-substitution grammar; corrective lane should re-close
+  F-LLM-1-11 against the live dispatch_line (refuse or
+  recursively census $( spans). F-LLM-REV-1-2 (m): exec_line's
+  post-splice invariant is false for tag-sourced lines.
+  F-LLM-REV-1-3 (n): corr-doc anchor drift. Seven other claims
+  verified at the mechanism level.
+TCG: not run — review lane; pins drive the production function.

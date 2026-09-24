@@ -351,6 +351,9 @@ mod tests {
         // family is `| U`.
         for next_row in &rows[u13_pos + 1..] {
             assert!(
+                // Re-aim (llm-rev-1): the review lane's `| llm-`
+                // family row lands at END — admitted here.
+                next_row.starts_with("| llm-") ||
                 next_row.starts_with("| U")
                     || next_row.starts_with("| g"),
                 "an unexpected U-ledger row follows U13: {next_row:?}"

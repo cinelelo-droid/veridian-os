@@ -409,6 +409,8 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
+                    // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    t.starts_with("| llm-") ||
                     t.starts_with("| audit-") ||
                     t.starts_with("| a-") ||
                     t.starts_with("| plat-") ||

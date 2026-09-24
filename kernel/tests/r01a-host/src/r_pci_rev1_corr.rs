@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 16] = [
+        const SUCCESSORS: [&str; 17] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -210,6 +210,7 @@ mod tests {
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
+            "pub mod r_llm_rev1;",
         ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -258,6 +259,8 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
+                    // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    line.starts_with("| llm-") ||
                     line.starts_with("| audit-") || line.starts_with("| pci-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
                         || line.starts_with("| tcb-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")

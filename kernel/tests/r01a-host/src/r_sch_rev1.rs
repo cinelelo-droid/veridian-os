@@ -460,6 +460,9 @@ mod tests {
             // Re-aim (sch-r1-corr): admit the `| sch` corrective lane —
             // the review's own corrective follows this row.
             assert!(
+                    // Re-aim (llm-rev-1): the review lane's `| llm-`
+                    // family row lands at END — admitted here.
+                    next_row.starts_with("| llm-") ||
                     next_row.starts_with("| audit-") ||
                     next_row.starts_with("| a-") ||
                     next_row.starts_with("| plat-") ||

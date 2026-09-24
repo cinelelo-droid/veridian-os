@@ -194,10 +194,12 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
+        // Re-aim (llm-rev-1): the review lane's `| llm-` row lands
+        // at END after this row.
         assert!(
-            last.starts_with("| a-llm-corr |") || last.starts_with("| g18-")
-                || last.starts_with("| g") ,
-            "the a-llm-corr row is not the U-ledger's last row (a `| g` successor is admitted): {last}"
+            last.starts_with("| a-llm-corr |") || last.starts_with("| g")
+                || last.starts_with("| llm-"),
+            "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-` successor is admitted): {last}"
         );
     }
 
@@ -211,9 +213,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
-        // Re-aim (ai-g18): the multi-tool lane's mod may sit at END.
+        // Re-aim (ai-g18 + llm-rev-1): the multi-tool and review
+        // lanes' mods may sit at END.
         assert!(
-            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g18;",
+            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g18;"
+                || last.trim() == "pub mod r_llm_rev1;",
             "the last mod must be r_llm_corr1's or a successor's (found: {last})"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -683,8 +687,10 @@ mod tests {
         // The review pin's case table carries the +1 sizes.
         // Re-aim (architect merge): merged union sizes (+r_u26 also
         // landed) — the table's current nine counts.
+        // Re-aim (llm-rev-1): +r_llm_rev1 landed in every union —
+        // each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [28usize, 21, 19, 16, 15, 12, 22, 24, 11] {
+        for n in [29usize, 22, 20, 17, 16, 13, 23, 25, 12] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

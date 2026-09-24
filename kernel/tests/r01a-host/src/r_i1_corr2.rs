@@ -492,8 +492,10 @@ mod tests {
         // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         // Re-aimed post-u22: the `| U` lane family appended at END — family whitelist widened.
         // Re-aimed post-ai-g18: the `| g` lane family appended at END — family whitelist widened.
+        // Re-aim (llm-rev-1): the `| llm-` family lands at END — whitelist widened.
         assert!(
             last.starts_with("| i1-corr2 |")
+                || last.starts_with("| llm-")
                 || last.starts_with("| audit-") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-")
                 || last.starts_with("| a-") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-")
                 || last.starts_with("| i") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-") ||
