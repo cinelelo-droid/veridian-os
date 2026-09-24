@@ -352,25 +352,28 @@ mod tests {
     /// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
     /// +5 unsafe +0 asm! — 248 .rs / 145,088 LoC / 564 unsafe /
     /// 133 asm!; the doc tails gained an a-vmm-corr recount row each.
+    /// Re-aim (a-iommu-corr): the F-IOMMU-1-* fixes carry +489 LoC /
+    /// +6 unsafe +2 asm! — 248 .rs / 146,317 LoC / 570 unsafe /
+    /// 135 asm!; the doc tails gained an a-iommu-corr recount row each.
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
-        const RECOUNT_CELL: usize = 145_828;
-        const DOC_CELL: &str = "145,828";
+        const RECOUNT_CELL: usize = 146_317;
+        const DOC_CELL: &str = "146,317";
         assert_eq!(files, 248, ".rs file count drifted: {files}");
         // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
         // lane tree; merged truth re-derived below (RECOUNT_CELL).
         assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}");
-        assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
-        assert_eq!(asm, 133, "asm! count drifted: {asm}");
+        assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");
+        assert_eq!(asm, 135, "asm! count drifted: {asm}");
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", DOC_CELL, "564", "133"] {
+            for s in ["42.6", "9495733d", "248", DOC_CELL, "570", "135"] {
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }

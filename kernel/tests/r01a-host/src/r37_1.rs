@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(FAULT_DRAIN_PASS_BUDGET, 8);
         assert_eq!(FAULT_DRAIN_DOMAIN_BUDGET, MAX_DMA_FAULT_LOG as u8);
 
-        let pending: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        let pending: [u16; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         let order = drain::drain_order(0, 16, &pending);
         assert_eq!(order.len(), FAULT_DRAIN_PASS_BUDGET);
         assert_eq!(order.as_slice(), &pending[..FAULT_DRAIN_PASS_BUDGET]);

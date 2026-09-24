@@ -116,12 +116,20 @@ pub const fn context_domain_did(root_lo: u64, ctx_lo: u64, ctx_hi: u64) -> Optio
 /// hardware FRI names the oldest record, so the pass starts there and
 /// wraps modulo NFR. At most `FAULT_DRAIN_PASS_BUDGET` entries — the
 /// residue keeps FSTS.PPF set for the next pass.
-pub fn drain_order(fri: u8, nfr: u8, pending: &[u8]) -> Vec<u8, FAULT_DRAIN_PASS_BUDGET> {
+///
+/// F-IOMMU-1-6 (audit-iommu-1): `nfr` and the record indices are u16 —
+/// a 256-register unit (`cap_nfr` = 256) no longer wraps the bound.
+/// `fri` stays u8: FSTS.FRI is a genuine 8-bit hardware field.
+pub fn drain_order(fri: u8, nfr: u16, pending: &[u16]) -> Vec<u16, FAULT_DRAIN_PASS_BUDGET> {
     let mut order = Vec::new();
     if nfr == 0 {
         return order;
     }
-    let fri = if fri < nfr { fri } else { 0 };
+    let fri = if u16::from(fri) < nfr {
+        u16::from(fri)
+    } else {
+        0
+    };
     let start = pending
         .iter()
         .position(|&index| index >= fri)

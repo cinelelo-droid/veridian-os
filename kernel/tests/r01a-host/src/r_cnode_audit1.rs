@@ -182,7 +182,10 @@ mod tests {
         assert_eq!(untyped.lines().count(), 263, "untyped.rs LoC drift");
         assert_eq!(capmod.lines().count(), 178, "mod.rs LoC drift");
         assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
-        assert_eq!(space.lines().count(), 10721, "space.rs LoC drift");
+        // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
+        // and the dma ledger legs added 19 lines over the 10721 merge
+        // cell (cnode 10,677 + tcb +44) -> 10,740.
+        assert_eq!(space.lines().count(), 10740, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -742,7 +745,8 @@ mod tests {
             }
         }
         // At d30f3dde (post-ipc-r1-corr merged truth): 248 / 144,763.
-        assert_eq!((files, loc), (248, 145_828), "kernel/src recount drifted");
+        // Re-aim (a-iommu-corr): +489 LoC over the audit-merge figure.
+        assert_eq!((files, loc), (248, 146_317), "kernel/src recount drifted");
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

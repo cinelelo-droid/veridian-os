@@ -45,9 +45,9 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **248** | 0 |
-| `kernel/src` LoC | 140,384 | **145,828** | **+5,444** |
-| lexical unsafe sites | 556 | **564** | +8 |
-| `asm!` invocations | 132 | **133** | +1 |
+| `kernel/src` LoC | 140,384 | **146,317** | **+5,933** |
+| lexical unsafe sites | 556 | **570** | +14 |
+| `asm!` invocations | 132 | **135** | +3 |
 
 **Drift explained verbatim:** the +3,765 LoC lands in twenty-one
 hops, all recorded. (i) +38 — `41-corr` `ee96da7a` ("F-40-1-5 —
@@ -313,6 +313,27 @@ typed `Result` insert), `cap/untyped` +9 (the F-CNODE-1-4 page-floor
 `AlignmentError` + doc), `cap/capability` +4 (the F-CNODE-1-8 badge
 mask + doc) — 145,088 carried to 145,336. Hop (xxvi) carries +0
 unsafe +0 `asm!`.
+(xxviii) +489 +6 `unsafe` +2 `asm!` — `a-iommu-corr` (the
+audit-iommu-1 corrective): `iommu/mod` +199 (F-1-4 `AlreadyMapped`
+consult + F-1-5 staged all-or-nothing alloc-block + F-1-8
+`GateIrteLease`/`unprogram_irte_under_lease`/`unwind_attached_device`
+internal IRTE unwind + F-1-13 drain-by-record + F-1-16
+`try_lock`-bounded quiesce + F-1-9 single-hold armed +
+`hardware_programmed` removal), `iommu/intel_vtd` +97 (F-1-7
+`slpt_leaf_existing` + F-1-1 total prefix unwind + F-1-11 typed QI
+bound + F-1-14 `is_address_in_usable_ram` gate + F-1-15 `invlpg`),
+`iommu/amd_vi` +103 (F-1-7 `page_table_leaf_existing` + F-1-1 twin
+unwind + F-1-2 `Option<DmaDomainId>` flush + A-6 device-id bound +
+F-1-15 `invlpg`), `iommu/intel_encoding` +12 (F-1-6 u16 `cap_nfr`/
+`frcd_reg_offset`/`fault_regs` + A-4 bounded `slpt_index`),
+`iommu/fault` +8 (u16 `drain_order`), `iommu/selftest` +10 (A-5
+unconditional hpa free), `acpi/ivrs` +33 (F-1-12 variable-stride
+`ivhd_entry_len`), `acpi/dmar` +8 (F-1-14 RMRR reserved-u16
+refuse), `cap/space` +19 (F-1-3 DID-bound `InvalidState` refusal)
+— 145,828 carried to 146,317. Hop (xxviii) carries +6 `unsafe`
+(the two `*_existing` unsafe fns + their deref blocks + the
+`invlpg` `unsafe {}` blocks) and +2 `asm!` (the two `invlpg`
+sites).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -321,11 +342,11 @@ unsafe +0 `asm!`.
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,475 | **282** | **88** | splits in §3.1 |
 | `mm/` | 10 | 5,455 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 8,965 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
-| `iommu/` | 14 | 7,948 | 41 | 0 | `intel_vtd` 22, `amd_vi` 17, `mod` 2 |
+| `iommu/` | 14 | 8,377 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
 | `sched/` | 8 | 7,258 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 757 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
-| `acpi/` | 9 | 2,879 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,530 | 12 | 0 | `space` 12 |
+| `acpi/` | 9 | 2,920 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
+| `cap/` | 8 | 12,549 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,248 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,124 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
@@ -333,7 +354,7 @@ unsafe +0 `asm!`.
 | `component/` | 58 | 18,025 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | `object/` | 2 | 153 | 0 | 0 | — |
 | top-level (`kernel/src/*.rs`) | 7 | 5,393 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **248** | **145,828** | **564** | **133** | sums re-derived in-pin |
+| **total** | **248** | **146,317** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

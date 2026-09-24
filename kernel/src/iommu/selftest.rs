@@ -73,6 +73,20 @@ pub fn run_selftest(manager: &mut IommuManager) {
 fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
     // One PMM page backs the test mapping (no heap).
     let hpa = PMM.lock().allocate(0).ok_or(IommuError::OutOfMemory)?;
+    let result = run_roundtrip_body(manager, hpa);
+    // A-IOMMU-1-5: the fixture page frees on EVERY exit — the early-Err
+    // legs used to strand it. A refused free is logged, never fatal to
+    // the roundtrip verdict (the m-34-2 orphan-reclaim rides the domain
+    // record either way).
+    if let Err(err) = PMM.lock().free(hpa, 0) {
+        crate::serial_println!("[PHASE3] iommu fixture free refused: {:?}", err);
+    }
+    result
+}
+
+/// Roundtrip body: `hpa` is owned by `run_roundtrip`, which frees it
+/// unconditionally after this returns.
+fn run_roundtrip_body(manager: &mut IommuManager, hpa: PhysAddr) -> Result<(), IommuError> {
     crate::serial_println!(
         "[PHASE3] iommu roundtrip window iova={:#x} len={:#x} pages={} hpa={:#x}",
         SELFTEST_IOVA_BASE,
@@ -130,10 +144,6 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
         }
     }
     crate::serial_println!("[PHASE3] iommu roundtrip post-unmap fail-closed ok");
-
-    if let Err(err) = PMM.lock().free(hpa, 0) {
-        crate::serial_println!("[PHASE3] iommu fixture free refused: {:?}", err);
-    }
     Ok(())
 }
 

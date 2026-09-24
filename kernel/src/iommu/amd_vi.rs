@@ -31,7 +31,7 @@ use super::amd_encoding::{
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
 #[cfg(feature = "iommu-program")]
-use super::{DmaPerms, Hpa, Iova};
+use super::{DmaDomainId, DmaPerms, Hpa, Iova};
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 
 /// The device table covers 256 entries (2 pages) so device IDs up to 0x00FB
@@ -65,6 +65,18 @@ pub fn discover_units(ivrs: &IvrsTable, manager: &mut IommuManager) -> Result<()
         });
         if let Some(index) = existing {
             for entry in ivhd.device_entries.iter() {
+                // A-IOMMU-1-6 (audit-iommu-1): a device id outside the
+                // 256-entry device table is a scope claim the unit can
+                // never program a DTE for — skip it rather than claim
+                // coverage it cannot honor (under-claim fails closed).
+                if entry.device_id as usize >= AMD_DEVICE_TABLE_ENTRIES {
+                    crate::serial_println!(
+                        "[IOMMU][AMD-Vi] IVHD scope device_id {:#06x} >= {} — skipped (unprogrammable claim)",
+                        entry.device_id,
+                        AMD_DEVICE_TABLE_ENTRIES
+                    );
+                    continue;
+                }
                 manager.units[index]
                     .add_scope_device(device_id_to_bdf(ivhd.pci_segment_group, entry.device_id));
             }
@@ -79,6 +91,15 @@ pub fn discover_units(ivrs: &IvrsTable, manager: &mut IommuManager) -> Result<()
         );
 
         for entry in ivhd.device_entries.iter() {
+            // A-IOMMU-1-6 (audit-iommu-1): same bound as the merge leg.
+            if entry.device_id as usize >= AMD_DEVICE_TABLE_ENTRIES {
+                crate::serial_println!(
+                    "[IOMMU][AMD-Vi] IVHD scope device_id {:#06x} >= {} — skipped (unprogrammable claim)",
+                    entry.device_id,
+                    AMD_DEVICE_TABLE_ENTRIES
+                );
+                continue;
+            }
             unit.add_scope_device(device_id_to_bdf(ivhd.pci_segment_group, entry.device_id));
         }
 
@@ -267,6 +288,29 @@ unsafe fn page_table_leaf(
     Ok(unsafe { (table as *mut u64).add(index) })
 }
 
+/// Non-allocating read-only walk: the leaf PTE slot for `iova`, or
+/// `None` when any level is not present. The unmap and mid-map-unwind
+/// paths clear leaves strictly by what is live — teardown can never
+/// mint phantom intermediate pages.
+#[cfg(feature = "iommu-program")]
+unsafe fn page_table_leaf_existing(root: PhysAddr, iova: u64) -> Option<*mut u64> {
+    if iova > AMD_PT_48BIT_MASK {
+        return None;
+    }
+    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
+    for level in (1..=3usize).rev() {
+        let shift = 12 + 9 * level;
+        let index = ((iova >> shift) & 0x1FF) as usize;
+        let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
+        if entry & AMD_PT_PRESENT == 0 {
+            return None;
+        }
+        table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+    }
+    let index = ((iova >> 12) & 0x1FF) as usize;
+    Some(unsafe { (table as *mut u64).add(index) })
+}
+
 /// Program one 4 KiB second-level mapping (leaf PTE).
 #[cfg(feature = "iommu-program")]
 fn map_domain_page(
@@ -296,29 +340,69 @@ pub fn map_domain_range(
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
-        map_domain_page(
+        if let Err(err) = map_domain_page(
             manager,
             root,
             Iova(iova.0 + page * PAGE_SIZE),
             Hpa(hpa.0 + page * PAGE_SIZE),
             perms,
-        )?;
+        ) {
+            // F-IOMMU-1-1 (audit-iommu-1): total unwind — the installed
+            // prefix is torn down in reverse through the non-allocating
+            // walk, then the domain's cached translations are
+            // invalidated; residue is serial-logged and the PRIMARY
+            // error propagates — the `gmem unwind residue:` shape.
+            let mut residue: u64 = 0;
+            let prefix_len = page * PAGE_SIZE;
+            if prefix_len != 0 {
+                if let Err(unwind_err) = unmap_domain_range(root, iova, prefix_len) {
+                    residue += 1;
+                    crate::serial_println!(
+                        "[IOMMU] map unwind residue: prefix clear {:?} at iova={:#x} len={:#x}",
+                        unwind_err,
+                        iova.0,
+                        prefix_len
+                    );
+                }
+            }
+            fence(Ordering::SeqCst);
+            if let Err(flush_err) = flush_domain(manager, None) {
+                residue += 1;
+                crate::serial_println!(
+                    "[IOMMU] map unwind residue: invalidate {:?} at iova={:#x} len={:#x}",
+                    flush_err,
+                    iova.0,
+                    len
+                );
+            }
+            if residue != 0 {
+                crate::serial_println!(
+                    "[IOMMU] map unwind stranded {} residue(s) after {:?} at iova={:#x}",
+                    residue,
+                    err,
+                    iova.0
+                );
+            }
+            return Err(err);
+        }
     }
     Ok(())
 }
 
 /// Unmap a page-aligned IOVA range (clear leaf PTEs).
+/// F-IOMMU-1-7 (audit-iommu-1): non-allocating walk — an absent level
+/// means no live leaf; teardown never mints phantom table pages.
 #[cfg(feature = "iommu-program")]
 pub fn unmap_domain_range(
-    manager: &mut IommuManager,
     root: PhysAddr,
     iova: Iova,
     len: u64,
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
-        let leaf = unsafe { page_table_leaf(manager, root, iova.0 + page * PAGE_SIZE)? };
-        unsafe { core::ptr::write_volatile(leaf, 0) };
+        if let Some(leaf) = unsafe { page_table_leaf_existing(root, iova.0 + page * PAGE_SIZE) } {
+            unsafe { core::ptr::write_volatile(leaf, 0) };
+        }
     }
     Ok(())
 }
@@ -362,8 +446,16 @@ pub fn read_event_status(base: u64) -> Result<u64, IommuError> {
 /// the 4 KiB buffer). Reusing a fixed offset would leave QEMU's head pointer
 /// equal to the tail on the second flush (head==tail => no work), so the
 /// completion store would never update and the poll would spuriously timeout.
+/// F-IOMMU-1-2 (audit-iommu-1): the invalidate is encoded for the
+/// caller's domain — `Some(did)` scopes INVALIDATE_IOMMU_PAGES to that
+/// domain; `None` encodes 0xFFFF (all domains) for a global flush. The
+/// hardcoded did-0 lie is gone: the encode shape is unchanged, only the
+/// domain id the command carries.
 #[cfg(feature = "iommu-program")]
-pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
+pub fn flush_domain(
+    manager: &mut IommuManager,
+    domain: Option<DmaDomainId>,
+) -> Result<(), IommuError> {
     for unit_index in 0..manager.units.len() {
         if manager.units[unit_index].backend != IommuBackendKind::AmdVi {
             continue;
@@ -392,7 +484,7 @@ pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
         // aligned; `tail` is a byte offset).
         let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         let words = unsafe { base.add((tail / 8) as usize) };
-        let inv = encode_invalidate_iommu_pages(0);
+        let inv = encode_invalidate_iommu_pages(domain.map_or(0xffff, |d| d.0));
         let cw = encode_completion_wait(store_phys, 0x5A5A_0000);
         unsafe {
             core::ptr::write_volatile(words.add(0), inv[0]);
@@ -472,6 +564,17 @@ impl AmdRegs {
                 .ok_or(IommuError::AddressOverflow)?;
             vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
                 .map_err(|_| IommuError::OutOfMemory)?;
+            // F-IOMMU-1-15 (audit-iommu-1): drop any stale huge-page TLB
+            // entry for the re-mapped VA (see `VtdRegs::extend_window` —
+            // only the mapping core dereferences the window, so a local
+            // invalidate suffices).
+            unsafe {
+                core::arch::asm!(
+                    "invlpg [{}]",
+                    in(reg) virt,
+                    options(nostack, preserves_flags)
+                );
+            }
         }
         Ok(Self { base: page_phys })
     }

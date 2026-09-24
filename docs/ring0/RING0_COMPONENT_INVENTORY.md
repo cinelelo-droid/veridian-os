@@ -582,3 +582,26 @@ the `test_untyped_cap_edge` seam; `cnode` +12 — the F-CNODE-1-10
 merge bound + F-CNODE-1-7 typed `Result` insert; `untyped` +9 —
 the page-floor `AlignmentError`; `capability` +4 — the F-CNODE-1-8
 badge mask); `asm!` unchanged.
+
+## a-iommu-corr recount row (2026-09-23 — re-derived post-a-iommu-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 146,317 LoC / 570 lexical unsafe / 135 `asm!`** — +489
+LoC net, +6 unsafe, +2 `asm!` over the a-cnode-corr/audit-merge
+figure (145,828 / 564 / 133); the a-iommu-corr kernel/src delta is
+the F-IOMMU-1-* fixes: `iommu/mod` +199 net (the F-1-4
+`AlreadyMapped` consult + F-1-5 staged alloc-block + F-1-8 internal
+IRTE unwind helpers + F-1-13 drain-by-record + F-1-16 bounded
+quiesce + F-1-9 single-hold armed + `hardware_programmed` removal);
+`iommu/intel_vtd` +97 (F-1-7 `slpt_leaf_existing` + F-1-1 total
+unwind + F-1-11 QI bound + F-1-14 usable-RAM gate + F-1-15 invlpg);
+`iommu/amd_vi` +103 (F-1-7 `page_table_leaf_existing` + F-1-1 twin
+unwind + F-1-2 Option-did flush + A-6 device-id bound + F-1-15
+invlpg); `iommu/intel_encoding` +12 (F-1-6 u16 NFR + A-4 bounded
+`slpt_index`); `iommu/fault` +8 (u16 `drain_order`);
+`iommu/selftest` +10 (A-5 unconditional free); `acpi/ivrs` +33
+(F-1-12 variable-stride); `acpi/dmar` +8 (F-1-14 RMRR reserved
+refuse); `cap/space` +19 (F-1-3 DID-bound refusal); +6 lexical
+unsafe (the two `*_existing` unsafe fns + their deref blocks +
+`invlpg` `unsafe {}` blocks); +2 `asm!` (the two `invlpg` sites —
+`rg -o` occurrence count 136 vs the audit's line-count method 135).

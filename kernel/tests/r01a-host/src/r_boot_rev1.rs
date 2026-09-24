@@ -548,11 +548,14 @@ mod tests {
         // over the a-ipc-corr merged base.
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
         // unsafe over the a-vmm-corr figure -> 145,828.
-        assert_eq!(loc, 145_828, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
+        // +6 unsafe / +2 asm! over the audit-merge figure ->
+        // 146,317 / 570 / 135.
+        assert_eq!(loc, 146_317, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
-        assert_eq!(uns, 564, "lexical unsafe drifted: {uns}");
-        assert_eq!(asm, 133, "asm! drifted: {asm}");
+        assert_eq!(uns, 570, "lexical unsafe drifted: {uns}");
+        assert_eq!(asm, 135, "asm! drifted: {asm}");
     }
 
     /// Re-aimed `r_boot_audit1` pins are equal-or-greater strength:

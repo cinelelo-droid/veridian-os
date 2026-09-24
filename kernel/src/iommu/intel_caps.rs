@@ -39,7 +39,7 @@ impl VtdUnitCaps {
     /// capability-derived (CAP.FRO*16 + index*16), never the legacy
     /// hardcoded 0x40 which collides with FEADDR. `None` when `index`
     /// is outside the probed record count (CAP.NFR).
-    pub const fn frcd_offset(&self, index: u8) -> Option<u64> {
+    pub const fn frcd_offset(&self, index: u16) -> Option<u64> {
         if index < self.caps.fault_regs {
             Some(self.caps.frcd_offset + index as u64 * 16)
         } else {

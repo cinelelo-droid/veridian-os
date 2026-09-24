@@ -214,6 +214,30 @@ fn parse_ivmd(bytes: &[u8]) -> Result<IvmdBlock, AcpiError> {
     })
 }
 
+/// F-IOMMU-1-12 (audit-iommu-1): IVHD device entries are variable-stride
+/// — a fixed +4 walk silently splits any extended record into phantom
+/// entries. Length rules follow the AMD IOMMU spec / Linux
+/// `ivhd_entry_length`: legacy types (<0x40) are 4 bytes, extended types
+/// (0x40..0x80) are 8 bytes, and the 0xF0 special entry carries its tail
+/// length in its own byte at +21 (total = 22 + that byte). Any other
+/// type is malformed input for this parser — fail closed rather than
+/// mis-walk the block.
+fn ivhd_entry_len(bytes: &[u8], offset: usize) -> Result<usize, AcpiError> {
+    let raw_type = bytes[offset];
+    if raw_type < 0x40 {
+        Ok(4)
+    } else if raw_type < 0x80 {
+        Ok(8)
+    } else if raw_type == 0xf0 {
+        Ok(*bytes
+            .get(offset + 21)
+            .ok_or(AcpiError::InvalidIvrs)? as usize
+            + 22)
+    } else {
+        Err(AcpiError::InvalidIvrs)
+    }
+}
+
 fn parse_ivhd_device_entries(
     bytes: &[u8],
     start: usize,
@@ -221,14 +245,23 @@ fn parse_ivhd_device_entries(
     let mut entries = Vec::new();
     let mut offset = start;
     while offset + 4 <= bytes.len() {
+        let entry_len = ivhd_entry_len(bytes, offset)?;
+        if offset
+            .checked_add(entry_len)
+            .ok_or(AcpiError::AddressOverflow)?
+            > bytes.len()
+        {
+            return Err(AcpiError::InvalidIvrs);
+        }
         let raw_type = bytes[offset];
         let device_id = read_u16(bytes, offset + 1).ok_or(AcpiError::InvalidIvrs)?;
         let data = bytes[offset + 3];
         crate::serial_println!(
-            "[IOMMU][AMD-Vi] device entry type={:#04x} device={:#06x} data={:#04x}",
+            "[IOMMU][AMD-Vi] device entry type={:#04x} device={:#06x} data={:#04x} len={}",
             raw_type,
             device_id,
-            data
+            data,
+            entry_len
         );
         if entries
             .push(IvhdDeviceEntry {
@@ -241,7 +274,7 @@ fn parse_ivhd_device_entries(
             crate::serial_println!("[IOMMU][AMD-Vi] device entry list full; entries truncated");
             break;
         }
-        offset += 4;
+        offset += entry_len;
     }
 
     if offset != bytes.len() {

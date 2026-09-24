@@ -62,6 +62,9 @@ pub enum IommuError {
     /// Two same-rank scope claims, or a domain whose devices resolve to
     /// different backends — ambiguous authority, fail closed (GAP-25-7).
     ConflictingIommuCoverage,
+    /// The IOVA range overlaps a mapping the domain already recorded —
+    /// a re-map is refused; unmap first (F-IOMMU-1-4, audit-iommu-1).
+    AlreadyMapped,
 }
 
 impl From<BoundsError> for IommuError {
@@ -207,7 +210,6 @@ pub struct DeviceAssignment {
     pub bdf: Bdf,
     pub domain: DmaDomainId,
     pub state: DmaDomainState,
-    pub hardware_programmed: bool,
 }
 
 #[derive(Debug)]
@@ -405,6 +407,21 @@ impl IommuManager {
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
         }
 
+        // F-IOMMU-1-4 (audit-iommu-1): refuse a re-map over a range the
+        // domain already recorded — the ledger is authoritative
+        // (F-1-1's leaf⇒record invariant means a live leaf implies a
+        // live record), so the unconditional leaf write below can never
+        // silently replace a translation the door believes it owns.
+        // Refusal beats the documented-replace shape: the tree has no
+        // replace contract and `unmap_iova` is the honest re-map path.
+        let iova_end = iova.0 + len; // bounds-validated above; no wrap
+        for mapping in self.domain(domain)?.mappings.iter() {
+            let m_end = mapping.iova.0 + mapping.len;
+            if iova.0 < m_end && mapping.iova.0 < iova_end {
+                return Err(IommuError::AlreadyMapped);
+            }
+        }
+
         // Record capacity is checked BEFORE any hardware side effect
         // (F-3, 25.13b): the in-memory record is bounded
         // (MAX_DMA_MAPPINGS), and a `CapacityFull` push failure after
@@ -432,7 +449,7 @@ impl IommuManager {
             }
             IommuBackendKind::AmdVi => {
                 amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
-                amd_vi::flush_domain(self)?;
+                amd_vi::flush_domain(self, Some(domain))?;
             }
         }
 
@@ -452,18 +469,48 @@ impl IommuManager {
                 .is_ok()
         };
         if !recorded {
+            // F-IOMMU-1-1 (audit-iommu-1): defensive unwind — the record
+            // slot was reserved above so this arm is unreachable in
+            // practice; if it ever fires, the teardown is total and
+            // every residue is serial-logged — never a discarded result —
+            // while the primary refusal still propagates verbatim.
             match backend {
                 IommuBackendKind::IntelVtd => {
                     if let Ok(aw) = self.domain_intel_aw(self.domain(domain)?) {
-                        let _ =
-                            intel_vtd::unmap_domain_range(self, root, iova, len, aw);
+                        if let Err(err) =
+                            intel_vtd::unmap_domain_range(root, iova, len, aw)
+                        {
+                            crate::serial_println!(
+                                "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
+                                err,
+                                iova.0
+                            );
+                        }
                     }
                     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-                    let _ = intel_vtd::flush_domain(self, domain, Some((iova, len)));
+                    if let Err(err) = intel_vtd::flush_domain(self, domain, Some((iova, len))) {
+                        crate::serial_println!(
+                            "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
+                            err,
+                            iova.0
+                        );
+                    }
                 }
                 IommuBackendKind::AmdVi => {
-                    let _ = amd_vi::unmap_domain_range(self, root, iova, len);
-                    let _ = amd_vi::flush_domain(self);
+                    if let Err(err) = amd_vi::unmap_domain_range(root, iova, len) {
+                        crate::serial_println!(
+                            "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
+                            err,
+                            iova.0
+                        );
+                    }
+                    if let Err(err) = amd_vi::flush_domain(self, Some(domain)) {
+                        crate::serial_println!(
+                            "[IOMMU] map_iova unwind residue: invalidate {:?} at iova={:#x}",
+                            err,
+                            iova.0
+                        );
+                    }
                 }
             }
             return Err(IommuError::CapacityFull);
@@ -489,10 +536,10 @@ impl IommuManager {
             DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
             DmaDomainState::GuestCandidate => {}
         }
-        // Unmapping also requires the bound authority (fail-closed).
-        if self.domain(domain)?.authority.is_none() {
-            return Err(IommuError::PermissionDenied);
-        }
+        // F-IOMMU-1-13 (audit-iommu-1): drain by record, not by
+        // authority presence — a subtractive op is always safe, and a
+        // capless-but-mapped domain's own teardown must never wedge on
+        // the very gate meant to refuse the install side.
         // Clear the second-level tables on the domain's resolved backend
         // (GAP-25-7).
         let backend = self.domain_table_backend(self.domain(domain)?)?;
@@ -500,12 +547,12 @@ impl IommuManager {
         match backend {
             IommuBackendKind::IntelVtd => {
                 let aw = self.domain_intel_aw(self.domain(domain)?)?;
-                intel_vtd::unmap_domain_range(self, root, iova, len, aw)?;
+                intel_vtd::unmap_domain_range(root, iova, len, aw)?;
                 intel_vtd::flush_domain(self, domain, Some((iova, len)))?;
             }
             IommuBackendKind::AmdVi => {
-                amd_vi::unmap_domain_range(self, root, iova, len)?;
-                amd_vi::flush_domain(self)?;
+                amd_vi::unmap_domain_range(root, iova, len)?;
+                amd_vi::flush_domain(self, Some(domain))?;
             }
         }
 
@@ -547,7 +594,10 @@ impl IommuManager {
     pub fn flush_iotlb(&mut self) -> Result<(), IommuError> {
         crate::serial_println!("[IOMMU] flush_iotlb: issuing hardware invalidation");
         intel_vtd::flush_global(self)?;
-        amd_vi::flush_domain(self)?;
+        // F-IOMMU-1-2: `None` encodes did=0xFFFF — the all-domains form
+        // of INVALIDATE_IOMMU_PAGES, the honest global-arm counterpart
+        // to the Intel `flush_global` above.
+        amd_vi::flush_domain(self, None)?;
         Ok(())
     }
 
@@ -558,7 +608,7 @@ impl IommuManager {
     #[cfg(feature = "iommu-program")]
     pub fn flush_iotlb_domain(&mut self, domain: DmaDomainId) -> Result<(), IommuError> {
         intel_vtd::flush_domain(self, domain, None)?;
-        amd_vi::flush_domain(self)?;
+        amd_vi::flush_domain(self, Some(domain))?;
         Ok(())
     }
 
@@ -748,29 +798,54 @@ impl IommuManager {
         order: usize,
     ) -> Result<PhysAddr, IommuError> {
         let bytes = self::bounds::allocate_table_byte_count(order, PAGE_SIZE)?;
+        let pages = bytes / PAGE_SIZE as usize;
+        // F-IOMMU-1-5 (audit-iommu-1): record capacity is checked BEFORE
+        // the buddy allocate, and the per-page records are staged in a
+        // local list and pushed all-or-nothing only after the block
+        // commits — a mid-loop `CapacityFull`/overflow can never orphan
+        // the unrecorded tail of a live buddy block.
+        if self.table_pages.capacity() - self.table_pages.len() < pages {
+            return Err(IommuError::CapacityFull);
+        }
         let phys = {
             let mut pmm = PMM.lock();
             pmm.allocate(order).ok_or(IommuError::OutOfMemory)?
         };
-        if !phys.is_aligned() {
-            return Err(IommuError::AddressOverflow);
+        let staged = (|| -> Result<Vec<PreparedTablePage, MAX_TABLE_PAGES>, IommuError> {
+            if !phys.is_aligned() {
+                return Err(IommuError::AddressOverflow);
+            }
+            unsafe {
+                let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+                core::ptr::write_bytes(ptr, 0, bytes);
+            }
+            let mut staged = Vec::new();
+            for offset in 0..pages {
+                let page = PhysAddr::new(
+                    phys.as_u64()
+                        .checked_add(offset as u64 * PAGE_SIZE)
+                        .ok_or(IommuError::AddressOverflow)?,
+                );
+                staged
+                    .push(PreparedTablePage { phys: page, kind })
+                    .map_err(|_| IommuError::CapacityFull)?;
+            }
+            Ok(staged)
+        })();
+        match staged {
+            Err(err) => {
+                // Nothing was recorded — return the block to the buddy.
+                let _ = PMM.lock().free(phys, order);
+                Err(err)
+            }
+            Ok(staged) => {
+                // Capacity was reserved above: the pushes cannot fail.
+                for page in staged {
+                    let _ = self.table_pages.push(page);
+                }
+                Ok(phys)
+            }
         }
-        let pages = bytes / PAGE_SIZE as usize;
-        unsafe {
-            let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-            core::ptr::write_bytes(ptr, 0, bytes);
-        }
-        for offset in 0..pages {
-            let page = PhysAddr::new(
-                phys.as_u64()
-                    .checked_add(offset as u64 * PAGE_SIZE)
-                    .ok_or(IommuError::AddressOverflow)?,
-            );
-            self.table_pages
-                .push(PreparedTablePage { phys: page, kind })
-                .map_err(|_| IommuError::CapacityFull)?;
-        }
-        Ok(phys)
     }
 
     pub const fn new() -> Self {
@@ -1055,21 +1130,19 @@ impl IommuManager {
                 }
                 assignment.domain = domain;
                 assignment.state = state;
-                assignment.hardware_programmed = false;
                 return Ok(());
             }
         }
 
+        // F-IOMMU-1-10 (audit-iommu-1): the dead write-false stamp
+        // field is gone — the record's own presence in `assignments` is
+        // the truth (a pushed entry means programmed at push time), so
+        // nothing else names a "programmed" state.
         self.assignments
-            .push(DeviceAssignment {
-                bdf,
-                domain,
-                state,
-                hardware_programmed: false,
-            })
+            .push(DeviceAssignment { bdf, domain, state })
             .map_err(|_| IommuError::CapacityFull)?;
         crate::serial_println!(
-            "[IOMMU] device bdf={} domain={} state={:?} programmed=false",
+            "[IOMMU] device bdf={} domain={} state={:?}",
             bdf,
             domain.0,
             state
@@ -1972,23 +2045,61 @@ pub fn attach_and_program_device(
     let (unit_index, backend) = manager.device_backend(bdf)?;
     // §5.4 step 5 (R0.7 25.8, P25-R5): when the covering Intel unit has IR
     // enabled, the device's source-id IRTE must be programmed *before* the
-    // attach completes — a failed entry refuses the attach (fail closed).
-    // IR-absent units keep the §5.2 documented exception: the G3 fixed
-    // window runs DMA-translation-only (the §5.1 syscall gate already
-    // refuses passthrough claims on such units).
-    if backend == IommuBackendKind::IntelVtd && manager.units[unit_index].ir.is_enabled() {
+    // attach completes — the hardware needs the route live the moment the
+    // context is, so the order itself cannot move (a failed entry refuses
+    // the attach, fail closed). F-IOMMU-1-8 (audit-iommu-1): the unwind
+    // for every post-IRTE failure is therefore carried INSIDE this
+    // function — never a caller-must contract. `GateIrteLease` provenance
+    // decides whether teardown touches the slot: a sid slot that
+    // pre-dated this call (boot-provisioned or a prior gate's survivor)
+    // is preserved byte-identical (the M-34-1 provenance shape).
+    let irte_lease = if backend == IommuBackendKind::IntelVtd
+        && manager.units[unit_index].ir.is_enabled()
+    {
+        let lease = GateIrteLease::capture(&manager.units[unit_index].ir, bdf);
         intel_vtd::program_device_irte(&mut manager, bdf)?;
+        Some(lease)
+    } else {
+        None
+    };
+    if let Err(err) = manager.attach_device(domain, bdf) {
+        // Only the IRTE leg ran — the provenance-gated teardown restores
+        // the pre-call table state before the refusal escapes.
+        unprogram_irte_under_lease(&mut manager, unit_index, irte_lease, bdf);
+        return Err(err);
     }
-    manager.attach_device(domain, bdf)?;
-    let second_level_root = manager.ensure_domain_root(domain, backend)?;
-    match backend {
+    let second_level_root = match manager.ensure_domain_root(domain, backend) {
+        Ok(root) => root,
+        Err(err) => {
+            unwind_attached_device(
+                &mut manager,
+                unit_index,
+                domain,
+                backend,
+                irte_lease,
+                bdf,
+            );
+            return Err(err);
+        }
+    };
+    if let Err(err) = match backend {
         IommuBackendKind::IntelVtd => {
             intel_vtd::program_device_context(&mut manager, domain, bdf, second_level_root)
         }
         // AMD-Vi has no per-device context writer yet (F-15-2): the
         // device stays under the blocked DTE table — fail closed.
         IommuBackendKind::AmdVi => Ok(()),
-    }?;
+    } {
+        unwind_attached_device(
+            &mut manager,
+            unit_index,
+            domain,
+            backend,
+            irte_lease,
+            bdf,
+        );
+        return Err(err);
+    }
     // 24.8d (Phase-25.10 deferral): the attach materialized `domain`'s
     // DID for `bdf` — stamp it on the virtio handoff entry when one is
     // already registered so `entry.iommu_domain` agrees with the cap's
@@ -1999,6 +2110,72 @@ pub fn attach_and_program_device(
     #[cfg(feature = "virtio")]
     crate::virtio::handoff::set_iommu_domain_for_bdf(bdf, domain);
     Ok(())
+}
+
+/// F-IOMMU-1-8 (audit-iommu-1): drop the IRTE this call's program leg
+/// created — provenance-gated by `GateIrteLease`, so a sid slot that
+/// pre-dated the call survives byte-identical. Teardown residue is
+/// serial-logged; the primary error propagates from the caller.
+#[cfg(feature = "iommu-program")]
+fn unprogram_irte_under_lease(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    lease: Option<GateIrteLease>,
+    bdf: Bdf,
+) {
+    if let Some(lease) = lease {
+        if !lease.slot_preexisted() {
+            if let Err(err) = intel_vtd::unprogram_device_irte(manager, unit_index, bdf) {
+                crate::serial_println!(
+                    "[IOMMU] attach unwind residue: IRTE teardown {:?} for {}",
+                    err,
+                    bdf
+                );
+            }
+        }
+    }
+}
+
+/// F-IOMMU-1-8 (audit-iommu-1): post-attach unwind mirroring
+/// `detach_and_deprogram`'s hardware-before-bookkeeping tail — unprogram
+/// the context entry, re-point the assignment into the blocked domain,
+/// then the provenance-gated IRTE teardown. The AMD arm logs the same
+/// fail-safe as detach (no DTE quiesce exists; the blocked re-point
+/// still denies). Every residue is serial-logged.
+#[cfg(feature = "iommu-program")]
+fn unwind_attached_device(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    domain: DmaDomainId,
+    backend: IommuBackendKind,
+    lease: Option<GateIrteLease>,
+    bdf: Bdf,
+) {
+    match backend {
+        IommuBackendKind::IntelVtd => {
+            if let Err(err) = intel_vtd::unprogram_device_context(manager, domain, bdf) {
+                crate::serial_println!(
+                    "[IOMMU] attach unwind residue: context clear {:?} for {}",
+                    err,
+                    bdf
+                );
+            }
+        }
+        IommuBackendKind::AmdVi => {
+            crate::serial_println!(
+                "[IOMMU] attach unwind on AMD-Vi unit bdf={} — no DTE quiesce; assignment blocked",
+                bdf
+            );
+        }
+    }
+    if let Err(err) = manager.set_blocked_domain(bdf) {
+        crate::serial_println!(
+            "[IOMMU] attach unwind residue: blocked re-point {:?} for {}",
+            err,
+            bdf
+        );
+    }
+    unprogram_irte_under_lease(manager, unit_index, lease, bdf);
 }
 
 /// P34.6 (M-34-1): provenance token for the §5.1 gate → post-gate unwind
@@ -2147,6 +2324,26 @@ pub fn release_msi_route(route: &crate::syscall::MsiRoute) {
 pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
     #[cfg(target_os = "none")]
     unsafe {
+        // F-IOMMU-1-16 (audit-iommu-1): bound the authored slot against
+        // the unit's live IR table before touching it. The evict is
+        // ISR-side and cannot block on SMOKE_MANAGER, so the bound is
+        // read under `try_lock` — a contended lock (or a table-less
+        // unit) skips the best-effort write, which is already the
+        // documented semantics here; the real teardown (IEC + band
+        // free) lands at claim teardown.
+        let entries = SMOKE_MANAGER
+            .try_lock()
+            .and_then(|manager| {
+                manager
+                    .units
+                    .get(route.unit_index)
+                    .and_then(|unit| unit.tables.intel_ir)
+                    .map(|table| table.entries())
+            })
+            .unwrap_or(0);
+        if route.irte_index >= entries {
+            return;
+        }
         let slots = (route.table_base + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u64;
         core::ptr::write_volatile(slots.add(route.irte_index as usize * 2), 0);
     }
@@ -2240,10 +2437,12 @@ pub fn drain_held_binding(
 /// exist — never an approximation).
 #[cfg(any(feature = "iommu-program", test))]
 fn held_binding_queue_armed(bdf: Bdf) -> bool {
+    // F-IOMMU-1-9 (audit-iommu-1): read the armed predicate in ONE
+    // VIRTIO_DEVICES hold — `armed_notify_for_bdf` is the drain arm's
+    // own single-hold sibling (the two-hold index→entry read could
+    // observe a torn pair between holds).
     #[cfg(any(test, feature = "virtio"))]
-    let armed = crate::virtio::handoff::entry_index_for_bdf(bdf)
-        .and_then(|index| crate::virtio::handoff::with_entry(index as u64, |entry| entry.queue_armed))
-        .unwrap_or(false);
+    let armed = crate::virtio::handoff::armed_notify_for_bdf(bdf).is_some();
     #[cfg(all(not(test), not(feature = "virtio")))]
     let armed = {
         let _ = bdf;

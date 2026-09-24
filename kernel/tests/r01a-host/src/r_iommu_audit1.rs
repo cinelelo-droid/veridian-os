@@ -23,32 +23,41 @@
 //!   * all sixteen F-IOMMU-1-N entries carry the entry fields and
 //!     `Audit lane does not fix`;
 //!   * every load-bearing anchor re-derives at HEAD by content
-//!     search — F-IOMMU-1-1's mid-range `?` propagation with the
-//!     `!recorded` unwind asymmetric to the error arm (and itself
-//!     `let _ =`), F-IOMMU-1-2's hardcoded `encode_invalidate_iommu_pages(0)`
-//!     against the encoder's `domain_id` param, F-IOMMU-1-3's
-//!     bookkeeping-only `dma_domain_map` (no `SMOKE_MANAGER`/`map_iova`
-//!     reach), F-IOMMU-1-4's unconditional leaf write + first-match
-//!     unmap, F-IOMMU-1-5's in-loop `PreparedTablePage` push abandoning
-//!     the buddy tail, F-IOMMU-1-6's `cap_nfr` `as u8` wrap,
-//!     F-IOMMU-1-7's allocating walk on unmap, F-IOMMU-1-8's
-//!     IRTE-before-attach ordering + the bare boot-selftest caller,
-//!     F-IOMMU-1-9's two-hold `queue_armed` read, F-IOMMU-1-10's dead
-//!     `hardware_programmed`, F-IOMMU-1-11's `debug_assert!` QI bound,
-//!     F-IOMMU-1-12's fixed 4-byte IVHD stride, F-IOMMU-1-13's
-//!     authority gate on unmap, F-IOMMU-1-14's DRHD-vs-RMRR flag
-//!     asymmetry + unchecked `register_base`, F-IOMMU-1-15's
-//!     `map_page_no_flush` register windows, F-IOMMU-1-16's unbounded
-//!     `irte_index` volatile write;
-//!   * post-state assertions: per-file LoC, the unsafe census (41
-//!     strict sites: intel_vtd 22, amd_vi 17, mod 2), the bounds
-//!     constants, the conformant anchors (scope rank lattice,
+//!     search — re-aimed by a-iommu-corr to the FIXED truth:
+//!     F-IOMMU-1-1's per-page Err arm + total prefix unwind + residue
+//!     serial logs (no `let _ =`), F-IOMMU-1-2's `Option<DmaDomainId>`
+//!     flush parameter flowing the caller's did into
+//!     `encode_invalidate_iommu_pages`, F-IOMMU-1-3's typed
+//!     `InvalidState` refusal on DID-bound bookkeeping maps,
+//!     F-IOMMU-1-4's `AlreadyMapped` overlap consult before install,
+//!     F-IOMMU-1-5's capacity pre-check + staged all-or-nothing
+//!     records, F-IOMMU-1-6's u16 `cap_nfr`/`fault_regs`/`frcd_offset`/
+//!     `drain_order` (NFR=0xFF → 256), F-IOMMU-1-7's non-allocating
+//!     `*_existing` unmap walk, F-IOMMU-1-8's `GateIrteLease`
+//!     provenance + internal unwind (context → blocked re-point →
+//!     IRTE), F-IOMMU-1-9's single-hold `armed_notify_for_bdf` read,
+//!     F-IOMMU-1-10's `hardware_programmed` removed, F-IOMMU-1-11's
+//!     `debug_assert!` + typed `CapacityFull` QI bound, F-IOMMU-1-12's
+//!     variable-stride `ivhd_entry_len` walk, F-IOMMU-1-13's
+//!     drain-by-record unmap (authority gate gone), F-IOMMU-1-14's
+//!     RMRR reserved-field refuse + `is_address_in_usable_ram` on
+//!     `VtdRegs::map`, F-IOMMU-1-15's `invlpg` after register-window
+//!     leaf writes, F-IOMMU-1-16's `try_lock`-bounded `irte_index`
+//!     write;
+//!   * post-state assertions: per-file LoC, the unsafe census, the
+//!     bounds constants, the conformant anchors (scope rank lattice,
 //!     repoint lattice, `did_supported`-before-CE-write, hi-then-lo
 //!     ordering, `note_sid` before writes, `armed_notify_for_bdf`
 //!     single-hold, `attach_verdict`, `drain_order`/`fsts_ack_mask`,
 //!     `authorize` containment, fence-before-flush, detach ordering);
 //!   * the `| audit-iommu-1 |` row is the last row of `## U-ledger`
 //!     and the sidecar exists at the convention path.
+//!
+//! Re-aimed (a-iommu-corr): the buggy-truth needles now assert the
+//! FIXED truth at equal-or-greater strength (the dispositions in
+//! `docs/corr/IOMMU-1-CORRECTIVE.md` are what hold), the census cells
+//! reflect the post-fix recount, and the ledger-row pin keeps the
+//! `| audit-`/`| a-` whitelist that `| a-iommu-corr |` rides on.
 
 #[cfg(test)]
 mod tests {
@@ -184,21 +193,22 @@ mod tests {
     /// census the report's numbers stand on.
     #[test]
     fn census_counts_and_constants() {
-        // File LoC census (the 14 in-scope files).
+        // File LoC census (the 14 in-scope files) — re-aimed to the
+        // a-iommu-corr post-fix recount.
         for (path, loc) in [
             (AMD_ENC, 204usize),
-            (AMD_VI, 494),
+            (AMD_VI, 597),
             (BOUNDS, 91),
             (DOMAIN, 116),
-            (FAULT, 250),
+            (FAULT, 258),
             (INTEL_CAPS, 128),
-            (INTEL_ENC, 1299),
+            (INTEL_ENC, 1311),
             (INVSCOPE, 175),
             (INTEL_IR, 361),
-            (INTEL_VTD, 1843),
-            (MODRS, 2444),
+            (INTEL_VTD, 1940),
+            (MODRS, 2643),
             (SCOPE, 187),
-            (SELFTEST, 230),
+            (SELFTEST, 240),
             (TABLES, 126),
         ] {
             assert_eq!(
@@ -208,9 +218,9 @@ mod tests {
                 path
             );
         }
-        // Parse-surface LoC.
-        assert_eq!(read_anchor(DMAR).lines().count(), 326);
-        assert_eq!(read_anchor(IVRS).lines().count(), 251);
+        // Parse-surface LoC (a-iommu-corr recount).
+        assert_eq!(read_anchor(DMAR).lines().count(), 334);
+        assert_eq!(read_anchor(IVRS).lines().count(), 284);
 
         // Bounds constants.
         let modrs = read_anchor(MODRS);
@@ -252,8 +262,10 @@ mod tests {
                 .map(|n| count_occurrences(&src, n))
                 .sum()
         };
-        assert_eq!(unsafe_of(INTEL_VTD), 22, "intel_vtd unsafe census drifted");
-        assert_eq!(unsafe_of(AMD_VI), 17, "amd_vi unsafe census drifted");
+        // a-iommu-corr recount: the non-allocating leaf walks are new
+        // unsafe fns (each with an unsafe deref block inside).
+        assert_eq!(unsafe_of(INTEL_VTD), 24, "intel_vtd unsafe census drifted");
+        assert_eq!(unsafe_of(AMD_VI), 21, "amd_vi unsafe census drifted");
         assert_eq!(unsafe_of(MODRS), 2, "mod.rs unsafe census drifted");
         for path in [
             AMD_ENC, BOUNDS, DOMAIN, FAULT, INTEL_CAPS, INTEL_ENC, INVSCOPE, INTEL_IR, SCOPE,
@@ -268,27 +280,36 @@ mod tests {
         }
     }
 
-    /// F-IOMMU-1-1 — `map_domain_range` propagates mid-range errors with
-    /// no unwind; the `!recorded` arm in `map_iova` covers only the
-    /// record-push failure and is itself `let _ =`-best-effort.
-    /// Pin the shape, not the fix — audit lane does not fix.
+    /// F-IOMMU-1-1 — FIXED by a-iommu-corr: `map_domain_range` runs a
+    /// per-page Err arm that totally unwinds the installed prefix
+    /// (non-allocating leaf clear + global/domain invalidate + residue
+    /// serial logs) — a leaf is recorded or torn down before Err
+    /// escapes, no third state. `map_iova`'s `!recorded` arm keeps the
+    /// defensive belt: typed residue logs, never a `let _ =` swallow.
     #[test]
     fn f_iommu_1_1_mid_range_no_unwind() {
         let intel_vtd = read_anchor(INTEL_VTD);
         let amd_vi = read_anchor(AMD_VI);
         let modrs = read_anchor(MODRS);
-        // Both twins iterate `map_domain_page(...)?` per page — no
-        // per-page error handling between the loop arms.
         let intel_map = fn_body(&intel_vtd, "pub fn map_domain_range(");
         assert!(intel_map.contains("for page in 0..pages"));
         assert!(intel_map.contains("map_domain_page("));
-        assert!(!intel_map.contains("let _ ="), "intel map gained an unwind");
+        assert!(!intel_map.contains("let _ ="), "intel map gained a swallow");
+        assert!(
+            intel_map.contains("unmap_domain_range") && intel_map.contains("map unwind"),
+            "intel map lost the total unwind"
+        );
         let amd_map = fn_body(&amd_vi, "pub fn map_domain_range(");
         assert!(amd_map.contains("for page in 0..pages"));
         assert!(amd_map.contains("map_domain_page("));
-        assert!(!amd_map.contains("let _ ="), "amd map gained an unwind");
-        // The manager's unwind arm exists but keys on `!recorded` — the
-        // record push that runs only after the whole range succeeds.
+        assert!(!amd_map.contains("let _ ="), "amd map gained a swallow");
+        assert!(
+            amd_map.contains("unmap_domain_range") && amd_map.contains("map unwind"),
+            "amd map lost the total unwind"
+        );
+        // The manager's defensive arm still keys on `!recorded` — after
+        // the in-backend unwind it is unreachable-but-kept residue
+        // armor, with typed logs instead of swallows.
         let map_iova = fn_body(&modrs, "pub fn map_iova(");
         assert!(map_iova.contains("if !recorded"));
         let range_pos = map_iova
@@ -301,33 +322,49 @@ mod tests {
             range_pos < recorded_pos,
             "the record arm no longer follows the range call"
         );
-        // The unwind's own unmap is best-effort.
-        let unwind_tail = &map_iova[recorded_pos..];
+        // Bound the tail at map_iova's own close — the fn_body slice
+        // over-extends through the dry-run twin into following methods.
+        let fn_end = map_iova[recorded_pos..]
+            .find("\n    }")
+            .map(|i| recorded_pos + i)
+            .unwrap_or(map_iova.len());
+        let unwind_tail = &map_iova[recorded_pos..fn_end];
         assert!(
-            unwind_tail.contains("let _ ="),
-            "the unwind arm's best-effort shape changed"
+            !unwind_tail.contains("let _ ="),
+            "the unwind arm regained a swallow"
+        );
+        assert!(
+            unwind_tail.contains("map_iova unwind residue"),
+            "the unwind arm lost residue logging"
         );
     }
 
-    /// F-IOMMU-1-2 — `amd_vi::flush_domain` encodes the invalidate for
+    /// F-IOMMU-1-2 — FIXED by a-iommu-corr: `amd_vi::flush_domain`
+    /// takes `Option<DmaDomainId>`; a Some(did) encodes the invalidate for
     /// domain 0 unconditionally while the encoder names a `domain_id`
     /// parameter no caller can reach.
     #[test]
     fn f_iommu_1_2_amd_flush_hardcodes_domain0() {
         let amd_vi = read_anchor(AMD_VI);
         let amd_enc = read_anchor(AMD_ENC);
+        // a-iommu-corr: `flush_domain` takes `Option<DmaDomainId>` and
+        // encodes the caller's did; `None` encodes 0xFFFF (all domains)
+        // for the genuinely-global form. The encode shape is kept.
         let flush = fn_body(&amd_vi, "pub fn flush_domain(");
         assert!(
-            flush.contains("encode_invalidate_iommu_pages(0)"),
-            "the hardcoded did-0 encode moved"
+            flush.contains("encode_invalidate_iommu_pages(domain"),
+            "flush_domain lost the did-parameterized encode"
         );
         assert!(amd_enc.contains("encode_invalidate_iommu_pages(domain_id: u16)"));
-        // Every caller site still invokes the domain-less shape.
+        // Caller sites pass the domain through.
         let modrs = read_anchor(MODRS);
-        assert!(modrs.contains("amd_vi::flush_domain(self)?"));
+        assert!(modrs.contains("amd_vi::flush_domain(self, Some(domain))"));
+        assert!(modrs.contains("amd_vi::flush_domain(self, None)"));
     }
 
-    /// F-IOMMU-1-3 — `dma_domain_map`/`dma_domain_unmap` never reach
+    /// F-IOMMU-1-3 — FIXED by a-iommu-corr (option (b) of the sanction):
+    /// `dma_domain_map` refuses `InvalidState` on DID-bound domains, and
+    /// `dma_domain_unmap` stays a subtractive drain. The claim-ledger arms
     /// the manager: the cap-space ledger is written and success returns
     /// without a hardware leg.
     #[test]
@@ -340,6 +377,12 @@ mod tests {
             !map.contains("SMOKE_MANAGER") && !map.contains("map_iova"),
             "dma_domain_map gained a hardware leg"
         );
+        // a-iommu-corr (option b): a domain bound to a hardware DID
+        // refuses the bookkeeping map with a typed InvalidState — no
+        // silent-success lie, no ledger double-claim.
+        assert!(map.contains("iommu_domain.is_some()"));
+        assert!(map.contains("InvalidState"));
+        assert!(map.contains("bookkeeping map refused"));
         let unmap = fn_body(&space, "pub(crate) fn dma_domain_unmap(");
         assert!(unmap.contains("mappings"));
         assert!(
@@ -353,7 +396,9 @@ mod tests {
         assert!(syscall.contains("unmap_domain_iova"));
     }
 
-    /// F-IOMMU-1-4 — the leaf write is unconditional and unmap removes
+    /// F-IOMMU-1-4 — FIXED by a-iommu-corr: `map_iova` refuses typed
+    /// `AlreadyMapped` on an overlapping IOVA before any install; unmap
+    /// still removes
     /// the FIRST exact-match record: no same-IOVA consult on the map side.
     #[test]
     fn f_iommu_1_4_no_same_iova_dedup() {
@@ -366,8 +411,13 @@ mod tests {
         assert!(amd_page.contains("write_volatile(leaf, encoded)"));
         // The record side: push without a same-IOVA consult; unmap
         // removes the first exact-match record.
+        // a-iommu-corr: the record layer now refuses a same-IOVA
+        // overlap with the typed `AlreadyMapped` before any install
+        // (the unconditional leaf write is unreachable-by-overlap under
+        // the leaf⇒record invariant).
         let map_iova = fn_body(&modrs, "pub fn map_iova(");
         assert!(map_iova.contains("DmaMapping {"));
+        assert!(map_iova.contains("AlreadyMapped"));
         assert!(
             !map_iova.contains("read_leaf_pte"),
             "map_iova gained a leaf consult"
@@ -376,7 +426,8 @@ mod tests {
         assert!(unmap_iova.contains("position(|mapping|"));
     }
 
-    /// F-IOMMU-1-5 — `allocate_table_block` pushes records inside the
+    /// F-IOMMU-1-5 — FIXED by a-iommu-corr: `allocate_table_block`
+    /// stages records all-or-nothing — the in-loop
     /// alloc loop: a mid-loop CapacityFull orphans the unrecorded tail
     /// of the buddy block.
     #[test]
@@ -387,37 +438,52 @@ mod tests {
         assert!(block.contains("for offset in 0..pages"));
         assert!(block.contains("push(PreparedTablePage {"));
         assert!(block.contains("map_err(|_| IommuError::CapacityFull)"));
-        // No free path on the error arm — the leak shape.
+        // a-iommu-corr: capacity is reserved BEFORE the buddy allocate,
+        // the per-page records are staged in a local list, and the
+        // block is freed on any Err — all-or-nothing commit.
+        assert!(block.contains("capacity()"), "capacity pre-check moved");
+        assert!(block.contains("staged"), "local staging moved");
         assert!(
-            !block.contains(".free("),
-            "allocate_table_block gained a free arm"
+            block.contains(".free(phys, order)"),
+            "allocate_table_block lost the free arm"
         );
     }
 
-    /// F-IOMMU-1-6 — `cap_nfr`'s `as u8` cast wraps NFR=0xFF to 0.
+    /// F-IOMMU-1-6 — FIXED by a-iommu-corr: `cap_nfr` returns u16 and
+    /// NFR=0xFF decodes to 256.
     #[test]
     fn f_iommu_1_6_cap_nfr_u8_wrap() {
+        // a-iommu-corr: widened to u16 — NFR=0xFF → 256 registers
+        // correctly, no u8 wrap.
         let intel_enc = read_anchor(INTEL_ENC);
-        assert!(intel_enc.contains("(((cap >> 40) & 0xff) + 1) as u8"));
+        assert!(intel_enc.contains("(((cap >> 40) & 0xff) + 1) as u16"));
+        assert!(intel_enc.contains("fault_regs: u16"));
         let caps = read_anchor(INTEL_CAPS);
         assert!(caps.contains("cap_nfr"));
+        assert!(caps.contains("frcd_offset(&self, index: u16)"));
     }
 
-    /// F-IOMMU-1-7 — unmap reuses the allocating leaf walk.
+    /// F-IOMMU-1-7 — FIXED by a-iommu-corr: unmap walks the
+    /// non-allocating `*_existing` leaf walk.
     #[test]
     fn f_iommu_1_7_unmap_allocates_pages() {
         let intel_vtd = read_anchor(INTEL_VTD);
         let amd_vi = read_anchor(AMD_VI);
+        // a-iommu-corr: the unmap walk is the new non-allocating
+        // read-only leaf walk (`*_existing`) — no phantom table pages
+        // are ever minted on a drain.
         let unmap = fn_body(&intel_vtd, "pub fn unmap_domain_range(");
         assert!(
-            unmap.contains("slpt_leaf(manager"),
-            "intel unmap no longer walks the allocating leaf"
+            !unmap.contains("slpt_leaf(manager"),
+            "intel unmap still walks the allocating leaf"
         );
+        assert!(unmap.contains("slpt_leaf_existing"));
         let amd_unmap = fn_body(&amd_vi, "pub fn unmap_domain_range(");
         assert!(
-            amd_unmap.contains("page_table_leaf(manager"),
-            "amd unmap no longer walks the allocating leaf"
+            !amd_unmap.contains("page_table_leaf(manager"),
+            "amd unmap still walks the allocating leaf"
         );
+        assert!(amd_unmap.contains("page_table_leaf_existing"));
         // The contrast: the read walk is non-allocating.
         let read = fn_body(&intel_vtd, "pub fn read_leaf_pte(");
         assert!(
@@ -428,7 +494,10 @@ mod tests {
         assert!(slpt_leaf.contains("allocate_table_page"));
     }
 
-    /// F-IOMMU-1-8 — `attach_and_program_device` programs the IRTE
+    /// F-IOMMU-1-8 — FIXED by a-iommu-corr: `attach_and_program_device`
+    /// keeps programming the IRTE (hardware needs the route live) but
+    /// carries the unwind internally — provenance lease + detach-mirror
+    /// teardown on every post-IRTE Err. Previously it programmed the IRTE
     /// before `attach_device` with no internal unwind; the boot
     /// selftest calls it bare.
     #[test]
@@ -442,17 +511,29 @@ mod tests {
             .find("attach_device")
             .expect("attach lost the assign leg");
         assert!(irte_pos < dev_pos, "IRTE-before-attach ordering moved");
-        // No internal unwind of the programmed IRTE between the IRTE
-        // program and the attach legs (the window the error edge leaves
-        // live).
+        // a-iommu-corr: hardware needs the IRTE first, so the unwind is
+        // carried INSIDE the function — the IRTE leg captures a
+        // `GateIrteLease` and every later failure tears down by
+        // provenance (context → blocked re-point → IRTE) with logged
+        // residue. Never a caller-must contract.
         assert!(
-            !attach[irte_pos..dev_pos].contains("unprogram"),
-            "attach_and_program_device gained an internal unwind"
+            attach.contains("GateIrteLease::capture"),
+            "attach lost the IRTE provenance capture"
+        );
+        assert!(
+            attach.contains("unprogram_irte_under_lease")
+                && attach.contains("unwind_attached_device"),
+            "attach lost the internal unwind"
+        );
+        assert!(
+            modrs.contains("attach unwind residue"),
+            "attach unwind lost residue logging"
         );
         // The covered contract exists only at the gate fn.
         let gate = fn_body(&modrs, "pub fn attach_gate_program_irte(");
         assert!(gate.contains("GateIrteLease::capture"));
-        // The bare caller fails soft with no unwind.
+        // The bare caller fails soft — the unwind now lives inside
+        // `attach_and_program_device` itself.
         let boot = read_anchor(BOOT_SELFTEST);
         assert!(boot.contains("attach_and_program_device(domain, dev.bdf)"));
         assert!(
@@ -461,19 +542,26 @@ mod tests {
         );
     }
 
-    /// F-IOMMU-1-9 — `held_binding_queue_armed` splits the index→entry
+    /// F-IOMMU-1-9 — FIXED by a-iommu-corr: `held_binding_queue_armed`
+    /// holds the VIRTIO_DEVICES lock once via `armed_notify_for_bdf`.
+    /// Previously it split the index→entry
     /// read across two VIRTIO_DEVICES holds; the drain arm's
     /// `armed_notify_for_bdf` is the single-hold sibling.
     #[test]
     fn f_iommu_1_9_two_hold_armed_read() {
         let modrs = read_anchor(MODRS);
         let handoff = read_anchor(HANDOFF);
+        // a-iommu-corr: the predicate is the single-hold sibling
+        // `armed_notify_for_bdf` — one VIRTIO_DEVICES hold reads
+        // active+bdf+queue_armed together (the two-hold index→entry
+        // pair could observe a torn read).
         let armed = fn_body(&modrs, "fn held_binding_queue_armed(");
-        assert!(armed.contains("entry_index_for_bdf"));
-        assert!(armed.contains("with_entry"));
-        // The single-hold sibling exists and is what the drain uses:
-        // `armed_notify_for_bdf` takes the table lock once and reads
-        // index+entry under it.
+        assert!(armed.contains("armed_notify_for_bdf"));
+        assert!(
+            !armed.contains("entry_index_for_bdf") && !armed.contains("with_entry"),
+            "held_binding_queue_armed still uses the two-hold read"
+        );
+        // The sibling's single-hold shape is the pinned truth.
         let notify = fn_body(&handoff, "pub fn armed_notify_for_bdf(");
         assert!(notify.contains("let table = VIRTIO_DEVICES.lock()"));
         assert!(notify.contains("queue_armed"));
@@ -485,14 +573,17 @@ mod tests {
         assert!(release.contains("held_binding_queue_armed"));
     }
 
-    /// F-IOMMU-1-10 — `hardware_programmed` is write-false-only and
+    /// F-IOMMU-1-10 — FIXED by a-iommu-corr: `hardware_programmed` is
+    /// removed outright. Previously it was write-false-only and
     /// never read: three sites total (decl + two stamps), no `true`.
     #[test]
     fn f_iommu_1_10_dead_hardware_programmed() {
+        // a-iommu-corr: the dead field is removed — zero occurrences,
+        // the record's presence in `assignments` is the truth.
         let modrs = read_anchor(MODRS);
         assert_eq!(
             count_occurrences(&modrs, "hardware_programmed"),
-            3,
+            0,
             "hardware_programmed census drifted"
         );
         assert!(!modrs.contains("hardware_programmed: true"));
@@ -502,51 +593,61 @@ mod tests {
             && !modrs.contains(".hardware_programmed)"));
     }
 
-    /// F-IOMMU-1-11 — `qi_submit_sync`'s descriptor bound is
-    /// `debug_assert!`-only.
+    /// F-IOMMU-1-11 — FIXED by a-iommu-corr: `qi_submit_sync` refuses
+    /// `CapacityFull` in release builds too; the `debug_assert!` stays
+    /// as the API-contract note (the IQH-skew note is inline).
     #[test]
     fn f_iommu_1_11_qi_submit_bound_debug_only() {
         let intel_vtd = read_anchor(INTEL_VTD);
         let qi = fn_body(&intel_vtd, "fn qi_submit_sync(");
         assert!(qi.contains("debug_assert!(descs.len() + 1 < QI_QUEUE_ENTRIES)"));
-        // No production refusal on the bound.
         assert!(
-            !qi.contains("return Err(IommuError::CapacityFull)"),
-            "qi_submit_sync gained a release-mode bound"
+            qi.contains("return Err(IommuError::CapacityFull)"),
+            "qi_submit_sync lost the release-mode bound"
         );
     }
 
-    /// F-IOMMU-1-12 — the IVHD device-entry walk advances a fixed
-    /// 4-byte stride with no entry-size dispatch.
+    /// F-IOMMU-1-12 — FIXED by a-iommu-corr: the walk advances by the
+    /// entry's own stride via `ivhd_entry_len` — 4 bytes <0x40, 8
+    /// bytes <0x80, the 0xF0 special's tail byte +22; any other type
+    /// refuses `InvalidIvrs` instead of mis-walking the block.
     #[test]
     fn f_iommu_1_12_ivhd_fixed_stride() {
         let ivrs = read_anchor(IVRS);
         let entries = fn_body(&ivrs, "fn parse_ivhd_device_entries(");
-        assert!(entries.contains("offset += 4"));
-        // No 8-byte entry-class dispatch.
-        for needle in ["0x42", "0x46", "0xF0", "0xf0"] {
-            assert!(
-                !entries.contains(needle),
-                "ivhd walk gained a type dispatch for {}",
-                needle
-            );
-        }
+        assert!(
+            !entries.contains("offset += 4"),
+            "the fixed 4-byte stride survived"
+        );
+        assert!(entries.contains("entry_len"));
+        // The stride table itself.
+        let len_fn = fn_body(&ivrs, "fn ivhd_entry_len(");
+        assert!(len_fn.contains("0x40") && len_fn.contains("0x80"));
+        assert!(len_fn.contains("0xf0"));
     }
 
-    /// F-IOMMU-1-13 — `unmap_iova` refuses on `authority.is_none()`,
-    /// reachable from `revoke_domain_mappings`'s drain loop.
+    /// F-IOMMU-1-13 — FIXED by a-iommu-corr: `unmap_iova` drains by
+    /// the record, not by authority presence — the
+    /// `authority.is_none()` refusal is gone (a subtractive op is
+    /// always safe). `revoke_domain_mappings`'s drain loop is
+    /// unwedgeable.
     #[test]
     fn f_iommu_1_13_unmap_authority_gate_wedge() {
         let modrs = read_anchor(MODRS);
         let unmap = fn_body(&modrs, "pub fn unmap_iova(");
-        assert!(unmap.contains("authority.is_none()"));
+        assert!(
+            !unmap.contains("authority.is_none()"),
+            "the authority gate survived on unmap"
+        );
         assert!(unmap.contains("PermissionDenied"));
         let revoke = fn_body(&modrs, "pub(crate) fn revoke_domain_mappings(");
         assert!(revoke.contains("unmap_iova("), "revoke lost the drain call");
     }
 
-    /// F-IOMMU-1-14 — DRHD refuses reserved flag bits; RMRR never reads
-    /// its flags byte; `register_base` sees only an alignment check.
+    /// F-IOMMU-1-14 — FIXED by a-iommu-corr: RMRR reads its reserved
+    /// field and refuses nonzero (stricter than the DRHD `&0xFE`
+    /// mask-refusal — QEMU emits 0), and `VtdRegs::map` bounds
+    /// `register_base` against the firmware memory map.
     #[test]
     fn f_iommu_1_14_dmar_reserved_asymmetry() {
         let dmar = read_anchor(DMAR);
@@ -556,22 +657,22 @@ mod tests {
         let rmrr = fn_body(&dmar, "fn parse_rmrr(");
         assert!(rmrr.contains("base > limit"), "rmrr lost the base>limit check");
         assert!(
-            !rmrr.contains("flags & 0xFE") && !rmrr.contains("flags"),
-            "rmrr gained flag validation"
+            rmrr.contains("read_u16(bytes, 4)"),
+            "rmrr lost the reserved-field refusal"
         );
-        // register_base's only downstream check is page alignment.
+        // register_base is bounded against the memory map.
         let intel_vtd = read_anchor(INTEL_VTD);
         let map = fn_body(&intel_vtd, "fn map(base: u64) -> Result<Self, IommuError>");
         assert!(map.contains("base & (PAGE_SIZE - 1) != 0"));
         assert!(
-            !map.contains("is_address_in_usable_ram")
-                && !map.contains("managed"),
-            "VtdRegs::map gained a memory-map sanity check"
+            map.contains("is_address_in_usable_ram"),
+            "VtdRegs::map lost the memory-map sanity check"
         );
     }
 
-    /// F-IOMMU-1-15 — the register-window maps use `map_page_no_flush`
-    /// with no TLB flush after the leaf write.
+    /// F-IOMMU-1-15 — FIXED by a-iommu-corr: every register-window leaf
+    /// write is followed by a local `invlpg` on the mapped VA (the
+    /// window's readers are this core only — LAPDIC-independent).
     #[test]
     fn f_iommu_1_15_register_window_no_flush() {
         let intel_vtd = read_anchor(INTEL_VTD);
@@ -579,25 +680,28 @@ mod tests {
         let extend = fn_body(&intel_vtd, "fn extend_window(");
         assert!(extend.contains("map_page_no_flush"));
         assert!(
-            !extend.contains("map_page("),
-            "extend_window switched to the flushing variant"
+            extend.contains("invlpg"),
+            "extend_window lost the per-page flush"
         );
         let amd_map = fn_body(&amd_vi, "fn map(base: u64) -> Result<Self, IommuError>");
         assert!(amd_map.contains("map_page_no_flush"));
-        assert!(!amd_map.contains("map_page("));
+        assert!(
+            amd_map.contains("invlpg"),
+            "amd regs map lost the per-page flush"
+        );
     }
 
-    /// F-IOMMU-1-16 — `quiesce_msi_route` writes the IRTE slot with no
-    /// bound vs the table's entry count.
+    /// F-IOMMU-1-16 — FIXED by a-iommu-corr: `quiesce_msi_route` bounds
+    /// the authored slot against the unit's live IR table via
+    /// `SMOKE_MANAGER.try_lock` (ISR-side — a contended lock or a
+    /// table-less unit skips the best-effort write).
     #[test]
     fn f_iommu_1_16_quiesce_unbounded_index() {
         let modrs = read_anchor(MODRS);
         let quiesce = fn_body(&modrs, "pub fn quiesce_msi_route(");
         assert!(quiesce.contains("slots.add(route.irte_index as usize * 2)"));
-        assert!(
-            !quiesce.contains("entries"),
-            "quiesce_msi_route gained an index bound"
-        );
+        assert!(quiesce.contains("try_lock"), "quiesce lost the ISR-safe bound read");
+        assert!(quiesce.contains("entries"), "quiesce lost the index bound");
         // The sibling shape: program_msi_irte validates.
         let intel_vtd = read_anchor(INTEL_VTD);
         let program = fn_body(&intel_vtd, "pub fn program_msi_irte(");
@@ -811,8 +915,8 @@ mod tests {
                 }
             }
         }
-        // Re-aimed (architect merge): lane-cut 145,088 + a-tcb-corr
-        // +492 + a-cnode-corr +248 = merged truth 145,828.
-        assert_eq!((files, loc), (248, 145_828), "kernel/src recount drifted");
+        // Re-aimed (a-iommu-corr): merged truth 145,828 + the corrective
+        // edits (+489) = 146,317.
+        assert_eq!((files, loc), (248, 146_317), "kernel/src recount drifted");
     }
 }

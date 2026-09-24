@@ -460,11 +460,14 @@ mod tests {
         // over the a-ipc-corr merged base.
         // Re-aim (a-tcb-corr): the TCB corrective's +491 LoC / +0
         // unsafe over the a-vmm-corr figure -> 145,828.
-        assert_eq!(loc, 145_828, "kernel/src LoC drifted: {loc}");
+        // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
+        // +6 unsafe / +2 asm! over the audit-merge figure ->
+        // 146,317 / 570 / 135.
+        assert_eq!(loc, 146_317, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
-        assert_eq!(uns, 564, "lexical unsafe count drifted: {uns}");
-        assert_eq!(asm, 133, "asm! count drifted: {asm}");
+        assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");
+        assert_eq!(asm, 135, "asm! count drifted: {asm}");
     }
 
     /// Re-aimed `r_comp_audit1` defect pins survived the merge at
