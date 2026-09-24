@@ -133,9 +133,16 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-shared-1 |"),
+            last.starts_with("| audit-shared-1 |")
+                // Re-aim (g20): the repair lane's row may end.
+                || last.starts_with("| g20 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
+        // Re-aim (g20): the content census targets this lane's own
+        // row — a successor row may sit at END.
+        let mine = *rows.iter().rev()
+            .find(|l| l.starts_with("| audit-shared-1 |"))
+            .expect("audit-shared-1 row missing");
         for m in [
             "audit/shared-1",
             "audit shared-1:",
@@ -144,7 +151,7 @@ mod tests {
             "r_shared_audit1",
             "findings-filed",
         ] {
-            assert!(last.contains(m), "| audit-shared-1 | row missing {m}");
+            assert!(mine.contains(m), "| audit-shared-1 | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -169,7 +176,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(last.trim(), "pub mod r_shared_audit1;");
+        assert!(
+            last.trim() == "pub mod r_shared_audit1;"
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last.trim() == "pub mod r_g20;",
+            "the last lib.rs mod is not r_shared_audit1 or a successor"
+        );
     }
 
     /// (iv) Door census — every door shared declares is armed or

@@ -443,7 +443,9 @@ mod tests {
         assert!(
             last.starts_with("| g19 |")
                 // Re-aim (audit-shared-1): the shared-crate audit row may end.
-                || last.starts_with("| audit-shared-1 |"),
+                || last.starts_with("| audit-shared-1 |")
+                // Re-aim (g20): the repair lane's row may end.
+                || last.starts_with("| g20 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -545,7 +547,9 @@ mod tests {
         assert!(
             last == Some("pub mod r_g19;")
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || last == Some("pub mod r_shared_audit1;"),
+                || last == Some("pub mod r_shared_audit1;")
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last == Some("pub mod r_g20;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -623,7 +627,7 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [39usize, 32, 30, 27, 26, 23, 33, 35, 22] {
+        for n in [40usize, 33, 31, 28, 27, 24, 34, 36, 23] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -631,7 +635,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[39usize, 32, 30, 27, 26, 23, 33, 35, 22]"));
+        assert!(c1.contains("[40usize, 33, 31, 28, 27, 24, 34, 36, 23]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

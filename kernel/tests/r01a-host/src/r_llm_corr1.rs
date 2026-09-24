@@ -239,7 +239,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's mod lands at END.
                 || last.trim() == "pub mod r_g19;"
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || last.trim() == "pub mod r_shared_audit1;",
+                || last.trim() == "pub mod r_shared_audit1;"
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last.trim() == "pub mod r_g20;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -730,7 +732,7 @@ mod tests {
         // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [39usize, 32, 30, 27, 26, 23, 33, 35, 22] {
+        for n in [40usize, 33, 31, 28, 27, 24, 34, 36, 23] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

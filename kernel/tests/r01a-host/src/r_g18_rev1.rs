@@ -73,11 +73,14 @@ mod tests {
         // calls gate.propose independently (ONE prod call site
         // shared by solo and seq — no second dispatch exists).
         let f = flat(&read_anchor(URT));
+        // Re-aim (g20): the stepper rides `parse_seq_repair` — the
+        // repair walk feeds the same Call arm; `at=next`/`seq+=1`/
+        // gate.propose ordering is verbatim.
         assert_in_order(
             &f,
             &[
                 "'seq:loop{",
-                "letcall=matchtc::parse_seq_at(cur,at){",
+                "letcall=matchtc::parse_seq_repair(cur,at,&mutrbuf){",
                 "at=next;",
                 "seq+=1;",
                 "ifseq>=2{",
@@ -199,11 +202,20 @@ mod tests {
             "a second propose site appeared — the per-call gate \
              must stay singular across solo and seq dispatch"
         );
+        // Re-aim (g20): the 'seq loop's ONE walk site is now
+        // `parse_seq_repair` — `parse_seq_at` keeps its shared def
+        // and its conformance probes; no second dispatch exists.
         assert_eq!(
-            urt.matches("parse_seq_at(").count(),
+            urt.matches("parse_seq_repair(").count(),
             1,
             "a second seq-walk site appeared — the 'seq loop owns \
              the walk"
+        );
+        assert_eq!(
+            urt.matches("parse_seq_at(").count(),
+            0,
+            "a raw `parse_seq_at` bypass appeared next to the \
+             repair-aware walk"
         );
         assert_eq!(
             urt.matches("run_line_ok(").count(),
@@ -295,6 +307,8 @@ mod tests {
                 || last.starts_with("| U")
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.starts_with("| g19")
+                // Re-aim (g20): the repair lane's row may end.
+                || last.starts_with("| g20")
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
@@ -363,7 +377,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's mod lands at END.
                 || last == Some("pub mod r_g19;")
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || last == Some("pub mod r_shared_audit1;"),
+                || last == Some("pub mod r_shared_audit1;")
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || last == Some("pub mod r_g20;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

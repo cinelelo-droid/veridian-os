@@ -171,7 +171,10 @@ mod tests {
             // gate, ai-g18 seq stepper, llm-r1-corr `$(` class,
             // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
             // Re-aim (g19): census at the merged truth.
-            (TOOLCALL, 2665usize),
+            // Re-aim (llm-r2-corr): +46 on toolcall (seq walk repair arm).
+            (TOOLCALL, 2711usize),
+            // Re-aim (g20): the 'seq walk's repair arm + the
+            // `repaired:` disclosure rows (+46).
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
@@ -179,7 +182,8 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             // Re-aim (llm-r2-corr): the span census grew +100 —
             // merged truth 1,526.
-            (ASTOOL, 1604),
+            (ASTOOL, 1936),
+            // Re-aim (g20): the repair ladder + stepper (+332).
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
@@ -189,7 +193,8 @@ mod tests {
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 664),
+            (ASK, 719),
+            // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),

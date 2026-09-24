@@ -9727,3 +9727,9 @@ pub mod r_g19;
 /// contract codecs, bound literals, twin-const parity, generation
 /// discipline; F-SHARED-1-1..7 filed; zero unsafe).
 pub mod r_shared_audit1;
+// G20 (ai/g20-toolrepair): bounded malformed tool-call repair —
+// `parse_seq_repair` canonicalizes `[[tool:`-ish spans one ladder
+// step (trim / case-fold / distance-1 snap / `]]` end-rebalance)
+// upstream of the identical parse+census+gate; `repaired:` names
+// every rewrite; zero authority minted, zero wire-shape change.
+pub mod r_g20;

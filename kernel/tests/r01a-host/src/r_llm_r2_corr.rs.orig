@@ -1,0 +1,616 @@
+//! Lane `corr/llm-r2` (llm-r2-corr): the corrective closing the
+//! llm-r1-rev review's three findings against `run_line_ok`'s
+//! `$(`-span census — F-LLM-R1-REV-1 (M), mutation riding inside
+//! spans through non-censused arms (`echo`'s `>`/`>>` redirect
+//! through `u14_write_gate`; leading `NAME=VAL` assigns through
+//! `u19`'s persistent `SHELL_VAR_*` table); F-LLM-R1-REV-2 (m),
+//! the raw-bytes-vs-post-expansion refuse-side divergence (a
+//! can't-know bound — named honestly, not weakened); and
+//! F-LLM-R1-REV-3 (n), the name-only census admitting
+//! undispatchable inner lines (`mem`/`lookup` carry no dispatch
+//! arm; `$(wc | echo)`/`$(cat | cat)` fail dispatch's own u21
+//! pipe-role census — and the identical `touch tmp:x | cat`
+//! gap at depth 0, same code path, same strength). Branch
+//! `corr/llm-r2`, ONE commit `llm r2 corr: ×3`, sidecar at
+//! `kernel/logs/solo-integration/llm-r2-corr.cmd.txt`, ONE
+//! `| llm-r2-corr |` row at `## U-ledger`'s END, `pub mod
+//! r_llm_r2_corr;` at lib.rs's END.
+//!
+//! What the pins prove without booting — every probe drives the
+//! REAL `#[path]`-mounted `run_line_ok`:
+//!
+//!   * F-LLM-R1-REV-1 FIXED — the gate's scan censuses `>`/`>>`
+//!     inside a span at the raw byte (quoted or not — cmd_echo's
+//!     `arg.find('>')` runs after the quote delimiters strip, so
+//!     a QUOTED `>` still redirects), and a leading `NAME=VAL`
+//!     word inside a span refuses through the same
+//!     `u19_assign_shape` membership dispatch consults (a span
+//!     is an expression; `$(X=1)` produces nothing). The
+//!     review's six admitted mutation legs now refuse; the
+//!     read-side class still admits.
+//!   * F-LLM-R1-REV-2 FIXED-AS-NAMED — the bound is named where
+//!     it lives: `run_line_ok`'s doc names the refuse-direction
+//!     divergence deliberate (the gate censuses as-written,
+//!     dispatch re-censuses post-expansion), and the pin probes
+//!     both directions: `x=$(echo 1) cat tmp:f` and `$(echo cat)
+//!     tmp:f` still refuse, `cat $(echo tmp:x)` still admits.
+//!   * F-LLM-R1-REV-3 FIXED — the census consults
+//!     dispatchability, not name membership, at BOTH depths:
+//!     `mem`/`lookup` refuse (`unknown command` inside the
+//!     confirmed exec), and the U21 produce-first/consume-last
+//!     pipe census applies to `nstages > 1` segments at depth 0
+//!     and inside `$(` alike — `touch tmp:x | cat` and
+//!     `$(wc | echo)` refuse at the gate exactly as dispatch's
+//!     `pipe: err unsupported` would.
+//!   * The consumer order is unchanged (run_verb_ok →
+//!     run_line_ok → TOOL_RUN_MAX → propose → `cl == line`
+//!     reparse → exec_line), the refusal stays the same typed
+//!     `run: verb not allowed`, kernel/src is untouched, and
+//!     the touched-file census cell is re-derived at this head
+//!     (assist_toolcall 1,426→1,526).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::read_anchor;
+
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/llm-r2-corr.cmd.txt";
+    const TOOLCALL_SHARED: &str = "shared/src/assist_toolcall.rs";
+    const TOOLCALL_URT: &str = "userland_rt/src/toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const CORR_MD: &str = "docs/llm-r2-corr.md";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} missing"));
+        let e = src[s..]
+            .find(end)
+            .map(|i| s + i)
+            .unwrap_or(src.len());
+        &src[s..e]
+    }
+
+    fn top_fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = tail[1..]
+            .find("\nfn ")
+            .or_else(|| tail[1..].find("\n    fn "))
+            .map(|i| 1 + i)
+            .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    fn assert_in_order(hay: &str, markers: &[&str]) {
+        let mut prev = 0usize;
+        for m in markers {
+            let idx = hay[prev..]
+                .find(m)
+                .map(|i| prev + i)
+                .unwrap_or_else(|| panic!("{m} not found"));
+            assert!(idx >= prev, "{m} out of order");
+            prev = idx + m.len();
+        }
+    }
+
+    // ── lane artifacts ──────────────────────────────────────────
+
+    /// `| llm-r2-corr |` is the last non-empty row of `##
+    /// U-ledger`, appended at END after `| llm-r1-rev |`.
+    #[test]
+    fn u_ledger_row_at_end() {
+        let tracker = read_anchor(TRACKER);
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
+        let ledger = &tracker[pos..];
+        let rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        let last = rows.last().expect("U-ledger has no rows");
+        assert!(
+            last.trim().starts_with("| llm-r2-corr |")
+                // Re-aim (audit-shell-1): the audit row may end.
+                || last.trim().starts_with("| audit-")
+                // Re-aim (g19): the memsearch lane's row may end.
+                || last.trim().starts_with("| g19"),
+            "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
+        );
+        let rev_pos = ledger
+            .find("| llm-r1-rev |")
+            .expect("review row missing");
+        let corr_pos = ledger
+            .find("| llm-r2-corr |")
+            .expect("corr row missing");
+        assert!(rev_pos < corr_pos, "corr row must follow review row");
+    }
+
+    /// The sidecar exists at the convention path and records the
+    /// mandated fields with the verbatim gate invocations.
+    #[test]
+    fn sidecar_present_with_gates() {
+        let side = read_anchor(SIDECAR);
+        for needle in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: corr/llm-r2",
+            "COMMITS:",
+            "SCOPE:",
+            "METHOD:",
+            "PINS:",
+            "GATES:",
+            "VERDICT:",
+            "cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml",
+            "tools/check-abi-freeze.sh",
+            "cargo check -p veridian-kernel",
+        ] {
+            assert!(side.contains(needle), "sidecar missing `{needle}`");
+        }
+    }
+
+    /// `pub mod r_llm_r2_corr;` is lib.rs's last decl — appended
+    /// at END after `r_llm_r1_rev` (successors re-aim this pin).
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let last = mods.last().expect("lib.rs has no mod decls");
+        // Re-aim (audit-shell-1): the audit mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_llm_r2_corr;"
+                || last.trim() == "pub mod r_s_audit2;"
+                // Re-aim (g19): the memsearch lane's mod lands at END.
+                || last.trim() == "pub mod r_g19;"
+                // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
+                || last.trim() == "pub mod r_shared_audit1;",
+            "the last mod is not r_llm_r2_corr's or a successor's: {last}"
+        );
+        let rev_pos = lib
+            .find("pub mod r_llm_r1_rev;")
+            .expect("review mod missing");
+        let corr_pos = lib
+            .find("pub mod r_llm_r2_corr;")
+            .expect("corr mod missing");
+        assert!(rev_pos < corr_pos, "corr mod must follow review mod");
+    }
+
+    /// The corrective report exists and names every finding id.
+    #[test]
+    fn corr_report_filed() {
+        let md = read_anchor(CORR_MD);
+        for needle in [
+            "F-LLM-R1-REV-1",
+            "F-LLM-R1-REV-2",
+            "F-LLM-R1-REV-3",
+            "FIXED",
+            "llm-r2-corr.cmd.txt",
+        ] {
+            assert!(md.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    // ── F-LLM-R1-REV-1 (M): mutation inside `$(` refused ────────
+
+    /// Live probes on the REAL `run_line_ok` (`#[path]`-mounted):
+    /// the review's six admitted mutation legs now REFUSE typed —
+    /// `>`/`>>` inside a span are censused at the raw byte (quoted
+    /// or not — `cmd_echo`'s `arg.find('>')` runs on the
+    /// quote-stripped arg, so a quoted `>` still redirects through
+    /// `u14_write_gate`), and a leading `NAME=VAL` word refuses
+    /// through the same `u19_assign_shape` membership dispatch
+    /// consults. The read-side class still admits — never
+    /// stricter than the grammar requires.
+    #[test]
+    fn f1_inner_mutation_legs_refuse_probes() {
+        use crate::assist_toolcall as tc;
+        for line in [
+            // The review's admitted redirect legs — now refuse.
+            "touch $(echo hi > tmp:x)",
+            "touch $(echo hi >> tmp:x)",
+            "touch $(echo a > tmp:x >> tmp:y)",
+            "cat $(echo hi > tmp:x)",
+            // `>` is censused at the raw byte — quoted legs
+            // refuse identically (delimiters strip before
+            // cmd_echo's redirect arm in production).
+            "touch \"$(echo hi > tmp:x)\"",
+            "touch $(echo \"hi > tmp:x\")",
+            "touch $(echo a > tmp:x && cat tmp:a)",
+            "touch $(echo a > tmp:x | wc)",
+            // Leading `NAME=VAL` inside a span — the persistent
+            // SHELL_VAR_* write — now refuses, bare or prefixed,
+            // single or repeated, in any stage position.
+            "touch $(X=1 cat tmp:x)",
+            "touch $(X=1 Y=2 cat tmp:x)",
+            "cat $(X=1 cat tmp:x)",
+            "$(X=1 cat tmp:x)",
+            "$(X=1)",
+            "touch $(X=1 cat tmp:x | wc)",
+            "touch $(cat tmp:a; X=1 cat tmp:b)",
+        ] {
+            assert!(
+                !tc::run_line_ok(line),
+                "a mutation leg the gate MUST refuse passed: {line}"
+            );
+        }
+        // The read-side class admits — the honest spans the
+        // sanctioned fix requires still pass.
+        for line in [
+            "cat $(echo tmp:x)",
+            "touch $(echo hi)",
+            "ls $(cat tmp:x)",
+            "cat $(ls; cat tmp:x)",
+            "cat $(ls | grep x)",
+            "touch $(find tmp:a | wc)",
+            "touch $(ls tmp:)",
+            "touch $(status 3)",
+        ] {
+            assert!(
+                tc::run_line_ok(line),
+                "a legitimate `$(` line refused — over-closed: {line}"
+            );
+        }
+    }
+
+    /// The F-1 mechanism pinned in merged source: the gate's scan
+    /// carries the `>` census arm inside `$(` at the raw byte, and
+    /// the stage census runs `run_assign_shape` on the head word
+    /// — the same membership `u19_assign_shape` dispatch consults.
+    /// `cmd_echo`'s redirect arm and `u19_store` stand unchanged —
+    /// the refusal moved to the census, the verbs never touched.
+    #[test]
+    fn f1_mutation_mechanism_now_censused() {
+        let tc_src = read_anchor(TOOLCALL_SHARED);
+        let tc = flat(&tc_src);
+        let gate = top_fn_body(
+            &tc_src,
+            "fn run_line_gate(line: &[u8], depth: usize) -> bool {",
+        );
+        let g = flat(gate);
+        for needle in [
+            // The `>` arm exists INSIDE the gate now.
+            "ifdepth!=0&&b==b'>'{returnfalse;}",
+            // The assign-head census inside the stage loop.
+            "run_assign_shape(&stage[..head_end])",
+            "letok=ifdepth==0{run_verb_union(verb)}else{run_subst_verb_ok(verb)};",
+        ] {
+            assert!(g.contains(needle), "gate missing F-1 arm `{needle}`");
+        }
+        let shell = flat(&read_anchor(SHELL));
+        for needle in [
+            "fncmd_echo(con:u64,arg:Option<&str>)",
+            "fnu14_write_gate<'a>(",
+            "u19_store(name,val)",
+            "staticmutSHELL_VAR_NAMES:",
+            "fnu19_assign_shape(",
+        ] {
+            assert!(shell.contains(needle), "shell machinery moved `{needle}`");
+        }
+        // The refusal stays the same typed class — no new text.
+        assert!(tc.contains("pubconstTOOL_REFUSED_RUN_VERB:&[u8]=b\"refusedrun:verbnotallowed\";"));
+    }
+
+    // ── F-LLM-R1-REV-2 (m): the named refuse-side bound ─────────
+
+    /// The raw-vs-expanded divergence pinned NAMED: the gate
+    /// censuses the line as-written while dispatch re-censuses
+    /// post-expansion — a `$(` inside a leading assign-word or in
+    /// head position moves the post-expansion head out of view,
+    /// so both legs refuse though the grammar would run them.
+    /// The divergence is refuse-side only — never the admit
+    /// direction — and `run_line_ok`'s doc names it deliberate.
+    #[test]
+    fn f2_refuse_side_divergence_named() {
+        use crate::assist_toolcall as tc;
+        // Refuse legs still refuse — the can't-know bound.
+        for line in [
+            "x=$(echo 1) cat tmp:f",
+            "X=$(cat tmp:f)",
+            "$(echo cat) tmp:f",
+            "$(echo cat)$(echo tmp:x)",
+        ] {
+            assert!(
+                !tc::run_line_ok(line),
+                "the named bound's refuse leg admitted: {line}"
+            );
+        }
+        // A span in arg position admits — the divergence is
+        // refuse-direction only, never admit-direction.
+        for line in ["cat $(echo tmp:x)", "touch $(echo hi)", "ls $(cat tmp:x)"] {
+            assert!(
+                tc::run_line_ok(line),
+                "a span in arg position refused: {line}"
+            );
+        }
+        // The bound is named where it lives — the gate's own doc.
+        let tc = flat(&read_anchor(TOOLCALL_SHARED));
+        for needle in [
+            "F-LLM-R1-REV-2",
+            "thegatecensuses",
+            "thelineASWRITTENwhiledispatchre-censusespost-expansion",
+            "refuse-side",
+        ] {
+            assert!(tc.contains(needle), "the bound is not named `{needle}`");
+        }
+    }
+
+    // ── F-LLM-R1-REV-3 (n): dispatchability + pipe census ───────
+
+    /// The census is dispatchability, not name membership, at
+    /// BOTH depths: `mem`/`lookup` are tool-tag verbs carrying no
+    /// dispatch arm (`unknown command` inside the confirmed exec),
+    /// and the u21 produce-first/consume-last census applies to
+    /// `nstages > 1` segments — `$(wc | echo)`, `$(cat | cat)`,
+    /// and the pre-existing depth-0 gap `touch tmp:x | cat` all
+    /// refuse at the gate exactly as `pipe: err unsupported`
+    /// would. Every admit in the sanctioned list holds.
+    #[test]
+    fn f3_dispatchable_and_pipe_census_probes() {
+        use crate::assist_toolcall as tc;
+        for line in [
+            // Undispatchable inner verbs — no arm exists.
+            "touch $(mem)",
+            "touch $(lookup x)",
+            // The u21 pipe-role census inside `$(`: `wc`/`cat`
+            // carry no produce/consume seat for these shapes.
+            "touch $(wc | echo)",
+            "touch $(cat | cat)",
+            // The same gap at depth 0 — same code path, same
+            // strength: mutate verbs and non-consuming tails
+            // inside a `|` chain refuse.
+            "touch tmp:x | cat",
+            "rm tmp:a | wc",
+            "ls | ls | ls",
+            "touch tmp:x | wc",
+            // A produce-only middle can never consume.
+            "ls | cat | wc",
+            // Depth-0's undispatchable heads — `run lookup x`
+            // would die `unknown command` inside the confirmed
+            // exec, so the census refuses instead.
+            "lookup x",
+            "mem",
+        ] {
+            assert!(
+                !tc::run_line_ok(line),
+                "an undispatchable shape the gate MUST refuse passed: {line}"
+            );
+        }
+        for line in [
+            // The sanctioned admits — dispatchable heads and
+            // well-formed pipes at both depths.
+            "touch $(ls tmp:)",
+            "touch $(find tmp:a | wc)",
+            "cat $(ls | grep x)",
+            "cat $(find tmp:a | wc)",
+            "cat $(ps | head)",
+            "cat $(grep x tmp:f | wc)",
+            // Depth-0 pipes shaped exactly as dispatch admits.
+            "find tmp:a | wc",
+            "ls | grep x",
+            "ls | grep x | wc",
+        ] {
+            assert!(
+                tc::run_line_ok(line),
+                "a well-formed pipe/dispatchable line refused: {line}"
+            );
+        }
+    }
+
+    /// The mechanism pinned: the pipe census mirrors dispatch's
+    /// U21 membership verbatim (`grep`/`wc`/`head`/`tail` consume;
+    /// `cat`/`ls`/`echo`/`find`/… produce-only), applied when a
+    /// segment holds more than one stage at BOTH depths, and the
+    /// dispatchability exclusion names `lookup`/`mem` at depth 0
+    /// while `run_subst_verb_ok` drops them at depth 1.
+    #[test]
+    fn f3_census_mechanism_pinned() {
+        let tc_src = read_anchor(TOOLCALL_SHARED);
+        let tc = flat(&tc_src);
+        for needle in [
+            "constRUN_PIPE_CONSUME:[&[u8];8]=",
+            "constRUN_PIPE_PRODUCE_ONLY:[&[u8];22]=",
+            "fnrun_pipe_produces(verb:&[u8])->bool{",
+            "fnrun_pipe_consumes(verb:&[u8])->bool{",
+            "RUN_PIPE_CONSUME.iter().chain(RUN_PIPE_PRODUCE_ONLY.iter()).any(|&v|v==verb)",
+            "ifnstages>1",
+            "stage_verbs[nstages]=verb;",
+            // The dispatchability arms — `lookup`/`mem` excluded
+            // at both depths (name-membership → dispatch's own
+            // arm-table membership).
+            "verb==b\"lookup\"||verb==b\"mem\"",
+            "verb!=b\"lookup\"&&verb!=b\"mem\"",
+        ] {
+            assert!(tc.contains(needle), "census machinery missing `{needle}`");
+        }
+        // The shell's own U21 census stands — the gate mirrors
+        // its membership, never calls into it.
+        let shell = flat(&read_anchor(SHELL));
+        for needle in [
+            "fnu21_produces(verb:&[u8])->bool",
+            "fnu21_consumes(verb:&[u8])->bool",
+        ] {
+            assert!(shell.contains(needle), "u21 census moved `{needle}`");
+        }
+    }
+
+    // ── invariants carried ──────────────────────────────────────
+
+    /// Purity holds across the grown census: verdicts are stable
+    /// under repeated and interleaved calls, and `run_line_gate`'s
+    /// body still carries no `static`/`unsafe`/`&raw` — every byte
+    /// of census state remains a local.
+    #[test]
+    fn gate_is_pure_across_calls() {
+        use crate::assist_toolcall as tc;
+        let cases = [
+            ("cat $(echo tmp:x)", true),
+            ("touch $(rm tmp:x)", false),
+            ("cat $(echo tmp:x)", true),
+            // The post-fix truth: the mutation legs refuse.
+            ("touch $(echo hi > tmp:x)", false),
+            ("touch $(X=1 cat tmp:x)", false),
+            ("touch $(wc | echo)", false),
+            ("touch $(rm tmp:x)", false),
+        ];
+        for (line, want) in cases {
+            assert_eq!(tc::run_line_ok(line), want, "verdict drift: {line}");
+        }
+        let tc_src = read_anchor(TOOLCALL_SHARED);
+        let gate = top_fn_body(
+            &tc_src,
+            "fn run_line_gate(line: &[u8], depth: usize) -> bool {",
+        );
+        let g = flat(gate);
+        for absent in ["static", "unsafe", "&raw"] {
+            assert!(
+                !g.contains(absent),
+                "run_line_gate carries captured state: `{absent}` present"
+            );
+        }
+    }
+
+    /// The consumer order is unchanged — `run_verb_ok →
+    /// run_line_ok → TOOL_RUN_MAX → propose → cl == line
+    /// reparse → exec_line` on the single `ToolCall::Run`
+    /// consumer — and the refusal text is the same typed
+    /// `run: verb not allowed` (no wire-shape change).
+    #[test]
+    fn consumer_order_unchanged() {
+        let urt = flat(&read_anchor(TOOLCALL_URT));
+        assert!(urt.contains("cl==line"), "byte-parity reparse moved");
+        assert_eq!(urt.matches("run_verb_ok(verb)").count(), 1);
+        assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
+        assert_eq!(urt.matches("gate.propose(").count(), 1);
+        assert_eq!(urt.matches("gate.exec_line(").count(), 1);
+        let exec = between(&urt, "tc::ToolCall::Run{line}", "}else{out.runs+=1;");
+        assert_in_order(
+            exec,
+            &[
+                "letverb=tc::run_verb(line);",
+                "if!tc::run_verb_ok(verb)",
+                "}elseif!tc::run_line_ok(line)",
+                "TOOL_REFUSED_RUN_VERB",
+                "}elseifout.runs>=tc::TOOL_RUN_MAX{",
+            ],
+        );
+        let shell = flat(&read_anchor(SHELL));
+        assert!(shell.contains("dispatch_line(self.con,line)"));
+    }
+
+    // ── re-aims / recount ───────────────────────────────────────
+
+    /// Every re-aim this lane applied is equal-or-greater and
+    /// marker-carrying: `pub mod r_llm_r2_corr;` lands beside the
+    /// review's admission in every union/disjunction (prior
+    /// admissions preserved), each touched file carries
+    /// `Re-aim (llm-r2-corr)`, and r_plat_wire2_rev's size table
+    /// grew +1 each.
+    #[test]
+    fn reaims_equal_or_greater_with_markers() {
+        let touched = [
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_g18_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_llm_rev1.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u23.rs",
+            "kernel/tests/r01a-host/src/r_u24.rs",
+            "kernel/tests/r01a-host/src/r_u25.rs",
+            "kernel/tests/r01a-host/src/r_u26.rs",
+            "kernel/tests/r01a-host/src/r_u27.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ];
+        let mut marked = 0usize;
+        for path in touched {
+            let src = read_anchor(path);
+            // This lane's decl admitted somewhere in the file.
+            assert!(
+                src.contains("\"pub mod r_llm_r2_corr;\""),
+                "{path}: corr lane's mod not admitted"
+            );
+            // Prior admission preserved.
+            assert!(
+                src.contains("r_llm_r1_rev"),
+                "{path}: the review lane's admission was dropped"
+            );
+            marked += src.matches("Re-aim (llm-r2-corr)").count();
+        }
+        assert!(
+            marked >= 25,
+            "fewer than 25 `Re-aim (llm-r2-corr)` markers landed: {marked}"
+        );
+        // r_urt_audit1 rides the census-cell class — no mod decl
+        // there; its touch is the re-derived ASTOOL count.
+        let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
+        assert!(ua.contains("(ASTOOL, 1604)") && ua.contains("Re-aim (llm-r2-corr)"),
+            "r_urt_audit1's census cell missing the re-aim");
+        // The size table grew +1 for each re-aimed union.
+        let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        // Re-aim (audit-shared-1): every union grew +1 again — the table
+        // now reads the post-audit sizes.
+        for n in ["39", "32", "30", "27", "26", "23", "33", "35", "22"] {
+            assert!(
+                pwr.contains(&format!("\", {n}),")),
+                "size table missing {n}"
+            );
+        }
+    }
+
+    /// The merged kernel/src recount stays at merged truth — this
+    /// lane touches shared/, tests/, docs/, logs/, and the tracker
+    /// only; the touched-file cell is re-derived at this head.
+    #[test]
+    fn merged_recount_cells_at_truth() {
+        let root = crate::source_pins::repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe fn").count()
+                        + t.matches("unsafe {").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_624, 570, 135),
+            "kernel/src recount drifted — this lane touches no kernel/src bytes"
+        );
+        // The touched-file cell at this tree's real count.
+        let count = |p: &str| read_anchor(p).lines().count();
+        // Re-aim (g19): +78 on assist_toolcall.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_604);
+    }
+}

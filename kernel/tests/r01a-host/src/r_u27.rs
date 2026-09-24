@@ -554,10 +554,14 @@ mod tests {
                 || last_any.starts_with("| audit-")
                 // Re-aim (llm-r1-rev): the review's `| llm-` row may land.
                 || last_any.starts_with("| llm-")
+                // Re-aim (g20): the repair lane's row may end.
+                || last_any.starts_with("| g20")
                 // Re-aim (u28): a successor `| U` wave row may end.
                 || last_any.starts_with("| U")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last_any.starts_with("| g19"),
+                || last_any.starts_with("| g19")
+                // Re-aim (g20): the repair lane's row may end.
+                || last_any.starts_with("| g20"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -619,7 +623,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's mod lands at END.
                 || *last_mod == "pub mod r_g19;"
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || *last_mod == "pub mod r_shared_audit1;",
+                || *last_mod == "pub mod r_shared_audit1;"
+                // Re-aim (g20): the repair lane's mod lands at END.
+                || *last_mod == "pub mod r_g20;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
