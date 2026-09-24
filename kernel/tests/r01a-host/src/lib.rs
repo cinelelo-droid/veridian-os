@@ -9409,3 +9409,12 @@ pub mod r_plat_audit1;
 // r_urt_r1_corr;` LAST, and the merged recount cells
 // 246/146,500/570/135.
 pub mod r_urt_r1_corr;
+
+// r_lo_rev1 — review/lo-1 lane pins (the audit-leftover-1 corrective
+// review): SOUND verdict — the USER_SPACE_LIMIT derivation, the
+// whole-extent checked-arith chain, the leaf belt on both map paths,
+// the object/ deletion census, the registry sweep + vision bound,
+// the notes' honesty, the TCG bound-arm evidence, the report shape,
+// the `| lo-rev-1 |` ledger row at END (`| lo` family whitelist), the
+// sidecar fields, lib.rs-END, and the merged recount cells.
+pub mod r_lo_rev1;

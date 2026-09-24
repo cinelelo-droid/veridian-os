@@ -568,9 +568,9 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 22] = [
+        const FAMILIES: [&str; 23] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
             "| corr", "| iommu-",
         ];

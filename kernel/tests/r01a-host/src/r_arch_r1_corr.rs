@@ -390,20 +390,20 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-")
-                    || next_row.starts_with("| corr")
-                    || next_row.starts_with("| ulib-")
-                    || next_row.starts_with("| u")
-                    || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| boot-")
-                    || next_row.starts_with("| U")
-                    || next_row.starts_with("| comp-")
-                    || next_row.starts_with("| sys")
-                    || next_row.starts_with("| ipc")
-                    || next_row.starts_with("| vmm-")
-                    || next_row.starts_with("| cnode-")
-                    || next_row.starts_with("| tcb-")
-                    || next_row.starts_with("| iommu-"),
+                    || next_row.starts_with("| a-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| corr") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| ulib-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| u") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| virt-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| boot-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| U") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| comp-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| sys") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| ipc") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| vmm-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| cnode-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| tcb-") || next_row.starts_with("| lo-")
+                    || next_row.starts_with("| iommu-") || next_row.starts_with("| lo-"),
                 "an unexpected U-ledger row follows arch-r1-corr: {next_row:?}"
             );
         }

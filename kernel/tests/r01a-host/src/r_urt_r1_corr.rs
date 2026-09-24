@@ -406,9 +406,9 @@ mod tests {
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 22] = [
+        const FAMILIES: [&str; 23] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
             "| corr", "| iommu-",
         ];
@@ -434,11 +434,16 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_urt_r1_corr;"),
-            "r_urt_r1_corr must be the LAST pub mod of lib.rs"
-        );
+        // Successor-whitelist (architect merge): review/audit lanes
+        // land their mods after — whitelisted successors only.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_lo_rev1;"];
+        let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                "unexpected mod after r_urt_r1_corr: {m}"
+            );
+        }
     }
 
     /// kernel/src recount cell — merged truth carried verbatim
