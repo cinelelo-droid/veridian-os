@@ -354,7 +354,9 @@ mod tests {
         assert!(
             last.starts_with("| g18-multitool") || last.starts_with("| llm-")
                 || last.starts_with("| g18-")
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (audit-shell-1): the audit row may end.
+                || last.starts_with("| audit-"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -447,7 +449,8 @@ mod tests {
                 || last == Some("pub mod r_llm_r1_rev;")
                 // Re-aim (u28): the history lane's mod lands at END.
                 || last == Some("pub mod r_u28;")
-                || last == Some("pub mod r_llm_r1_rev;")
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || last == Some("pub mod r_s_audit2;")
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last == Some("pub mod r_llm_r2_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"

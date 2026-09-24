@@ -376,7 +376,9 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u28;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_rev;")
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r2_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r2_corr;")
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_s_audit2;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -438,14 +440,14 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (llm-r1-rev): every union grew +1 again.
         // Re-aim (llm-r2-corr): every union grew +1 again.
-        for n in [36usize, 29, 27, 24, 23, 20, 30, 32, 19] {
+        for n in [37usize, 30, 28, 25, 24, 21, 31, 33, 20] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[36usize, 29, 27, 24, 23, 20, 30, 32, 19]"));
+        assert!(c1.contains("[37usize, 30, 28, 25, 24, 21, 31, 33, 20]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

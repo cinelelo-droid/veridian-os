@@ -529,7 +529,8 @@ mod tests {
                 || *last_mod == "pub mod r_g18_rev1;"
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || *last_mod == "pub mod r_g18_r1_corr;"
-                || *last_mod == "pub mod r_llm_r1_corr;"
+                // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+                || *last_mod == "pub mod r_s_audit2;"
                 // Re-aim (llm-r1-rev): the review lane's mod lands at END.
                 || *last_mod == "pub mod r_llm_r1_rev;"
                 || *last_mod == "pub mod r_llm_corr1;"

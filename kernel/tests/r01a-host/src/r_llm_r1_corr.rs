@@ -175,6 +175,8 @@ mod tests {
                 || last.trim() == "pub mod r_u27;"
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 || last.trim() == "pub mod r_llm_r1_rev;"
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || last.trim() == "pub mod r_s_audit2;"
                 // Re-aim (u28): the history lane's mod lands at END.
                 || last.trim() == "pub mod r_u28;"
                 || last.trim() == "pub mod r_llm_r1_rev;"

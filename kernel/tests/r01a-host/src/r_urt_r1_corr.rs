@@ -463,7 +463,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 30] = [
+        const SUCCESSORS: [&str; 31] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -494,14 +494,16 @@ mod tests {
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
-        // Re-aim (llm-rev-1): successor admitted at END.
-        // Re-aim (g18-rev-1): successor admitted at END.
-        // Re-aim (llm-r1-corr): successor admitted at END.
-        // Re-aim (u27): successor admitted at END.
-        // Re-aim (g18-r1-corr): successor admitted at END.
-        // Re-aim (llm-r1-rev): successor admitted at END.
-        // Re-aim (u28): successor admitted at END.
-        // Re-aim (llm-r2-corr): successor admitted at END.
+            "pub mod r_s_audit2;",
+        // Re-aim (audit-shell-1): successor admitted at END.
+// Re-aim (llm-rev-1): successor admitted at END.
+// Re-aim (g18-rev-1): successor admitted at END.
+// Re-aim (llm-r1-corr): successor admitted at END.
+// Re-aim (u27): successor admitted at END.
+// Re-aim (g18-r1-corr): successor admitted at END.
+// Re-aim (llm-r1-rev): successor admitted at END.
+// Re-aim (u28): successor admitted at END.
+// Re-aim (llm-r2-corr): successor admitted at END.
         ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {

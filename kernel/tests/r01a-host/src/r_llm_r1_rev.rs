@@ -103,7 +103,9 @@ mod tests {
                 // Re-aim (u28): the history lane's `| U` row may end.
                 || last.starts_with("| U")
                 // Re-aim (llm-r2-corr): the corrective's row may end.
-                || last.starts_with("| llm-r2-corr |"),
+                || last.starts_with("| llm-r2-corr |")
+                // Re-aim (audit-shell-1): the audit row may end.
+                || last.starts_with("| audit-"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -155,7 +157,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_llm_r1_rev;"
                 || last.trim() == "pub mod r_u28;"
-                || last.trim() == "pub mod r_llm_r2_corr;",
+                || last.trim() == "pub mod r_llm_r2_corr;"
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || last.trim() == "pub mod r_s_audit2;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -594,7 +598,7 @@ mod tests {
         // Re-aim (u28): every union grew +1 again.
         // Re-aim (llm-r2-corr): the corrective's admit grew every
         // union +1 again — the table now reads the post-fix sizes.
-        for n in ["36", "29", "27", "24", "23", "20", "30", "32", "19"] {
+        for n in ["37", "30", "28", "25", "24", "21", "31", "33", "20"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

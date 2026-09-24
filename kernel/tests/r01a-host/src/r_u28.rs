@@ -526,7 +526,9 @@ mod tests {
         let tail = &lib[mine + "pub mod r_u28;".len()..];
         for m in tail.lines().filter(|l| l.trim_start().starts_with("pub mod ")) {
             assert!(
-                m.trim() == "pub mod r_llm_r2_corr;",
+                m.trim() == "pub mod r_llm_r2_corr;"
+                    // Re-aim (audit-shell-1): the audit mod lands at END.
+                    || m.trim() == "pub mod r_s_audit2;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

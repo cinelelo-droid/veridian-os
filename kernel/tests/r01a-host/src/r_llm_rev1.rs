@@ -260,6 +260,8 @@ mod tests {
                 || last.trim() == "pub mod r_llm_r1_corr;"
                 // Re-aim (u27): the glob lane's mod may sit at END.
                 || last.trim() == "pub mod r_u27;"
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || last.trim() == "pub mod r_s_audit2;"
                 || last.trim() == "pub mod r_g18_rev1;"
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || last.trim() == "pub mod r_g18_r1_corr;"

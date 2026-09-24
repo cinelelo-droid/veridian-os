@@ -592,7 +592,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 18] = [
+        const SUCCESSORS: [&str; 19] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -611,14 +611,16 @@ mod tests {
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
-        // Re-aim (llm-rev-1): successor admitted at END.
-        // Re-aim (g18-rev-1): successor admitted at END.
-        // Re-aim (llm-r1-corr): successor admitted at END.
-        // Re-aim (u27): successor admitted at END.
-        // Re-aim (g18-r1-corr): successor admitted at END.
-        // Re-aim (llm-r1-rev): successor admitted at END.
-        // Re-aim (u28): successor admitted at END.
-        // Re-aim (llm-r2-corr): successor admitted at END.
+            "pub mod r_s_audit2;",
+        // Re-aim (audit-shell-1): successor admitted at END.
+// Re-aim (llm-rev-1): successor admitted at END.
+// Re-aim (g18-rev-1): successor admitted at END.
+// Re-aim (llm-r1-corr): successor admitted at END.
+// Re-aim (u27): successor admitted at END.
+// Re-aim (g18-r1-corr): successor admitted at END.
+// Re-aim (llm-r1-rev): successor admitted at END.
+// Re-aim (u28): successor admitted at END.
+// Re-aim (llm-r2-corr): successor admitted at END.
         ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -660,7 +662,9 @@ for m in &mods[mine + 1..] {
                 || *last_mod == "pub mod r_u28;"
                 || *last_mod == "pub mod r_llm_r1_rev;"
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || *last_mod == "pub mod r_llm_r2_corr;",
+                || *last_mod == "pub mod r_llm_r2_corr;"
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || *last_mod == "pub mod r_s_audit2;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

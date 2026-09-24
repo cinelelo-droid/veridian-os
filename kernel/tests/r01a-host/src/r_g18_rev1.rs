@@ -293,6 +293,8 @@ mod tests {
         assert!(
             last.starts_with("| g18-rev-1") || last.starts_with("| llm-")
                 || last.starts_with("| U")
+                // Re-aim (audit-shell-1): the audit row may end.
+                || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
                 || last.starts_with("| g18-"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
@@ -351,6 +353,8 @@ mod tests {
                 || last == Some("pub mod r_llm_r1_rev;")
                 // Re-aim (u28): the history lane's mod lands at END.
                 || last == Some("pub mod r_u28;")
+                // Re-aim (audit-shell-1): the audit mod lands at END.
+                || last == Some("pub mod r_s_audit2;")
                 || last == Some("pub mod r_llm_r1_rev;")
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last == Some("pub mod r_llm_r2_corr;"),

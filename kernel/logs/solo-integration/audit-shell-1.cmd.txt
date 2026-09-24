@@ -1,141 +1,137 @@
-# audit-shell-1 — fourth external audit: shell/userland client-
-# executed surface (every shell verb + the shared userland_rt pull
-# machinery + the toolcall exec surface + the provider-side
-# session/pull machinery they ride)
-# lane: audit/shell-1 off hoplite/parion-f1e092d0 (head 2893ab0a —
-#        parallel lanes in flight: a-i1-corr (init/, kernel/,
-#        registry/ — disjoint), G13 (user/ask/ — disjoint),
-#        U14 (shell/src/main.rs — in flight, will add
-#        mkdir/touch/head/wc/rmdir — audited what exists at HEAD,
-#        named in-flight)
+# audit-shell-1 — 27th dedicated external audit, second wave on
+# shell/src/main.rs (~9,370 LoC): the shell's own command semantics —
+# bound census over every sized buffer/cap, expansion order
+# (u19_expand → u25 `$(` → u27 glob), consent/gate reachability,
+# rc/`source` semantics, ~60-verb effect parity, state-machine wedge
+# recovery. Wave-1 (`2893ab0a`, report docs/audits/AUDIT-REPORT-
+# SHELL-TRACK-1.md) carried the U6–U13 request/pull surface; its 5
+# A-S1-* findings verified CLOSED at tip 2c58fb7a.
+# lane: audit/shell-1 off hoplite/parion-f1e092d0 (tip 2c58fb7a)
 
-TIMESTAMP: 2026-09-23
-RUNNER: devin (session devin-83e868a0d45149bfa674616c9eedfef2)
-BASE: hoplite/parion-f1e092d0 @ 2893ab0a
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-88595881de574dc9ad4507f839241cfa)
+BASE: hoplite/parion-f1e092d0 @ a453befd (merged; lane work anchored at 2c58fb7a anchors — verified current)
 BRANCH: audit/shell-1
-COMMITS: audit shell-1: ×1
-SCOPE: shell/src/main.rs (all verbs + dispatch: ls/cat/write/append/
-       rm/cp/mv/grep/stat/tail/ask/tool/toolrep/run/kill/status/ps/
-       mounts/help/echo/hello/quit — bounds consts COPY_MAX_BYTES/
-       GREP_PAT_MAX/GREP_ROW_MAX/GREP_LINE_MAX/LINE_CAP/
-       VFS_READ_WINDOW, u13_err/fs_err_show/fs_err_tag/pm_err_tag,
-       helpers resolve_ns/fs_open/vfs_hello/vfs_bye/fs_open_name/
-       fs_create/fs_write_all/fs_seek/fs_stat/fs_delete/fs_ls/
-       vfs_cat_body/fs_stat_typed/fs_close_fd/fs_copy/con_write_utf8/
-       grep_row + the pm legs pm_open/pm_close/pm_pull_words/pm_ps/
-       pm_budget/parse_pid/cmd_run/cmd_kill/cmd_status + rust_entry);
-       userland_rt/src/lib.rs (call_words/deadlines, next_word,
-       PullWord/d3_pull_word/spawn_pull_word, pull_bounded/PullDrain,
-       d3_pull_bounded, vfs_read_bulk, lookup/register);
-       userland_rt/src/toolcall.rs (ls_rows/exec_cat/mem_census/
-       exec_write/exec_ps/exec_status/tool_loop — the corrected
-       bounded-pull surface sharing the helpers);
-       shared/src/d3_contract.rs (op alphabet + sentinels +
-       A-31-BLK/A-U6-VFS/A-U12-BULK amendments); shared/src/
-       d3_session.rs (per-session pull_len/pull_off, arm/lapse/
-       pull_next, owns_fd); shared/src/spawn_contract.rs (pm v2
-       alphabet + row geometry); tmpfs/src/main.rs (provider side —
-       per-session SESS_STAGE, per-fd cursor advance-at-arm, fd
-       generation, proven-dead sweep, census-vs-create hold);
-       vfs_server/src/main.rs (the read-only refusal arm);
-       libveridian/src/ipc.rs (ServiceName::from_str 32-B verbatim);
-       TRACK-U-NATIVE-USERLAND.md U-ledger rows U6..U13 (claims);
-       kernel/logs/solo-integration/u13-utils.cmd.txt (TCG evidence;
-       u14-*.cmd.txt absent — in flight). Read-only lane — report +
-       pins + ledger row + this sidecar only; zero functional edits.
-VERDICT: findings-filed — 0c/0M/3m/2n.
-       A-S1-1 (minor, fail-open/data-integrity — the m-G3-1/A-G1-1
-       class on the unconverted consumers): the shell's hand-rolled
-       pull legs never adopted pull_bounded/spawn_pull_word — sentinel
-       -aliased payload words + lapsed NEXT replies fold silently
-       mid-window across fs_ls (:691-693), vfs_cat_body (:863-866 —
-       also folds typed-ERR-as-data, bare-0x37 only), cmd_tail
-       (:1797-1798), pm_ps (:499-504), pm_pull_words (:465-471),
-       cmd_status (:410-414). Deterministic arms: file named "5"/"7"
-       or byte_len 53/55 folds ls; proc named "w"/"x" or pid 119/120
-       folds ps/status; u64::MAX-1 slips the pm fold as row data
-       (bogus pid printed); cursor advances at arm (tmpfs :438/:473)
-       so an un-pulled tail is a real silent hole. Consequence:
-       authoritative output presented complete while truncated.
-       A-S1-2 (minor): cmd_grep consumes vfs_read_bulk's folded
-       short-Ok (Ambiguous/Lapsed => Ok(got*8), lib.rs:585-588) with
-       no n<want bound — the fs_copy companion (:1341) grep lacks;
-       got=0 → clean-EOF → wrong no-match; partial window → silent
-       hole; n=got*8 counts ≤7-B stage pad as content scanned.
-       A-S1-3 (minor): VFS_NAME_CAP gate absent on rm/append/stat/
-       tail/run — ServiceName::from_str truncates verbatim at 32
-       (ipc.rs:13) → rm deletes / append writes / stat+tail read /
-       run spawns a truncated-prefix collision object, silently
-       (console prints the operand verbatim, not the resolved name).
-       In-namespace bounded (R-U-4 intact).
-       A-S1-4 (note): empty-output arms — cmd_status got<6 prints
-       nothing (:420-422); pm_budget non-ACK/short pull returns
-       silently (:523-534).
-       A-S1-5 (note): marker fidelity — cmd_stat rides lossy fs_stat
-       (non-CHUNK → Err(D3_OP_ERR) squash, :794-795 → `stat: err err`
-       even on not-found; fs_stat_typed exists); vfs_cat_body
-       docstring claims a COM1 marker the request-level ERR arm
-       never prints (:852-860 vs :830-831).
+COMMITS: audit shell-1: ×8
+SCOPE: shell/src/main.rs full read (all ~60 verbs + dispatch_line
+       scanner + con_read_line/con_write + u19_expand/u25_subst/
+       u27_glob expansion legs + u23 if/for/while + u26 rc/`source`
+       runner + u17 epoch/read/scan helpers + pm legs + cmd_* census
+       + rust_entry); shared/src/d3_session.rs (bind idempotence /
+       release / owns_fd); tmpfs/src/main.rs (D3_OP_CLOSE→release,
+       NO_SESSION replies, proven-dead sweeps); shared/src/
+       assist_toolcall.rs (TOOL_VERBS/TOOL_RUN_VERBS/run_subst_verb_
+       ok/run_line_ok — the consent gate alphabet); shared/src/
+       d3_contract.rs (d3_wire_name_ok NUL-only validation);
+       userland_rt/src/lib.rs (pull_bounded fold classes,
+       vfs_read_bulk); kernel/tests/r01a-host (pin conventions);
+       TRACK-U-NATIVE-USERLAND.md ## U-ledger. Read-only lane —
+       report + pins + ledger row + this sidecar only; zero
+       functional edits to shell/, kernel/src, user/, init/,
+       bootloader/, shared/, assist_engine/, assistant/, llm_agent/.
 
-AXIS EVIDENCE (all anchors re-derived at 2893ab0a):
-1. Verb bounds — every byte/row/line cap holds as designed:
-   COPY_MAX_BYTES=8192 pre-dst via fs_stat_typed + want=min(4096,
-   flen-copied) + n<want + buf[..want] (never the pad); grep refuses
-   pat>64 before door open; ≤16 rows + +N more; 160-B line + +trunc;
-   LINE_CAP=128; parse_pid ≤20 checked; pm_budget buf[42]≥30 words;
-   tool layer TOOL_ROW_MAX/RESULT_MAX/WRITE_TEXT_MAX/MEM_FILES_MAX.
-   No leg exceeds a bound via chunked pulls — folds truncate only.
-2. Typed-refusal totality — every request-level arm emits (usage/
-   not-registered/u13_err+fs_err_show code-lockstep/pm_err_tag/
-   bare-name gates/blk: read-only/U13 lattice verbatim); the silent
-   arms are the pull folds + two empty-output arms — filed.
-3. R-U-4 write scope — CONFORMANT: resolve_ns closed alphabet
-   (tmp:/blk:/bare→vfs); bare-name gates on write/append/rm/cp/mv;
-   blk: earns wire read-only=8 (vfs_server:818-820); flat 32-B names
-   = no traversal semantics (no .. / absolute-path authority);
-   exec_write binds "tmpfs" verbatim; no assist/registry door in
-   shell vocabulary.
-4. D3 window independence — CONFORMANT: per-session pull_len/pull_off
-   + SESS_STAGE[idx]; owns_fd per session; TFd.generation m-U2-2;
-   lapse_pull on non-NEXT; proven-dead sweep on sessions-full;
-   fs_close_fd/vfs_bye+cnode_revoke on every arm — no fd/door leaks.
-5. Ledger claim fidelity — CONFORMANT: U6 ops 0x44-0x49 + READ_BULK
-   0x4A top (no 0x4B); U8 KILL 0x79/BUDGET 0x7A/VERSION 2/ROWS 6/
-   KILLED 3; U11 pool 3760/4/3888 + buf[42]; U12 BULK_MAX 4096 +
-   SESS_STAGE resize + vfs_read_bulk; U13 bounds/refusals/TCG legs +
-   helpers all at anchor; U-corr2 sweeps + generation fds; abi-freeze
-   byte-identical; u13 sidecar's +1808 more/matched=1824 honestly
-   detail_missing (TCG-unreachable, pin-verified; refused + grep:
-   err code=4294967295 observed — the honest verdict class).
-6. grep/copy arithmetic — exact: shown<16 delivers 16; matched-shown
-   exact +N more; ltrunc→+trunc parity; last-line-no-newline counted
-   once; want=min(D3_BULK_MAX,flen-copied) byte-exact; the fold's
-   byte count is the lie (A-S1-2), not the caps.
+VERDICT: findings-filed — 0c/2M/6m/8n.
+       F-SHELL-1-1 (major — silent input truncation minting a
+       different operand): con_read_line (:301-306) drops bytes past
+       LINE_CAP=128 with no marker while the rx worker echoes every
+       byte (:254-256) — the operator sees the full line, the shell
+       dispatches its 128-byte prefix; mutation-reachable via
+       rm/write/cp. F-SHELL-1-2 (major — wrong effect, reachable on
+       ordinary scripted content): u26_run_file (:9094-9264) holds
+       the ep epoch across scan+per-row dispatch while an inner
+       same-provider verb's vfs_bye→D3_OP_CLOSE→release(tid) kills
+       it — `source: err no-session` aborts mid-file; remaining rows
+       silently never dispatch. F-SHELL-1-3..8 (minor): sentinel
+       bytes 0x01-0x04 reach dispatch_line's scanner via rc/source
+       rows (literal 0x01 mints a pipe split — blast capped read-
+       only by U21 census) and via provider-returned names into
+       operands; u17_cut_fields unchecked u64 fold wraps a >20-digit
+       -f index into the wrong field; pm_budget row compositions
+       ride unchecked push_* writes into line[96]/line[80] + buf[42]
+       silent clip (provider-trust bound); every fs_write_all-loop
+       verb leaves the partial destination on mid-write ERR while
+       fs_copy deletes its partial (fidelity asymmetry); `rc: line
+       cap` is journal-only where `line too long` is console-
+       refused; non-UTF8 args fold to None with three divergent
+       postures (silent blank echo / bare ls/du wrong-effect /
+       usage-refuse).
 
-PINS: kernel/tests/r01a-host/src/r_s_audit1.rs ×11 — report presence
-  + sections + verdict token; findings' field blocks ×5; A-S1-1's
-  fold anchors (fs_ls/vfs_cat_body/pm loops + un-reached machinery +
-  cursor-at-arm + per-session pull/fd) + host-side fold arithmetic
-  reproducer (name "5"/len 53-55/name "x"/pid 119-120/typed-ERR-as-
-  data/MAX-1 slip); A-S1-2's contract vs grep's absent bound +
-  fs_copy's n<want; A-S1-3's gate presence/absence per verb +
-  from_str truncation; A-S1-4's silent-arm anchors; A-S1-5's squash
-  + docstring-overclaim anchors; conformant anchors (resolve_ns +
-  bare gates + RO arm + exec_write tmpfs + bounds consts + lattice
-  strings + ledger claims incl. pool/spawn-v2/ops/pm_budget buf +
-  no-0x4B); coverage-matrix legs + bound classes; ledger-row-END +
-  sidecar fields.
+AXIS EVIDENCE (closed classes, probe-named):
+  1. Bound census — every sized constant enumerated at tip
+     (LINE_CAP/VFS_NAME_CAP/VFS_READ_WINDOW/COPY_MAX_BYTES/GREP_*/
+     HEAD_*/WC_*/DU_*/FIND_*/TAIL_*/ECHO_*/DIFF_*/CMP_*/CUT_*/TR_*/
+     FILE_SAMPLE/CHAIN_MAX/SED_*/PIPE_*/SUBST_*/GLOB_*/FOR_*/
+     WHILE_*/TEST_*/SHELL_VARS_MAX/CONFIRM_LINE_MAX/EDIT_*/RC_*/
+     SOURCE_DEPTH_MAX — 46 consts) — every overflow arm classified
+     typed-refuse vs silent; silent classes are F-1/F-5/F-7.
+  2. Expansion order verified at the dispatch scanner (:5425-5448)
+     and the u25/u27 legs — `rm tmp:$(echo 'a b')` splits (the
+     divergent-documented class); glob de-mark verified on all emit
+     paths incl. the two chain-skip displays.
+  3. Consent/gate reachability CLOSED — TOOL_RUN_VERBS=[write,
+     append,rm,cp,mv,mkdir,touch,rmdir,sed] covers every mutation
+     verb; run_subst_verb_ok bounds the `$(` inner census to
+     echo∪TOOL_VERBS−write; run_line_ok replays dispatch's scan
+     verbatim; eval/tag paths re-run the full line through it.
+  4. rc/`source` — malformed rows carry typed `: line too long`/
+     census markers; quit-family boot-swallow verified; rc exports
+     single-apply; SOURCE_DEPTH_MAX=2 typed.
+  5. Verb parity — ~60 verbs spot-verified against help/name;
+     divergences are the filed findings or the documented notes.
+  6. State-machine — multi-line constructs, Ctrl-C/depth/var
+     exhaustion recover to a clean prompt (WHILE_MAX_ITER/
+     SHELL_VARS_MAX/CONFIRM_LINE_MAX typed refusals; no wedge arm
+     found).
+
+PINS: kernel/tests/r01a-host/src/r_s_audit2.rs ×13 (+`pub mod
+  r_s_audit2;` at lib.rs END) — report presence + sections +
+  verdict `0c/2M/6m/8n`; per-finding field blocks ×8 with live
+  anchors; F-1 silent-drop anchors + host truncation-arithmetic
+  reproducer; F-2 epoch/teardown anchors; F-3 sentinel-reach
+  anchors + U21 mutating-verb census ban; F-4 wrap-arithmetic
+  reproducer (18446744073709551617→1); F-5 line[96]/line[80]/
+  buf[42] bound math; F-6 partial-write residual census; F-7
+  journal-vs-console asymmetry; F-8 from_utf8().ok() fold count
+  ≥30; bound-census 46-const pins; closed-class probes;
+  ledger-END + sidecar fields. Re-aims at equal-or-greater
+  (`Re-aim (audit-shell-1 w2)` markers): 14 SUCCESSORS unions +1
+  admit `pub mod r_s_audit2;` (r_g17 14→15, r_iommu_r1_corr 33→34,
+  r_lo_rev1 26→27, r_pci_rev1 24→25, r_pci_rev1_corr 21→22,
+  r_plat_rev1 20→21, r_plat_wire2 12→13, r_plat_wire2_rev 11→12,
+  r_plat_wire_r1_corr 16→17, r_plat_wire_rev1 17→18, r_u22 15→16,
+  r_u23 10→11, r_urt_r1_corr 27→28, r_urt_rev1 29→30);
+  r_plat_wire2_rev cases +1 ×9; r_llm_corr1 + r_g18_r1_corr size
+  tables re-derived; 11 last-mod disjunctions admit it; r_llm_
+  audit1 LAST_OK 10→11; `| audit-` last-row family admitted in
+  r_g18/r_g18_rev1/r_llm_corr1/r_u27 (prior whitelists already
+  carried `| audit-`).
 
 GATES:
   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
-    → test result: ok. 3068 passed; 0 failed; 19 ignored
-      (3057 at-HEAD baseline + this lane's 11 r_s_audit1
-      pins; 19 doctests pass in the doctest target)
-  tools/check-abi-freeze.sh → PASS: frozen surface identical to
-      committed manifest (exit 0)
+    --lib
+    → test result: ok. 4392 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.74s
+      (post-merge tree — upstream tip advanced to `a453befd`
+      (llm-r1-rev) mid-lane; union-resolved per convention,
+      stricts re-aimed)
+  bash tools/check-abi-freeze.sh
+    → PASS: frozen surface identical to committed manifest
+  cargo check -p veridian-kernel
+    → Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 13.80s (532 warnings — lint class, zero errors)
+  cargo check -p veridian-kernel --features pci-program
+    → Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 0.04s (1014 warnings — lint class, zero errors)
+  cargo check --manifest-path shell/Cargo.toml
+    → Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 0.61s
 
-HOLD DISCHARGE: audit: cycle delivered — findings-filed (0c/0M/3m/2n).
-  No fabricated severities; CONFORMANT only where evidence stands at
-  anchor; parallel-lane files read-only, deltas excluded; U14's
-  in-flight verbs named, not audited (absent at HEAD).
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/2M/6m/8n). No fabricated severities; every claim verified
+  against merged source at tip 2c58fb7a; closed-classes census
+  enumerates what held + the probe used; wave-1 A-S1-* findings
+  re-verified CLOSED at tip; findings filed, not fixed — the lane
+  is read-only on source by contract; TCG-only evidence class —
+  no TCG leg exercises the deterministic repros (named gap; host
+  arithmetic reproducers stand in for F-1/F-4).

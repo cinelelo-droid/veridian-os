@@ -550,6 +550,8 @@ mod tests {
             last_any.starts_with("| U27")
                 // Re-aim (g18-r1-corr): the corrective's row may land at END.
                 || last_any.starts_with("| g18-")
+                // Re-aim (audit-shell-1 w2): the `| audit-` family may end the ledger.
+                || last_any.starts_with("| audit-")
                 // Re-aim (llm-r1-rev): the review's `| llm-` row may land.
                 || last_any.starts_with("| llm-")
                 // Re-aim (u28): a successor `| U` wave row may end.
@@ -604,6 +606,8 @@ mod tests {
         // Re-aim (g18-r1-corr): the corrective's mod may sit at END.
         assert!(
             *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;"
+                // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+                || *last_mod == "pub mod r_s_audit2;"
                 // Re-aim (llm-r1-rev): the review lane's mod may sit at END.
                 || *last_mod == "pub mod r_llm_r1_rev;"
                 || *last_mod == "pub mod r_u28;"

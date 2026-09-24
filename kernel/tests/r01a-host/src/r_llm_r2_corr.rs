@@ -111,10 +111,11 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
-        assert_eq!(
-            last.trim().starts_with("| llm-r2-corr |"),
-            true,
-            "the last U-ledger row is not llm-r2-corr's: {last}"
+        assert!(
+            last.trim().starts_with("| llm-r2-corr |")
+                // Re-aim (audit-shell-1): the audit row may end.
+                || last.trim().starts_with("| audit-"),
+            "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
             .find("| llm-r1-rev |")
@@ -159,10 +160,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_r2_corr;",
-            "the last mod is not r_llm_r2_corr's: {last}"
+        // Re-aim (audit-shell-1): the audit mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_llm_r2_corr;"
+                || last.trim() == "pub mod r_s_audit2;",
+            "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
             .find("pub mod r_llm_r1_rev;")
@@ -559,7 +561,7 @@ mod tests {
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["36", "29", "27", "24", "23", "20", "30", "32", "19"] {
+        for n in ["37", "30", "28", "25", "24", "21", "31", "33", "20"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
