@@ -374,7 +374,7 @@ mod tests {
             (3100, 3200, "P8 init-image frames 3100.."),
             (3500, 3536, "vfs-agent frames + llm worker TCB band 3500..3535"),
             (3600, 3640, "llm worker notif band 3600..3639"),
-            (3700, 3800, "vm-pager init-image frames 3700.. (transient — freed pre-spawn; shell staging vacated U.20 → 1340..1405)"),
+            (3700, 3800, "vm-pager init-image frames 3700.. (U.22 REVIVED transient leg: Phase-5 mints 3700..3768 via map_init_image_into_vspace, drives the exception-IPC roundtrip, revokes via revoke_init_image_frames pre-spawn; shell staging vacated U.20 → 1340..1405)"),
             (3760, 3888, "spawn pool band territory 3760..3887 — 4×32 bands (U.11 relocation from the freed 1065..1129)"),
         ];
         for (lo, hi) in vfs_ranges {

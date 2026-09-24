@@ -390,11 +390,17 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Successor-whitelist (architect merge): U22's row followed.
         assert!(
-            last.starts_with("| U20"),
-            "the last U-ledger U-row must be U20's (found: {last})"
+            last.starts_with("| U20") || last.starts_with("| U22"),
+            "the last U-ledger U-row must be U20's or a successor's (found: {last})"
         );
-        assert!(last.contains("userland/u20"));
+        // U20's own row (not necessarily last — successors land after).
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U20"))
+            .expect("the U20 row is still in the ledger");
+        assert!(mine.contains("userland/u20"));
         let u18_pos = rows
             .iter()
             .position(|r| r.starts_with("| U18"))

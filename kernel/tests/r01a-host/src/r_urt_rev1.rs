@@ -500,7 +500,7 @@ mod tests {
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 10] = [
+        const SUCCESSORS: [&str; 11] = [
             "pub mod r_urt_r1_corr;",
             "pub mod r_plat_audit1;",
             "pub mod r_lo_rev1;",
@@ -511,6 +511,7 @@ mod tests {
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_wire1;",
+            "pub mod r_u22;",
         ];
         for (i, _) in lib.match_indices("\npub mod ") {
             let m = i + 1;

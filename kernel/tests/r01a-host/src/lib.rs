@@ -9477,3 +9477,19 @@ pub mod r_plat_rev1;
 // declares_msi door, the closed synthetic-witness surface, and the
 // re-derived merged recount cells.
 pub mod r_plat_wire1;
+// u22: the Phase-5 vm-pager exception-IPC leg's revive pins — the
+// transient init-image window's bounds (VM_PAGER_INIT_IMAGE_FRAME_BASE
+// = 3700, the page count from init_image_page_count, minted via
+// map_init_image_into_vspace's base_slot+page_idx retype+map loop,
+// freed pre-spawn by revoke_init_image_frames' per-page
+// cnode_revoke), the band's freedom from sibling minters (the
+// U.20-relocated shell span 1340..1405 once, the LLM worker floors
+// capping under 3700 from the declared literals, the pool's 3760
+// base above it, the vfs-spec claim suppressing the idx-3 fallback
+// band), the mint→roundtrip→revoke ordering inside
+// validate_vm_pager_exception_ipc + its sender_loop position
+// post-DRIVER_DOMAINS, the `[init] VM Pager:` verdict family
+// emitted, the zero-wire bound (no PAGER token in shared/), and the
+// review-lane cells (ledger row-END, sidecar fields, lib.rs last
+// mod, report pinned).
+pub mod r_u22;

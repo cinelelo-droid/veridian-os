@@ -362,8 +362,9 @@ mod tests {
             .collect();
         let last = rows.last().expect("ledger has no U rows");
         // Successor-whitelist (architect merge): U20's row followed.
+        // Re-aimed post-u22: U22's row followed.
         assert!(
-            last.starts_with("| U19") || last.starts_with("| U20") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-"),
+            last.starts_with("| U19") || last.starts_with("| U20") || last.starts_with("| U22") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-"),
             "the last U-ledger U-row must be U19's or a successor's (found: {last})"
         );
         // U19's own row (not necessarily last — successors land after).

@@ -1021,7 +1021,7 @@ mod tests {
                     || next_row.starts_with("| boot-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| comp-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| sys") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") ||
-                    next_row.starts_with("| vmm-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-") || next_row.starts_with("| i") || next_row.starts_with("| mem-") || next_row.starts_with("| virt-") || next_row.starts_with("| boot-") || next_row.starts_with("| comp-") || next_row.starts_with("| sys"),
+                    next_row.starts_with("| vmm-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-") || next_row.starts_with("| i") || next_row.starts_with("| mem-") || next_row.starts_with("| virt-") || next_row.starts_with("| boot-") || next_row.starts_with("| comp-") || next_row.starts_with("| sys") || next_row.starts_with("| U"),
                 "an unexpected U-ledger row follows audit-sched-1: {next_row:?}"
             );
         }
