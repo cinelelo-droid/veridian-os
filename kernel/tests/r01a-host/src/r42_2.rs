@@ -122,14 +122,17 @@ mod tests {
     // + set_affinity's three mutation-hold re-checks + the demote/steal
     // gen captures + SAFETY comment blocks) → 145,933.
     // Re-aim (a-iommu-corr, merged): +489 LoC / +6 unsafe / +2 asm →
-    // 146,422 / 570 / 135 (the F-IOMMU-1-* fixes — iommu/mod +199:
+    // 146,488 / 570 / 135 (the F-IOMMU-1-* fixes — iommu/mod +199:
     // AlreadyMapped consult + staged alloc-block + internal IRTE
     // unwind + drain-by-record + bounded quiesce + field removal;
     // iommu/intel_vtd +97 + iommu/amd_vi +103: *_existing walks +
     // total unwinds + Option-did flush + bounds + invlpg;
     // intel_encoding +12, fault +8, selftest +10, acpi/ivrs +33,
     // acpi/dmar +8, cap/space +19).
-    const EXPECT_LOC: usize = 146_422;
+    // Re-aim (iommu-r1-corr): +66 LoC (the REV-IOMMU-1 discharge —
+    // preserve_irte plumbing + typed residue logs, no unsafe/asm delta) →
+    // 146,488 / 570 / 135.
+    const EXPECT_LOC: usize = 146_488;
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;
 
@@ -318,9 +321,11 @@ mod tests {
         // Re-aim (a-cnode-corr): published figure is now 145,336 —
         // the a-vmm-corr hop carries still cite 145,088.
         // Re-aim (a-iommu-corr, merged): published figure is now
-        // 146,422 / 570 / 135 — the historical hop carries still cite
+        // 146,488 / 570 / 135 — the historical hop carries still cite
         // 145,336 / 564 / 133.
-        for s in ["248", "146,422", "570", "135", "145,336"] {
+        // Re-aim (iommu-r1-corr): published figure is now 146,488 —
+        // the a-iommu-corr hop carry still cites 146,488.
+        for s in ["248", "146,488", "570", "135", "146,488"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

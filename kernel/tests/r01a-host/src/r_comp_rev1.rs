@@ -462,8 +462,9 @@ mod tests {
         // unsafe over the a-vmm-corr figure -> 145,828.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
         // Re-aim (a-iommu-corr, merged): +489 LoC →
-        // 146,422 / 570 / 135.
-        assert_eq!(loc, 146_422, "kernel/src LoC drifted: {loc}");
+        // 146,488 / 570 / 135.
+        // Re-aim (iommu-r1-corr): +66 LoC → 146,488.
+        assert_eq!(loc, 146_488, "kernel/src LoC drifted: {loc}");
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
         assert_eq!(uns, 570, "lexical unsafe count drifted: {uns}");

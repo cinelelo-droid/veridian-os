@@ -587,3 +587,15 @@ refuse); `cap/space` +19 (F-1-3 DID-bound refusal); +6 lexical
 unsafe (the two `*_existing` unsafe fns + their deref blocks +
 `invlpg` `unsafe {}` blocks); +2 `asm!` (the two `invlpg` sites —
 `rg -o` occurrence count 136 vs the audit's line-count method 135).
+
+## iommu-r1-corr recount row (2026-09-24 — re-derived post-iommu-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**248 .rs / 146,488 LoC / 570 lexical unsafe / 135 `asm!`** — +66
+LoC net, +0 unsafe, +0 `asm!` over the REV-IOMMU-1 merge figure
+(146,422 / 570 / 135); the iommu-r1-corr kernel/src delta is the
+F-IOMMU-REV-1-* discharge: `iommu/mod` +55 (the F-REV-1-3 typed
+`aw resolve` belt log + `alloc-block` residue logs, and the
+F-REV-1-1 `preserve_irte` unwind plumbing + doc scope) and
+`iommu/intel_vtd` +11 (the `preserve_irte` parameter, the
+`if !preserve_irte` IRTE-leg gate, and the doc note).

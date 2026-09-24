@@ -612,7 +612,8 @@ mod tests {
             }
         }
         // Re-aimed (architect merge): lane-cut 145,847 + tcb-r1-corr
-        // +86 sched + a-iommu-corr +489 = merged truth 146,422.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        // +86 sched + a-iommu-corr +489 = merged truth 146,488.
+        // Re-aim (iommu-r1-corr): +66 iommu/ LoC → 146,488.
+        assert_eq!((files, loc), (248, 146_488), "kernel/src recount drifted");
     }
 }

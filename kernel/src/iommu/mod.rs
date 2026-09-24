@@ -476,12 +476,24 @@ impl IommuManager {
             // while the primary refusal still propagates verbatim.
             match backend {
                 IommuBackendKind::IntelVtd => {
-                    if let Ok(aw) = self.domain_intel_aw(self.domain(domain)?) {
-                        if let Err(err) =
-                            intel_vtd::unmap_domain_range(root, iova, len, aw)
-                        {
+                    // iommu-r1-corr (F-IOMMU-REV-1-3): the aw resolve is
+                    // handled — a refusal skips the prefix clear and is
+                    // serial-logged like every other residue arm.
+                    match self.domain_intel_aw(self.domain(domain)?) {
+                        Ok(aw) => {
+                            if let Err(err) =
+                                intel_vtd::unmap_domain_range(root, iova, len, aw)
+                            {
+                                crate::serial_println!(
+                                    "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
+                                    err,
+                                    iova.0
+                                );
+                            }
+                        }
+                        Err(err) => {
                             crate::serial_println!(
-                                "[IOMMU] map_iova unwind residue: prefix clear {:?} at iova={:#x}",
+                                "[IOMMU] map_iova unwind residue: aw resolve {:?} at iova={:#x}",
                                 err,
                                 iova.0
                             );
@@ -835,13 +847,28 @@ impl IommuManager {
         match staged {
             Err(err) => {
                 // Nothing was recorded — return the block to the buddy.
-                let _ = PMM.lock().free(phys, order);
+                // iommu-r1-corr (F-IOMMU-REV-1-3): a refused free is
+                // residue-logged, never a discarded result.
+                if let Err(free_err) = PMM.lock().free(phys, order) {
+                    crate::serial_println!(
+                        "[IOMMU] alloc-block unwind residue: buddy free {:?} at phys={:#x}",
+                        free_err,
+                        phys.as_u64()
+                    );
+                }
                 Err(err)
             }
             Ok(staged) => {
-                // Capacity was reserved above: the pushes cannot fail.
+                // Capacity was reserved above: the pushes cannot fail —
+                // a failure is still residue-logged if the pre-check
+                // invariant is ever broken.
                 for page in staged {
-                    let _ = self.table_pages.push(page);
+                    if self.table_pages.push(page).is_err() {
+                        crate::serial_println!(
+                            "[IOMMU] alloc-block residue: record push full at phys={:#x}",
+                            page.phys.as_u64()
+                        );
+                    }
                 }
                 Ok(phys)
             }
@@ -1277,7 +1304,9 @@ impl IommuManager {
         }
         match backend {
             IommuBackendKind::IntelVtd => {
-                intel_vtd::unprogram_device_context(&mut *self, domain, bdf)?;
+                // A real detach is not lease-protected: the IRTE leg
+                // drops the slot unconditionally (`preserve_irte=false`).
+                intel_vtd::unprogram_device_context(&mut *self, domain, bdf, false)?;
             }
             IommuBackendKind::AmdVi => {
                 // m-2 (26.9): fail-safe fallback — no AMD de-program path
@@ -2050,9 +2079,14 @@ pub fn attach_and_program_device(
     // the attach, fail closed). F-IOMMU-1-8 (audit-iommu-1): the unwind
     // for every post-IRTE failure is therefore carried INSIDE this
     // function — never a caller-must contract. `GateIrteLease` provenance
-    // decides whether teardown touches the slot: a sid slot that
-    // pre-dated this call (boot-provisioned or a prior gate's survivor)
-    // is preserved byte-identical (the M-34-1 provenance shape).
+    // decides whether teardown touches the slot on every arm it reaches:
+    // the post-IRTE assign Err arm tears down via
+    // `unprogram_irte_under_lease`, and the `ensure_domain_root` /
+    // `program_device_context` Err arms carry the lease-derived
+    // `preserve_irte` through `unprogram_device_context`'s own IRTE leg
+    // (iommu-r1-corr, F-IOMMU-REV-1-1) — a sid slot that pre-dated this
+    // call (boot-provisioned or a prior gate's survivor) is preserved
+    // byte-identical (the M-34-1 provenance shape).
     let irte_lease = if backend == IommuBackendKind::IntelVtd
         && manager.units[unit_index].ir.is_enabled()
     {
@@ -2116,6 +2150,13 @@ pub fn attach_and_program_device(
 /// created — provenance-gated by `GateIrteLease`, so a sid slot that
 /// pre-dated the call survives byte-identical. Teardown residue is
 /// serial-logged; the primary error propagates from the caller.
+///
+/// iommu-r1-corr (F-IOMMU-REV-1-1): on the `unwind_attached_device` arm
+/// this leg is now the belt — the lease-derived `preserve_irte` already
+/// gated the IRTE drop inside `unprogram_device_context`, so this
+/// consult only retries a partial teardown that left the sid recorded
+/// (and is the sole teardown on the `attach_device` arm, where no
+/// context leg exists).
 #[cfg(feature = "iommu-program")]
 fn unprogram_irte_under_lease(
     manager: &mut IommuManager,
@@ -2142,6 +2183,14 @@ fn unprogram_irte_under_lease(
 /// then the provenance-gated IRTE teardown. The AMD arm logs the same
 /// fail-safe as detach (no DTE quiesce exists; the blocked re-point
 /// still denies). Every residue is serial-logged.
+///
+/// iommu-r1-corr (F-IOMMU-REV-1-1): the `GateIrteLease` consult reaches
+/// the context leg directly — `unprogram_device_context` takes the
+/// `preserve_irte` derived here, so the byte-identical IRTE preservation
+/// holds on EVERY arm that runs this unwind, not just the attach_device
+/// arm. The trailing `unprogram_irte_under_lease` stays as the belt for
+/// a partial context teardown (e.g. an IEC invalidate refusal leaves
+/// the sid recorded — the lease consult retries the clear there).
 #[cfg(feature = "iommu-program")]
 fn unwind_attached_device(
     manager: &mut IommuManager,
@@ -2153,7 +2202,13 @@ fn unwind_attached_device(
 ) {
     match backend {
         IommuBackendKind::IntelVtd => {
-            if let Err(err) = intel_vtd::unprogram_device_context(manager, domain, bdf) {
+            // The lease provenance reaches the context leg: a sid slot
+            // that pre-dated the gate survives byte-identical; only a
+            // slot the gate itself created is dropped by this leg.
+            let preserve_irte = lease.map_or(false, GateIrteLease::slot_preexisted);
+            if let Err(err) =
+                intel_vtd::unprogram_device_context(manager, domain, bdf, preserve_irte)
+            {
                 crate::serial_println!(
                     "[IOMMU] attach unwind residue: context clear {:?} for {}",
                     err,

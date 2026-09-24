@@ -713,6 +713,6 @@ mod tests {
             }
         }
         // The commissioned recount cell at this head.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        assert_eq!((files, loc), (248, 146_488), "kernel/src recount drifted");
     }
 }

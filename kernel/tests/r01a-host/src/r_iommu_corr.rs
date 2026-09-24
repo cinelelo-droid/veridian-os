@@ -198,8 +198,11 @@ mod tests {
         let amd_vi = read_anchor(AMD_VI);
         let modrs = read_anchor(MODRS);
 
+        // iommu-r1-corr (F-IOMMU-REV-1-2): every column-0 free-fn slice
+        // in this file binds at `top_fn_body` (the real `\n}` close),
+        // never `fn_body`'s EOF reach.
         for (src, name) in [(&intel_vtd, "intel"), (&amd_vi, "amd")] {
-            let map = fn_body(src, "pub fn map_domain_range(");
+            let map = top_fn_body(src, "pub fn map_domain_range(");
             assert!(
                 map.contains("if let Err(err) = map_domain_page("),
                 "{name} map_domain_range lost the per-page Err arm"
@@ -244,7 +247,7 @@ mod tests {
     #[test]
     fn f_1_2_flush_passes_the_callers_did() {
         let amd_vi = read_anchor(AMD_VI);
-        let flush = fn_body(&amd_vi, "pub fn flush_domain(");
+        let flush = top_fn_body(&amd_vi, "pub fn flush_domain(");
         assert!(
             flush.contains("domain: Option<"),
             "flush_domain lost the Option<DmaDomainId> param"
@@ -419,14 +422,14 @@ mod tests {
     fn f_1_7_unmap_walk_never_allocates() {
         let intel_vtd = read_anchor(INTEL_VTD);
         let amd_vi = read_anchor(AMD_VI);
-        let unmap = fn_body(&intel_vtd, "pub fn unmap_domain_range(");
+        let unmap = top_fn_body(&intel_vtd, "pub fn unmap_domain_range(");
         assert!(unmap.contains("slpt_leaf_existing"));
         assert!(
             !unmap.contains("slpt_leaf(manager")
                 && !unmap.contains("allocate_table_page"),
             "intel unmap still allocates on the walk"
         );
-        let amd_unmap = fn_body(&amd_vi, "pub fn unmap_domain_range(");
+        let amd_unmap = top_fn_body(&amd_vi, "pub fn unmap_domain_range(");
         assert!(amd_unmap.contains("page_table_leaf_existing"));
         assert!(
             !amd_unmap.contains("page_table_leaf(manager")
@@ -443,7 +446,7 @@ mod tests {
     #[test]
     fn f_1_8_attach_carries_its_own_unwind() {
         let modrs = read_anchor(MODRS);
-        let attach = fn_body(&modrs, "pub fn attach_and_program_device(");
+        let attach = top_fn_body(&modrs, "pub fn attach_and_program_device(");
         // Provenance captured BEFORE the IRTE program; every post-IRTE
         // failure unwinds inside the function itself.
         let capture_pos = attach
@@ -457,12 +460,26 @@ mod tests {
         assert!(attach.contains("unwind_attached_device"));
         assert!(modrs.contains("attach unwind residue"));
         // The unwind mirror orders hardware before bookkeeping — the
-        // detach tail verbatim.
-        let unwind = fn_body(&modrs, "fn unwind_attached_device(");
+        // detach tail verbatim. Bound at the REAL fn close (top_fn_body
+        // — F-IOMMU-REV-1-2): `unprogram_device_irte` never appears in
+        // the real body; the IRTE teardown rides inside the context leg
+        // under the lease-derived `preserve_irte`.
+        let unwind = top_fn_body(&modrs, "fn unwind_attached_device(");
+        let lease_pos = unwind
+            .find("preserve_irte")
+            .expect("unwind lost the lease-derived preserve_irte");
         let ctx_pos = unwind.find("unprogram_device_context").unwrap();
         let block_pos = unwind.find("set_blocked_domain").unwrap();
-        assert!(ctx_pos < block_pos, "unwind must unprogram before re-point");
-        assert!(unwind.contains("unprogram_device_irte"));
+        let belt_pos = unwind.find("unprogram_irte_under_lease").unwrap();
+        assert!(
+            lease_pos < ctx_pos && ctx_pos < block_pos && block_pos < belt_pos,
+            "unwind must derive the lease → unprogram → re-point → belt"
+        );
+        assert!(unwind.contains("GateIrteLease::slot_preexisted"));
+        assert!(
+            !unwind.contains("unprogram_device_irte"),
+            "the IRTE leg is gated inside unprogram_device_context"
+        );
         // The caller contract is unchanged: the boot selftest calls it
         // bare — no caller-must unwind.
         let boot = read_anchor(BOOT_SELFTEST);
@@ -509,7 +526,7 @@ mod tests {
     #[test]
     fn f_1_11_qi_bound_types_out() {
         let intel_vtd = read_anchor(INTEL_VTD);
-        let qi = fn_body(&intel_vtd, "fn qi_submit_sync(");
+        let qi = top_fn_body(&intel_vtd, "fn qi_submit_sync(");
         assert!(qi.contains("debug_assert!"));
         assert!(qi.contains("return Err(IommuError::CapacityFull)"));
         assert!(
@@ -521,11 +538,11 @@ mod tests {
     #[test]
     fn f_1_12_ivhd_variable_stride() {
         let ivrs = read_anchor(IVRS);
-        let entries = fn_body(&ivrs, "fn parse_ivhd_device_entries(");
+        let entries = top_fn_body(&ivrs, "fn parse_ivhd_device_entries(");
         assert!(!entries.contains("offset += 4"), "fixed stride survived");
         assert!(entries.contains("ivhd_entry_len(bytes, offset)"));
         assert!(entries.contains("offset += entry_len"));
-        let len_fn = fn_body(&ivrs, "fn ivhd_entry_len(");
+        let len_fn = top_fn_body(&ivrs, "fn ivhd_entry_len(");
         assert!(len_fn.contains("0x40") && len_fn.contains("0x80"));
         assert!(len_fn.contains("0xf0"));
         assert!(len_fn.contains("InvalidIvrs"), "unknown types must refuse");
@@ -548,10 +565,10 @@ mod tests {
     #[test]
     fn f_1_14_rmrr_reserved_and_regbase_bounded() {
         let dmar = read_anchor(DMAR);
-        let rmrr = fn_body(&dmar, "fn parse_rmrr(");
+        let rmrr = top_fn_body(&dmar, "fn parse_rmrr(");
         assert!(rmrr.contains("read_u16(bytes, 4)"));
         assert!(rmrr.contains("InvalidDmar"), "rmrr lost the refusal");
-        let drhd = fn_body(&dmar, "fn parse_drhd(");
+        let drhd = top_fn_body(&dmar, "fn parse_drhd(");
         assert!(drhd.contains("flags & 0xFE"), "drhd lost the flag refusal");
         let intel_vtd = read_anchor(INTEL_VTD);
         let map = fn_body(&intel_vtd, "fn map(base: u64) -> Result<Self, IommuError>");
@@ -573,7 +590,7 @@ mod tests {
     #[test]
     fn f_1_16_quiesce_bounded_by_table() {
         let modrs = read_anchor(MODRS);
-        let quiesce = fn_body(&modrs, "pub fn quiesce_msi_route(");
+        let quiesce = top_fn_body(&modrs, "pub fn quiesce_msi_route(");
         assert!(quiesce.contains("try_lock"), "the ISR-safe bound read moved");
         assert!(quiesce.contains("entries"), "the index bound moved");
         assert!(quiesce.contains("route.irte_index >= entries"));
@@ -589,11 +606,11 @@ mod tests {
     #[test]
     fn notes_a4_a5_a6_fixed() {
         let enc = read_anchor(INTEL_ENC);
-        let idx = fn_body(&enc, "pub const fn slpt_index(");
+        let idx = top_fn_body(&enc, "pub const fn slpt_index(");
         assert!(idx.contains("shift >= 64"), "slpt_index lost the bound");
         let selftest = read_anchor(SELFTEST);
         assert!(selftest.contains("run_roundtrip_body"));
-        let rt = fn_body(&selftest, "fn run_roundtrip(");
+        let rt = top_fn_body(&selftest, "fn run_roundtrip(");
         assert!(rt.contains("PMM.lock().free(hpa, 0)"));
         let amd_vi = read_anchor(AMD_VI);
         assert!(
@@ -622,7 +639,7 @@ mod tests {
             assert!(!pins.contains(stale), "stale needle survived: {stale}");
         }
         for aimed in [
-            "146_422",
+            "146_488",
             "unsafe_of(INTEL_VTD), 24",
             "unsafe_of(AMD_VI), 21",
             "a-iommu-corr",
@@ -732,6 +749,7 @@ mod tests {
         }
         // Re-aimed (architect merge): lane-cut 145,828 + cnode-r1 +19 +
         // tcb-r1-corr +86 + the corrective's +489 = merged truth 146,422.
-        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
+        // Re-aim (iommu-r1-corr): +66 iommu/ LoC → 146,488.
+        assert_eq!((files, loc), (248, 146_488), "kernel/src recount drifted");
     }
 }
