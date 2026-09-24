@@ -192,7 +192,7 @@ mod tests {
             "toolcall::GateVerdict::Approve",
             "toolcall::GateVerdict::Deny",
             "unsafe{CMD_FAILED=false;}",
-            "if!dispatch_line(self.con,line){",
+            "letran=dispatch_line(self.con,line);",
             "push_str(out,0,b\"applied\")",
             "letmutgate=ShellConfirmGate{con};",
         ] {
@@ -297,7 +297,7 @@ mod tests {
         for m in [
             "fnu14_parent_check(con:u64",
             "fnu14_write_gate<'a>(con:u64",
-            "if!dispatch_line(self.con,line){",
+            "letran=dispatch_line(self.con,line);",
         ] {
             assert!(f.contains(m), "shell gate/dispatch shape moved: `{m}`");
         }
@@ -514,12 +514,13 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 5] = [
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
         ];
         for m in &mods[mine + 1..] {
             assert!(

@@ -25,10 +25,10 @@ mod tests {
     const GRID_RUNNER: &str = "tools/run-r38-2-tcg.sh";
     const R39_6_RUNNER: &str = "tools/run-r39-6-tcg.sh";
     const VMENTRY_RUNNERS: [&str; 3] = [
-        "tools/run-r30-1-tcg.sh",
-        "tools/run-r30-2-tcg.sh",
-        "tools/run-r30-6-tcg.sh",
-    ];
+            "tools/run-r30-1-tcg.sh",
+            "tools/run-r30-2-tcg.sh",
+            "tools/run-r30-6-tcg.sh",
+        ];
     const NOTES: &str = "kernel/logs/r41-3/NOTES.md";
     const PLAN: &str = "PLAN-PHASE41.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/r41-3-tcggrid.cmd.txt";
@@ -44,7 +44,11 @@ mod tests {
         ("ptgpu-ir0", "0"),
         ("ptgpu-ir1", "1"),
     ];
-    const VMENTRY_CELLS: [&str; 3] = ["vmentry-r30-1", "vmentry-r30-2", "vmentry-r30-6"];
+    const VMENTRY_CELLS: [&str; 3] = [
+            "vmentry-r30-1",
+            "vmentry-r30-2",
+            "vmentry-r30-6",
+        ];
 
     /// (a) — the mechanism-grid runner is armed verbatim: the surviving
     /// `run-r38-2-tcg.sh` still carries the pt/ptvblk/ptgpu whitelist,

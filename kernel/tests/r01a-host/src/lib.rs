@@ -9547,3 +9547,24 @@ pub mod r_u23;
 // anchors, coverage matrix, U-ledger-row-END + sidecar fields +
 // own-mod-at-END + merged recount.
 pub mod r_llm_audit1;
+
+// r_u25 — u/25-cmdsubst pins: Track U.25 (command substitution
+// `$(cmd)` — the last scripting primitive): the inner text re-enters
+// dispatch_line with SUBST_CAP armed (full chaining/pipes inside),
+// con_write's SUBST arm stages the output into SUBST_OUT (a distinct
+// bound from PIPE_MAX), and the capture splices into the expanded
+// segment whitespace-normalized — substitution at expansion time so
+// `K=$(cat tmp:f); echo $K` works across `;`. Bounds: `subst:
+// unclosed`/`subst: too deep` refuse inside the connector scan
+// before ANY dispatch; `subst: output cap` past SUBST_MAX_OUT;
+// `subst: unsupported` in ShellConfirmGate's exec_line (a nested
+// dispatch it cannot confirm). `$?` rule: CMD_FAILED saved+restored
+// unconditionally — the substitution's own result is unobservable.
+// Backticks dropped (no free win — named honestly). Write-gate
+// verbatim; U23 unlanded (the `if` leg is declared, no TCG leg).
+// Pins: bounds/statics, the close-walker's grammar, refusal-before-
+// any-dispatch ordering, the expansion arm + splice + $? save/
+// restore order, con_write arm order, exec_line SUBST_OK clear,
+// cmd_echo verbatim, help row, runner legs, ledger-END + sidecar +
+// last-mod cells, merged recount 246/147,624/570/135, zero-wire.
+pub mod r_u25;

@@ -238,8 +238,9 @@ mod tests {
         // Expansion precedes dispatch — U23 re-aim (equal strength):
         // the per-segment core extracted to `u23_run_segment`; the
         // expand→dispatch order holds verbatim inside it.
+        // Re-aim (u25): the expansion call carries the `con` arg.
         let dl = fn_body(&shell, "fn u23_run_segment(");
-        let xi = dl.find("u19_expand(seg").expect("expand call gone");
+        let xi = dl.find("u19_expand(con, seg").expect("expand call gone");
         let di = dl.find("dispatch(con, seg)").expect("dispatch call gone");
         assert!(xi < di, "expansion must run before dispatch");
         // The dispatch table carries no alias verb to an ungated
@@ -452,11 +453,32 @@ mod tests {
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
         const FAMILIES: [&str; 26] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-",
-            "| U", "| sys", "| virt-", "| arch-", "| boot-",
-            "| comp-", "| ulib-", "| ipc-", "| mem-", "| sch-",
-            "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
-            "| iommu-", "| plat-", "| pci-", "| lo", "| g",
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| plat-",
+            "| pci-",
+            "| lo",
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -486,7 +508,9 @@ mod tests {
         // Successor-whitelist (architect merge): audit/review lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 20] = [
+        // Re-aim (u25): unioned merge fallout collapsed —
+        // `pub mod r_u25;` admitted at lib.rs END.
+        const SUCCESSORS: [&str; 21] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -507,6 +531,7 @@ mod tests {
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
         ];
         let mods: Vec<&str> = lib
             .lines()

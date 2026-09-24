@@ -95,10 +95,10 @@ mod tests {
     }
 
     const VERDICTS: [&str; 3] = [
-        "CLOSED-verbatim",
-        "CLOSED-with-named-carry",
-        "carried-into-1.x",
-    ];
+            "CLOSED-verbatim",
+            "CLOSED-with-named-carry",
+            "carried-into-1.x",
+        ];
 
     /// The audit artifact exists and carries its authority block.
     #[test]

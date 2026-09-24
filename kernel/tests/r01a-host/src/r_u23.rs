@@ -338,7 +338,7 @@ mod tests {
                 "u23_run_list(con,segs,lens,ops,c.alt,c.end,4)",
                 "print(\"[SHELL]iftake=none\\n\");",
                 "}elseifc.kind==U23_FOR{",
-                "u19_expand(head_txt,&mutexpanded)",
+                "u19_expand(con,head_txt,&mutexpanded)",
                 "u23_for_parse(con,rest,&mutnm,&mutws,&mutnw)",
                 "print(\"[SHELL]ctrl=forwords=\");",
                 "unsafe{LOOP_ACTIVE=true;}",
@@ -557,16 +557,22 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.pop().expect("no U rows");
+        // Re-aim (u25): successor `| U` wave rows may end the
+        // family — U23's own row stays asserted below.
         assert!(
-            last.starts_with("| U23"),
-            "last U-ledger row is `{last}` — U23's row must end the family"
+            last.starts_with("| U"),
+            "last U-ledger row is `{last}` — a `| U` wave row must end the family"
         );
+        let own = ledger
+            .lines()
+            .find(|l| l.starts_with("| U23"))
+            .expect("U23 row missing");
         assert!(
-            last.contains("u/23-controlflow"),
+            own.contains("u/23-controlflow"),
             "U23 row missing the `u/23-controlflow` branch tag"
         );
         assert!(
-            last.contains("u23.cmd.txt"),
+            own.contains("u23.cmd.txt"),
             "U23 row missing the `u23.cmd.txt` sidecar"
         );
         assert!(
@@ -717,7 +723,10 @@ mod tests {
             .position(|l| *l == "pub mod r_u23;")
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_llm_audit1;"];
+        const SUCCESSORS: [&str; 2] = [
+            "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
+        ];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),

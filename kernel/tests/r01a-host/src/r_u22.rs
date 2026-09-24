@@ -510,6 +510,7 @@ mod tests {
         let last = rows.last().expect("ledger has no U rows");
         // Successor-whitelist (architect merge): U24's `| U` row
         // may follow — U22's own row stays asserted below.
+        // Re-aim (u25): U25's `| U` row admitted likewise.
         assert!(
             last.starts_with("| U"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
@@ -581,13 +582,15 @@ mod tests {
             .expect("r_u22 registered");
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 6] = [
+        // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
+        const SUCCESSORS: [&str; 7] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
         ];
         for m in &mods[mine + 1..] {
             assert!(
@@ -599,13 +602,15 @@ mod tests {
         // Successor-whitelist: r_u24 appended at lib.rs END.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+        // Re-aim (u25): r_plat_wire2/r_u25 appended after.
         assert!(
             *last_mod == "pub mod r_u22;"
                 || *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
                 || *last_mod == "pub mod r_plat_wire2_rev;"
                 || *last_mod == "pub mod r_u23;"
-                || *last_mod == "pub mod r_llm_audit1;",
+                || *last_mod == "pub mod r_llm_audit1;"
+                || *last_mod == "pub mod r_u25;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

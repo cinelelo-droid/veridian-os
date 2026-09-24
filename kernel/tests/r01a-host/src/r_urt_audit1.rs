@@ -173,16 +173,9 @@ mod tests {
             // Run/Confirm call variants (+147).
             (ASTOOL, 959),
             (ASCONTRACT, 652),
-            // Re-aim (architect merge): U19 vars (6,032) +
-            // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
-            // (+625) = merged 7,283.
-            (SHELL, 8255),
-            // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
-            // Re-aim (ai-g17): ShellConfirmGate + CONFIRM_LINE_MAX +
-            // the gate wiring on both tool_loop sites (+69).
-            (SHELL, 8255),
-            // (+625) + U23 control flow (+903) = merged 8,186.
-            (SHELL, 8255),
+            // Re-aim (architect merge): U23 control flow 8,255 +
+            // U25 command substitution (+288) = merged 8,543.
+            (SHELL, 8543),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).

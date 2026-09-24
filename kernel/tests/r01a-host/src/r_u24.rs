@@ -432,6 +432,8 @@ mod tests {
             .collect();
         let last = rows.last().expect("ledger has no U rows");
         // Re-aim (u23-controlflow + successors): any `| U` wave row.
+        // Re-aim (u25): U25's `| U` row may follow — U24's own row
+        // stays asserted below.
         assert!(
             last.starts_with("| U"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
@@ -448,7 +450,8 @@ mod tests {
         ] {
             assert!(mine.contains(m), "U24 row missing {m}");
         }
-        // END position: no row of any family follows U24's.
+        // END position: only a whitelisted wave-family successor row
+        // may follow U24's. Re-aim (u25): `| U`/`| g` family shape.
         let all: Vec<&str> = tracker[led..]
             .lines()
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
@@ -499,7 +502,8 @@ mod tests {
                 || *last_mod == "pub mod r_plat_wire2;"
                 || *last_mod == "pub mod r_plat_wire2_rev;"
                 || *last_mod == "pub mod r_u23;"
-                || *last_mod == "pub mod r_llm_audit1;",
+                || *last_mod == "pub mod r_llm_audit1;"
+                || *last_mod == "pub mod r_u25;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

@@ -680,7 +680,9 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 11] = [
+        // Re-aim (u25): unioned merge fallout collapsed —
+        // `pub mod r_u25;` admitted at lib.rs END.
+        const SUCCESSORS: [&str; 12] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -692,6 +694,7 @@ mod tests {
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
         ];
         let mine = mods
             .iter()

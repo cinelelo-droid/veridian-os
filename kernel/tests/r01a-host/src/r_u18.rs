@@ -279,7 +279,7 @@ mod tests {
             &seg,
             &[
                 "letmutexpanded=[0u8;LINE_CAP];",
-                "u19_expand(seg,&mutexpanded)",
+                "u19_expand(con,seg,&mutexpanded)",
                 "unsafe{CMD_FAILED=false;}",
                 "if!dispatch(con,seg){return(false,false);}",
                 "return(true,!unsafe{CMD_FAILED});",

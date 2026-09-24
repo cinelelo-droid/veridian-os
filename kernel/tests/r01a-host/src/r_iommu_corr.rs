@@ -708,10 +708,29 @@ mod tests {
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
         const FAMILIES: [&str; 23] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
-            "| pci-", "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| G",
-            "| iommu-", "| u", "| g",
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| G",
+            "| iommu-",
+            "| u",
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

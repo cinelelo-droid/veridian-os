@@ -213,7 +213,7 @@ mod tests {
             &f,
             &[
                 "letmutexpanded=[0u8;LINE_CAP];",
-                "letseg=matchu19_expand(seg,&mutexpanded){",
+                "letseg=matchu19_expand(con,seg,&mutexpanded){",
                 "refuse_line(con,\":linetoolongafterexpansion\");",
                 "refuse_line(con,\":unterminated${name\");",
                 "ifseg.is_empty(){return(true,true);}",

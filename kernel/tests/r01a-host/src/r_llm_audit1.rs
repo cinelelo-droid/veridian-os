@@ -1569,11 +1569,34 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
         const FAMILIES: [&str; 28] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
-            "| pci-", "| plat-", "| lo-", "| mem-", "| sch-", "| cap-",
-            "| contrib", "| G", "| i", "| u", "| corr", "| iommu-", "| lo",
-            "| pci", "| g",
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| lo",
+            "| pci",
+            "| g",
         ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1633,10 +1656,10 @@ mod tests {
             .iter()
             .position(|l| l.trim() == "pub mod r_llm_audit1;")
             .expect("r_llm_audit1 not registered in lib.rs");
-        assert_eq!(
-            *mods.last().expect("no mods"),
-            "pub mod r_llm_audit1;",
-            "r_llm_audit1 must sit at lib.rs END (successor lanes re-aim)"
+        assert!(
+            *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
+                || *mods.last().unwrap() == "pub mod r_u25;",
+            "r_llm_audit1 or a re-aimed successor must sit at lib.rs END"
         );
         // It sits exactly once.
         assert_eq!(

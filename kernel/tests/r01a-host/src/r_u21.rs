@@ -157,7 +157,7 @@ mod tests {
         assert_in_order(
             &seg,
             &[
-                "u19_expand(seg,&mutexpanded)",
+                "u19_expand(con,seg,&mutexpanded)",
                 "seg.iter().enumerate()",
                 "b!=0x01",
                 "nstages>=PIPE_SEGS_MAX-1",
