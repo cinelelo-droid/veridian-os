@@ -383,7 +383,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last == Some("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last == Some("pub mod r_shared_corr;"),
+                || last == Some("pub mod r_shared_corr;")
+                // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                || last == Some("pub mod r_vfs_audit1;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

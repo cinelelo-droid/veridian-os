@@ -395,9 +395,17 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-shared-corr |"),
+            last.starts_with("| a-shared-corr |")
+                // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
+                || last.starts_with("| audit-vfs-1 |"),
             "the last U-ledger row is not | a-shared-corr |: {last}"
         );
+        // Re-aim (audit-vfs-1): the content census targets this
+        // lane's own row — a successor row may sit at END.
+        let mine = rows
+            .iter()
+            .find(|l| l.starts_with("| a-shared-corr |"))
+            .expect("| a-shared-corr | row missing");
         for m in [
             "corr/shared-1",
             "shared corr:",
@@ -406,7 +414,7 @@ mod tests {
             "r_shared_corr",
             "F-SHARED-1-1",
         ] {
-            assert!(last.contains(m), "| a-shared-corr | row missing {m}");
+            assert!(mine.contains(m), "| a-shared-corr | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -442,9 +450,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_shared_corr;",
+        assert!(
+            last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                || last.trim() == "pub mod r_vfs_audit1;",
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
     }
@@ -539,14 +548,14 @@ mod tests {
         }
         // The union-size table grew +1 across the board.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
+        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[41usize, 34, 32, 29, 28, 25, 35, 37, 24]"));
+        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
     }
 
     /// (xiii) kernel/src recount cell — this lane's F-SHARED-1-2 arm
