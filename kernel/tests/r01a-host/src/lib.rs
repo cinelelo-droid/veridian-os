@@ -9392,3 +9392,6 @@ pub mod r_urt_rev1;
 // anchors), the ledger-row-END + sidecar fields, README tally 24
 // + the `| 24 |` row, and the kernel/src recount cell.
 pub mod r_plat_audit1;
+// r_u21 — A-U21-PIPES lane pins: pipe sentinel parse-order, census, staged execution,
+//   status propagation, refusal classes, consumer arms, R-U-4, ledger + runner shape.
+pub mod r_u21;

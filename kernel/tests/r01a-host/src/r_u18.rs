@@ -378,6 +378,9 @@ mod tests {
         // Re-aim (u20-editor): U20's `| U` row may follow U18's —
         // the last row is a `| U` family row; U18's own row still
         // sits immediately after U17's.
+        // Re-aim (u21-pipes): U21's `| U` row may follow U18's —
+        // the last row is a `| U` family row; U18's own row still
+        // sits immediately after U17's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
             last.starts_with("| U"),

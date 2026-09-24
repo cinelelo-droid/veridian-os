@@ -421,7 +421,8 @@ mod tests {
         // set; older 18-family whitelists trip (recorded fallout).
         // Successor-whitelist (architect merge): later lanes append
         // only whitelisted family rows below this one.
-        const FAMILIES: [&str; 4] = ["| audit-", "| a-", "| u", "| urt-"];
+        // Re-aim (u21-pipes): the U-wave `| U` family row follows.
+        const FAMILIES: [&str; 5] = ["| audit-", "| a-", "| u", "| urt-", "| U"];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.matches('|').count() >= 2 {
@@ -446,7 +447,8 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): audit/review lanes
         // land their mods after — whitelisted successors only.
-        const SUCCESSORS: [&str; 2] = ["pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;"];
+        // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
+        const SUCCESSORS: [&str; 3] = ["pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;", "pub mod r_u21;"];
         let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_rev1;").expect("r_urt_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
