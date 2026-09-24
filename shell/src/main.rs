@@ -4685,10 +4685,11 @@ const U21_CONSUME: [&[u8]; 8] = [
 /// `edit`/`ed` is a REPL that would eat staged rows as editor
 /// commands. An assign-only stage (no verb token) refuses too —
 /// a pipeline has no subshell for the assignment to die inside.
-const U21_PRODUCE_ONLY: [&[u8]; 22] = [
+const U21_PRODUCE_ONLY: [&[u8]; 23] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
+    b"history",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -8768,7 +8769,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -8800,6 +8801,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
+    con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -8980,6 +8982,7 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "source" | "." => {
             return cmd_source(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
         }
+        "history" => cmd_history(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(
             con,
@@ -9288,6 +9291,385 @@ fn u26_rc_boot(con: u64) {
     let _ = u26_run_file(con, "rc", "tmpfs", "rc", true);
 }
 
+// ── U28: command history — the in-RAM ring + `!` re-execution ────
+//
+// POSIX shells keep a bounded ring plus `!!`/`!n`/`!prefix`
+// re-execution; this shell records at ONE site — the REPL's own
+// read loop in `rust_entry`, BEFORE `dispatch_line` — so a
+// `source`d file's inner rows (u26_dispatch_row → dispatch_line)
+// and `edit`'s sub-REPL lines never land here (the `source <file>`
+// line itself does — POSIX records the `source` command, not its
+// innards). The ring is process-local RAM: zero wire changes, no
+// mints, R-U-4 intact — the only fs leg is `history`'s own `>`
+// arm, the same `u14_write_gate` shape `echo` carries (a write,
+// never a read back — no save/load persistence).
+//
+// Grammar — token-0 only: a line whose FIRST non-space token is a
+// `!` form expands at REPL entry; a `!` anywhere else (mid-line,
+// inside quotes, past a connector) never expands — the read loop
+// is the only expansion site, and it precedes `dispatch_line`'s
+// connector scan (which owns `;`/`&&`/`|`/quotes).
+//   `!!`       — the last recorded entry
+//   `!n`       — absolute entry n (the printed `history` row
+//                number, surviving eviction)
+//   `!prefix`  — the most recent entry starting with prefix
+// Expansion judges the ring BEFORE the typed line lands, so `!!`
+// names the previous entry — never the line being typed. The
+// typed line then records AS TYPED (`!3` stores `!3`, `history`
+// stores `history` — POSIX records the original), the substituted
+// text echoes `[!] <text>`, and it dispatches verbatim. Stored
+// text itself starting with `!` refuses `history: nested bang` —
+// expansion never recurses. A miss is `history: no such entry`
+// (out-of-range n included); a substituted text past LINE_CAP is
+// `history: expansion too long`. `!-n`/`!$`/`!str:subst` are
+// dropped forms — `!-1` parses as the prefix `-1` and misses
+// honestly. `history -c` records, then clears the ring (POSIX
+// clears including the `-c` command itself).
+
+const HISTORY_MAX: usize = 32;
+/// The ring slots — entry `e` sits at `(e - 1) % HISTORY_MAX`.
+static mut HISTORY: [[u8; LINE_CAP]; HISTORY_MAX] =
+    [[0u8; LINE_CAP]; HISTORY_MAX];
+/// Each slot's text length (`0` == never written).
+static mut HISTORY_LENS: [usize; HISTORY_MAX] = [0; HISTORY_MAX];
+/// Entries recorded ever — the printed row numbers count to here
+/// (absolute numbering survives eviction: a full ring shows
+/// `TOTAL - 31 ..= TOTAL`).
+static mut HISTORY_TOTAL: usize = 0;
+
+/// The oldest live entry number — a full ring evicted everything
+/// below it (after 33 records, `2`).
+#[inline(never)]
+fn u28_oldest() -> usize {
+    unsafe {
+        if HISTORY_TOTAL > HISTORY_MAX {
+            HISTORY_TOTAL - HISTORY_MAX + 1
+        } else {
+            1
+        }
+    }
+}
+
+/// Entry `e`'s stored text — `None` when unrecorded or evicted.
+fn u28_entry(e: usize) -> Option<&'static [u8]> {
+    unsafe {
+        if e == 0 || e > HISTORY_TOTAL || e < u28_oldest() {
+            return None;
+        }
+        let slot = (e - 1) % HISTORY_MAX;
+        Some(&(&*(&raw const HISTORY))[slot]
+            [..(&*(&raw const HISTORY_LENS))[slot]])
+    }
+}
+
+/// Record one typed line BEFORE its dispatch — blank/empty lines
+/// skip; the line stores AS TYPED (a `!` form stays a `!` form —
+/// `!3` records `!3`, not its expansion — the POSIX shape,
+/// documented). The read loop is the only caller: a `source`d
+/// file's inner rows and `edit`'s sub-REPL lines never reach here
+/// (the `source` line itself does), and a `;`/`$(` line records
+/// WHOLE — one ring entry per input line, not per segment.
+#[inline(never)]
+fn u28_record(line: &[u8]) {
+    if line.iter().all(|&b| b == b' ') {
+        return;
+    }
+    unsafe {
+        let slot = HISTORY_TOTAL % HISTORY_MAX;
+        (&mut *(&raw mut HISTORY))[slot][..line.len()]
+            .copy_from_slice(line);
+        (&mut *(&raw mut HISTORY_LENS))[slot] = line.len();
+        HISTORY_TOTAL += 1;
+    }
+}
+
+/// The most recent entry whose leading-space-trimmed text starts
+/// with `prefix` — `!prefix`'s match (newest wins, like POSIX).
+fn u28_prefix(prefix: &[u8]) -> Option<&'static [u8]> {
+    unsafe {
+        let mut e = HISTORY_TOTAL;
+        while e >= u28_oldest() {
+            let s = u28_entry(e).expect("a live entry is Some");
+            let at = s.iter().position(|&b| b != b' ').unwrap_or(s.len());
+            if s.len() - at >= prefix.len()
+                && &s[at..at + prefix.len()] == prefix
+            {
+                return Some(s);
+            }
+            e -= 1;
+        }
+        None
+    }
+}
+
+/// A token-0 `!` verdict — `Same` dispatches the typed line;
+/// `Run(n)` dispatches `out[..n]`; `Refuse(tail)` prints
+/// `history: <tail>` (typed, `$?` set) and dispatches nothing.
+enum U28Expand {
+    Same,
+    Run(usize),
+    Refuse(&'static str),
+}
+
+/// Bang expansion at REPL entry — judged BEFORE `u28_record`, so
+/// `!!` names the previous entry and `!n`/`!prefix` search only
+/// already-stored lines. The stored text plus the input's
+/// post-token tail splices into `out` (POSIX appends the tail:
+/// `!2 extra` runs entry 2 plus ` extra`). A bare `!`, a miss, or
+/// stored text leading with `!` each refuse — expansion never
+/// recurses.
+#[inline(never)]
+fn u28_expand(line: &[u8], out: &mut [u8; LINE_CAP]) -> U28Expand {
+    let start = line
+        .iter()
+        .position(|&b| b != b' ')
+        .unwrap_or(line.len());
+    let t = &line[start..];
+    if t.first() != Some(&b'!') {
+        return U28Expand::Same;
+    }
+    let tok_end = t.iter().position(|&b| b == b' ').unwrap_or(t.len());
+    let spec = &t[1..tok_end];
+    let stored: &[u8] = if spec == b"!" {
+        // `!!` — the last recorded entry.
+        match u28_entry(unsafe { HISTORY_TOTAL }) {
+            Some(s) => s,
+            None => return U28Expand::Refuse(": no such entry"),
+        }
+    } else if !spec.is_empty() && spec.iter().all(|&b| b.is_ascii_digit()) {
+        // `!n` — the absolute entry number `history` prints.
+        let mut n = 0usize;
+        for &b in spec {
+            n = n * 10 + (b - b'0') as usize;
+        }
+        match u28_entry(n) {
+            Some(s) => s,
+            None => return U28Expand::Refuse(": no such entry"),
+        }
+    } else {
+        // `!prefix` — the most recent entry starting with it; a
+        // bare `!` lands here as an empty prefix — refuse it too.
+        if spec.is_empty() {
+            return U28Expand::Refuse(": no such entry");
+        }
+        match u28_prefix(spec) {
+            Some(s) => s,
+            None => return U28Expand::Refuse(": no such entry"),
+        }
+    };
+    // A stored `!` line never re-expands — no recursion.
+    let at = stored
+        .iter()
+        .position(|&b| b != b' ')
+        .unwrap_or(stored.len());
+    if stored[at..].first() == Some(&b'!') {
+        return U28Expand::Refuse(": nested bang");
+    }
+    let tail = &t[tok_end..];
+    let mut n = 0usize;
+    for &b in stored.iter().chain(tail.iter()) {
+        if n >= LINE_CAP {
+            return U28Expand::Refuse(": expansion too long");
+        }
+        out[n] = b;
+        n += 1;
+    }
+    U28Expand::Run(n)
+}
+
+/// `history: <tail>` — the bang/expansion refusal shape (typed,
+/// `$?` set).
+#[inline(never)]
+fn u28_refuse(con: u64, tail: &str) {
+    con_write(con, b"history");
+    refuse_line(con, tail);
+}
+
+/// `e` as ASCII digits into `out` — the `N` of a `N line` row;
+/// returns the digit count.
+fn u28_dec(out: &mut [u8], e: usize) -> usize {
+    let mut tmp = [0u8; 20];
+    let mut i = 20;
+    let mut v = e;
+    loop {
+        i -= 1;
+        tmp[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let n = 20 - i;
+    out[..n].copy_from_slice(&tmp[i..]);
+    n
+}
+
+/// `history` — the recorded ring as `N line` rows using ABSOLUTE
+/// entry numbers (a full ring's first visible row is >1 — the
+/// oldest evicted). `-c` records-then-clears; `> tmp:<n>`/
+/// `>> tmp:<n>` writes the rows through `echo`'s `u14_write_gate`
+/// shape — the only fs leg, a write arm (the ring stays
+/// process-local RAM: no read-back, no persistence). In a pipe it
+/// is produce-side (`U21_PRODUCE_ONLY`); `-c` mutates only the
+/// ring itself.
+#[inline(never)]
+fn cmd_history(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    if arg == "-c" {
+        unsafe {
+            HISTORY_TOTAL = 0;
+            HISTORY_LENS = [0; HISTORY_MAX];
+        }
+        return;
+    }
+    // The `>` arm — `echo`'s redirect shape verbatim.
+    if let Some(gt) = arg.find('>') {
+        let (append, target) = if arg[gt..].starts_with(">>") {
+            (true, &arg[gt + 2..])
+        } else {
+            (false, &arg[gt + 1..])
+        };
+        let target = target.trim();
+        if target.is_empty() || target.contains(' ') || target.contains('>') {
+            refuse_line(con, "usage: history [-c] [> tmp:name | >> tmp:name]");
+            return;
+        }
+        u28_history_to_file(con, target, append);
+        return;
+    }
+    if !arg.is_empty() {
+        refuse_line(con, "usage: history [-c] [> tmp:name | >> tmp:name]");
+        return;
+    }
+    unsafe {
+        let mut e = u28_oldest();
+        while e <= HISTORY_TOTAL {
+            if let Some(s) = u28_entry(e) {
+                print_dec_sid(con, e as u32);
+                let _ = con_write(con, b" ");
+                let _ = con_write(con, s);
+                let _ = con_write(con, b"\r\n");
+            }
+            e += 1;
+        }
+    }
+}
+
+/// The `>`/`>>` arm — `echo`'s redirect legs verbatim (gate →
+/// create-or-open → optional SEEK_END → write), streaming `N line`
+/// rows through a bounded row buffer: ≤ `HISTORY_MAX` writes, each
+/// ≤ LINE_CAP+16 bytes. `wrote|appended N bytes to <t>` is the
+/// console verdict.
+#[inline(never)]
+fn u28_history_to_file(con: u64, target: &str, append: bool) {
+    let Some((svc, path)) = u14_write_gate(con, "history", target) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"history: ");
+        con_write(con, svc.as_bytes());
+        refuse_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] history name=");
+    print(path);
+    print(" op=");
+    print(if append { "append" } else { "write" });
+    if u14_parent_check(con, "history", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    let fd = if append {
+        match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                if d3_vfs_err_code(w)
+                    == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
+                {
+                    match fs_create(ep, path) {
+                        Ok(fd) => fd,
+                        Err(w2) => {
+                            print(" refused\n");
+                            u16_err(con, "history", d3_vfs_err_code(w2));
+                            vfs_bye(ep, None);
+                            let _ = cnode_revoke(ep);
+                            print("[SHELL] vfs epoch released\n");
+                            return;
+                        }
+                    }
+                } else {
+                    print(" refused\n");
+                    u16_err(con, "history", d3_vfs_err_code(w));
+                    vfs_bye(ep, None);
+                    let _ = cnode_revoke(ep);
+                    print("[SHELL] vfs epoch released\n");
+                    return;
+                }
+            }
+        }
+    } else {
+        match fs_create(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u16_err(con, "history", d3_vfs_err_code(w));
+                vfs_bye(ep, None);
+                let _ = cnode_revoke(ep);
+                print("[SHELL] vfs epoch released\n");
+                return;
+            }
+        }
+    };
+    if append {
+        if let Err(w) = fs_seek(ep, fd, D3_VFS_SEEK_END, 0) {
+            print(" refused\n");
+            u16_err(con, "history", d3_vfs_err_code(w));
+            vfs_bye(ep, Some(fd));
+            let _ = cnode_revoke(ep);
+            print("[SHELL] vfs epoch released\n");
+            return;
+        }
+    }
+    let mut wrote = 0u64;
+    let mut bad = false;
+    unsafe {
+        let mut e = u28_oldest();
+        while e <= HISTORY_TOTAL && !bad {
+            if let Some(s) = u28_entry(e) {
+                let mut row = [0u8; LINE_CAP + 16];
+                let mut n = u28_dec(&mut row, e);
+                row[n] = b' ';
+                n += 1;
+                row[n..n + s.len()].copy_from_slice(s);
+                n += s.len();
+                row[n] = b'\n';
+                n += 1;
+                match fs_write_all(ep, fd, &row[..n]) {
+                    Ok(w) => wrote += w,
+                    Err(w2) => {
+                        print(" refused\n");
+                        u16_err(con, "history", d3_vfs_err_code(w2));
+                        bad = true;
+                    }
+                }
+            }
+            e += 1;
+        }
+    }
+    if !bad {
+        con_write(con, if append { b"appended " } else { b"wrote " });
+        print_dec_sid(con, wrote as u32);
+        con_write(con, b" bytes to ");
+        con_write(con, target.as_bytes());
+        con_write(con, b"\r\n");
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+    print("[SHELL] vfs epoch released\n");
+}
+
 // ── domain entry ──────────────────────────────────────────────────
 
 #[unsafe(no_mangle)]
@@ -9348,7 +9730,27 @@ pub extern "C" fn rust_entry() -> ! {
         // rx already echoed the newline; dispatch, re-prompt.
         let len = con_read_line(con, &mut line);
         let keep = if len > 0 {
-            dispatch_line(con, &line[..len])
+            // U28: bang expansion judges the ring BEFORE the typed
+            // line lands (`!!` = the previous entry), and the
+            // record point precedes `dispatch_line` — a `source`d
+            // file's inner rows and `edit`'s sub-REPL never reach
+            // it. A refused `!` line still records as typed.
+            let mut eff = [0u8; LINE_CAP];
+            let expanded = u28_expand(&line[..len], &mut eff);
+            u28_record(&line[..len]);
+            match expanded {
+                U28Expand::Same => dispatch_line(con, &line[..len]),
+                U28Expand::Run(n) => {
+                    let _ = con_write(con, b"[!] ");
+                    let _ = con_write(con, &eff[..n]);
+                    let _ = con_write(con, b"\r\n");
+                    dispatch_line(con, &eff[..n])
+                }
+                U28Expand::Refuse(tail) => {
+                    u28_refuse(con, tail);
+                    true
+                }
+            }
         } else {
             true
         };

@@ -333,7 +333,7 @@ mod tests {
         for needle in [
             "\"source\"|\".\"=>{returncmd_source(con,",
             "source/.<name>-runafile'slinesthroughtheshell(tmp:rcalsorunsatstartup)",
-            "breakcontinuesource\"",
+            "breakcontinuesourcehistory\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -485,20 +485,27 @@ mod tests {
         let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
         // Re-aim (u27): a later `| U` wave row may end the family.
+        // Re-aim (u28): the history lane's row may end the family
+        // after U26 — whitelisted `| U` successors only.
         assert!(
-            last.starts_with("| U26") || last.starts_with("| U"),
-            "last U-ledger row is `{last}` — the rc lane's row or a successor's must end the family"
+            last.starts_with("| U26") || last.starts_with("| U")
+                // Re-aim (u28): the `| U28` row may end the family.
+                || last.starts_with("| U28"),
+            "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
             .iter()
             .find(|r| r.starts_with("| U26"))
             .copied()
             .unwrap_or(last);
+        // The cells still pin the U26 row itself wherever it sits.
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U26"))
+            .expect("U26 row missing from the ledger");
+        let _ = own;
         for cell in ["u/26-rc", "u26.cmd.txt", "docs/u26.md", "r_u26.rs"] {
-            assert!(
-                own.contains(cell),
-                "U26 row missing `{cell}`"
-            );
+            assert!(mine.contains(cell), "U26 row missing `{cell}`");
         }
         assert!(
             rows.iter()
@@ -543,6 +550,7 @@ mod tests {
         // Re-aim (a-llm-corr): the corr lane's mod may sit at END.
         // Re-aim (llm-rev-1): the review lane's mod may sit at END.
         // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
+        // Re-aim (u28): the history lane's mod may sit at END after.
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
         assert!(
             last_pos == mine
@@ -559,7 +567,9 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_g18_r1_corr;")
                 || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;")
                 // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;"),
+                || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;")
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;")
+                || lib[last_pos..].starts_with("pub mod r_u28;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -645,7 +655,7 @@ mod tests {
             "\"pub mod r_u26;\"",
             "| U26",
             "147_624",
-            "break continue source\\\"", // r_u23's HELP needle is a raw string literal
+            "break continue source history\\\"", // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

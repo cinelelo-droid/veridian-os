@@ -551,7 +551,9 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective's row may land at END.
                 || last_any.starts_with("| g18-")
                 // Re-aim (llm-r1-rev): the review's `| llm-` row may land.
-                || last_any.starts_with("| llm-"),
+                || last_any.starts_with("| llm-")
+                // Re-aim (u28): a successor `| U` wave row may end.
+                || last_any.starts_with("| U"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -603,7 +605,8 @@ mod tests {
         assert!(
             *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;"
                 // Re-aim (llm-r1-rev): the review lane's mod may sit at END.
-                || *last_mod == "pub mod r_llm_r1_rev;",
+                || *last_mod == "pub mod r_llm_r1_rev;"
+                || *last_mod == "pub mod r_u28;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

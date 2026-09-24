@@ -283,15 +283,15 @@ mod tests {
     /// (v) The delegation is single-mechanism: the gate's exec_line
     /// rides `dispatch_line` so EVERY mutation takes the same
     /// `u14_write_gate`/`u14_parent_check`/`D3_VFS_*` arms a typed
-    /// command takes — the lane adds ZERO new u14_parent_check sites
-    /// (the census stays exactly 13).
+    /// command takes — U28's `history >` arm added the fourteenth
+    /// call site through the same gate (the census is exactly 14).
     #[test]
     fn parent_check_census_uniform() {
         let s = read_anchor(SHELL);
         assert_eq!(
             s.matches("u14_parent_check(con,").count(),
-            13,
-            "the u14_parent_check census moved off 13"
+            14,
+            "the u14_parent_check census moved off 14"
         );
         let f = flat(&s);
         for m in [
@@ -518,7 +518,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 15] = [
+        const SUCCESSORS: [&str; 16] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -534,12 +534,14 @@ mod tests {
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
+            "pub mod r_u28;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): successor admitted at END.
+        // Re-aim (u28): successor admitted at END.
         ];
 for m in &mods[mine + 1..] {
             assert!(

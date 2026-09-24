@@ -196,10 +196,12 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (llm-rev-1): the review lane's `| llm-` row lands
         // at END after this row.
+        // Re-aim (u28): the history lane's `| U` row may end the
+        // ledger after a-llm-corr — whitelisted successors only.
         assert!(
             last.starts_with("| a-llm-corr |") || last.starts_with("| g")
                 || last.starts_with("| llm-") || last.starts_with("| U"),
-            "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-` successor is admitted): {last}"
+            "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
 
@@ -215,22 +217,18 @@ mod tests {
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (ai-g18 + llm-rev-1): the multi-tool and review
         // lanes' mods may sit at END.
+        // Re-aims (u27, g18-r1-corr, llm-r1-rev, u28): successor
+        // mods land at END — the gate admits the union.
         assert!(
             last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g18;"
                 || last.trim() == "pub mod r_llm_rev1;"
-                // Re-aim (g18-rev-1): the review lane lands at END.
                 || last.trim() == "pub mod r_g18_rev1;"
-                // Re-aim (llm-r1-corr): the corr lane lands at END.
                 || last.trim() == "pub mod r_llm_r1_corr;"
-                // Re-aim (u27): the glob lane lands at END.
                 || last.trim() == "pub mod r_u27;"
-                || last.trim() == "pub mod r_g18_rev1;"
-                // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || last.trim() == "pub mod r_g18_r1_corr;"
-                || last.trim() == "pub mod r_llm_r1_corr;"
-                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-                || last.trim() == "pub mod r_llm_r1_rev;",
-            "the last mod must be r_llm_corr1's or a successor's (found: {last})"
+                || last.trim() == "pub mod r_llm_r1_rev;"
+                || last.trim() == "pub mod r_u28;",
+            "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
         // mod — positional, not adjacency (U-wave mods sit between).
@@ -712,7 +710,7 @@ mod tests {
         // Re-aim (llm-r1-rev): +r_llm_r1_rev landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [34usize, 27, 25, 22, 21, 18, 28, 30, 17] {
+        for n in [35usize, 28, 26, 23, 22, 19, 29, 31, 18] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

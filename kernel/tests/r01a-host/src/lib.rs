@@ -9676,3 +9676,7 @@ pub mod r_g18_r1_corr;
 // (mem/lookup, pipe roles); purity + consumer-order + consent-
 // display pins; re-aims equal-or-greater with markers.
 pub mod r_llm_r1_rev;
+
+// U28: command history — the bounded in-RAM ring + `!n`/`!!`/`!prefix`
+// re-execution, recorded at the REPL read loop before dispatch.
+pub mod r_u28;

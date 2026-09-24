@@ -97,8 +97,10 @@ mod tests {
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
         assert!(
-            last.starts_with("| llm-r1-rev |"),
-            "the last U-ledger row is not llm-r1-rev's: {last}"
+            last.starts_with("| llm-r1-rev |")
+                // Re-aim (u28): the history lane's `| U` row may end.
+                || last.starts_with("| U"),
+            "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
             .find("| llm-r1-corr |")
@@ -143,10 +145,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_r1_rev;",
-            "the last mod is not r_llm_r1_rev's: {last}"
+        // Re-aim (u28): the history lane's mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_llm_r1_rev;"
+                || last.trim() == "pub mod r_u28;",
+            "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
             .find("pub mod r_llm_r1_corr;")
@@ -564,7 +567,8 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Merged truth: every union is +1 over this lane's own
         // re-aim (the g18-r1-corr admit landed first).
-        for n in ["34", "27", "25", "22", "21", "18", "28", "30", "17"] {
+        // Re-aim (u28): every union grew +1 again.
+        for n in ["35", "28", "26", "23", "22", "19", "29", "31", "18"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

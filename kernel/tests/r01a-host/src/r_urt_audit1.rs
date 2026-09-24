@@ -178,17 +178,10 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             (ASTOOL, 1426),
             (ASCONTRACT, 652),
-            // Re-aim (merged): a-llm-corr escape arm +29, ai-g18
-            // toolseq arm +23 — merged truth 8,888.
-            // Re-aim (llm-r1-corr): exec_line's restated
-            // invariant comment (+4).
-            (SHELL, 9370),
-            // Re-aim (merged): U23/U25 waves through a-llm-corr +
-            // ai-g18 landed the shell at 8,888.
-            // Re-aim (u27): glob expansion machinery — the U27
-            // consts/enum/helpers/pass, the quote-arm marking, the
-            // cmd_ls multi-operand loop, the help row (+478).
-            (SHELL, 9370),
+            // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
+            // llm-r1-corr restated comment, g18-r1-corr arm —
+            // Re-aim (u28): the history lane +402 → truth 9,772.
+            (SHELL, 9772),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
@@ -345,10 +338,11 @@ mod tests {
                 "{sig} doesn't gate both args"
             );
         }
-        // Count the callers: thirteen `u14_parent_check(` uses —
-        // the a-urt-corr 12 + U20's `edit` gate (merged truth).
+        // Count the callers: fourteen `u14_parent_check(` uses —
+        // the a-urt-corr 12 + U20's `edit` gate + U28's `history >`
+        // arm (merged truth).
         let uses = count_occurrences(&shell, "u14_parent_check(con,");
-        assert_eq!(uses, 13, "u14_parent_check caller census drifted");
+        assert_eq!(uses, 14, "u14_parent_check caller census drifted");
     }
 
     /// F-URT-1-3 — RE-AIMED post-fix (a-urt-corr): `exec_write`'s

@@ -17,7 +17,7 @@
 //! `PIPE_IN` (separate statics — a stage can't overwrite rows it
 //! hasn't read yet); only the LAST stage writes console. The verb
 //! census is a parse-time check BEFORE stage 0 dispatches: stage 0
-//! must produce (`U21_PRODUCE_ONLY` = 22 + the consumers produce
+//! must produce (`U21_PRODUCE_ONLY` = 23 + the consumers produce
 //! mid-pipe), middles produce+consume (`U21_CONSUME` = the
 //! row-filter eight — grep/sort/uniq/head/tail/wc/tr/cut;
 //! `u21_pipe_lines` is `u17_scan_lines`' pure-RAM twin for
@@ -53,7 +53,7 @@
 //!     `PIPE_CAP`/`PIPE_IN_ACTIVE`/`PIPE_OFLOW`) are separate
 //!     buffers (no aliasing);
 //!   * the verb censuses are verbatim consts — the eight consume
-//!     verbs and the twenty-two produce-only verbs;
+//!     verbs and the twenty-three produce-only verbs;
 //!   * the staged execution shape is in the code — `con_write`'s
 //!     capture arm (bounded append + overflow flag), the per-stage
 //!     flag resets, `PIPE_CAP = !last`, the `PIPE_OUT`→`PIPE_IN`
@@ -187,7 +187,7 @@ mod tests {
             "constPIPE_MAX:usize=4096;",
             "constPIPE_SEGS_MAX:usize=8;",
             "constU21_CONSUME:[&[u8];8]",
-            "constU21_PRODUCE_ONLY:[&[u8];22]",
+            "constU21_PRODUCE_ONLY:[&[u8];23]",
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -225,9 +225,9 @@ mod tests {
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];22]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",];"
+                "constU21_PRODUCE_ONLY:[&[u8];23]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",];"
             ),
-            "U21_PRODUCE_ONLY must be the twenty-two produce verbs verbatim"
+            "U21_PRODUCE_ONLY must be the twenty-three produce verbs verbatim"
         );
         for tok in [
             "fnu21_consumes(verb:&[u8])->bool{",

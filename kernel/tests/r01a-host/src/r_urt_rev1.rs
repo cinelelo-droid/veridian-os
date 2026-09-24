@@ -153,11 +153,12 @@ mod tests {
                 "{sig} doesn't gate both wire args"
             );
         }
-        // Merged truth: a-urt's 12 + U20's `edit` gate = 13.
+        // Merged truth: a-urt's 12 + U20's `edit` gate + U28's
+        // `history >` arm = 14.
         assert_eq!(
             count_occurrences(&shell, "u14_parent_check(con,"),
-            13,
-            "parent-check caller census drifted off 13"
+            14,
+            "parent-check caller census drifted off 14"
         );
     }
 
@@ -512,7 +513,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 30] = [
+        const SUCCESSORS: [&str; 31] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -543,12 +544,14 @@ mod tests {
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
+            "pub mod r_u28;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): successor admitted at END.
+        // Re-aim (u28): successor admitted at END.
         ];
 let mods: Vec<&str> = lib
             .lines()
