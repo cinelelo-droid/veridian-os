@@ -945,6 +945,35 @@ fn run_verb_union(verb: &[u8]) -> bool {
         .any(|v| v.as_bytes() == verb)
 }
 
+/// The pipe-role census — `dispatch_line`'s U21 produce/consume
+/// membership verbatim (the verbs that carry output into a `|`
+/// and the ones that read it). Applied when a segment holds more
+/// than one stage: stage 0 must produce, the last stage must
+/// consume, middles must do both — the same membership dispatch's
+/// own `pipe: err unsupported` consults (F-LLM-R1-REV-3: the gap
+/// is closed at BOTH depths — `touch tmp:x | cat` and
+/// `$(wc | echo)` alike refuse at census rather than dying typed
+/// inside the confirmed dispatch).
+const RUN_PIPE_CONSUME: [&[u8]; 8] = [
+    b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
+];
+const RUN_PIPE_PRODUCE_ONLY: [&[u8]; 22] = [
+    b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
+    b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
+    b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
+];
+
+fn run_pipe_produces(verb: &[u8]) -> bool {
+    RUN_PIPE_CONSUME
+        .iter()
+        .chain(RUN_PIPE_PRODUCE_ONLY.iter())
+        .any(|&v| v == verb)
+}
+
+fn run_pipe_consumes(verb: &[u8]) -> bool {
+    RUN_PIPE_CONSUME.iter().any(|&v| v == verb)
+}
+
 /// The substitution-span close scan — `dispatch_line`'s
 /// `u25_subst_close` verbatim: `(`/`)` balanced, quote-suppressed,
 /// a `$(` inside the span is `TooDeep` (the grammar's own
@@ -990,15 +1019,22 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 }
 
 /// The substitution inner census: a `$(...)` head must be an
-/// observation/production verb — the consent shows the inner
-/// text verbatim but can never show its EFFECT, so no mutation
-/// rides inside a span (the outer union's mutate family and
-/// `write` refuse at this level). `echo` is the production verb
-/// the outer union lacks — the alphabet is TOOL_VERBS minus
-/// `write`, plus `echo`.
+/// observation/production verb the caller's `dispatch` actually
+/// carries — the consent shows the inner text verbatim but can
+/// never show its EFFECT, so no mutation rides inside a span (the
+/// outer union's mutate family and `write` refuse at this level).
+/// `lookup`/`mem` are tool-tag verbs that carry no dispatch arm
+/// (`unknown command` inside the capture), so name-membership
+/// alone was a loose admit — the census now consults the same
+/// dispatchability membership the depth-0 stages take
+/// (F-LLM-R1-REV-3). `echo` is the production verb the outer
+/// union lacks — the alphabet is TOOL_VERBS minus
+/// `write`/`lookup`/`mem`, plus `echo`.
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
-    verb == b"echo"
-        || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb))
+    (verb == b"echo"
+        || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
+        && verb != b"lookup"
+        && verb != b"mem"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -1020,6 +1056,15 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
 /// keywords refuse like any unlisted head: the payload is a
 /// command list, never a script). `false` → the typed
 /// `run: verb not allowed` refusal before any `propose`.
+///
+/// Named bound (F-LLM-R1-REV-2, deliberate): the gate censuses
+/// the line AS WRITTEN while dispatch re-censuses post-expansion
+/// — a `$(` inside a leading assign-word or in head position
+/// moves the post-expansion head out of the census's view, so
+/// `x=$(echo 1) cat tmp:f` and `$(echo cat) tmp:f` refuse though
+/// the grammar would run them. The divergence is refuse-side
+/// only — never the admit direction — and is the safe direction
+/// for a gate whose display must bound what exec can do.
 pub fn run_line_ok(line: &str) -> bool {
     run_line_gate(line.as_bytes(), 0)
 }
@@ -1027,7 +1072,11 @@ pub fn run_line_ok(line: &str) -> bool {
 /// The scan itself, depth-tagged: `depth == 0` is the consented
 /// line's own census (the union alphabet); `depth == 1` is a
 /// `$(...)` inner line (the observation alphabet, and a `$(` here
-/// is the grammar's own too-deep refusal).
+/// is the grammar's own too-deep refusal). Inside a span the FULL
+/// connector alphabet is censused — `>`/`>>` and `NAME=VAL`
+/// heads refuse (F-LLM-R1-REV-1) — and every stage verb must be
+/// dispatchable, with pipe stages satisfying the same U21
+/// produce/consume census as depth 0 (F-LLM-R1-REV-3).
 fn run_line_gate(line: &[u8], depth: usize) -> bool {
     // The normalized scan: 0x02 ends a chain segment, 0x01 a pipe
     // stage (unreachable printable input — the U21 convention).
@@ -1041,6 +1090,17 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
     let mut i = 0usize;
     while i < line.len() {
         let b = line[i];
+        // F-LLM-R1-REV-1: inside a span the FULL connector
+        // alphabet is censused — `>`/`>>` ride the admitted
+        // `echo` verb's own redirect arm through `u14_write_gate`
+        // (cmd_echo's `arg.find('>')` runs after the quote
+        // delimiters strip, so a QUOTED `>` still redirects):
+        // mutation never hides inside `$(...)`. Depth 0 keeps `>`
+        // uncensused — the union alphabet's only write arms are
+        // the named mutate heads, checked at stage census.
+        if depth != 0 && b == b'>' {
+            return false;
+        }
         if quote != 0 {
             if b == quote {
                 quote = 0;
@@ -1148,6 +1208,8 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
         if seg.is_empty() {
             continue;
         }
+        let mut stage_verbs = [b"".as_slice(); TOOL_RUN_STAGES_MAX];
+        let mut nstages = 0usize;
         for stage in seg.split(|&b| b == 0x01) {
             let mut x = 0usize;
             let mut y = stage.len();
@@ -1160,7 +1222,22 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
             if x == y {
                 return false;
             }
-            let verb = run_stage_verb(&stage[x..y]);
+            let stage = &stage[x..y];
+            // F-LLM-R1-REV-1: inside a span a leading `NAME=VAL`
+            // word assigns through u19's persistent SHELL_VAR_*
+            // table — the inner census consults the same
+            // mutation-class membership dispatch does, so assigns
+            // refuse inside `$(` too (a span is an expression:
+            // `$(X=1)` produces nothing). Post-verb `X=1` words
+            // are the verb's args, not assigns — head only.
+            if depth != 0 {
+                let head_end =
+                    stage.iter().position(|&b| b == b' ').unwrap_or(stage.len());
+                if run_assign_shape(&stage[..head_end]) {
+                    return false;
+                }
+            }
+            let verb = run_stage_verb(stage);
             // Depth selects the alphabet: the consented line
             // takes the union; a `$(...)` inner takes the
             // observation/production set only.
@@ -1172,6 +1249,29 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
             if verb.is_empty() || !ok {
                 return false;
             }
+            // F-LLM-R1-REV-3: the census consults the same
+            // dispatchability membership dispatch's own arm
+            // table implements — `lookup`/`mem` are tool-tag
+            // verbs carrying no dispatch arm (`unknown command`
+            // inside the confirmed exec), so name-membership
+            // alone was a loose admit. Same code path at both
+            // depths (the inner alphabet already excludes them).
+            if depth == 0 && (verb == b"lookup" || verb == b"mem") {
+                return false;
+            }
+            stage_verbs[nstages] = verb;
+            nstages += 1;
+        }
+        // F-LLM-R1-REV-3: the U21 pipe-role census — dispatch's
+        // own produce-first/consume-last membership, applied at
+        // BOTH depths when a segment holds a `|` chain: stage 0
+        // produces, the last consumes, middles do both.
+        if nstages > 1
+            && (!run_pipe_produces(stage_verbs[0])
+                || !run_pipe_consumes(stage_verbs[nstages - 1])
+                || !stage_verbs[1..nstages - 1].iter().all(|&v| run_pipe_consumes(v)))
+        {
+            return false;
         }
     }
     true

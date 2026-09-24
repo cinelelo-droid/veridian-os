@@ -348,7 +348,9 @@ mod tests {
                 || last == Some("pub mod r_llm_r1_corr;")
                 || last == Some("pub mod r_u27;")
                 || last == Some("pub mod r_g18_r1_corr;")
-                || last == Some("pub mod r_llm_r1_rev;"),
+                || last == Some("pub mod r_llm_r1_rev;")
+                // Re-aim (llm-r2-corr): the corrective's mod lands at END.
+                || last == Some("pub mod r_llm_r2_corr;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

@@ -9676,3 +9676,12 @@ pub mod r_g18_r1_corr;
 // (mem/lookup, pipe roles); purity + consumer-order + consent-
 // display pins; re-aims equal-or-greater with markers.
 pub mod r_llm_r1_rev;
+
+// corr/llm-r2 — the llm-r1-rev corrective: `$(`-span census
+// grown to the full connector alphabet (`>`/`>>` + `NAME=VAL`
+// heads refuse inside spans), dispatchability (mem/lookup
+// refuse at both depths), and the U21 pipe-role census applied
+// at both depths; the F-2 raw-vs-expanded bound named in the
+// gate's own doc. Live probes on the production `run_line_ok`;
+// re-aims equal-or-greater with markers.
+pub mod r_llm_r2_corr;
