@@ -114,7 +114,9 @@ mod tests {
         assert!(
             last.trim().starts_with("| llm-r2-corr |")
                 // Re-aim (audit-shell-1): the audit row may end.
-                || last.trim().starts_with("| audit-"),
+                || last.trim().starts_with("| audit-")
+                // Re-aim (g19): the memsearch lane's row may end.
+                || last.trim().starts_with("| g19"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -163,7 +165,9 @@ mod tests {
         // Re-aim (audit-shell-1): the audit mod lands at END.
         assert!(
             last.trim() == "pub mod r_llm_r2_corr;"
-                || last.trim() == "pub mod r_s_audit2;",
+                || last.trim() == "pub mod r_s_audit2;"
+                // Re-aim (g19): the memsearch lane's mod lands at END.
+                || last.trim() == "pub mod r_g19;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -557,11 +561,11 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 1526)") && ua.contains("Re-aim (llm-r2-corr)"),
+        assert!(ua.contains("(ASTOOL, 1604)") && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["37", "30", "28", "25", "24", "21", "31", "33", "20"] {
+        for n in ["38", "31", "29", "26", "25", "22", "32", "34", "21"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -602,6 +606,7 @@ mod tests {
         );
         // The touched-file cell at this tree's real count.
         let count = |p: &str| read_anchor(p).lines().count();
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_526);
+        // Re-aim (g19): +78 on assist_toolcall.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_604);
     }
 }

@@ -162,6 +162,55 @@ const SCRIPT_SEQ_OBS: &[u8] =
 const SCRIPT_SEQ_MIXED: &[u8] =
     b"[[tool:mem]] [[tool:run write tmp:askrun hi]] [[tool:df]]";
 
+// ── G.19 scripted legs — the `memsearch` recall arm, end-to-end
+// on the canned emitter (emit is scripted; parse → exec → splice →
+// pull is the production path verbatim). Each searches ask's own
+// tmpfs `assist_mem_*` namespace — the note t7 wrote is the planted
+// memory; a second file lands at t30 for the can't-know tail.
+/// `memsearch|pie` — a content-line hit: `assist_mem_notes:beep
+/// likes pie` (the row names WHERE to `cat`, verbatim).
+const SCRIPT_MEMSEARCH_HIT: &[u8] = b"[[tool:memsearch|pie]]";
+/// `memsearch|notes` — a NAME hit: `assist_mem_notes` alone (the
+/// dirent name is itself a substring target).
+const SCRIPT_MEMSEARCH_NAME: &[u8] = b"[[tool:memsearch|notes]]";
+/// `memsearch|` — the empty pattern: `refused bad-pattern` typed
+/// (the exec layer owns the verdict, never prose).
+const SCRIPT_MEMSEARCH_EMPTY: &[u8] = b"[[tool:memsearch|]]";
+/// `memsearch|p*e` — a glob byte: `refused bad-pattern` typed
+/// (`*?[` are U.27's expansion surface, never substring bytes).
+const SCRIPT_MEMSEARCH_GLOB: &[u8] = b"[[tool:memsearch|p*e]]";
+/// `memsearch|xyzzy` — the honest empty row: `no memory match`.
+const SCRIPT_MEMSEARCH_NONE: &[u8] = b"[[tool:memsearch|xyzzy]]";
+/// `write|assist_mem_x|…` — plants the second namespace file: 14
+/// short lines all matching `a` so the recall tail can exceed
+/// `MEMSEARCH_RESULT_MAX` (the write arm's own bound allows it).
+const SCRIPT_MEM_FILL: &[u8] =
+    b"[[tool:write|assist_mem_x|a\na\na\na\na\na\na\na\na\na\na\na\na\na]]";
+/// `memsearch|a` — the overbound leg: name hits on both files plus
+/// x's fourteen `a` lines outgrow 192B — the `+? more` can't-know
+/// tail lands with the dropped rows reclaimed first.
+const SCRIPT_MEMSEARCH_MORE: &[u8] = b"[[tool:memsearch|a]]";
+/// The seq leg — `memsearch` inside a multi-emission run admits
+/// like every read verb: `memsearch` + `mem` execute back-to-back
+/// and ride ONE spliced turn.
+const SCRIPT_SEQ_MEMSEARCH: &[u8] =
+    b"[[tool:memsearch|pie]] [[tool:mem]]";
+/// `run memsearch|…` — the recall arm can never HEAD a `run` line
+/// (not a mutate verb): `refused tool-unsupported` typed.
+const SCRIPT_RUN_MEMSEARCH: &[u8] = b"[[tool:run memsearch|pie]]";
+/// `run touch … ; memsearch x` — the chain census admits the
+/// read-only `memsearch` segment (a refused verb would splice
+/// `run: verb not allowed` before any `propose`); the line still
+/// reaches the gate → `refused confirm-required` on NoConfirm.
+const SCRIPT_CHAIN_MEMSEARCH: &[u8] =
+    b"[[tool:run touch tmp:askpad ; memsearch x]]";
+/// `run touch … $(memsearch x)` — the `$(` inner census admits
+/// `memsearch` with the rest of the observation class (a refused
+/// inner would splice `run: verb not allowed`); the line still
+/// reaches the gate → `refused confirm-required` on NoConfirm.
+const SCRIPT_SUBST_MEMSEARCH: &[u8] =
+    b"[[tool:run touch tmp:askpad $(memsearch x)]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -533,6 +582,43 @@ pub extern "C" fn rust_entry() -> ! {
     // result, never a silent drop and never an unauthorized run.
     let n24 = tool_leg(ep, sid as u32, SCRIPT_SEQ_MIXED,false,"t24", &mut emit, &mut res, &mut callb, &mut turn);
 
+    // ── G.19 legs — `memsearch` on-demand recall over the same
+    // tmpfs `assist_mem_*` namespace t7 wrote: an observer arm,
+    // never gated (ask has no console door and none is needed).
+    // t25 content hit — `pie` matches the note's one line:
+    // `assist_mem_notes:beep likes pie` splices verbatim.
+    let n25 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_HIT,false,"t25", &mut emit, &mut res, &mut callb, &mut turn);
+    // t26 name hit — `notes` matches the dirent itself:
+    // `assist_mem_notes` alone is the row.
+    let n26 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_NAME,false,"t26", &mut emit, &mut res, &mut callb, &mut turn);
+    // t27 empty pattern — `refused bad-pattern` typed.
+    let n27 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_EMPTY,false,"t27", &mut emit, &mut res, &mut callb, &mut turn);
+    // t28 glob byte — `p*e` refuses `bad-pattern` (the glob
+    // alphabet is U.27's, never substring bytes).
+    let n28 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_GLOB,false,"t28", &mut emit, &mut res, &mut callb, &mut turn);
+    // t29 no match — `no memory match`, the explicit empty row.
+    let n29 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_NONE,false,"t29", &mut emit, &mut res, &mut callb, &mut turn);
+    // t30 plant — `assist_mem_x` fills with 14 `a` lines so the
+    // next leg's hits outgrow MEMSEARCH_RESULT_MAX.
+    let n30 = tool_leg(ep, sid as u32, SCRIPT_MEM_FILL,false,"t30", &mut emit, &mut res, &mut callb, &mut turn);
+    // t31 can't-know tail — the name+line hits outgrow the result
+    // bound; whole rows land then `+? more` names the rest.
+    let n31 = tool_leg(ep, sid as u32, SCRIPT_MEMSEARCH_MORE,false,"t31", &mut emit, &mut res, &mut callb, &mut turn);
+    // t32 seq admission — `memsearch` + `mem` in ONE emission walk
+    // the G.18 seq like any read verb, both rows on one turn.
+    let n32 = tool_leg(ep, sid as u32, SCRIPT_SEQ_MEMSEARCH,false,"t32", &mut emit, &mut res, &mut callb, &mut turn);
+    // t33 never a mutate head — `run memsearch|pie` refuses
+    // `tool-unsupported` (the mutate family is the only run head).
+    let n33 = tool_leg(ep, sid as u32, SCRIPT_RUN_MEMSEARCH,false,"t33", &mut emit, &mut res, &mut callb, &mut turn);
+    // t34 chain admission — `run touch … ; memsearch x` reaches
+    // the gate (the union census admitted the read-only segment)
+    // → `refused confirm-required`, never `run: verb not allowed`.
+    let n34 = tool_leg(ep, sid as u32, SCRIPT_CHAIN_MEMSEARCH,false,"t34", &mut emit, &mut res, &mut callb, &mut turn);
+    // t35 subst admission — `run touch … $(memsearch x)` reaches
+    // the gate (the `$(` inner census admitted the read verb)
+    // → `refused confirm-required`, never `run: verb not allowed`.
+    let n35 = tool_leg(ep, sid as u32, SCRIPT_SUBST_MEMSEARCH,false,"t35", &mut emit, &mut res, &mut callb, &mut turn);
+
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -557,7 +643,8 @@ pub extern "C" fn rust_entry() -> ! {
     // instead of printing a wrapped count.
     if [
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
-        n17, n18, n19, n20, n21, n22, n23, n24,
+        n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
+        n31, n32, n33, n34, n35,
     ]
     .contains(&u64::MAX)
     {
@@ -566,7 +653,8 @@ pub extern "C" fn rust_entry() -> ! {
         print("[ASK] emitted=");
         print_dec(
             n1 + n2 + n3 + n4 + n5 + n6 + n7 + n8 + n9 + n10 + n11 + n12 + n13
-                + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24,
+                + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24
+                + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35,
         );
         print("\n");
     }

@@ -9711,3 +9711,13 @@ pub mod r_llm_r2_corr;
 // census, closed-class probes, F-1 truncation + F-4 wrap host
 // reproducers, ledger-END + sidecar cells.
 pub mod r_s_audit2;
+
+// G.19 — `memsearch` on-demand recall over the caller's own
+// assist_mem_* tmpfs namespace: literal-substring name+line hits
+// in `name[:line-prefix]` rows under MEMSEARCH_RESULT_MAX=192,
+// `+? more` can't-know tail, `no memory match` empty row,
+// `refused bad-pattern` on empty/over-bound/glob/non-printable
+// patterns. Read-only: never a mutation, never behind confirm,
+// never a run head; admitted inside `$(` inner census and run
+// chain census wherever read verbs live.
+pub mod r_g19;

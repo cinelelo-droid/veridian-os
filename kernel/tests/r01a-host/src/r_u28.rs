@@ -528,7 +528,9 @@ mod tests {
             assert!(
                 m.trim() == "pub mod r_llm_r2_corr;"
                     // Re-aim (audit-shell-1): the audit mod lands at END.
-                    || m.trim() == "pub mod r_s_audit2;",
+                    || m.trim() == "pub mod r_s_audit2;"
+                    // Re-aim (g19): the memsearch lane's mod lands at END.
+                    || m.trim() == "pub mod r_g19;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

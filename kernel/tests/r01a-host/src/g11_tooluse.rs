@@ -68,7 +68,7 @@ mod tests {
             "TOOL_CALL_MAX:usize=TOOL_TAG_MAX",
             "TOOL_TURN_PREFIX:&[u8]=b\"t\\n\"",
             "TOOL_ROW_MAX:u32=16",
-            "TOOL_VERBS:[&str;15]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\"]",
+            "TOOL_VERBS:[&str;16]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\"]",
             "TOOL_REFUSED_PREFIX:&[u8]=b\"refusedcode=\"",
             "TOOL_REFUSED_ABSENT:&[u8]=b\"refusedabsent\"",
             "enumNsSel{Both,Tmpfs,Vfs,}",

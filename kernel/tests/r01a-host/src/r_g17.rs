@@ -518,7 +518,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 18] = [
+        const SUCCESSORS: [&str; 19] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -537,6 +537,8 @@ mod tests {
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
+            // Re-aim (g19): successor admitted at END.
+            "pub mod r_g19;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

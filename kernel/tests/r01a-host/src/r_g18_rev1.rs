@@ -173,7 +173,7 @@ mod tests {
         // claim 8 — conformance 24->28 + long 96->104.
         let c = flat(&read_anchor(CASES));
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);28]=[",
+            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
             "letmutlong=[0u8;104];",
             "tc::multi_turn_within_prompt()",
         ] {
@@ -293,6 +293,8 @@ mod tests {
         assert!(
             last.starts_with("| g18-rev-1") || last.starts_with("| llm-")
                 || last.starts_with("| U")
+                // Re-aim (g19): the memsearch lane's row may end.
+                || last.starts_with("| g19")
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
@@ -357,7 +359,9 @@ mod tests {
                 || last == Some("pub mod r_s_audit2;")
                 || last == Some("pub mod r_llm_r1_rev;")
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || last == Some("pub mod r_llm_r2_corr;"),
+                || last == Some("pub mod r_llm_r2_corr;")
+                // Re-aim (g19): the memsearch lane's mod lands at END.
+                || last == Some("pub mod r_g19;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

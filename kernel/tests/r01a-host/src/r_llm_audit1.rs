@@ -1412,13 +1412,14 @@ mod tests {
         // Re-aim (llm-r2-corr): +100 on assist_toolcall (the
         // span census grew: `>`/`NAME=VAL` arms, dispatchability,
         // the U21 pipe census, the F-2 named bound).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_526);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_480);
+        // Re-aim (g19): +78 on assist_toolcall.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_604);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_665);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
-            shared.contains("pubconstTOOL_VERBS:[&str;15]="),
+            shared.contains("pubconstTOOL_VERBS:[&str;16]="),
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
@@ -1823,7 +1824,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 14] = [
+        const LAST_OK: [&str; 15] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1839,6 +1840,8 @@ mod tests {
             "pub mod r_llm_r2_corr;",
             // Re-aim (audit-shell-1): the audit mod lands at END.
             "pub mod r_s_audit2;",
+            // Re-aim (g19): the memsearch lane's mod lands at END.
+            "pub mod r_g19;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.

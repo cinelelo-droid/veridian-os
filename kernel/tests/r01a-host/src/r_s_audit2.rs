@@ -555,7 +555,7 @@ mod tests {
         // The shared gate alphabets hold in the linked crate.
         let gate = flat(&read_anchor(TOOLCALL_GATE));
         for needle in [
-            "pubconstTOOL_VERBS:[&str;15]",
+            "pubconstTOOL_VERBS:[&str;16]",
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -579,8 +579,10 @@ mod tests {
             .last()
             .expect("U-ledger has no rows");
         assert!(
-            last_row.contains("audit-shell-1"),
-            "U-ledger last row `{last_row}` is not audit-shell-1"
+            last_row.contains("audit-shell-1")
+                // Re-aim (g19): the memsearch lane's row may end.
+                || last_row.contains("| g19 |"),
+            "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);
         for needle in [

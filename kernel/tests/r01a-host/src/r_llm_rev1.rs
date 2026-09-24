@@ -271,7 +271,9 @@ mod tests {
                 || last.trim() == "pub mod r_u28;"
                 || last.trim() == "pub mod r_llm_r1_rev;"
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || last.trim() == "pub mod r_llm_r2_corr;",
+                || last.trim() == "pub mod r_llm_r2_corr;"
+                // Re-aim (g19): the memsearch lane's mod lands at END.
+                || last.trim() == "pub mod r_g19;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -745,7 +747,7 @@ mod tests {
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
         // Alphabet sizes pinned — the union census is 23 verbs.
         assert!(tc.contains("pubconstTOOL_RUN_VERBS:[&str;9]"));
-        assert!(tc.contains("pubconstTOOL_VERBS:[&str;15]"));
+        assert!(tc.contains("pubconstTOOL_VERBS:[&str;16]"));
         assert_eq!(tc.matches("fnrun_verb_union(").count(), 1);
         // Bounds constants — the staging + grammar bounds.
         assert!(tc.contains("TOOL_RUN_CHAIN_MAX:usize=8"));

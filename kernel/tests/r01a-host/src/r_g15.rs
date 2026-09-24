@@ -67,9 +67,9 @@ mod tests {
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
             f.contains(
-                "TOOL_VERBS:[&str;15]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\"]"
+                "TOOL_VERBS:[&str;16]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\"]"
             ),
-            "TOOL_VERBS is not the 15-verb set verbatim"
+            "TOOL_VERBS is not the 16-verb set verbatim (Re-aim g19)"
         );
         for m in [
             "Df(NsSel)",
@@ -297,9 +297,9 @@ mod tests {
         let f = flat(&read_anchor(CASES));
         assert!(
             f.contains(
-                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\"]"
+                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\"]"
             ),
-            "c_tool_bounds did not re-derive the 15-verb alphabet"
+            "c_tool_bounds did not re-derive the 16-verb alphabet (Re-aim g19)"
         );
         for m in [
             "b\"[[tool:uptime]]\"",

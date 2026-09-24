@@ -170,7 +170,8 @@ mod tests {
             // Re-aim (g18-r1-corr): merged a-llm-corr whole-line
             // gate, ai-g18 seq stepper, llm-r1-corr `$(` class,
             // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
-            (TOOLCALL, 2480usize),
+            // Re-aim (g19): census at the merged truth.
+            (TOOLCALL, 2665usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
@@ -178,7 +179,7 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             // Re-aim (llm-r2-corr): the span census grew +100 —
             // merged truth 1,526.
-            (ASTOOL, 1526),
+            (ASTOOL, 1604),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
@@ -188,7 +189,7 @@ mod tests {
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 576),
+            (ASK, 664),
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),

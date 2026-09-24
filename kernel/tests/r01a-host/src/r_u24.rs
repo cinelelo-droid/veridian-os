@@ -537,7 +537,9 @@ mod tests {
                 || *last_mod == "pub mod r_u28;"
                 || *last_mod == "pub mod r_llm_r1_rev;"
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || *last_mod == "pub mod r_llm_r2_corr;",
+                || *last_mod == "pub mod r_llm_r2_corr;"
+                // Re-aim (g19): the memsearch lane's mod lands at END.
+                || *last_mod == "pub mod r_g19;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }
