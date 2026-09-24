@@ -1,0 +1,183 @@
+# iommu-rev-1 — the audit-iommu-1 corrective review: adversarial +
+# fidelity review of a-iommu-corr (corr 69a2c87e, merged df159c3b,
+# reviewed at hoplite/parion-f1e092d0 tip 87a2ce86 — the u19 merge-fix
+# union tip) against docs/audits/AUDIT-REPORT-IOMMU-1.md
+# (findings-filed 0c/1M/7m/8n + 9 notes, ALL 16 FIXED zero carried).
+# lane: review/iommu-1 off hoplite/parion-f1e092d0 (head 87a2ce86)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-f28ecba18c504f22ba1907cf97baa72a)
+BASE: hoplite/parion-f1e092d0 @ 87a2ce86
+BRANCH: review/iommu-1
+COMMITS: review iommu-rev-1: ×1
+SCOPE: docs/reviews/REV-IOMMU-1.md (verdict REVISE — 0c/0M/1m/2n —
+       all 16 findings verified FIXED at claimed shape or stronger
+       against merged source (not doc), all 9 notes dispositioned,
+       all 7 adversarial axes closed; ONE minor + two nits filed:
+       F-IOMMU-REV-1-1 GateIrteLease dead-code on the unwind-mirror
+       arms (unprogram_device_context's internal unprogram_device_irte
+       is unconditional — the "preserved byte-identical" claim false
+       there), F-IOMMU-REV-1-2 the corrective's own f_1_8 pin vacuous
+       by fn_body EOF over-slice, F-IOMMU-REV-1-3 silent-failure arms
+       the corrective introduced — aw-skip + two `let _ =` on dead
+       arms);
+       kernel/tests/r01a-host/src/r_iommu_rev1.rs ×9 pins
+       (unwind-totality twin needles, consult/reserve/install/belt
+       ordering, table-block + Option-did flush census, u16 + parse
+       guards, attach lease shape + F-REV-1-1 bypass frozen, nit set +
+       notes, evasion-census cells + F-REV-1-2 vacuous pin frozen,
+       report-shape + ledger-END + sidecar, recount cells);
+       `pub mod r_iommu_rev1;` at END of lib.rs; one
+       `| iommu-rev-1 |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md. Review lane: source untouched —
+       findings reported, never fixed. Prior lanes' pins untouched
+       per review-lane convention (whitelist fallout recorded
+       verbatim below).
+PINS: kernel/tests/r01a-host/src/r_iommu_rev1.rs ×9 —
+       unwind_totality_twins_verified,
+       map_iova_consult_and_belt_verified,
+       table_block_and_flush_did_verified,
+       widening_and_parse_guards_verified,
+       attach_lease_shape_and_rev1_1_frozen,
+       nit_set_and_notes_verified,
+       evasion_census_cells,
+       report_shape_verdict_ledger_sidecar + kernel_src_recount_cell
+       (9 tests);
+       `pub mod r_iommu_rev1;` at END of lib.rs.
+METHOD: every a-iommu-corr claim re-derived against HEAD code, not
+       the corrective doc. Axis 1 (fidelity): F-IOMMU-1-1 major —
+       both map_domain_range twins run the total unwind (intel_vtd.rs
+       :765-828 / amd_vi.rs:333-390: Err arm → non-allocating
+       `*_existing` prefix clear → fence → invalidate → per-residue
+       `map unwind residue:`/`stranded` logs → primary Err verbatim;
+       zero `let _ =`); map_iova's belt keeps typed
+       `map_iova unwind residue:` logs, documentedly unreachable
+       (is_full pre-check :431 under the same hold). F-1-4:
+       AlreadyMapped overlap consult :417-423 BEFORE install, same
+       `&mut self` hold — no TOCTOU. F-1-5: capacity() pre-check :807
+       before pmm.allocate :811, staged PreparedTablePages, buddy freed
+       on Err, all-or-nothing commit. F-1-2: `Option<DmaDomainId>`
+       through encode_invalidate_iommu_pages (`map_or(0xffff, |d| d.0)`);
+       callers forward Some(did)/None. F-1-3: InvalidState refusal on
+       iommu_domain.is_some() at space.rs:4273-4277; unmap stays a
+       subtractive drain. F-1-6: cap_nfr `(((cap >> 40) & 0xff) + 1) as
+       u16` → NFR=0xFF = 256; fault_regs u16; frcd_offset(index: u16);
+       drain_order(fri: u8, nfr: u16, pending: &[u16]); fsts_fri u8.
+       F-1-7: slpt_leaf_existing/page_table_leaf_existing non-allocating.
+       F-1-8: attach keeps IRTE-first + inside unwind on every
+       post-IRTE Err arm; bare boot-selftest caller unchanged — but
+       the lease is bypassed on the unwind-mirror arms (F-REV-1-1).
+       Nits F-1-9..16 verified; A-4 (slpt_index shift >= 64 → 0),
+       A-5 (unconditional hpa free :81), A-6 (devid >= 256 bound ×2)
+       verified; A-3's "lease now also gates teardown" overclaim folded
+       into F-REV-1-1.
+       Axis 2 (adversarial): install/record census closed — leaf
+       install sites = 2 (intel map_domain_page leaf write :749, amd
+       map_domain_page), callers = map_iova's two backend legs only
+       (extend_window is the VTD register window via host
+       map_page_no_flush — not SLPT; selftest drives the public doors);
+       record-push = :463 only; record-remove = :567 + space.rs:4361
+       (claim ledger, different object). Hold discipline: consult →
+       reserve → install → record all inside the caller's one
+       SMOKE_MANAGER hold — no window. Parity: twins identical
+       semantics; residual pre-existing nits (AMD unmap lacks intel's
+       post-clear fence — ordering still via flush's internal fence
+       :498 before cmd_tail; intel map_domain_page hardwires read:true
+       vs AMD perms.read — the F-20 carry). Unwind self-failure closed:
+       slpt_leaf_existing returns Option, miss skipped per page, no
+       panic/alloc; residue u64 bounded; flush Err logged, primary
+       propagates. Incarnation: DmaDomain.mappings dies with the
+       domain object; re-issued DID = fresh ledger; revoke snapshot
+       cap 8 >= MAX_DMA_MAPPINGS 4 — no stale-record collision class.
+       Pin slicing: ~70 fn_body call sites across r_iommu_corr +
+       r_iommu_audit1 enumerated — every asserted needle verifies
+       in-body except the f_1_8 teardown needle (F-REV-1-2).
+       Axis 3 (gates): check-abi-freeze PASS (re-derived identical);
+       IommuError/AlreadyMapped outside every manifest cell
+       (kernel-internal enum; manifest covers syscall consts/structs/
+       dispatch/rows/reserved/feature-matrix/wires/amendments/
+       decisions only); recount byte-exact at 87a2ce86 —
+       248 .rs / 146,422 LoC / 570 lexical unsafe / 135 asm! —
+       r42_2 EXPECT_LOC, r42_6 RECOUNT_CELL/DOC_CELL, the three
+       inventory tails (+489 row), R0_14 hop (xxx) total row, and the
+       cross-lane pins r_iommu_audit1 + r_urt_audit1 all agree.
+       (Method note: `find kernel/src -name '*.rs' -exec cat {} + |
+       wc -l` = the \n-byte count = 146,422; a `grep -c $'\n'` pass
+       reads 146,447 because it also counts the 25 files' unterminated
+       final lines — the pinned truth is the \n-byte count.)
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  find kernel/src -name '*.rs' -exec cat {} + | wc -l
+  grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+  grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+VERDICT:
+  REVISE — 0c/0M/1m/2n (F-IOMMU-REV-1-1 minor lease bypass on the
+  unwind-mirror arms; F-IOMMU-REV-1-2 vacuous f_1_8 pin; F-IOMMU-REV-1-3
+  corrective-introduced silent-failure arms). Results verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+exit=101
+test result: FAILED. 3936 passed; 5 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 2.23s
+failures (all prior-lane U-ledger END/whitelist pins rejecting the new
+`| iommu-rev-1 |` row — the same expected review-lane fallout class
+every review lane recorded; `| iommu-` is a first-of-family prefix the
+whitelists never needed, same class `| vmm-`/`| cnode-`/`| tcb-` were;
+the next corrective re-aims the whitelists; this lane's own pins
+r_iommu_rev1 ×9 all PASS — note several prior whitelists already carry
+`| i` which text-admits `| iommu-rev-1`, so the fallout set is the 5
+below, not every lane):
+    r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_comp_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+    r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+    r_tcb_rev1::tests::report_ledger_row_and_sidecar
+this lane's pins (9/9 PASS):
+    r_iommu_rev1::tests::unwind_totality_twins_verified
+    r_iommu_rev1::tests::map_iova_consult_and_belt_verified
+    r_iommu_rev1::tests::table_block_and_flush_did_verified
+    r_iommu_rev1::tests::widening_and_parse_guards_verified
+    r_iommu_rev1::tests::attach_lease_shape_and_rev1_1_frozen
+    r_iommu_rev1::tests::nit_set_and_notes_verified
+    r_iommu_rev1::tests::evasion_census_cells
+    r_iommu_rev1::tests::report_shape_verdict_ledger_sidecar
+    r_iommu_rev1::tests::kernel_src_recount_cell
+verbatim fallout failure text (one sample; all five name
+`| iommu-rev-1` as the non-whitelisted successor):
+    thread 'r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields'
+    panicked at src/r_iommu_corr.rs:697: ledger row after
+    a-iommu-corr not whitelisted: | iommu-rev-1 | `review/iommu-1` ...
+
+== check-abi-freeze ==
+tools/check-abi-freeze.sh
+exit=0
+PASS: frozen surface identical to committed manifest
+(manifest cell set = syscall consts/structs/dispatch rows + ABI-freeze
+doc rows/reserved/feature-matrix/wires/amendments/decisions —
+`IommuError::AlreadyMapped` is a kernel-internal enum variant, zero
+manifest rows; re-derived manifest identical to committed)
+
+== cargo check ==
+cargo check -p veridian-kernel
+exit=0
+warning: `veridian-kernel` (bin "veridian-kernel") generated 524
+warnings — unchanged baseline; Finished `dev` profile in 14.52s
+
+== mechanical recount ==
+find kernel/src -name '*.rs' -exec cat {} + | wc -l
+146422
+grep -rho 'unsafe fn\|unsafe {\|unsafe impl' kernel/src | wc -l
+570
+grep -rhc 'asm!' kernel/src --include='*.rs' | paste -sd+ | bc
+135
+file count: 248 (find kernel/src -name '*.rs' | wc -l)
+merged truth 248/146,422/570/135 verified byte-exact; r42_2/r42_6
+cells, inventory doc tails, R0_14 hop (xxx), r_iommu_audit1 and
+r_urt_audit1 cross-pins all agree (a `grep -c $'\n'` pass reads
+146,447 — it also counts the 25 files' unterminated final lines; the
+pinned convention is the \n-byte count 146,422).

@@ -1,0 +1,615 @@
+//! r_iommu_rev1 — iommu-rev-1 (review/iommu-1) pins: adversarial +
+//! fidelity review of merged `a-iommu-corr` (merge `df159c3b`,
+//! reviewed at `hoplite/parion-f1e092d0` tip `87a2ce86`). Review lanes
+//! never touch source — these pins freeze post-review truth per the
+//! pin lifecycle:
+//!   * verified-good invariants the corrective landed — total unwind on
+//!     both `map_domain_range` twins (non-allocating `*_existing` walks,
+//!     per-residue serial logs, primary Err verbatim), the `map_iova`
+//!     `AlreadyMapped` consult before install inside the same hold, the
+//!     staged `PreparedTablePage` all-or-nothing commit, the
+//!     `Option<DmaDomainId>` flush plumbing, the u16 widenings
+//!     (cap_nfr/fault_regs/frcd_offset/drain_order; fri stays u8), the
+//!     DID-bound `InvalidState` refusal, the nit set, and A-4/A-5/A-6;
+//!   * the evasion census the review closed — SLPT-leaf install sites =
+//!     2 (intel `map_domain_page`, amd `map_domain_page`), record-push =
+//!     1 (`domain.mappings.push` :463), no third install path;
+//!   * the REVISE residuals FROZEN — F-IOMMU-REV-1-1: the
+//!     `GateIrteLease` consult sits AFTER `unprogram_device_context`
+//!     (whose internal `unprogram_device_irte` is unconditional, no
+//!     provenance param) inside `unwind_attached_device` — dead code on
+//!     that arm; F-IOMMU-REV-1-2: the corrective's own
+//!     `fn_body("fn unwind_attached_device(")` slice runs to EOF so its
+//!     `unprogram_device_irte` needle is vacuous; F-IOMMU-REV-1-3: the
+//!     corrective-introduced silent-failure arms (`if let Ok(aw)` aw-skip
+//!     in the belt, `let _ =` on PMM.free :838 / table_pages.push :844);
+//!   * this report's shape, verdict cells, and census tables, the
+//!     `| iommu-rev-1 |` ledger row at `## U-ledger` END under the
+//!     CURRENT 21-family successor whitelist (this row introduces the
+//!     `| iommu-` family — it is added to NOTHING; the next corrective
+//!     re-aims prior whitelists), the sidecar fields, and the merged
+//!     recount cells — nine #[test] pins in all.
+//!
+//! Whitelist note: `| iommu-rev-1` matches no successor-family prefix
+//! in any prior lane's U-ledger END/whitelist pin (`| iommu-` is a
+//! first-of-family prefix, the same class `| vmm-`/`| cnode-`/
+//! `| tcb-` were) — every prior-lane END-position or whitelist pin
+//! fails after this row lands, the expected fallout class each review
+//! lane recorded, for the next corrective's re-aim. This lane's pins
+//! assert the row's END position and its own content, never the
+//! whitelist of lanes before it.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const MODRS: &str = "kernel/src/iommu/mod.rs";
+    const INTEL_VTD: &str = "kernel/src/iommu/intel_vtd.rs";
+    const AMD_VI: &str = "kernel/src/iommu/amd_vi.rs";
+    const AMD_ENC: &str = "kernel/src/iommu/amd_encoding.rs";
+    const INTEL_ENC: &str = "kernel/src/iommu/intel_encoding.rs";
+    const INTEL_CAPS: &str = "kernel/src/iommu/intel_caps.rs";
+    const FAULT: &str = "kernel/src/iommu/fault.rs";
+    const SELFTEST: &str = "kernel/src/iommu/selftest.rs";
+    const DMAR: &str = "kernel/src/acpi/dmar.rs";
+    const IVRS: &str = "kernel/src/acpi/ivrs.rs";
+    const CAPSPACE: &str = "kernel/src/cap/space.rs";
+    const BOOT_SELFTEST: &str = "kernel/src/virtio/boot_selftest.rs";
+    const CORR_PINS: &str = "kernel/tests/r01a-host/src/r_iommu_corr.rs";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/reviews/REV-IOMMU-1.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/iommu-rev-1.cmd.txt";
+
+    /// Slice an indent-4 (impl) fn body: signature needle -> next
+    /// `\n    fn ` (private non-pub methods only — `    pub fn` etc.
+    /// do NOT terminate a slice; see F-IOMMU-REV-1-2's census).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        nth_fn_body(src, sig, 0)
+    }
+
+    /// The n-th (0-based) occurrence of `sig` — `map_iova`/`unmap_iova`
+    /// are defined per cfg arm (dry-run first, `iommu-program` second).
+    fn nth_fn_body<'a>(src: &'a str, sig: &str, n: usize) -> &'a str {
+        let mut cursor = 0usize;
+        let mut start = None;
+        for _ in 0..=n {
+            let pos = src[cursor..]
+                .find(sig)
+                .unwrap_or_else(|| panic!("{sig} occurrence {n} missing"));
+            start = Some(cursor + pos);
+            cursor = cursor + pos + sig.len();
+        }
+        let tail = &src[start.unwrap()..];
+        let end = tail[1..]
+            .find("\n    fn ")
+            .map(|i| 1 + i)
+            .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    /// Column-0 free fns close on a `}` at indent 0 — slice the
+    /// signature to that close so later bodies can't leak in (fn_body
+    /// over-extends free fns into following fns — the F-IOMMU-REV-1-2
+    /// defect in the corrective's own f_1_8 pin).
+    fn top_fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = tail[1..]
+            .find("\n}")
+            .map(|i| 1 + i)
+            .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACK_U);
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
+        tracker[pos..].to_string()
+    }
+
+    // ── Axis 1 verified anchors ──────────────────────────────────────
+
+    /// F-IOMMU-1-1 — VERIFIED: both `map_domain_range` twins run a total
+    /// unwind on a mid-range Err: the installed prefix is cleared through
+    /// the NON-ALLOCATING `*_existing` walk (`write_volatile(leaf, 0)`),
+    /// a fence + invalidate follows, every residue is serial-logged, and
+    /// the primary error propagates. No `let _ =` in either body.
+    #[test]
+    fn unwind_totality_twins_verified() {
+        let intel_vtd = read_anchor(INTEL_VTD);
+        let amd_vi = read_anchor(AMD_VI);
+        let intel_map = fn_body(&intel_vtd, "pub fn map_domain_range(");
+        for needle in [
+            "for page in 0..pages",
+            "map_domain_page(",
+            "unmap_domain_range(root, iova, prefix_len, aw)",
+            "fence(Ordering::SeqCst)",
+            "flush_global(manager)",
+            "map unwind residue",
+            "map unwind stranded",
+            "return Err(err)",
+        ] {
+            assert!(intel_map.contains(needle), "intel map unwind lost {needle}");
+        }
+        assert!(!intel_map.contains("let _ ="), "intel map gained a swallow");
+        let amd_map = fn_body(&amd_vi, "pub fn map_domain_range(");
+        for needle in [
+            "for page in 0..pages",
+            "map_domain_page(",
+            "unmap_domain_range(root, iova, prefix_len)",
+            "flush_domain(manager, None)",
+            "map unwind residue",
+            "return Err(err)",
+        ] {
+            assert!(amd_map.contains(needle), "amd map unwind lost {needle}");
+        }
+        assert!(!amd_map.contains("let _ ="), "amd map gained a swallow");
+        // F-IOMMU-1-7: the unmap walks are the non-allocating `*_existing`
+        // read-only twins — no phantom table pages on a drain.
+        let intel_unmap = fn_body(&intel_vtd, "pub fn unmap_domain_range(");
+        assert!(intel_unmap.contains("slpt_leaf_existing"));
+        assert!(intel_unmap.contains("write_volatile(leaf, 0)"));
+        assert!(
+            !intel_unmap.contains("slpt_leaf(manager"),
+            "intel unmap still walks the allocating leaf"
+        );
+        let amd_unmap = fn_body(&amd_vi, "pub fn unmap_domain_range(");
+        assert!(amd_unmap.contains("page_table_leaf_existing"));
+        assert!(
+            !amd_unmap.contains("page_table_leaf(manager"),
+            "amd unmap still walks the allocating leaf"
+        );
+        // The `*_existing` walks themselves never allocate.
+        let existing = fn_body(&intel_vtd, "unsafe fn slpt_leaf_existing(");
+        assert!(
+            !existing.contains("allocate_table_page"),
+            "slpt_leaf_existing gained an allocation"
+        );
+        let amd_existing = fn_body(&amd_vi, "unsafe fn page_table_leaf_existing(");
+        assert!(
+            !amd_existing.contains("allocate_table_page"),
+            "page_table_leaf_existing gained an allocation"
+        );
+    }
+
+    /// F-IOMMU-1-4 + F-IOMMU-1-13 — VERIFIED: the `AlreadyMapped`
+    /// overlap consult runs BEFORE any install inside the same
+    /// `&mut self` hold (state gate → authority gate → consult →
+    /// capacity reserve → install → record); `unmap_iova` drains by
+    /// record (`position(|mapping|` → remove) with no authority gate.
+    /// The `!recorded` belt keeps typed `map_iova unwind residue:` logs
+    /// — and its `if let Ok(aw)` silent-skip is F-IOMMU-REV-1-3 (frozen).
+    #[test]
+    fn map_iova_consult_and_belt_verified() {
+        let modrs = read_anchor(MODRS);
+        // Occurrence 1 is the `iommu-program` arm (dry-run is 0).
+        let map_iova = nth_fn_body(&modrs, "pub fn map_iova(", 1);
+        let consult = map_iova
+            .find("AlreadyMapped")
+            .expect("map_iova lost the overlap consult");
+        let reserve = map_iova
+            .find("mappings.is_full()")
+            .expect("map_iova lost the capacity reserve");
+        let install = map_iova
+            .find("map_domain_range")
+            .expect("map_iova lost the range install");
+        let belt = map_iova
+            .find("if !recorded")
+            .expect("map_iova lost the unwind belt");
+        assert!(consult < reserve, "consult no longer precedes reserve");
+        assert!(reserve < install, "reserve no longer precedes install");
+        assert!(install < belt, "the record arm no longer follows install");
+        assert!(map_iova.contains("map_iova unwind residue"));
+        // The consult is an overlap walk over the domain ledger.
+        assert!(map_iova.contains("iova.0 < m_end && mapping.iova.0 < iova_end"));
+        assert!(
+            !map_iova.contains("read_leaf_pte"),
+            "map_iova gained a leaf consult"
+        );
+        // F-IOMMU-REV-1-3 frozen: the belt's Intel arm skips the prefix
+        // clear silently on an aw-resolution Err — the only unlogged
+        // residue class in the belt (dead arm: the is_full pre-check
+        // under the same hold makes push infallible).
+        assert!(
+            map_iova.contains("if let Ok(aw)"),
+            "belt aw-skip arm moved — re-aim F-IOMMU-REV-1-3"
+        );
+        // The error enum gained `AlreadyMapped` (kernel-internal —
+        // outside the frozen manifest; the ABI gate below proves it).
+        assert!(modrs.contains("AlreadyMapped"));
+        // F-IOMMU-1-13: unmap drains by record — no authority gate.
+        let unmap = nth_fn_body(&modrs, "pub fn unmap_iova(", 1);
+        assert!(unmap.contains("position(|mapping|"));
+        assert!(unmap.contains("flush_domain(self, domain, Some((iova, len)))"));
+        assert!(
+            !unmap.contains("authority.is_none()"),
+            "the authority gate survived on unmap"
+        );
+        assert!(unmap.contains("PermissionDenied"));
+    }
+
+    /// F-IOMMU-1-5 + F-IOMMU-1-2 — VERIFIED: `allocate_table_block`
+    /// reserves record capacity BEFORE the buddy allocate, stages
+    /// `PreparedTablePage`s locally, and frees the block on Err —
+    /// all-or-nothing; `amd_vi::flush_domain` takes
+    /// `Option<DmaDomainId>` and every caller forwards the real did.
+    #[test]
+    fn table_block_and_flush_did_verified() {
+        let modrs = read_anchor(MODRS);
+        let block = fn_body(&modrs, "pub(crate) fn allocate_table_block(");
+        let cap_pos = block
+            .find("capacity()")
+            .expect("capacity pre-check moved");
+        let alloc_pos = block
+            .find("pmm.allocate(order)")
+            .expect("buddy allocate moved");
+        assert!(cap_pos < alloc_pos, "capacity no longer precedes allocate");
+        for needle in [
+            "staged",
+            "push(PreparedTablePage {",
+            "map_err(|_| IommuError::CapacityFull)",
+            ".free(phys, order)",
+        ] {
+            assert!(block.contains(needle), "allocate_table_block lost {needle}");
+        }
+        // F-IOMMU-REV-1-3 frozen: the corrective added two `let _ =`
+        // swallows on the dead arms it made unreachable — PMM.free on
+        // the staged-push Err arm and table_pages.push on the commit.
+        assert!(block.contains("let _ = PMM.lock().free(phys, order)"));
+        assert!(block.contains("let _ = self.table_pages.push(page)"));
+        // F-IOMMU-1-2: Option-did flush plumbing end to end.
+        let amd_vi = read_anchor(AMD_VI);
+        assert!(amd_vi.contains("domain: Option<DmaDomainId>"));
+        assert!(amd_vi.contains("map_or(0xffff"));
+        let amd_enc = read_anchor(AMD_ENC);
+        assert!(amd_enc.contains("encode_invalidate_iommu_pages(domain_id: u16)"));
+        for caller in [
+            "amd_vi::flush_domain(self, Some(domain))",
+            "amd_vi::flush_domain(self, None)",
+        ] {
+            assert!(modrs.contains(caller), "caller lost {caller}");
+        }
+        assert!(
+            amd_vi.contains("flush_domain(manager, None)"),
+            "amd twin's unwind flush lost the all-domains form"
+        );
+        // The intel twin keeps its typed-did signature.
+        let intel_vtd = read_anchor(INTEL_VTD);
+        assert!(intel_vtd.contains("domain: super::DmaDomainId"));
+        assert!(modrs.contains("intel_vtd::flush_domain(self, domain, Some((iova, len)))"));
+    }
+
+    /// F-IOMMU-1-6/12/14/15 + A-4/A-6 — VERIFIED: the u16 widenings
+    /// (NFR=0xFF→256, fri stays u8), the IVHD variable-stride walk, the
+    /// RMRR reserved-u16 refusal + `is_address_in_usable_ram` gate, the
+    /// invlpg register-window twins, the `slpt_index` shift bound, and
+    /// the AMD devid bound.
+    #[test]
+    fn widening_and_parse_guards_verified() {
+        let intel_enc = read_anchor(INTEL_ENC);
+        assert!(intel_enc.contains("(((cap >> 40) & 0xff) + 1) as u16"));
+        assert!(intel_enc.contains("pub fault_regs: u16"));
+        assert!(intel_enc.contains("pub const fn fsts_fri(fsts: u32) -> u8"));
+        // A-4: the shift bound is total — level ≥ 6 yields index 0.
+        assert!(intel_enc.contains("if shift >= 64"));
+        let intel_caps = read_anchor(INTEL_CAPS);
+        assert!(intel_caps.contains("frcd_offset(&self, index: u16)"));
+        let fault = read_anchor(FAULT);
+        assert!(fault.contains("pub fn drain_order(fri: u8, nfr: u16, pending: &[u16])"));
+        // F-IOMMU-1-12: IVHD variable-stride walk.
+        let ivrs = read_anchor(IVRS);
+        let len_fn = fn_body(&ivrs, "fn ivhd_entry_len(");
+        assert!(len_fn.contains("0x40") && len_fn.contains("0x80"));
+        assert!(len_fn.contains("0xf0") && len_fn.contains("InvalidIvrs"));
+        // F-IOMMU-1-14: RMRR reserved-u16 refuse + DRHD `&0xFE` mask.
+        let dmar = read_anchor(DMAR);
+        let rmrr = fn_body(&dmar, "fn parse_rmrr(");
+        assert!(rmrr.contains("read_u16(bytes, 4)"));
+        let drhd = fn_body(&dmar, "fn parse_drhd(");
+        assert!(drhd.contains("flags & 0xFE"));
+        // F-IOMMU-1-14/15: usable-RAM gate + invlpg on both register-
+        // window paths.
+        let intel_vtd = read_anchor(INTEL_VTD);
+        let map = fn_body(&intel_vtd, "fn map(base: u64) -> Result<Self, IommuError>");
+        assert!(map.contains("is_address_in_usable_ram"));
+        let extend = fn_body(&intel_vtd, "fn extend_window(");
+        assert!(extend.contains("invlpg"));
+        let amd_vi = read_anchor(AMD_VI);
+        let amd_map = fn_body(&amd_vi, "fn map(base: u64) -> Result<Self, IommuError>");
+        assert!(amd_map.contains("invlpg"));
+        // A-6: the IVHD scope loops bound device_id against the table.
+        assert_eq!(
+            amd_vi
+                .matches("entry.device_id as usize >= AMD_DEVICE_TABLE_ENTRIES")
+                .count(),
+            2,
+            "devid bound census drifted"
+        );
+    }
+
+    /// F-IOMMU-1-8 — VERIFIED-with-residual: the attach keeps the
+    /// IRTE-first hardware order and carries the unwind INSIDE on every
+    /// post-IRTE Err arm; the bare boot-selftest caller is unchanged.
+    /// F-IOMMU-REV-1-1 frozen: `unwind_attached_device` consults the
+    /// lease AFTER `unprogram_device_context`, whose internal
+    /// `unprogram_device_irte` is unconditional (no provenance param) —
+    /// the lease is dead code on the unwind-mirror arms.
+    #[test]
+    fn attach_lease_shape_and_rev1_1_frozen() {
+        let modrs = read_anchor(MODRS);
+        let intel_vtd = read_anchor(INTEL_VTD);
+        let attach = top_fn_body(&modrs, "pub fn attach_and_program_device(");
+        let capture = attach
+            .find("GateIrteLease::capture")
+            .expect("attach lost the lease capture");
+        let program = attach
+            .find("program_device_irte")
+            .expect("attach lost the IRTE leg");
+        let assign = attach
+            .find("attach_device")
+            .expect("attach lost the assign leg");
+        assert!(capture < program, "capture no longer precedes program");
+        assert!(program < assign, "IRTE-before-attach ordering moved");
+        assert!(attach.contains("unprogram_irte_under_lease"));
+        assert!(attach.contains("unwind_attached_device"));
+        assert!(modrs.contains("attach unwind residue"));
+        // The bare boot-selftest caller is unchanged — no new contract.
+        let boot = read_anchor(BOOT_SELFTEST);
+        assert!(boot.contains("attach_and_program_device(domain, dev.bdf)"));
+        assert!(!boot.contains("GateIrteLease"), "boot_selftest gained a lease");
+        // F-IOMMU-REV-1-1 frozen — today's (bypassed) shape: the unwind
+        // body orders context → blocked re-point → lease, and carries NO
+        // direct `unprogram_device_irte` call — the teardown already ran
+        // unconditionally inside unprogram_device_context.
+        let unwind = top_fn_body(&modrs, "fn unwind_attached_device(");
+        let ctx = unwind
+            .find("unprogram_device_context")
+            .expect("unwind lost the context leg");
+        let repoint = unwind
+            .find("set_blocked_domain")
+            .expect("unwind lost the re-point leg");
+        let lease_leg = unwind
+            .find("unprogram_irte_under_lease")
+            .expect("unwind lost the lease leg");
+        assert!(
+            ctx < repoint && repoint < lease_leg,
+            "detach-mirror ordering moved — re-aim"
+        );
+        assert!(
+            !unwind.contains("unprogram_device_irte"),
+            "unwind gained an IRTE teardown — re-aim F-IOMMU-REV-1-1"
+        );
+        // The bypass mechanism: the context leg owns the IRTE teardown
+        // internally, unconditionally — before the lease consult.
+        let unprogram_ctx = fn_body(&intel_vtd, "pub fn unprogram_device_context(");
+        let quarantine = unprogram_ctx
+            .find("quarantine_device_context")
+            .expect("quarantine leg moved");
+        let irte_leg = unprogram_ctx
+            .find("unprogram_device_irte")
+            .expect("internal IRTE teardown removed — re-aim F-IOMMU-REV-1-1");
+        assert!(
+            quarantine < irte_leg,
+            "quarantine/IRTE ordering moved — re-aim F-IOMMU-REV-1-1"
+        );
+        // The gate's own path stays provenance-gated (the lease is live
+        // there): skip-when-preexisted + the preserved log + teardown.
+        let for_attach = top_fn_body(&modrs, "pub fn unprogram_irte_for_attach(");
+        assert!(for_attach.contains("slot_preexisted"));
+        assert!(for_attach.contains("IRTE preserved"));
+        assert!(for_attach.contains("unprogram_device_irte"));
+        let under_lease = top_fn_body(&modrs, "fn unprogram_irte_under_lease(");
+        assert!(under_lease.contains("slot_preexisted"));
+        assert!(under_lease.contains("unprogram_device_irte"));
+    }
+
+    /// Nits F-IOMMU-1-9/10/11/16 + A-5 — VERIFIED, plus the
+    /// F-IOMMU-REV-1-3 census cells frozen.
+    #[test]
+    fn nit_set_and_notes_verified() {
+        let modrs = read_anchor(MODRS);
+        let intel_vtd = read_anchor(INTEL_VTD);
+        // F-IOMMU-1-9: single-hold armed read.
+        let armed = top_fn_body(&modrs, "fn held_binding_queue_armed(");
+        assert!(armed.contains("armed_notify_for_bdf"));
+        assert!(!armed.contains("entry_index_for_bdf"));
+        // F-IOMMU-1-10: the dead field is gone outright.
+        assert_eq!(
+            modrs.matches("hardware_programmed").count(),
+            0,
+            "hardware_programmed resurrected"
+        );
+        // F-IOMMU-1-11: the QI bound refuses in release builds too.
+        let qi = fn_body(&intel_vtd, "fn qi_submit_sync(");
+        assert!(qi.contains("debug_assert!"));
+        assert!(qi.contains("return Err(IommuError::CapacityFull)"));
+        // F-IOMMU-1-16: the quiesce bound reads the live table under
+        // try_lock (ISR-safe) and refuses out-of-band slots.
+        let quiesce = top_fn_body(&modrs, "pub fn quiesce_msi_route(");
+        assert!(quiesce.contains("try_lock"));
+        assert!(quiesce.contains("route.irte_index >= entries"));
+        assert!(quiesce.contains("slots.add(route.irte_index as usize * 2)"));
+        // The sibling validates the authored slot.
+        let program = fn_body(&intel_vtd, "pub fn program_msi_irte(");
+        assert!(program.contains("index >= entries"));
+        assert!(program.contains("index == sid as u32"));
+        // A-5: the selftest fixture page frees on every exit, logged.
+        let selftest = read_anchor(SELFTEST);
+        let roundtrip = top_fn_body(&selftest, "fn run_roundtrip(");
+        assert!(roundtrip.contains("PMM.lock().free(hpa, 0)"));
+        assert!(roundtrip.contains("fixture free refused"));
+    }
+
+    /// The evasion census the review closed — install/record sites —
+    /// plus the F-IOMMU-REV-1-2 vacuous-pin defect frozen.
+    #[test]
+    fn evasion_census_cells() {
+        let modrs = read_anchor(MODRS);
+        let intel_vtd = read_anchor(INTEL_VTD);
+        let amd_vi = read_anchor(AMD_VI);
+        // SLPT-leaf install sites = 2 — one `map_domain_page` def each;
+        // the twins' range loops are the only callers.
+        assert_eq!(intel_vtd.matches("fn map_domain_page(").count(), 1);
+        assert_eq!(amd_vi.matches("fn map_domain_page(").count(), 1);
+        assert_eq!(
+            modrs.matches("intel_vtd::map_domain_range").count()
+                + modrs.matches("amd_vi::map_domain_range").count(),
+            2,
+            "a third install path appeared"
+        );
+        // Record-push sites = 1; record-remove in the manager = 1.
+        // (`domain.mappings.push` is split across lines — needle the
+        // contiguous `.push(DmaMapping`.)
+        assert_eq!(modrs.matches(".push(DmaMapping").count(), 1);
+        assert_eq!(modrs.matches("mappings.remove").count(), 1);
+        // The allocating leaf walk is used only by the install path.
+        assert_eq!(intel_vtd.matches("slpt_leaf(manager").count(), 1);
+        assert_eq!(amd_vi.matches("page_table_leaf(manager").count(), 1);
+        // F-IOMMU-REV-1-2 frozen — the corrective's own f_1_8 pin still
+        // slices `unwind_attached_device` via `fn_body` (the indent-4
+        // slicer), which over-extends the column-0 free fn to EOF, so
+        // its `unprogram_device_irte` needle binds to LATER fns — the
+        // pin asserts today's vacuous shape; a re-aim trips it.
+        let corr = read_anchor(CORR_PINS);
+        assert!(
+            corr.contains("fn_body(&modrs, \"fn unwind_attached_device(\")"),
+            "f_1_8 pin slicing changed — re-aim F-IOMMU-REV-1-2"
+        );
+        assert!(corr.contains("unprogram_device_irte"));
+        // The real body (column-0 close) lacks the needle — the defect.
+        let unwind = top_fn_body(&modrs, "fn unwind_attached_device(");
+        assert!(!unwind.contains("unprogram_device_irte"));
+    }
+
+    // ── report + ledger + sidecar + recount ──────────────────────────
+
+    /// The report exists with the REVISE verdict cell, every
+    /// per-finding verdict, the three filed F-IOMMU-REV-1-*, the axis
+    /// sections, the recount cells, and the whitelist-fallout note.
+    #[test]
+    fn report_shape_verdict_ledger_sidecar() {
+        let md = read_anchor(REPORT);
+        assert!(md.contains("REV-IOMMU-1"));
+        assert!(md.contains("Verdict: **REVISE**"));
+        assert!(md.contains("0c/0M/1m/2n"));
+        for fid in [
+            "F-IOMMU-1-1", "F-IOMMU-1-2", "F-IOMMU-1-3", "F-IOMMU-1-4",
+            "F-IOMMU-1-5", "F-IOMMU-1-6", "F-IOMMU-1-7", "F-IOMMU-1-8",
+            "F-IOMMU-1-9", "F-IOMMU-1-16",
+        ] {
+            assert!(md.contains(fid), "report missing {fid}");
+        }
+        for cell in [
+            "F-IOMMU-REV-1-1",
+            "F-IOMMU-REV-1-2",
+            "F-IOMMU-REV-1-3",
+            "A-IOMMU-1",
+            "Axis 7",
+            "146,422",
+            "570",
+            "135",
+            "248",
+            "whitelist",
+            "df159c3b",
+            "TCG-only",
+        ] {
+            assert!(md.contains(cell), "report missing cell {cell}");
+        }
+
+        // `| iommu-rev-1 |` sits at the END of `## U-ledger` — only the
+        // CURRENT successor-whitelist families may follow it (the row
+        // introduces `| iommu-`; the family is added to NOTHING — the
+        // next corrective re-aims).
+        let ledger = u_ledger();
+        let pos = ledger
+            .rfind("| iommu-rev-1 |")
+            .expect("iommu-rev-1 ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "review/iommu-1",
+            "review iommu-rev-1:",
+            "REV-IOMMU-1.md",
+            "REVISE",
+            "a-iommu-corr",
+            "F-IOMMU-REV-1-1",
+            "iommu-rev-1.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        // Successor whitelist — the CURRENT family set (21): the row's
+        // own `| iommu-` family is deliberately absent.
+        const FAMILIES: [&str; 21] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U",
+            "| sys", "| virt-", "| arch-", "| boot-", "| comp-",
+            "| ulib-", "| ipc-", "| mem-", "| sch-", "| cap-",
+            "| contrib", "| G", "| i", "| u", "| corr",
+        ];
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "ledger row after iommu-rev-1 not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "METHOD", "PINS", "GATES", "VERDICT", "iommu-rev-1",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// Merged-truth recount cells — the r42_6 byte convention verbatim:
+    /// files = `.rs` count under kernel/src; LoC = `\n` bytes; unsafe =
+    /// lines matching `unsafe fn`/`unsafe {`/`unsafe impl`; asm = lines
+    /// with `asm!` (byte needles — kernel/src/test.rs is non-UTF8).
+    #[test]
+    fn kernel_src_recount_cell() {
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut uns = 0usize;
+        let mut asm = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    for line in bytes.split(|&b| b == b'\n') {
+                        let has = |needle: &[u8]| {
+                            line.windows(needle.len()).any(|w| w == needle)
+                        };
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
+                            uns += 1;
+                        }
+                        if has(b"asm!") {
+                            asm += 1;
+                        }
+                    }
+                }
+            }
+        }
+        // Merged truth at `87a2ce86`: the corrective's +489 LoC /
+        // +6 unsafe / +2 asm! over the audit merge's 145,828/564/133,
+        // carrying the lane-cut + cnode-r1 + tcb-r1 deltas through the
+        // union merge — r42_2/r42_6 cells, inventory tails, and R0_14's
+        // hop-(xxx) row all agree (Axis 3 of the report).
+        assert_eq!(
+            (files, loc, uns, asm),
+            (248, 146_422, 570, 135),
+            "kernel/src recount drifted"
+        );
+    }
+}

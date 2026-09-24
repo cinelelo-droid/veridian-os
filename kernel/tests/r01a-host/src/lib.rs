@@ -9275,3 +9275,18 @@ pub mod r_iommu_corr;
 // expansion order inside the runner, the refusal classes, zero wire
 // changes, the ledger row at END, and the sidecar fields.
 pub mod r_u19;
+
+// r_iommu_rev1 — iommu-rev-1 (review/iommu-1): adversarial + fidelity
+// review of merged `a-iommu-corr` (merge `df159c3b`, reviewed at tip
+// `87a2ce86`). Review lanes never touch source — these pins freeze the
+// verified truth (both twins' unwind totality, the consult-before-
+// install ordering, the staged block commit, the Option-did flush, the
+// u16 widenings, the nit set + A-4/A-5/A-6), the closed evasion census
+// (install sites = 2, record-push = 1), the three REVISE residuals
+// FROZEN (F-IOMMU-REV-1-1 lease bypass on the unwind-mirror arms,
+// F-IOMMU-REV-1-2 vacuous f_1_8 slice, F-IOMMU-REV-1-3 silent-failure
+// arms), the report shape + `| iommu-rev-1 |` ledger END (the row
+// introduces the `| iommu-` family — added to NOTHING; the next
+// corrective re-aims), the sidecar fields, and the merged recount
+// cells 248/146,422/570/135.
+pub mod r_iommu_rev1;
