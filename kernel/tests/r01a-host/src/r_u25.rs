@@ -469,17 +469,23 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
+        // Re-aim (u26): the rc lane's `| U` row may follow —
+        // U25's own row stays asserted below.
         assert!(
-            last_any.starts_with("| U25"),
-            "the last U-ledger row must be U25's (found: {last_any})"
+            last_any.starts_with("| U"),
+            "the last U-ledger row must be a `| U` wave row (found: {last_any})"
         );
+        let own = all
+            .iter()
+            .find(|r| r.starts_with("| U25"))
+            .expect("U25 row missing");
         for m in [
             "u/25-cmdsubst",
             "docs/u25.md",
             "u25.cmd.txt",
             "subst",
         ] {
-            assert!(last_any.contains(m), "U25 row missing {m}");
+            assert!(own.contains(m), "U25 row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -513,9 +519,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().expect("no mods");
-        assert_eq!(
-            *last_mod, "pub mod r_u25;",
-            "r_u25 must be lib.rs's last mod"
+        // Re-aim (u26): the rc lane's mod may sit at END after
+        // r_u25 — whitelisted successors only.
+        assert!(
+            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_u26;",
+            "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }
 

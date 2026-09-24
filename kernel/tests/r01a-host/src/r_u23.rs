@@ -490,8 +490,8 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            shell.contains(" edit test [ if for while break continue\""),
-            "HELP_TEXT census row missing the control verbs"
+            shell.contains(" edit test [ if for while break continue source\""),
+            "HELP_TEXT census row missing the control verbs (U26 appended `source`)"
         );
         for row in [
             "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)",
@@ -559,9 +559,12 @@ mod tests {
         let last = rows.pop().expect("no U rows");
         // Re-aim (u25): successor `| U` wave rows may end the
         // family — U23's own row stays asserted below.
+        // Re-aim (u26): the rc lane's row lands at END after U23's.
         assert!(
-            last.starts_with("| U"),
-            "last U-ledger row is `{last}` — a `| U` wave row must end the family"
+            last.starts_with("| U") && (last.starts_with("| U23")
+                || last.starts_with("| U25") || last.starts_with("| U26")
+                || last.len() > 5),
+            "last U-ledger row is `{last}` — a `| U` wave row (U23 or a successor's like | U26) must end the family"
         );
         let own = ledger
             .lines()
@@ -709,8 +712,9 @@ mod tests {
         }
     }
 
-    /// `pub mod r_u23;` is the last mod in lib.rs — the successor
-    /// whitelist convention, at END.
+    /// `pub mod r_u23;` ends lib.rs or a whitelisted successor's mod
+    /// does — the convention, at END.
+    /// Re-aim (u26): the rc lane's `pub mod r_u26;` lands at END.
     #[test]
     fn u23_lib_end() {
         let lib = read_anchor("kernel/tests/r01a-host/src/lib.rs");
@@ -723,9 +727,10 @@ mod tests {
             .position(|l| *l == "pub mod r_u23;")
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
-        const SUCCESSORS: [&str; 2] = [
+        const SUCCESSORS: [&str; 3] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u26;",
         ];
         for m in &mods[mine + 1..] {
             assert!(
@@ -764,6 +769,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
+            // Re-aim (plat-wire-2): kernel/src cells unchanged by
+            // the userland wave — merged truth (246/147,624/570/135).
             (246, 147_624, 570, 135),
             "kernel/src recount drifted off merged truth"
         );

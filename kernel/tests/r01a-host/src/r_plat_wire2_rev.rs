@@ -389,16 +389,18 @@ mod tests {
     fn f1_successors_corruption_repaired() {
         // Re-aim (audit-llm-1): the second-pass audit lane appended
         // `r_llm_audit1` to every union — each whitelist grew +1.
+        // Re-aim (u26): U23's mod and the rc lane's mod joined every
+        // union — each declared size grows by two, equal-or-greater.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 25),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 18),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 16),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 13),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 12),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 9),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 19),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 21),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 8),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 26),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 19),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 17),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 14),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 13),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 10),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 20),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 22),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 9),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -418,6 +420,14 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_llm_audit1;\""),
                 "{path}: audit-llm-1 successor not admitted"
+            );
+            assert!(
+                src.contains("\"pub mod r_u23;\""),
+                "{path}: U23's mod missing from the union"
+            );
+            assert!(
+                src.contains("\"pub mod r_u26;\""),
+                "{path}: the rc lane's mod missing from the union"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -693,11 +703,23 @@ mod tests {
             .expect("r_plat_wire2_rev mod missing");
         // Re-aim (u23-controlflow): r_u23 appended after — successor
         // whitelist, own mod need not be last.
-        const SUCCESSORS: [&str; 3] = [
+        const SUCCESSORS: [&str; 4] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-        ];
+            "pub mod r_u26;",
+        ];        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire2_rev: {t}"
+                );
+            }
+        }
+        // Re-aim (u26): U23's mod and the rc lane's mod land at END
+        // after it — the whitelisted successors only.
+        
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

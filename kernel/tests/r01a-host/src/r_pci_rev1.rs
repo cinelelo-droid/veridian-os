@@ -677,7 +677,8 @@ mod tests {
         // corrective lane appends its pins below r_pci_rev1.
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
-        const SUCCESSORS: [&str; 16] = [
+        // Re-aim (u26): the rc lane lands at END.
+        const SUCCESSORS: [&str; 17] = [
             "pub mod r_pci_r1_corr;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -694,6 +695,7 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u26;",
         ];
         let mine = mods
             .iter()

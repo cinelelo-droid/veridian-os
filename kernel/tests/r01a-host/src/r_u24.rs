@@ -435,13 +435,17 @@ mod tests {
         // Re-aim (u25): U25's `| U` row may follow — U24's own row
         // stays asserted below.
         assert!(
-            last.starts_with("| U"),
+            last.starts_with("| U")
+                || last.starts_with("| U24")
+                || last.starts_with("| U23")
+                || last.starts_with("| U26"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
+        // U24's own row (not necessarily last — successors land after).
         let mine = rows
             .iter()
             .find(|r| r.starts_with("| U24"))
-            .expect("U24 row missing");
+            .expect("the U24 row is still in the ledger");
         for m in [
             "u/24-p8-arm",
             "docs/u24.md",
@@ -503,7 +507,8 @@ mod tests {
                 || *last_mod == "pub mod r_plat_wire2_rev;"
                 || *last_mod == "pub mod r_u23;"
                 || *last_mod == "pub mod r_llm_audit1;"
-                || *last_mod == "pub mod r_u25;",
+                || *last_mod == "pub mod r_u25;"
+                || *last_mod == "pub mod r_u26;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

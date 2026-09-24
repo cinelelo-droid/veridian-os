@@ -1658,7 +1658,8 @@ mod tests {
             .expect("r_llm_audit1 not registered in lib.rs");
         assert!(
             *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
-                || *mods.last().unwrap() == "pub mod r_u25;",
+                || *mods.last().unwrap() == "pub mod r_u25;"
+                || *mods.last().unwrap() == "pub mod r_u26;",
             "r_llm_audit1 or a re-aimed successor must sit at lib.rs END"
         );
         // It sits exactly once.

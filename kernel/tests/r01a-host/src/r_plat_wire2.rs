@@ -900,16 +900,18 @@ mod tests {
         // it at END — the only permitted successor.
         // Re-aim (u25): the successor `pub mod r_u25;` may follow
         // (exact-name whitelist — the convention carried).
+        // Re-aim (u26): U23's mod and the rc lane's mod land after.
         let lib = read_anchor(LIB);
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 4] = [
+        const SUCCESSORS: [&str; 5] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-        ];
+            "pub mod r_u26;",
+        ];        
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

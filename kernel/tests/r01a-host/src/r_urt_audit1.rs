@@ -173,9 +173,9 @@ mod tests {
             // Run/Confirm call variants (+147).
             (ASTOOL, 959),
             (ASCONTRACT, 652),
-            // Re-aim (architect merge): U23 control flow 8,255 +
-            // U25 command substitution (+288) = merged 8,543.
-            (SHELL, 8543),
+            // Re-aim (architect merge): U23+U25 merged 8,543 +
+            // U26 rc/source runner (+293) = merged 8,836.
+            (SHELL, 8836),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).

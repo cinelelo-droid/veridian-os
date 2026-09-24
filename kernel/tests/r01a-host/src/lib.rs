@@ -9568,3 +9568,6 @@ pub mod r_llm_audit1;
 // cmd_echo verbatim, help row, runner legs, ledger-END + sidecar +
 // last-mod cells, merged recount 246/147,624/570/135, zero-wire.
 pub mod r_u25;
+// r_u26 — U26 rc lane pins: startup-ordering, missing-file asymmetry, shared
+//   source runner, bound consts, err-nonabort + $? rule, recursion depth, census.
+pub mod r_u26;

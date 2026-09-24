@@ -461,7 +461,8 @@ mod tests {
         // Re-aim (ai-g17): `pub mod r_g17;` admitted to the whitelist.
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
-        const SUCCESSORS: [&str; 19] = [
+        // Re-aim (u26): the rc lane lands at END.
+        const SUCCESSORS: [&str; 20] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -481,6 +482,7 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u26;",
         ];
         let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
