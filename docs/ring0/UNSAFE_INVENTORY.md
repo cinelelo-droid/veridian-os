@@ -709,3 +709,22 @@ unsafe / 135 `asm!`** — the plat-wire-1 real-capability-evidence
 wiring (+710 kernel/src: record-layer MSI evidence fields, the
 author_endpoint_msi join pass, DeclaredInterruptSource witness,
 declares_msi evidence arms); +0 unsafe, +0 `asm!`.
+
+## plat-wire-r1-corr recount row (2026-09-24 — re-derived post-plat-wire-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 147,471 LoC / 570 lexical unsafe / 135 `asm!`** — +91
+LoC net, +0 unsafe, +0 `asm!` over the plat-wire-1 merged figure
+(147,380 / 570 / 135); the plat-wire-r1-corr kernel/src delta is
+the F-PLAT-WIRE-REV-1-1..4 discharge: `platform/device_tree` +67
+(F-1's `list_malformed` carrier on `PciMsiCapabilityEvidence` + the
+sticky merge union + the merge-only `author_msi_capability` stamp
+door; F-2's merge-before-mutate reorder on both author arms;
+F-3's `record.as_pci() != Some(source_bdf)` binding inside
+`msi_evidence_covers`), `platform/iommu_wiring` +13 (the
+malformed arm now stamps its pre-break offsets through
+`author_msi_capability` and returns `MalformedList` regardless of
+what was observed), `cap/space` +11 (`declares_msi`'s evidence
+arms refuse `list_malformed` wholesale + the record-bdf covers
+binding); all arms are `forbid(unsafe_code)`-rooted safe code
+(+0 lexical unsafe, +0 `asm!`).

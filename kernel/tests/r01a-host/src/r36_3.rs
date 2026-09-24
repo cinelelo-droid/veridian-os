@@ -98,6 +98,7 @@ mod tests {
     const MSI_EVIDENCE: PciMsiCapabilityEvidence = PciMsiCapabilityEvidence {
         msi_offset: Some(0x50),
         msix_offset: Some(0xB0),
+        list_malformed: false,
     };
 
     /// Inventory: three declared endpoints — PM-2 MSI-X, INTx-only, and

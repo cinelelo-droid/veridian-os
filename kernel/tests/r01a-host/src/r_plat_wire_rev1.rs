@@ -71,7 +71,7 @@
 //!   * the review's own artifacts: report at the convention path
 //!     naming all findings, `| plat-wire-rev-1 |` row at `## U-ledger`
 //!     END inside the whitelisted family, sidecar fields, recount
-//!     cells at merged truth 246 / 147,380 / 570 / 135.
+//!     cells at merged truth 246 / 147,471 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471).
 
 #[cfg(test)]
 mod tests {
@@ -212,9 +212,14 @@ mod tests {
         let dm = fn_body(&door, "let declares_msi");
         assert!(dm.contains("!record.interrupt_source_synthetic()"));
         assert!(dm.contains("record.resources().msi_capability()"));
-        assert!(dm.contains("msi_evidence_covers(record.interrupt_source(), ev)"));
+        // Re-aim (plat-wire-r1-corr): covers binds the record's own
+        // DeviceId::Pci slot, and a `list_malformed` stamp is refused
+        // wholesale — equal-or-greater.
+        assert!(dm.contains("!ev.list_malformed"));
+        assert!(dm.contains("msi_evidence_covers(record.id(), record.interrupt_source(), ev)"));
         assert!(dm.contains("!entry.synthetic()"));
-        assert!(dm.contains("msi_evidence_covers(entry.source(), ev)"));
+        assert!(dm.contains("msi_evidence_covers("));
+        assert!(dm.contains("entry.source(),"));
         assert!(dm.contains("unwrap_or(false)"));
         let gate = door.find("if !declares_msi").expect("declares_msi gate");
         assert!(door[gate..].contains("MsiBindError::KindAbsent"));
@@ -254,11 +259,19 @@ mod tests {
             "a second non-synthetic entry producer appeared"
         );
         // The evidence builders stay caller-free — every production
-        // stamp arrives through the two author doors above.
+        // stamp arrives through the two author doors above, and the
+        // merge-only stamp door (plat-wire-r1-corr's malformed-walk
+        // honest degrade) is likewise sole-called by `author_msi_one`.
         assert_eq!(count_occurrences(&all, "try_with_msi_capability("), 1);
         assert_eq!(count_occurrences(&all, "try_with_evidence_irq_source("), 1);
+        assert_eq!(
+            count_occurrences(&all, "author_msi_capability("),
+            2,
+            "a second author_msi_capability caller appeared"
+        );
         let iw = read_anchor(IOMMU_WIRING);
         let one = fn_body(&iw, "fn author_msi_one<");
+        assert!(one.contains("tree.author_msi_capability(&id, evidence)"));
         assert!(one.contains("tree.author_msi_interrupt_source(&id, primary, evidence)"));
         assert!(one.contains("tree.author_msi_irq_source("));
         // MSI preferred: the primary picks PciMsi when the MSI offset
@@ -270,10 +283,13 @@ mod tests {
         assert!(one.contains("probe.msi_offset.is_some() && probe.msix_offset.is_some()"));
         let dt = read_anchor(DTREE);
         let prim = fn_body(&dt, "pub fn author_msi_interrupt_source(");
-        // Covers check is the FIRST thing the door does.
-        let covers = prim.find("msi_evidence_covers(source, evidence)").expect("covers");
+        // Covers check is the FIRST thing the door does — Re-aim
+        // (plat-wire-r1-corr): the gate binds *id (the record's own
+        // slot) and refuses `list_malformed` evidence wholesale.
+        let covers = prim.find("msi_evidence_covers(*id, source, evidence)").expect("covers");
         let lookup = prim.find("device.id() == *id").expect("record lookup");
         assert!(covers < lookup, "record lookup precedes the covers check");
+        assert!(prim.contains("|| evidence.list_malformed"));
         // A non-synthetic record cannot be re-sourced.
         assert!(prim.contains("if !device.interrupt_source_synthetic"));
         assert!(prim.contains("Err(PlatformError::InvalidProperty)"));
@@ -282,14 +298,17 @@ mod tests {
             "merge_msi_capability(evidence)?;ifdevice.interrupt_source_synthetic{device.interrupt_source_synthetic=false"
         ));
         let entry = fn_body(&dt, "pub fn author_msi_irq_source(");
-        assert!(entry.contains("if !msi_evidence_covers(source, evidence)"));
-        assert!(entry.contains("push_evidence_irq_source(source, evidence)?"));
+        assert!(entry.contains("if !msi_evidence_covers(*id, source, evidence) || evidence.list_malformed"));
+        assert!(entry.contains("push_evidence_irq_source(*id, source, evidence)?"));
     }
 
     /// The witness census is closed: `interrupt_source_synthetic`
     /// has exactly three writers (the true-only setter plus the two
-    /// graduation unmarks), `existing.synthetic = false` exactly one
-    /// (the entry upgrade), `DeclaredInterruptSource::new(source,false)`
+    /// graduation unmarks), the entry-upgrade unmark exactly one
+    /// (`irq_sources[index].synthetic = false` — Re-aim
+    /// (plat-wire-r1-corr): the indexed write replaced `existing`
+    /// so the fallible merge can precede it),
+    /// `DeclaredInterruptSource::new(source,false)`
     /// one (the sole non-synthetic entry mint inside
     /// `push_evidence_irq_source`), and `merge_msi_capability` is
     /// private — reached only through the evidence paths. Every
@@ -306,8 +325,11 @@ mod tests {
             3,
             "synthetic-flag writer census drifted"
         );
+        // Re-aim (plat-wire-r1-corr): the entry upgrade is indexed
+        // now (`existing` borrows across the merge would not compile
+        // — the index form keeps the same single unmark site).
         assert_eq!(
-            count_occurrences(&all, "existing.synthetic = false"),
+            count_occurrences(&all, "irq_sources[index].synthetic = false"),
             1,
             "entry-flag writer census drifted"
         );
@@ -322,8 +344,9 @@ mod tests {
             1
         );
         // merge is private — its six call sites are all inside the
-        // evidence paths (push_evidence, the builder, the four author
-        // arms).
+        // evidence paths (push_evidence, the builder, the three author
+        // arms, the merge-only stamp door — Re-aim (plat-wire-r1-corr):
+        // the entry arm merges once for both its sub-arms now).
         let dt = read_anchor(DTREE);
         assert!(dt.contains("\n    fn merge_msi_capability("));
         assert_eq!(
@@ -344,10 +367,11 @@ mod tests {
         // Construction census: four PciMsi sites (2 selftest + join +
         // author door) and two PciMsiX sites (both author door) beyond
         // the `{ .. }` match arms — every construction is either
-        // witness-marked or evidence-derived.
-        assert_eq!(count_occurrences(&all, "InterruptSource::PciMsi {"), 8);
+        // witness-marked or evidence-derived. Re-aim (plat-wire-r1-corr):
+        // covers gained the `{ bdf, .. }` binding arms (+1 each).
+        assert_eq!(count_occurrences(&all, "InterruptSource::PciMsi {"), 9);
         assert_eq!(count_occurrences(&all, "InterruptSource::PciMsi { .. }"), 4);
-        assert_eq!(count_occurrences(&all, "InterruptSource::PciMsiX {"), 6);
+        assert_eq!(count_occurrences(&all, "InterruptSource::PciMsiX {"), 7);
         assert_eq!(count_occurrences(&all, "InterruptSource::PciMsiX { .. }"), 4);
     }
 
@@ -405,7 +429,8 @@ mod tests {
         );
         assert_eq!(count_occurrences(merge, "a.or(b)"), 2);
         let pevi = fn_body(&dt, "pub fn push_evidence_irq_source(");
-        let covers = pevi.find("msi_evidence_covers(source, evidence)").expect("covers");
+        // Re-aim (plat-wire-r1-corr): the covers gate binds `record`.
+        let covers = pevi.find("msi_evidence_covers(record, source, evidence)").expect("covers");
         let cap = pevi.find("DeviceCapacityExceeded").expect("capacity");
         let dedup = pevi.find("existing.source == source").expect("dedup");
         let merge_at = pevi.find("merge_msi_capability(evidence)?").expect("merge");
@@ -482,106 +507,175 @@ mod tests {
 
     // ── Filed findings, frozen at current truth ───────────────────
 
-    /// F-PLAT-WIRE-REV-1-1 (m) FROZEN RESIDUAL: the degrade gate in
-    /// `author_msi_one` is the both-offsets-None conjunction — a
-    /// `list_malformed` probe that observed an offset before the
-    /// break graduates `Authored`/`AlreadyReal` with the malformed
-    /// state invisible to the verdict journal, and
-    /// `PciMsiCapabilityEvidence` carries no malformed bit so the
-    /// record stamp cannot express "absence unproven". A fix
-    /// (distinct verdict or a malformed carrier on the stamp) flips
-    /// these needles.
+    /// F-PLAT-WIRE-REV-1-1 (m) — RESOLVED (plat-wire-r1-corr): the
+    /// malformed bit rides the stamp. `PciMsiCapabilityEvidence` gained
+    /// `pub list_malformed: bool` (the record can now carry "absence
+    /// unproven" to the door), `author_msi_one`'s malformed arm stamps
+    /// the pre-break offsets through the merge-only
+    /// `author_msi_capability` door and returns `MalformedList`
+    /// regardless of what was observed — a broken walk never
+    /// graduates — and every consumer (`push_evidence_irq_source`, both
+    /// author doors, both `declares_msi` arms) refuses `list_malformed`
+    /// evidence wholesale. The both-offsets-None clean arm keeps
+    /// `CapabilityAbsent`.
     #[test]
     fn f1_malformed_partial_graduation_frozen() {
         let iw = read_anchor(IOMMU_WIRING);
         let one = fn_body(&iw, "fn author_msi_one<");
-        assert!(
-            one.contains("if probe.msi_offset.is_none() && probe.msix_offset.is_none()"),
-            "the degrade gate widened — re-review F-PLAT-WIRE-REV-1-1"
-        );
-        assert!(one.contains("return if probe.list_malformed"));
-        // The verdict enum has exactly one malformed variant — no
+        // Re-aim (plat-wire-r1-corr): the malformed arm runs BEFORE
+        // the absent gate and stamps unproven evidence, then refuses.
+        let malformed = one.find("if probe.list_malformed").expect("malformed arm");
+        let absent = one
+            .find("if probe.msi_offset.is_none() && probe.msix_offset.is_none()")
+            .expect("absent arm");
+        assert!(malformed < absent, "absent gate precedes malformed — a broken walk could graduate");
+        assert!(one[malformed..absent].contains("tree.author_msi_capability(&id, evidence)"));
+        assert!(one[malformed..absent].contains("EndpointMsiVerdict::MalformedList"));
+        // The evidence literal carries the probe's walk state.
+        assert!(one.contains("list_malformed: probe.list_malformed"));
+        // The verdict enum keeps exactly one malformed variant — no
         // partial-malformed shape exists for the journal.
-        assert_eq!(count_occurrences(&iw, "MalformedList,"), 1);
         assert!(!iw.contains("MalformedPartial"));
         assert!(!iw.contains("PartialMalformed"));
-        // The record-level stamp cannot carry the malformed bit.
+        // The record-level stamp carries the malformed bit.
         let dt = read_anchor(DTREE);
         assert!(dt.contains("pub struct PciMsiCapabilityEvidence"));
         assert!(dt.contains("pub msix_offset: Option<u8>"));
-        assert!(
-            !dt.contains("pub malformed") && !dt.contains("pub list_malformed"),
-            "the stamp gained a malformed carrier — residual resolved, re-aim"
-        );
+        assert!(dt.contains("pub list_malformed: bool"));
+        // The merge unions it sticky — a stamp once built on a broken
+        // walk never becomes proven by re-stamping.
+        let merge = fn_body(&dt, "fn merge_msi_capability(");
+        assert!(merge.contains("existing.list_malformed || evidence.list_malformed"));
+        // The merge-only stamp door graduates nothing — the body is
+        // merge + bool diff only (fn_body greedily runs into the
+        // following fns, so the positive call ordering is the
+        // evidence: `before` snapshot -> merge -> `Ok(diff)`).
+        let stamp = fn_body(&dt, "pub fn author_msi_capability(");
+        let snap = stamp
+            .find("let before = device.resources.msi_capability();")
+            .expect("stamp snapshot missing");
+        let merge_at = stamp
+            .find("merge_msi_capability(evidence)?")
+            .expect("stamp merge missing");
+        let done = stamp
+            .find("Ok(before != device.resources.msi_capability())")
+            .expect("stamp diff missing");
+        assert!(snap < merge_at && merge_at < done);
     }
 
-    /// F-PLAT-WIRE-REV-1-2 (n) FROZEN RESIDUAL: in
-    /// `author_msi_interrupt_source`'s different-source arm the
-    /// primary swap and the unmark PRECEDE the fallible merge
-    /// (contiguous `interrupt_source = source; interrupt_source_synthetic
-    /// = false; merge_msi_capability(evidence)?`), and in
-    /// `author_msi_irq_source`'s synthetic-upgrade arm the unmark
-    /// PRECEDES its merge — an Err there leaves a half-graduated
-    /// record. The sibling paths merge first. A fix reorders and
-    /// flips these flat needles.
+    /// F-PLAT-WIRE-REV-1-2 (n) — RESOLVED (plat-wire-r1-corr):
+    /// merge-before-mutate on every arm. `author_msi_interrupt_source`'s
+    /// different-source arm now runs `merge_msi_capability(evidence)?`
+    /// BEFORE `interrupt_source = source` and the unmark, and
+    /// `author_msi_irq_source`'s upgrade arm merges before
+    /// `irq_sources[index].synthetic = false` (the indexed write
+    /// replaces the `existing` borrow so the merge precedes it) — an
+    /// Err exits with zero state change. The sibling paths already
+    /// merged first. The old mutate-first needles are gone.
     #[test]
     fn f2_unmark_before_fallible_merge_frozen() {
         let dt = read_anchor(DTREE);
         let prim = fn_body(&dt, "pub fn author_msi_interrupt_source(");
+        let fp = flat(prim);
+        // Re-aim (plat-wire-r1-corr): merge precedes every arm-2 write.
         assert!(
-            flat(prim).contains(
-                "device.interrupt_source=source;device.interrupt_source_synthetic=false;device.resources.merge_msi_capability(evidence)?;"
+            fp.contains(
+                "device.resources.merge_msi_capability(evidence)?;device.interrupt_source=source;device.interrupt_source_synthetic=false"
             ),
-            "arm-2 merge moved before the mutation — residual resolved, re-aim"
+            "arm-2 no longer merges before the mutation"
+        );
+        assert!(
+            !fp.contains(
+                "device.interrupt_source=source;device.interrupt_source_synthetic=false;device.resources.merge_msi_capability(evidence)?"
+            ),
+            "arm-2 mutate-before-merge ordering returned"
         );
         let entry = fn_body(&dt, "pub fn author_msi_irq_source(");
+        let fe = flat(entry);
+        let merge_at = fe
+            .find("merge_msi_capability(evidence)?")
+            .expect("entry merge missing");
+        let unmark_at = fe
+            .find("irq_sources[index].synthetic=false")
+            .expect("entry unmark moved");
         assert!(
-            flat(entry).contains(
-                "existing.synthetic=false;device.resources.merge_msi_capability(evidence)?;"
-            ),
-            "entry merge moved before the unmark — residual resolved, re-aim"
+            merge_at < unmark_at,
+            "entry merge must precede the unmark"
+        );
+        assert!(
+            !fe.contains("existing.synthetic=false;device.resources.merge_msi_capability(evidence)?"),
+            "entry unmark-before-merge ordering returned"
         );
     }
 
-    /// F-PLAT-WIRE-REV-1-3 (n) FROZEN RESIDUAL: `msi_evidence_covers`
-    /// is kind+presence — `PciMsi` needs any `msi_offset`, `PciMsiX`
-    /// any `msix_offset`, ISA never; no BDF or per-index binding, and
-    /// neither author door compares the source's `bdf` to the
-    /// record's `DeviceId::Pci`. A consistency gate or per-offset
-    /// cover flips these needles.
+    /// F-PLAT-WIRE-REV-1-3 (n) — RESOLVED (plat-wire-r1-corr): the
+    /// sanctioned extension of `msi_evidence_covers` — it now takes the
+    /// record's `DeviceId` and refuses when `source`'s `bdf` is not
+    /// the record's own `DeviceId::Pci` slot, so EVERY caller (both
+    /// author doors, `push_evidence_irq_source`, both `declares_msi`
+    /// arms) enforces the binding at equal strength. The kind+presence
+    /// arms are unchanged.
     #[test]
     fn f3_covers_kind_presence_frozen() {
         let dt = read_anchor(DTREE);
         let covers = fn_body(&dt, "pub(crate) fn msi_evidence_covers(");
+        // Re-aim (plat-wire-r1-corr): kind+presence arms kept; the bdf
+        // binding was added on top.
         assert!(covers.contains("InterruptSource::PciMsi { .. } => evidence.msi_offset.is_some()"));
         assert!(covers.contains("InterruptSource::PciMsiX { .. } => evidence.msix_offset.is_some()"));
         assert!(covers.contains("InterruptSource::LegacyIsaLine { .. } => false"));
-        assert!(
-            !covers.contains("bdf"),
-            "covers gained a BDF binding — residual resolved, re-aim"
+        assert!(covers.contains("record.as_pci() != Some(source_bdf)"));
+        // Every caller names the record's identity.
+        for caller in [
+            "pub fn push_evidence_irq_source(",
+            "pub fn author_msi_interrupt_source(",
+            "pub fn author_msi_irq_source(",
+        ] {
+            let body = fn_body(&dt, caller);
+            assert!(
+                body.contains("msi_evidence_covers(record, source, evidence)")
+                    || body.contains("msi_evidence_covers(*id, source, evidence)"),
+                "{caller} lost the record-bdf covers binding"
+            );
+        }
+        let cs = read_anchor(CAPSPACE);
+        // Both declares_msi arms call covers with the record's own
+        // identity (the entry arm wraps across lines).
+        assert_eq!(
+            count_occurrences(&cs, "msi_evidence_covers("),
+            2,
+            "a declares_msi arm lost the covers gate"
         );
-        let prim = fn_body(&dt, "pub fn author_msi_interrupt_source(");
-        assert!(
-            !prim.contains("DeviceId::Pci(bdf") && !prim.contains(".bdf()"),
-            "a source-BDF consistency gate landed — residual resolved, re-aim"
+        assert_eq!(
+            count_occurrences(&cs, "record.id()"),
+            2,
+            "a declares_msi arm lost the record-bdf binding"
         );
+        // Covers has exactly one definition and five call sites — no
+        // second-kind gate grew beside it.
+        let all = kernel_src_concat();
+        assert_eq!(count_occurrences(&all, "msi_evidence_covers("), 6);
     }
 
-    /// F-PLAT-WIRE-REV-1-4 (n) FROZEN RESIDUAL: `r_plat_rev1`'s
-    /// F-PLAT-REV-1-1 frozen pin still asserts the literal needle
-    /// `interrupt_source_synthetic` is absent from the selftest —
-    /// vacuous post-fix since the marker is
-    /// `with_synthetic_interrupt_source`. Neither re-aimed to the fix
-    /// nor marked RESOLVED. A re-aim/RESOLVED marker flips this pin.
+    /// F-PLAT-WIRE-REV-1-4 (n) — RESOLVED (plat-wire-r1-corr):
+    /// `r_plat_rev1`'s F-PLAT-REV-1-1 pin is re-aimed at the sanctioned
+    /// writer census (the true-only setter + the two evidence
+    /// graduation unmarks = 3) and the selftest witness census, marked
+    /// `RESOLVED (plat-wire-r1-corr)` in its doc — the vacuous
+    /// `interrupt_source_synthetic` absence needle is gone.
     #[test]
     fn f4_stale_residual_pin_frozen() {
         let pins = read_anchor(PLAT_REV1_PINS);
+        // Re-aim (plat-wire-r1-corr): the vacuous needle is removed and
+        // the pin asserts the fixed truth at equal-or-greater strength.
         assert!(
-            pins.contains("!st.contains(\"interrupt_source_synthetic\")"),
-            "the vacuous residual pin was re-aimed — residual resolved, re-aim"
+            !pins.contains("!st.contains(\"interrupt_source_synthetic\"),\n"),
+            "the vacuous residual assert survived"
         );
-        // The real fix coverage lives in the corr's own pins — assert
-        // it exists so this residual stays bookkeeping-only.
+        assert!(pins.contains("RESOLVED (plat-wire-r1-corr"));
+        assert!(pins.contains("with_synthetic_interrupt_source()"));
+        assert!(pins.contains("interrupt_source_synthetic"));
+        // The real coverage itself is asserted here too.
         let st = read_anchor(SELFTEST);
         assert_eq!(count_occurrences(&st, "with_synthetic_interrupt_source()"), 2);
     }
@@ -656,25 +750,32 @@ mod tests {
     }
 
     /// This lane's `pub mod` sits at lib.rs END — the review pin
-    /// reads the merged file's tail.
+    /// reads the merged file's tail. Re-aim (plat-wire-r1-corr):
+    /// successor-whitelist shape — only the corr lane's own mod may
+    /// follow.
     #[test]
     fn own_mod_at_lib_end() {
         let lib = read_anchor(LIB);
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        assert!(
-            !lib[mine..]
-                .lines()
-                .skip(1)
-                .any(|l| l.trim_start().starts_with("pub mod ")),
-            "a pub mod line sits after r_plat_wire_rev1 — it must be at END"
-        );
+        const SUCCESSORS: [&str; 1] = ["pub mod r_plat_wire_r1_corr;"];
+        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire_rev1: {t}"
+                );
+            }
+        }
     }
 
     /// kernel/src recount cell at the reviewed merged truth —
-    /// read-only lane, so the cells must still derive
-    /// 246 / 147,380 / 570 / 135.
+    /// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC (the
+    /// `list_malformed` carrier, the stamp door, the covers binding,
+    /// the merge-before-mutate reorder + docs) — 147,380 -> 147,471.
+    /// The cells must still derive 246 / 147,471 / 570 / 135.
     #[test]
     fn recount_merged_truth() {
         let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
@@ -698,7 +799,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135),
+            (246, 147_471, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471.
             "kernel/src recount drifted off merged truth"
         );
     }

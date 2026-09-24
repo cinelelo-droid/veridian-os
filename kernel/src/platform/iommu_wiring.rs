@@ -1048,8 +1048,10 @@ pub enum EndpointMsiVerdict {
     /// marker — honest degrade, never a fabricated route.
     CapabilityAbsent,
     /// The list walk broke on a malformed link or hop bound — cap
-    /// state is unproven, so nothing is authored and the record keeps
-    /// its synthetic marker (same honest degrade; distinct verdict so
+    /// state is unproven: the pre-break offsets still stamp onto the
+    /// record as `list_malformed` evidence (they never cover a
+    /// declaration), nothing graduates, and the record keeps its
+    /// synthetic marker (same honest degrade; distinct verdict so
     /// the journal can tell "proven absent" from "unproven").
     MalformedList,
     /// No probe reached this endpoint — no config-space read happened
@@ -1073,10 +1075,12 @@ pub enum EndpointMsiVerdict {
 /// `msi_offset`/`msix_offset` observed ⇒ the record's primary (and,
 /// for a dual-capability function, an `irq_sources` entry) graduates
 /// from the join's synthetic placeholder to a real declaration;
-/// unprobed, malformed, or cap-absent endpoints keep the marker —
-/// honest degrade, never fabricate. `verdicts` journals every
-/// decision, in `endpoints` order, for the caller's `P-WIRE-MSI`
-/// markers.
+/// unprobed or cap-absent endpoints keep the marker, and a malformed
+/// walk stamps its pre-break offsets as `list_malformed` evidence —
+/// visible on the record but never covering a declaration — while the
+/// marker stands: honest degrade, never fabricate. `verdicts`
+/// journals every decision, in `endpoints` order, for the caller's
+/// `P-WIRE-MSI` markers.
 pub fn author_endpoint_msi<const N: usize>(
     tree: &mut DeviceTree<N>,
     endpoints: &[PciBdf],
@@ -1097,18 +1101,27 @@ fn author_msi_one<const N: usize>(
     let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
         return EndpointMsiVerdict::Unprobed;
     };
-    if probe.msi_offset.is_none() && probe.msix_offset.is_none() {
-        return if probe.list_malformed {
-            EndpointMsiVerdict::MalformedList
-        } else {
-            EndpointMsiVerdict::CapabilityAbsent
-        };
-    }
     let id = DeviceId::Pci(bdf);
     let evidence = PciMsiCapabilityEvidence {
         msi_offset: probe.msi_offset,
         msix_offset: probe.msix_offset,
+        list_malformed: probe.list_malformed,
     };
+    if probe.list_malformed {
+        // The list walk broke — the pre-break offsets stamp onto the
+        // record as `list_malformed` evidence (absence unproven: the
+        // stamp stays visible, it never covers a declaration), but
+        // nothing graduates — the synthetic marker keeps standing and
+        // the verdict journal names the break.
+        match tree.author_msi_capability(&id, evidence) {
+            Ok(_) => return EndpointMsiVerdict::MalformedList,
+            Err(PlatformError::NodeNotFound) => return EndpointMsiVerdict::RecordAbsent,
+            Err(_) => return EndpointMsiVerdict::Conflict,
+        }
+    }
+    if probe.msi_offset.is_none() && probe.msix_offset.is_none() {
+        return EndpointMsiVerdict::CapabilityAbsent;
+    }
     // Prefer the MSI kind for the primary — the placeholder's own
     // kind, so a proven MSI endpoint's real declaration is the same
     // source value the fabrication stood in for. MSI-X-only functions

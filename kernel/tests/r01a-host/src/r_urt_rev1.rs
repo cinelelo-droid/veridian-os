@@ -484,7 +484,7 @@ mod tests {
         // Successor-whitelist (architect merge): audit/review lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 12] = [
+        const SUCCESSORS: [&str; 13] = [
             "pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;", "pub mod r_pci_audit1;",
             "pub mod r_pci_corr;", "pub mod r_pci_rev1;",
@@ -492,6 +492,7 @@ mod tests {
             "pub mod r_plat_rev1;", "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
+            "pub mod r_plat_wire_r1_corr;",
         ];
         let mods: Vec<&str> = lib
             .lines()
@@ -538,7 +539,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC).
+            (246, 147_471, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471.
             "kernel/src recount drifted off merged truth"
         );
     }

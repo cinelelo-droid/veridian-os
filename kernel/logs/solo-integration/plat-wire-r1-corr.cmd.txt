@@ -1,0 +1,106 @@
+TIMESTAMP: 2026-09-24T06:35Z
+RUNNER: devin session devin-9d8edff145f84892911d1841ec7af00e
+  (corrective lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ da3d696e (merged tip — carries
+  plat-wire-rev-1 review f80b1a8b over plat-wire-1 corrective
+  443dda6c)
+BRANCH: corr/plat-wire-r1
+COMMITS:
+  corr plat-wire-r1-corr: ×N — pins r_plat_wire_r1_corr.rs at lib.rs
+  END, report docs/corr/PLAT-WIRE-REV-1-CORRECTIVE.md,
+  `| plat-wire-r1-corr |` row at ## U-ledger END, this sidecar.
+SCOPE: corrective discharge of REV-PLAT-WIRE-1
+  (docs/reviews/REV-PLAT-WIRE-1.md; REVISE 0c/0M/1m/3n) — the
+  fidelity gaps on the fabricated-MSI-dead-by-construction surface.
+  Edits: kernel/src/platform/device_tree.rs (list_malformed carrier
+  + sticky merge union + author_msi_capability stamp door + the
+  record-bdf binding inside msi_evidence_covers + merge-before-
+  mutate on both author arms), kernel/src/platform/iommu_wiring.rs
+  (the malformed arm stamps pre-break offsets via
+  author_msi_capability and returns MalformedList regardless of
+  observed offsets), kernel/src/cap/space.rs (both declares_msi
+  evidence arms refuse list_malformed + record.id() binding),
+  r36_3/r36_8 fixture carries, r_plat_wire_rev1 + r_plat_rev1 +
+  r_plat_wire1 + prior-lane pin re-aims, recount cells, lib.rs END
+  mod, doc recount surfaces, TRACK-U row, this sidecar.
+METHOD: sanctioned shapes verbatim — additive evidence field,
+  graduation refuses malformed wholesale (per-offset coverage
+  alternative declined — the kind-absent claim is unproven);
+  compute/merge-then-mutate (position()+indexed-write unlocks the
+  ordering under &mut rules); record-bdf binding INSIDE
+  msi_evidence_covers (equal strength on every caller — the
+  door-level alternative covers only the current two); RESOLVED +
+  sanctioned-writer census for the vacuous pin. Pin re-aims at
+  equal-or-greater strength; mechanical recount re-derived on tree.
+
+DISCHARGE (anchors; full table in PLAT-WIRE-REV-1-CORRECTIVE.md):
+  F-PLAT-WIRE-REV-1-1 FIXED: PciMsiCapabilityEvidence.list_malformed
+    (device_tree.rs:180); author_msi_one's malformed arm precedes the
+    absent arm, stamps via author_msi_capability (merge-only door),
+    returns MalformedList (iommu_wiring.rs:1110-1120); merge unions
+    sticky existing||evidence (:429); refusal census: push door :387,
+    author doors :1686/:1742, declares_msi arms space.rs:3587/:3603.
+  F-PLAT-WIRE-REV-1-2 FIXED: merge_msi_capability(evidence)? precedes
+    every mutation in author_msi_interrupt_source arm-2 (:1713-1721)
+    and author_msi_irq_source's upgrade arm (:1760-1768 —
+    position()+indexed write replaced the `existing` borrow); Err
+    exits with zero state change. Census of both fns: arm-2 + the
+    upgrade arm were the only offenders — the class is closed.
+  F-PLAT-WIRE-REV-1-3 FIXED: msi_evidence_covers(record: DeviceId,...)
+    refuses record.as_pci() != Some(source_bdf) (device_tree.rs:229-
+    246); all five callers name the record's identity; kernel census
+    msi_evidence_covers( = 6 (1 def + 5 calls).
+  F-PLAT-WIRE-REV-1-4 FIXED: r_plat_rev1's pin re-aimed RESOLVED —
+    writer census interrupt_source_synthetic = = 3 (re-verified on
+    merged truth), selftest witness census = 2, vacuous needle
+    removed per convention.
+
+PINS: kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs — 7 tests at
+  lib.rs END (`pub mod r_plat_wire_r1_corr;`). F-1 malformed-bit
+  plumb + wholesale-refusal census + wiring ordering; F-2 merge-
+  before-mutate flat-ordering + indexed-unmark census; F-3 record-
+  bdf binding inside covers + all-caller census; F-4 re-aimed
+  residual pin; review-lane re-aim census (stale needles absent,
+  aimed needles present) + lib-END last-mod; report + ledger-row-END
+  + sidecar fields; merged recount cells.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+VERDICT: DISCHARGED (4/4 FIXED — 1m/3n closed; re-aims at
+  equal-or-greater strength)
+
+GATE RESULTS (verbatim tails):
+---
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+---
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+  (532 warnings — baseline-only, matches the review's record)
+---
+$ cargo check -p veridian-kernel --features pci-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+  (1014 warnings — baseline ±1 vs the review's 1015 record)
+---
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+test result: ok. 4169 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out — all 7 r_plat_wire_r1_corr pins PASS; the re-aimed
+  SUCCESSORS whitelists (7 files) + recount cells (24 sites) + the
+  RESOLVED flips all hold; the r_pci_rev1_corr R0_14 platform-cell
+  fallout re-aimed 42,517 -> 42,597. Zero residual failures.
+---
+
+RECOUNT (mechanical, kernel/src): 246 files / 147,471 LoC / 570
+  unsafe (`unsafe {` + `unsafe fn` + `unsafe impl`) / 135 `asm!` —
+  re-derived on the lane tree; +91 over the plat-wire-1 merged
+  figure (platform/device_tree +67, platform/iommu_wiring +13,
+  cap/space +11).
+
+TCG-only evidence, never hardware. TCG leg n/a per the review's own
+determination (QEMU 6.2 intel-iommu lacks dma-translation; the
+malformed-walk and cross-slot-evidence classes are host-side
+properties of the ecam probe feed) — compile-verified + pin-anchored.

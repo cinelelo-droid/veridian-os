@@ -53,7 +53,7 @@
 //!     construction, and the join's placeholder stays synthetic;
 //!   * the honest-degrade census: every verdict that fails to
 //!     observe evidence leaves the marker in place;
-//!   * recount cells at the merged truth 246 / 147,380 / 570 / 135.
+//!   * recount cells at the merged truth 246 / 147,471 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471).
 
 #[cfg(test)]
 mod tests {
@@ -159,10 +159,15 @@ mod tests {
         // Primary arm: non-synthetic AND covering evidence.
         assert!(dm.contains("!record.interrupt_source_synthetic()"));
         assert!(dm.contains("record.resources().msi_capability()"));
-        assert!(dm.contains("msi_evidence_covers(record.interrupt_source(), ev)"));
+        // Re-aim (plat-wire-r1-corr): covers binds the record's own
+        // DeviceId::Pci slot and the stamp must be a completed walk —
+        // equal-or-greater (evidence + record-bdf + !list_malformed).
+        assert!(dm.contains("!ev.list_malformed"));
+        assert!(dm.contains("msi_evidence_covers(record.id(), record.interrupt_source(), ev)"));
         // Entry arm: non-synthetic AND covering evidence.
         assert!(dm.contains("!entry.synthetic()"));
-        assert!(dm.contains("msi_evidence_covers(entry.source(), ev)"));
+        assert!(dm.contains("msi_evidence_covers("));
+        assert!(dm.contains("entry.source(),"));
         assert!(dm.contains("InterruptSource::PciMsi { .. }"));
         assert!(cs.contains("return Err(MsiBindError::KindAbsent)"));
 
@@ -188,17 +193,19 @@ mod tests {
         assert!(push.contains("InterruptSource::PciMsi { .. } | InterruptSource::PciMsiX { .. }"));
         assert!(flat(&push).contains("DeclaredInterruptSource::new(source,synthetic)"));
         let pevi = fn_body(&dt, "pub fn push_evidence_irq_source(");
-        assert!(pevi.contains("if !msi_evidence_covers(source, evidence)"));
+        // Re-aim (plat-wire-r1-corr): the covers gate binds the
+        // record's own slot and refuses malformed walks wholesale.
+        assert!(pevi.contains("if !msi_evidence_covers(record, source, evidence) || evidence.list_malformed"));
         assert!(pevi.contains("self.merge_msi_capability(evidence)?"));
         assert!(flat(&pevi).contains("DeclaredInterruptSource::new(source,false)"));
         assert!(dt.contains("fn merge_msi_capability("));
         // The graduation doors: the join's real-evidence author arms.
         let prim = fn_body(&dt, "pub fn author_msi_interrupt_source(");
-        assert!(prim.contains("if !msi_evidence_covers(source, evidence)"));
+        assert!(prim.contains("if !msi_evidence_covers(*id, source, evidence) || evidence.list_malformed"));
         assert!(prim.contains("device.resources.merge_msi_capability(evidence)?"));
         assert!(prim.contains("interrupt_source_synthetic"));
         let entry = fn_body(&dt, "pub fn author_msi_irq_source(");
-        assert!(entry.contains("if !msi_evidence_covers(source, evidence)"));
+        assert!(entry.contains("if !msi_evidence_covers(*id, source, evidence) || evidence.list_malformed"));
         assert!(entry.contains("push_evidence_irq_source"));
         // The join still fabricates the placeholder — marked
         // synthetic, graduated only through evidence.
@@ -415,7 +422,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380.
+            (246, 147_471, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471.
             "kernel/src recount drifted off merged truth"
         );
     }

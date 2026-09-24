@@ -1,0 +1,485 @@
+//! r_plat_wire_r1_corr — plat-wire-r1-corr lane pins
+//! (corr/plat-wire-r1): post-fix truth for the REV-PLAT-WIRE-1
+//! discharge (docs/reviews/REV-PLAT-WIRE-1.md →
+//! docs/corr/PLAT-WIRE-REV-1-CORRECTIVE.md).
+//!
+//! Structural pins census the source of truth directly:
+//! F-PLAT-WIRE-REV-1-1's malformed bit now rides
+//! `PciMsiCapabilityEvidence` as `pub list_malformed: bool` —
+//! `author_msi_one`'s malformed arm stamps the pre-break offsets
+//! through the merge-only `author_msi_capability` door and returns
+//! `MalformedList` regardless of what was observed, while
+//! `push_evidence_irq_source`, both author doors, and both
+//! `declares_msi` arms refuse `list_malformed` evidence wholesale;
+//! F-PLAT-WIRE-REV-1-2's merge-before-mutate ordering puts the
+//! fallible `merge_msi_capability(evidence)?` ahead of every write
+//! in both author arms; F-PLAT-WIRE-REV-1-3's record-bdf binding
+//! lives INSIDE `msi_evidence_covers` (`record.as_pci() !=
+//! Some(source_bdf)` refuses cross-slot evidence) so every caller
+//! enforces it at equal strength; F-PLAT-WIRE-REV-1-4's vacuous
+//! r_plat_rev1 residual pin is re-aimed at the sanctioned-writer
+//! census (true-only setter + two evidence unmarks = 3) and marked
+//! RESOLVED; plus the review lane's re-aimed pins, the lane
+//! artifacts (corrective report, sidecar, `| plat-wire-r1-corr |`
+//! ledger row at END), and the merged recount cells.
+//!
+//! Pins assert CURRENT truth, never claimed-truth.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const DTREE: &str = "kernel/src/platform/device_tree.rs";
+    const IOMMU_WIRING: &str = "kernel/src/platform/iommu_wiring.rs";
+    const CAPSPACE: &str = "kernel/src/cap/space.rs";
+    const REV1_PINS: &str = "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs";
+    const PLAT_REV1_PINS: &str = "kernel/tests/r01a-host/src/r_plat_rev1.rs";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const CORR_MD: &str = "docs/corr/PLAT-WIRE-REV-1-CORRECTIVE.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/plat-wire-r1-corr.cmd.txt";
+    const UNSAFE_INV: &str = "docs/ring0/UNSAFE_INVENTORY.md";
+    const COMP_INV: &str = "docs/ring0/RING0_COMPONENT_INVENTORY.md";
+    const INVARIANTS: &str = "docs/ring0/KERNEL_INVARIANTS.md";
+    const R0_14: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn count_occurrences(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    fn kernel_src_concat() -> String {
+        let mut out = String::new();
+        let mut stack = vec![repo_root().join("kernel/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push_str(&String::from_utf8_lossy(
+                        &std::fs::read(&p).expect("rs unreadable"),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// Slice a function body by signature needle -> the matching
+    /// close brace (indented `impl` members included — the previous
+    /// lane's boundary-slice ran into following fns).
+    fn brace_fn<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let open = tail.find('{').expect("fn has no body");
+        let bytes = tail.as_bytes();
+        let mut depth = 0usize;
+        for i in open..bytes.len() {
+            match bytes[i] {
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return &tail[..=i];
+                    }
+                }
+                _ => {}
+            }
+        }
+        panic!("{sig} unclosed");
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    // ── F-PLAT-WIRE-REV-1-1: the malformed bit rides the stamp ──────
+
+    /// FIXED: `PciMsiCapabilityEvidence` carries `pub list_malformed:
+    /// bool`; the merge unions it sticky; `author_msi_one` handles
+    /// `list_malformed` BEFORE the absent arm — stamping the pre-break
+    /// offsets through the merge-only `author_msi_capability` door and
+    /// returning `MalformedList` no matter what was observed — and
+    /// every evidence consumer (push door, both author doors, both
+    /// `declares_msi` arms) refuses `list_malformed` wholesale.
+    #[test]
+    fn f1_malformed_bit_plumbed_and_graduation_refuses() {
+        let dt = read_anchor(DTREE);
+        // The record stamp carries the bit.
+        let evid = brace_fn(&dt, "pub struct PciMsiCapabilityEvidence");
+        assert!(evid.contains("pub list_malformed: bool"));
+        // The merge unions sticky — a stamp once built on a broken
+        // walk never becomes proven by re-stamping.
+        let merge = brace_fn(&dt, "fn merge_msi_capability(");
+        assert!(merge.contains("existing.list_malformed || evidence.list_malformed"));
+        // The stamp-only door is merge + bool diff, no graduation.
+        let stamp = brace_fn(&dt, "pub fn author_msi_capability(");
+        let snap = stamp
+            .find("let before = device.resources.msi_capability();")
+            .expect("stamp snapshot missing");
+        let merge_at = stamp
+            .find("merge_msi_capability(evidence)?")
+            .expect("stamp merge missing");
+        let done = stamp
+            .find("Ok(before != device.resources.msi_capability())")
+            .expect("stamp diff missing");
+        assert!(snap < merge_at && merge_at < done);
+        assert!(!stamp.contains("interrupt_source"));
+        assert!(!stamp.contains("capabilities"));
+        // Every consumer refuses malformed evidence.
+        let push = brace_fn(&dt, "pub fn push_evidence_irq_source(");
+        assert!(push.contains("msi_evidence_covers(record, source, evidence) || evidence.list_malformed"));
+        let prim = brace_fn(&dt, "pub fn author_msi_interrupt_source(");
+        assert!(prim.contains("msi_evidence_covers(*id, source, evidence) || evidence.list_malformed"));
+        let entry = brace_fn(&dt, "pub fn author_msi_irq_source(");
+        assert!(entry.contains("msi_evidence_covers(*id, source, evidence) || evidence.list_malformed"));
+        let cs = read_anchor(CAPSPACE);
+        assert_eq!(
+            count_occurrences(&cs, "!ev.list_malformed"),
+            2,
+            "a declares_msi arm stopped refusing malformed evidence"
+        );
+        // The wiring leg: malformed arm precedes the absent arm,
+        // stamps the offsets, and returns MalformedList.
+        let iw = read_anchor(IOMMU_WIRING);
+        let one = brace_fn(&iw, "fn author_msi_one<");
+        let malformed = one
+            .find("if probe.list_malformed")
+            .expect("malformed arm missing");
+        let absent = one
+            .find("if probe.msi_offset.is_none() && probe.msix_offset.is_none()")
+            .expect("absent arm missing");
+        assert!(
+            malformed < absent,
+            "absent gate precedes malformed — a broken walk could graduate"
+        );
+        assert!(one[malformed..absent].contains("tree.author_msi_capability(&id, evidence)"));
+        assert!(one[malformed..absent].contains("EndpointMsiVerdict::MalformedList"));
+        assert!(one.contains("list_malformed: probe.list_malformed"));
+        // The verdict enum keeps exactly the variant + the return
+        // site — no partial-malformed shape for the journal.
+        assert_eq!(count_occurrences(&iw, "MalformedList,"), 2);
+        assert!(!iw.contains("MalformedPartial"));
+        assert!(!iw.contains("PartialMalformed"));
+    }
+
+    // ── F-PLAT-WIRE-REV-1-2: merge before every mutation ────────────
+
+    /// FIXED: in `author_msi_interrupt_source` arm-2 the fallible
+    /// merge precedes `interrupt_source = source`, the unmark, and
+    /// the capabilities write — Err exits with zero state change;
+    /// in `author_msi_irq_source` the merge precedes the indexed
+    /// unmark (`irq_sources[index].synthetic = false` replaced the
+    /// `existing` borrow so the merge could move first). The stale
+    /// mutate-before-merge orderings are gone from both bodies.
+    #[test]
+    fn f2_merge_before_mutate_on_every_arm() {
+        let dt = read_anchor(DTREE);
+        let prim = brace_fn(&dt, "pub fn author_msi_interrupt_source(");
+        let fp = flat(prim);
+        assert!(
+            fp.contains(
+                "device.resources.merge_msi_capability(evidence)?;device.interrupt_source=source;device.interrupt_source_synthetic=false;device.capabilities="
+            ),
+            "arm-2 merge no longer precedes every write"
+        );
+        assert!(
+            !fp.contains(
+                "device.interrupt_source=source;device.interrupt_source_synthetic=false;device.resources.merge_msi_capability(evidence)?"
+            ),
+            "arm-2 mutate-before-merge ordering returned"
+        );
+        let entry = brace_fn(&dt, "pub fn author_msi_irq_source(");
+        let fe = flat(entry);
+        let merge_at = fe
+            .find("merge_msi_capability(evidence)?")
+            .expect("entry merge missing");
+        let unmark_at = fe
+            .find("irq_sources[index].synthetic=false")
+            .expect("entry unmark moved");
+        assert!(merge_at < unmark_at, "entry merge must precede the unmark");
+        assert!(
+            !fe.contains("existing.synthetic=false;device.resources.merge_msi_capability(evidence)?"),
+            "entry unmark-before-merge ordering returned"
+        );
+        // Census: the unmark shape kernel-wide is the indexed write,
+        // exactly once; the `existing.synthetic = false` form is gone.
+        let all = kernel_src_concat();
+        assert_eq!(count_occurrences(&all, "irq_sources[index].synthetic = false"), 1);
+        assert_eq!(count_occurrences(&all, "existing.synthetic = false"), 0);
+    }
+
+    // ── F-PLAT-WIRE-REV-1-3: the record-bdf binding on every caller ─
+
+    /// FIXED: `msi_evidence_covers` takes the record's `DeviceId` and
+    /// refuses when `source`'s `bdf` is not the record's own PCI
+    /// slot — the gate lives inside the shared helper so every
+    /// caller (push door, both author doors, both `declares_msi`
+    /// arms) enforces it at equal strength; the kind+presence arms
+    /// are unchanged and `LegacyIsaLine` still never covers.
+    #[test]
+    fn f3_record_bdf_binding_inside_covers() {
+        let dt = read_anchor(DTREE);
+        let covers = brace_fn(&dt, "pub(crate) fn msi_evidence_covers(");
+        assert!(covers.contains("record: DeviceId"));
+        let bdf_of = covers
+            .find("InterruptSource::PciMsi { bdf, .. } => bdf")
+            .expect("PciMsi bdf extraction missing");
+        assert!(covers.contains("InterruptSource::PciMsiX { bdf, .. } => bdf"));
+        assert!(covers.contains("InterruptSource::LegacyIsaLine { .. } => return false"));
+        let gate = covers
+            .find("record.as_pci() != Some(source_bdf)")
+            .expect("record-bdf gate missing");
+        assert!(bdf_of < gate, "the gate precedes the bdf extraction");
+        // The kind+presence arms are unchanged.
+        assert!(covers.contains("InterruptSource::PciMsi { .. } => evidence.msi_offset.is_some()"));
+        assert!(covers.contains("InterruptSource::PciMsiX { .. } => evidence.msix_offset.is_some()"));
+        assert!(covers.contains("InterruptSource::LegacyIsaLine { .. } => false"));
+        // Every caller names the record's identity.
+        assert!(brace_fn(&dt, "pub fn push_evidence_irq_source(")
+            .contains("msi_evidence_covers(record, source, evidence)"));
+        assert!(brace_fn(&dt, "pub fn author_msi_interrupt_source(")
+            .contains("msi_evidence_covers(*id, source, evidence)"));
+        assert!(brace_fn(&dt, "pub fn author_msi_irq_source(")
+            .contains("msi_evidence_covers(*id, source, evidence)"));
+        let cs = read_anchor(CAPSPACE);
+        assert_eq!(count_occurrences(&cs, "msi_evidence_covers("), 2);
+        assert_eq!(count_occurrences(&cs, "record.id()"), 2);
+        // Kernel-wide census: one def + five call sites.
+        let all = kernel_src_concat();
+        assert_eq!(count_occurrences(&all, "msi_evidence_covers("), 6);
+    }
+
+    // ── F-PLAT-WIRE-REV-1-4: the vacuous pin is re-aimed ───────────
+
+    /// FIXED: `r_plat_rev1`'s F-PLAT-REV-1-1 pin dropped the vacuous
+    /// `!st.contains("interrupt_source_synthetic")` assert (the
+    /// needle's word order could never match the real marker) and
+    /// now asserts the sanctioned-writer census — the true-only
+    /// setter plus the two evidence-graduation unmarks = 3 — and the
+    /// selftest witness census = 2, marked
+    /// `RESOLVED (plat-wire-r1-corr` in its doc.
+    #[test]
+    fn f4_rev1_residual_pin_re_aimed() {
+        let pins = read_anchor(PLAT_REV1_PINS);
+        assert!(pins.contains("RESOLVED (plat-wire-r1-corr"));
+        assert!(
+            !pins.contains("!st.contains(\"interrupt_source_synthetic\"),\n"),
+            "the vacuous residual assert survived"
+        );
+        // The pin asserts the positive censuses on live truth.
+        assert!(pins.contains("with_synthetic_interrupt_source()"));
+        assert!(pins.contains("interrupt_source_synthetic = "));
+        let all = kernel_src_concat();
+        assert_eq!(count_occurrences(&all, "interrupt_source_synthetic = "), 3);
+        assert_eq!(
+            count_occurrences(&all, ".with_synthetic_interrupt_source()"),
+            3,
+            "synthetic witness census drifted"
+        );
+        let st = read_anchor("kernel/src/virtio/boot_selftest.rs");
+        assert_eq!(count_occurrences(&st, "with_synthetic_interrupt_source()"), 2);
+    }
+
+    // ── re-aim census: the review lane's pins assert FIXED truth ────
+
+    /// The review lane's residual pins were re-aimed at
+    /// equal-or-greater strength — the frozen buggy-truth needles are
+    /// gone, the post-fix shapes are asserted, and
+    /// `pub mod r_plat_wire_r1_corr;` is the LAST pub mod of lib.rs.
+    #[test]
+    fn rev1_pins_re_aimed_and_lib_last_mod() {
+        let rev1 = read_anchor(REV1_PINS);
+        for stale in [
+            "\"return if probe.list_malformed\"",
+            "the degrade gate widened — re-review F-PLAT-WIRE-REV-1-1",
+            "!dt.contains(\"pub malformed\") && !dt.contains(\"pub list_malformed\")",
+            "!covers.contains(\"bdf\")",
+            "a source-BDF consistency gate landed — residual resolved, re-aim",
+            "(246, 147_380",
+            "msi_evidence_covers(source, evidence)",
+            "msi_evidence_covers(*id, source, evidence)\n",
+        ] {
+            assert!(
+                !rev1.contains(stale),
+                "stale frozen-truth needle survived in r_plat_wire_rev1: {stale}"
+            );
+        }
+        for aimed in [
+            "RESOLVED (plat-wire-r1-corr)",
+            "record.as_pci() != Some(source_bdf)",
+            "existing.list_malformed || evidence.list_malformed",
+            "irq_sources[index].synthetic = false",
+            "147,380 -> 147,471",
+            "pub mod r_plat_wire_r1_corr;",
+        ] {
+            assert!(rev1.contains(aimed), "re-aimed needle missing: {aimed}");
+        }
+        // lib.rs registers this module LAST (after r_plat_wire_rev1).
+        let lib = read_anchor(LIB);
+        let rev1_pos = lib
+            .find("pub mod r_plat_wire_rev1;")
+            .expect("rev1 mod missing");
+        let mine = lib
+            .find("pub mod r_plat_wire_r1_corr;")
+            .expect("my mod missing");
+        assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
+        assert!(
+            !lib[mine..]
+                .lines()
+                .skip(1)
+                .any(|l| l.trim_start().starts_with("pub mod ")),
+            "a pub mod line sits after r_plat_wire_r1_corr — it must be at END"
+        );
+    }
+
+    // ── lane artifacts ─────────────────────────────────────────────
+
+    /// The corrective report exists and names every review finding
+    /// id; the `| plat-wire-r1-corr |` row is the LAST table row in
+    /// `## U-ledger` (successor rows must be a whitelisted family);
+    /// the sidecar carries the convention fields.
+    #[test]
+    fn corr_report_ledger_row_and_sidecar_present() {
+        assert!(anchor_path(CORR_MD).exists(), "corrective report missing");
+        let md = read_anchor(CORR_MD);
+        for fid in [
+            "F-PLAT-WIRE-REV-1-1",
+            "F-PLAT-WIRE-REV-1-2",
+            "F-PLAT-WIRE-REV-1-3",
+            "F-PLAT-WIRE-REV-1-4",
+        ] {
+            assert!(md.contains(fid), "report missing {fid}");
+        }
+        for needle in [
+            "list_malformed",
+            "author_msi_capability",
+            "msi_evidence_covers",
+            "record.as_pci()",
+            "merge-before-mutate",
+            "147,471",
+            "plat-wire-r1-corr.cmd.txt",
+            "TCG-only",
+        ] {
+            assert!(md.contains(needle), "report missing {needle}");
+        }
+        // the ledger row is the LAST table row of ## U-ledger;
+        // successors are positional-whitelisted families.
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| plat-wire-r1-corr |")
+            .expect("plat-wire-r1-corr ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "corr/plat-wire-r1",
+            "corr plat-wire-r1-corr:",
+            "PLAT-WIRE-REV-1-CORRECTIVE.md",
+            "r_plat_wire_r1_corr",
+            "plat-wire-r1-corr.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        // Only whitelisted families may sit below the row.
+        const FAMILIES: [&str; 27] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-",
+            "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G",
+            "| i", "| u", "| corr", "| iommu-", "| lo", "| pci",
+        ];
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "ledger row after plat-wire-r1-corr not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "PINS", "METHOD", "GATES", "VERDICT", "corr plat-wire-r1-corr",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// Mechanical recount pinned at merged truth: 246 .rs /
+    /// 147,471 LoC / 570 lexical unsafe / 135 `asm!` — and the three
+    /// inventory doc tails carry the plat-wire-r1-corr recount row;
+    /// R0_14's §2 headline + hop (xxxv) + §3 platform/ and cap/ rows
+    /// carry the re-derived figures.
+    #[test]
+    fn mechanical_recount_cells() {
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut uns = 0usize;
+        let mut asm = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    for line in bytes.split(|&b| b == b'\n') {
+                        let has = |needle: &[u8]| {
+                            line.windows(needle.len()).any(|w| w == needle)
+                        };
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
+                            uns += 1;
+                        }
+                        if has(b"asm!") {
+                            asm += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, uns, asm),
+            (246, 147_471, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471.
+            "kernel/src recount drifted"
+        );
+        for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
+            let d = read_anchor(doc);
+            assert!(
+                d.contains("plat-wire-r1-corr recount row"),
+                "{doc} missing the lane recount row"
+            );
+            assert!(d.contains("147,471"), "{doc} recount figure drifted");
+        }
+        let r0 = read_anchor(R0_14);
+        assert!(r0.contains("147,471"), "R0_14 headline drifted");
+        // Re-aim (plat-wire-r1-corr): platform/ grew +80 — the
+        // list_malformed carrier + stamp door + covers binding +
+        // merge-before-mutate reorder + docs on device_tree and the
+        // malformed arm on iommu_wiring.
+        assert!(r0.contains("42,597"), "R0_14 platform/ cluster row drifted");
+        assert!(r0.contains("12,597"), "R0_14 cap/ cluster row drifted");
+        assert!(
+            r0.contains("(xxxv)"),
+            "R0_14 missing the plat-wire-r1-corr hop"
+        );
+        let md = read_anchor(CORR_MD);
+        for needle in ["246", "147,471", "570", "135"] {
+            assert!(md.contains(needle), "report recount cell missing {needle}");
+        }
+    }
+}

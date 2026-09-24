@@ -307,14 +307,22 @@ mod tests {
         assert!(join.contains("PlatformDevice::new("));
     }
 
-    /// F-PLAT-REV-1-1 frozen: `virtio/boot_selftest.rs` authors
-    /// exactly two fabricated `PciMsi` primaries through
-    /// `PlatformDevice::new` with NO `with_synthetic_interrupt_source`
-    /// call in the file — half-minted entries (new() defaults the
-    /// flag false on a fabricated source). Latent: the selftest
-    /// manifests never feed `claim_inventory_tree()` and
-    /// `deliver_irq` has zero production callers (deliver_mmio is the
-    /// only broker method the selftest exercises).
+    /// F-PLAT-REV-1-1 — RESOLVED (plat-wire-r1-corr /
+    /// F-PLAT-WIRE-REV-1-4): this pin's old needle
+    /// `!st.contains("interrupt_source_synthetic")` was vacuous
+    /// post-fix — the marker is `with_synthetic_interrupt_source`
+    /// (the needle's word order could never match), so it asserted
+    /// nothing once the selftest primaries were marked. Re-aimed at
+    /// the sanctioned-writer census: both fabricated `PciMsi`
+    /// primaries in `virtio/boot_selftest.rs` DO carry
+    /// `.with_synthetic_interrupt_source()` (the fabricated-primary
+    /// class is dead by construction), and the flag's writer census
+    /// stays at the sanctioned three — the true-only setter plus the
+    /// two evidence-graduation unmarks inside the author doors
+    /// (verified on this tree; any new writer flips the census).
+    /// Latent stays latent: `deliver_irq` still has zero production
+    /// callers (deliver_mmio is the only broker method the selftest
+    /// exercises).
     #[test]
     fn axis2_unmarked_fabricated_primary_residual() {
         let st = read_anchor(SELFTEST);
@@ -323,9 +331,21 @@ mod tests {
             2,
             "fabricated PciMsi primary census drifted in boot_selftest"
         );
-        assert!(
-            !st.contains("interrupt_source_synthetic"),
-            "selftest marks its fabricated primaries — re-review the nit"
+        // Re-aim (plat-wire-r1-corr): both primaries are marked — the
+        // vacuous `interrupt_source_synthetic` absence assert is
+        // replaced by the positive witness census.
+        assert_eq!(
+            count_occurrences(&st, ".with_synthetic_interrupt_source()"),
+            2,
+            "a fabricated selftest primary lost the synthetic witness"
+        );
+        // The sanctioned writers only (3 at da3d696e, still 3): the
+        // true-only setter plus the two evidence-graduation unmarks.
+        let dt = read_anchor(DTREE);
+        assert_eq!(
+            count_occurrences(&dt, "interrupt_source_synthetic = "),
+            3,
+            "synthetic-flag writer census drifted off the sanctioned set"
         );
         let all = kernel_src_concat();
         assert_eq!(
@@ -354,7 +374,9 @@ mod tests {
         assert!(push.contains("let synthetic = matches!("));
         assert!(push.contains("DeclaredInterruptSource::new(source, synthetic)"));
         let ev = fn_body(&dt, "pub fn push_evidence_irq_source(");
-        assert!(ev.contains("msi_evidence_covers(source, evidence)"));
+        // Re-aim (plat-wire-r1-corr): covers gained the record-bdf
+        // binding + the malformed-walk refusal (equal-or-greater).
+        assert!(ev.contains("msi_evidence_covers(record, source, evidence)"));
         assert!(ev.contains("DeclaredInterruptSource::new(source, false)"));
         assert!(push.contains("InterruptSource::LegacyIsaLine { line }"));
         assert!(push.contains("MAX_BINDABLE_IRQ_LINE"));
@@ -541,7 +563,7 @@ mod tests {
             "usize::from(newly)",
             "cpu_apic_ids.len()",
             "r02b-i1-logical-topology",
-            "147_380",
+            "147_471",
         ] {
             assert!(pins.contains(needle), "corrective pin missing {needle}");
         }
@@ -657,8 +679,8 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 3] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
-            "pub mod r_plat_wire_rev1;",
+        const SUCCESSORS: [&str; 4] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
+            "pub mod r_plat_wire_rev1;", "pub mod r_plat_wire_r1_corr;",
         ];
         let mine = mods
             .iter()
@@ -698,7 +720,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135),
+            (246, 147_471, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 146,670 -> 147,380 -> 147,471.
             "kernel/src recount drifted off merged truth"
         );
     }

@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **147,380** | **+6,996** |
+| `kernel/src` LoC | 140,384 | **147,471** | **+7,087** |
 | lexical unsafe sites | 556 | **570** | +14 |
 | `asm!` invocations | 132 | **135** | +3 |
 
@@ -414,6 +414,19 @@ masks[i + 1] == 0` → `None` → `BarUnsized`, never a fabricated
 extent) — 146,573 carried to 146,596. Hop (xxxiv) carries +0
 `unsafe` +0 `asm!` (both arms are `forbid(unsafe_code)`-rooted
 safe code).
+(xxxv) +91 — `plat-wire-r1-corr` (the review-plat-wire-1
+corrective, F-PLAT-WIRE-REV-1-1..4): `platform/device_tree`
++67 (F-1's `list_malformed` carrier on `PciMsiCapabilityEvidence`
++ the sticky merge union + the merge-only `author_msi_capability`
+stamp door; F-2's merge-before-mutate reorder on both author
+arms; F-3's `record.as_pci() != Some(source_bdf)` binding inside
+`msi_evidence_covers`), `platform/iommu_wiring` +13 (the malformed
+arm stamps its pre-break offsets through `author_msi_capability`
+and returns `MalformedList` regardless of what was observed),
+`cap/space` +11 (`declares_msi`'s evidence arms refuse
+`list_malformed` wholesale + the record-bdf covers binding) —
+147,380 carried to 147,471. Hop (xxxv) carries +0 `unsafe` +0
+`asm!` (all arms are `forbid(unsafe_code)`-rooted safe code).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -426,14 +439,14 @@ safe code).
 | `sched/` | 8 | 7,344 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 907 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,586 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,597 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,261 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,227 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
-| `platform/` | 55 | 42,517 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `platform/` | 55 | 42,597 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | top-level (`kernel/src/*.rs`) | 7 | 5,506 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **147,380** | **570** | **135** | sums re-derived in-pin |
+| **total** | **246** | **147,471** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

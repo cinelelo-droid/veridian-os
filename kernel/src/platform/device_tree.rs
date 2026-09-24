@@ -163,13 +163,21 @@ impl MmioWindow {
 /// offsets, authored only through the evidence paths
 /// ([`DeviceResources::push_evidence_irq_source`],
 /// [`DeviceTree::author_msi_interrupt_source`]) — never fabricated.
-/// A `None` offset declares no evidence for that kind.
+/// A `None` offset declares no evidence for that kind — proven-absent
+/// only when the walk completed (`list_malformed == false`), unproven
+/// otherwise: graduation doors and `declares_msi` refuse
+/// `list_malformed` evidence wholesale (plat-wire-r1-corr).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PciMsiCapabilityEvidence {
     /// MSI (0x05) cap-header offset within the standard list.
     pub msi_offset: Option<u8>,
     /// MSI-X (0x11) cap-header offset within the standard list.
     pub msix_offset: Option<u8>,
+    /// The list walk broke on a malformed link or the hop bound — the
+    /// observed offsets still name real caps, but kind absence is
+    /// unproven: evidence carrying this bit never graduates a
+    /// declaration (the synthetic marker keeps standing).
+    pub list_malformed: bool,
 }
 
 /// A declared interrupt-source entry carrying its synthetic witness
@@ -211,14 +219,26 @@ impl DeclaredInterruptSource {
     const EMPTY: Self = Self::new(InterruptSource::LegacyIsaLine { line: 0 }, false);
 }
 
-/// Whether `evidence` names `source`'s MSI kind — an MSI cap-header
-/// offset for `PciMsi`, an MSI-X offset for `PciMsiX` (plat-wire).
-/// Non-MSI sources never carry capability evidence.
+/// Whether `evidence` names `source`'s MSI kind on `record` — an MSI
+/// cap-header offset for `PciMsi`, an MSI-X offset for `PciMsiX` —
+/// and `source` names the record's own `DeviceId::Pci` slot
+/// (plat-wire-r1-corr: a device cannot graduate on evidence observed
+/// on a different slot). Non-MSI sources and non-PCI records never
+/// carry capability evidence.
 #[must_use]
 pub(crate) fn msi_evidence_covers(
+    record: DeviceId,
     source: InterruptSource,
     evidence: PciMsiCapabilityEvidence,
 ) -> bool {
+    let source_bdf = match source {
+        InterruptSource::PciMsi { bdf, .. } => bdf,
+        InterruptSource::PciMsiX { bdf, .. } => bdf,
+        InterruptSource::LegacyIsaLine { .. } => return false,
+    };
+    if record.as_pci() != Some(source_bdf) {
+        return false;
+    }
     match source {
         InterruptSource::PciMsi { .. } => evidence.msi_offset.is_some(),
         InterruptSource::PciMsiX { .. } => evidence.msix_offset.is_some(),
@@ -349,16 +369,22 @@ impl DeviceResources {
     /// capability evidence (plat-wire) — the only path authoring a
     /// non-synthetic `PciMsi`/`PciMsiX` entry. `evidence` must name
     /// the source's kind (an MSI offset for `PciMsi`, an MSI-X offset
-    /// for `PciMsiX`) and merges into the record's capability-evidence
-    /// stamp; a conflicting re-stamp refuses `InvalidProperty` —
-    /// authored evidence never silently diverges. Capacity and dedup
-    /// keep [`Self::push_irq_source`]'s shape.
+    /// for `PciMsiX`) on `record` — the source's `bdf` must be the
+    /// record's own `DeviceId::Pci` slot, so no slot graduates on
+    /// another slot's observation — and must come from a completed
+    /// walk (`list_malformed` evidence never authors a declaration:
+    /// the kind-absent claim is unproven on a broken walk). The
+    /// evidence merges into the record's capability-evidence stamp; a
+    /// conflicting re-stamp refuses `InvalidProperty` — authored
+    /// evidence never silently diverges. Capacity and dedup keep
+    /// [`Self::push_irq_source`]'s shape.
     pub fn push_evidence_irq_source(
         &mut self,
+        record: DeviceId,
         source: InterruptSource,
         evidence: PciMsiCapabilityEvidence,
     ) -> Result<()> {
-        if !msi_evidence_covers(source, evidence) {
+        if !msi_evidence_covers(record, source, evidence) || evidence.list_malformed {
             return Err(PlatformError::InvalidProperty);
         }
         if self.irq_count >= MAX_IRQ_SOURCES {
@@ -379,7 +405,9 @@ impl DeviceResources {
     /// Merge `evidence` into the record's stamped capability evidence —
     /// union of the observed offsets; a `Some` offset can never be
     /// re-stamped differently (read-only evidence never silently
-    /// diverges).
+    /// diverges). `list_malformed` unions sticky — a stamp once built
+    /// on a broken walk never becomes proven by re-stamping
+    /// (plat-wire-r1-corr).
     fn merge_msi_capability(&mut self, evidence: PciMsiCapabilityEvidence) -> Result<()> {
         match &mut self.msi_capability {
             None => {
@@ -398,6 +426,7 @@ impl DeviceResources {
                 *existing = PciMsiCapabilityEvidence {
                     msi_offset,
                     msix_offset,
+                    list_malformed: existing.list_malformed || evidence.list_malformed,
                 };
                 Ok(())
             }
@@ -789,7 +818,8 @@ impl PlatformDevice {
         source: InterruptSource,
         evidence: PciMsiCapabilityEvidence,
     ) -> Result<Self> {
-        self.resources.push_evidence_irq_source(source, evidence)?;
+        self.resources
+            .push_evidence_irq_source(self.id, source, evidence)?;
         Ok(self)
     }
 
@@ -1606,25 +1636,54 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         }
     }
 
+    /// Stamp probed MSI/MSI-X capability evidence onto a record
+    /// WITHOUT graduating any declared source (plat-wire-r1-corr):
+    /// the malformed-walk arm's honest degrade — a broken walk's
+    /// pre-break offsets stay visible as `list_malformed` evidence
+    /// (kind absence unproven — they never cover a declaration), and
+    /// the synthetic marker keeps standing. `Err(NodeNotFound)` when
+    /// no record names `id`; the merge keeps union semantics — a
+    /// conflicting re-stamp refuses `InvalidProperty`, an identical
+    /// one is an `Ok(false)` no-op.
+    pub fn author_msi_capability(
+        &mut self,
+        id: &DeviceId,
+        evidence: PciMsiCapabilityEvidence,
+    ) -> Result<bool> {
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::NodeNotFound);
+        };
+        let before = device.resources.msi_capability();
+        device.resources.merge_msi_capability(evidence)?;
+        Ok(before != device.resources.msi_capability())
+    }
+
     /// Upgrade an endpoint record's primary interrupt source to real
     /// capability evidence (plat-wire / F-PLAT-1-2): the DMAR join's
     /// synthetic `PciMsi{bdf,0}` placeholder graduates to a real
     /// declaration only when `evidence` names the source's kind — the
     /// witness clears and `msi_capability` stamps in the same pass, so
     /// no record can end up non-synthetic without evidence. Fail-closed:
-    /// a non-MSI source, evidence that does not cover the kind, or an
-    /// existing DIFFERENT real primary all refuse `InvalidProperty` —
-    /// real declarations are never overwritten and placeholders never
-    /// silently become real. Idempotent: an identical real primary is
-    /// an `Ok(false)` no-op (the evidence still merges union-wise).
-    /// `Err(NodeNotFound)` when no record names `id`.
+    /// a non-MSI source, evidence that does not cover the kind on this
+    /// record's own `DeviceId::Pci` slot (plat-wire-r1-corr), evidence
+    /// stamped `list_malformed` (a broken walk's kind-absent claim is
+    /// unproven), or an existing DIFFERENT real primary all refuse
+    /// `InvalidProperty` — real declarations are never overwritten and
+    /// placeholders never silently become real. Idempotent: an identical
+    /// real primary is an `Ok(false)` no-op (the evidence still merges
+    /// union-wise). `Err(NodeNotFound)` when no record names `id`.
     pub fn author_msi_interrupt_source(
         &mut self,
         id: &DeviceId,
         source: InterruptSource,
         evidence: PciMsiCapabilityEvidence,
     ) -> Result<bool> {
-        if !msi_evidence_covers(source, evidence) {
+        if !msi_evidence_covers(*id, source, evidence) || evidence.list_malformed {
             return Err(PlatformError::InvalidProperty);
         }
         let Some(device) = self
@@ -1649,9 +1708,11 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         if !device.interrupt_source_synthetic {
             return Err(PlatformError::InvalidProperty);
         }
+        // The fallible merge precedes every mutation — `Err` exits with
+        // zero state change (plat-wire-r1-corr / F-PLAT-WIRE-REV-1-2).
+        device.resources.merge_msi_capability(evidence)?;
         device.interrupt_source = source;
         device.interrupt_source_synthetic = false;
-        device.resources.merge_msi_capability(evidence)?;
         device.capabilities = DeviceCapabilities::from_bits(
             device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
         );
@@ -1665,8 +1726,12 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
     /// prove out. An identical real entry is an `Ok(false)` no-op; an
     /// identical SYNTHETIC entry (a placeholder pushed before
     /// evidence existed) upgrades in place — the fabrication becomes
-    /// real on the same surface. `Err(NodeNotFound)` when no record
-    /// names `id`; capacity/dedup stay in
+    /// real on the same surface. The evidence gates match the primary
+    /// door's: covers on this record's own `DeviceId::Pci` slot and a
+    /// completed walk (`list_malformed` refused wholesale), and the
+    /// fallible merge precedes every mutation so `Err` exits with
+    /// zero state change (plat-wire-r1-corr). `Err(NodeNotFound)` when
+    /// no record names `id`; capacity/dedup stay in
     /// [`DeviceResources::push_evidence_irq_source`].
     pub fn author_msi_irq_source(
         &mut self,
@@ -1674,7 +1739,7 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         source: InterruptSource,
         evidence: PciMsiCapabilityEvidence,
     ) -> Result<bool> {
-        if !msi_evidence_covers(source, evidence) {
+        if !msi_evidence_covers(*id, source, evidence) || evidence.list_malformed {
             return Err(PlatformError::InvalidProperty);
         }
         let Some(device) = self
@@ -1685,22 +1750,24 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         else {
             return Err(PlatformError::NodeNotFound);
         };
-        if let Some(existing) = device.resources.irq_sources[..device.resources.irq_count]
-            .iter_mut()
-            .find(|entry| entry.source == source)
-        {
-            if existing.synthetic {
-                existing.synthetic = false;
-                device.resources.merge_msi_capability(evidence)?;
+        let entry_index = device.resources.irq_sources[..device.resources.irq_count]
+            .iter()
+            .position(|entry| entry.source == source);
+        if let Some(index) = entry_index {
+            let was_synthetic = device.resources.irq_sources[index].synthetic;
+            // The fallible merge precedes every mutation — `Err` exits
+            // with zero state change (plat-wire-r1-corr / F-PLAT-WIRE-REV-1-2).
+            device.resources.merge_msi_capability(evidence)?;
+            if was_synthetic {
+                device.resources.irq_sources[index].synthetic = false;
                 device.capabilities = DeviceCapabilities::from_bits(
                     device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
                 );
                 return Ok(true);
             }
-            device.resources.merge_msi_capability(evidence)?;
             return Ok(false);
         }
-        device.resources.push_evidence_irq_source(source, evidence)?;
+        device.resources.push_evidence_irq_source(*id, source, evidence)?;
         device.capabilities = DeviceCapabilities::from_bits(
             device.capabilities.bits() | DeviceCapabilities::INTERRUPT,
         );

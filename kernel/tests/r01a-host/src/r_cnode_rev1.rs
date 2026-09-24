@@ -323,7 +323,10 @@ mod tests {
             // exclusion — space.rs 10759 -> 10,764.
             // Re-aim (plat-wire-1): the evidence-consuming declares_msi
             // kind check + claim-plan entry accessor — 10,764 -> 10,777.
-            (SPACE_RS, 10777usize),
+            // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
+            // binding + the list_malformed refusal arms — 10,777 ->
+            // 10,788.
+            (SPACE_RS, 10788usize),
             (CDT_RS, 423),
             (CNODE_RS, 242),
             (CAPABILITY_RS, 661),

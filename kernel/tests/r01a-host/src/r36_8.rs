@@ -101,6 +101,7 @@ mod tests {
     const MSI_EVIDENCE: PciMsiCapabilityEvidence = PciMsiCapabilityEvidence {
         msi_offset: None,
         msix_offset: Some(0xB0),
+        list_malformed: false,
     };
 
     fn msi_tree() -> &'static DeviceTree<512> {

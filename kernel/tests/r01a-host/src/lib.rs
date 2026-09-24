@@ -9488,3 +9488,9 @@ pub mod r_u21;
 // boundary non-vacuous, report shape + ledger-row-END + sidecar
 // fields + the merged recount cells.
 pub mod r_plat_wire_rev1;
+// plat-wire-r1-corr: the corrective lane's pins — the malformed bit
+// plumbed onto the stamp + wholesale refusal, merge-before-mutate on
+// every arm, the record-bdf binding inside msi_evidence_covers, the
+// re-aimed residual pin, report + ledger-row-END + sidecar + last-mod
+// + the merged recount cells.
+pub mod r_plat_wire_r1_corr;

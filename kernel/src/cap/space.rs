@@ -3569,7 +3569,10 @@ impl CapabilitySpace {
         // placeholder) declares nothing — only real evidence counts
         // (plat-wire): a non-synthetic declaration the record's
         // `msi_capability` evidence names — a primary graduated by the
-        // MSI author pass or a witness-carrying `irq_sources` entry.
+        // MSI author pass or a witness-carrying `irq_sources` entry —
+        // and only when that stamp came from a completed walk
+        // (`list_malformed` evidence is refused wholesale: a broken
+        // walk's kind-absent claim is unproven — plat-wire-r1-corr).
         let declares_msi = claim_inventory_tree()
             .and_then(|tree| tree.device(&device))
             .map(|record| {
@@ -3581,7 +3584,8 @@ impl CapabilitySpace {
                     )
                     && evidence
                         .map(|ev| {
-                            msi_evidence_covers(record.interrupt_source(), ev)
+                            !ev.list_malformed
+                                && msi_evidence_covers(record.id(), record.interrupt_source(), ev)
                         })
                         .unwrap_or(false))
                     || record
@@ -3595,7 +3599,14 @@ impl CapabilitySpace {
                                         | InterruptSource::PciMsiX { .. }
                                 )
                                 && evidence
-                                    .map(|ev| msi_evidence_covers(entry.source(), ev))
+                                    .map(|ev| {
+                                        !ev.list_malformed
+                                            && msi_evidence_covers(
+                                                record.id(),
+                                                entry.source(),
+                                                ev,
+                                            )
+                                    })
                                     .unwrap_or(false)
                         })
             })
