@@ -703,10 +703,10 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row.
-        const FAMILIES: [&str; 18] = [
+        const FAMILIES: [&str; 19] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
-            "| mem-", "| sch-", "| cap-", "| G", "| iommu-",
+            "| mem-", "| sch-", "| cap-", "| G", "| iommu-", "| u",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

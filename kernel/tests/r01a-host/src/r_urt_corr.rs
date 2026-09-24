@@ -421,6 +421,7 @@ mod tests {
                         || t.starts_with("| boot-")
                         || t.starts_with("| comp-")
                         || t.starts_with("| ulib-")
+                    || t.starts_with("| u")
                         || t.starts_with("| ipc-")
                         || t.starts_with("| mem-")
                         || t.starts_with("| sch-")

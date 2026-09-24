@@ -393,6 +393,7 @@ mod tests {
                     || next_row.starts_with("| a-")
                     || next_row.starts_with("| corr")
                     || next_row.starts_with("| ulib-")
+                    || next_row.starts_with("| u")
                     || next_row.starts_with("| virt-")
                     || next_row.starts_with("| boot-")
                     || next_row.starts_with("| U")

@@ -9364,3 +9364,18 @@ pub mod r_u20;
 // bounded lookup), the note dispositions, the re-aimed audit pins,
 // the lane's ledger-row-END + sidecar fields, and the recount cell.
 pub mod r_lo_corr;
+
+// r_urt_rev1 — urt-rev-1 (review/urt-1) pins: adversarial + fidelity
+// review of merged `a-urt-corr` at `f7beefc6` — the six claim
+// mechanisms re-verified on merged truth, the U19 cross-lane
+// composition closed (u19 verbs never take u14_parent_check;
+// `$`-expansion lands pre-dispatch), the tool lane's charset-locked
+// name grammar, the relocation cells (stage span exactly
+// [1065,1128) once, vacancy adjacency, agent_frame_budget's dynamic
+// fence, the vacated 3700 window + revived Phase-5 leg), the REVISE
+// residuals pinned present for the corrective (u5_spawn's stale
+// 3760 literal, the fold doc's "every consumer" overclaim vs
+// assistant::stream_fetch), the report/ledger-END/sidecar fields,
+// `pub mod r_urt_rev1;` LAST, and the merged recount cells
+// 246/146,500/570/135.
+pub mod r_urt_rev1;

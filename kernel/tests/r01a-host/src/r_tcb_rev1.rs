@@ -531,6 +531,7 @@ mod tests {
                         || line.starts_with("| boot-")
                         || line.starts_with("| comp-")
                         || line.starts_with("| ulib-")
+                    || line.starts_with("| u")
                         || line.starts_with("| ipc-")
                         || line.starts_with("| mem-")
                         || line.starts_with("| sch-")
