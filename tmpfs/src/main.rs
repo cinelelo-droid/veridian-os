@@ -179,6 +179,15 @@ fn err_marker(op: u64, reason: &str) {
     print("\n");
 }
 
+/// a-vfs-corr/F-VFS-1-1: the uniform declared-length refusal — a send
+/// whose declared `1 + extra_words` (delivered at `out[2]`) falls
+/// short of the arm's arg shape is `malformed`, the same typed
+/// alphabet the sibling bounds answer.
+fn short_args(op: u64) -> u64 {
+    err_marker(op, "short-args");
+    d3_vfs_err(D3_VFS_ERR_MALFORMED)
+}
+
 fn serve(door: u64) -> ! {
     // U-corr2 (M-U2-2): the sweep's liveness probe — a scratch TCB
     // self-retyped once from the bootstrap Untyped. `SYS_TCB_BIND_
@@ -210,6 +219,13 @@ fn serve(door: u64) -> ! {
         let tid = out[0];
         let sess = unsafe { &mut *(&raw mut SESS) };
         let reply = match w0 {
+            // a-vfs-corr/F-VFS-1-1: the delivered-length word `out[2]`
+            // (the sender's declared `1 + extra_words`) gates EVERY
+            // armed op arm — each arm declares the arg-word count its
+            // shape needs and a declared-short send refuses `malformed`
+            // instead of running on zero-filled words. HELLO and
+            // OP_CLOSE carry no args: they need the op word alone.
+            D3_VFS_HELLO if out[2] < 1 => short_args(w0),
             D3_VFS_HELLO => {
                 match sess.bind(tid) {
                     Ok(_) => D3_OP_ACK,
@@ -258,6 +274,7 @@ fn serve(door: u64) -> ! {
             }
             // Idempotent epoch teardown — release the caller's own
             // session, drop every fd it owned (file slots survive).
+            D3_OP_CLOSE if out[2] < 1 => short_args(w0),
             D3_OP_CLOSE => {
                 if let Some(idx) = sess.find(tid) {
                     if let Some(closed) = sess.release(idx) {
@@ -357,6 +374,28 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
         sess.lapse_pull(idx);
     }
     match op {
+        // a-vfs-corr/F-VFS-1-1: EVERY armed op arm declares its
+        // required arg-word count up front — `out[2]` (the sender's
+        // declared `1 + extra_words`) must cover it or the send is
+        // `malformed`, never zero-filled args:
+        //   NEXT/LS are `[op]`-only (1); CLOSE needs fd (2);
+        //   READ/READ_BULK need fd + len (3); SEEK needs fd +
+        //   whence + offset (4); the name ops need the full
+        //   4-word name field (5); WRITE needs fd + len + the
+        //   5 data words (8, the whole message).
+        // The READ arms' `out[6] == 0` belts stay: a fully-declared
+        // `len == 0` must still refuse, a case `out[2]` can't cover.
+        D3_OP_NEXT if out[2] < 1 => short_args(op),
+        D3_VFS_OPEN if out[2] < 5 => short_args(op),
+        D3_VFS_CREATE if out[2] < 5 => short_args(op),
+        D3_VFS_READ if out[2] < 3 => short_args(op),
+        D3_VFS_READ_BULK if out[2] < 3 => short_args(op),
+        D3_VFS_WRITE if out[2] < 8 => short_args(op),
+        D3_VFS_CLOSE if out[2] < 2 => short_args(op),
+        D3_VFS_LS if out[2] < 1 => short_args(op),
+        D3_VFS_STAT if out[2] < 5 => short_args(op),
+        D3_VFS_SEEK if out[2] < 4 => short_args(op),
+        D3_VFS_DELETE if out[2] < 5 => short_args(op),
         D3_OP_NEXT => {
             let stages = unsafe { &*(&raw const SESS_STAGE) };
             match sess.pull_next(idx) {

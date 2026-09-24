@@ -475,7 +475,9 @@ mod tests {
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || last == Some("pub mod r_shared_rev1;")
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
-                || last == Some("pub mod r_vfs_audit1;"),
+                || last == Some("pub mod r_vfs_audit1;")
+                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+                || last == Some("pub mod r_vfs_corr1;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

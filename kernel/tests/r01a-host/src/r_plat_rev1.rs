@@ -686,7 +686,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 30] = [
+        const SUCCESSORS: [&str; 31] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -732,6 +732,8 @@ mod tests {
 // Re-aim (llm-r2-corr): successor admitted at END.
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
+            // Re-aim (a-vfs-corr): successor admitted at END.
+            "pub mod r_vfs_corr1;",
         ];
 let mine = mods
             .iter()

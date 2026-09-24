@@ -9756,3 +9756,11 @@ pub mod r_shared_rev1;
 /// filed — the `out[2]` delivered-length gap and the sentinel-name
 /// mint; all prior classes verified closed).
 pub mod r_vfs_audit1;
+
+// ── lane `corr/vfs-1` (a-vfs-corr): the audit-vfs-1 corrective —
+//   out[2] declared-length gate on every armed op arm (both serve
+//   loops) + the wire-name bound's refused-class extension, with the
+//   six notes' dispositions recorded. Per-finding fix pins + the
+//   provider gate census + the refused-class mint-attempt pins +
+//   union admissions + ledger/sidecar/recount bookkeeping.
+pub mod r_vfs_corr1;

@@ -591,7 +591,9 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
                 || last_row.contains("| a-shared-corr |")
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
-                || last_row.contains("| audit-vfs-1 |"),
+                || last_row.contains("| audit-vfs-1 |")
+// Re-aim (a-vfs-corr): the vfs corrective's row may end.
+                || last_row.contains("| a-vfs-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

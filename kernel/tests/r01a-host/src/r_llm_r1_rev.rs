@@ -179,7 +179,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || last.trim() == "pub mod r_shared_rev1;"
-                || last.trim() == "pub mod r_vfs_audit1;",
+                || last.trim() == "pub mod r_vfs_audit1;"
+                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+                || last.trim() == "pub mod r_vfs_corr1;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -622,7 +624,9 @@ mod tests {
         // now reads the post-audit sizes.
         // Re-aim (a-shared-corr): every union grew +1 again — the
         // corrective's END admit landed.
-        for n in ["43", "36", "34", "31", "30", "27", "37", "39", "26"] {
+        // Re-aim (a-vfs-corr): every union grew +1 again — the
+        // table now reads the post-corrective sizes.
+        for n in ["44", "37", "35", "32", "31", "28", "38", "40", "27"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

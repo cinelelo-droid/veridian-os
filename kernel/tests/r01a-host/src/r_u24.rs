@@ -551,7 +551,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || *last_mod == "pub mod r_shared_rev1;"
-                || *last_mod == "pub mod r_vfs_audit1;",
+                || *last_mod == "pub mod r_vfs_audit1;"
+                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+                || *last_mod == "pub mod r_vfs_corr1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

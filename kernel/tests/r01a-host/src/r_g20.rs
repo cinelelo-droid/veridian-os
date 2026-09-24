@@ -710,7 +710,9 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
                 || last.starts_with("| a-shared-corr |")
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
-                || last.starts_with("| audit-vfs-1 |"),
+                || last.starts_with("| audit-vfs-1 |")
+// Re-aim (a-vfs-corr): the vfs corrective's row may end.
+                || last.starts_with("| a-vfs-corr |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
         // Re-aim (a-shared-corr): the content census targets this
@@ -807,7 +809,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
                 || last == Some("pub mod r_shared_rev1;")
-                || last == Some("pub mod r_vfs_audit1;"),
+                || last == Some("pub mod r_vfs_audit1;")
+                // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
+                || last == Some("pub mod r_vfs_corr1;"),
             "the last module is not r_g20 or a successor (found: {last:?})"
         );
         // And it sits after the g19 lane's module.
@@ -902,7 +906,9 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [43usize, 36, 34, 31, 30, 27, 37, 39, 26] {
+        // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
+        // the table's nine counts each grew +1 again.
+        for n in [44usize, 37, 35, 32, 31, 28, 38, 40, 27] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -911,7 +917,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g20): every union grew +1 vs g19's table.
         // Re-aim (merged): every union grew +2 vs g19's table.
-        assert!(c1.contains("[43usize, 36, 34, 31, 30, 27, 37, 39, 26]"));
+        assert!(c1.contains("[44usize, 37, 35, 32, 31, 28, 38, 40, 27]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

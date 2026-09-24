@@ -121,9 +121,19 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| audit-vfs-1 |"),
+            last.starts_with("| audit-vfs-1 |")
+                // Re-aim (a-vfs-corr): the corrective lane's row may end.
+                || last.starts_with("| a-vfs-corr |"),
             "the last U-ledger row is not | audit-vfs-1 |: {last}"
         );
+        // Re-aim (a-vfs-corr): the cells census targets this
+        // lane's own row wherever it stands — a successor may
+        // own the last row.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|r| r.starts_with("| audit-vfs-1 |"))
+            .expect("the | audit-vfs-1 | row is missing");
         for m in [
             "audit/vfs-1",
             "audit vfs-1:",
@@ -132,7 +142,7 @@ mod tests {
             "r_vfs_audit1",
             "findings-filed",
         ] {
-            assert!(last.contains(m), "| audit-vfs-1 | row missing {m}");
+            assert!(mine.contains(m), "| audit-vfs-1 | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -158,7 +168,9 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_vfs_audit1;",
+            last.trim() == "pub mod r_vfs_audit1;"
+                // Re-aim (a-vfs-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_vfs_corr1;",
             "the last lib.rs mod is not r_vfs_audit1"
         );
     }
@@ -212,7 +224,10 @@ mod tests {
         for op in ["D3_VFS_CREATE", "D3_VFS_WRITE", "D3_VFS_DELETE"] {
             assert_eq!(
                 count(&vfs, op),
-                2,
+                // Re-aim (a-vfs-corr): +1 each — the F-VFS-1-1
+                // declared-length guard row names the op; the shared
+                // read-only arm stays the only REAL arm.
+                3,
                 "vfs gained an arm for {op} — R-U-4 posture moved"
             );
         }
@@ -356,46 +371,80 @@ mod tests {
         );
     }
 
-    /// (ix) F-VFS-1-1 — `out[2]` (the delivered length) has zero
-    /// read sites in either serve loop; the short-args guard covers
-    /// only the READ arms, and WRITE/SEEK/CLOSE/name ops ACK or
-    /// mutate on zero-filled missing args.
+    /// (ix) F-VFS-1-1 — FIXED (a-vfs-corr). Re-aimed: `out[2]` (the
+    /// delivered length) is consulted on EVERY armed op arm in both
+    /// serve loops — a positive census of the per-arm declared
+    /// arg-word gates replaces the zero-read-sites finding. The
+    /// `out[6] == 0` guards stay as the belt covering the case
+    /// `out[2]` can't (a fully-declared `len == 0`).
     #[test]
     fn f_vfs_1_1_short_args_gap() {
-        for (path, name) in [(VFS, "vfs_server"), (TMPFS, "tmpfs")] {
-            let src = flat(&read_anchor(path));
-            assert_eq!(
-                count(&src, "out[2]"),
-                0,
-                "{name}: out[2] (delivered length) is consulted — the gap may be closed"
-            );
-            assert_eq!(
-                count(&src, "ifout[6]==0{"),
-                2,
-                "{name}: the out[6]==0 short-args guard moved or widened"
+        // Re-aim (a-vfs-corr): every armed op arm declares its
+        // required arg-word count — `out[2]` (the sender's declared
+        // `1 + extra_words`) must cover it or the arm refuses
+        // `malformed` via `short_args`. The census is per-provider,
+        // per-op — one guard row per arm, none skipped.
+        let vfs = flat(&read_anchor(VFS));
+        for row in [
+            "D3_OP_NEXTifout[2]<1=>",
+            "D3_VFS_OPENifout[2]<5=>",
+            "D3_VFS_READifout[2]<3=>",
+            "D3_VFS_READ_BULKifout[2]<3=>",
+            "D3_VFS_CLOSEifout[2]<2=>",
+            "D3_VFS_LSifout[2]<1=>",
+            "D3_VFS_STATifout[2]<5=>",
+            "D3_VFS_SEEKifout[2]<4=>",
+            "D3_VFS_CREATEifout[2]<5=>",
+            "D3_VFS_WRITEifout[2]<8=>",
+            "D3_VFS_DELETEifout[2]<5=>",
+        ] {
+            assert!(
+                vfs.contains(row),
+                "vfs_server: serve_op lost the declared-length gate `{row}`"
             );
         }
         let tmp = flat(&read_anchor(TMPFS));
-        // WRITE ACKs `len` bytes of possibly-never-sent data words.
-        for needle in [
-            "letlen=out[6];",
-            "out[7..12].iter().enumerate()",
-            "d3_vfs_val(D3_OP_ACK,len)",
+        for row in [
+            "D3_OP_NEXTifout[2]<1=>",
+            "D3_VFS_OPENifout[2]<5=>",
+            "D3_VFS_CREATEifout[2]<5=>",
+            "D3_VFS_READifout[2]<3=>",
+            "D3_VFS_READ_BULKifout[2]<3=>",
+            "D3_VFS_WRITEifout[2]<8=>",
+            "D3_VFS_CLOSEifout[2]<2=>",
+            "D3_VFS_LSifout[2]<1=>",
+            "D3_VFS_STATifout[2]<5=>",
+            "D3_VFS_SEEKifout[2]<4=>",
+            "D3_VFS_DELETEifout[2]<5=>",
         ] {
-            assert!(tmp.contains(needle), "tmpfs WRITE arm moved: {needle}");
+            assert!(
+                tmp.contains(row),
+                "tmpfs: serve_op lost the declared-length gate `{row}`"
+            );
         }
-        // SEEK reads out[7] unguarded (offset absent on a length-3 send).
-        assert!(
-            tmp.contains("letSome(muttf)=fd_get(sess,idx,out[5])else{")
-                && tmp.contains("out[7]asi64"),
-            "tmpfs SEEK arm moved"
-        );
-        // CLOSE ACKs fdv=0 on a length-1 send.
-        assert!(
-            tmp.contains("letfdv=out[5];") && tmp.contains("D3_OP_ACK"),
-            "tmpfs CLOSE arm moved"
-        );
-        // The kernel records the declared length the servers ignore.
+        // Loop-level: HELLO/D3_OP_CLOSE gate on the op word alone.
+        for (src, name) in [(&vfs, "vfs_server"), (&tmp, "tmpfs")] {
+            for row in ["D3_VFS_HELLOifout[2]<1=>", "D3_OP_CLOSEifout[2]<1=>"] {
+                assert!(
+                    src.contains(row),
+                    "{name}: serve loop lost the declared-length gate `{row}`"
+                );
+            }
+            // Every gate resolves to the same typed refusal — the
+            // `malformed` alphabet the sibling bounds answer.
+            assert!(
+                src.contains("fnshort_args(op:u64)->u64{")
+                    && src.contains("err_marker(op,\"short-args\");")
+                    && src.contains("d3_vfs_err(D3_VFS_ERR_MALFORMED)"),
+                "{name}: short_args' typed refusal moved"
+            );
+            assert_eq!(
+                count(src, "ifout[6]==0{"),
+                2,
+                "{name}: the out[6]==0 belt moved or widened"
+            );
+        }
+        // The kernel records the declared length the servers now gate.
         let helpers = flat(&read_anchor("kernel/src/syscall/helpers.rs"));
         assert!(
             helpers.contains("length:message.info.lengthasu64"),
@@ -411,10 +460,12 @@ mod tests {
         );
     }
 
-    /// (x) F-VFS-1-2 — `d3_wire_name_ok` is the ONLY name gate on
-    /// the mint path: it enforces NUL-padding and nothing else, so
-    /// sentinel-valued names are mintable. The arithmetic: a 1-byte
-    /// `0x35` name packs to the DONE terminator's wire word.
+    /// (x) F-VFS-1-2 — FIXED (a-vfs-corr). Re-aimed: `d3_wire_name_ok`
+    /// now refuses the name-alphabet classes — control bytes
+    /// `0x01..=0x04`, `/` and `:` (namespace grammar chars), the
+    /// exact name `..`, leading/trailing ASCII whitespace — and any
+    /// packed dirent word aliasing a wire sentinel (DONE/ERR/lapse,
+    /// derived from the constants). A `\x35` name is unmintable.
     #[test]
     fn f_vfs_1_2_name_mint_sentinels() {
         let contract = read_anchor(D3_CONTRACT);
@@ -424,14 +475,24 @@ mod tests {
                 .expect("d3_wire_name_ok missing");
             &contract[start..]
         };
-        // The gate checks bytes for 0 only — no ASCII/charset/`/`
-        // rule exists in its body.
+        // Re-aim (a-vfs-corr): the gate body CARRIES every refused
+        // class — the defect's "no rule" posture is now the positive
+        // census of refused classes.
         let body_end = gate.find("true").expect("gate tail");
         let body = &gate[..body_end];
-        for forbidden in ["is_ascii", "b'/'", "b'.'", "0x20", "127"] {
+        for required in [
+            "b >= 0x01 && b <= 0x04",
+            "b == b'/'",
+            "b == b':'",
+            "b'.'",
+            "is_ascii_whitespace",
+            "D3_OP_DONE",
+            "D3_OP_ERR",
+            "is_lapse_word",
+        ] {
             assert!(
-                !body.contains(forbidden),
-                "d3_wire_name_ok gained a charset rule — the mint may be closed: {forbidden}"
+                body.contains(required),
+                "d3_wire_name_ok lost a refused class: {required}"
             );
         }
         // The mint sites: tmpfs CREATE passes only through the gate.

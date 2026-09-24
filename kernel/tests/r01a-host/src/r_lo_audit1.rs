@@ -172,7 +172,9 @@ mod tests {
             (LOADER, 262),
             (INV, 73),
             (INVFILL, 150),
-            (TMPFS, 660),
+            // Re-aim (a-vfs-corr): +39 — the per-arm declared-
+            // length gate rows + short_args (F-VFS-1-1).
+            (TMPFS, 699),
             (VISION, 127),
             (REGISTRY, 285),
         ] {

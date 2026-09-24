@@ -194,7 +194,9 @@ mod tests {
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             (SHELL, 9772),
-            (D3, 426),
+            // Re-aim (a-vfs-corr): +51 — the wire-name bound's
+            // refused-class extension (F-VFS-1-2).
+            (D3, 477),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
@@ -204,7 +206,9 @@ mod tests {
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),
             (IPC, 137),
-            (TMPFS, 660),
+            // Re-aim (a-vfs-corr): +39 — the per-arm declared-
+            // length gate rows + short_args (F-VFS-1-1).
+            (TMPFS, 699),
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
