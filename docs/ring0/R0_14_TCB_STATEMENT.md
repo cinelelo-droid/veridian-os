@@ -45,7 +45,7 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **147,471** | **+7,087** |
+| `kernel/src` LoC | 140,384 | **147,624** | **+7,240** |
 | lexical unsafe sites | 556 | **570** | +14 |
 | `asm!` invocations | 132 | **135** | +3 |
 
@@ -427,6 +427,19 @@ and returns `MalformedList` regardless of what was observed),
 `list_malformed` wholesale + the record-bdf covers binding) —
 147,380 carried to 147,471. Hop (xxxv) carries +0 `unsafe` +0
 `asm!` (all arms are `forbid(unsafe_code)`-rooted safe code).
+(xxxvi) +153 — `plat-wire-2` (the plat-wire-1 boundary's wholesale
+MSI-evidence leg): `kernel/src/main` +97 (`collect_endpoint_msi_probes`'
+s wholesale tail — every enumerated `PciDevice` contributes an
+`EndpointMsiProbe` after the DMAR-scope probes, deduped by BDF,
+`PciBdf::new`-gated and `MAX_MSI_PROBES`-bounded — plus the
+`probes=N graduated=M degraded=K` journal summary),
+`platform/wiring` +41 (the `msi_author_bdfs` union helper — DMAR
+scope order first, wholesale-only probes appended — and the
+endpoint_msi/journal docs), `platform/iommu_wiring` +14
+(`MAX_MSI_VERDICTS` = `MAX_MSI_PROBES + MAX_IRQ_PROBES` union bound
++ probe/author docs) — 147,471 carried to 147,624. Hop (xxxvi)
+carries +0 `unsafe` +0 `asm!` (platform/ roots are
+`#![forbid(unsafe_code)]`; the main.rs leg is safe iterator code).
 
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
@@ -443,10 +456,10 @@ and returns `MalformedList` regardless of what was observed),
 | `virtio/` | 35 | 15,261 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,227 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
-| `platform/` | 55 | 42,597 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
+| `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
-| top-level (`kernel/src/*.rs`) | 7 | 5,506 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **147,471** | **570** | **135** | sums re-derived in-pin |
+| top-level (`kernel/src/*.rs`) | 7 | 5,604 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
+| **total** | **246** | **147,624** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

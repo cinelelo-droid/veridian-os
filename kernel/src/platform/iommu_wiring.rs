@@ -978,13 +978,18 @@ fn author_sec65_one<const N: usize>(
     }
 }
 
-/// plat-wire (F-PLAT-1-2 / leg (a)): one type-1 DMAR endpoint scope's
+/// plat-wire (F-PLAT-1-2 / leg (a)): one enumerated PCI function's
 /// probed MSI capability evidence — the standard-list cap-header
-/// offsets the ECAM enumeration's walk observed on the endpoint's
+/// offsets the ECAM enumeration's walk observed on the function's
 /// `PciDevice`, carried across the unsafe boundary as a plain value
 /// like the INTx/BAR/chain probes. The join's author pass graduates
 /// the record's synthetic `PciMsi{bdf,0}` placeholder to a real
-/// declaration only through this evidence.
+/// declaration only through this evidence. plat-wire-2 widened the
+/// collector past type-1 DMAR endpoint scopes: DMAR-scope probes
+/// still lead the list in scope order (provenance), then every other
+/// enumerated `PciDevice` appends, deduplicated by BDF — evidence
+/// coverage is wholesale even where no record exists to graduate
+/// (the verdict names `RecordAbsent` honestly).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EndpointMsiProbe {
     /// The endpoint record's PCI identity (the BDF the join authors).
@@ -1006,8 +1011,12 @@ pub struct EndpointMsiProbe {
 pub const MAX_MSI_PROBES: usize = MAX_IRQ_PROBES;
 
 /// plat-wire: bound for the MSI-evidence verdict journal — one verdict
-/// per endpoint scope evaluated.
-pub const MAX_MSI_VERDICTS: usize = MAX_MSI_PROBES;
+/// per endpoint evaluated. plat-wire-2 widened the evaluated set to
+/// the DMAR scope list (`MAX_IRQ_PROBES`) UNION the probe list's
+/// wholesale tail (`MAX_MSI_PROBES`): the union bound makes the
+/// journal's capacity provably sufficient, so no evaluated endpoint
+/// can ever drop its verdict row.
+pub const MAX_MSI_VERDICTS: usize = MAX_MSI_PROBES + MAX_IRQ_PROBES;
 
 /// The join's per-endpoint MSI-evidence authoring outcome — the
 /// sibling journal of [`EndpointIrqVerdict`]/[`EndpointMmioVerdict`]/
@@ -1067,11 +1076,16 @@ pub enum EndpointMsiVerdict {
     RecordAbsent,
 }
 
-/// plat-wire / F-PLAT-1-2: author each type-1 endpoint's probed MSI
+/// plat-wire / F-PLAT-1-2: author each evaluated endpoint's probed MSI
 /// capability evidence onto its record — the inventory pass, sibling
 /// of [`author_endpoint_irqs`]/[`author_endpoint_bars`]/
 /// [`author_endpoint_sec65`], riding the same pinned call shape as a
-/// sibling call inside `install_from_madt`. Fail-closed per endpoint:
+/// sibling call inside `install_from_madt`. plat-wire-2 widened the
+/// `endpoints` argument past the DMAR scope list (the caller's
+/// `msi_author_bdfs` union — DMAR scopes first, then the
+/// wholesale-only probe tail in probe order); a probed BDF no record
+/// names verdicts `RecordAbsent` — the evidence stays journaled,
+/// nothing fabricates a marker. Fail-closed per endpoint:
 /// `msi_offset`/`msix_offset` observed ⇒ the record's primary (and,
 /// for a dual-capability function, an `irq_sources` entry) graduates
 /// from the join's synthetic placeholder to a real declaration;

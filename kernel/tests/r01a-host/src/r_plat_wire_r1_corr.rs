@@ -295,6 +295,8 @@ mod tests {
     /// equal-or-greater strength — the frozen buggy-truth needles are
     /// gone, the post-fix shapes are asserted, and
     /// `pub mod r_plat_wire_r1_corr;` is the LAST pub mod of lib.rs.
+    /// Re-aim (plat-wire-2): the successor `pub mod r_plat_wire2;`
+    /// may follow it at END (whitelisted, exact name).
     #[test]
     fn rev1_pins_re_aimed_and_lib_last_mod() {
         let rev1 = read_anchor(REV1_PINS);
@@ -324,6 +326,8 @@ mod tests {
             assert!(rev1.contains(aimed), "re-aimed needle missing: {aimed}");
         }
         // lib.rs registers this module LAST (after r_plat_wire_rev1).
+        // Re-aim (plat-wire-2): the plat-wire-2 lane's mod may sit
+        // after it at END — the only permitted successor.
         let lib = read_anchor(LIB);
         let rev1_pos = lib
             .find("pub mod r_plat_wire_rev1;")
@@ -336,6 +340,16 @@ mod tests {
         const SUCCESSORS: [&str; 3] = [
             "pub mod r_u22;", "pub mod r_g17;", "pub mod r_u24;",
         ];
+        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire_r1_corr: {t}"
+                );
+            }
+        }
+        const SUCCESSORS: [&str; 1] = ["pub mod r_plat_wire2;"];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
@@ -484,7 +498,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_471, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471.
+            (246, 147_624, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -493,15 +507,19 @@ mod tests {
                 d.contains("plat-wire-r1-corr recount row"),
                 "{doc} missing the lane recount row"
             );
-            assert!(d.contains("147,471"), "{doc} recount figure drifted");
+            // Re-aim (plat-wire-2): the docs now carry the plat-wire-2
+            // recount row — the current merged figure asserts it.
+            assert!(d.contains("147,624"), "{doc} recount figure drifted");
         }
         let r0 = read_anchor(R0_14);
-        assert!(r0.contains("147,471"), "R0_14 headline drifted");
+        // Re-aim (plat-wire-2): the wholesale leg's figure.
+        assert!(r0.contains("147,624"), "R0_14 headline drifted");
         // Re-aim (plat-wire-r1-corr): platform/ grew +80 — the
         // list_malformed carrier + stamp door + covers binding +
         // merge-before-mutate reorder + docs on device_tree and the
-        // malformed arm on iommu_wiring.
-        assert!(r0.contains("42,597"), "R0_14 platform/ cluster row drifted");
+        // malformed arm on iommu_wiring. Re-aim (plat-wire-2): +55 —
+        // the union helper + verdict-journal bound + doc updates.
+        assert!(r0.contains("42,652"), "R0_14 platform/ cluster row drifted");
         assert!(r0.contains("12,597"), "R0_14 cap/ cluster row drifted");
         assert!(
             r0.contains("(xxxv)"),

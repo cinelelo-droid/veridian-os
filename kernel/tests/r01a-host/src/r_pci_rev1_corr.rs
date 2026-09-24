@@ -191,6 +191,7 @@ mod tests {
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
         const SUCCESSORS: [&str; 8] = [
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -199,6 +200,7 @@ mod tests {
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
+            "pub mod r_plat_wire2;",
         ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -342,7 +344,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_471, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471.
+            (246, 147_624, 570, 135),  // Re-aim (merged): lane-cut 146_596 + interleaved a-plat-corr +74 Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -362,7 +364,10 @@ mod tests {
         // Re-aim (plat-wire-r1-corr): platform/ grew +80 — the
         // list_malformed carrier + stamp door + covers binding +
         // merge-before-mutate reorder — 42,517 -> 42,597.
-        assert!(r0.contains("42,597"), "R0_14 platform/ cluster row drifted");
+        // Re-aim (plat-wire-2): platform/ grew +55 — the wholesale
+        // probe leg's doc + the msi_author_bdfs union helper +
+        // the verdict-journal re-bound — 42,597 -> 42,652.
+        assert!(r0.contains("42,652"), "R0_14 platform/ cluster row drifted");
         assert!(
             r0.contains("(xxxiv) +23"),
             "R0_14 missing hop (xxxiv) — the pci-r1-corr carry"

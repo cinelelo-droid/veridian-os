@@ -640,7 +640,8 @@ fn r02bi1_freeze_topology(
     // untouched either way. The hints mirror the exact sources the
     // SystemManager foreign untypeds (slots 20/21) are carved from, so a
     // declared record bounds the same authority Ring 3 can already reach.
-    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints(dmar, mcfg)) {
+    let hints = boot_resource_hints(dmar, mcfg);
+    match crate::platform::wiring::install_from_madt(topology, &hints) {
         Ok(true) => {
             crate::serial_println!(
                 "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
@@ -735,6 +736,35 @@ fn r02bi1_freeze_topology(
                     bdf.device(),
                     bdf.function(),
                     verdict
+                );
+            }
+            // plat-wire-2: the coverage summary — probes collected
+            // (DMAR-scope first, wholesale tail after dedupe) vs the
+            // journal's graduated/degraded split. Graduated = a real
+            // declaration or an identical real one (`Authored`/
+            // `PartialCapacity`/`AlreadyReal`); degraded = the marker
+            // keeps standing verbatim (`Unprobed`/`CapabilityAbsent`/
+            // `MalformedList`/`RecordAbsent`/`Conflict`).
+            {
+                let msi_verdicts = crate::platform::wiring::ENDPOINT_MSI_VERDICTS.lock();
+                let graduated = msi_verdicts
+                    .iter()
+                    .filter(|(_, verdict)| {
+                        matches!(
+                            verdict,
+                            crate::platform::iommu_wiring::EndpointMsiVerdict::Authored { .. }
+                                | crate::platform::iommu_wiring::EndpointMsiVerdict::PartialCapacity {
+                                    ..
+                                }
+                                | crate::platform::iommu_wiring::EndpointMsiVerdict::AlreadyReal { .. }
+                        )
+                    })
+                    .count();
+                crate::serial_println!(
+                    "[P-WIRE-MSI] probes={} graduated={} degraded={}",
+                    hints.endpoint_msi.len(),
+                    graduated,
+                    msi_verdicts.len() - graduated
                 );
             }
             // S8: broker ownership BEFORE user-space (PC-7 5.1-5.4; init-order
@@ -1098,13 +1128,29 @@ fn collect_endpoint_chain_probes(
     probes
 }
 
-/// plat-wire (F-PLAT-1-2): collect each type-1 DMAR endpoint scope's
-/// MSI capability evidence from the ECAM enumeration — the standard-
+/// plat-wire (F-PLAT-1-2): collect each evaluated endpoint's MSI
+/// capability evidence from the ECAM enumeration — the standard-
 /// list cap-header offsets `read_device` populated on the endpoint's
 /// `PciDevice::capability_evidence`. A scope with no covering MCFG
 /// entry, an invalid BDF, or a function absent from the enumeration
 /// contributes no probe — the join verdicts that endpoint `Unprobed`
 /// and its record keeps the synthetic marker (honest degrade).
+///
+/// plat-wire-2 (the plat-wire-1 boundary's wholesale leg): the probe
+/// list is no longer DMAR-scope-only. DMAR-scope probes still lead in
+/// scope order (the join consumes them in that order — provenance),
+/// then EVERY device in `topology.devices` appends — same
+/// `PciBdf::new` validity gate verbatim (an invalid BDF contributes
+/// no probe: honest skip, journal-logged), deduplicated by BDF (a
+/// device that is both DMAR-scope and topology-enumerated appears
+/// once). `MAX_MSI_PROBES` bounds the merged list: a topology that
+/// outgrows the budget refuses bounded — the `P-WIRE-MSI probe budget
+/// exhausted n=` journal line names the unexamined tail and the
+/// collected prefix
+/// stands (partial coverage is honest: every covered device is
+/// correctly evaluated, uncovered ones keep the marker). The
+/// degraded class is named verbatim in the journal and the lane
+/// report (docs/corr/PLAT-WIRE-2.md).
 #[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
 fn collect_endpoint_msi_probes(
     dmar: Option<&acpi::dmar::DmarTable>,
@@ -1147,7 +1193,7 @@ fn collect_endpoint_msi_probes(
             };
             let ev = device.capability_evidence;
             crate::serial_println!(
-                "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={}",
+                "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={} scope=dmar",
                 device.bdf,
                 ev.msi_offset,
                 ev.msix_offset,
@@ -1160,6 +1206,58 @@ fn collect_endpoint_msi_probes(
                 list_malformed: ev.list_malformed,
             });
         }
+    }
+    // plat-wire-2: the wholesale leg — every enumerated device
+    // contributes an `EndpointMsiProbe`, not just DMAR-scope
+    // endpoints. DMAR-scope probes collected above keep first
+    // position (provenance); a device already probed by the DMAR leg
+    // is skipped (dedupe by BDF). The same `PciBdf::new` gate applies
+    // verbatim — an invalid BDF contributes no probe (honest skip,
+    // journal-logged). A full probe list refuses bounded: the
+    // collected prefix stands and the journal names the unexamined
+    // tail.
+    for (index, device) in topology.devices.iter().enumerate() {
+        let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
+            device.bdf.segment,
+            device.bdf.bus,
+            device.bdf.device,
+            device.bdf.function,
+        ) else {
+            crate::serial_println!(
+                "[P-WIRE-MSI] skip seg={} bus={:#04x} dev={:#04x} fn={} invalid-bdf",
+                device.bdf.segment,
+                device.bdf.bus,
+                device.bdf.device,
+                device.bdf.function
+            );
+            continue;
+        };
+        if probes.iter().any(|probe| probe.bdf == bdf) {
+            continue;
+        }
+        let ev = device.capability_evidence;
+        if probes
+            .push(EndpointMsiProbe {
+                bdf,
+                msi_offset: ev.msi_offset,
+                msix_offset: ev.msix_offset,
+                list_malformed: ev.list_malformed,
+            })
+            .is_err()
+        {
+            crate::serial_println!(
+                "[P-WIRE-MSI] probe budget exhausted n={}",
+                topology.devices.len() - index
+            );
+            break;
+        }
+        crate::serial_println!(
+            "[P-WIRE-MSI] probe {} msi={:?} msix={:?} malformed={} scope=wholesale",
+            device.bdf,
+            ev.msi_offset,
+            ev.msix_offset,
+            ev.list_malformed
+        );
     }
     probes
 }

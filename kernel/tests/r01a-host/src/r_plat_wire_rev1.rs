@@ -71,7 +71,7 @@
 //!   * the review's own artifacts: report at the convention path
 //!     naming all findings, `| plat-wire-rev-1 |` row at `## U-ledger`
 //!     END inside the whitelisted family, sidecar fields, recount
-//!     cells at merged truth 246 / 147,471 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471).
+//!     cells at merged truth 246 / 147,624 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624).
 
 #[cfg(test)]
 mod tests {
@@ -456,7 +456,9 @@ mod tests {
         assert!(collect.contains("pci::ecam::enumerate_into"));
         assert!(collect.contains("device.capability_evidence"));
         assert!(collect.contains("list_malformed: ev.list_malformed"));
-        assert_eq!(count_occurrences(&m, "[P-WIRE-MSI]"), 3);
+        // Re-aim (plat-wire-2): wholesale leg + provenance tags +
+        // skip/budget/summary lines — 3 -> 7 emission sites.
+        assert_eq!(count_occurrences(&m, "[P-WIRE-MSI]"), 7);
         assert!(m.contains("not(feature = \"pci\")"));
         assert!(m.contains("heapless::Vec::new()"));
         let w = read_anchor(WIRING);
@@ -786,6 +788,7 @@ mod tests {
         const SUCCESSORS: [&str; 4] = [
             "pub mod r_plat_wire_r1_corr;", "pub mod r_u22;", "pub mod r_g17;", "pub mod r_u24;",
         ];
+        const SUCCESSORS: [&str; 2] = ["pub mod r_plat_wire_r1_corr;", "pub mod r_plat_wire2;"];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
@@ -800,8 +803,8 @@ mod tests {
     /// kernel/src recount cell at the reviewed merged truth —
     /// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC (the
     /// `list_malformed` carrier, the stamp door, the covers binding,
-    /// the merge-before-mutate reorder + docs) — 147,380 -> 147,471.
-    /// The cells must still derive 246 / 147,471 / 570 / 135.
+    /// the merge-before-mutate reorder + docs) — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+    /// The cells must still derive 246 / 147,624 / 570 / 135.
     #[test]
     fn recount_merged_truth() {
         let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
@@ -825,7 +828,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_471, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471.
+            (246, 147_624, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

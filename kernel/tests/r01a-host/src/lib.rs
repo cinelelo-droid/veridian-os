@@ -9533,3 +9533,4 @@ pub mod r_u22;
 // recount cells 246/146,500/570/135.
 pub mod r_g17;
 pub mod r_u24;
+pub mod r_plat_wire2;
