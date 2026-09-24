@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 24] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 28] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1165,6 +1165,30 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
                 line: "touch tmp:x",
             }),
         ),
+        // ── the G.18 multi-emission rows — `parse_emission` keeps
+        // first-tag-wins verbatim on a tag sequence: the FIRST tag
+        // lands its call and the rest is the consumed turn tail.
+        // The ordered walk itself is `parse_seq_at`'s leg below.
+        (
+            b"[[tool:mem]] [[tool:df]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Mem),
+        ),
+        (
+            b"[[tool:ls]] [[tool:rm tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Ls(tc::NsSel::Both)),
+        ),
+        (
+            b"say [[tool:mem]] then [[tool:df]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Mem),
+        ),
+        (
+            b"[[tool:ps]] [[tool:mem]] [[tool:df]] [[tool:ls]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Ps),
+        ),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1211,6 +1235,59 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let n = tc::canonical_call(&tc::ToolCall::Mem, &mut buf);
     if &buf[..n] != b"mem" {
         return Err("canonical mem echo drifted");
+    }
+    // ── The G.18 sequence walk ────────────────────────────────
+    // `parse_seq_at` steps each tag through the same grammar
+    // verbatim: `next` carries the walk in order, prose between
+    // tags is skipped, a malformed `[[tool:` opener mid-sequence
+    // is `Bad`, and the bare tail is `Done`.
+    let multi = b"[[tool:mem]] prose [[tool:df]] tail [[tool:ls]]" as &[u8];
+    let tc::SeqStep::Call { next: n1, call: c1 } = tc::parse_seq_at(multi, 0) else {
+        return Err("seq step 1 did not land a call");
+    };
+    if c1 != tc::ToolCall::Mem {
+        return Err("seq step 1 is not the first tag's call");
+    }
+    let tc::SeqStep::Call { next: n2, call: c2 } = tc::parse_seq_at(multi, n1) else {
+        return Err("seq step 2 did not land a call");
+    };
+    if c2 != tc::ToolCall::Df(tc::NsSel::Both) {
+        return Err("seq step 2 is not the second tag's call");
+    }
+    let tc::SeqStep::Call { next: n3, call: c3 } = tc::parse_seq_at(multi, n2) else {
+        return Err("seq step 3 did not land a call");
+    };
+    if c3 != tc::ToolCall::Ls(tc::NsSel::Both) {
+        return Err("seq step 3 is not the third tag's call");
+    }
+    if tc::parse_seq_at(multi, n3) != tc::SeqStep::Done {
+        return Err("seq walk did not end Done after the last tag");
+    }
+    // An inner the grammar refuses mid-sequence is `Bad` — the run
+    // stops at that position, never a silent skip.
+    let bad = b"[[tool:mem]] [[tool:zzz]]" as &[u8];
+    if tc::parse_seq_at(bad, 11) != tc::SeqStep::Bad {
+        return Err("a malformed inner mid-sequence is not Bad");
+    }
+    // An opener that never closes inside the tag window is `Bad`,
+    // not trailing prose.
+    let uncl = b"[[tool:mem]] [[tool:df" as &[u8];
+    if tc::parse_seq_at(uncl, 11) != tc::SeqStep::Bad {
+        return Err("an unclosed opener mid-sequence is not Bad");
+    }
+    // No opener at all — `Done`, the prose path verbatim.
+    if tc::parse_seq_at(b"no tags here", 0) != tc::SeqStep::Done {
+        return Err("a tagless text is not Done");
+    }
+    // Position-1 parity with `parse_emission`: Call ↔ Call,
+    // Bad/Done ↔ Prose — the solo path is identical by construction.
+    if tc::parse_seq_at(b"[[tool:mem]]", 0)
+        != (tc::SeqStep::Call {
+            next: 12,
+            call: tc::ToolCall::Mem,
+        })
+    {
+        return Err("seq walk step 1 diverged from parse_emission");
     }
     Ok(())
 }
@@ -1294,7 +1371,11 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
     // A `run` line past TOOL_RUN_LINE_MAX is prose — the confirm
     // re-wrap must fit the tag window by construction (the 87..90
     // band in `run`'s own inner bound stays unreachable).
-    let mut long = [0u8; 96];
+    // The staged buffer holds `[[tool:run touch tmp:` (21) + the
+    // a-run + `]]` — bound at 104 so the 87/86 line-length legs can
+    // never panic on the stage (repaired: the 96B stage truncated
+    // the loop at 97).
+    let mut long = [0u8; 104];
     let mut ln = 0usize;
     for part in [b"[[tool:run touch tmp:" as &[u8], &[b'a'; 77], b"]]"] {
         long[ln..ln + part.len()].copy_from_slice(part);
@@ -1380,6 +1461,26 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         || tc::TOOL_REFUSED_DISPATCH != b"refused dispatch"
     {
         return Err("a run-family refusal text drifted");
+    }
+    // The G.18 sequence bounds — MULTI_MAX sits inside TOOL_BUDGET
+    // (a full run can't exceed the ask's own budget) and the worst
+    // assembled multi turn fits the wire prompt stage by
+    // construction, never a runtime clamp.
+    if !(1..=tc::TOOL_BUDGET as usize).contains(&tc::MULTI_MAX) {
+        return Err("MULTI_MAX outside the ask budget's bound");
+    }
+    if !(tc::MULTI_CTX_MAX <= tc::TOOL_RESULT_MAX) {
+        return Err("MULTI_CTX_MAX exceeds the single-result bound");
+    }
+    if !tc::multi_turn_within_prompt() {
+        return Err("the worst multi turn can overflow the prompt stage");
+    }
+    if tc::TOOL_REFUSED_MULTI_TOO_MANY != b"refused multi: too many"
+        || tc::TOOL_REFUSED_MULTI_BAD != b"refused multi: bad tool at "
+        || tc::TOOL_REFUSED_MULTI_DENIED != b"refused multi: denied at "
+        || tc::TOOL_REFUSED_MULTI_CTX != b"refused multi: ctx bound"
+    {
+        return Err("a multi-family refusal text drifted");
     }
     Ok(())
 }

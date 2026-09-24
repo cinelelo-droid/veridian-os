@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -878,6 +878,7 @@ mod tests {
             "| iommu-",
             "| lo",
             "| pci",
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -901,17 +902,21 @@ mod tests {
         // Re-aim (u25): the successor `pub mod r_u25;` may follow
         // (exact-name whitelist — the convention carried).
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (ai-g18): `pub mod r_g18;` admitted — the strict
+        // END pin stays a successor whitelist.
         let lib = read_anchor(LIB);
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 6] = [
+        const SUCCESSORS: [&str; 7] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
+            "pub mod r_g18;",
         ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

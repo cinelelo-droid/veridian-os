@@ -538,7 +538,8 @@ mod tests {
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
         assert!(
             last_pos == mine
-                || lib[last_pos..].starts_with("pub mod r_llm_corr1;"),
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;")
+                || lib[last_pos..].starts_with("pub mod r_g18;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

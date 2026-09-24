@@ -244,7 +244,9 @@ mod tests {
         let f = flat(&read_anchor(SHELL));
         for m in [
             "\"tool\"=>cmd_tool(con,",
-            "cmd_tool(con,arg.and_then(|r|core::str::from_utf8(r).ok()),true)",
+            // Re-aim (ai-g18): cmd_tool gains the raw flag —
+            // toolseq emits its arg verbatim (own tags inside).
+            "cmd_tool(con,arg.and_then(|r|core::str::from_utf8(r).ok()),true,false)",
             "fncmd_tool",
             "TOOL_EMITscriptedtag=",
             "Emit::Every(&script[..slen])",

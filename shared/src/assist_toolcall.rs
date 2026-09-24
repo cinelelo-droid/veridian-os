@@ -8,7 +8,11 @@
 //! the caller's doors already reach, not just enumerates it; Track
 //! G.17 adds the sanctioned WRITE side — `run`/`confirm:` wrapper
 //! tags carry the shell's row-verb mutations through the caller's
-//! own dispatch behind the client's user-confirm gate).
+//! own dispatch behind the client's user-confirm gate; Track G.18
+//! makes ONE emission carry a bounded SEQUENCE of `[[tool:..]]`
+//! tags — a multi-step task completes in a single turn, each call
+//! gated exactly like the solo path and every result threaded into
+//! the one `t\n` turn the model reads next).
 //!
 //! ── What this file is not ────────────────────────────────────────
 //!
@@ -172,7 +176,14 @@
 //!   `t\n<canonical call>\n<result-or-refusal>` — bounded by
 //!   construction (`2 + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX` ≤ the
 //!   1024B prompt stage), so the tool turn can never exceed the wire
-//!   bound.
+//!   bound. G.18 — one emission may carry a bounded RUN of tags
+//!   (`MULTI_MAX`); the client walks them in order, threading every
+//!   result into a single spliced turn (`t\n<call>\n<result>\n<call>
+//!   \n<result>…`, the solo shape verbatim for one tag) bounded by
+//!   `MULTI_CTX_MAX` accumulated result bytes — a sequence stop
+//!   (`too many` / `bad tool at N` / `denied at N` / `ctx bound`)
+//!   splices its own named row as the turn's last, never a silent
+//!   drop.
 
 use crate::assist_contract::ASSIST_MAX_PROMPT_BYTES;
 
@@ -294,6 +305,46 @@ pub const TOOL_RUN_CHAIN_MAX: usize = 8;
 /// `|` stages inside one `;`/`&&`/`||` segment — the U21
 /// `PIPE_SEGS_MAX` bound's value verbatim.
 pub const TOOL_RUN_STAGES_MAX: usize = 8;
+
+// ── The multi-call sequence (G.18) ────────────────────────────────
+
+/// Calls a single emission may carry — the bounded RUN of
+/// `[[tool:..]]` tags the client walks in order (sequential-only:
+/// parallel or batched tool calls are out of scope, not serialized
+/// pretending to be parallel — the documented bound). Each tag
+/// parses through the same grammar verbatim and mutating calls pass
+/// the same gate; a tag past this bound stops the run with the
+/// typed `multi: too many` refusal — surfaced to the model so it
+/// re-plans, never a silent drop.
+pub const MULTI_MAX: usize = 4;
+/// Accumulated result bytes inside one turn's spliced context —
+/// the threading bound. A solo call's own result keeps
+/// `TOOL_RESULT_MAX` verbatim; from the SECOND call on, the running
+/// sum of result bytes must stay under `MULTI_CTX_MAX` — over, the
+/// run stops with the typed `multi: ctx bound` refusal (the
+/// truncation is a refusal, never silent). Sized so the worst
+/// assembled turn stays inside the 1024B prompt stage:
+/// `t\n` + `MULTI_MAX`·(`TOOL_CALL_MAX` + `\n`) + `MULTI_CTX_MAX`
+/// + joins + the refusal row ≈ 930 ≤ 1024 — pinned by a
+/// conformance leg, never a runtime clamp.
+pub const MULTI_CTX_MAX: usize = 512;
+/// The sequence's named refusal rows — each splices as the run's
+/// LAST row (the call it names never executes). `too many`: a tag
+/// found past `MULTI_MAX`.
+pub const TOOL_REFUSED_MULTI_TOO_MANY: &[u8] = b"refused multi: too many";
+/// `bad tool at `: a `[[tool:` opener mid-sequence that the grammar
+/// refuses (unclosed inside the tag window, or an inner that never
+/// parses) — the row's digit names the 1-based position where the
+/// run stopped.
+pub const TOOL_REFUSED_MULTI_BAD: &[u8] = b"refused multi: bad tool at ";
+/// `denied at `: the confirm gate's `n` answer stopped the run —
+/// the denied call's own `refused confirm-denied` row stays
+/// verbatim, and this row names the 1-based position the sequence
+/// ended on.
+pub const TOOL_REFUSED_MULTI_DENIED: &[u8] = b"refused multi: denied at ";
+/// `ctx bound`: appending the next result would push the running
+/// result-byte sum over `MULTI_CTX_MAX`.
+pub const TOOL_REFUSED_MULTI_CTX: &[u8] = b"refused multi: ctx bound";
 
 // ── The write arm's named bounds (G.12) ───────────────────────────
 
@@ -612,6 +663,56 @@ pub fn parse_emission(text: &[u8]) -> (usize, ToolParse<'_>) {
     match parse_inner(&text[open + TOOL_TAG_OPEN.len()..close - TOOL_TAG_CLOSE.len()]) {
         call @ ToolParse::Call(_) => (open, call),
         ToolParse::Prose => (text.len(), ToolParse::Prose),
+    }
+}
+
+// ── The sequence walk (G.18) ─────────────────────────────────────
+
+/// One step of the in-emission tag walk — what `parse_seq_at` found
+/// at or past `from`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SeqStep<'a> {
+    /// A well-formed call: `next` is one byte past its `]]` — the
+    /// position the following step scans from.
+    Call { next: usize, call: ToolCall<'a> },
+    /// A `[[tool:` opener that never made a call — absent or
+    /// over-window close, or an inner the grammar refuses (the
+    /// `Prose` parse, named so the run can refuse it typed).
+    Bad,
+    /// No `[[tool:` opener remains at or past `from` — the run is
+    /// complete; trailing text is prose the turn already streamed.
+    Done,
+}
+
+/// Scan `text` for the next `[[tool:..]]` tag at or past `from` —
+/// the same grammar verbatim: the FIRST opener at/after `from`
+/// wins, bytes between tags are prose, and the whole bounded span
+/// is consumed (G.18 — `parse_seq_at(text, 0)` on its `Call` arm is
+/// `parse_emission`'s `Call` verbatim, `Bad`/`Done` standing in for
+/// its `Prose`, so a solo-tag emission takes the identical path it
+/// always did).
+pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
+    let rest = &text[from.min(text.len())..];
+    let Some((open, close)) = find_tag(rest) else {
+        // No well-formed tag — but a `[[tool:` opener that never
+        // closed inside the window is still a malformed EMISSION
+        // mid-sequence, not trailing prose.
+        return if rest
+            .windows(TOOL_TAG_OPEN.len())
+            .any(|w| w == TOOL_TAG_OPEN)
+        {
+            SeqStep::Bad
+        } else {
+            SeqStep::Done
+        };
+    };
+    let inner = &rest[open + TOOL_TAG_OPEN.len()..close - TOOL_TAG_CLOSE.len()];
+    match parse_inner(inner) {
+        ToolParse::Call(call) => SeqStep::Call {
+            next: from.min(text.len()) + close,
+            call,
+        },
+        ToolParse::Prose => SeqStep::Bad,
     }
 }
 
@@ -995,6 +1096,20 @@ pub fn resolve_ns(name: &str) -> (&'static str, &str) {
 /// never exceed the wire prompt stage.
 pub const fn tool_turn_within_prompt() -> bool {
     TOOL_TURN_PREFIX.len() + TOOL_CALL_MAX + 1 + TOOL_RESULT_MAX
+        <= ASSIST_MAX_PROMPT_BYTES as usize
+}
+
+/// The multi-turn bound relation (G.18) — the arithmetic the leg
+/// pins: `t\n` + `MULTI_MAX` canonical calls with their `\n` joins
+/// + `MULTI_CTX_MAX` accumulated result bytes + the longest named
+/// stop row must never exceed the wire prompt stage.
+pub const fn multi_turn_within_prompt() -> bool {
+    TOOL_TURN_PREFIX.len()
+        + MULTI_MAX * (TOOL_CALL_MAX + 1)
+        + MULTI_CTX_MAX
+        + (MULTI_MAX - 1)
+        + TOOL_REFUSED_MULTI_DENIED.len()
+        + 2
         <= ASSIST_MAX_PROMPT_BYTES as usize
 }
 

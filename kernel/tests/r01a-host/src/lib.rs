@@ -9599,3 +9599,4 @@ pub mod r_u26;
 // per-finding closed cells pin mechanism + site; ledger-END +
 // branch + sidecar + last-mod cells + merged recount.
 pub mod r_llm_corr1;
+pub mod r_g18;
