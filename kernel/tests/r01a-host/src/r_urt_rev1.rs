@@ -500,7 +500,7 @@ mod tests {
             .find("\npub mod r_urt_rev1;")
             .map(|i| i + 1)
             .expect("rev1 mod");
-        const SUCCESSORS: [&str; 7] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;"];
+        const SUCCESSORS: [&str; 8] = ["pub mod r_urt_r1_corr;", "pub mod r_plat_audit1;", "pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
         for (i, _) in lib.match_indices("\npub mod ") {
             let m = i + 1;
             if m <= rev1_pos {
@@ -543,7 +543,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_647, 570, 135),  // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
             "kernel/src recount drifted off merged truth"
         );
     }

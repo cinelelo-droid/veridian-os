@@ -699,7 +699,7 @@ mod tests {
         // 246 files / 146,500.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (246, 146_647, 570, 135),  // Re-aim (a-plat-corr): +74 kernel/src LoC — 146_500 -> 146,573 -> 146,647.
+            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

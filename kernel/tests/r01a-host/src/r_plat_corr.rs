@@ -322,10 +322,10 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 22] = [
+        const FAMILIES: [&str; 24] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
             "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
-            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
+            "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr", "| pci-", "| plat-",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -369,6 +369,6 @@ mod tests {
         }
         // The a-plat-corr corrective's +74 LoC over the a-pci-corr
         // merged truth 146,573 → 246 / 146,647.
-        assert_eq!((files, loc), (246, 146_647), "kernel/src recount drifted");
+        assert_eq!((files, loc), (246, 146_670), "kernel/src recount drifted");
     }
 }

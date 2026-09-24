@@ -916,3 +916,28 @@ A-PLAT-1-5's bump-before-clear ordering), `cap/space` +5
 (F-PLAT-1-2's `declares_msi` synthetic-primary exclusion); all
 arms are `forbid(unsafe_code)`-rooted safe code (+0 lexical
 unsafe, +0 `asm!`).
+
+## pci-r1-corr recount row (2026-09-24 — re-derived post-pci-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 146,596 LoC / 570 lexical unsafe / 135 `asm!`** — +23
+LoC net, +0 unsafe, +0 `asm!` over the a-pci-corr figure
+(146,573 / 570 / 135); the pci-r1-corr kernel/src delta is the
+F-PCI-REV-1-1..2 discharge: `acpi/dmar` +12 (F-PCI-REV-1-1's
+scope-type arm — the dev/fn `PciBdf`-domain hop gate moved INSIDE
+the `matches!(scope_type, ENDPOINT | BRIDGE)` arm so
+unknown/future scope types keep the record and skip path
+interpretation, matching both richer adapters), `platform/
+iommu_wiring` +11 (F-PCI-REV-1-2's pair-level refusal — the
+64-bit BAR decode now requires BOTH dwords probed;
+`lo == 0 || masks[i + 1] == 0` refuses the pair via `None` →
+`BarUnsized`, never a fabricated extent); all arms are
+`forbid(unsafe_code)`-rooted safe code (+0 lexical unsafe, +0
+`asm!`).
+
+## pci-r1-corr merged truth (post-merge re-derive — 42.6 gate)
+
+Re-derived at merged tip: **246 .rs / 146,670 LoC / 570 lexical
+unsafe / 135 `asm!`** — the pci-r1-corr row's +23 applied over the
+interleaved a-plat-corr merge (146,573 -> 146,647 -> 146,670);
++0 unsafe, +0 `asm!`.

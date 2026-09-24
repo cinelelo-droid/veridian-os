@@ -436,7 +436,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): review/audit lanes
         // land their mods after — whitelisted successors only.
-        const SUCCESSORS: [&str; 5] = ["pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;"];
+        const SUCCESSORS: [&str; 6] = ["pub mod r_lo_rev1;", "pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;", "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;"];
         let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(
@@ -474,7 +474,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 146_647, 570, 135),  // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+            (246, 146_670, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670.
             "kernel/src recount drifted off merged truth"
         );
     }

@@ -9457,3 +9457,9 @@ pub mod r_pci_rev1;
 // implication), the audit pin re-aims, ledger row-END + sidecar,
 // and the renumbered kernel/src recount cell.
 pub mod r_plat_corr;
+// pci-r1-corr: the review-corrective's fixed-truth pins (hop gate
+// inside the PCI scope-type arm — uniform reserved/parity checks
+// still outside; 64-bit pair decode's pair-level armed refusal →
+// BarUnsized), the residual-pin re-aims, ledger row-END + sidecar,
+// and the re-derived merged recount cells.
+pub mod r_pci_rev1_corr;
