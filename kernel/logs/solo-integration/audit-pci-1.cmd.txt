@@ -1,0 +1,229 @@
+# audit-pci-1 — twenty-fifth external audit: kernel/src/acpi/ (9
+# files / 2,920 LoC) + kernel/src/pci/ (5 files / 1,124 LoC) — the
+# LAST unaudited kernel clusters (every kernel/src cluster now has
+# a dedicated cycle). acpi/ carries the raw firmware parsers the
+# plat adapters consume: rsdp.rs 85 (signature + v1 checksum + v2
+# declared-length re-slice + second checksum + EBDA/0xE0000 scan),
+# sdt.rs 149 (descriptor sig/length/checksum triple-gate,
+# enumerate_root payload-alignment refuse + TableListFull),
+# madt.rs 1137 (declared==len exact, entry_len==0 reject,
+# checked_add walk, normalize uniqueness/conflicts), mcfg.rs 95
+# (start<=end, ecam_size/config_base_for_bus checked_add — no
+# cross-entry overlap check: F-PCI-1-3), fadt.rs 337 (GAS
+# validation + legacy/extended conflict + 24bit/32bit refuse),
+# hpet.rs 246 (SystemMemory-only GAS, align + page-count bounds),
+# dmar.rs 334 (DRHD flags&0xFE refuse, RMRR reserved==0 + base<=
+# limit, scope walk checked_add + path_truncated), ivrs.rs 284
+# (IVHD variable-stride bounded, IVMD log-only); pci/ carries
+# mod.rs 33, device.rs 76 (Bdf/PciBar/PciDevice — no capability
+# fields anywhere: A-PCI-1-1), topology.rs 31 (64-cap, silent-drop
+# under-claim, truncated_devices log-once), ecam.rs 443
+# (config_phys offset+checked_add, enumerate break-before-wrap,
+# door RMW shapes, door_msix_cap_offset walk: F-PCI-1-2), and
+# capchain.rs 541 (walk_standard_caps status+bounds gates vs
+# walk_extended_caps' visited[256] indexed to 1023: F-PCI-1-1).
+# lane: audit/pci-1 off hoplite/parion-f1e092d0 (head 9b211cd9)
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-c9f8c328f94a41289fc0e4e9a604bad2)
+BASE: hoplite/parion-f1e092d0 @ 9b211cd9
+BRANCH: audit/pci-1
+COMMITS: audit pci-1: ×1
+SCOPE: kernel/src/acpi/ (9 files, 2,920 LoC) + kernel/src/pci/ (5
+       files, 1,124 LoC). Cross-read for reach: kernel/src/main.rs
+       (collect_endpoint_irq_probes :770-807, bar :843-995, chain
+       :1023-1067 — all three gate scope BDFs through PciBdf::new;
+       the BAR probe's arm/mask/restore sequence), kernel/src/
+       platform/iommu_wiring.rs (decode_bar, bar_extent,
+       rom_extent, author_bars_one, author_bar_window,
+       join_iommu_inventory's PciBdf::new? abort), kernel/src/
+       platform/wiring.rs (dmar_scope_to_firmware,
+       dmar_endpoint_bdfs skip-shape, apply_dmar_inventory_
+       with_probes call order), kernel/src/platform/device_tree.rs
+       (MmioWindow::new align/overflow gates, author_mmio_window
+       dedup/overlap), kernel/src/cap/space.rs:3325-3466 (the
+       SYS_DEVICE_CFG door's own checks), kernel/src/platform/
+       adapters/pci_enumeration.rs (enumerate_pci_semantics —
+       zero kernel/src callers, test-only), kernel/src/iommu/
+       intel_vtd.rs:339 (bridge_scope_claim honoring
+       path_truncated), kernel/src/platform/interrupt.rs:23
+       (PciBdf::new device>31/function>7 refuse).
+METHOD: mechanical read of the surface at HEAD (9b211cd9) — every
+        anchor re-derived by line + needle; the six commissioned
+        axes each dispositioned: (1) arithmetic on table-declared
+        lengths — checked_add on every nested advance, entry_len
+        ==0 refuse in MADT, payload%entry_size refuse in
+        enumerate_root, length<header refuse in DMAR/IVRS,
+        declared==len exact in MADT/FADT/HPET — conformant;
+        (2) checksum/computed-length gates before trust — RSDP
+        sig+v1 checksum+v2 declared re-slice+second checksum,
+        SDT sig+len(36..=1MiB)+checksum before descriptor,
+        phys_slice bounded to direct_map_phys_extent (F-BOOT-1-11
+        verified in place) — conformant; (3) BAR sizing writes —
+        enumerate makes zero writes; the main.rs probe reads
+        originals, masks COMMAND.MSE|BME, arms 0xFFFFFFFF + ROM
+        0xFFFFFFFE, reads masks, restores ROM→BARs→COMMAND
+        unconditionally (restore-before-return present) — F-PCI-1-4
+        OR-`armed` conflation vs the documented masks[i]=0
+        contract (latent — write_config_u32 cannot practically
+        fail); F-PCI-1-3 carries the "leak to a device the claim
+        doesn't own" reach via MCFG overlap; (4) MSI capability-
+        list walks — walk_standard_caps carries the CapList gate
+        + 0x40..=0xFC bound + 48 hops; door_msix_cap_offset drops
+        both (F-PCI-1-2); walk_extended_caps' visited[256] indexed
+        pointer/4 to 1023 panics on any link >= 0x400
+        (F-PCI-1-1, critical — boot-path kernel panic on ordinary
+        deep-cap hardware); (5) enumeration→platform handoff —
+        enumerate_pci_semantics zero kernel/src callers at
+        9b211cd9 (mechanical census) AND PciDevice carries no
+        capability fields — declares_msi has no evidence source
+        anywhere in the live tree (A-PCI-1-1: F-PLAT-1-2's premise
+        is record-layer deep); (6) cfg-space arithmetic —
+        config_phys offset<=0x0FFC+aligned+checked_add,
+        end_bus break before wrapping_add (0xFF safe), BDF domain
+        enforced by PciBdf::new at all three collectors —
+        conformant. Scope-pipeline strictness asymmetries filed as
+        F-PCI-1-5 (join aborts vs collectors skip; scope reserved
+        bytes + odd-length truncation unchecked while parse_rmrr
+        refuses reserved one function up).
+PINS: kernel/tests/r01a-host/src/r_pci_audit1.rs at lib.rs END
+      (+14 tests): report shape + verdict cells + surface rows +
+      section needles; all 5 finding field blocks + 5 notes;
+      per-finding anchors — F-1's `[false; 256]` + `pointer/4` +
+      `0xffc` cells inside fn_body("fn walk_extended_caps(") +
+      both production entry points (unsafe_capabilities Pcie arm,
+      acs_evidence) + the collect_endpoint_chain_probes
+      PciBdf::new/DMAR_SCOPE_TYPE_ENDPOINT/probe_endpoint arms;
+      F-2's door_msix_cap_offset absent-STATUS gate + `ptr + 4 >
+      0x1000` bound vs sibling STANDARD_CAP_MAX=0xfc + status gate
+      + the door_cfg_write_msix_mc masked-RMW consumer; F-3's
+      parse overlap-absence + start<=end + push + the
+      door_entry_for_bdf/entry_for_bdf first-match resolvers; F-4's
+      `armed |=` ×2 + `if armed` + `masks = read_back` + the
+      `masks[i] = 0`/`BarUnsized` doc + bar_extent's complement
+      decode; F-5's join_iommu_inventory map_err? abort vs
+      dmar_endpoint_bdfs `if let Ok` skip + scope `(length-6)/2` +
+      parse_rmrr reserved refuse; conformant anchors — envelope
+      gates (rsdp sig/checksum/length/EBDA, sdt read_descriptor
+      MAX_SDT_LEN + checksum, enumerate_root payload-alignment,
+      phys_slice checked_add + direct_map_phys_extent), remap
+      walks (DRHD flags&0xFE refuse, scope length<8 +
+      path_truncated, RMRR reserved, IVRS checked_add +
+      ivhd_entry_len), ECAM addressing + doors (config_phys
+      0x0ffc + checked_add ×3, enumerate_segment break-before-
+      wrap, door_cfg_write_command off-mask-preserve shape,
+      config_base_for_bus range refuse + checked_add, PciBdf::new
+      domain gate in all three collectors); note anchors —
+      enumerate_pci_semantics zero-kernel-src-caller census +
+      PciDevice fieldless census, bar-probe absent vendor gate vs
+      probe_endpoint INVALID_VENDOR_ID, mod.rs `offset + 2` vs
+      madt `checked_add(2)`, read_config_dump Err=>continue +
+      map_ecam_page .expect + truncated_devices flag,
+      pm_tmr_len!=0 && !=4; ledger-END + sidecar fields; README
+      tally >=24 + row `| 25 |`; kernel/src recount cell
+      246/146,500.
+GATES: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+       → recorded below.
+       tools/check-abi-freeze.sh → recorded below.
+       cargo check -p veridian-kernel → recorded below.
+VERDICT: findings-filed — 1c/0M/2m/2n. F-PCI-1-1 (critical):
+    walk_extended_caps allocates `visited = [false; 256]` but the
+    range gate admits pointers up to EXT_CAP_MAX_OFFSET = 0xFFC —
+    `dword_index = pointer/4` reaches 1023 and `visited[256..=1023]`
+    is an unconditional index-OOB kernel panic inside
+    probe_endpoint → unsafe_capabilities / acs_evidence, driven by
+    collect_endpoint_chain_probes for every DMAR type-1 endpoint
+    scope under the production feature pair — well-formed devices
+    with deep ext-cap chains (offsets >= 0x400 are routine on real
+    PCIe hardware) or a malformed `next` halt the kernel at boot.
+    F-PCI-1-2 (minor): door_msix_cap_offset lacks the
+    Status.CapList gate and the <=0xFC pointer bound that
+    walk_standard_caps enforces — a garbage 0x34 chain or a
+    pointer into the extended region fabricates an "MSI-X cap"
+    offset that door_cfg_write_msix_mc then masked-RMWs inside the
+    claimed function's config page. F-PCI-1-3 (minor): mcfg::parse
+    never refuses cross-entry (segment, bus-range) overlap — every
+    resolver takes the first match, so an overlapping duplicate
+    steers door RMW writes to the wrong ECAM window (a function
+    the claim doesn't own). F-PCI-1-4 (nit): collect_endpoint_
+    bar_probes OR-accumulates `armed` — a partial arm leaves
+    masks[i] = the un-armed BAR's original dword, decoded by
+    bar_extent into a fabricated extent (~256MiB); latent —
+    write_config_u32 cannot practically fail on a validated entry.
+    F-PCI-1-5 (nit): scope-pipeline strictness asymmetries —
+    join_iommu_inventory's PciBdf::new? aborts the whole install
+    (deny-all) while dmar_endpoint_bdfs/collectors skip invalid
+    scopes; device-scope reserved bytes +2/+3 unchecked and odd
+    scope length truncates a dangling byte where parse_rmrr
+    refuses nonzero reserved. A-PCI-1-1..5 notes: production
+    record/call-site MSI-blindness (enumerate_pci_semantics
+    test-only AND PciDevice fieldless), bar-probe missing
+    vendor gate (verdict noise only), mod.rs offset+N vs
+    checked_add twins (unreachable), dump/OOM/truncated postures,
+    contradictory-table tolerances.
+HOLD DISCHARGE: none pending — the lane is findings-filed; no
+    HOLD-carried cells from prior cycles apply to this surface.
+
+── GATE OUTPUT (verbatim) ──
+
+GATE OUTPUT RECORDED BELOW — host suite + abi freeze + cargo check
+verbatim tails.
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+(prior-pin stale literals tripping on this lane's row — reported,
+not re-anchored in-lane; the architect re-aims at merge per the
+recorded convention on r_tcb_audit1.rs:713 "re-aimed (architect
+merge)"):
+
+test r_iommu_r1_corr::tests::rev1_and_sibling_pins_re_aimed ... FAILED
+    (sibling re-aim pin — asserts the r_urt_rev1 last-mod cell)
+test r_tcb_audit1::tests::readme_tally_row_present ... FAILED
+    (literal `findings-filed` 24` — now 25 on this lane's row)
+test r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod ... FAILED
+    ("r_urt_r1_corr must be the LAST pub mod of lib.rs" —
+    pub mod r_pci_audit1; now follows it)
+test r_urt_rev1::tests::report_ledger_sidecar_and_last_mod ... FAILED
+    ("unexpected mod after r_urt_rev1: pub mod r_pci_audit1;")
+
+all 14 r_pci_audit1 pins pass:
+test r_pci_audit1::tests::conformant_envelope_gates ... ok
+test r_pci_audit1::tests::conformant_remap_walks ... ok
+test r_pci_audit1::tests::finding_field_blocks_and_ids ... ok
+test r_pci_audit1::tests::f_pci_1_5_scope_strictness_asymmetry ... ok
+test r_pci_audit1::tests::f_pci_1_1_extcap_visited_bitmap_oob ... ok
+test r_pci_audit1::tests::f_pci_1_4_armed_or_conflation ... ok
+test r_pci_audit1::tests::f_pci_1_2_door_msix_missing_gates ... ok
+test r_pci_audit1::tests::f_pci_1_3_mcfg_no_overlap_check ... ok
+test r_pci_audit1::tests::conformant_ecam_addressing_and_doors ... ok
+test r_pci_audit1::tests::readme_tally_counts_twentyfive ... ok
+test r_pci_audit1::tests::report_present_with_surface_rows_sections_and_verdict ... ok
+test r_pci_audit1::tests::ledger_row_at_end_and_sidecar_fields ... ok
+test r_pci_audit1::tests::conformant_note_anchors ... ok
+test r_pci_audit1::tests::kernel_src_recount_cell ... ok
+
+test result: FAILED. 4050 passed; 4 failed; 19 ignored; 0 measured; 0
+filtered out; finished in 2.81s
+
+(baseline at 9b211cd9 before this lane's edits: 4040/0/19 — the
+lane lands +14 pins; the 4 fails are prior-lane literal cells, the
+documented tripping class.)
+
+$ tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+$ cargo check -p veridian-kernel
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+warning: `veridian-kernel` (bin "veridian-kernel") generated 524 warnings
+(exit 0; 524 inherited warnings, unchanged from baseline)
+
+RECOUNT (mechanical, re-derived at 9b211cd9): kernel/src 246 .rs
+files / 146,500 LoC / 570 unsafe-keyword lines / 135 asm! lines —
+matches the merged pin cells. Surface recount: kernel/src/acpi/ 9
+files / 2,920 LoC; kernel/src/pci/ 5 files / 1,124 LoC.
+
+Evidence class: TCG-only. No hardware leg exists for this surface;
+every finding carries a host-pin anchor and a reach chain off
+TCG-visible state (the DMAR-scope probe path at §6.5).

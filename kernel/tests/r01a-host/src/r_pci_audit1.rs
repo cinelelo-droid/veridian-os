@@ -1,0 +1,571 @@
+//! Lane `audit/pci-1` (audit-pci-1): the twenty-fifth external
+//! adversarial audit cycle — `kernel/src/acpi/` (9 files) +
+//! `kernel/src/pci/` (5 files), the last unaudited kernel clusters
+//! (every kernel/src cluster now has a dedicated cycle): the raw
+//! firmware parsers feeding the platform/ adapters (RSDP/RSDT/XSDT/
+//! MADT/HPET/FADT/MCFG/DMAR/IVRS — checksum + declared-length gates
+//! before trust, nested-structure bounded walks) and the config-space
+//! enumeration + BAR probe + capability-chain machinery + the claim
+//! door's ECAM legs. Conventions replicated verbatim. The pins are
+//! the structural cells the report's `findings-filed` verdict stands
+//! on. Audit lanes fix nothing outside their own pins file.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the report exists at `docs/audits/AUDIT-REPORT-PCI-1.md`,
+//!     names the audited tree `9b211cd9`, covers both commissioned
+//!     surfaces with verdicts, and carries every required section;
+//!   * all five F-PCI-1-N entries carry the severity tags and
+//!     `Audit lane does not fix`; all five A-PCI-1-N notes land;
+//!   * every load-bearing anchor re-derives at HEAD by content
+//!     search — F-PCI-1-1's `visited = [false; 256]` bitmap indexed
+//!     `pointer/4` over a `0x100..=0xFFC` range gate in
+//!     `walk_extended_caps` (dword_index up to 1023 — index-OOB
+//!     kernel panic), F-PCI-1-2's `door_msix_cap_offset` lacking the
+//!     Status.CapList gate + `<=0xFC` bound its sibling
+//!     `walk_standard_caps` enforces, F-PCI-1-3's absent cross-entry
+//!     MCFG overlap check vs first-match resolution,
+//!     F-PCI-1-4's OR-accumulated `armed` vs the documented
+//!     `masks[i] = 0` contract, F-PCI-1-5's abort-vs-skip strictness
+//!     divergence between `join_iommu_inventory` and the collectors;
+//!   * conformant anchors — RSDP sig+checksum+declared-length gates,
+//!     the SDT descriptor triple-gate, `phys_slice` extent bounding
+//!     (F-BOOT-1-11 fix), DMAR reserved/flags refuse, IVRS stride,
+//!     `config_phys` checked arithmetic + `PciBdf::new` domain gate
+//!     at all collectors, the end_bus break, the command RMW shape;
+//!   * the `| audit-pci-1 |` row is the last row of `## U-ledger`
+//!     and the sidecar exists at the convention path; README tally
+//!     is 25 with the `| 25 |` row naming this report;
+//!   * the kernel/src recount cell (246/146,500) still holds.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audits/AUDIT-REPORT-PCI-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-pci-1.cmd.txt";
+    const README_MD: &str = "docs/audits/README.md";
+    const CAPCHAIN: &str = "kernel/src/pci/capchain.rs";
+    const ECAM: &str = "kernel/src/pci/ecam.rs";
+    const DEVICE: &str = "kernel/src/pci/device.rs";
+    const TOPOLOGY: &str = "kernel/src/pci/topology.rs";
+    const MCFG: &str = "kernel/src/acpi/mcfg.rs";
+    const ACPI_MOD: &str = "kernel/src/acpi/mod.rs";
+    const SDT: &str = "kernel/src/acpi/sdt.rs";
+    const RSDP: &str = "kernel/src/acpi/rsdp.rs";
+    const MADT: &str = "kernel/src/acpi/madt.rs";
+    const DMAR: &str = "kernel/src/acpi/dmar.rs";
+    const IVRS: &str = "kernel/src/acpi/ivrs.rs";
+    const FADT: &str = "kernel/src/acpi/fadt.rs";
+    const HPET: &str = "kernel/src/acpi/hpet.rs";
+    const MAIN: &str = "kernel/src/main.rs";
+    const IOMMU_WIRING: &str = "kernel/src/platform/iommu_wiring.rs";
+    const WIRING: &str = "kernel/src/platform/wiring.rs";
+    const INTERRUPT: &str = "kernel/src/platform/interrupt.rs";
+    const PCI_ENUM: &str = "kernel/src/platform/adapters/pci_enumeration.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    fn count_occurrences(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    /// Slice a function body by signature needle -> the next item
+    /// boundary (these files declare fns at column 0, so the slice
+    /// ends at the next `fn`/`pub fn`/doc-comment/attribute).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = [
+            "\nfn ", "\npub fn ", "\npub(crate) fn ", "\n///", "\n#[",
+            "\nimpl ", "\nconst ", "\npub const ", "\nstatic ", "\nmod ",
+        ]
+        .iter()
+        .filter_map(|b| tail[1..].find(b).map(|i| 1 + i))
+        .min()
+        .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    /// The report exists at the convention path, names the audited
+    /// tree, covers every commissioned surface with a verdict, and
+    /// carries the mandated sections.
+    #[test]
+    fn report_present_with_surface_rows_sections_and_verdict() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("AUDIT-REPORT-PCI-1"));
+        assert!(report.contains("9b211cd9"));
+        assert!(report.contains("findings-filed"));
+        assert!(report.contains("1c/0M/2m/2n"));
+        for marker in [
+            "kernel/src/acpi/",
+            "kernel/src/pci/",
+            "capchain.rs",
+            "ecam.rs",
+            "mcfg.rs",
+            "madt.rs",
+            "dmar.rs",
+        ] {
+            assert!(report.contains(marker), "missing surface marker {}", marker);
+        }
+        for section in [
+            "## A. Surfaces table",
+            "## B. Surface dispositions",
+            "## Findings",
+            "## Notes (A-PCI-1)",
+            "## C. Coverage matrix",
+            "## E. Findings summary",
+            "## F. Context register",
+            "## G. Gaps",
+            "## H. Recommendations",
+            "## I. Verdict command summary",
+        ] {
+            assert!(report.contains(section), "missing section {}", section);
+        }
+    }
+
+    /// Every F-PCI-1-N id appears with its severity tag and the
+    /// audit lane's "does not fix" discipline marker; every
+    /// A-PCI-1-N note id lands.
+    #[test]
+    fn finding_field_blocks_and_ids() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("F-PCI-1-1 (critical)"));
+        for n in [2usize, 3] {
+            let tag = format!("F-PCI-1-{} (minor)", n);
+            assert!(report.contains(&tag), "missing minor tag {}", tag);
+        }
+        for n in [4usize, 5] {
+            let tag = format!("F-PCI-1-{} (nit)", n);
+            assert!(report.contains(&tag), "missing nit tag {}", tag);
+        }
+        for n in 1..=5 {
+            let id = format!("F-PCI-1-{}", n);
+            assert!(report.contains(&id), "missing finding {}", id);
+            let id = format!("A-PCI-1-{}", n);
+            assert!(report.contains(&id), "missing note {}", id);
+        }
+        assert!(report.contains("Audit lane does not fix"));
+    }
+
+    /// F-PCI-1-1 — `walk_extended_caps` bounds `pointer` to
+    /// `0x100..=0xFFC` but allocates `visited = [false; 256]` and
+    /// indexes it `pointer/4` — any link >= 0x400 indexes >= 256 and
+    /// panics the kernel inside `probe_endpoint` on the boot-time
+    /// DMAR-scope probe path. Pin the buggy shape, not the fix.
+    #[test]
+    fn f_pci_1_1_extcap_visited_bitmap_oob() {
+        let cc = read_anchor(CAPCHAIN);
+        // The constants pin the legal pointer domain.
+        assert!(cc.contains("const EXT_CAP_BASE: u16 = 0x100;"));
+        assert!(cc.contains("const EXT_CAP_MAX_OFFSET: u16 = 0xffc;"));
+        let body = fn_body(&cc, "fn walk_extended_caps(");
+        assert!(body.contains("fn walk_extended_caps"));
+        // The buggy cell: 256 entries over a 64..=1023 index domain.
+        assert!(flat(&body).contains("letmutvisited=[false;256];"));
+        assert!(flat(&body).contains("letdword_index=(pointer/4)asusize;"));
+        assert!(body.contains("visited[dword_index]"));
+        // The range gate that admits the OOB pointers unchanged.
+        assert!(flat(&body)
+            .contains("(EXT_CAP_BASE..=EXT_CAP_MAX_OFFSET).contains(&pointer)"));
+        // Both production entry points feed it: unsafe_capabilities
+        // (every Pcie function) and acs_evidence (switch downstream
+        // parents inside walk_upstream).
+        let uc = fn_body(&cc, "fn unsafe_capabilities(");
+        assert!(uc.contains("Devtype::Pcie(_) => match walk_extended_caps"));
+        let ae = fn_body(&cc, "fn acs_evidence(");
+        assert!(ae.contains("walk_extended_caps(entry, bdf)"));
+        // The collector that drives probe_endpoint for every DMAR
+        // type-1 endpoint scope.
+        let main = read_anchor(MAIN);
+        let col = fn_body(&main, "fn collect_endpoint_chain_probes(");
+        assert!(col.contains("pci::capchain::probe_endpoint"));
+        assert!(col.contains("DMAR_SCOPE_TYPE_ENDPOINT"));
+        assert!(col.contains("PciBdf::new"));
+    }
+
+    /// F-PCI-1-2 — `door_msix_cap_offset` walks the standard cap
+    /// chain without the Status.CapList gate and without the
+    /// `<= 0xFC` bound its sibling `walk_standard_caps` enforces —
+    /// the returned offset is what `door_cfg_write_msix_mc` RMWs.
+    #[test]
+    fn f_pci_1_2_door_msix_missing_gates() {
+        let ecam = read_anchor(ECAM);
+        let body = fn_body(&ecam, "pub fn door_msix_cap_offset(");
+        assert!(body.contains("fn door_msix_cap_offset"));
+        // No Status.Capabilities-List gate: the 0x34 pointer is
+        // read unconditionally — no STATUS/Status word read at all.
+        assert!(
+            !body.contains("STATUS") && !body.contains("status"),
+            "door_msix_cap_offset gained a status gate — re-aim F-2"
+        );
+        assert!(flat(&body).contains("door_cfg_read(bdf,CAP_PTR)"));
+        // The bound admits pointers into the extended region.
+        assert!(flat(&body).contains("ptr+4>0x1000"));
+        // The sibling walk carries both missing gates.
+        let cc = read_anchor(CAPCHAIN);
+        let walk = fn_body(&cc, "fn walk_standard_caps(");
+        assert!(walk.contains("STATUS_CAP_LIST"));
+        assert!(cc.contains("const STANDARD_CAP_MAX: u16 = 0xfc;"));
+        // The write leg consumes the walked offset directly.
+        let wr = fn_body(&ecam, "pub fn door_cfg_write_msix_mc(");
+        assert!(flat(&wr).contains("(current&!mask)|(value&mask)"));
+        assert!(wr.contains("MSIX_MSG_CTRL_DOOR_MASK"));
+    }
+
+    /// F-PCI-1-3 — `mcfg::parse` has no cross-entry (segment, bus)
+    /// overlap check; `door_entry_for_bdf`/`entry_for_bdf` resolve
+    /// first-match, so an overlapping duplicate steers door writes
+    /// to the wrong ECAM window.
+    #[test]
+    fn f_pci_1_3_mcfg_no_overlap_check() {
+        let mcfg = read_anchor(MCFG);
+        let parse = fn_body(&mcfg, "pub fn parse(");
+        assert!(parse.contains("fn parse"));
+        assert!(parse.contains("start_bus > end_bus"));
+        assert!(parse.contains("entries.push(entry)"));
+        assert!(
+            !parse.contains("overlap"),
+            "mcfg::parse gained an overlap check — re-aim F-3"
+        );
+        // First-match resolvers.
+        let ecam = read_anchor(ECAM);
+        let door = fn_body(&ecam, "fn door_entry_for_bdf(");
+        assert!(door.contains(".find("));
+        assert!(flat(&door)
+            .contains("e.segment_group==bdf.segment&&bdf.bus>=e.start_bus&&bdf.bus<=e.end_bus"));
+        let cc = read_anchor(CAPCHAIN);
+        let probe_entry = fn_body(&cc, "fn entry_for_bdf(");
+        assert!(probe_entry.contains(".find("));
+    }
+
+    /// F-PCI-1-4 — `armed` is the OR over all arm writes; a partial
+    /// arm leaves `masks[i]` holding the un-armed BAR's original
+    /// dword, which `bar_extent` decodes as a size mask. The doc
+    /// claims `masks[i] = 0` on a refused write.
+    #[test]
+    fn f_pci_1_4_armed_or_conflation() {
+        let main = read_anchor(MAIN);
+        let body = fn_body(&main, "fn collect_endpoint_bar_probes(");
+        assert!(body.contains("fn collect_endpoint_bar_probes"));
+        // The OR-accumulated arm and the unconditional read-back.
+        assert!(flat(&body).contains("letmutarmed=false;"));
+        assert_eq!(
+            count_occurrences(&flat(body), "armed|=pci::ecam::write_config_u32"),
+            2,
+            "armed arms drifted"
+        );
+        assert!(flat(&body).contains("ifarmed{"));
+        assert!(flat(&body).contains("masks=read_back;"));
+        // The doc contract the code doesn't honor.
+        assert!(body.contains("masks[i] = 0"));
+        assert!(body.contains("BarUnsized"));
+        // The decoder that would consume the stale dword as a mask.
+        let iw = read_anchor(IOMMU_WIRING);
+        let ext = fn_body(&iw, "fn bar_extent(");
+        assert!(flat(&ext).contains("(!(lo&0xFFFF_FFF0)).wrapping_add(1)"));
+    }
+
+    /// F-PCI-1-5 — scope-pipeline strictness asymmetries:
+    /// `join_iommu_inventory`'s `PciBdf::new(...)?` aborts the whole
+    /// install on one out-of-range scope while `dmar_endpoint_bdfs`
+    /// and the collectors `continue`; DMAR device-scope reserved
+    /// bytes + odd `length` truncation go unchecked while
+    /// `parse_rmrr` refuses nonzero reserved one function up.
+    #[test]
+    fn f_pci_1_5_scope_strictness_asymmetry() {
+        let iw = read_anchor(IOMMU_WIRING);
+        let join = fn_body(&iw, "pub fn join_iommu_inventory<");
+        assert!(flat(&join).contains(
+            "PciBdf::new(unit.segment,scope.bus,scope.device,scope.function).map_err(|_|PlatformError::InvalidProperty)?"
+        ));
+        let w = read_anchor(WIRING);
+        let bdfs = fn_body(&w, "pub fn dmar_endpoint_bdfs(");
+        assert!(bdfs.contains("if let Ok(bdf) = PciBdf::new("));
+        let dmar = read_anchor(DMAR);
+        let scopes = fn_body(&dmar, "fn parse_device_scopes(");
+        // Reserved bytes +2/+3 are never read or refused.
+        assert!(flat(&scopes).contains("letenumeration_id=bytes[offset+4];"));
+        assert!(
+            !flat(&scopes).contains("bytes[offset+2]"),
+            "scope reserved bytes now read — re-aim F-5"
+        );
+        // Odd length truncates a dangling byte.
+        assert!(flat(&scopes).contains("(length-6)/2"));
+        // The strict arm one function up.
+        let rmrr = fn_body(&dmar, "fn parse_rmrr(");
+        assert!(flat(&rmrr).contains("read_u16(bytes,4).ok_or(AcpiError::InvalidDmar)?!=0"));
+    }
+
+    /// Conformant — the firmware-envelope gates: RSDP signature +
+    /// v1 checksum + v2 declared-length re-slice + second checksum;
+    /// SDT signature + length bound + checksum before descriptor;
+    /// `enumerate_root` payload-alignment refuse.
+    #[test]
+    fn conformant_envelope_gates() {
+        let rsdp = read_anchor(RSDP);
+        for needle in ["checksum", "RSDP_SIGNATURE", "length", "0xE0000"] {
+            assert!(rsdp.contains(needle), "rsdp gate {} missing", needle);
+        }
+        let sdt = read_anchor(SDT);
+        let rd = fn_body(&sdt, "fn read_descriptor(");
+        assert!(rd.contains("checksum"));
+        assert!(rd.contains("MAX_SDT_LEN"));
+        let er = fn_body(&sdt, "fn enumerate_root(");
+        assert!(flat(&er).contains("payload_len%entry_size!=0"));
+        // F-BOOT-1-11's phys extent gate is still present.
+        let m = read_anchor(ACPI_MOD);
+        let ps = fn_body(&m, "unsafe fn phys_slice<'a>(");
+        assert!(ps.contains("checked_add"));
+        assert!(ps.contains("direct_map_phys_extent"));
+    }
+
+    /// Conformant — the remap-table walks: DMAR nested structures
+    /// length-lower-bound + checked_add slice-out + DRHD reserved
+    /// flags refuse + RMRR reserved/base<=limit + path_truncated
+    /// propagation; IVRS block length bounds + IVHD variable-stride
+    /// entries bounded.
+    #[test]
+    fn conformant_remap_walks() {
+        let dmar = read_anchor(DMAR);
+        let drhd = fn_body(&dmar, "fn parse_drhd(");
+        assert!(flat(&drhd).contains("flags&0xFE!=0"));
+        assert!(drhd.contains("checked_add") || dmar.contains("checked_add"));
+        let scopes = fn_body(&dmar, "fn parse_device_scopes(");
+        assert!(scopes.contains("path_truncated"));
+        assert!(flat(&scopes).contains("length<8"));
+        let ivrs = read_anchor(IVRS);
+        assert!(ivrs.contains("checked_add"));
+        assert!(ivrs.contains("ivhd_entry_len"));
+    }
+
+    /// Conformant — ECAM addressing: `config_phys` offset bound +
+    /// checked_add chain; `config_base_for_bus` range refuse; the
+    /// enumerate bus-loop break-before-wrap; the command RMW
+    /// preserves off-mask bits; `PciBdf::new` is the BDF domain gate
+    /// every collector passes through.
+    #[test]
+    fn conformant_ecam_addressing_and_doors() {
+        let ecam = read_anchor(ECAM);
+        let cp = fn_body(&ecam, "fn config_phys(");
+        assert!(cp.contains("offset > 0x0ffc"));
+        assert_eq!(
+            count_occurrences(&cp, "checked_add"),
+            3,
+            "config_phys checked_add legs drifted"
+        );
+        let seg = fn_body(&ecam, "fn enumerate_segment(");
+        // The break precedes the wrap — end_bus = 0xFF terminates.
+        let brk = seg.find("if bus == entry.end_bus").expect("end_bus break missing");
+        let wrap = seg.find("wrapping_add(1)").expect("wrapping_add missing");
+        assert!(brk < wrap, "bus wrap precedes the end_bus break");
+        let dw = fn_body(&ecam, "pub fn door_cfg_write_command(");
+        assert!(flat(&dw).contains("((current&0xffff)&!mask)|(value&mask)"));
+        let mcfg = read_anchor(MCFG);
+        let cb = fn_body(&mcfg, "pub fn config_base_for_bus(");
+        assert!(cb.contains("checked_add"));
+        assert!(cb.contains("bus < self.start_bus || bus > self.end_bus"));
+        // The domain gate: all three collectors route scope BDFs
+        // through PciBdf::new before any ECAM addressing.
+        let irq = read_anchor(INTERRUPT);
+        assert!(irq.contains("device > 31") && irq.contains("function > 7"));
+        let main = read_anchor(MAIN);
+        for col in [
+            "fn collect_endpoint_irq_probes(",
+            "fn collect_endpoint_bar_probes(",
+            "fn collect_endpoint_chain_probes(",
+        ] {
+            let body = fn_body(&main, col);
+            assert!(body.contains("PciBdf::new"), "{} lost the BDF gate", col);
+        }
+    }
+
+    /// Note anchors — the A-PCI-1 cells re-derive at HEAD.
+    #[test]
+    fn conformant_note_anchors() {
+        // A-1: enumerate_pci_semantics still has zero kernel/src
+        // call sites (the generic definition spells the name with
+        // `<`, so the `( call shape marks a real call site), and
+        // PciDevice carries no capability fields.
+        for root in ["kernel/src"] {
+            let dir = repo_root().join(root);
+            let mut stack = vec![dir];
+            while let Some(d) = stack.pop() {
+                for e in std::fs::read_dir(&d).expect("kernel/src unreadable") {
+                    let p = e.unwrap().path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else if p.extension().is_some_and(|x| x == "rs") {
+                        let bytes = std::fs::read(&p).expect("rs unreadable");
+                        let src = String::from_utf8_lossy(&bytes);
+                        assert!(
+                            !src.contains("enumerate_pci_semantics("),
+                            "{} calls enumerate_pci_semantics — A-1 re-aim",
+                            p.display()
+                        );
+                    }
+                }
+            }
+        }
+        let pe = read_anchor(PCI_ENUM);
+        assert!(pe.contains("pub fn enumerate_pci_semantics<"));
+        let dev = read_anchor(DEVICE);
+        assert!(
+            !dev.contains("msi") && !dev.contains("Msi") && !dev.contains("capab"),
+            "PciDevice gained capability fields — A-1 re-aim"
+        );
+        // A-2: the bar-probe collector carries no vendor gate; the
+        // sibling probe_endpoint refuses 0xFFFF.
+        let main = read_anchor(MAIN);
+        let bars = fn_body(&main, "fn collect_endpoint_bar_probes(");
+        assert!(
+            !bars.contains("vendor") && !bars.contains("0xffff"),
+            "bar-probe collector gained a vendor gate — A-2 re-aim"
+        );
+        let cc = read_anchor(CAPCHAIN);
+        let probe = fn_body(&cc, "pub fn probe_endpoint(");
+        assert!(probe.contains("INVALID_VENDOR_ID"));
+        // A-3: acpi/mod.rs read_u16/u32/u64 keep `offset + N`
+        // (non-checked) where madt.rs uses checked_add.
+        let m = read_anchor(ACPI_MOD);
+        let r16 = fn_body(&m, "pub(crate) fn read_u16(");
+        assert!(r16.contains("offset..offset + 2"));
+        let madt = read_anchor(MADT);
+        let m16 = fn_body(&madt, "fn read_u16(");
+        assert!(m16.contains("offset.checked_add(2)"));
+        // A-4: read_config_dump skips failed dwords; map_ecam_page
+        // .expects on OOM; truncated_devices is a log-once flag.
+        let ecam = read_anchor(ECAM);
+        let dump = fn_body(&ecam, "pub fn read_config_dump(");
+        assert!(flat(&dump).contains("Err(_)=>continue"));
+        assert!(ecam.contains("expect(\"[ECAM] page table OOM during MMIO mapping\")"));
+        let topo = read_anchor(TOPOLOGY);
+        assert!(topo.contains("truncated_devices"));
+        // A-5: PM_TMR_LEN==0 tolerated while PM_TMR_BLK is honored.
+        let fadt = read_anchor(FADT);
+        assert!(flat(&fadt).contains("pm_tmr_len!=0&&pm_tmr_len!=4"));
+        let hpet = read_anchor(HPET);
+        assert!(hpet.contains("checked_add"));
+    }
+
+    /// The `| audit-pci-1 |` row is the LAST row of `## U-ledger`
+    /// (only whitelisted families may follow) and carries the
+    /// lane's fields.
+    #[test]
+    fn ledger_row_at_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| audit-pci-1 |")
+            .expect("audit-pci-1 ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "audit/pci-1",
+            "AUDIT-REPORT-PCI-1.md",
+            "9b211cd9",
+            "findings-filed",
+            "F-PCI-1-1",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    t.starts_with("| audit-")
+                        || t.starts_with("| a-")
+                        || t.starts_with("| tcb-")
+                        || t.starts_with("| cnode-")
+                        || t.starts_with("| vmm-")
+                        || t.starts_with("| U")
+                        || t.starts_with("| sys")
+                        || t.starts_with("| virt-")
+                        || t.starts_with("| arch-")
+                        || t.starts_with("| boot-")
+                        || t.starts_with("| comp-")
+                        || t.starts_with("| ulib-")
+                        || t.starts_with("| ipc-")
+                        || t.starts_with("| mem-")
+                        || t.starts_with("| sch-")
+                        || t.starts_with("| cap-")
+                        || t.starts_with("| contrib")
+                        || t.starts_with("| G")
+                        || t.starts_with("| i")
+                        || t.starts_with("| u")
+                        || t.starts_with("| corr")
+                        || t.starts_with("| iommu-"),
+                    "ledger row after audit-pci-1 not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "METHOD", "PINS", "GATES", "VERDICT", "audit/pci-1",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// README tally counts twenty-five cycles with this report's row.
+    #[test]
+    fn readme_tally_counts_twentyfive() {
+        let readme = read_anchor(README_MD);
+        assert!(readme.contains("AUDIT-REPORT-PCI-1.md"));
+        let idx = readme
+            .find("findings-filed")
+            .expect("README tally line missing");
+        let tail = &readme[idx..];
+        let num_start = tail.find(char::is_numeric).expect("tally count missing");
+        let num_end = tail[num_start..]
+            .find(|c: char| !c.is_numeric())
+            .map(|i| num_start + i)
+            .unwrap();
+        let n: u32 = tail[num_start..num_end].parse().unwrap();
+        assert!(n >= 24, "README findings-filed tally {n} < 24");
+        assert!(readme.contains("| 25 |"), "README row 25 missing");
+        let row_pos = readme.find("| 25 |").unwrap();
+        let row_end = readme[row_pos..].find('\n').map(|i| row_pos + i).unwrap();
+        let row = &readme[row_pos..row_end];
+        assert!(row.contains("AUDIT-REPORT-PCI-1.md"));
+    }
+
+    /// Recount cell — kernel/src census at the audited tree.
+    #[test]
+    fn kernel_src_recount_cell() {
+        let root = repo_root().join("kernel/src");
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    loc += std::fs::read(&p)
+                        .expect("rs unreadable")
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count();
+                }
+            }
+        }
+        assert_eq!((files, loc), (246, 146_500), "kernel/src recount drifted");
+    }
+}
