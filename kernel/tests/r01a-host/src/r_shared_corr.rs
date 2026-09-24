@@ -399,7 +399,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last.starts_with("| audit-vfs-1 |")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
-                || last.starts_with("| a-vfs-corr |"),
+                || last.starts_with("| a-vfs-corr |")
+                // Re-aim (vfs-rev-1): the vfs review row may end.
+                || last.starts_with("| vfs-rev-1 |"),
             "the last U-ledger row is not | a-shared-corr |: {last}"
         );
         // Re-aim (audit-vfs-1): the content census targets this
@@ -459,7 +461,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || last.trim() == "pub mod r_vfs_rev1;",
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
     }
@@ -556,14 +560,16 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [44usize, 37, 35, 32, 31, 28, 38, 40, 27] {
+        // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
+        // the table's nine counts each grew +1 again.
+        for n in [45usize, 38, 36, 33, 32, 29, 39, 41, 28] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[44usize, 37, 35, 32, 31, 28, 38, 40, 27]"));
+        assert!(c1.contains("[45usize, 38, 36, 33, 32, 29, 39, 41, 28]"));
     }
 
     /// (xiii) kernel/src recount cell — this lane's F-SHARED-1-2 arm

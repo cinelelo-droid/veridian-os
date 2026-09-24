@@ -1,0 +1,54 @@
+TIMESTAMP: 2026-09-24T23:57:57Z
+RUNNER: vfs-rev-1 (adversarial + fidelity review of a-vfs-corr)
+BASE: hoplite/parion-f1e092d0 (4af294e7)
+BRANCH: rev/vfs-1
+COMMITS: 1 (vfs rev-1: ×3)
+SCOPE: kernel/tests + docs/vfs-rev-1.md + TRACK-U-NATIVE-USERLAND.md + this sidecar — zero provider/kernel bytes
+VERDICT: SOUND — findings-filed 0c/0M/2m/1n
+
+== gate: host suite (from /tmp, RUST_MIN_STACK=16777216) ==
+test result: ok. 4534 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2.89s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+all doctests ran in 0.15s; merged doctests compilation took 0.09s
+[exit 0]
+
+== gate: tools/check-abi-freeze.sh ==
+PASS: frozen surface identical to committed manifest
+[exit 0]
+
+== gate: cargo check -p veridian-kernel --target x86_64-unknown-none ==
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+[exit 0]
+
+== gate: cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program ==
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+[exit 0]
+
+== gate: cargo check -p veridian-shared ==
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+[exit 0]
+
+== gate: cargo check -p userland_rt ==
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+[exit 0]
+
+== gate: cargo check -p vfs_server ==
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+[exit 0]
+
+== gate: cargo check -p tmpfs ==
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+[exit 0]

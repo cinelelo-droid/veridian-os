@@ -122,7 +122,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.trim().starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
-                || last.trim().starts_with("| shared-rev-1"),
+                // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+                || last.trim().starts_with("| shared-rev-1") || last.trim().starts_with("| vfs-rev-1"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -185,7 +186,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || last.trim() == "pub mod r_vfs_rev1;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -589,7 +592,9 @@ mod tests {
         // corrective's END admit landed.
         // Re-aim (a-vfs-corr): every union grew +1 again — the
         // table now reads the post-corrective sizes.
-        for n in ["44", "37", "35", "32", "31", "28", "38", "40", "27"] {
+        // Re-aim (vfs-rev-1): every union grew +1 again — the
+        // table now reads the post-review sizes.
+        for n in ["45", "38", "36", "33", "32", "29", "39", "41", "28"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

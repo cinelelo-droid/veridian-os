@@ -9764,3 +9764,11 @@ pub mod r_vfs_audit1;
 //   provider gate census + the refused-class mint-attempt pins +
 //   union admissions + ledger/sidecar/recount bookkeeping.
 pub mod r_vfs_corr1;
+
+// ── lane `rev/vfs-1` (vfs-rev-1): adversarial + fidelity review of
+//   merged a-vfs-corr — per-finding verify pins + the STRUCTURAL arm
+//   census (per-arm arity derived from consumed out[i] indices — a new
+//   arm without a gate row trips it) + the client-arity cross-census +
+//   the dirent byte_len residual posture + union admissions + ledger/
+//   sidecar/recount bookkeeping.
+pub mod r_vfs_rev1;

@@ -565,7 +565,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last_any.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
-                || last_any.starts_with("| shared-rev-1"),
+                // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+                || last_any.starts_with("| shared-rev-1") || last_any.starts_with("| vfs-rev-1"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -637,7 +638,9 @@ mod tests {
                 || *last_mod == "pub mod r_shared_rev1;"
                 || *last_mod == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || *last_mod == "pub mod r_vfs_corr1;",
+                || *last_mod == "pub mod r_vfs_corr1;"
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || *last_mod == "pub mod r_vfs_rev1;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

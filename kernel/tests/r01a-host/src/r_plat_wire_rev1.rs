@@ -727,7 +727,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 30] = [
+        const FAMILIES: [&str; 31] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -759,6 +759,8 @@ mod tests {
             "| llm-",
             // Re-aim (shared-rev-1): the review lane's row lands at END.
             "| shared-rev-1",
+            // Re-aim (vfs-rev-1): the review lane's row lands at END.
+            "| vfs-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -788,7 +790,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 28] = [
+        const SUCCESSORS: [&str; 29] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -833,6 +835,8 @@ mod tests {
             "pub mod r_shared_rev1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
+            // Re-aim (vfs-rev-1): successor admitted at END.
+            "pub mod r_vfs_rev1;",
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
