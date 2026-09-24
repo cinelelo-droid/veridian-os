@@ -488,9 +488,19 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-vfs-corr |"),
+            last.starts_with("| a-vfs-corr |")
+                // Re-aim (vfs-rev-1): the vfs review row may end.
+                || last.starts_with("| vfs-rev-1 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
+        // Re-aim (vfs-rev-1): a successor row may hold END; the
+        // a-vfs-corr cells pin the a-vfs-corr row wherever it sits.
+        let own = rows
+            .iter()
+            .copied()
+            .chain(std::iter::once(last))
+            .find(|r| r.starts_with("| a-vfs-corr |"))
+            .expect("| a-vfs-corr | row missing");
         for m in [
             "corr/vfs-1",
             "corr vfs-1:",
@@ -499,7 +509,7 @@ mod tests {
             "r_vfs_corr1",
             "F-VFS-1-1",
         ] {
-            assert!(last.contains(m), "| a-vfs-corr | row missing {m}");
+            assert!(own.contains(m), "| a-vfs-corr | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -537,7 +547,9 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_vfs_corr1;",
+            last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || last.trim() == "pub mod r_vfs_rev1;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

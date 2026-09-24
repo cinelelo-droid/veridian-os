@@ -593,7 +593,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last_row.contains("| audit-vfs-1 |")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
-                || last_row.contains("| a-vfs-corr |"),
+                || last_row.contains("| a-vfs-corr |")
+                // Re-aim (vfs-rev-1): the vfs review row may end.
+                || last_row.contains("| vfs-rev-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

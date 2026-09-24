@@ -232,7 +232,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
-                || last.starts_with("| shared-rev-1"),
+                // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+                || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -289,7 +290,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || last.trim() == "pub mod r_vfs_rev1;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

@@ -587,7 +587,9 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_shared_rev1;")
                 || lib[last_pos..].starts_with("pub mod r_vfs_audit1;")
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_vfs_corr1;"),
+                || lib[last_pos..].starts_with("pub mod r_vfs_corr1;")
+                // Re-aim (vfs-rev-1): the vfs review mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_vfs_rev1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

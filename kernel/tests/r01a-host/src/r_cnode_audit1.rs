@@ -692,7 +692,8 @@ mod tests {
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
-                    t.starts_with("| shared-rev-1") ||
+                    // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
+                    t.starts_with("| shared-rev-1") || t.starts_with("| vfs-rev-1") ||
                     t.starts_with("| llm-") ||
                     t.starts_with("| audit-") ||
                     t.starts_with("| a-") ||
