@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn drain_order_starts_at_oldest_and_wraps() {
-        let pending = [0u8, 1, 3, 5];
+        let pending = [0u16, 1, 3, 5];
         // FRI = oldest pending record: pass starts there, wraps modulo NFR.
         let order = drain::drain_order(3, 8, &pending);
         assert_eq!(order.as_slice(), &[3, 5, 0, 1]);
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn drain_order_respects_pass_budget() {
-        let pending: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        let pending: [u16; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         let order = drain::drain_order(0, 16, &pending);
         assert_eq!(order.len(), FAULT_DRAIN_PASS_BUDGET);
         assert_eq!(order.as_slice(), &pending[..FAULT_DRAIN_PASS_BUDGET]);
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn drain_order_is_idempotent_across_repolls() {
-        let pending = [1u8, 4, 6];
+        let pending = [1u16, 4, 6];
         let first = drain::drain_order(4, 8, &pending);
         let second = drain::drain_order(4, 8, &pending);
         assert_eq!(first, second);

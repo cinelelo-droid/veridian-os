@@ -317,7 +317,9 @@ mod tests {
         for (file, lines) in [
             // Re-aim (cnode-r1-corr): +19 documented-dead comment
             // lines on the three registry twins → 10,740.
-            (SPACE_RS, 10740usize),
+            // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
+            // and the dma ledger legs added 19 lines.
+            (SPACE_RS, 10759usize),
             (CDT_RS, 423),
             (CNODE_RS, 242),
             (CAPABILITY_RS, 661),

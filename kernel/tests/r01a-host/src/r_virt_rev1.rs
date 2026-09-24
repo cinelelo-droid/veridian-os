@@ -125,7 +125,10 @@ mod tests {
         for needle in [
             "letarmed=crate::virtio::handoff::armed_notify_for_bdf(bdf);",
             "letdisarmed=crate::virtio::handoff::disarm_queue_for_bdf(bdf);",
-            "crate::virtio::handoff::with_entry(indexasu64,|entry|entry.queue_armed)",
+            // Re-aim (a-iommu-corr): F-IOMMU-1-9 folded the two-hold
+            // index→entry consult into the single-hold sibling — the
+            // armed predicate is now `armed_notify_for_bdf(..).is_some()`.
+            "crate::virtio::handoff::armed_notify_for_bdf(bdf).is_some()",
         ] {
             assert!(iommu.contains(needle), "drain-side VIRTIO consult `{needle}` moved");
         }

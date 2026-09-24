@@ -233,6 +233,14 @@ fn parse_rmrr(bytes: &[u8]) -> Result<Rmrr, AcpiError> {
     if bytes.len() < 24 {
         return Err(AcpiError::InvalidDmar);
     }
+    // F-IOMMU-1-14 (audit-iommu-1): read the RMRR reserved field the
+    // same way the rest of this parser reads them — nonzero reserved
+    // bytes are malformed input, not a flag to mask. Refusing is
+    // stricter than the audit's `&0xFE` candidate and matches
+    // `read_u16`'s own documented RMRR-reserved check (QEMU emits 0).
+    if read_u16(bytes, 4).ok_or(AcpiError::InvalidDmar)? != 0 {
+        return Err(AcpiError::InvalidDmar);
+    }
     let segment = read_u16(bytes, 6).ok_or(AcpiError::InvalidDmar)?;
     let base = read_u64(bytes, 8).ok_or(AcpiError::InvalidDmar)?;
     let limit = read_u64(bytes, 16).ok_or(AcpiError::InvalidDmar)?;

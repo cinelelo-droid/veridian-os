@@ -196,7 +196,7 @@ pub const fn cap_frcd_offset(cap: u64) -> u64 {
 }
 
 /// Byte offset of FRCD register `index` (0..NFR) — record `n` at base + n*16.
-pub const fn frcd_reg_offset(cap: u64, index: u8) -> u64 {
+pub const fn frcd_reg_offset(cap: u64, index: u16) -> u64 {
     cap_frcd_offset(cap) + index as u64 * 16
 }
 
@@ -211,8 +211,11 @@ pub const fn cap_psi(cap: u64) -> bool {
 }
 
 /// NFR [47:40]: number of fault-recording registers, encoded count-1.
-pub const fn cap_nfr(cap: u64) -> u8 {
-    (((cap >> 40) & 0xff) + 1) as u8
+/// F-IOMMU-1-6 (audit-iommu-1): widened to u16 — the NFR=0xFF encoding
+/// means 256 registers and a u8 cast wrapped it to 0 (the `as u8`
+/// silently truncated the +1).
+pub const fn cap_nfr(cap: u64) -> u16 {
+    (((cap >> 40) & 0xff) + 1) as u16
 }
 
 /// MAMV [53:48]: max address-mask value for IVA.AM.
@@ -424,7 +427,9 @@ pub struct VtdCaps {
     /// Page-selective IOTLB invalidation supported.
     pub psi: bool,
     /// Number of FRCD fault-recording registers (NFR + 1 decoded).
-    pub fault_regs: u8,
+    /// F-IOMMU-1-6 (audit-iommu-1): u16 — the 0xFF encoding is 256
+    /// registers, outside a u8's range.
+    pub fault_regs: u16,
     /// Byte offset of FRCD0 from the unit MMIO base (CAP.FRO * 16).
     pub frcd_offset: u64,
     /// Byte offset of the IVA register (ECAP.IRO * 16).
@@ -681,9 +686,16 @@ pub const SLPT_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
 pub const SLPT_48BIT_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
 
 /// Index of `iova` at SLPT `level` (3 = PML4, 2 = PDPT, 1 = PD, 0 = PT):
-/// `(iova >> (12 + 9*level)) & 0x1FF`.
+/// `(iova >> (12 + 9*level)) & 0x1FF`. A-IOMMU-1-4: the shift amount is
+/// bounded before the shift — an out-of-range `level` (≥6 shifts past
+/// u64) yields index 0 instead of a `const`-evaluable panic/UB shift.
 pub const fn slpt_index(iova: u64, level: u8) -> usize {
-    ((iova >> (12 + 9 * level as u64)) & 0x1FF) as usize
+    let shift = 12 + 9 * level as u32;
+    if shift >= 64 {
+        0
+    } else {
+        ((iova >> shift) & 0x1FF) as usize
+    }
 }
 
 /// A directory (non-leaf) entry pointing at the next-level 4 KiB table.

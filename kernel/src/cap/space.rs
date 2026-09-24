@@ -4257,6 +4257,25 @@ impl CapabilitySpace {
             ));
         }
 
+        // F-IOMMU-1-3 (audit-iommu-1): this door is bookkeeping-only — it
+        // mints a `DmaDomainObject.mappings` claim record but installs
+        // no translation. On a domain bound to a hardware IOMMU DID
+        // (`iommu_domain.is_some()` — stamped by
+        // `dma_domain_attach_device` after the hardware program
+        // succeeds, and never cleared) the two ledgers diverge by
+        // construction: this record could double-claim an IOVA the
+        // manager's `DmaDomain.mappings` already translates, and Ok
+        // would be a silent-success lie. Refuse the bound case; unbound
+        // domains keep the claim-ledger semantics the lifecycle/orphan
+        // machinery is built on. Unmap stays unrestricted — draining a
+        // stale claim record is subtractive bookkeeping, never a live
+        // translation install.
+        if domain.iommu_domain.is_some() {
+            return Err(DmaDomainError::InvalidState(
+                "DmaDomain bound to a hardware IOMMU domain — bookkeeping map refused",
+            ));
+        }
+
         // R0.8 §4 / Phase 24.5c: a domain created under a claim's bound
         // authority carries the claim's identity — a successful map is
         // delivered-cap use, the `Bound → Active` edge.

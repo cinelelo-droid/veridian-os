@@ -9215,9 +9215,9 @@ pub mod r_cnode_rev1;
 // did_supported-before-CE, hi-then-lo, note_sid-first,
 // armed_notify_for_bdf single-hold, attach_verdict, drain_order/
 // fsts_ack_mask, authorize, fence-before-flush, detach order),
-// the census cells (file LoC ×14 + dmar/ivrs, 41 strict unsafe sites,
+// the census cells (file LoC ×14 + dmar/ivrs, 47 strict unsafe sites,
 // bounds constants), the ledger-row-END + sidecar + README-tally
-// fields, and the 248/145,088 recount cell.
+// fields, and the 248/146,422 recount cell.
 pub mod r_iommu_audit1;
 // r_tcb_rev1 — review/tcb-1: the adversarial + fidelity review of
 // a-tcb-corr (REV-TCB-1). Pins prove the reviewed source truth: the
@@ -9254,3 +9254,14 @@ pub mod r_tcb_r1_corr;
 // censuses, note anchors, census cells, ledger-row-END + sidecar
 // fields, README tally, and the kernel/src recount cell.
 pub mod r_urt_audit1;
+// r_iommu_corr — a-iommu-corr (corr/iommu-1): the audit-iommu-1
+// corrective. Pins freeze the per-finding fixed truths (the total
+// map unwind + typed residue logs, the did-parameterized amd flush,
+// the DID-bound bookkeeping refusal, AlreadyMapped, staged
+// all-or-nothing records, u16 NFR/drain widths, the non-allocating
+// unmap walks, the internal IRTE unwind with provenance lease, the
+// nit set + A-4/A-5/A-6 note fixes), the behavioral cells (cap_nfr
+// 0xFF→256, drain_order u16, bound-domain InvalidState refusal +
+// unmap drain), the audit re-aim census, and this lane's
+// report/ledger-row-END/sidecar fields.
+pub mod r_iommu_corr;

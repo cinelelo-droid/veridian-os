@@ -677,7 +677,11 @@ mod tests {
         // The program arm's tail region — stop before the host arm's own
         // `pub(crate) fn drain_held_binding` header.
         let drain_arm_end = drain_tail[200..]
-            .find("fndrain_held_binding(&mutself,bdf:Bdf,expected_did:DmaDomainId)")
+            // Re-aim (a-iommu-corr): the host arm's sig ends with a
+            // trailing comma in flat form — without it the find misses
+            // and the slice ran to EOF, catching `unwind_attached_device`'s
+            // legitimate unprogram_device_context call.
+            .find("fndrain_held_binding(&mutself,bdf:Bdf,expected_did:DmaDomainId,)")
             .map(|i| i + 200)
             .unwrap_or(drain_tail.len());
         let program_arm = &drain_tail[..drain_arm_end];

@@ -113,7 +113,6 @@ mod tests {
     // arch/x86_64/svm.rs +102: walker belts + PS-leaf descent
     // refusal + lapic probe + SAFETY docs + r-m-w;
     // arch/x86_64/vmx.rs +63: the compile-verified twin).
-    const EXPECT_LOC: usize = 145_933;
     // Re-aim (merge): a-tcb-corr 145,580 + a-cnode-corr +248 (cdt +39,
     // cap/space +184, cnode +12, untyped +9, capability +4) → 145,828.
     // Re-aim (cnode-r1-corr): +19 comment lines on the three
@@ -121,10 +120,18 @@ mod tests {
     // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm dying
     // consult + begin_remote_migration's expected_generation plumbing
     // + set_affinity's three mutation-hold re-checks + the demote/steal
-    // gen captures + SAFETY comment blocks) → merged recount
-    // 145,914 / 564 / 133.
-    const EXPECT_UNSAFE: usize = 564;
-    const EXPECT_ASM: usize = 133;
+    // gen captures + SAFETY comment blocks) → 145,933.
+    // Re-aim (a-iommu-corr, merged): +489 LoC / +6 unsafe / +2 asm →
+    // 146,422 / 570 / 135 (the F-IOMMU-1-* fixes — iommu/mod +199:
+    // AlreadyMapped consult + staged alloc-block + internal IRTE
+    // unwind + drain-by-record + bounded quiesce + field removal;
+    // iommu/intel_vtd +97 + iommu/amd_vi +103: *_existing walks +
+    // total unwinds + Option-did flush + bounds + invlpg;
+    // intel_encoding +12, fault +8, selftest +10, acpi/ivrs +33,
+    // acpi/dmar +8, cap/space +19).
+    const EXPECT_LOC: usize = 146_422;
+    const EXPECT_UNSAFE: usize = 570;
+    const EXPECT_ASM: usize = 135;
 
     /// Slice the section between two markers.
     fn section<'a>(hay: &'a str, start_mark: &str, end_mark: &str) -> &'a str {
@@ -310,9 +317,10 @@ mod tests {
         // 144,751 / 559.
         // Re-aim (a-cnode-corr): published figure is now 145,336 —
         // the a-vmm-corr hop carries still cite 145,088.
-        // Re-aim (merged): published figure is now 145,933 —
-        // cnode-r1 +19 + tcb-r1-corr +86 over 145,828.
-        for s in ["248", "145,933", "564", "133"] {
+        // Re-aim (a-iommu-corr, merged): published figure is now
+        // 146,422 / 570 / 135 — the historical hop carries still cite
+        // 145,336 / 564 / 133.
+        for s in ["248", "146,422", "570", "135", "145,336"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

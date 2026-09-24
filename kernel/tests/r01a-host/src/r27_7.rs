@@ -224,7 +224,9 @@ mod tests {
         assert_eq!(FAULT_DRAIN_PASS_BUDGET, 8, "pass budget constant moved");
         assert!(fault.contains("FAULT_DRAIN_PASS_BUDGET: usize = 8"));
         assert!(
-            fault.contains("Vec<u8, FAULT_DRAIN_PASS_BUDGET>"),
+            // Re-aim (a-iommu-corr): the u16 widen typed the pending
+            // set u16 — the bound itself is unchanged.
+            fault.contains("Vec<u16, FAULT_DRAIN_PASS_BUDGET>"),
             "drain_order is capacity-bounded by the budget"
         );
         assert!(
@@ -241,7 +243,7 @@ mod tests {
         );
 
         // Behavioral legs on the pure fault-policy core.
-        let pending: [u8; 16] = core::array::from_fn(|i| i as u8);
+        let pending: [u16; 16] = core::array::from_fn(|i| i as u16);
         assert_eq!(
             drain_order(0, 16, &pending).len(),
             FAULT_DRAIN_PASS_BUDGET,

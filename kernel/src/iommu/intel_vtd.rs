@@ -704,6 +704,29 @@ unsafe fn slpt_leaf(
     Ok((table as *mut u64).add(slpt_index(iova, 0)))
 }
 
+/// Non-allocating read-only walk of the second-level table rooted at
+/// `root`: the leaf PTE slot for `iova`, or `None` when any level is
+/// not present. Never installs a table page — the unmap and
+/// mid-map-unwind paths clear leaves strictly by what is live, so a
+/// teardown can never mint phantom intermediate pages.
+/// (Inside the sealed `iommu-program` exception surface.)
+#[cfg(feature = "iommu-program")]
+unsafe fn slpt_leaf_existing(root: PhysAddr, iova: u64, aw: u8) -> Option<*mut u64> {
+    if iova > slpt_iova_limit(aw) {
+        return None;
+    }
+    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
+    for level in (1..aw_to_level(aw)).rev() {
+        let index = slpt_index(iova, level);
+        let entry = core::ptr::read_volatile((table as *const u64).add(index));
+        if entry & SLPT_PRESENT == 0 {
+            return None;
+        }
+        table = slpt_addr(entry) + DIRECT_MAP_OFFSET;
+    }
+    Some((table as *mut u64).add(slpt_index(iova, 0)))
+}
+
 /// Program one 4 KiB second-level mapping (leaf PTE).
 ///
 /// Phase 26.6 (F-20): a VT-d SLPT leaf carries only R and W permission
@@ -750,22 +773,66 @@ pub fn map_domain_range(
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
-        map_domain_page(
+        if let Err(err) = map_domain_page(
             manager,
             root,
             Iova(iova.0 + page * PAGE_SIZE),
             Hpa(hpa.0 + page * PAGE_SIZE),
             perms,
             aw,
-        )?;
+        ) {
+            // F-IOMMU-1-1 (audit-iommu-1): total unwind — a leaf
+            // installed in the SLPT is either recorded or torn down
+            // before `err` escapes; there is no third state. Reverse the
+            // installed prefix through the non-allocating walk, then
+            // invalidate so no cached copy of a cleared leaf outlives it.
+            // Each residue is serial-logged and the PRIMARY error
+            // propagates — the `gmem unwind residue:` shape.
+            let mut residue: u64 = 0;
+            let prefix_len = page * PAGE_SIZE;
+            if prefix_len != 0 {
+                if let Err(unwind_err) =
+                    unmap_domain_range(root, iova, prefix_len, aw)
+                {
+                    residue += 1;
+                    crate::serial_println!(
+                        "[IOMMU] map unwind residue: prefix clear {:?} at iova={:#x} len={:#x}",
+                        unwind_err,
+                        iova.0,
+                        prefix_len
+                    );
+                }
+            }
+            fence(Ordering::SeqCst);
+            if let Err(flush_err) = flush_global(manager) {
+                residue += 1;
+                crate::serial_println!(
+                    "[IOMMU] map unwind residue: invalidate {:?} at iova={:#x} len={:#x}",
+                    flush_err,
+                    iova.0,
+                    len
+                );
+            }
+            if residue != 0 {
+                crate::serial_println!(
+                    "[IOMMU] map unwind stranded {} residue(s) after {:?} at iova={:#x}",
+                    residue,
+                    err,
+                    iova.0
+                );
+            }
+            return Err(err);
+        }
     }
     Ok(())
 }
 
 /// Unmap a page-aligned IOVA range (clear leaf PTEs) at `aw` depth.
+/// F-IOMMU-1-7 (audit-iommu-1): the walk is non-allocating — an absent
+/// level means no live leaf, so teardown never mints the phantom
+/// intermediate pages the allocating walk would leave behind.
 #[cfg(feature = "iommu-program")]
 pub fn unmap_domain_range(
-    manager: &mut IommuManager,
     root: PhysAddr,
     iova: Iova,
     len: u64,
@@ -773,8 +840,9 @@ pub fn unmap_domain_range(
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
-        let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE, aw)? };
-        unsafe { core::ptr::write_volatile(leaf, 0) };
+        if let Some(leaf) = unsafe { slpt_leaf_existing(root, iova.0 + page * PAGE_SIZE, aw) } {
+            unsafe { core::ptr::write_volatile(leaf, 0) };
+        }
     }
     // F-10 (25.13b): the cleared leaves must be globally visible before
     // the caller's invalidate drops their cached copies — the same
@@ -1091,7 +1159,17 @@ fn qi_submit_sync(
     // before every submission, so a completed write can never alias a
     // pre-armed read (a 0 marker could).
     const MARKER: u32 = 0x51_00_51_00;
+    // F-IOMMU-1-11 (audit-iommu-1): the descriptor bound is a typed
+    // refusal, not debug-only — a batch that would wrap the queue
+    // refuses before any slot is written. On a later timeout the next
+    // submission re-reads IQH as its write position (the queue is
+    // stateless): a skewed head lands naturally mid-ring, the stale
+    // in-flight descriptors are never re-issued, and the re-armed
+    // status dword can never alias a stale completion write.
     debug_assert!(descs.len() + 1 < QI_QUEUE_ENTRIES);
+    if descs.len() + 1 >= QI_QUEUE_ENTRIES {
+        return Err(IommuError::CapacityFull);
+    }
     let head = qi_iqh_index(regs.read32(VT_D_IQH_REG));
     let queue = (invq.queue_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
     let status = (invq.status_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u32;
@@ -1541,6 +1619,13 @@ impl VtdRegs {
             return Err(IommuError::InvalidAcpiTable);
         }
         let page_phys = base & !(PAGE_SIZE - 1);
+        // F-IOMMU-1-14 (audit-iommu-1): the base must also not lie inside
+        // usable RAM — a register window overlapping memory the kernel
+        // owns is a bogus firmware claim and maps a device surface over
+        // live pages (fail closed, same polarity as `parse_drhd`).
+        if crate::cap::space::is_address_in_usable_ram(page_phys, PAGE_SIZE) {
+            return Err(IommuError::InvalidAcpiTable);
+        }
         let mut regs = Self {
             base: page_phys,
             mapped: 0,
@@ -1582,6 +1667,18 @@ impl VtdRegs {
             VMM.lock()
                 .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
                 .map_err(|_| IommuError::OutOfMemory)?;
+            // F-IOMMU-1-15 (audit-iommu-1): the same-VA re-map can leave a
+            // stale huge-page TLB entry cached from an earlier (huge)
+            // translation; the local invalidate drops it — cheap and
+            // LAPIC-independent (a remote shootdown is not needed: only
+            // the mapping core dereferences the window).
+            unsafe {
+                core::arch::asm!(
+                    "invlpg [{}]",
+                    in(reg) virt,
+                    options(nostack, preserves_flags)
+                );
+            }
             self.mapped += PAGE_SIZE;
         }
         Ok(())
@@ -1715,7 +1812,7 @@ pub fn drain_unit_faults(
     let regs = VtdRegs::map(unit.register_base)?;
 
     let fsts = regs.read32(VT_D_FSTS_REG);
-    let mut pending: heapless::Vec<u8, 256> = heapless::Vec::new();
+    let mut pending: heapless::Vec<u16, 256> = heapless::Vec::new();
     if fsts & FSTS_PPF != 0 {
         for index in 0..nfr {
             let Some(offset) = caps.frcd_offset(index) else {

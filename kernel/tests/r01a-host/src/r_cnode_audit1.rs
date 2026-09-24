@@ -182,10 +182,11 @@ mod tests {
         assert_eq!(untyped.lines().count(), 263, "untyped.rs LoC drift");
         assert_eq!(capmod.lines().count(), 178, "mod.rs LoC drift");
         assert_eq!(transfer.lines().count(), 9, "transfer_policy.rs LoC drift");
-        // Re-aim (cnode-r1-corr): +19 — the three F-CNODE-1-5
-        // documented-dead comment blocks on the registry twins
-        // (alloc_object/alloc_dma_domain ×5, place ×9); 10721 → 10740.
-        assert_eq!(space.lines().count(), 10740, "space.rs LoC drift");
+        // Re-aim (merged): cnode-r1-corr +19 (the three F-CNODE-1-5
+        // documented-dead comment blocks) + a-iommu-corr +19
+        // (F-IOMMU-1-3 bound-domain refusal + dma ledger legs);
+        // 10,721 → 10,759.
+        assert_eq!(space.lines().count(), 10759, "space.rs LoC drift");
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -769,8 +770,9 @@ mod tests {
         }
         // At d30f3dde (post-ipc-r1-corr merged truth): 248 / 144,763.
         // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-        // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
-        assert_eq!((files, loc), (248, 145_933), "kernel/src recount drifted");
+        // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933,
+        // + a-iommu-corr (+489) = merged truth 146,422.
+        assert_eq!((files, loc), (248, 146_422), "kernel/src recount drifted");
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

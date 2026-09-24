@@ -693,14 +693,16 @@ mod tests {
         // dying consult + begin_remote_migration gen plumbing +
         // set_affinity's three mutation-hold rechecks) → 145,914.
         // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
+        // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
+        // +6 unsafe / +2 asm! over the audit-merge figure.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 145_933, 564, 133),
-            "the post-a-cnode-corr merged recount cells drifted"
+            (248, 146_422, 570, 135),
+            "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 564;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 570;"));
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────
