@@ -332,8 +332,7 @@ mod tests {
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 22] = [
-        const SUCCESSORS: [&str; 16] = [
+        const SUCCESSORS: [&str; 23] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -355,7 +354,6 @@ mod tests {
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
-            // Re-aim (plat-wire-2-rev): the review lane's mod lands at END.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
         ];

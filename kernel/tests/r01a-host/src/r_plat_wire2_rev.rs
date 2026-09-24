@@ -388,15 +388,15 @@ mod tests {
     #[test]
     fn f1_successors_corruption_repaired() {
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 22),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 15),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 13),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 10),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 9),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 6),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 16),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 18),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 5),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 23),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 16),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 14),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 11),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 10),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 7),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 17),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 19),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 6),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -659,13 +659,18 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2_rev;")
             .expect("r_plat_wire2_rev mod missing");
-        assert!(
-            !lib[mine..]
-                .lines()
-                .skip(1)
-                .any(|l| l.trim_start().starts_with("pub mod ")),
-            "a pub mod line sits after r_plat_wire2_rev — it must be at END"
-        );
+        // Re-aim (u23-controlflow): r_u23 appended after — successor
+        // whitelist, own mod need not be last.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_u23;"];
+        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire2_rev: {t}"
+                );
+            }
+        }
         let prior = lib
             .find("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");

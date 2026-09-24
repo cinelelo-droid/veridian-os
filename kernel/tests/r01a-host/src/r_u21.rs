@@ -552,11 +552,9 @@ mod tests {
         // last row is whatever lane landed latest (U23 control flow
         // today); U21's own row still sits in the ledger.
         assert!(
-            last.starts_with("| U")
-                    || last.starts_with("| g"),
-            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
-            last.starts_with("| U"),
-            "the last U-ledger U-row must be a lane row (found: {last})"
+            last.starts_with("| U") || last.starts_with("| g")
+                || last.starts_with("| plat-"),
+            "the last U-ledger U-row must be a `| U`/`| g`/`| plat-` wave row (found: {last})"
         );
         assert!(
             rows.iter().any(|r| r.starts_with("| U21") && r.contains("userland/u21")),

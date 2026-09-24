@@ -431,17 +431,22 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Re-aim (u23-controlflow + successors): any `| U` wave row.
         assert!(
-            last.starts_with("| U24"),
-            "the last U-ledger U-row must be U24's (found: {last})"
+            last.starts_with("| U"),
+            "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U24"))
+            .expect("U24 row missing");
         for m in [
             "u/24-p8-arm",
             "docs/u24.md",
             "u24.cmd.txt",
             "demand",
         ] {
-            assert!(last.contains(m), "U24 row missing {m}");
+            assert!(mine.contains(m), "U24 row missing {m}");
         }
         // END position: no row of any family follows U24's.
         let all: Vec<&str> = tracker[led..]
@@ -450,8 +455,9 @@ mod tests {
             .collect();
         let last_any = all.last().expect("ledger is empty");
         assert!(
-            last_any.starts_with("| U24") || last_any.starts_with("| plat-"),
-            "the last U-ledger row must be U24's or a `| plat-` successor's (found: {last_any})"
+            last_any.starts_with("| U") || last_any.starts_with("| g")
+                || last_any.starts_with("| plat-"),
+            "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -488,7 +494,8 @@ mod tests {
         assert!(
             *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
-                || *last_mod == "pub mod r_plat_wire2_rev;",
+                || *last_mod == "pub mod r_plat_wire2_rev;"
+                || *last_mod == "pub mod r_u23;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

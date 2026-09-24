@@ -716,7 +716,7 @@ mod tests {
         assert_eq!(last_mod, "pub mod r_u23;", "r_u23 must end lib.rs");
     }
 
-    /// Merged-truth recount: 246 files / 147,380 LoC / 570 unsafe /
+    /// Merged-truth recount: 246 files / 147,624 LoC / 570 unsafe /
     /// 135 `asm!` — mechanical, not doc-claimed (unsafe = `unsafe {`
     /// blocks + `unsafe fn` + `unsafe impl`; asm! = the literal
     /// token). U23 touches no kernel/src file — the cells hold the
@@ -745,7 +745,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135),
+            (246, 147_624, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

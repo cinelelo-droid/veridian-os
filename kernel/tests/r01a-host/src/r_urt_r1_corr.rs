@@ -434,8 +434,7 @@ mod tests {
         // Successor-whitelist (architect merge): review/audit lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (ai-g17): `pub mod r_g17;` admitted to the whitelist.
-        const SUCCESSORS: [&str; 16] = [
-        const SUCCESSORS: [&str; 10] = [
+        const SUCCESSORS: [&str; 17] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -451,7 +450,6 @@ mod tests {
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
-            // Re-aim (plat-wire-2-rev): the review lane lands at END.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
         ];
