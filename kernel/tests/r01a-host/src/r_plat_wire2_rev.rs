@@ -404,16 +404,18 @@ mod tests {
         // to every union — each whitelist grew +1 again.
         // Re-aim (g18-r1-corr): the corrective lane appended
         // `r_g18_r1_corr` to every union — each size grows +1.
+        // Re-aim (llm-r1-rev): the review lane appended `r_llm_r1_rev`
+        // to every union — each size grows +1.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 33),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 26),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 24),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 21),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 20),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 17),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 27),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 29),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 16),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 34),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 27),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 25),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 22),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 21),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 18),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 28),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 30),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 17),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -757,7 +759,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 11] = [
+        const SUCCESSORS: [&str; 12] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -769,6 +771,13 @@ mod tests {
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
+            "pub mod r_llm_r1_rev;",
+        // Re-aim (llm-rev-1): successor admitted at END.
+        // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (llm-r1-corr): successor admitted at END.
+        // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
+        // Re-aim (llm-r1-rev): successor admitted at END.
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

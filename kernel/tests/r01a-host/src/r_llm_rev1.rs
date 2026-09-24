@@ -262,7 +262,10 @@ mod tests {
                 || last.trim() == "pub mod r_u27;"
                 || last.trim() == "pub mod r_g18_rev1;"
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || last.trim() == "pub mod r_g18_r1_corr;",
+                || last.trim() == "pub mod r_g18_r1_corr;"
+                || last.trim() == "pub mod r_llm_r1_corr;"
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_llm_r1_rev;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

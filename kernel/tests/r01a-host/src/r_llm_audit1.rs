@@ -1814,7 +1814,13 @@ mod tests {
         // lanes land at END — strict last-mod becomes a whitelist.
         // Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
         // END — strict last-mod becomes a whitelist.
-        const LAST_OK: [&str; 10] = [
+        // Re-aim (llm-rev-1): successor admitted at END.
+        // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (llm-r1-corr): successor admitted at END.
+        // Re-aim (u27): successor admitted at END.
+        // Re-aim (g18-r1-corr): successor admitted at END.
+        // Re-aim (llm-r1-rev): the review lane lands at END.
+        const LAST_OK: [&str; 11] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1825,11 +1831,7 @@ mod tests {
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
-        // Re-aim (llm-rev-1): successor admitted at END.
-        // Re-aim (g18-rev-1): successor admitted at END.
-        // Re-aim (llm-r1-corr): successor admitted at END.
-        // Re-aim (u27): successor admitted at END.
-        // Re-aim (g18-r1-corr): successor admitted at END.
+            "pub mod r_llm_r1_rev;",
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

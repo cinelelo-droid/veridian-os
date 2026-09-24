@@ -1,0 +1,116 @@
+# llm-r1-rev — adversarial + fidelity review of the merged
+# corr/llm-r1 corrective (40415ac6): the run_line_ok `$(` arm.
+# REVIEW, not correction — findings filed in docs/llm-r1-rev.md.
+# lane: rev/llm-r1 off hoplite/parion-f1e092d0 (merge tip 0d41254d)
+
+TIMESTAMP: 2026-09-24T14:20Z
+RUNNER: devin session devin-e4c07093b0ed4a34a7ea16080d001aad
+  (review lane — child of devin-39dfe67c83d44792932507a17506b3d0)
+BASE: hoplite/parion-f1e092d0 @ 0d41254d (llm-r1-corr merge tip)
+BRANCH: rev/llm-r1
+COMMITS:
+  rev llm-r1: ×3 — verdict REVISE — 0c/1M/1m/1n; pins
+  kernel/tests/r01a-host/src/r_llm_r1_rev.rs at lib.rs END,
+  `| llm-r1-rev |` row at ## U-ledger END, this sidecar;
+  equal-or-greater re-aims for every whitelist/cell the
+  appended mod/row trips.
+SCOPE: docs/llm-r1-rev.md (the filed findings); kernel/tests/
+  r01a-host/src/ (new pin file + equal-or-greater re-aims);
+  TRACK-U-NATIVE-USERLAND.md; kernel/logs/solo-integration/.
+  kernel/src, shared/, shell/, userland_rt/ UNTOUCHED — the
+  review pins findings at equal-or-greater only.
+METHOD: adversarial + fidelity review of the corr's seven
+  claims. (a) close-scan fidelity — run_subst_close and
+  u25_subst_close bodies extracted and compared byte-for-byte
+  modulo the enum name: verbatim twins, so all divergence
+  lives in call context. (b) gate-vs-grammar verdict diff on
+  the same strings — the gate censuses raw bytes, dispatch
+  censuses post-expansion text: F-LLM-R1-REV-2 (raw-head
+  divergences, all refuse-direction). (c) census membership
+  vs dispatch's arm table + u21 pipe-role census: F-LLM-R1-
+  REV-3 (mem/lookup non-verbs, pipe roles unmodeled at both
+  depths — all die typed inside dispatch). (d) effect-class
+  attack on the inner alphabet: echo's > / >> arms write
+  files through u14_write_gate and NAME=VAL assigns write the
+  SHELL_VAR_* table — F-LLM-R1-REV-1, the stated "no
+  mutation rides inside a span" invariant falsified by legs
+  the census admits. Consent display (con_write_escaped
+  \xNN), consumer order (run_verb_ok → run_line_ok →
+  TOOL_RUN_MAX → propose → cl == line reparse → exec_line),
+  purity, and cl == line byte-parity all VERIFIED.
+PINS: kernel/tests/r01a-host/src/r_llm_r1_rev.rs — 15 tests at
+  lib.rs END (`pub mod r_llm_r1_rev;`): own ledger-row /
+  mod-at-END / sidecar / report-filed cells;
+  twin_close_scan_byte_parity (bodies extracted, enum-name
+  normalized, assert_eq); f1_inner_mutation_legs_admitted_
+  probes (6 admitted legs — echo > tmp:x / >> tmp:x /
+  >x >>y / X=1 assigns — vs 18 refusal controls incl. every
+  named mutate head, assign-prefixed mutate, inner-chain
+  mutate); f1_mutation_mechanism_present (cmd_echo,
+  u14_write_gate<'a>, u19_store, SHELL_VAR_NAMES statics,
+  no `>` arm in run_line_gate); f2_assign_position_spans_
+  refuse_direction (x=$(echo 1) cat tmp:f, X=$(cat tmp:f),
+  $(echo cat) tmp:f, adjacent head spans — all refused,
+  dispatch-side expand/dispatch anchors pinned);
+  f3_name_only_census_gaps ($(mem)/$(lookup)/$(wc|echo)/
+  $(cat|cat)/touch tmp:x|cat admitted; no mem/lookup arms;
+  u21 census exists in dispatch); refusal_and_admit_classes_
+  reverified (15 refusals incl. nested/unclosed/quoted/dot-
+  source; 9 admissions incl. cat $(echo tmp:x));
+  gate_is_pure_across_calls (interleaved verdict stability +
+  no static/unsafe/&raw in run_line_gate);
+  consumer_order_and_consent_display_unchanged (cl==line
+  needle, call-site counts 1×, con_write_escaped \xNN);
+  corr_mechanism_still_verbatim (16 needles);
+  reaims_equal_or_greater_with_markers (23 files, ≥20
+  markers, prior admissions preserved, size table +1);
+  merged_recount_cell_at_truth.
+RE-AIMS (equal-or-greater, marked `Re-aim (llm-r1-rev)`):
+  14 SUCCESSORS unions +1 admit `pub mod r_llm_r1_rev;`
+  (r_g17 →13, r_u22 →14, r_u23 →9, r_iommu_r1_corr →32,
+  r_lo_rev1 →25, r_pci_rev1 →23, r_pci_rev1_corr →20,
+  r_plat_rev1 →19, r_plat_wire_rev1 →16, r_plat_wire_r1_corr
+  →15, r_plat_wire2 →11, r_plat_wire2_rev →10, r_urt_r1_corr
+  →26, r_urt_rev1 →28); 9 last-mod disjunctions admit it
+  (r_u22, r_u24, r_u25, r_u26, r_g18, r_g18_rev1,
+  r_llm_corr1, r_llm_rev1, r_llm_audit1); r_llm_r1_corr's
+  own cells → own-or-successor (own_mod_at_lib_end,
+  u_ledger_row_at_end); r_plat_wire2_rev size table +1 each.
+  No admission removed; `| llm-r1-rev |` rides the `| llm-`
+  prefix whitelists.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  cargo check -p veridian-kernel --features pci-program
+GATE RESULTS (actual invocations + verbatim tails):
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test
+      --manifest-path /home/ubuntu/repos/veridian-os/
+      kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 4358 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 3.37s
+      (baseline run during the review: 4357 passed / 1
+      failed — r_llm_corr1's size table missed the second
+      census copy, re-aimed before this commit)
+  $ tools/check-abi-freeze.sh
+    PASS: frozen surface identical to committed manifest
+    (review lane — no source bytes touched at all)
+  $ cargo check -p veridian-kernel
+    warning: `veridian-kernel` (bin "veridian-kernel")
+      generated 532 warnings
+        Finished `dev` profile [unoptimized + debuginfo]
+        target(s) in 13.15s
+  $ cargo check -p veridian-kernel --features pci-program
+    warning: `veridian-kernel` (bin "veridian-kernel")
+      generated 1014 warnings
+        Finished `dev` profile [unoptimized + debuginfo]
+        target(s) in 5.28s
+VERDICT: REVISE — 0c/1M/1m/1n (three findings filed in
+  docs/llm-r1-rev.md; all seven fidelity claims verified on
+  merged source; the span machinery itself is a verbatim
+  twin of dispatch's close-scan — the findings are the
+  census alphabet it now drives, not the scan).
+TCG: not run this lane — the findings' probes drive the
+  real run_line_ok directly (the verdict IS the function);
+  pin-anchored + production-function evidence is the
+  stronger class for this stack.
