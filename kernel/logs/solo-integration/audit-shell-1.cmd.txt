@@ -10,7 +10,7 @@
 
 TIMESTAMP: 2026-09-24
 RUNNER: devin (session devin-88595881de574dc9ad4507f839241cfa)
-BASE: hoplite/parion-f1e092d0 @ 2c58fb7a
+BASE: hoplite/parion-f1e092d0 @ a453befd (merged; lane work anchored at 2c58fb7a anchors — verified current)
 BRANCH: audit/shell-1
 COMMITS: audit shell-1: ×8
 SCOPE: shell/src/main.rs full read (all ~60 verbs + dispatch_line
@@ -110,8 +110,11 @@ GATES:
   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
     --lib
-    → test result: ok. 4377 passed; 0 failed; 19 ignored;
-      0 measured; 0 filtered out; finished in 2.81s
+    → test result: ok. 4392 passed; 0 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 2.74s
+      (post-merge tree — upstream tip advanced to `a453befd`
+      (llm-r1-rev) mid-lane; union-resolved per convention,
+      stricts re-aimed)
   bash tools/check-abi-freeze.sh
     → PASS: frozen surface identical to committed manifest
   cargo check -p veridian-kernel

@@ -104,6 +104,8 @@ mod tests {
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (successor lanes): a later lane's row lands at
         // END after this one — the gate admits own-or-successor.
+        // Re-aim (llm-r1-rev): the review lane's `| llm-r1-rev |`
+        // row lands at END after this one — own-or-successor.
         assert!(
             last.starts_with("| llm-r1-corr |")
                 || last.starts_with("| corr-")
@@ -112,7 +114,9 @@ mod tests {
                 // Re-aim (u27): a `| U` wave row may end the family.
                 || last.starts_with("| U")
                 // Re-aim (g18-r1-corr): the corrective's row lands at END.
-                || last.starts_with("| g18-"),
+                || last.starts_with("| g18-")
+                || last.starts_with("| audit-")
+                || last.starts_with("| llm-r1-rev |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -160,13 +164,18 @@ mod tests {
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
         // Re-aim (u27): the glob lane's mod may sit at END.
+        // Re-aim (u27): the glob lane's mod may sit at END.
+        // Re-aim (g18-r1-corr): the corrective's mod lands at END.
+        // Re-aim (llm-r1-rev): the review lane's mod lands at END.
         assert!(
             last.trim() == "pub mod r_llm_r1_corr;"
                 || last.trim() == "pub mod r_u27;"
                 // Re-aim (g18-r1-corr): the corrective's mod lands at END.
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || last.trim() == "pub mod r_s_audit2;",
+                || last.trim() == "pub mod r_s_audit2;"
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_llm_r1_rev;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

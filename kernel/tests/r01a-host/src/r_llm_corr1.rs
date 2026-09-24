@@ -230,7 +230,9 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || last.trim() == "pub mod r_s_audit2;",
+                || last.trim() == "pub mod r_s_audit2;"
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_llm_r1_rev;",
             "the last mod must be r_llm_corr1's or a successor's (found: {last})"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -710,10 +712,12 @@ mod tests {
         // size grew +1 again (equal-or-greater).
         // Re-aim (g18-r1-corr): every union admitted `r_g18_r1_corr`
         // — the table's nine counts each grew +1 again.
+        // Re-aim (llm-r1-rev): +r_llm_r1_rev landed in every
+        // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (audit-shell-1 w2): every union admitted `r_s_audit2`
         // — the table’s nine counts each grew +1 again.
-        for n in [34usize, 27, 25, 22, 21, 18, 28, 30, 17] {
+        for n in [35usize, 28, 26, 23, 22, 19, 29, 31, 18] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

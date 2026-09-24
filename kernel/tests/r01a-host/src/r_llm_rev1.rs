@@ -264,7 +264,9 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || last.trim() == "pub mod r_g18_r1_corr;"
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || last.trim() == "pub mod r_s_audit2;",
+                || last.trim() == "pub mod r_s_audit2;"
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_llm_r1_rev;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

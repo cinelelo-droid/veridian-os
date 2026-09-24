@@ -447,7 +447,9 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
                 || last == Some("pub mod r_g18_r1_corr;")
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || last == Some("pub mod r_s_audit2;"),
+                || last == Some("pub mod r_s_audit2;")
+                // Re-aim (llm-r1-rev): the review lane's mod lands at END.
+                || last == Some("pub mod r_llm_r1_rev;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
