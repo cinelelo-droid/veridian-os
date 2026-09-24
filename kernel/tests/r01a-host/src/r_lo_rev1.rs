@@ -535,11 +535,16 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|m| m.trim()),
-            Some("pub mod r_lo_rev1;"),
-            "r_lo_rev1 must be the last pub mod of lib.rs"
-        );
+        // Successor-whitelist (architect merge): later lanes append
+        // whitelisted mods below r_lo_rev1.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_pci_audit1;"];
+        let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                "unexpected mod after r_lo_rev1: {m}"
+            );
+        }
     }
 
     /// The corrective's pins match merged truth — the re-aimed
