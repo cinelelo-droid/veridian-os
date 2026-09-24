@@ -607,6 +607,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!((files, loc), (248, 145_847), "kernel/src recount drifted");
+        // Re-aimed (architect merge): lane-cut 145,847 + tcb-r1-corr
+        // +86 sched = merged truth 145,933.
+        assert_eq!((files, loc), (248, 145_933), "kernel/src recount drifted");
     }
 }
