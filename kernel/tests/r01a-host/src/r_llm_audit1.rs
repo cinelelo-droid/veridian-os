@@ -1,58 +1,70 @@
-//! Lane `audit/llm-1` (audit-llm-1): the eighth external adversarial
-//! audit cycle — the `llm_agent` inference surface: the bench domain
-//! itself (`llm_agent/src/main.rs` + `microtensor.rs`), the real
-//! engine layer the commissioned scope names (`assist_engine/` —
-//! model reader + ggml blocks, tokenizer, decode engine + forward
-//! impls + sampler), `crates/microtensor-kv-cache/` (ring/paged/
-//! multi/layout/planner), the prompt/memory/transcript splice path
-//! (`shared/src/assist_toolcall.rs`, `userland_rt/src/toolcall.rs`,
-//! `assistant/src/main.rs`), and the G6 quant migrator
-//! (`tools/gguf_quantize.py`). Conventions replicated verbatim from
-//! the d3/vfs/shell/init/assist cycles. The pins are the structural
-//! cells the report's `findings-filed` verdict stands on. Audit
-//! lanes fix nothing outside their own pins file.
+//! Lane `audit/llm-1` (audit-llm-1): the twenty-sixth external
+//! adversarial audit cycle — the SECOND pass over the AI engine
+//! stack the eighth cycle scoped: `assist_engine/` (decode
+//! gguf_model/stub forward impls + engine + sampler + scratch +
+//! weights streams; model reader + ggml blocks; tokenizer
+//! BPE/SPM/pretok/bytes/vocab), `assistant/src/main.rs` (the
+//! ask/provider domain: stage_weights armed pulls, stream_fetch
+//! SEEK+bulk legs, the grant carve, mbx_turn, provider_server),
+//! `llm_agent/` (the bench domain + wire legs), and the
+//! tool-authority stack (`shared/src/assist_toolcall.rs` grammar +
+//! `userland_rt/src/toolcall.rs` exec + `shell/src/main.rs`
+//! ShellConfirmGate/`dispatch_line`). The eighth cycle's
+//! F-LLM-1-1..8 (all FIXED by `a-llm-corr`) keep their re-aimed
+//! pins verbatim below; this cycle's findings continue the ledger
+//! at F-LLM-1-9. Conventions replicated verbatim from the
+//! d3/vfs/shell/init/assist cycles. Audit lanes fix nothing outside
+//! their own pins file.
 //!
 //! What the pins prove without booting:
 //!
-//!   * the report exists at `docs/audits/AUDIT-REPORT-LLM-1.md`,
-//!     names the audited tree `477f4447`, covers all five
-//!     commissioned surfaces with a verdict, and carries every
-//!     required section;
-//!   * all eight findings carry the entry fields (surface, stream,
+//!   * the new report exists at `docs/audit/AUDIT-LLM-1.md`, names
+//!     the audited tree `b97e1b56`, covers all commissioned
+//!     surfaces with a verdict, and carries every required
+//!     section; the prior cycle's report still exists at
+//!     `docs/audits/AUDIT-REPORT-LLM-1.md` with its own tally;
+//!   * F-LLM-1-9..16 carry the entry fields (surface, stream,
 //!     reach, bound analysis, severity + trigger sketch, owner
 //!     suggestion) plus `Audit lane does not fix`;
-//!   * every load-bearing anchor re-derives at HEAD by content
-//!     search — F-LLM-1-1's `8 + n` header wrap (the unbounded
-//!     `read_unaligned` u64 + `base_ptr.add(8 + n)` + the
-//!     alignment-only gate + the unconditional caller + the loader's
-//!     `Option` staging), F-LLM-1-2's forbidden `pos =
-//!     kv.len_tokens()` at BOTH real forward impls vs the ring's
-//!     contract comment and saturating len, F-LLM-1-3's
-//!     ungenerationed `JOB_DONE_BITS` + proceed-on-timeout waits,
-//!     F-LLM-1-4's i8 `nibble − zero_point` at the scalar and AVX2
-//!     legs, F-LLM-1-5's absent-blob arm, F-LLM-1-7's inverted
-//!     nibble order vs `microtensor-core` + the GGML pack,
-//!     F-LLM-1-8's paged return wart + planner display wrap;
-//!   * host-side models for the arithmetic arms (`8+n` wrap lands
-//!     an aligned `base+4`; i8 `nibble − zp` wraps at the extremes;
-//!     `len_tokens` saturates while `head_token` wraps — the
-//!     `pos` freeze);
-//!   * the conformant surfaces' anchors hold (GGUF reader bounds,
-//!     ggml block census + byte_size fail-closed, engine stop
-//!     bounds, tokenizer loop shrink, transcript u16 walk +
-//!     provenance witness, engine-per-turn splice, ctx carve bound,
-//!     `fail_on_context_full: true` in the shipped domain);
-//!   * the bound-check census: explicit bound checks enumerated and
-//!     counted per audited surface;
-//!   * the `| audit-llm-1 |` row is the last row of `## G-ledger`
-//!     and the sidecar exists at the convention path.
+//!   * every new-finding load-bearing anchor re-derives at HEAD:
+//!     F-LLM-1-9's five-of-nine scratch gate + `≥`-vs-`==` copy arm
+//!     + pub `Scratch` fields + `dequant_row`'s unbounded `dst`;
+//!     F-LLM-1-10's stub `scores < cfg.context` bound vs gguf's
+//!     `kv.capacity_tokens()` + whole-slice `rmsnorm`/`ff` spans;
+//!     F-LLM-1-11's first-token `run_verb`/`run_verb_ok` vs
+//!     `dispatch_line`'s `;`/`&&`/`||`/`|` chain segmentation;
+//!     F-LLM-1-12's `stream_fetch` SEEK ACK-without-echo-check arm
+//!     beside the same file's verified `(r >> 32) != n` arm;
+//!     F-LLM-1-13's `byte_size`-accepted no-dequant gtypes vs the
+//!     doc's fail-close claim; F-LLM-1-14's `pos as f32` RoPE arm
+//!     at both impls; F-LLM-1-15's retire-vs-in-flight ordering;
+//!     F-LLM-1-16's verbatim consent-display write;
+//!   * the re-aimed F-LLM-1-1..8 anchors all still hold at HEAD
+//!     (the `a-llm-corr` fixes are pinned present — `r_llm_corr`'s
+//!     own pin requires ≥9 `a-llm-corr` markers + all eight fids);
+//!   * the conformant surfaces' anchors hold (reader disjointness,
+//!     ggml fail-closed byte_size, engine stop bounds, tokenizer
+//!     loop shrink, the armed-pull sentinel classes, compose's
+//!     `+? more` stamp, mem_name_ok's namespace grammar, ring
+//!     pos_head, SPM len==vocab);
+//!   * the cluster census (per-crate file/LoC counts) and the tool
+//!     alphabet recount (TOOL_VERBS=15 + TOOL_RUN_VERBS=9 vs the
+//!     conformance grammar);
+//!   * the `| audit-llm-1 |` row is the last row of `## U-ledger`
+//!     (the prior G-ledger row stays under `## G-ledger`), the
+//!     sidecar exists at the convention path, `pub mod
+//!     r_llm_audit1;` is lib.rs's last decl, and the merged
+//!     kernel/src recount cell stays at merged truth (this lane
+//!     adds no kernel/src lines).
 
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{read_anchor, repo_root};
 
-    const REPORT_MD: &str = "docs/audits/AUDIT-REPORT-LLM-1.md";
+    const REPORT_MD: &str = "docs/audit/AUDIT-LLM-1.md";
+    const PRIOR_REPORT_MD: &str = "docs/audits/AUDIT-REPORT-LLM-1.md";
     const ASSESSMENT: &str = "AI-PILLAR-ASSESSMENT.md";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/audit-llm-1.cmd.txt";
     const LLM_MAIN: &str = "llm_agent/src/main.rs";
     const LLM_MT: &str = "llm_agent/src/microtensor.rs";
@@ -62,41 +74,89 @@ mod tests {
     const STUB: &str = "assist_engine/decode/src/stub.rs";
     const ENGINE: &str = "assist_engine/decode/src/engine.rs";
     const SAMPLER: &str = "assist_engine/decode/src/sampler.rs";
+    const SCRATCH: &str = "assist_engine/decode/src/scratch.rs";
     const RING: &str = "crates/microtensor-kv-cache/src/ring.rs";
     const PAGED: &str = "crates/microtensor-kv-cache/src/paged.rs";
     const PLANNER: &str = "crates/microtensor-kv-cache/src/planner.rs";
+    const MULTI: &str = "crates/microtensor-kv-cache/src/multi.rs";
     const CORE_I4: &str = "crates/microtensor-core/src/quant/int4.rs";
     const TOOLCALL_SHARED: &str = "shared/src/assist_toolcall.rs";
+    const TOOLCALL_URT: &str = "userland_rt/src/toolcall.rs";
     const ASSISTANT: &str = "assistant/src/main.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const ASK: &str = "user/ask/src/main.rs";
     const LOADER: &str = "init/src/loader.rs";
     const LIBVERIDIAN_TYPES: &str = "libveridian/src/types.rs";
     const INIT_MAIN: &str = "init/src/main.rs";
     const QUANT_PY: &str = "tools/gguf_quantize.py";
     const BPE: &str = "assist_engine/tokenizer/src/bpe.rs";
     const SPM: &str = "assist_engine/tokenizer/src/spm.rs";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
-    fn g_ledger() -> String {
-        read_anchor(ASSESSMENT)
-            .split("## G-ledger")
-            .nth(1)
-            .expect("## G-ledger missing")
-            .to_string()
+    /// Slice a function body by signature needle -> the next `fn `.
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = tail[1..]
+            .find("\n    fn ")
+            .map(|i| 1 + i)
+            .unwrap_or(tail.len());
+        &tail[..end]
     }
+
+    /// Slice between two markers.
+    fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} missing"));
+        let e = src[s..]
+            .find(end)
+            .map(|i| s + i)
+            .unwrap_or(src.len());
+        &src[s..e]
+    }
+
+    fn assert_in_order(hay: &str, markers: &[&str]) {
+        let mut prev = 0usize;
+        for m in markers {
+            let idx = hay[prev..]
+                .find(m)
+                .map(|i| prev + i)
+                .unwrap_or_else(|| panic!("{m} not found"));
+            assert!(idx >= prev, "{m} out of order");
+            prev = idx + m.len();
+        }
+    }
+
+    fn u_ledger() -> String {
+        // `find` + slice — a split().nth(1) would truncate at the
+        // `## U-ledger` mentions inside earlier rows' prose.
+        let tracker = read_anchor(TRACKER);
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
+        tracker[pos..].to_string()
+    }
+
+    fn g_ledger() -> String {
+        let assessment = read_anchor(ASSESSMENT);
+        let pos = assessment.find("## G-ledger").expect("## G-ledger missing");
+        assessment[pos..].to_string()
+    }
+
+    // ── lane artifacts ──────────────────────────────────────────────
 
     /// The report exists at the convention path, names the audited
     /// tree, covers every commissioned surface with a verdict, and
-    /// carries the mandated sections.
+    /// carries the mandated sections + every new finding id.
     #[test]
     fn report_present_with_surface_rows_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
-            "477f4447",
+            "b97e1b56",
             "findings-filed",
             "## A. Surfaces table",
+            "## B. Surface dispositions",
             "## C. Coverage matrix",
             "## E. Findings summary",
             "## F. Context register",
@@ -105,32 +165,47 @@ mod tests {
             "## I. Verdict",
             "llm_agent/src/microtensor.rs",
             "assist_engine/decode/src/gguf_model.rs",
-            "crates/microtensor-kv-cache/src/ring.rs",
+            "assist_engine/decode/src/stub.rs",
+            "crates/microtensor-kv-cache/src/",
             "shared/src/assist_toolcall.rs",
-            "tools/gguf_quantize.py",
-            "#### F-LLM-1-1",
-            "#### F-LLM-1-2",
-            "#### F-LLM-1-3",
-            "#### F-LLM-1-4",
-            "#### F-LLM-1-5",
-            "#### F-LLM-1-6",
-            "#### F-LLM-1-7",
-            "#### F-LLM-1-8",
-            "0c/2M/2m/4n",
+            "userland_rt/src/toolcall.rs",
+            "shell/src/main.rs",
+            "assistant/src/main.rs",
+            "#### F-LLM-1-9",
+            "#### F-LLM-1-10",
+            "#### F-LLM-1-11",
+            "#### F-LLM-1-12",
+            "#### F-LLM-1-13",
+            "#### F-LLM-1-14",
+            "#### F-LLM-1-15",
+            "#### F-LLM-1-16",
+            "0c/0M/4m/4n",
         ] {
             assert!(report.contains(needle), "report missing `{needle}`");
         }
+        // The prior cycle's report survives untouched — the same
+        // lane id's first-cycle tally lives under docs/audits/.
+        let prior = read_anchor(PRIOR_REPORT_MD);
+        for needle in ["477f4447", "0c/2M/2m/4n", "#### F-LLM-1-8"] {
+            assert!(prior.contains(needle), "prior report missing `{needle}`");
+        }
     }
 
-    /// Every finding entry carries the full field block — surface,
-    /// stream, reach, bound analysis, severity + trigger sketch,
-    /// owner suggestion — plus the audit-lane disclaimer.
+    /// Every new finding entry carries the full field block —
+    /// surface, stream, reach, bound analysis, severity + trigger
+    /// sketch, owner suggestion — plus the audit-lane disclaimer.
     #[test]
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-LLM-1-1", "F-LLM-1-2", "F-LLM-1-3", "F-LLM-1-4", "F-LLM-1-5",
-            "F-LLM-1-6", "F-LLM-1-7", "F-LLM-1-8",
+            "F-LLM-1-9",
+            "F-LLM-1-10",
+            "F-LLM-1-11",
+            "F-LLM-1-12",
+            "F-LLM-1-13",
+            "F-LLM-1-14",
+            "F-LLM-1-15",
+            "F-LLM-1-16",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
@@ -147,6 +222,7 @@ mod tests {
                 "**bound analysis:**",
                 "**severity + trigger sketch:**",
                 "**owner suggestion:**",
+                "Audit lane does not fix",
             ] {
                 assert!(
                     entry.contains(field),
@@ -155,6 +231,8 @@ mod tests {
             }
         }
     }
+
+    // ── F-LLM-1-1..8: the a-llm-corr fixes, pinned at HEAD ─────────
 
     /// F-LLM-1-1 — `from_safetensors_ptr` reads the file's own u64
     /// header length, computes `base + 8 + n` unchecked, gates only
@@ -167,6 +245,8 @@ mod tests {
     /// `[data_off, staged_len)`, the alignment gate is kept, and the
     /// caller probes the loader's always-mapped descriptor page for
     /// the staged length. Any violation → `WeightsError` refusal.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_1_safetensors_header_wrap_and_no_extent() {
         let mt = flat(&read_anchor(LLM_MT));
@@ -259,6 +339,8 @@ mod tests {
     /// token, never saturating, reset in `clear`). RoPE angles
     /// stay unique post-cap instead of recycling at
     /// `capacity_tokens`.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_2_wrap_mode_rope_pos_freeze() {
         for (file, name) in [(GGUF_MODEL, "gguf_model"), (STUB, "stub")] {
@@ -351,6 +433,9 @@ mod tests {
     /// newer wait); both waits return `bool` and a timeout refuses
     /// the job loudly; the published pointer set is cleared after
     /// consume/refuse and late claimants null-check it.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim. (The retire's
+    /// residual lifetime gap is this cycle's F-LLM-1-15.)
     #[test]
     fn f_llm_1_3_smp_done_bits_not_generation_stamped() {
         let main = flat(&read_anchor(LLM_MAIN));
@@ -398,6 +483,8 @@ mod tests {
     /// matching the GGML dequant semantics the code claims: the
     /// full i8 × i8 domain can never wrap an i32 result. The
     /// `zero_point: i8` contract field is unchanged.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_4_i8_zero_point_wrap() {
         let mt = flat(&read_anchor(LLM_MT));
@@ -439,6 +526,8 @@ mod tests {
     /// AgentKind::Llm, and the domain's `staged_weights_len` probe
     /// refuses the weights legs on `staged_len == 0` — an absent
     /// blob is a typed refusal, never a faulting read.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_5_absent_weights_boot_fault() {
         let init = flat(&read_anchor(INIT_MAIN));
@@ -587,6 +676,8 @@ mod tests {
     /// now decodes even→LOW like `microtensor-core`, and the smoke
     /// fabricates an asymmetric `0x12` byte so the leg actually
     /// exercises the order.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_7_nibble_convention_inversion() {
         let mt = read_anchor(LLM_MT);
@@ -640,6 +731,8 @@ mod tests {
     /// Re-aimed (a-llm-corr): resolved — paged returns the physical
     /// slot just written (ring's contract), and all four planner
     /// display ceilings use `saturating_add`.
+    /// Re-aimed (audit-llm-1 second pass): anchors re-derived at
+    /// `b97e1b56` — the fix still holds verbatim.
     #[test]
     fn f_llm_1_8_paged_return_and_planner_wrap() {
         let paged = flat(&read_anchor(PAGED));
@@ -663,6 +756,534 @@ mod tests {
             2,
             "the planner mib saturating display moved"
         );
+    }
+
+    // ── F-LLM-1-9..16: this cycle's findings, pinned at HEAD ──────
+
+    /// F-LLM-1-9 (m) — `forward()`'s scratch gate verifies five of
+    /// nine consumed buffers; `xn`/`v_all`/`attn`/`ff` ride
+    /// unchecked into `rmsnorm`/`matvec` slice writes; `x` is
+    /// gated `≥` but consumed `==` (`copy_from_slice` panics on
+    /// length mismatch); `Scratch`'s fields are `pub` and
+    /// `dequant_row` is `pub` with `dst` never bounded against
+    /// `k`. The promised `BufferTooSmall` typed refusal is the
+    /// mechanism — the panic sites are what an unchecked field
+    /// delivers. Pin asserts the gate's exact five fields, the
+    /// `≥`-vs-`==` asymmetry, the pub-field surface, and the
+    /// absent `dst.len()` bound.
+    #[test]
+    fn f_llm_1_9_forward_gate_five_of_nine() {
+        let gm = flat(&read_anchor(GGUF_MODEL));
+        // The gate enumerates exactly five fields.
+        for needle in [
+            "scratch.logits.len()<cfg.vocab",
+            "||scratch.x.len()<cfg.dim",
+            "||scratch.q.len()<cfg.n_heads*cfg.head_dim",
+            "||scratch.k_all.len()<cfg.kv_heads*cfg.head_dim",
+            "||scratch.scores.len()<kv.capacity_tokens()",
+        ] {
+            assert!(gm.contains(needle), "gguf gate field `{needle}` moved");
+        }
+        // The four consumed-but-ungated fields never appear inside
+        // the gate expression — the window between the gate's first
+        // needle and the BufferTooSmall return carries no xn/v_all/
+        // attn/ff bound.
+        let gate = between(
+            &gm,
+            "scratch.logits.len()<cfg.vocab",
+            "returnErr(DecodeError::BufferTooSmall)",
+        );
+        for field in ["xn", "v_all", "attn", "ff.len"] {
+            assert!(
+                !gate.contains(field),
+                "the gguf gate learned a `{field}` bound — the finding's mechanism changed"
+            );
+        }
+        // The `≥`-vs-`==` arm: x is gated `<` then copied `==`.
+        assert!(
+            gm.contains("scratch.x.copy_from_slice(&self.arena.row[..cfg.dim]);"),
+            "the exact-length x copy moved"
+        );
+        // The consumed-unchecked spans (the panic sites).
+        assert!(
+            gm.contains("scratch.xn[..cfg.dim]") && gm.contains("scratch.v_all"),
+            "the unchecked xn/v_all consumption sites moved"
+        );
+        // `Scratch`'s fields are pub — caller-constructible and
+        // caller-resizable outside ScratchPlan.
+        let sc = flat(&read_anchor(SCRATCH));
+        for field in [
+            "pubx:&'amut[f32],",
+            "pubxn:&'amut[f32],",
+            "pubq:&'amut[f32],",
+            "pubk_all:&'amut[f32],",
+            "pubv_all:&'amut[f32],",
+            "pubattn:&'amut[f32],",
+            "pubscores:&'amut[f32],",
+            "pubff:&'amut[f32],",
+            "publogits:&'amut[f32],",
+        ] {
+            assert!(sc.contains(field), "Scratch field `{field}` moved");
+        }
+        // `dequant_row` is pub and never bounds `dst` against `k` —
+        // the same public-contract class one level down.
+        let raw = read_anchor(GGUF_MODEL);
+        let dq = fn_body(&raw, "pub fn dequant_row");
+        assert!(
+            !dq.contains("dst.len()"),
+            "dequant_row learned a dst bound — the finding's mechanism changed"
+        );
+        // The stub's gate is the same five fields (its own
+        // divergence is F-LLM-1-10).
+        let stub = flat(&read_anchor(STUB));
+        assert!(
+            stub.contains("scratch.logits.len()<cfg.vocab")
+                && stub.contains("||scratch.x.len()<cfg.dim"),
+            "the stub's five-field gate moved"
+        );
+        let stub_gate = between(
+            &stub,
+            "scratch.logits.len()<cfg.vocab",
+            "returnErr(DecodeError::BufferTooSmall)",
+        );
+        for field in ["xn", "v_all", "attn", "ff.len"] {
+            assert!(
+                !stub_gate.contains(field),
+                "the stub gate learned a `{field}` bound"
+            );
+        }
+    }
+
+    /// F-LLM-1-10 (m) — the stub's scores bound checks
+    /// `cfg.context` where gguf checks `kv.capacity_tokens()`: an
+    /// over-capacity ring passes the gate then `scores[t]`/
+    /// `softmax[..len]` panic; and the stub's `rmsnorm`/`ff`
+    /// whole-slice spans diverge from gguf's `..cfg.dim`/`..hidden`
+    /// bounds. The parity impl checks a different variable than it
+    /// consumes.
+    #[test]
+    fn f_llm_1_10_stub_parity_wrong_variable() {
+        let stub = flat(&read_anchor(STUB));
+        assert!(
+            stub.contains("||scratch.scores.len()<cfg.context"),
+            "the stub's cfg.context scores bound moved"
+        );
+        assert!(
+            !stub.contains("scratch.scores.len()<kv.capacity_tokens()"),
+            "the stub adopted the capacity bound — the finding's mechanism changed"
+        );
+        let gm = flat(&read_anchor(GGUF_MODEL));
+        assert!(
+            gm.contains("||scratch.scores.len()<kv.capacity_tokens()"),
+            "the gguf capacity bound moved"
+        );
+        // The consumed bound is `len = kv.len_tokens()` — the
+        // ring's live length, not cfg.context.
+        assert!(
+            stub.contains("letlen=kv.len_tokens();"),
+            "the stub's len derivation moved"
+        );
+        assert!(
+            stub.contains("scratch.scores[t]=") && stub.contains("scratch.scores[..len]"),
+            "the stub's scores[t]/softmax[..len] indexing moved"
+        );
+        // Whole-slice arms vs gguf's bounded slices.
+        assert_eq!(
+            stub.matches("rmsnorm(scratch.x,").count(),
+            3,
+            "the stub's whole-slice rmsnorm count moved"
+        );
+        assert!(
+            stub.contains("forvinscratch.ff.iter_mut()"),
+            "the stub's whole-slice ff relu moved"
+        );
+        // gguf's bounded equivalents.
+        assert!(
+            gm.contains("rmsnorm(&scratch.x[..cfg.dim],&self.arena.row[..cfg.dim],eps,&mutscratch.xn[..cfg.dim])"),
+            "gguf's bounded rmsnorm arm moved"
+        );
+        // Host model — ring capacity C > cfg.context D, scores
+        // sized D: after D+1 pushes len = D+1 ≤ C and scores[D]
+        // indexes past the gate's bound.
+        let cfg_context = 4usize;
+        let capacity = 8usize;
+        let scores = vec![0.0f32; cfg_context];
+        let mut len = 0usize;
+        for _ in 0..capacity {
+            if len < capacity {
+                len += 1;
+            }
+        }
+        // t = cfg_context passes 0..len but is out of scores.
+        assert!(cfg_context < len, "the ring can fill past cfg.context");
+        assert_eq!(scores.len(), cfg_context);
+        assert!(scores.get(cfg_context).is_none(), "t = cfg.context is OOB");
+    }
+
+    /// F-LLM-1-11 (m) — `run_verb_ok` membership-tests the line's
+    /// FIRST token only; the confirmed line then rides
+    /// `dispatch_line`'s `;`/`&&`/`||`/`|` segmentation into the
+    /// full shell alphabet — the documented family refusal holds
+    /// only for segment 0.
+    #[test]
+    fn f_llm_1_11_run_verb_first_token_only() {
+        let shared = flat(&read_anchor(TOOLCALL_SHARED));
+        for needle in [
+            "pubfnrun_verb(line:&str)->&str{",
+            "matchline.find(''){",          // ' ' flattens to ''
+            "Some(i)=>&line[..i],",
+            "pubfnrun_verb_ok(verb:&str)->bool{",
+            "TOOL_RUN_VERBS.contains(&verb)",
+        ] {
+            assert!(shared.contains(needle), "run_verb anchor `{needle}` moved");
+        }
+        // The nine-verb mutate family is verbatim.
+        assert!(
+            shared.contains("TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]"),
+            "the TOOL_RUN_VERBS alphabet moved"
+        );
+        // The exec layer's ordering — verb check on the WHOLE line's
+        // first token, then bound, then propose, then exec.
+        let urt = flat(&read_anchor(TOOLCALL_URT));
+        assert_in_order(
+            &urt,
+            &[
+                "tc::ToolCall::Run{line}=>{",
+                "letverb=tc::run_verb(line);",
+                "if!tc::run_verb_ok(verb){",
+            ],
+        );
+        // dispatch_line's segmentation — `;` + `&&`/`||` split +
+        // bare `|` → pipe sentinel — every segment reaches dispatch.
+        let shell = flat(&read_anchor(SHELL));
+        for needle in [
+            "fndispatch_line(con:u64,line:&[u8])->bool{",
+            "b==b'&'&&line.get(i+1)==Some(&b'&')",
+            "b==b'|'&&line.get(i+1)==Some(&b'|')",
+            "ifb==b';'||wide.is_some()",
+            "ifb==b'|'{",
+            "fndispatch(con:u64,line:&[u8])->bool{",
+        ] {
+            assert!(
+                shell.contains(needle),
+                "dispatch_line chain anchor `{needle}` moved"
+            );
+        }
+        // The tail segments' alphabet — verbs outside
+        // TOOL_RUN_VERBS reachable via dispatch.
+        for verb in [
+            "\"run\"=>cmd_run(con,",
+            "\"kill\"=>cmd_kill(con,arg)",
+            "\"edit\"|\"ed\"=>{",
+            "\"ask\"=>cmd_ask(con,",
+            "\"set\"=>cmd_set(con,",
+            "\"unset\"=>cmd_unset(con,",
+            "\"tool\"=>cmd_tool(con,",
+        ] {
+            assert!(shell.contains(verb), "dispatch verb `{verb}` moved");
+        }
+        // NoConfirm at BOTH ask-domain tool_loop sites — the
+        // console-less leg's only answer is confirm-required (the
+        // work order's axis-7 question: no mutation path under ask).
+        let ask = flat(&read_anchor(ASK));
+        assert_eq!(
+            ask.matches("toolcall::NoConfirm").count(),
+            2,
+            "ask's NoConfirm gate census moved"
+        );
+        assert!(
+            !ask.contains("ShellConfirmGate"),
+            "ask gained a console gate — the no-mutation answer changed"
+        );
+    }
+
+    /// F-LLM-1-12 (m) — `stream_fetch` classifies the SEEK reply's
+    /// ERR/ACK classes but never compares the echoed `new_off`
+    /// (`r >> 32`) against the requested offset — the wire's
+    /// `ACK | new_off<<32` reply is the server's CLAMPED cursor,
+    /// and the same file's write arm verifies the same field —
+    /// asymmetric reply verification on the fetch leg.
+    #[test]
+    fn f_llm_1_12_stream_fetch_seek_echo_unverified() {
+        let raw = read_anchor(ASSISTANT);
+        let body = fn_body(&raw, "fn stream_fetch(");
+        let f = flat(body);
+        for needle in [
+            "D3_VFS_SEEK,fd,D3_VFS_SEEK_SET,off",
+            "ifr&0xffff_ffff!=D3_OP_ACK{returnErr(D3_VFS_ERR_IO);}",
+            "Ok(got)ifgot<want=>returnErr(D3_VFS_ERR_IO),",
+        ] {
+            assert!(f.contains(needle), "stream_fetch arm `{needle}` moved");
+        }
+        // The echo is never read inside the fetch leg.
+        assert!(
+            !f.contains(">>32"),
+            "stream_fetch learned the new_off echo check — the finding's mechanism changed"
+        );
+        // The contrast: the same file's write arm verifies the
+        // echoed field — the convention exists.
+        let all = flat(&raw);
+        assert!(
+            all.contains("ifr&0xffff_ffff!=D3_OP_ACK||(r>>32)!=nasu64{"),
+            "the write arm's `(r >> 32) != n` verification moved"
+        );
+        // The wire's clamp semantics — the reply carries the
+        // server's real cursor.
+        let vfs = read_anchor("vfs_server/src/main.rs");
+        assert!(
+            vfs.contains("clamped reposition, replies")
+                && vfs.contains("`ACK | new_off << 32`"),
+            "the SEEK contract's clamped-echo doc moved"
+        );
+        // The docstring's own claim — "pins the cursor" only when
+        // the echo is compared. (The doc wraps a `///` line between
+        // the reply and `reply pins`.)
+        assert!(
+            all.contains("SEEK's`ACK|new_off<<32`")
+                && all.contains("replypinsthecursor"),
+            "the stream_fetch doc's pin-the-cursor claim moved"
+        );
+    }
+
+    /// F-LLM-1-13 (n) — `bind()` accepts ggml types with no row
+    /// dequant path: `gt.byte_size(k)` succeeds for the direct types
+    /// (I8/I16/I32/I64/F64/F16) so the documented load-time
+    /// fail-close actually fires lazily at `dequant_row`'s `_` arm.
+    /// The doc's claim is a phase — the refusal is honest but late.
+    #[test]
+    fn f_llm_1_13_lazy_gtype_refusal() {
+        let raw = read_anchor(GGUF_MODEL);
+        // The doc's claim.
+        assert!(
+            flat(&raw).contains("aggmltypewithoutadequantpath"),
+            "the loader doc's fail-close claim moved"
+        );
+        // bind() sizes rows via byte_size — no dequant-path check.
+        let bind = fn_body(&raw, "fn bind(");
+        let bf = flat(bind);
+        assert!(
+            bf.contains("gt.byte_size(k)"),
+            "bind's byte_size sizing moved"
+        );
+        // (The comment word "dequant" appears in bind's arena sizing;
+        // the mechanism check is that bind never CALLS a dequant gate.)
+        assert!(
+            !bf.contains("dequant_row(") && !bf.contains("has_row"),
+            "bind learned a dequant-path gate — the finding's mechanism changed"
+        );
+        // The lazy refusal — reached only mid-forward.
+        assert!(
+            flat(&raw).contains("_=>returnErr(DecodeError::BadModel(\"ggmltypewithoutrowdequant\"))"),
+            "dequant_row's lazy BadModel arm moved"
+        );
+        // The direct types byte_size accepts (the bind-OK set
+        // beyond the seven dequant arms).
+        let ggml = flat(&read_anchor(GGML));
+        for t in ["Self::I8", "Self::I16", "Self::I32"] {
+            assert!(
+                ggml.contains(t),
+                "the non-dequant ggml type `{t}` census moved"
+            );
+        }
+    }
+
+    /// F-LLM-1-14 (n) — RoPE's `pos as f32 * freq` carries the f32
+    /// mantissa's 24-bit ceiling: pos_head is an unbounded absolute
+    /// counter, so positions past 2^24 alias adjacent tokens to
+    /// identical angles — unreachable at the shipped carve
+    /// (ctx_cap ≤ model_ctx) but unbounded in the mechanism's
+    /// advertised wrap mode.
+    #[test]
+    fn f_llm_1_14_rope_f32_pos_ceiling() {
+        for (file, name) in [(GGUF_MODEL, "gguf_model"), (STUB, "stub")] {
+            let src = flat(&read_anchor(file));
+            assert!(
+                src.contains("letang=posasf32*freq;"),
+                "{name}'s `pos as f32` RoPE arm moved"
+            );
+        }
+        // pos_head is unbounded by design (the F-LLM-1-2 fix) —
+        // the f32 ceiling sits on the wrap path the counter serves.
+        let ring = flat(&read_anchor(RING));
+        assert!(
+            ring.contains("pos_head:usize,") && ring.contains("self.pos_head+=1;"),
+            "the unbounded pos_head counter moved"
+        );
+        // Host model — adjacent positions alias at f32 resolution.
+        assert_eq!(
+            (1usize << 24) as f32,
+            ((1usize << 24) + 1) as f32,
+            "the 2^24 f32 alias model"
+        );
+        assert_ne!((1usize << 22) as f32, ((1usize << 22) + 1) as f32);
+    }
+
+    /// F-LLM-1-15 (n) — `run_smp_*` retires the published pointer
+    /// set after consume/refuse (fences late claimants via the
+    /// null-check) but nothing fences an IN-FLIGHT claimant against
+    /// the caller's buffers dying: the worker loads the pointers
+    /// once at job start, and `wait_for_worker_idle` appears only
+    /// at publish-prep — never between timeout and retire.
+    #[test]
+    fn f_llm_1_15_smp_retire_vs_in_flight_claimant() {
+        let main = flat(&read_anchor(LLM_MAIN));
+        // The claim loads once into locals, then null-checks — the
+        // fence covers only a claimant that loads AFTER retire.
+        for needle in [
+            "leta_ptr=JOB_A_PTR.load(Ordering::Relaxed)as*constf32;",
+            "letc_ptr=JOB_C_PTR.load(Ordering::Relaxed)as*mutf32;",
+            "ifa_ptr.is_null()||b_ptr.is_null()||c_ptr.is_null(){",
+        ] {
+            assert!(main.contains(needle), "worker claim arm `{needle}` moved");
+        }
+        // The retire arms — immediately post-wait, no idle drain
+        // between `wait_for_workers` and the pointer stores.
+        let refused_or_consumed = between(
+            &main,
+            "letok=wait_for_workers(active,job_gen);",
+            "JOB_C_PTR.store(0,Ordering::Relaxed);",
+        );
+        assert!(
+            !refused_or_consumed.contains("wait_for_worker_idle"),
+            "an idle-drain arm appeared between wait and retire — re-derive F-LLM-1-15"
+        );
+        assert!(
+            main.matches("JOB_C_PTR.store(0,Ordering::Relaxed);").count() >= 2,
+            "a retire arm moved"
+        );
+        // The bench tensors are caller locals — their drop is the
+        // unfenced edge the finding names.
+        assert!(
+            main.contains("letbench32_a=make_bench_tensor(32,0.25);"),
+            "the caller-local bench tensors moved"
+        );
+    }
+
+    /// F-LLM-1-16 (n) — `propose` writes the model's raw run line
+    /// to the console verbatim: control bytes render inside the
+    /// consent surface between `assist-run:` and `confirm? [y/n]`.
+    #[test]
+    fn f_llm_1_16_propose_writes_raw_line() {
+        let raw = read_anchor(SHELL);
+        let body = fn_body(&raw, "fn propose(");
+        let f = flat(body);
+        for needle in [
+            "con_write(self.con,b\"\\r\\nassist-run:\")",
+            "con_write(self.con,line);",
+            "con_write(self.con,b\"\\r\\nconfirm?[y/n]\")",
+        ] {
+            assert!(f.contains(needle), "propose arm `{needle}` moved");
+        }
+        // No escaping layer: the line's bytes go to the terminal as
+        // written — no printable-only filter inside propose.
+        assert!(
+            !f.contains("escape") && !f.contains("is_ascii"),
+            "propose learned a sanitization leg — the finding's mechanism changed"
+        );
+        let all = flat(&raw);
+        assert!(
+            all.contains("constCONFIRM_LINE_MAX:usize=8;"),
+            "the bounded confirm answer moved"
+        );
+    }
+
+    // ── censuses + conformant surfaces ─────────────────────────────
+
+    /// The cluster census — per-crate file/LoC counts at HEAD.
+    /// Counted mechanically (newline-terminated lines), not
+    /// doc-claimed.
+    #[test]
+    fn cluster_census() {
+        let count = |rel: &str| -> usize {
+            std::fs::read(repo_root().join(rel))
+                .unwrap_or_else(|_| panic!("{rel} unreadable"))
+                .iter()
+                .filter(|&&b| b == b'\n')
+                .count()
+        };
+        // assist_engine/decode — nine files.
+        let decode = [
+            ("assist_engine/decode/src/engine.rs", 140),
+            ("assist_engine/decode/src/error.rs", 68),
+            ("assist_engine/decode/src/gguf_model.rs", 679),
+            ("assist_engine/decode/src/lib.rs", 32),
+            ("assist_engine/decode/src/model.rs", 78),
+            ("assist_engine/decode/src/sampler.rs", 26),
+            ("assist_engine/decode/src/scratch.rs", 97),
+            ("assist_engine/decode/src/stub.rs", 438),
+            ("assist_engine/decode/src/weights.rs", 144),
+        ];
+        let mut total = 0usize;
+        for (f, n) in decode {
+            assert_eq!(count(f), n, "{f} line count drifted");
+            total += n;
+        }
+        assert_eq!(total, 1_702, "decode cluster total drifted");
+        let model = [
+            ("assist_engine/model/src/error.rs", 63),
+            ("assist_engine/model/src/ggml.rs", 303),
+            ("assist_engine/model/src/lib.rs", 22),
+            ("assist_engine/model/src/reader.rs", 432),
+            ("assist_engine/model/src/value.rs", 328),
+        ];
+        total = 0;
+        for (f, n) in model {
+            assert_eq!(count(f), n, "{f} line count drifted");
+            total += n;
+        }
+        assert_eq!(total, 1_148, "model cluster total drifted");
+        let tokenizer = [
+            ("assist_engine/tokenizer/src/bpe.rs", 164),
+            ("assist_engine/tokenizer/src/bytes.rs", 113),
+            ("assist_engine/tokenizer/src/error.rs", 43),
+            ("assist_engine/tokenizer/src/lib.rs", 26),
+            ("assist_engine/tokenizer/src/pretok.rs", 496),
+            ("assist_engine/tokenizer/src/spm.rs", 330),
+            ("assist_engine/tokenizer/src/vocab.rs", 213),
+        ];
+        total = 0;
+        for (f, n) in tokenizer {
+            assert_eq!(count(f), n, "{f} line count drifted");
+            total += n;
+        }
+        assert_eq!(total, 1_385, "tokenizer cluster total drifted");
+        let llm_agent = [
+            ("llm_agent/src/main.rs", 836),
+            ("llm_agent/src/microtensor.rs", 733),
+            ("llm_agent/src/kv_cache_smoke.rs", 14),
+            ("llm_agent/src/microtensor_core_smoke.rs", 14),
+        ];
+        total = 0;
+        for (f, n) in llm_agent {
+            assert_eq!(count(f), n, "{f} line count drifted");
+            total += n;
+        }
+        assert_eq!(total, 1_597, "llm_agent cluster total drifted");
+        assert_eq!(count("assistant/src/main.rs"), 3_495);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 959);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_352);
+        // The tool-verb alphabets vs the conformance grammar —
+        // the 15+9 census the report's coverage matrix stands on.
+        let shared = flat(&read_anchor(TOOLCALL_SHARED));
+        assert!(
+            shared.contains("pubconstTOOL_VERBS:[&str;15]="),
+            "the TOOL_VERBS alphabet size moved"
+        );
+        assert!(
+            shared.contains("TOOL_RUN_VERBS:[&str;9]="),
+            "the TOOL_RUN_VERBS alphabet size moved"
+        );
+        for needle in [
+            "TOOL_BUDGET:u32=4",
+            "TOOL_RUN_MAX:u32=2",
+            "TOOL_TAG_MAX:usize=96",
+            "TOOL_TAG_INNER_MAX:usize=TOOL_TAG_MAX-TOOL_TAG_CLOSE.len();",
+            "TOOL_RUN_LINE_MAX:usize=TOOL_TAG_INNER_MAX-TOOL_CONFIRM_PREFIX.len();",
+            "TOOL_CALL_MAX:usize=TOOL_TAG_MAX;",
+            "TOOL_RESULT_MAX:usize=896",
+        ] {
+            assert!(shared.contains(needle), "tool bound `{needle}` moved");
+        }
     }
 
     /// The dequant block census: five ggml block types with their
@@ -796,7 +1417,10 @@ mod tests {
 
     /// The conformant surfaces' anchors hold — the transcript
     /// bound-walk + witness, engine-per-turn splice, ctx carve
-    /// bound, tokenizer loop shrink, GGUF extent bound.
+    /// bound, tokenizer loop shrink, GGUF extent bound, the armed
+    /// pull's sentinel classes, the compose `+? more` stamp, the
+    /// mem-name grammar, the SPM vocab-length gate, and the
+    /// multi-seq cache's shared-block CoW refusal.
     #[test]
     fn conformant_surfaces_hold() {
         let assistant = flat(&read_anchor(ASSISTANT));
@@ -837,6 +1461,42 @@ mod tests {
             reader.contains("checked_add"),
             "the reader's checked arithmetic moved"
         );
+        // The armed-pull sentinel discipline — Done only when the
+        // sentinel arrives with got ≥ want.
+        let urt = flat(&read_anchor(TOOLCALL_URT));
+        for needle in [
+            "PullDrain::Done{",
+            "PullDrain::Ambiguous{",
+            "PullDrain::Lapsed{",
+            "PullDrain::Overrun{",
+            "push_refuse_ambiguity(",
+            "\"refusedwire-ambiguity\"",
+        ] {
+            assert!(urt.contains(needle), "pull sentinel class `{needle}` moved");
+        }
+        // mem_name_ok — the `assist_mem_<slug>` namespace grammar.
+        let shared = flat(&read_anchor(TOOLCALL_SHARED));
+        assert!(
+            shared.contains("pubfnmem_name_ok(name:&str)->bool{")
+                && shared.contains("TOOL_WRITE_PREFIX"),
+            "the mem-name grammar moved"
+        );
+        // The multi-seq cache's CoW refusal + validate-then-mutate
+        // fork.
+        let multi = flat(&read_anchor(MULTI));
+        for needle in [
+            "KvCacheError::SharedBlockWrite",
+            "ref_counts[physical_block_index]>1",
+            "fork_sequence_prefix(",
+            "KvCacheError::RefCountOverflow",
+        ] {
+            assert!(multi.contains(needle), "multi-seq anchor `{needle}` moved");
+        }
+        // find_tag's first-`[[tool:`-wins + tag window bounds.
+        assert!(
+            shared.contains("TOOL_TAG_OPEN"),
+            "the tool-tag open needle moved"
+        );
     }
 
     /// The coverage matrix rows + bound-class columns exist.
@@ -844,36 +1504,49 @@ mod tests {
     fn coverage_matrix_rows() {
         let report = read_anchor(REPORT_MD);
         for row in [
-            "`from_safetensors_ptr`",
-            "GGUF reader/ggml",
-            "dequant blocks",
-            "tokenizer",
-            "decode engine + forward",
-            "KV ring/paged/multi/planner",
-            "prompt/memory/transcript",
-            "SMP job protocol",
-            "arena carve (ctx=36)",
-            "llm_agent IPC surface",
+            "gguf_model forward",
+            "dequant_row/bind",
+            "stub forward",
+            "engine/sampler/scratch",
+            "reader/value/ggml",
+            "tokenizer ×5",
+            "weights.rs Pulled",
+            "assist_toolcall grammar",
+            "toolcall exec/tool_loop",
+            "assistant main",
+            "shell gate/dispatch",
+            "llm_agent",
+            "kv-cache ×5",
         ] {
             assert!(report.contains(row), "coverage row `{row}` missing");
         }
         for col in [
-            "untrusted-input arithmetic",
-            "bound gaps",
-            "silent truncation",
-            "dead declarations",
-            "fail-open paths",
+            "untrusted-parse",
+            "shape-product overflow",
+            "KV/wrap",
+            "tokenizer-mint",
+            "pull legs",
+            "sampling",
+            "verb alphabet",
+            "arena re-check",
+            "wire legs",
+            "index arithmetic",
         ] {
             assert!(report.contains(col), "coverage column `{col}` missing");
         }
     }
 
-    /// This lane's own row is the last row of `## G-ledger` and the
+    // ── ledger + sidecar + lib.rs + merged recount ────────────────
+
+    /// This lane's own row is the LAST row of `## U-ledger`
+    /// (successor lanes append below it under the family
+    /// whitelists); the prior cycle's `| audit-llm-1 |` row stays
+    /// in `## G-ledger` with `| a-llm-corr |` after it; and the
     /// sidecar exists at the convention path with the required
     /// fields.
     #[test]
     fn ledger_row_at_end_and_sidecar_fields() {
-        let ledger = g_ledger();
+        let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
@@ -882,35 +1555,129 @@ mod tests {
         let pos = rows
             .iter()
             .position(|l| l.starts_with("| audit-llm-1 |"))
-            .expect("the audit-llm-1 ledger row is gone");
-        // The row after audit-llm-1 must be a successor lane
-        // (review `G-` or corrective `a-`/`corr` family) appended
-        // at END — or nothing at all.
-        let next_row = rows.get(pos + 1).copied();
-        assert!(
-            next_row.is_none()
-                || next_row.unwrap().starts_with("| G")
-                || next_row.unwrap().starts_with("| a-"),
-            "an unexpected G-ledger row follows audit-llm-1: {next_row:?}"
-        );
+            .expect("the audit-llm-1 U-ledger row is missing");
         let row = rows[pos];
-        for needle in ["audit-llm-1", "audit/llm-1", "audit llm-1:"] {
-            assert!(row.contains(needle), "audit-llm-1 row missing `{needle}`");
+        for needle in [
+            "audit-llm-1",
+            "audit/llm-1",
+            "audit llm-1:",
+            "AUDIT-LLM-1.md",
+            "r_llm_audit1",
+            "audit-llm-1.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
+        // END position: only successor-family rows may follow.
+        const FAMILIES: [&str; 28] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-",
+            "| pci-", "| plat-", "| lo-", "| mem-", "| sch-", "| cap-",
+            "| contrib", "| G", "| i", "| u", "| corr", "| iommu-", "| lo",
+            "| pci", "| g",
+        ];
+        for next_row in &rows[pos + 1..] {
+            assert!(
+                FAMILIES.iter().any(|f| next_row.starts_with(f)),
+                "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
+            );
+        }
+        // The prior cycle's G-ledger row survives — the same lane
+        // id's first-cycle record stays under `## G-ledger`, with
+        // the corrective's row following it.
+        let gledger = g_ledger();
+        let mut grows: Vec<&str> = gledger
+            .lines()
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .collect();
+        grows.retain(|l| !l.starts_with("|-"));
+        let apos = grows
+            .iter()
+            .position(|l| l.starts_with("| audit-llm-1 |"))
+            .expect("the prior audit-llm-1 G-ledger row is gone");
+        let cpos = grows
+            .iter()
+            .position(|l| l.starts_with("| a-llm-corr |"))
+            .expect("the a-llm-corr G-ledger row is gone");
+        assert!(cpos > apos, "a-llm-corr must follow audit-llm-1");
+        // The sidecar carries the convention fields.
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar = std::fs::read_to_string(&sidecar_path)
-            .expect("sidecar unreadable");
+        let sidecar =
+            std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",
             "BASE:",
             "BRANCH: audit/llm-1",
+            "COMMITS:",
             "SCOPE:",
-            "VERDICT:",
+            "METHOD:",
+            "PINS:",
             "GATES:",
+            "VERDICT:",
         ] {
             assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
         }
+    }
+
+    /// `pub mod r_llm_audit1;` is the LAST pub mod of lib.rs — the
+    /// END convention this lane's placement claims.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let mine = mods
+            .iter()
+            .position(|l| l.trim() == "pub mod r_llm_audit1;")
+            .expect("r_llm_audit1 not registered in lib.rs");
+        assert_eq!(
+            *mods.last().expect("no mods"),
+            "pub mod r_llm_audit1;",
+            "r_llm_audit1 must sit at lib.rs END (successor lanes re-aim)"
+        );
+        // It sits exactly once.
+        assert_eq!(
+            mods.iter().filter(|l| l.trim() == "pub mod r_llm_audit1;").count(),
+            1,
+            "r_llm_audit1 declared more than once"
+        );
+        let _ = mine;
+    }
+
+    /// Merged-truth recount: 246 files / 147,624 LoC / 570 unsafe /
+    /// 135 `asm!` — mechanical, not doc-claimed (unsafe = `unsafe {`
+    /// blocks + `unsafe fn` + `unsafe impl`; asm! = the literal
+    /// token). This lane adds NO kernel/src lines — the cell stays
+    /// at the merged value verbatim.
+    #[test]
+    fn recount_cells_merged_truth() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_624, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
+            "kernel/src recount drifted off merged truth"
+        );
     }
 }

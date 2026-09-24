@@ -536,9 +536,13 @@ mod tests {
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (ai-g17): `| g` wave rows may follow.
         // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
+        // Re-aim (audit-llm-1): `| audit-` family rows may follow.
         assert!(
-            last_any.starts_with("| U") || last_any.starts_with("| g") || last_any.starts_with("| plat-"),
-            "the last U-ledger row must be a `| U` or `| g` or `| plat-` wave row (found: {last_any})"
+            last_any.starts_with("| U")
+                || last_any.starts_with("| g")
+                || last_any.starts_with("| plat-")
+                || last_any.starts_with("| audit-"),
+            "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -577,11 +581,13 @@ mod tests {
             .expect("r_u22 registered");
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 4] = [
+        const SUCCESSORS: [&str; 5] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
+            // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+            "pub mod r_llm_audit1;",
         ];
         for m in &mods[mine + 1..] {
             assert!(
@@ -592,11 +598,13 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Successor-whitelist: r_u24 appended at lib.rs END.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
         assert!(
             *last_mod == "pub mod r_u22;"
                 || *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
-                || *last_mod == "pub mod r_plat_wire2_rev;",
+                || *last_mod == "pub mod r_plat_wire2_rev;"
+                || *last_mod == "pub mod r_llm_audit1;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

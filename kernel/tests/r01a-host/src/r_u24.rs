@@ -449,9 +449,12 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
+        // Re-aim (audit-llm-1): `| audit-` family rows may follow.
         assert!(
-            last_any.starts_with("| U24") || last_any.starts_with("| plat-"),
-            "the last U-ledger row must be U24's or a `| plat-` successor's (found: {last_any})"
+            last_any.starts_with("| U24")
+                || last_any.starts_with("| plat-")
+                || last_any.starts_with("| audit-"),
+            "the last U-ledger row must be U24's or a `| plat-` or `| audit-` successor's (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -485,10 +488,12 @@ mod tests {
             .collect();
         let last_mod = mods.last().expect("no mods");
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
         assert!(
             *last_mod == "pub mod r_u24;"
                 || *last_mod == "pub mod r_plat_wire2;"
-                || *last_mod == "pub mod r_plat_wire2_rev;",
+                || *last_mod == "pub mod r_plat_wire2_rev;"
+                || *last_mod == "pub mod r_llm_audit1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }
