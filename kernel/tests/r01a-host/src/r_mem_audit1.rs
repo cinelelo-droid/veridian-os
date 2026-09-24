@@ -874,13 +874,13 @@ mod tests {
         for next_row in &rows[pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i") || next_row.starts_with("| mem-")
-                    || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| boot-")
-                    || next_row.starts_with("| comp-")
-                    || next_row.starts_with("| sys")
-                    || next_row.starts_with("| vmm-"),
+                    || next_row.starts_with("| a-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| i") || next_row.starts_with("| pci-") || next_row.starts_with("| mem-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| virt-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| boot-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| comp-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| sys") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| vmm-") || next_row.starts_with("| pci-"),
                 "an unexpected U-ledger row follows audit-mem-1: {next_row:?}"
             );
         }

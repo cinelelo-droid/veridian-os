@@ -113,7 +113,7 @@ mod tests {
         let mut rows = 0usize;
         for line in carries.lines() {
             if !line.starts_with("| ")
-                || line.starts_with("| Deferral")
+                || line.starts_with("| Deferral") || line.starts_with("| pci-")
                 || line.starts_with("|---")
             {
                 continue;

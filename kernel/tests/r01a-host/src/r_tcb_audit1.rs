@@ -660,23 +660,23 @@ mod tests {
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
                     line.starts_with("| audit-")
-                        || line.starts_with("| a-") || line.starts_with("| lo-")
-                        || line.starts_with("| cap-") || line.starts_with("| lo-")
-                        || line.starts_with("| i") || line.starts_with("| lo-")
-                        || line.starts_with("| u") || line.starts_with("| lo-")
-                        || line.starts_with("| U") || line.starts_with("| lo-")
-                        || line.starts_with("| contrib") || line.starts_with("| lo-")
-                        || line.starts_with("| sch") || line.starts_with("| lo-")
-                        || line.starts_with("| corr") || line.starts_with("| lo-")
-                        || line.starts_with("| mem-") || line.starts_with("| lo-")
-                        || line.starts_with("| virt-") || line.starts_with("| lo-")
-                        || line.starts_with("| arch-") || line.starts_with("| lo-")
-                        || line.starts_with("| boot-") || line.starts_with("| lo-")
-                        || line.starts_with("| comp-") || line.starts_with("| lo-")
-                        || line.starts_with("| sys") || line.starts_with("| lo-")
-                        || line.starts_with("| vmm-") || line.starts_with("| lo-")
-                        || line.starts_with("| cnode-") || line.starts_with("| lo-")
-                        || line.starts_with("| tcb-") || line.starts_with("| lo-"),
+                        || line.starts_with("| a-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| cap-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| i") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| u") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| U") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| contrib") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| sch") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| corr") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| mem-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| virt-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| arch-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| boot-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| comp-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| sys") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| vmm-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| cnode-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-")
+                        || line.starts_with("| tcb-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| pci-"),
                     "ledger row after | audit-tcb-1 | not whitelisted: {line}"
                 );
             }

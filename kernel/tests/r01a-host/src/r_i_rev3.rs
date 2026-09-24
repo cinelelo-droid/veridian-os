@@ -644,28 +644,28 @@ mod tests {
         for next_row in &rows[rev_pos + 1..] {
             assert!(
                 next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-")
-                    || next_row.starts_with("| i")
-                    || next_row.starts_with("| cap-") || next_row.starts_with("| mem-")
-                    || next_row.starts_with("| virt-")
-                    || next_row.starts_with("| boot-")
-                    || next_row.starts_with("| comp-")
-                    || next_row.starts_with("| sys")
-                    || next_row.starts_with("| vmm-"),
+                    || next_row.starts_with("| a-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| i") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| cap-") || next_row.starts_with("| pci-") || next_row.starts_with("| mem-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| virt-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| boot-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| comp-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| sys") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| vmm-") || next_row.starts_with("| pci-"),
                 "an unexpected U-ledger row follows i-rev-3: {next_row:?}"
             );
         }
         for prev_row in &rows[..rev_pos] {
             assert!(
                 prev_row.starts_with("| i2-corr |")
-                    || prev_row.starts_with("| a-v1-corr |")
-                    || prev_row.starts_with("| i-rev-2 |")
-                    || prev_row.starts_with("| i-rev-1 |")
-                    || prev_row.starts_with("| audit-")
-                    || prev_row.starts_with("| a-")
-                    || prev_row.starts_with("| i")
-                    || prev_row.starts_with("| U")
-                    || prev_row.starts_with("| ")
+                    || prev_row.starts_with("| a-v1-corr |") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| i-rev-2 |") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| i-rev-1 |") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| audit-") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| a-") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| i") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| U") || prev_row.starts_with("| pci-")
+                    || prev_row.starts_with("| ") || prev_row.starts_with("| pci-")
             );
         }
     }

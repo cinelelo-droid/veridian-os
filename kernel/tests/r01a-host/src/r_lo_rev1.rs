@@ -502,9 +502,9 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 24] = [
+        const FAMILIES: [&str; 26] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
             "| corr", "| iommu-", "| lo",
         ];
@@ -537,7 +537,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 2] = ["pub mod r_pci_audit1;", "pub mod r_pci_corr;"];
+        const SUCCESSORS: [&str; 3] = ["pub mod r_pci_audit1;", "pub mod r_pci_rev1;", "pub mod r_pci_corr;"];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(

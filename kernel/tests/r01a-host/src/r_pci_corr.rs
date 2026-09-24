@@ -333,9 +333,9 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 22] = [
+        const FAMILIES: [&str; 24] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr",
         ];
         for later in ledger[row_end..].lines() {

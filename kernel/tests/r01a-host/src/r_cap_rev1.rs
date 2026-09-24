@@ -519,23 +519,23 @@ mod tests {
             let r = next_row.trim_start();
             assert!(
                 r.starts_with("| audit-")
-                    || r.starts_with("| a-") || r.starts_with("| lo-")
-                    || r.starts_with("| cap-") || r.starts_with("| lo-")
-                    || r.starts_with("| i") || r.starts_with("| lo-")
-                    || r.starts_with("| u") || r.starts_with("| lo-")
-                    || r.starts_with("| contrib") || r.starts_with("| lo-")
-                    || r.starts_with("| U") || r.starts_with("| lo-")
-                    || r.starts_with("| sch") || r.starts_with("| lo-")
-                    || r.starts_with("| corr") || r.starts_with("| lo-")
-                    || r.starts_with("| mem-") || r.starts_with("| lo-")
-                    || next_row.starts_with("| virt-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| arch-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| boot-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| comp-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| sys") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| vmm-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| cnode-") || next_row.starts_with("| lo-")
-                    || next_row.starts_with("| tcb-") || next_row.starts_with("| lo-"),
+                    || r.starts_with("| a-") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| cap-") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| i") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| u") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| contrib") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| U") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| sch") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| corr") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || r.starts_with("| mem-") || r.starts_with("| pci-") || r.starts_with("| lo-") || r.starts_with("| pci-")
+                    || next_row.starts_with("| virt-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| arch-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| boot-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| comp-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| sys") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| vmm-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| cnode-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-")
+                    || next_row.starts_with("| tcb-") || next_row.starts_with("| pci-") || next_row.starts_with("| lo-") || next_row.starts_with("| pci-"),
                 "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
             );
         }

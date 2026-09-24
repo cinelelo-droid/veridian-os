@@ -286,7 +286,7 @@ mod tests {
         for later in tail_after.lines().filter(|l| l.starts_with("| 39.")) {
             assert!(
                 // 39.2-corr re-aim: the cycle's corrective row also allowed.
-                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |") || later.starts_with("| 39.2-corr |"),
+                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |") || later.starts_with("| pci-") || later.starts_with("| 39.2-corr |") || later.starts_with("| pci-"),
                 "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }

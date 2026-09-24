@@ -575,9 +575,9 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 25] = [
+        const FAMILIES: [&str; 27] = [
             "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| lo-",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| lo-", "| pci-",
             "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u",
             "| corr", "| iommu-", "| lo", "| pci",
         ];
