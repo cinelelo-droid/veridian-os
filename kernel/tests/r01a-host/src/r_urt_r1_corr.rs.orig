@@ -1,0 +1,559 @@
+//! r_urt_r1_corr — urt-r1-corr (corr/urt-r1) pins: the REV-URT-1
+//! corrective — discharges `docs/reviews/REV-URT-1.md` (verdict
+//! REVISE 0c/0M/2m/1n; all six a-urt-corr claims verified on merged
+//! source, three escapees filed) on the `hoplite/parion-f1e092d0`
+//! tip `a551a96d` — which already carries U.20's `1340..1405`
+//! relocation, so F-1/F-2 land as verify + disposition and F-3 gets
+//! the sanctioned source fix (`assistant/` + `user/` + docs lane —
+//! kernel/src untouched, `shared/` byte-identical).
+//!
+//! What the pins prove without booting:
+//!
+//!   * F-URT-REV-1-3 FIXED — `assistant::stream_fetch`
+//!     (`#[cfg(feature = "weights-stream")]`) classifies the pull
+//!     like the seven bounded shell sites: `got < want` ⇒ the
+//!     lapsed-fold/stream-boundary class, refused TYPED
+//!     `D3_VFS_ERR_IO`. Refuse, not truncate: the fetch leg is
+//!     strictly sized like the staged path (`Pulled::read_at`
+//!     refuses `end > len` and clamps `want` to the file remainder
+//!     BEFORE any fetch — a short `Ok` is never a legitimate EOF,
+//!     it is a drifted served extent on the unknowable cursor),
+//!     and the `Result<(), u64>` signature has no partial-fill arm.
+//!     The fold doc's "every consumer carries `n < want`" contract
+//!     is true tree-wide again for every contract-bearing consumer.
+//!   * the pull-site census is clean tree-wide (assistant + user):
+//!     exactly one raw `vfs_read_bulk` call site per tree
+//!     (stream_fetch / bulkread's clamp leg), three `pull_bounded`
+//!     + `PullDrain`-classified drains in assistant, bounded/
+//!     hand-classified legs in user/ — every site carries the
+//!     bound or a documented-benign rationale (bulkread's clamp
+//!     leg is deliberately over-want, `served=n` IS the evidence
+//!     marker, and every served word is pattern-verified — a
+//!     drifted cursor surfaces `verified=0`, never silent).
+//!   * F-URT-REV-1-2 verified FIXED at merge — `u5_spawn`'s
+//!     `SHELL_STAGE_LIMIT = 1405` mirrors the merged band; no
+//!     `3700..3760`-as-shell-window prose survives (`3760`
+//!     legitimately stays as `SPAWN_POOL_BASE`).
+//!   * F-URT-REV-1-1 dispositioned — the doc-honesty half: the
+//!     span cell is `base:1340,limit:1405` exactly once, the freed
+//!     `3700..3759` band has no permanent occupier (LLM worker
+//!     floors cap at 3696; only the vm-pager's transient
+//!     init-image window mints there — freed-for-revalidation, not
+//!     a reclaim; the pool owns `3760..3888` as declared), and
+//!     init/src docs narrate the real chain
+//!     `944 → 3700..3760 → 1065..1128 → 1340..1405` — the stale
+//!     "shell re-occupies 1065" splice in spawn_pool.rs is gone.
+//!     The vm-pager leg revival itself is a carried note (a
+//!     userland wiring decision — out of scope).
+//!   * the review lane's residual pins re-aimed at
+//!     equal-or-greater strength (`Re-aim (urt-r1-corr)` marks):
+//!     `r_urt_rev1`'s F-3 pin asserts the classification arm now
+//!     (its `filled += got` needle matched the legit fill arm too
+//!     — vacuous post-fix, now strengthened to guard-arm +
+//!     ordering), its last-mod/last-row asserts converted to the
+//!     successor-whitelist shape; `r_iommu_r1_corr`'s SUCCESSORS
+//!     admits `pub mod r_urt_r1_corr;`.
+//!   * this lane's artifacts — the report names every finding id,
+//!     the `| urt-r1-corr |` row sits at `## U-ledger` END under
+//!     the canonical `| u` family, the sidecar carries the
+//!     convention fields, `pub mod r_urt_r1_corr;` is lib.rs's
+//!     LAST `pub mod`, and the recount cells are merged truth
+//!     246/146,500/570/135 (kernel/src untouched — the cell is
+//!     carried verbatim).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const ASSISTANT: &str = "assistant/src/main.rs";
+    const BULKREAD: &str = "user/bulkread/src/main.rs";
+    const FETCH: &str = "user/fetch/src/main.rs";
+    const FILEREADER: &str = "user/filereader/src/main.rs";
+    const URT_LIB: &str = "userland_rt/src/lib.rs";
+    const INIT_LOADER: &str = "init/src/loader.rs";
+    const INIT_MAIN: &str = "init/src/main.rs";
+    const SPAWN_POOL: &str = "init/src/loader/spawn_pool.rs";
+    const U5_SPAWN_PINS: &str = "kernel/tests/r01a-host/src/u5_spawn.rs";
+    const REV1_PINS: &str = "kernel/tests/r01a-host/src/r_urt_rev1.rs";
+    const IOMMU_R1_PINS: &str = "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT_MD: &str = "docs/corr/URT-REV-1-CORRECTIVE.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/urt-r1-corr.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+    }
+
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = [
+            "\nfn ", "\npub fn ", "\n///", "\n#[", "\nimpl ",
+            "\nconst ", "\npub const ", "\nstatic ", "\nmod ",
+        ]
+        .iter()
+        .filter_map(|b| tail[1..].find(b).map(|i| 1 + i))
+        .min()
+        .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    /// Every `.rs` under `dir` concatenated — the census walk (the
+    /// recount convention, scoped to a subtree).
+    fn walk(dir: &str) -> String {
+        let root = repo_root().join(dir);
+        let mut out = String::new();
+        let mut stack = vec![root];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).expect("dir unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push_str(&String::from_utf8_lossy(
+                        &std::fs::read(&p).expect("rs unreadable"),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    fn u_ledger() -> String {
+        read_anchor(TRACKER)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string()
+    }
+
+    // ── F-URT-REV-1-3 FIXED: stream_fetch classifies the pull ─────
+
+    /// The sanctioned fix: `got < want` is classified like the
+    /// shell's seven bounded sites — the lapsed-fold class —
+    /// refused typed `D3_VFS_ERR_IO`, and the classification arm
+    /// precedes the fill arm (a short `Ok` can never re-arm the
+    /// pull). Refuse-or-truncate resolves to REFUSE, documented:
+    /// the leg is strictly sized (Pulled::read_at refuses
+    /// `end > len` and clamps `want` to the file remainder before
+    /// fetch — no legitimate EOF mid-window) and `Result<(), u64>`
+    /// expresses no partial fill. The zero-yield case folds under
+    /// the same bound (`want ≥ 1` in-loop).
+    #[test]
+    fn f_urt_rev_1_3_stream_fetch_classifies() {
+        let ass = read_anchor(ASSISTANT);
+        // Feature-gated surface intact.
+        let gate = ass
+            .find("fn stream_fetch(")
+            .expect("stream_fetch missing");
+        assert!(
+            ass[..gate].contains("#[cfg(feature = \"weights-stream\")]"),
+            "stream_fetch lost its feature gate"
+        );
+        let sf = fn_body(&ass, "fn stream_fetch(");
+        let sflat = flat(sf);
+        // The classification arm, verbatim shape + ordering.
+        assert!(
+            sflat.contains("Ok(got)ifgot<want=>returnErr(D3_VFS_ERR_IO),"),
+            "stream_fetch lacks the `got < want` => Err(io) arm"
+        );
+        let g = sf.find("Ok(got) if got < want").unwrap();
+        let f = sf.find("Ok(got) => filled").unwrap();
+        assert!(g < f, "the classify arm must precede the fill arm");
+        // Typed refusals still route; the wire-fault class unchanged.
+        assert!(sflat.contains("Err(code)=>returnErr(code)"));
+        assert!(sflat.contains("D3_VFS_SEEK,fd,D3_VFS_SEEK_SET,off"));
+        // The doc names the strictly-sized premise (refuse, not
+        // truncate) — the honest-scope disposition.
+        let doc_start = ass.rfind("F-URT-REV-1-3 (urt-r1-corr)").unwrap();
+        assert!(doc_start < gate, "the F-3 doc precedes stream_fetch");
+        let doc = &ass[doc_start..gate];
+        assert!(doc.contains("strictly sized"));
+        assert!(doc.contains("lapsed-fold"));
+        assert!(doc.contains("no truncate"));
+    }
+
+    /// The tree-wide pull-site census is clean: every
+    /// `vfs_read_bulk`/`pull` consumer in assistant/ + user/
+    /// carries the `got < want` bound or a documented-benign
+    /// rationale — "every consumer" is now true for every
+    /// contract-bearing consumer.
+    #[test]
+    fn f_urt_rev_1_3_pull_site_census() {
+        // assistant/: exactly ONE raw vfs_read_bulk call site
+        // (stream_fetch — classified above); the other three legs
+        // are pull_bounded + PullDrain-classified drains.
+        let ass = walk("assistant");
+        assert_eq!(
+            ass.matches("vfs_read_bulk(").count(),
+            1,
+            "assistant grew a second raw vfs_read_bulk site"
+        );
+        assert_eq!(
+            ass.matches("userland_rt::pull_bounded(").count(),
+            3,
+            "assistant's pull_bounded census drifted off 3"
+        );
+        // user/: exactly ONE raw vfs_read_bulk call site —
+        // bulkread's clamp leg, deliberately over-want
+        // (8192 > D3_BULK_MAX): `served=n` is the leg's own
+        // evidence marker and every served word is
+        // pattern-verified, so a drifted cursor surfaces
+        // `verified=0` — documented-benign, not a silent consumer.
+        let usr = walk("user");
+        assert_eq!(
+            usr.matches("vfs_read_bulk(").count(),
+            1,
+            "user/ grew a raw vfs_read_bulk consumer"
+        );
+        let br = read_anchor(BULKREAD);
+        assert!(br.contains("vfs_read_bulk(ep_t,"));
+        assert!(br.contains("(D3_BULK_MAX * 2) as u64"));
+        assert!(br.contains("served="));
+        assert!(br.contains("PATTERN"));
+        // The can't-know drains stay classified: pull_bounded or
+        // hand-bounded PullWord classification — no unbounded
+        // raw-NEXT loop.
+        assert!(br.contains("pull_bounded("));
+        assert!(br.contains("PullWord::Sentinel | PullWord::Lapsed => break"));
+        for f in [FETCH, FILEREADER] {
+            let src = read_anchor(f);
+            assert!(src.contains("pull_bounded("), "{f} lost the bounded drain");
+            assert!(
+                !src.contains("vfs_read_bulk("),
+                "{f} gained a raw vfs_read_bulk consumer"
+            );
+        }
+        // The fold doc's caller-recheck contract stands — the claim
+        // text is now honest tree-wide (bulkread's served-count
+        // evidence leg is the documented-benign exception named in
+        // the report).
+        let lib = read_anchor(URT_LIB);
+        assert!(lib.contains("every consumer carries `n < want`"));
+        assert!(lib.contains("caller-recheck"));
+    }
+
+    // ── F-URT-REV-1-2 + F-URT-REV-1-1: merged-truth cells ─────────
+
+    /// F-URT-REV-1-2 verified FIXED at merge (dispositioned here):
+    /// `SHELL_STAGE_LIMIT = 1405` mirrors the real band limit and
+    /// the prose names the U.20 window — no `3700..3760`-as-
+    /// shell-window claim survives in u5_spawn (`3760` legitimately
+    /// stays as `SPAWN_POOL_BASE` in the pool file).
+    #[test]
+    fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
+        let u5 = read_anchor(U5_SPAWN_PINS);
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1405"));
+        assert!(u5.contains("1340..1405"));
+        // The stale prose the review filed — "bound at the 3700
+        // stage base" / "abutting the shell's relocated staging
+        // window" — is gone; only historical "U8-vintage"/
+        // "3700-vintage" phrasing may remain.
+        assert!(
+            !u5.contains("bound at the 3700 stage base"),
+            "u5_spawn kept the stale 3700 stage-base claim"
+        );
+        assert!(
+            !u5.contains("SHELL_STAGE_LIMIT: u64 = 3760"),
+            "u5_spawn kept the stale 3760 literal"
+        );
+        let pool = read_anchor(SPAWN_POOL);
+        assert!(pool.contains("SPAWN_POOL_BASE: u64 = 3760"));
+    }
+
+    /// F-URT-REV-1-1 doc-honesty half: the span cell is
+    /// `base:1340,limit:1405` exactly once (U.20's relocation —
+    /// the 1065..1128 move it superseded is gone, the 3700..3760
+    /// window stays vacated), and the freed band has no permanent
+    /// occupier: the vm-pager's transient init-image window at
+    /// 3700 remains minted+revoked inside the validation leg
+    /// (freed-for-revalidation, never a reclaim), the LLM worker
+    /// floors cap at 3696 below it, and the pool legitimately owns
+    /// 3760..3888 above it.
+    #[test]
+    fn f_urt_rev_1_1_span_cell_and_freed_band() {
+        let loader = flat(&read_anchor(INIT_LOADER));
+        assert_eq!(
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1405,}").count(),
+            1,
+            "shell stage span must be [1340,1405) exactly once"
+        );
+        for stale in [
+            "stage_span:SlotSpan{base:1065,limit:1128,}",
+            "stage_span:SlotSpan{base:3700,limit:3760,}",
+            "stage_span:SlotSpan{base:944,limit:999,}",
+        ] {
+            assert!(!loader.contains(stale), "stale span cell back: {stale}");
+        }
+        // The loader comment narrates the real chain — 944 →
+        // 3700..3760 → 1065..1128 → 1340..1405 — not a stale
+        // 1065-present claim.
+        let lsrc = read_anchor(INIT_LOADER);
+        let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
+        let tail = &lsrc[chain..chain + 2400];
+        for tok in ["3700..3760", "1065..1128", "1340..1405"] {
+            assert!(tail.contains(tok), "chain doc missing {tok}");
+        }
+        // No silent re-occupation of the freed band: no stage_span
+        // or permanent base cell lands in 3700..3759.
+        for cell in ["base:3700", "base:3710", "base:3720", "base:3730", "base:3740", "base:3750"] {
+            assert!(!loader.contains(cell), "silent occupier at {cell}");
+        }
+        // The transient window stands — minted at 3700, revoked by
+        // `revoke_init_image_frames` inside the validation leg.
+        let main = read_anchor(INIT_MAIN);
+        assert!(main.contains("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700"));
+        assert!(main.contains("revoke_init_image_frames"));
+        // The pool file's own prose is honest post-fix: the stale
+        // "shell's stage span re-occupies its first 63 slots"
+        // splice is gone; the merged-truth chain stands.
+        let pool = read_anchor(SPAWN_POOL);
+        assert!(
+            !pool.contains("re-occupies its first 63 slots"),
+            "spawn_pool kept the stale 1065-occupation claim"
+        );
+        assert!(pool.contains("stays vacant"));
+        assert!(pool.contains("1340..1405"));
+        // The fence cells: LLM worker floors cap below 3700; the
+        // pool's declared territory starts at 3760.
+        assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
+        assert_eq!(main.matches("VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700").count(), 1);
+    }
+
+    // ── Review-lane pins re-aimed ─────────────────────────────────
+
+    /// `r_urt_rev1`'s residual pins asserting stale cells are
+    /// re-aimed at equal-or-greater strength, each marked
+    /// `Re-aim (urt-r1-corr)`: the F-3 pin asserts the
+    /// classification arm + ordering (its `filled += got` needle
+    /// matched the legit fill arm — vacuous post-fix, now
+    /// strengthened); the last-mod/last-row asserts converted to
+    /// the successor-whitelist shape. `r_iommu_r1_corr`'s
+    /// SUCCESSORS admits this lane's mod.
+    #[test]
+    fn rev1_residual_pins_re_aimed() {
+        let rev1 = read_anchor(REV1_PINS);
+        assert!(
+            rev1.contains("Re-aim (urt-r1-corr)"),
+            "r_urt_rev1 re-aims unmarked"
+        );
+        // The re-aimed F-3 pin asserts the fixed shape — the guard
+        // arm's flat needle is present, and the stale
+        // "pinned present" framing is gone.
+        assert!(rev1.contains("Ok(got) if got < want"));
+        assert!(
+            !rev1.contains("f_urt_rev_1_3_contract_overclaim_pinned"),
+            "the stale-shape pin name survived the re-aim"
+        );
+        // The mod-position assert is the successor-whitelist shape —
+        // `mods.last() == r_urt_rev1` is dead.
+        assert!(
+            !rev1.contains("Some(\"pub mod r_urt_rev1;\")"),
+            "r_urt_rev1 still asserts itself last"
+        );
+        assert!(rev1.contains("pub mod r_urt_r1_corr;"));
+        let iom = read_anchor(IOMMU_R1_PINS);
+        assert!(
+            iom.contains("\"pub mod r_urt_r1_corr;\""),
+            "r_iommu_r1_corr SUCCESSORS missing this lane's mod"
+        );
+    }
+
+    // ── Lane artifacts + merged-truth recount ─────────────────────
+
+    /// The corrective report exists at the convention path naming
+    /// every finding id + the carried vm-pager note; the
+    /// `| urt-r1-corr |` row sits at `## U-ledger` END (successor
+    /// rows are canonical whitelisted families); the sidecar
+    /// carries the convention fields; `pub mod r_urt_r1_corr;` is
+    /// the LAST `pub mod` of lib.rs.
+    #[test]
+    fn report_ledger_sidecar_and_last_mod() {
+        assert!(anchor_path(REPORT_MD).exists(), "corrective report missing");
+        let md = read_anchor(REPORT_MD);
+        for needle in [
+            "URT-REV-1",
+            "REV-URT-1",
+            "F-URT-REV-1-1",
+            "F-URT-REV-1-2",
+            "F-URT-REV-1-3",
+            "urt-r1-corr",
+            "vm-pager",
+            "a551a96d",
+        ] {
+            assert!(md.contains(needle), "report missing {needle}");
+        }
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| urt-r1-corr |")
+            .expect("urt-r1-corr ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "corr/urt-r1",
+            "corr urt-r1-corr:",
+            "URT-REV-1-CORRECTIVE.md",
+            "r_urt_r1_corr",
+            "urt-r1-corr.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        // Successor whitelist (the canonical commissioned set): a
+        // later lane may append only these families below the row.
+        const FAMILIES: [&str; 27] = [
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| g",
+            "| llm-",
+        ];
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "ledger row after urt-r1-corr not whitelisted: {t}"
+                );
+            }
+        }
+        assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "VERDICT", "AXIS EVIDENCE", "PINS", "GATES", "corr urt-r1-corr",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        // Successor-whitelist (architect merge): review/audit lanes
+        // land their mods after — whitelisted successors only.
+        // Re-aim (ai-g17): `pub mod r_g17;` admitted to the whitelist.
+        // Re-aim (u25): unioned merge fallout collapsed —
+        // `pub mod r_u25;` admitted at lib.rs END.
+        // Re-aim (u26): the rc lane lands at END.
+        const SUCCESSORS: [&str; 36] = [
+            "pub mod r_lo_rev1;",
+            "pub mod r_pci_audit1;",
+            "pub mod r_pci_rev1;",
+            "pub mod r_plat_rev1;",
+            "pub mod r_pci_corr;",
+            "pub mod r_plat_corr;",
+            "pub mod r_pci_rev1_corr;",
+            "pub mod r_plat_wire1;",
+            "pub mod r_u21;",
+            "pub mod r_plat_wire_rev1;",
+            "pub mod r_plat_wire_r1_corr;",
+            "pub mod r_u22;",
+            "pub mod r_g17;",
+            "pub mod r_u24;",
+            "pub mod r_plat_wire2;",
+            "pub mod r_plat_wire2_rev;",
+            "pub mod r_u23;",
+            "pub mod r_llm_audit1;",
+            "pub mod r_u25;",
+            "pub mod r_u27;",
+            "pub mod r_u26;",
+            "pub mod r_llm_corr1;",
+            "pub mod r_g18;",
+            "pub mod r_llm_rev1;",
+            "pub mod r_g18_rev1;",
+            "pub mod r_llm_r1_corr;",
+            "pub mod r_g18_r1_corr;",
+            "pub mod r_llm_r1_rev;",
+            "pub mod r_u28;",
+            "pub mod r_llm_r2_corr;",
+            "pub mod r_s_audit2;",
+            // Re-aim (g19): successor admitted at END.
+            "pub mod r_g19;",
+            // Re-aim (audit-shared-1): successor admitted at END.
+            "pub mod r_shared_audit1;",
+            // Re-aim (g20): successor admitted at END.
+            "pub mod r_g20;",
+            // Re-aim (a-shared-corr): successor admitted at END.
+            "pub mod r_shared_corr;",
+            // Re-aim (audit-vfs-1): successor admitted at END.
+            "pub mod r_vfs_audit1;",
+        // Re-aim (audit-shell-1): successor admitted at END.
+// Re-aim (llm-rev-1): successor admitted at END.
+// Re-aim (g18-rev-1): successor admitted at END.
+// Re-aim (llm-r1-corr): successor admitted at END.
+// Re-aim (u27): successor admitted at END.
+// Re-aim (g18-r1-corr): successor admitted at END.
+// Re-aim (llm-r1-rev): successor admitted at END.
+// Re-aim (u28): successor admitted at END.
+// Re-aim (llm-r2-corr): successor admitted at END.
+        ];
+let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                "unexpected mod after r_urt_r1_corr: {m}"
+            );
+        }
+    }
+
+    /// kernel/src recount cell — merged truth carried verbatim
+    /// (this lane touches no kernel/src bytes): 246 .rs /
+    /// 146,500 LoC / 570 lexical unsafe / 135 `asm!`.
+    #[test]
+    fn recount_cells_merged_truth() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_636, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            "kernel/src recount drifted off merged truth"
+        );
+    }
+}

@@ -453,6 +453,8 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_shared_corr;"
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                // Re-aim (shared-rev-1): the shared review mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;",
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
@@ -548,14 +550,14 @@ mod tests {
         }
         // The union-size table grew +1 across the board.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
+        for n in [43usize, 36, 34, 31, 30, 27, 37, 39, 26] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
+        assert!(c1.contains("[43usize, 36, 34, 31, 30, 27, 37, 39, 26]"));
     }
 
     /// (xiii) kernel/src recount cell — this lane's F-SHARED-1-2 arm

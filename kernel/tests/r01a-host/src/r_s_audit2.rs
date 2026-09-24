@@ -586,6 +586,8 @@ mod tests {
                 || last_row.contains("| audit-shared-1 |")
                 // Re-aim (g20): the repair lane's row may end.
                 || last_row.contains("| g20 |")
+                // Re-aim (shared-rev-1): the shared review row lands at END.
+                || last_row.contains("| shared-rev-1 |")
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
                 || last_row.contains("| a-shared-corr |")
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.

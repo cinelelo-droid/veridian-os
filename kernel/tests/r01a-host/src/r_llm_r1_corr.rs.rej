@@ -1,13 +1,13 @@
 --- kernel/tests/r01a-host/src/r_llm_r1_corr.rs
 +++ kernel/tests/r01a-host/src/r_llm_r1_corr.rs
-@@ -187,7 +189,9 @@ mod tests {
-                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                 || last.trim() == "pub mod r_llm_r2_corr;"
-                 // Re-aim (g19): the memsearch lane's mod lands at END.
--                || last.trim() == "pub mod r_g19;",
-+                || last.trim() == "pub mod r_g19;"
-+                // Re-aim (g20): the repair lane's mod lands at END.
-+                || last.trim() == "pub mod r_g20;",
+@@ -197,7 +199,9 @@ mod tests {
+                 // Re-aim (g20): the repair lane's mod lands at END.
+                 || last.trim() == "pub mod r_g20;"
+                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+-                || last.trim() == "pub mod r_shared_corr;",
++                || last.trim() == "pub mod r_shared_corr;"
++                // Re-aim (shared-rev-1): the review lane's mod lands at END.
++                || last.trim() == "pub mod r_shared_rev1;",
              "the last mod is not r_llm_r1_corr's or a successor's: {last}"
          );
          let rev_pos = lib

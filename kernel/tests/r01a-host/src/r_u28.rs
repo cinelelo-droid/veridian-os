@@ -537,6 +537,8 @@ mod tests {
                     || m.trim() == "pub mod r_g20;"
                     // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
                     || m.trim() == "pub mod r_shared_corr;"
+                    // Re-aim (shared-rev-1): the shared review mod lands at END.
+                    || m.trim() == "pub mod r_shared_rev1;"
                     // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                     || m.trim() == "pub mod r_vfs_audit1;",
                 "a non-whitelisted mod follows r_u28: {m}"

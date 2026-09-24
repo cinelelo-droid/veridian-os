@@ -187,6 +187,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
                 || last.trim() == "pub mod r_shared_corr;"
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                // Re-aim (shared-rev-1): the shared review mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );

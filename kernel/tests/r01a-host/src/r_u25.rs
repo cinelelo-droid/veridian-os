@@ -476,7 +476,9 @@ mod tests {
                 || last_any.starts_with("| g") || last_any.starts_with("| audit-")
                 || last_any.starts_with("| rev-")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
-                || last_any.starts_with("| llm-"),
+                || last_any.starts_with("| llm-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last_any.starts_with("| shared-rev-1"),
             "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
         let own = all
@@ -557,6 +559,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
                 || *last_mod == "pub mod r_shared_corr;"
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                // Re-aim (shared-rev-1): the shared review mod lands at END.
+                || *last_mod == "pub mod r_shared_rev1;"
                 || *last_mod == "pub mod r_vfs_audit1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );

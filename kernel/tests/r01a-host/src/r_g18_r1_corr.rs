@@ -310,6 +310,9 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    line.starts_with("| shared-rev-1") ||
                     line.starts_with("| g") || line.starts_with("| llm-")
                         || line.starts_with("| audit-") || line.starts_with("| rev-")
                         || line.starts_with("| corr") || line.starts_with("| pci-")
@@ -388,6 +391,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_shared_corr;")
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                // Re-aim (shared-rev-1): the shared review mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shared_rev1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs_audit1;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
@@ -450,7 +455,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (llm-r1-rev): every union grew +1 again.
         // Re-aim (llm-r2-corr): every union grew +1 again.
-        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
+        for n in [43usize, 36, 34, 31, 30, 27, 37, 39, 26] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -458,7 +463,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
-        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
+        assert!(c1.contains("[43usize, 36, 34, 31, 30, 27, 37, 39, 26]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

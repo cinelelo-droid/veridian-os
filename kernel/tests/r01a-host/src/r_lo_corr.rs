@@ -568,7 +568,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -596,6 +596,8 @@ mod tests {
             "| iommu-",
             "| g",
             "| llm-",
+            // Re-aim (shared-rev-1): the review lane's row lands at END.
+            "| shared-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

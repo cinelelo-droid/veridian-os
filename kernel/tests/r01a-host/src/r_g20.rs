@@ -805,6 +805,8 @@ mod tests {
             last == Some("pub mod r_g20;")
                 || last == Some("pub mod r_shared_corr;")
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
+                // Re-aim (shared-rev-1): the shared review mod lands at END.
+                || last == Some("pub mod r_shared_rev1;")
                 || last == Some("pub mod r_vfs_audit1;"),
             "the last module is not r_g20 or a successor (found: {last:?})"
         );
@@ -900,7 +902,7 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
+        for n in [43usize, 36, 34, 31, 30, 27, 37, 39, 26] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -909,7 +911,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g20): every union grew +1 vs g19's table.
         // Re-aim (merged): every union grew +2 vs g19's table.
-        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
+        assert!(c1.contains("[43usize, 36, 34, 31, 30, 27, 37, 39, 26]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

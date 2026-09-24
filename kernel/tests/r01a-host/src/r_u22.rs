@@ -550,7 +550,9 @@ mod tests {
                 || last_any.starts_with("| audit-")
                 || last_any.starts_with("| a-")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
-                || last_any.starts_with("| llm-"),
+                || last_any.starts_with("| llm-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last_any.starts_with("| shared-rev-1"),
             "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -592,7 +594,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 24] = [
+        const SUCCESSORS: [&str; 25] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -631,6 +633,8 @@ mod tests {
 // Re-aim (llm-r1-rev): successor admitted at END.
 // Re-aim (u28): successor admitted at END.
 // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (shared-rev-1): successor admitted at END.
+            "pub mod r_shared_rev1;",
         ];
 for m in &mods[mine + 1..] {
             assert!(

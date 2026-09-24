@@ -1,20 +1,11 @@
 --- kernel/tests/r01a-host/src/r_plat_wire2.rs
 +++ kernel/tests/r01a-host/src/r_plat_wire2.rs
-@@ -910,7 +910,7 @@ mod tests {
+@@ -912,7 +914,7 @@ mod tests {
          let mine = lib
              .rfind("pub mod r_plat_wire2;")
              .expect("r_plat_wire2 mod missing");
--        const SUCCESSORS: [&str; 17] = [
-+        const SUCCESSORS: [&str; 18] = [
+-        const SUCCESSORS: [&str; 20] = [
++        const SUCCESSORS: [&str; 21] = [
              "pub mod r_plat_wire2_rev;",
              "pub mod r_u23;",
              "pub mod r_llm_audit1;",
-@@ -929,6 +929,8 @@ mod tests {
-             "pub mod r_s_audit2;",
-             // Re-aim (g19): successor admitted at END.
-             "pub mod r_g19;",
-+            // Re-aim (g20): the repair lane's mod lands at END.
-+            "pub mod r_g20;",
-         // Re-aim (audit-shell-1): successor admitted at END.
- // Re-aim (llm-rev-1): successor admitted at END.
- // Re-aim (g18-rev-1): successor admitted at END.

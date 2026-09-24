@@ -446,7 +446,9 @@ mod tests {
                 || last.starts_with("| audit-")
                 || last.starts_with("| a-")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
-                || last.starts_with("| llm-"),
+                || last.starts_with("| llm-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -518,7 +520,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 23] = [
+        const SUCCESSORS: [&str; 24] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -556,6 +558,8 @@ mod tests {
 // Re-aim (llm-r1-rev): successor admitted at END.
 // Re-aim (u28): successor admitted at END.
 // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (shared-rev-1): successor admitted at END.
+            "pub mod r_shared_rev1;",
         ];
 for m in &mods[mine + 1..] {
             assert!(

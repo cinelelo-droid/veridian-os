@@ -9742,6 +9742,14 @@ pub mod r_g20;
 // refused). The pins assert the fixes stay closed.
 pub mod r_shared_corr;
 
+// shared-rev-1 (rev/shared-1): the a-shared-corr review lane —
+// per-finding verify pins on the merged tree + the refusal-surface
+// evasion census (below-floor mints via wrapped decls, unprefixed
+// names, or literal returns all trip it). SOUND verdict; the pin
+// repairs land at equal-or-greater strength under Re-aim
+// (shared-rev-1) markers.
+pub mod r_shared_rev1;
+
 /// audit-vfs-1 (r_vfs_audit1): the 28th external cycle — the VFS
 /// provider machinery (vfs_server + tmpfs + d3_session/d3_contract +
 /// veridian-vfs-core + the client bind/session layer; F-VFS-1-1..8

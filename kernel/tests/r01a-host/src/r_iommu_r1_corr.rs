@@ -338,7 +338,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 42] = [
+        const SUCCESSORS: [&str; 43] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -395,6 +395,8 @@ mod tests {
 // Re-aim (llm-r1-rev): successor admitted at END.
 // Re-aim (u28): successor admitted at END.
 // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (shared-rev-1): successor admitted at END.
+            "pub mod r_shared_rev1;",
         ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -476,6 +478,8 @@ mod tests {
                     line.starts_with("| u") ||
                     line.starts_with("| corr") ||
                     line.starts_with("| iommu-") ||
+                    // Re-aim (shared-rev-1): the shared review row lands at END.
+                    line.starts_with("| shared-") ||
                     line.starts_with("| g"),
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
     );

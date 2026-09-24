@@ -1,30 +1,23 @@
 --- kernel/tests/r01a-host/src/r_llm_r2_corr.rs
 +++ kernel/tests/r01a-host/src/r_llm_r2_corr.rs
-@@ -169,7 +171,9 @@ mod tests {
-             last.trim() == "pub mod r_llm_r2_corr;"
-                 || last.trim() == "pub mod r_s_audit2;"
-                 // Re-aim (g19): the memsearch lane's mod lands at END.
--                || last.trim() == "pub mod r_g19;",
-+                || last.trim() == "pub mod r_g19;"
-+                // Re-aim (g20): the repair lane's mod lands at END.
-+                || last.trim() == "pub mod r_g20;",
+@@ -179,7 +181,9 @@ mod tests {
+                 // Re-aim (g20): the repair lane's mod lands at END.
+                 || last.trim() == "pub mod r_g20;"
+                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
+-                || last.trim() == "pub mod r_shared_corr;",
++                || last.trim() == "pub mod r_shared_corr;"
++                // Re-aim (shared-rev-1): the review lane's mod lands at END.
++                || last.trim() == "pub mod r_shared_rev1;",
              "the last mod is not r_llm_r2_corr's or a successor's: {last}"
          );
          let rev_pos = lib
-@@ -563,11 +567,14 @@ mod tests {
-         // r_urt_audit1 rides the census-cell class — no mod decl
-         // there; its touch is the re-derived ASTOOL count.
-         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
--        assert!(ua.contains("(ASTOOL, 1604)") && ua.contains("Re-aim (llm-r2-corr)"),
-+        // Re-aim (g20): the cell re-derived at the repair lane's
-+        // head — the ladder's +332 rides the same census row.
-+        assert!(ua.contains("(ASTOOL, 1936)") && ua.contains("Re-aim (llm-r2-corr)"),
-             "r_urt_audit1's census cell missing the re-aim");
-         // The size table grew +1 for each re-aimed union.
-         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
--        for n in ["38", "31", "29", "26", "25", "22", "32", "34", "21"] {
-+        // Re-aim (g20): every union grew +1 once more.
-+        for n in ["39", "32", "30", "27", "26", "23", "33", "35", "22"] {
+@@ -581,7 +585,8 @@ mod tests {
+         // now reads the post-audit sizes.
+         // Re-aim (a-shared-corr): every union grew +1 again — the
+         // corrective's END admit landed.
+-        for n in ["41", "34", "32", "29", "28", "25", "35", "37", "24"] {
++        // Re-aim (shared-rev-1): the review lane appended `r_shared_rev1` — the table reads +1 again.
++        for n in ["42", "35", "33", "30", "29", "26", "36", "38", "25"] {
              assert!(
                  pwr.contains(&format!("\", {n}),")),
                  "size table missing {n}"
