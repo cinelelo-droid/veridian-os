@@ -2414,19 +2414,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 3700..3760 — U8 relocation: the
-    // window was 944..999 (demand 50 at U.4, every free slot below
-    // CPTR_CON), but the U8 kill/status/budget surface grew the ELF's
-    // real demand to 58 PT_LOAD+stack+DDENV — 3 over the band's 55.
-    // No 58-slot window remains below the pool (CPTR_CON_* at
-    // 1000..1058, the door 1059..1064, the U5-vintage pool 1065..1129 —
-    // U11 later relocated the pool territory to 3760..3888, abutting
-    // this window's limit — CPTR_TEST rodata at 1200/1300, and the
-    // agent frame bands own
-    // 1500..3500), so the window moves to the free top of the root
-    // map: LLM worker floors cap at 3696, CPTR_SHELL rodata ends
-    // ≤2094, INIT_ROOT_SLOTS=4096 — 3700..3760 is clear of every
-    // declared span, band, and static row.
+    // requests). Staging window 1065..1128 — a-urt-corr relocation,
+    // the THIRD move for this spec: the window was 944..999 (demand
+    // 50 at U.4), then the U8 kill/status/budget surface grew the
+    // ELF's real demand to 58 and it moved to the free top band
+    // 3700..3760 (60 slots). The URT-1 corrective surface (uniform
+    // u14_parent_check across write/append/rm/cp/mv + the head/wc
+    // n<want recheck) grew the demand to 63 (58 PT_LOAD pages + 4
+    // stack + DDENV) — 3 over that window, which cannot widen: the
+    // U11-relocated pool abuts its limit at 3760..3888. The U11-freed
+    // old-pool band 1065..1129 (64 slots, surveyed vacant in
+    // spawn_pool.rs's module geometry — above the door territory
+    // 1059..1064, below tmpfs's 1140..1199) is the only declared-free
+    // window that holds it. The contract bound is the real demand's
+    // own edge — [1065,1128), exact, zero headroom (vfs 600..643
+    // precedent).
     DriverDomainSpec {
         elf_name: "shell.elf",
         registry_door: false,
@@ -2434,8 +2436,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         tcb_slot: 936,
         anchor_base: 943,
         stage_span: SlotSpan {
-            base: 3700,
-            limit: 3760,
+            base: 1065,
+            limit: 1128,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

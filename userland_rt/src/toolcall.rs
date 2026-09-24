@@ -313,8 +313,14 @@ pub fn assist_turn(
                 }
             }
             let b = w.to_le_bytes();
-            sink(&b);
-            for byte in b {
+            // a-urt-corr/F-URT-1-4: TOKEN's declared byte len bounds
+            // the capture, not just the termination — the last
+            // word's ≤7 slack bytes are stage pad, never emission
+            // content. Unbounded (lapsed) pulls still take the
+            // whole word.
+            let take = (bound - out.pulled).min(8) as usize;
+            sink(&b[..take]);
+            for &byte in &b[..take] {
                 if let Some(slot) = emit_buf.get_mut(out.captured) {
                     *slot = byte;
                     out.captured += 1;
@@ -1026,7 +1032,9 @@ fn mem_collect(
         let fd = call_words(ep, &w);
         if fs_is_err(fd) {
             print("[MEM] MEM_SKIP code=");
-            print_dec(if d3::d3_vfs_err_reply(fd) { d3::d3_vfs_err_code(fd) } else { u64::MAX });
+            // a-urt-corr/A-URT-1-9: the marker log takes the file's
+            // own err_code_or_io — F-3's class, never a raw MAX.
+            print_dec(err_code_or_io(fd));
             print("\n");
             continue;
         }
@@ -1042,7 +1050,10 @@ fn mem_collect(
             d3::d3_vfs_val_payload(r2)
         } else {
             print("[MEM] MEM_SKIP code=");
-            print_dec(d3::d3_vfs_err_code(r2));
+            // a-urt-corr/A-URT-1-9: `err_code` only on an actual
+            // ERR reply — a lapse/garbage answer prints the IO
+            // fault.
+            print_dec(err_code_or_io(r2));
             print("\n");
             let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
             continue;
@@ -1052,7 +1063,10 @@ fn mem_collect(
         let r3 = call_words(ep, &w);
         if fs_is_err(r3) || r3 & 0xffff_ffff != d3::D3_OP_ACK {
             print("[MEM] MEM_SKIP code=");
-            print_dec(d3::d3_vfs_err_code(r3));
+            // a-urt-corr/A-URT-1-9: `err_code` only on an actual
+            // ERR reply — a lapse/garbage answer prints the IO
+            // fault.
+            print_dec(err_code_or_io(r3));
             print("\n");
             let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
             continue;
@@ -1067,13 +1081,10 @@ fn mem_collect(
         let reply = call_words(ep, &w);
         if reply != d3::D3_OP_CHUNK {
             print("[MEM] MEM_SKIP code=");
-            // a-d3-corr/F-D3-A-6: `err_code` only on an actual ERR
-            // reply — a lapse/garbage answer prints the IO fault.
-            print_dec(if d3::d3_vfs_err_reply(reply) {
-                d3::d3_vfs_err_code(reply)
-            } else {
-                d3::D3_VFS_ERR_IO
-            });
+            // a-d3-corr/F-D3-A-6 + a-urt-corr/A-URT-1-9: `err_code`
+            // only on an actual ERR reply — a lapse/garbage answer
+            // prints the IO fault.
+            print_dec(err_code_or_io(reply));
             print("\n");
             let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
             continue;
@@ -1090,7 +1101,10 @@ fn mem_collect(
                 // The window delivered but the terminator was a
                 // refusal, not DONE — typed.
                 print("[MEM] MEM_SKIP code=");
-                print_dec(d3::d3_vfs_err_code(tail));
+                // a-urt-corr/A-URT-1-9: `err_code` only on an
+                // actual ERR terminator — a lapse/garbage word
+                // prints the IO fault.
+                print_dec(err_code_or_io(tail));
                 print("\n");
                 skip = true;
                 0
@@ -1261,7 +1275,10 @@ fn exec_write(name: &str, text: &str, out: &mut [u8]) -> ExecOut {
         }
         let r = call_words(ep, &w);
         if fs_is_err(r) {
-            let code = d3::d3_vfs_err_code(r);
+            // a-urt-corr/F-URT-1-3: `err_code` only on an actual ERR
+            // reply — a lapsed WRITE answer is the typed IO fault,
+            // never `code=4294967295` spliced out-of-band.
+            let code = err_code_or_io(r);
             vfs_release(ep, Some(fd));
             n += tc::push_refusal_code(&mut out[n..], code);
             return ExecOut::RefusedCode(code, n);

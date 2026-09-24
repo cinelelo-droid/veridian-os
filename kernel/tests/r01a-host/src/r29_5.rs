@@ -342,8 +342,8 @@ mod tests {
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
     /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
-    /// U.4's shell band 935..943 + staging 944..999 (the free band
-    /// below the CPTR_CON_* rows at 1000), and U.6's tmpfs band
+    /// U.4's shell band 935..943 + staging 1065..1128 (the
+    /// U11-freed pool band — a-urt-corr relocation), and U.6's tmpfs band
     /// 1130..1140 + staging 1140..1199 — the free band above the
     /// door + the U11-freed old pool window (1059..1129 — the pool
     /// territory relocated to 3760..3888) and below the rodata
@@ -399,7 +399,7 @@ mod tests {
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
-            (3700, 3760, "shell staging (U.8 relocation — demand 58 outgrew 944..999)"),
+            (1065, 1128, "shell staging (a-urt-corr relocation — demand 63 outgrew 3700..3760; the U11-freed pool band)"),
             (1130, 1140, "tmpfs pair + service tail + declared anchor (U.6)"),
             (1140, 1199, "tmpfs staging (U.6)"),
         ];
@@ -434,7 +434,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:3700,limit:3760,}",
+            "stage_span:SlotSpan{base:1065,limit:1128,}",
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

@@ -9254,3 +9254,15 @@ pub mod r_tcb_r1_corr;
 // censuses, note anchors, census cells, ledger-row-END + sidecar
 // fields, README tally, and the kernel/src recount cell.
 pub mod r_urt_audit1;
+
+// r_urt_corr — a-urt-corr lane pins (corr/urt-1): the URT-1
+// discharge — every shell `vfs_read_bulk` content-read consumer
+// bounded (`n < want`/`n < n_want`/`got >= n`; the tail probe's
+// documented-inert 1-B arm), the uniform `u14_parent_check`
+// census across all ten mutating+reading verbs (12 call sites),
+// `exec_write`'s `err_code_or_io` conversion, `assist_turn`'s
+// `min(8, bound - pulled)` capture, both STAT twins' `fs_is_err(ty)`
+// arms, `mem_collect`'s gated decodes, the fold doc's Lapsed-arm
+// note, the corrective report + ledger-row-END + sidecar fields,
+// and the kernel/src recount cell (unchanged — userland-only lane).
+pub mod r_urt_corr;
