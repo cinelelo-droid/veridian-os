@@ -340,10 +340,17 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (g18-rev-1): the review lane's `| g18-rev-1` row
+        // lands after — the strict last-row pin admits the `| g18-`
+        // family (equal-or-greater); own-row needles pin below.
         assert!(
-            last.starts_with("| g18-multitool"),
-            "the last U-ledger row is not the g18 lane's"
+            last.starts_with("| g18-"),
+            "the last U-ledger row is not a `| g18-` lane's: {last}"
         );
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| g18-multitool"))
+            .expect("g18-multitool row missing");
         for m in [
             "ai/g18-multitool",
             "ai g18:",
@@ -354,7 +361,7 @@ mod tests {
             "r_g18",
             "toolseq",
         ] {
-            assert!(last.contains(m), "g18 row missing {m}");
+            assert!(mine.contains(m), "g18 row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -410,10 +417,12 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18;"),
-            "r_g18 is not the last module"
+        // Re-aim (g18-rev-1): the review lane's mod lands at END —
+        // the strict last-mod pin admits the successor.
+        let last = mods.last().map(|l| l.trim());
+        assert!(
+            last == Some("pub mod r_g18;") || last == Some("pub mod r_g18_rev1;"),
+            "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
         let prior = lib

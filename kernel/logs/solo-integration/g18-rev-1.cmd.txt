@@ -1,0 +1,49 @@
+TIMESTAMP: 2026-09-24T12:39Z
+RUNNER: devin session devin-abca4b9aac2b4117bc03995f11c7cad2 (lane g18-rev-1)
+BASE: hoplite/parion-f1e092d0 @ 176657ad (merged ai/g18-multitool @ 659f766c)
+BRANCH: rev/g18-1
+COMMITS: rev g18-1: ×1 (single commit; no PR — the architect merges)
+SCOPE: adversarial + fidelity review of ai/g18-multitool — REVIEW, not
+correction; kernel/src untouched (zero bytes); all edits are this
+lane's own pins/report/ledger/sidecar + equal-or-greater Re-aims.
+METHOD: merged-source re-derivation of the 8 mission claims —
+parse_seq_at walk order + per-call gate independence (one prod
+gate.propose site), MULTI_MAX/MULTI_CTX_MAX bound positioning
+(5th-call side-effects provably absent; ctx check ordering),
+deny-at-N parse position, run_line_ok arm-order propagation,
+seq==1 build_tool_turn byte-parity, toolseq raw-emission surface,
+ask t23/t24 NoConfirm row contract, conformance 24→28 + buffer
+census. Verdict: findings-filed 0c/0M/2m/8n — F-G18-REV-1-1
+(multi_turn_within_prompt under-bounds: real worst = 1024B exact,
+zero slack) + F-G18-REV-1-2 (ctx-bound stop drops an executed
+call's row — applied/denied verdicts invisible to the model).
+RE-AIMS (equal-or-greater, all marked `Re-aim (g18-rev-1)`):
+14 SUCCESSORS unions +1 admit `pub mod r_g18_rev1;`
+(r_iommu_r1_corr 28→29, r_lo_rev1 21→22, r_pci_rev1 19→20,
+r_pci_rev1_corr 16→17, r_plat_rev1 15→16, r_plat_wire2_rev 6→7,
+r_plat_wire2 7→8, r_plat_wire_rev1 12→13, r_plat_wire_r1_corr 11→12,
+r_urt_r1_corr 22→23, r_urt_rev1 24→25, r_u22 10→11, r_u23 5→6,
+r_g17 9→10); r_llm_audit1 LAST_OK [&str;5]→[&str;6]; last-mod
+disjunctions in r_g18/r_llm_corr1/r_u22/r_u24/r_u25; r_g18 last-row
+pin widened `| g18-multitool`→`| g18-` family (own-row needles
+pinned on the multitool row itself); r_plat_wire2_rev f1 size
+table +1 ×9 + r_g18_rev1 membership assert.
+PINS: kernel/tests/r01a-host/src/r_g18_rev1.rs — 6 tests:
+per_claim_verdict_table, evasion_shape_census (gate.propose=1,
+parse_seq_at=1 prod+1 def+≥7 probes, run_line_ok=1 prod+1 def),
+findings_filed, own_row_and_sidecar, own_mod_at_lib_end,
+re_aims_equal_or_greater, recount_cells_merged_truth.
+GATES:
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+  $ tools/check-abi-freeze.sh
+  $ cargo check -p veridian-kernel
+RESULTS:
+  host suite: 4319 passed / 0 failed / 19 ignored (+19 doctests) —
+    includes r_g18_rev1's 7 pins; two whitelist pins tripped and
+    re-aimed at equal-or-greater mid-lane (r_u26 last-mod,
+    r_llm_corr1 union-size table).
+  check-abi-freeze.sh: PASS — frozen surface identical to
+    committed manifest (grammar internals only, no wire delta).
+  cargo check -p veridian-kernel: Finished dev profile — clean
+    (532 warnings, all preexisting).
+VERDICT: findings-filed 0c/0M/2m/8n — report docs/g18-rev-1.md

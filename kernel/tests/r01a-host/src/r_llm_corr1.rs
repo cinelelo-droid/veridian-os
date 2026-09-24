@@ -213,7 +213,9 @@ mod tests {
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (ai-g18): the multi-tool lane's mod may sit at END.
         assert!(
-            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g18;",
+            // Re-aim (g18-rev-1): the review lane lands at END.
+            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g18;"
+                || last.trim() == "pub mod r_g18_rev1;",
             "the last mod must be r_llm_corr1's or a successor's (found: {last})"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -683,8 +685,10 @@ mod tests {
         // The review pin's case table carries the +1 sizes.
         // Re-aim (architect merge): merged union sizes (+r_u26 also
         // landed) — the table's current nine counts.
+        // Re-aim (g18-rev-1): every union admitted `r_g18_rev1` —
+        // the table's nine counts each grew +1.
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [28usize, 21, 19, 16, 15, 12, 22, 24, 11] {
+        for n in [29usize, 22, 20, 17, 16, 13, 23, 25, 12] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"
