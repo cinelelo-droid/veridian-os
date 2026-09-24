@@ -265,7 +265,8 @@ mod tests {
         // land at END — admitted equal-or-greater; own-row needles
         // pin below.
         assert!(
-            last.starts_with("| g18-rev-1") || last.starts_with("| llm-"),
+            last.starts_with("| g18-rev-1") || last.starts_with("| llm-")
+                || last.starts_with("| U"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         for m in [
@@ -303,7 +304,9 @@ mod tests {
         // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_g18_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;")
+                // Re-aim (u27): the glob lane's mod may sit at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_u27;"),
             "r_g18_rev1 is not the last module"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

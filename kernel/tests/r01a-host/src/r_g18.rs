@@ -345,9 +345,11 @@ mod tests {
         // Re-aim (g18-rev-1): the review lane's `| g18-rev-1` row
         // lands after — the strict last-row pin admits the `| g18-`
         // family (equal-or-greater); own-row needles pin below.
+        // Re-aim (u27): a `| U` wave row may end the family.
         assert!(
             last.starts_with("| g18-multitool") || last.starts_with("| llm-")
-                || last.starts_with("| g18-"),
+                || last.starts_with("| g18-")
+                || last.starts_with("| U"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -426,11 +428,14 @@ mod tests {
         // Re-aim (llm-rev-1 + g18-rev-1): the review lanes' mods may
         // sit at END — the strict last-mod pin admits the successors.
         let last = mods.last().map(|l| l.trim());
+        // Re-aim (llm-rev-1): the review lane's mod may sit at END.
+        // Re-aim (u27): the glob lane's mod may sit at END.
         assert!(
             last == Some("pub mod r_g18;") || last == Some("pub mod r_llm_rev1;")
                 || last == Some("pub mod r_g18_rev1;")
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || last == Some("pub mod r_llm_r1_corr;"),
+                || last == Some("pub mod r_llm_r1_corr;")
+                || last == Some("pub mod r_u27;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

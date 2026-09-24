@@ -198,7 +198,7 @@ mod tests {
         // at END after this row.
         assert!(
             last.starts_with("| a-llm-corr |") || last.starts_with("| g")
-                || last.starts_with("| llm-"),
+                || last.starts_with("| llm-") || last.starts_with("| U"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-` successor is admitted): {last}"
         );
     }
@@ -221,7 +221,9 @@ mod tests {
                 // Re-aim (g18-rev-1): the review lane lands at END.
                 || last.trim() == "pub mod r_g18_rev1;"
                 // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || last.trim() == "pub mod r_llm_r1_corr;",
+                || last.trim() == "pub mod r_llm_r1_corr;"
+                // Re-aim (u27): the glob lane lands at END.
+                || last.trim() == "pub mod r_u27;",
             "the last mod must be r_llm_corr1's or a successor's (found: {last})"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -697,8 +699,10 @@ mod tests {
         // the table's nine counts each grew +1.
         // Re-aim (llm-r1-corr): +r_llm_r1_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
+        // Re-aim (u27): +r_u27 landed in every union — each case
+        // size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [31usize, 24, 22, 19, 18, 15, 25, 27, 14] {
+        for n in [32usize, 25, 23, 20, 19, 16, 26, 28, 15] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

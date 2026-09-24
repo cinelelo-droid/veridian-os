@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 19] = [
+        const SUCCESSORS: [&str; 20] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -207,14 +207,16 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
-            // Re-aim (g18-rev-1): the review lane's mod lands at END.
             "pub mod r_g18_rev1;",
-            // Re-aim (llm-r1-corr): the corr lane's mod lands at END.
             "pub mod r_llm_r1_corr;",
+        // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (llm-r1-corr): successor admitted at END.
+        // Re-aim (u27): successor admitted at END.
         ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());

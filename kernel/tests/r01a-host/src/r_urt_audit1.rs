@@ -187,7 +187,13 @@ mod tests {
             // toolseq arm +23 — merged truth 8,888.
             // Re-aim (llm-r1-corr): exec_line's restated
             // invariant comment (+4).
-            (SHELL, 8892),
+            (SHELL, 9370),
+            // Re-aim (merged): U23/U25 waves through a-llm-corr +
+            // ai-g18 landed the shell at 8,888.
+            // Re-aim (u27): glob expansion machinery — the U27
+            // consts/enum/helpers/pass, the quote-arm marking, the
+            // cmd_ls multi-operand loop, the help row (+478).
+            (SHELL, 9370),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24

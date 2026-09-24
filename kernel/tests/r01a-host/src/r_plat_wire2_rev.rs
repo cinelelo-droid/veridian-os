@@ -389,6 +389,7 @@ mod tests {
     fn f1_successors_corruption_repaired() {
         // Re-aim (audit-llm-1): the second-pass audit lane appended
         // `r_llm_audit1` to every union — each whitelist grew +1.
+        // Re-aim (u27): `r_u27` appended to every union — +1 again.
         // Re-aim (u26): U23's mod and the rc lane's mod joined every
         // union — each declared size grows by two, equal-or-greater.
         // Re-aim (a-llm-corr): the corr lane appended `r_llm_corr1`
@@ -402,15 +403,15 @@ mod tests {
         // Re-aim (llm-r1-corr): the corr lane appended `r_llm_r1_corr`
         // to every union — each whitelist grew +1 again.
         let cases: &[(&str, usize)] = &[
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 31),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 24),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 22),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 19),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 18),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 15),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 25),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 27),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 14),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 32),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 25),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 23),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 20),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 19),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 16),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 26),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 28),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 15),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -430,6 +431,10 @@ mod tests {
             assert!(
                 src.contains("\"pub mod r_llm_audit1;\""),
                 "{path}: audit-llm-1 successor not admitted"
+            );
+            assert!(
+                src.contains("\"pub mod r_u27;\""),
+                "{path}: u27 successor not admitted"
             );
             assert!(
                 src.contains("\"pub mod r_u23;\""),
@@ -705,10 +710,8 @@ mod tests {
             "| lo",
             "| pci",
             "| g",
-            // Re-aim (llm-rev-1): the `| llm-` review row family
-            // lands at END — admitted equal-or-greater.
             "| llm-",
-        ];
+];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -741,19 +744,18 @@ mod tests {
             .expect("r_plat_wire2_rev mod missing");
         // Re-aim (u23-controlflow): r_u23 appended after — successor
         // whitelist, own mod need not be last.
-        const SUCCESSORS: [&str; 9] = [
+        const SUCCESSORS: [&str; 10] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
+            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
-            // Re-aim (g18-rev-1): the review lane's mod lands at END.
             "pub mod r_g18_rev1;",
-            // Re-aim (llm-r1-corr): the corr lane's mod lands at END.
             "pub mod r_llm_r1_corr;",
-        ];
+];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

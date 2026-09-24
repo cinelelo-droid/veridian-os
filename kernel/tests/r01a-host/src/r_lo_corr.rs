@@ -595,8 +595,6 @@ mod tests {
             "| corr",
             "| iommu-",
             "| g",
-                    // Re-aim (llm-rev-1): the `| llm-` review row family
-            // lands at END — admitted equal-or-greater.
             "| llm-",
 ];
         for later in ledger[row_end..].lines() {

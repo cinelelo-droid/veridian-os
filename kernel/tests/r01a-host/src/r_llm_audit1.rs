@@ -1742,7 +1742,7 @@ mod tests {
             "| lo",
             "| pci",
             "| g",
-        ];
+];
         for next_row in &rows[pos + 1..] {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
@@ -1808,26 +1808,24 @@ mod tests {
             .expect("r_llm_audit1 not registered in lib.rs");
         // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
         // lanes land at END — strict last-mod becomes a whitelist.
-        // Re-aim (g18-rev-1): the review lane lands at END.
-        const LAST_OK: [&str; 6] = [
+        // Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
+        // END — strict last-mod becomes a whitelist.
+        const LAST_OK: [&str; 9] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
+            "pub mod r_u27;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
+            "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
+            "pub mod r_llm_r1_corr;",
+        
+        // Re-aim (g18-rev-1): successor admitted at END.
+        // Re-aim (u27): successor admitted at END.
         ];
-        // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
-        // Re-aim (llm-rev-1): the review lane's mod lands at END.
         assert!(
-            LAST_OK.contains(mods.last().expect("no mods"))
-                || *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
-                || *mods.last().unwrap() == "pub mod r_u25;"
-                || *mods.last().unwrap() == "pub mod r_u26;"
-                || *mods.last().unwrap() == "pub mod r_llm_corr1;"
-                || *mods.last().unwrap() == "pub mod r_llm_rev1;"
-                // Re-aim (llm-r1-corr): the corr lane lands at END.
-                || *mods.last().unwrap() == "pub mod r_llm_r1_corr;",
+            LAST_OK.contains(mods.last().expect("no mods")),
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.
@@ -1836,18 +1834,15 @@ mod tests {
             1,
             "r_llm_audit1 declared more than once"
         );
-        let _ = mine;
     }
 
-    /// Merged-truth recount: 246 files / 147,624 LoC / 570 unsafe /
-    /// 135 `asm!` — mechanical, not doc-claimed (unsafe = `unsafe {`
-    /// blocks + `unsafe fn` + `unsafe impl`; asm! = the literal
-    /// token). This lane adds NO kernel/src lines — the cell stays
-    /// at the merged value verbatim.
+    /// kernel/src recount cell — merged truth carried verbatim
+    /// (review/pin lanes touch no kernel/src bytes).
     #[test]
     fn recount_cells_merged_truth() {
-        let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
+        let root = crate::source_pins::repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
