@@ -419,12 +419,17 @@ mod tests {
         // The row is the LAST table row — the canonical `| u`
         // family whitelist admits it for pins carrying the expanded
         // set; older 18-family whitelists trip (recorded fallout).
+        // Successor-whitelist (architect merge): later lanes append
+        // only whitelisted family rows below this one.
+        const FAMILIES: [&str; 4] = ["| audit-", "| a-", "| u", "| urt-"];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
-            assert!(
-                !(t.starts_with('|') && t.matches('|').count() >= 2),
-                "a table row follows urt-rev-1: {t}"
-            );
+            if t.starts_with('|') && t.matches('|').count() >= 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "row after urt-rev-1 not whitelisted: {t}"
+                );
+            }
         }
         assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
         let sidecar = read_anchor(SIDECAR);
@@ -439,11 +444,16 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_urt_rev1;"),
-            "r_urt_rev1 must be the LAST pub mod of lib.rs"
-        );
+        // Successor-whitelist (architect merge): audit/review lanes
+        // land their mods after — whitelisted successors only.
+        const SUCCESSORS: [&str; 2] = ["pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;"];
+        let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_rev1;").expect("r_urt_rev1 registered");
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                "unexpected mod after r_urt_rev1: {m}"
+            );
+        }
     }
 
     /// Merged-truth recount: 246 files / 146,500 LoC / 570 unsafe /

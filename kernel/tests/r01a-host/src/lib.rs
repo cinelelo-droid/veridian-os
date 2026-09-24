@@ -9379,3 +9379,16 @@ pub mod r_lo_corr;
 // `pub mod r_urt_rev1;` LAST, and the merged recount cells
 // 246/146,500/570/135.
 pub mod r_urt_rev1;
+
+// r_plat_audit1 — audit/plat-1 lane pins (cycle 24): the platform
+// surface audit — findings-filed 0c/0M/2m/3n (the IORT RC-segment
+// `as u16` truncation vs the MSI twin's validated arm, the
+// fabricated `PciMsi{0}` defeating `declares_msi`, the
+// `author_bar_window` slot double-count, the `freeze_from_madt`
+// >64 dedup window, the pci-program feature-combination break),
+// the conformant censuses (adapter input plane, envelope parsers,
+// composition engine, pci enumeration walk, DTB twin validation,
+// device-model core + scope lattice, broker lifecycle, note
+// anchors), the ledger-row-END + sidecar fields, README tally 24
+// + the `| 24 |` row, and the kernel/src recount cell.
+pub mod r_plat_audit1;
