@@ -697,7 +697,7 @@ mod tests {
         // +6 unsafe / +2 asm! over the audit-merge figure.
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
-            (248, 146_422, 570, 135),
+            (248, 146_488, 570, 135),
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.

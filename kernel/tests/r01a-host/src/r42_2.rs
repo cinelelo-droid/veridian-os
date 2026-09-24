@@ -129,7 +129,10 @@ mod tests {
     // total unwinds + Option-did flush + bounds + invlpg;
     // intel_encoding +12, fault +8, selftest +10, acpi/ivrs +33,
     // acpi/dmar +8, cap/space +19).
-    const EXPECT_LOC: usize = 146_422;
+    // Re-aim (iommu-r1-corr): +66 LoC (the REV-IOMMU-1 discharge —
+    // preserve_irte plumbing + typed residue logs, no unsafe/asm delta) →
+    // 146,488 / 570 / 135.
+    const EXPECT_LOC: usize = 146_488;
     const EXPECT_UNSAFE: usize = 570;
     const EXPECT_ASM: usize = 135;
 
@@ -320,7 +323,9 @@ mod tests {
         // Re-aim (a-iommu-corr, merged): published figure is now
         // 146,422 / 570 / 135 — the historical hop carries still cite
         // 145,336 / 564 / 133.
-        for s in ["248", "146,422", "570", "135", "145,336"] {
+        // Re-aim (iommu-r1-corr): published figure is now 146,488 —
+        // the a-iommu-corr hop carry still cites 146,422.
+        for s in ["248", "146,488", "570", "135", "146,422"] {
             assert!(doc.contains(s), "doc does not publish {s}");
         }
     }

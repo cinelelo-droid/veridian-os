@@ -14,15 +14,16 @@
 //!   * the evasion census the review closed — SLPT-leaf install sites =
 //!     2 (intel `map_domain_page`, amd `map_domain_page`), record-push =
 //!     1 (`domain.mappings.push` :463), no third install path;
-//!   * the REVISE residuals FROZEN — F-IOMMU-REV-1-1: the
-//!     `GateIrteLease` consult sits AFTER `unprogram_device_context`
-//!     (whose internal `unprogram_device_irte` is unconditional, no
-//!     provenance param) inside `unwind_attached_device` — dead code on
-//!     that arm; F-IOMMU-REV-1-2: the corrective's own
-//!     `fn_body("fn unwind_attached_device(")` slice runs to EOF so its
-//!     `unprogram_device_irte` needle is vacuous; F-IOMMU-REV-1-3: the
-//!     corrective-introduced silent-failure arms (`if let Ok(aw)` aw-skip
-//!     in the belt, `let _ =` on PMM.free :838 / table_pages.push :844);
+//!   * the REVISE residuals — discharged by iommu-r1-corr
+//!     (`corr/iommu-r1`, `docs/corr/IOMMU-REV-1-CORRECTIVE.md`); the
+//!     re-aimed pins assert the FIXED truth: F-IOMMU-REV-1-1 — the
+//!     `GateIrteLease` provenance reaches `unprogram_device_context` as
+//!     `preserve_irte`, gating its internal `unprogram_device_irte`;
+//!     F-IOMMU-REV-1-2 — every column-0 free-fn slice binds at
+//!     `top_fn_body` (the vacuous `fn_body` EOF reach is gone);
+//!     F-IOMMU-REV-1-3 — the former silent arms are typed serial
+//!     residues (`aw resolve` in the belt, `alloc-block` logs on the
+//!     PMM.free / table_pages.push arms);
 //!   * this report's shape, verdict cells, and census tables, the
 //!     `| iommu-rev-1 |` ledger row at `## U-ledger` END under the
 //!     CURRENT 21-family successor whitelist (this row introduces the
@@ -118,7 +119,9 @@ mod tests {
     fn unwind_totality_twins_verified() {
         let intel_vtd = read_anchor(INTEL_VTD);
         let amd_vi = read_anchor(AMD_VI);
-        let intel_map = fn_body(&intel_vtd, "pub fn map_domain_range(");
+        // iommu-r1-corr (F-IOMMU-REV-1-2): column-0 free fns bind at
+        // `top_fn_body` — the real `\n}` close, not fn_body's EOF reach.
+        let intel_map = top_fn_body(&intel_vtd, "pub fn map_domain_range(");
         for needle in [
             "for page in 0..pages",
             "map_domain_page(",
@@ -132,7 +135,7 @@ mod tests {
             assert!(intel_map.contains(needle), "intel map unwind lost {needle}");
         }
         assert!(!intel_map.contains("let _ ="), "intel map gained a swallow");
-        let amd_map = fn_body(&amd_vi, "pub fn map_domain_range(");
+        let amd_map = top_fn_body(&amd_vi, "pub fn map_domain_range(");
         for needle in [
             "for page in 0..pages",
             "map_domain_page(",
@@ -146,26 +149,26 @@ mod tests {
         assert!(!amd_map.contains("let _ ="), "amd map gained a swallow");
         // F-IOMMU-1-7: the unmap walks are the non-allocating `*_existing`
         // read-only twins — no phantom table pages on a drain.
-        let intel_unmap = fn_body(&intel_vtd, "pub fn unmap_domain_range(");
+        let intel_unmap = top_fn_body(&intel_vtd, "pub fn unmap_domain_range(");
         assert!(intel_unmap.contains("slpt_leaf_existing"));
         assert!(intel_unmap.contains("write_volatile(leaf, 0)"));
         assert!(
             !intel_unmap.contains("slpt_leaf(manager"),
             "intel unmap still walks the allocating leaf"
         );
-        let amd_unmap = fn_body(&amd_vi, "pub fn unmap_domain_range(");
+        let amd_unmap = top_fn_body(&amd_vi, "pub fn unmap_domain_range(");
         assert!(amd_unmap.contains("page_table_leaf_existing"));
         assert!(
             !amd_unmap.contains("page_table_leaf(manager"),
             "amd unmap still walks the allocating leaf"
         );
         // The `*_existing` walks themselves never allocate.
-        let existing = fn_body(&intel_vtd, "unsafe fn slpt_leaf_existing(");
+        let existing = top_fn_body(&intel_vtd, "unsafe fn slpt_leaf_existing(");
         assert!(
             !existing.contains("allocate_table_page"),
             "slpt_leaf_existing gained an allocation"
         );
-        let amd_existing = fn_body(&amd_vi, "unsafe fn page_table_leaf_existing(");
+        let amd_existing = top_fn_body(&amd_vi, "unsafe fn page_table_leaf_existing(");
         assert!(
             !amd_existing.contains("allocate_table_page"),
             "page_table_leaf_existing gained an allocation"
@@ -178,7 +181,8 @@ mod tests {
     /// capacity reserve → install → record); `unmap_iova` drains by
     /// record (`position(|mapping|` → remove) with no authority gate.
     /// The `!recorded` belt keeps typed `map_iova unwind residue:` logs
-    /// — and its `if let Ok(aw)` silent-skip is F-IOMMU-REV-1-3 (frozen).
+    /// — and its former `if let Ok(aw)` silent-skip is FIXED by
+    /// iommu-r1-corr (F-IOMMU-REV-1-3): a typed `aw resolve` residue.
     #[test]
     fn map_iova_consult_and_belt_verified() {
         let modrs = read_anchor(MODRS);
@@ -206,13 +210,21 @@ mod tests {
             !map_iova.contains("read_leaf_pte"),
             "map_iova gained a leaf consult"
         );
-        // F-IOMMU-REV-1-3 frozen: the belt's Intel arm skips the prefix
-        // clear silently on an aw-resolution Err — the only unlogged
-        // residue class in the belt (dead arm: the is_full pre-check
-        // under the same hold makes push infallible).
+        // F-IOMMU-REV-1-3 FIXED (iommu-r1-corr): the belt's Intel arm
+        // handles the aw-resolution Err as a typed serial residue —
+        // `if let Ok(aw)` (the silent skip) is gone; the Err leg logs
+        // `aw resolve` like every other residue class in the belt.
         assert!(
-            map_iova.contains("if let Ok(aw)"),
-            "belt aw-skip arm moved — re-aim F-IOMMU-REV-1-3"
+            map_iova.contains("match self.domain_intel_aw"),
+            "belt aw arm lost the handled match"
+        );
+        assert!(
+            map_iova.contains("map_iova unwind residue: aw resolve"),
+            "belt aw Err leg lost its residue log"
+        );
+        assert!(
+            !map_iova.contains("if let Ok(aw)"),
+            "the silent aw-skip arm survived"
         );
         // The error enum gained `AlreadyMapped` (kernel-internal —
         // outside the frozen manifest; the ABI gate below proves it).
@@ -252,11 +264,17 @@ mod tests {
         ] {
             assert!(block.contains(needle), "allocate_table_block lost {needle}");
         }
-        // F-IOMMU-REV-1-3 frozen: the corrective added two `let _ =`
-        // swallows on the dead arms it made unreachable — PMM.free on
-        // the staged-push Err arm and table_pages.push on the commit.
-        assert!(block.contains("let _ = PMM.lock().free(phys, order)"));
-        assert!(block.contains("let _ = self.table_pages.push(page)"));
+        // F-IOMMU-REV-1-3 FIXED (iommu-r1-corr): the corrective's two
+        // `let _ =` swallows are now typed serial residue arms —
+        // PMM.free on the staged-push Err arm and table_pages.push on
+        // the commit — both logged, never discarded.
+        assert!(block.contains("PMM.lock().free(phys, order)"));
+        assert!(block.contains("alloc-block unwind residue: buddy free"));
+        assert!(block.contains("alloc-block residue: record push full"));
+        assert!(
+            !block.contains("let _ ="),
+            "allocate_table_block regained a swallow"
+        );
         // F-IOMMU-1-2: Option-did flush plumbing end to end.
         let amd_vi = read_anchor(AMD_VI);
         assert!(amd_vi.contains("domain: Option<DmaDomainId>"));
@@ -298,14 +316,14 @@ mod tests {
         assert!(fault.contains("pub fn drain_order(fri: u8, nfr: u16, pending: &[u16])"));
         // F-IOMMU-1-12: IVHD variable-stride walk.
         let ivrs = read_anchor(IVRS);
-        let len_fn = fn_body(&ivrs, "fn ivhd_entry_len(");
+        let len_fn = top_fn_body(&ivrs, "fn ivhd_entry_len(");
         assert!(len_fn.contains("0x40") && len_fn.contains("0x80"));
         assert!(len_fn.contains("0xf0") && len_fn.contains("InvalidIvrs"));
         // F-IOMMU-1-14: RMRR reserved-u16 refuse + DRHD `&0xFE` mask.
         let dmar = read_anchor(DMAR);
-        let rmrr = fn_body(&dmar, "fn parse_rmrr(");
+        let rmrr = top_fn_body(&dmar, "fn parse_rmrr(");
         assert!(rmrr.contains("read_u16(bytes, 4)"));
-        let drhd = fn_body(&dmar, "fn parse_drhd(");
+        let drhd = top_fn_body(&dmar, "fn parse_drhd(");
         assert!(drhd.contains("flags & 0xFE"));
         // F-IOMMU-1-14/15: usable-RAM gate + invlpg on both register-
         // window paths.
@@ -330,10 +348,11 @@ mod tests {
     /// F-IOMMU-1-8 — VERIFIED-with-residual: the attach keeps the
     /// IRTE-first hardware order and carries the unwind INSIDE on every
     /// post-IRTE Err arm; the bare boot-selftest caller is unchanged.
-    /// F-IOMMU-REV-1-1 frozen: `unwind_attached_device` consults the
-    /// lease AFTER `unprogram_device_context`, whose internal
-    /// `unprogram_device_irte` is unconditional (no provenance param) —
-    /// the lease is dead code on the unwind-mirror arms.
+    /// F-IOMMU-REV-1-1 FIXED (iommu-r1-corr): `unwind_attached_device`
+    /// derives `preserve_irte` from the lease BEFORE the context leg,
+    /// and `unprogram_device_context` gates its internal
+    /// `unprogram_device_irte` on it — the lease is live code on every
+    /// arm that runs the unwind.
     #[test]
     fn attach_lease_shape_and_rev1_1_frozen() {
         let modrs = read_anchor(MODRS);
@@ -357,11 +376,16 @@ mod tests {
         let boot = read_anchor(BOOT_SELFTEST);
         assert!(boot.contains("attach_and_program_device(domain, dev.bdf)"));
         assert!(!boot.contains("GateIrteLease"), "boot_selftest gained a lease");
-        // F-IOMMU-REV-1-1 frozen — today's (bypassed) shape: the unwind
-        // body orders context → blocked re-point → lease, and carries NO
-        // direct `unprogram_device_irte` call — the teardown already ran
-        // unconditionally inside unprogram_device_context.
+        // F-IOMMU-REV-1-1 FIXED — the lease consult now reaches the
+        // context leg: the unwind derives `preserve_irte` from the
+        // GateIrteLease BEFORE `unprogram_device_context`, which gates
+        // its internal IRTE drop on it. The trailing
+        // `unprogram_irte_under_lease` stays the belt for a partial
+        // teardown (IEC refusal leaves the sid recorded).
         let unwind = top_fn_body(&modrs, "fn unwind_attached_device(");
+        let preserve = unwind
+            .find("preserve_irte")
+            .expect("unwind lost the lease-derived preserve_irte");
         let ctx = unwind
             .find("unprogram_device_context")
             .expect("unwind lost the context leg");
@@ -372,25 +396,39 @@ mod tests {
             .find("unprogram_irte_under_lease")
             .expect("unwind lost the lease leg");
         assert!(
-            ctx < repoint && repoint < lease_leg,
-            "detach-mirror ordering moved — re-aim"
+            preserve < ctx && ctx < repoint && repoint < lease_leg,
+            "lease → context → re-point → belt ordering moved"
         );
+        assert!(unwind.contains("GateIrteLease::slot_preexisted"));
         assert!(
             !unwind.contains("unprogram_device_irte"),
-            "unwind gained an IRTE teardown — re-aim F-IOMMU-REV-1-1"
+            "unwind gained a direct IRTE teardown outside the gated leg"
         );
-        // The bypass mechanism: the context leg owns the IRTE teardown
-        // internally, unconditionally — before the lease consult.
-        let unprogram_ctx = fn_body(&intel_vtd, "pub fn unprogram_device_context(");
+        // The context leg owns the IRTE teardown under the same
+        // provenance param — `preserve_irte` skips the drop.
+        let unprogram_ctx = top_fn_body(&intel_vtd, "pub fn unprogram_device_context(");
+        assert!(
+            unprogram_ctx.contains("preserve_irte: bool"),
+            "unprogram_device_context lost the provenance param"
+        );
         let quarantine = unprogram_ctx
             .find("quarantine_device_context")
             .expect("quarantine leg moved");
+        let irte_gate = unprogram_ctx
+            .find("if !preserve_irte")
+            .expect("internal IRTE teardown lost the lease gate");
         let irte_leg = unprogram_ctx
             .find("unprogram_device_irte")
-            .expect("internal IRTE teardown removed — re-aim F-IOMMU-REV-1-1");
+            .expect("internal IRTE teardown removed");
         assert!(
-            quarantine < irte_leg,
-            "quarantine/IRTE ordering moved — re-aim F-IOMMU-REV-1-1"
+            quarantine < irte_gate && irte_gate < irte_leg,
+            "quarantine → lease-gate → IRTE ordering moved"
+        );
+        // The detach tail stays unconditional — no lease there.
+        let detach = fn_body(&modrs, "fn detach_and_deprogram(");
+        assert!(
+            detach.contains("unprogram_device_context(&mut *self, domain, bdf, false)"),
+            "detach lost the unconditional IRTE drop"
         );
         // The gate's own path stays provenance-gated (the lease is live
         // there): skip-when-preexisted + the preserved log + teardown.
@@ -420,7 +458,7 @@ mod tests {
             "hardware_programmed resurrected"
         );
         // F-IOMMU-1-11: the QI bound refuses in release builds too.
-        let qi = fn_body(&intel_vtd, "fn qi_submit_sync(");
+        let qi = top_fn_body(&intel_vtd, "fn qi_submit_sync(");
         assert!(qi.contains("debug_assert!"));
         assert!(qi.contains("return Err(IommuError::CapacityFull)"));
         // F-IOMMU-1-16: the quiesce bound reads the live table under
@@ -430,7 +468,7 @@ mod tests {
         assert!(quiesce.contains("route.irte_index >= entries"));
         assert!(quiesce.contains("slots.add(route.irte_index as usize * 2)"));
         // The sibling validates the authored slot.
-        let program = fn_body(&intel_vtd, "pub fn program_msi_irte(");
+        let program = top_fn_body(&intel_vtd, "pub fn program_msi_irte(");
         assert!(program.contains("index >= entries"));
         assert!(program.contains("index == sid as u32"));
         // A-5: the selftest fixture page frees on every exit, logged.
@@ -465,18 +503,23 @@ mod tests {
         // The allocating leaf walk is used only by the install path.
         assert_eq!(intel_vtd.matches("slpt_leaf(manager").count(), 1);
         assert_eq!(amd_vi.matches("page_table_leaf(manager").count(), 1);
-        // F-IOMMU-REV-1-2 frozen — the corrective's own f_1_8 pin still
-        // slices `unwind_attached_device` via `fn_body` (the indent-4
-        // slicer), which over-extends the column-0 free fn to EOF, so
-        // its `unprogram_device_irte` needle binds to LATER fns — the
-        // pin asserts today's vacuous shape; a re-aim trips it.
+        // F-IOMMU-REV-1-2 FIXED — the corrective's f_1_8 pin now slices
+        // `unwind_attached_device` via `top_fn_body` (the column-0
+        // close), so every needle binds inside the real body. The
+        // EOF-over-reach defect is gone from the corr file.
         let corr = read_anchor(CORR_PINS);
         assert!(
-            corr.contains("fn_body(&modrs, \"fn unwind_attached_device(\")"),
-            "f_1_8 pin slicing changed — re-aim F-IOMMU-REV-1-2"
+            corr.contains("top_fn_body(&modrs, \"fn unwind_attached_device(\")"),
+            "f_1_8 pin still over-slices — re-aim"
         );
-        assert!(corr.contains("unprogram_device_irte"));
-        // The real body (column-0 close) lacks the needle — the defect.
+        // (`fn_body(` alone substring-matches inside `top_fn_body(` —
+        // bind the absence at the assignment form.)
+        assert!(
+            !corr.contains("= fn_body(&modrs, \"fn unwind_attached_device(\")"),
+            "the vacuous fn_body slice survived"
+        );
+        // The real body still names no direct IRTE teardown — it rides
+        // the gated context leg.
         let unwind = top_fn_body(&modrs, "fn unwind_attached_device(");
         assert!(!unwind.contains("unprogram_device_irte"));
     }
@@ -604,11 +647,13 @@ mod tests {
         // Merged truth at `87a2ce86`: the corrective's +489 LoC /
         // +6 unsafe / +2 asm! over the audit merge's 145,828/564/133,
         // carrying the lane-cut + cnode-r1 + tcb-r1 deltas through the
-        // union merge — r42_2/r42_6 cells, inventory tails, and R0_14's
-        // hop-(xxx) row all agree (Axis 3 of the report).
+        // union merge → 146,422. Re-aim (iommu-r1-corr): the
+        // F-IOMMU-REV-1-* discharge adds +66 LoC (+0 unsafe +0 asm!) →
+        // 146,488 — r42_2/r42_6 cells, inventory tails, and R0_14's
+        // hop-(xxxi) row all agree.
         assert_eq!(
             (files, loc, uns, asm),
-            (248, 146_422, 570, 135),
+            (248, 146_488, 570, 135),
             "kernel/src recount drifted"
         );
     }

@@ -1456,7 +1456,12 @@ pub(crate) fn unprogram_msi_irte(
 ///    the blocked context. A caller that also stops bus-mastering does
 ///    so as a cooperating precondition; it is not the gate.
 /// 2. **IRTE drop** — the device's programmed interrupt-remap entry is
-///    cleared (when the unit has IR enabled).
+///    cleared (when the unit has IR enabled), UNLESS `preserve_irte`:
+///    the attach-gate unwind consult (`unwind_attached_device`) passes
+///    its `GateIrteLease` provenance down through this leg, so a sid
+///    slot that pre-dated the gate is left byte-identical and only a
+///    slot the gate itself created is dropped here (M-34-1). The detach
+///    tail (`detach_and_deprogram`) always drops it — `false`.
 /// 3. **Domain-scoped invalidate** — the 25.5 `InvalidatePlan` for the
 ///    DID the cleared CE carried, falling back to `domain` when the slot
 ///    was already not-present (a device quarantined by the fault path
@@ -1469,6 +1474,7 @@ pub fn unprogram_device_context(
     manager: &mut IommuManager,
     domain: super::DmaDomainId,
     bdf: Bdf,
+    preserve_irte: bool,
 ) -> Result<(), IommuError> {
     let unit_index = manager.covering_unit_index(bdf)?;
     if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
@@ -1485,7 +1491,12 @@ pub fn unprogram_device_context(
     let source_id = vtd_source_id(bdf.bus, bdf.device, bdf.function);
 
     let did = quarantine_device_context(root, source_id);
-    unprogram_device_irte(manager, unit_index, bdf)?;
+    // iommu-r1-corr (F-IOMMU-REV-1-1): the IRTE leg runs under the same
+    // lease consult the unwind carried — a preserved-for-lease IRTE is
+    // never cleared by a leg that bypasses the consult.
+    if !preserve_irte {
+        unprogram_device_irte(manager, unit_index, bdf)?;
+    }
 
     let regs = VtdRegs::map(register_base)?;
     fence(Ordering::SeqCst);

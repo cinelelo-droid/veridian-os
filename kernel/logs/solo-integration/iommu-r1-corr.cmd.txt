@@ -1,0 +1,137 @@
+# iommu-r1-corr — the REV-IOMMU-1 corrective: every finding of
+# docs/reviews/REV-IOMMU-1.md (verdict REVISE 0c/0M/1m/2n — all 16
+# a-iommu-corr claims verified; these are the escapees) discharged on
+# corr/iommu-r1, cut from hoplite/parion-f1e092d0 tip 262666b4. Zero
+# wire-shape changes — shared/ byte-identical; every residue reuses an
+# existing IommuError/PmmError type. Report
+# docs/corr/IOMMU-REV-1-CORRECTIVE.md.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-19e870545c9f47f986b76ac369b5165c)
+BASE: hoplite/parion-f1e092d0 @ 262666b4
+BRANCH: corr/iommu-r1
+COMMITS: corr iommu-r1-corr: ×1
+SCOPE: kernel/src/iommu/mod.rs (+55 — the preserve_irte unwind plumbing,
+       the typed `aw resolve` belt arm, the two `alloc-block` residue
+       logs, per-arm doc scope); kernel/src/iommu/intel_vtd.rs (+11 —
+       the `preserve_irte` parameter, the `if !preserve_irte` gate on
+       the internal IRTE leg, the which-callers-preserve doc);
+       kernel/tests/r01a-host/src/r_iommu_r1_corr.rs (NEW — 6 pins) +
+       `pub mod r_iommu_r1_corr;` at lib.rs END; re-aimed
+       r_iommu_corr.rs (f_1_8 + 12 sibling column-0 slices →
+       top_fn_body), r_iommu_rev1.rs (frozen-buggy-truth cells flipped
+       to FIXED truth; its own column-0 sites converted), r27_7.rs
+       (detach needle carries `, false`), r_iommu_audit1.rs (per-file
+       LoC cells 1940→1951 / 2643→2698 + recount cell), recount cells
+       r42_2/r42_6/r_boot_rev1/r_cnode_audit1/r_comp_rev1/r_mem_rev1/
+       r_sys_rev1/r_urt_audit1/lib.rs banner 146,422 → 146,488;
+       docs/corr/IOMMU-REV-1-CORRECTIVE.md (NEW);
+       `| iommu-r1-corr |` row at END of ## U-ledger in
+       TRACK-U-NATIVE-USERLAND.md; docs/ring0/{UNSAFE_INVENTORY,
+       RING0_COMPONENT_INVENTORY,KERNEL_INVARIANTS}.md each gained an
+       `iommu-r1-corr recount row` tail; R0_14_TCB_STATEMENT.md gained
+       hop (xxxi) + §2 headline/`+6,104` carry + §3 iommu/ cluster row
+       8,377 → 8,443 + total row 146,422 → 146,488.
+PINS: kernel/tests/r01a-host/src/r_iommu_r1_corr.rs ×6 —
+       f_iommu_rev_1_1_lease_reaches_the_context_leg (preserve_irte
+       derived BEFORE the context leg; ordering lease → context →
+       re-point → belt; `if !preserve_irte` gates the internal
+       unprogram_device_irte; detach passes `false`; per-arm doc
+       honesty needles; the under-lease consult + gate paths unchanged),
+       f_iommu_rev_1_2_corr_pins_bound_at_real_close (f_1_8 on
+       top_fn_body + the 13-site column-0 sibling census — every
+       `"sig")` close preceded by `top_fn_body(`),
+       f_iommu_rev_1_3_silent_arms_are_typed_residues (`match
+       self.domain_intel_aw` + `map_iova unwind residue: aw resolve`;
+       `alloc-block` residue logs; `let _ =` absent in the fn;
+       capacity pre-check still precedes buddy allocate),
+       rev1_and_sibling_pins_re_aimed (stale frozen-truth assert forms
+       absent in r_iommu_rev1; aimed FIXED needles present;
+       r_iommu_corr carries the gated shape; r27_7 carries `, false`;
+       r_iommu_r1_corr is the LAST `pub mod` in lib.rs),
+       corr_report_ledger_row_and_sidecar_present (the three finding
+       ids + mechanism needles in the report; `| iommu-r1-corr |` LAST
+       row of ## U-ledger with the 22-family successor whitelist;
+       sidecar fields),
+       mechanical_recount_cells (248 / 146_488 / 570 / 135 re-derived
+       at this tree + the three inventory recount rows + R0_14 cells).
+METHOD: F-IOMMU-REV-1-1 — the review's option (a): the lease
+       provenance reaches the dominant arm rather than re-scoping the
+       claim. `unwind_attached_device` derives `let preserve_irte =
+       lease.map_or(false, GateIrteLease::slot_preexisted)` and passes
+       it into `unprogram_device_context(manager, domain, bdf,
+       preserve_irte)`; the context leg's internal
+       `unprogram_device_irte` now runs only under `if !preserve_irte`
+       — an IRTE preserved-for-lease is never cleared by a leg that
+       bypasses the consult. The attach Err arm keeps
+       `unprogram_irte_under_lease` as sole teardown; the trailing
+       consult in the unwind stays the belt for partial context
+       teardown (an IEC invalidate refusal inside the leg leaves the
+       sid recorded — the belt retries); `detach_and_deprogram` passes
+       `false` (a real detach always drops). "IRTE preserved
+       byte-identical" is now TRUE on every arm the lease reaches —
+       the docs name the mechanism per-arm. F-IOMMU-REV-1-2 — the
+       fn_body EOF over-extension class: every column-0 free-fn slice
+       converts to `top_fn_body` (real `\n}` close); 13 sites in
+       r_iommu_corr + the touched sites in r_iommu_rev1; presence
+       needles verified inside real bodies (the "missing" hits were
+       only `!contains` absence needles — a narrower slice can never
+       violate them); `fn_body`/`nth_fn_body` kept for indent-4 impl
+       methods where `\n    fn ` is the right terminator.
+       F-IOMMU-REV-1-3 — the review's "log/handle honestly"
+       disposition: the `!recorded` belt's `if let Ok(aw)` becomes a
+       `match` whose Err leg serial-logs `map_iova unwind residue: aw
+       resolve {:?}` (the same residue family the other belt arms
+       use); `let _ = PMM.lock().free(phys, order)` →
+       `alloc-block unwind residue: buddy free`; `let _ =
+       self.table_pages.push(page)` → `alloc-block residue: record
+       push full`. Both arms stay unreachable-but-honest behind the
+       capacity pre-check under the same hold — a broken invariant now
+       surfaces typed residue instead of a silent swallow. Re-aims:
+       every prior pin asserting pre-fix truth flipped to the gated
+       shape at equal-or-greater strength; the `attach_device` doc
+       token deliberately avoided in new comments so the IRTE-first
+       ordering needles still bind the real call site.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  cargo check -p veridian-kernel
+  (mechanical recount per r42_6 convention — re-derived at this tree:
+   find kernel/src -name '*.rs' -exec cat {} + | wc -l → 146,488;
+   unsafe-fn/{/impl census → 570; asm! census → 135)
+VERDICT:
+  FIXED ×3 — F-IOMMU-REV-1-1 (minor), F-IOMMU-REV-1-2 (nit),
+  F-IOMMU-REV-1-3 (nit). Results verbatim below.
+
+== host suite (r01a-host) ==
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+exit=0
+test result: ok. 3947 passed; 0 failed; 19 ignored; 0 measured;
+             0 filtered out; finished in 2.07s
+(this lane's pins r_iommu_r1_corr 6/6 PASS; the re-aimed
+ r_iommu_corr/r_iommu_rev1/r27_7/r_iommu_audit1 pins all PASS;
+ no prior-lane whitelist fallout — `| i` / `| iommu-` prefixes
+ already admit `| iommu-r1-corr |`)
+
+== abi freeze ==
+tools/check-abi-freeze.sh
+exit=0
+PASS: frozen surface identical to committed manifest
+(shared/ byte-identical — zero wire-shape changes)
+
+== kernel check ==
+cargo check -p veridian-kernel
+exit=0
+Finished `dev` profile — 524 warnings (pre-existing baseline)
+
+== feature-gated arm (evidence, per lane convention) ==
+cargo check -p veridian-kernel --features iommu-program
+exit=0
+Finished `dev` profile — 685 warnings (pre-existing baseline)
+
+TCG-only evidence; the `#[cfg(feature = "iommu-program")]` arms are
+text-verified by host pins per prior-lane convention (the feature arm
+does not compile under the host suite or the default check — verified
+under --features iommu-program). Never hardware.

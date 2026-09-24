@@ -333,7 +333,8 @@ mod tests {
             // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
             // registry twins (cap/space) — cross-pin cell 145_828 → 145_847.
             // Re-aim (a-iommu-corr, merged): cross-pin cell now 146_422.
-            assert!(f.contains("146_422"), "{name} recount field drifted (a-iommu-corr renumber)");
+            // Re-aim (iommu-r1-corr): cross-pin cell now 146_488.
+            assert!(f.contains("146_488"), "{name} recount field drifted (iommu-r1-corr renumber)");
         }
     }
 

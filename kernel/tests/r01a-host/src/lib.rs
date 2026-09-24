@@ -9217,7 +9217,7 @@ pub mod r_cnode_rev1;
 // fsts_ack_mask, authorize, fence-before-flush, detach order),
 // the census cells (file LoC ×14 + dmar/ivrs, 47 strict unsafe sites,
 // bounds constants), the ledger-row-END + sidecar + README-tally
-// fields, and the 248/146,422 recount cell.
+// fields, and the 248/146,488 recount cell.
 pub mod r_iommu_audit1;
 // r_tcb_rev1 — review/tcb-1: the adversarial + fidelity review of
 // a-tcb-corr (REV-TCB-1). Pins prove the reviewed source truth: the
@@ -9288,5 +9288,15 @@ pub mod r_u19;
 // arms), the report shape + `| iommu-rev-1 |` ledger END (the row
 // introduces the `| iommu-` family — added to NOTHING; the next
 // corrective re-aims), the sidecar fields, and the merged recount
-// cells 248/146,422/570/135.
+// cells 248/146,488/570/135.
 pub mod r_iommu_rev1;
+
+// r_iommu_r1_corr — iommu-r1-corr lane (corr/iommu-r1): the REV-IOMMU-1
+// discharge — preserve_irte provenance through unprogram_device_context
+// (the lease reaches the dominant unwind arm), the f_1_8 vacuous-slice
+// fix (every column-0 free fn binds at top_fn_body), the silent-arm
+// residues typed (aw resolve + alloc-block logs), the re-aimed
+// r_iommu_rev1/r_iommu_corr frozen-truth pins, the report +
+// `| iommu-r1-corr |` ledger END + sidecar fields, and the merged
+// recount cells 248/146,488/570/135.
+pub mod r_iommu_r1_corr;
