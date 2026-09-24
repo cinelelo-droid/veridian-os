@@ -510,10 +510,13 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 3] = [
+        const SUCCESSORS: [&str; 5] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
+            // Re-aim (u26): U23's mod and the rc lane's mod land after.
+            "pub mod r_u23;",
+            "pub mod r_u26;",
         ];
         for m in &mods[mine + 1..] {
             assert!(

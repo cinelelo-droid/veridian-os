@@ -1,0 +1,139 @@
+timestamp_start=2026-09-24T11:09:43+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u26.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u26.com1.in, guest TX drained from kernel/logs/solo-integration/u26.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg runs before any injection (tmpfs is empty every boot): '[SHELL] tmpfs epoch bound' -> 'rc name=rc' -> 'vfs epoch released' -> '[SHELL] rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt (absent rc clean start); then prompt+pm-gated: help (the source/. row listed), mounts, ls — the assistant's T20 namespace legs fail closed on foreign tmpfs files, so every tmpfs write below gates on '[ASSIST] serving door=97'; fixtures (echo legs build tmp:rc/tmp:rcbad/tmp:rcbig/tmp:rc2/tmp:rc3/tmp:rcdot/tmp:rcmal/tmp:rcq — the tmpfs table holds 8 and the assistant's own legs keep ~4, so each fixture is removed via rm after its source run; live foreign footprint <=3); source legs ('source tmp:rc' exports session-visible -> RCVVAL-ok + ST0-0; 'source tmp:rcbad' err-nonabort -> midran + source_lines=3 source_err=2 + ST1-1 last-row verdict; 'source tmp:rcbig' 65-line file -> 64 dispatches + 'source: line cap' + source_lines=64 source_err=1 + ST6-0 census-isn't-a-verdict; 'source tmp:rc2' recursion chain rc2->rc3->rc4 refused 'source: too deep' at SOURCE_DEPTH_MAX=2 -> two source_lines=1 source_err=1 + ST2-1; '. tmp:rcdot' alias -> dot-ok + ST3-0; 'source tmp:nosuch' -> 'source: no file' typed refusal (mid-session asymmetry vs the boot silent-success) + source_lines=0 source_err=1 + ST4-1; 'source tmp:rcmal' malformed-never-wedges -> 'if: missing then' + 'break: not in a loop' + source_lines=2 source_err=2 + ST5-1); honesty edges ('echo x | source tmp:rc'/'echo x | . tmp:rc' -> 'pipe: err unsupported' + 'pipe refused verb=source'/'verb=.' — R-U-4); cleanup 'du tmp:' + 'source tmp:rcq' (exit inside) -> 'cmd=exit' + 'source_lines=1 source_err=0' + 'console epoch released' + '[SHELL] parked' (mid-session quit propagation, POSIX)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:09:43 up  2:00,  0 users,  load average: 1.25, 1.23, 1.14
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u26.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u26-run4/esp -drive file=/tmp/u26-run4/disks/u26_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/u26-run4/ovmf/OVMF_VARS-u26.fd -display none
+note=TCG emulated-evidence for Track U.26 — shell startup script: tmp:rc runs BEFORE the REPL's first prompt through the same fs_stat_typed/fs_open_name/vfs_read_bulk legs cat/diff take (missing at boot -> 'rc: no file' journal-only silent-success, mid-session 'source: no file' typed refusal), 'source'/'.' share the u26_run_file runner verbatim (full grammar inside), bounds RC_MAX_LINES=64 ('line cap' journal refusal) / RC_LINE_MAX=LINE_CAP ('line too long') / SOURCE_DEPTH_MAX=2 ('source: too deep'), err-nonabort + $? = last dispatched row's verdict, quit family swallowed at boot / propagated mid-session, rc_lines=N rc_err=K census once per run; all client-side over existing D3 ops — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@563 -> [CONSOLE] irq4 fired@681
+iter1_order_pair_ok=[CONSOLE] close ack@691 -> [SHELL] console hello ack ver=1@698
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@569
+iter1_order_pair_ok=[D3] vfs registered@798 -> [ASSIST] WGT_OPEN name=model.gguf@811
+iter1_order_pair_ok=[SPAWN] door thread armed@588 -> [SPAWN] registered as pm@613
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@698 -> [SHELL] tmpfs epoch bound@714
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@714 -> [SHELL] rc name=rc@715
+iter1_order_pair_ok=[SHELL] rc name=rc@715 -> [SHELL] rc: no file@722
+iter1_order_pair_ok=[SHELL] rc: no file@722 -> rc_lines=0 rc_err=0@723
+iter1_order_pair_ok=rc_lines=0 rc_err=0@723 -> [SHELL] prompt up@731
+iter1_order_pair_ok=[TMPFS] serving door=97@582 -> [SHELL] cmd=help@917
+iter1_order_pair_ok=[SHELL] prompt up@731 -> [SHELL] cmd=help@917
+iter1_order_pair_ok=[TMPFS] tmpfs registered@581 -> [SHELL] cmd=echo@3343
+iter1_order_pair_ok=[ASSIST] serving door=97@3296 -> wrote 14 bytes to tmp:rc@3345
+iter1_order_pair_ok=wrote 14 bytes to tmp:rc@3345 -> [SHELL] cmd=source@3425
+iter1_order_pair_ok=source_lines=2 source_err=0@3433 -> RCVVAL-ok@3465
+iter1_order_pair_ok=RCVVAL-ok@3465 -> ST0-0@3492
+iter1_order_pair_ok=ST0-0@3492 -> midran@3664
+iter1_order_pair_ok=midran@3664 -> source_lines=3 source_err=2@3667
+iter1_order_pair_ok=source_lines=3 source_err=2@3667 -> ST1-1@3699
+iter1_order_pair_ok=ST1-1@3699 -> [SHELL] ctrl=for words=32@3900
+iter1_order_pair_ok=[SHELL] ctrl=for words=32@3900 -> source: line cap@4574
+iter1_order_pair_ok=source: line cap@4574 -> source_lines=64 source_err=1@4576
+iter1_order_pair_ok=source_lines=64 source_err=1@4576 -> ST6-0@4608
+iter1_order_pair_ok=ST6-0@4608 -> source: too deep@4775
+iter1_order_pair_ok=source: too deep@4775 -> source_lines=1 source_err=1@4777
+iter1_order_pair_ok=source_lines=1 source_err=1@4777 -> ST2-1@4807
+iter1_order_pair_ok=ST2-1@4807 -> [SHELL] cmd=.@4941
+iter1_order_pair_ok=[SHELL] cmd=.@4941 -> dot-ok@4945
+iter1_order_pair_ok=dot-ok@4945 -> source_lines=1 source_err=0@4947
+iter1_order_pair_ok=source_lines=1 source_err=0@4947 -> ST3-0@4979
+iter1_order_pair_ok=ST3-0@4979 -> source: no file@5047
+iter1_order_pair_ok=source: no file@5047 -> source_lines=0 source_err=1@5048
+iter1_order_pair_ok=source_lines=0 source_err=1@5048 -> ST4-1@5075
+iter1_order_pair_ok=ST4-1@5075 -> if: missing then@5199
+iter1_order_pair_ok=if: missing then@5199 -> break: not in a loop@5201
+iter1_order_pair_ok=break: not in a loop@5201 -> source_lines=2 source_err=2@5203
+iter1_order_pair_ok=source_lines=2 source_err=2@5203 -> ST5-1@5235
+iter1_order_pair_ok=ST5-1@5235 -> pipe: err unsupported@5302
+iter1_order_pair_ok=pipe refused verb=source@5304 -> pipe refused verb=.@5349
+iter1_order_pair_ok=pipe refused verb=.@5349 -> du tag=tmp:@5359
+iter1_order_pair_ok=du tag=tmp:@5359 -> [SHELL] cmd=exit@5429
+iter1_order_pair_ok=[SHELL] cmd=exit@5429 -> [SHELL] parked@5433
+iter1_order_pairs=all_honored
+iter1_detail_found=registered (virtio-blk, D3 provider)
+iter1_detail_found=registered - VRD1FS ro
+iter1_detail_found=registered - RAM arena rw
+iter1_detail_found=wrote 14 bytes to tmp:rc
+iter1_detail_found=wrote 12 bytes to tmp:rcdot
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=rc-ran
+iter1_detail_found=RCVVAL-ok
+iter1_detail_found=ST0-0
+iter1_detail_found=midran
+iter1_detail_found=source_lines=2 source_err=0
+iter1_detail_found=source_lines=3 source_err=2
+iter1_detail_found=ST1-1
+iter1_detail_found=source: line cap
+iter1_detail_found=source_lines=64 source_err=1
+iter1_detail_found=ST6-0
+iter1_detail_found=source: too deep
+iter1_detail_found=source_lines=1 source_err=1
+iter1_detail_found=ST2-1
+iter1_detail_found=dot-ok
+iter1_detail_found=ST3-0
+iter1_detail_found=source: no file
+iter1_detail_found=source_lines=0 source_err=1
+iter1_detail_found=ST4-1
+iter1_detail_found=if: missing then
+iter1_detail_found=break: not in a loop
+iter1_detail_found=source_lines=2 source_err=2
+iter1_detail_found=ST5-1
+iter1_detail_found=pipe: err unsupported
+iter1_detail_found=pipe refused verb=source
+iter1_detail_found=pipe refused verb=.
+iter1_detail_found=du tag=tmp:
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=VERIDIAN-D1-FILE-CONTENT-0
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_rc_lines_census_count=1
+iter1_source_lines_census_count=9
+iter1_source_cmd_count=9
+iter1_dot_cmd_count=1
+iter1_echo_invoke_count=151
+iter1_for_words_count=2
+iter1_for_var_count=64
+iter1_line_cap_count=1
+iter1_too_deep_count=1
+iter1_no_file_count=2
+iter1_not_in_loop_count=2
+iter1_missing_then_count=1
+iter1_pipe_unsupported_count=2
+iter1_epoch_released_count=86
+iter1_shell_cmd_count=176
+iter1_prompt_count=43
+iter1_rx_byte_count=898
+iter1_busy_err_count=16
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=8cd2745382e0373cee3c079b3734539d07cdf388776138cf6d9148f84396616b
+timestamp_end=2026-09-24T11:24:35+00:00
+exit_status=0

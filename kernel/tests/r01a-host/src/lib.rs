@@ -9541,3 +9541,6 @@ pub mod r_plat_wire2_rev;
 // r_u23 — U23 control-flow lane pins: census-ahead-of-dispatch, construct grammar,
 //   test verb, loop machinery, bounds, R-U-4/pipe-census exclusions, ledger+runner.
 pub mod r_u23;
+// r_u26 — U26 rc lane pins: startup-ordering, missing-file asymmetry, shared
+//   source runner, bound consts, err-nonabort + $? rule, recursion depth, census.
+pub mod r_u26;

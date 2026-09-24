@@ -490,8 +490,8 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            shell.contains(" edit test [ if for while break continue\""),
-            "HELP_TEXT census row missing the control verbs"
+            shell.contains(" edit test [ if for while break continue source\""),
+            "HELP_TEXT census row missing the control verbs (U26 appended `source`)"
         );
         for row in [
             "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)",
@@ -557,16 +557,21 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.pop().expect("no U rows");
+        // Re-aim (u26): the rc lane's row lands at END after U23's.
         assert!(
-            last.starts_with("| U23"),
-            "last U-ledger row is `{last}` — U23's row must end the family"
+            last.starts_with("| U23") || last.starts_with("| U26"),
+            "last U-ledger row is `{last}` — U23's row or a whitelisted successor's must end the family"
         );
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U23"))
+            .expect("the U23 row is still in the ledger");
         assert!(
-            last.contains("u/23-controlflow"),
+            mine.contains("u/23-controlflow"),
             "U23 row missing the `u/23-controlflow` branch tag"
         );
         assert!(
-            last.contains("u23.cmd.txt"),
+            mine.contains("u23.cmd.txt"),
             "U23 row missing the `u23.cmd.txt` sidecar"
         );
         assert!(
@@ -703,8 +708,9 @@ mod tests {
         }
     }
 
-    /// `pub mod r_u23;` is the last mod in lib.rs — the successor
-    /// whitelist convention, at END.
+    /// `pub mod r_u23;` ends lib.rs or a whitelisted successor's mod
+    /// does — the convention, at END.
+    /// Re-aim (u26): the rc lane's `pub mod r_u26;` lands at END.
     #[test]
     fn u23_lib_end() {
         let lib = read_anchor("kernel/tests/r01a-host/src/lib.rs");
@@ -713,7 +719,10 @@ mod tests {
             .filter(|l| l.starts_with("pub mod "))
             .last()
             .expect("no mods");
-        assert_eq!(last_mod, "pub mod r_u23;", "r_u23 must end lib.rs");
+        assert!(
+            last_mod == "pub mod r_u23;" || last_mod == "pub mod r_u26;",
+            "the last mod must be r_u23's or a successor's (found: {last_mod})"
+        );
     }
 
     /// Merged-truth recount: 246 files / 147,380 LoC / 570 unsafe /
@@ -745,7 +754,8 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_380, 570, 135),
+            // Re-aim (plat-wire-2): +153 kernel/src LoC — 147,380 -> 147,624.
+            (246, 147_624, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

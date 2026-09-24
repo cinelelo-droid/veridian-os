@@ -175,14 +175,10 @@ mod tests {
             (ASCONTRACT, 652),
             // Re-aim (architect merge): U19 vars (6,032) +
             // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
-            // (+625) = merged 7,283.
-            (SHELL, 7352),
-            // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
-            // Re-aim (ai-g17): ShellConfirmGate + CONFIRM_LINE_MAX +
-            // the gate wiring on both tool_loop sites (+69).
-            (SHELL, 7352),
-            // (+625) + U23 control flow (+903) = merged 8,186.
-            (SHELL, 8186),
+            // (+625) + U23 control flow (+903) + U26 rc/source
+            // (+291) + U26 stack-bounded scan window (+2) = merged
+            // 8,548.
+            (SHELL, 8548),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).

@@ -43,7 +43,8 @@ use veridian_shared::console_contract as cc;
 use veridian_shared::d3_contract::{
     d3_vfs_err_code, D3_BULK_MAX, D3_OP_ACK, D3_OP_CHUNK, D3_OP_CLOSE, D3_OP_DONE,
     D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE,
-    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO,
+    D3_VFS_DIRENT_WORDS, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_UNKNOWN_OP,
+    D3_VFS_HELLO,
     D3_VFS_LS, D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_END,
     D3_VFS_SEEK_SET, D3_VFS_STAT, D3_VFS_TYPE_DIR, D3_VFS_TYPE_FILE,
     D3_VFS_WRITE, D3_VFS_WRITE_BYTES,
@@ -7955,7 +7956,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -7984,6 +7985,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
+    con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
     con_line(con, "  kill <pid> - pm door: terminate a spawned program");
@@ -8158,6 +8160,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
             con_write(con, name.as_bytes());
             refuse_line(con, ": stray");
         }
+        // ─── U26 rc — `source`/`.` run a file through the SAME
+        // leg the startup `tmp:rc` read takes (the shared runner,
+        // not a second reader) ───
+        "source" | "." => {
+            return cmd_source(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
+        }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(con, arg.and_then(|r| core::str::from_utf8(r).ok()), false),
         "toolrep" => {
@@ -8177,6 +8185,285 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         }
     }
     true
+}
+
+// ── U26 rc — startup script + `source`/`.` ────────────────────────
+//
+// The shell is programmable (U18 chains, U19 vars, U21 pipes, U23
+// control flow) but every session starts empty — no exports persist,
+// no prompt config, no startup wiring. Every real shell reads an rc:
+// `tmp:rc` runs BEFORE the REPL's first prompt through the same
+// STAT/OPEN/READ-BULK legs `cat`/`diff` take — client-executed
+// inside the shell's own machinery over the existing D3 ops (zero
+// wire changes, no new mints, R-U-4's read leg only). A missing file
+// is silent-success — the `rc: no file` journal row still lands so
+// TCG pins it — never a refusal.
+//
+// `source <name>` / `. <name>` runs a file mid-session through the
+// SAME runner — the generalization, not a second reader — where the
+// identical absence IS a typed refusal (`source: no file`). Isolation
+// is POSIX-honest: a sourced file rides the SAME variable/loop
+// context as the REPL — exports set inside are session-visible and
+// `break`/`continue` earn the `not in a loop` refusal like any line.
+//
+// Every bound is a verbatim constant and a typed refusal:
+// `RC_MAX_LINES` (the `rc: line cap` journal refusal — rows past it
+// are skipped, the file still "runs"), `RC_LINE_MAX` = `LINE_CAP`
+// (a longer row is `rc: line too long`), `SOURCE_DEPTH_MAX` (the
+// recursive-source refusal `source: too deep`). A failing line never
+// aborts the run — `dispatch_line` returns and the next row goes —
+// but its `CMD_FAILED` is captured and the LAST line's verdict lands
+// `$?` at the next prompt (the last-executed-command rule carried
+// from U18). `quit`/`exit` inside rc can't wedge startup: the boot
+// leg swallows it with a COM1 marker (the prompt must come up); a
+// mid-session `source` propagates it POSIX-faithfully. One journal
+// census row per run: `rc_lines=N rc_err=K` (TCG pins it verbatim).
+
+/// Startup-script line bound — rows past it are skipped under the
+/// `rc: line cap` journal refusal (the file still "runs" to the cap).
+const RC_MAX_LINES: usize = 64;
+/// One script row's byte bound — the console's own `LINE_CAP`.
+const RC_LINE_MAX: usize = LINE_CAP;
+/// `source` nesting bound — the third in-flight run refuses
+/// `source: too deep` (rc itself is depth 1, one nested `source`
+/// depth 2).
+const SOURCE_DEPTH_MAX: usize = 2;
+/// In-flight runs — rc's own leg plus nested `source` verbs.
+static mut SOURCE_DEPTH: usize = 0;
+
+/// The run's `<verb>: <tail>` refusal — the leg's own name plus the
+/// family's `CMD_FAILED`-marking tail (`u23_refuse`'s shape).
+fn u26_refuse(con: u64, verb: &str, tail: &str) {
+    con_write(con, verb.as_bytes());
+    refuse_line(con, tail);
+}
+
+/// One delivered row — the quit-family split between the boot leg
+/// (swallowed with a COM1 marker: a stray `exit` can never wedge
+/// the shell before its prompt) and a mid-session `source`
+/// (POSIX-faithful propagation — `exit` in a sourced file ends the
+/// run and the REPL). `CMD_FAILED` after the call is the row's own
+/// verdict — the caller reads it for `rc_err` and leaves it for
+/// `$?`.
+fn u26_dispatch_row(con: u64, verb: &str, startup: bool, line: &[u8]) -> bool {
+    if dispatch_line(con, line) {
+        return true;
+    }
+    if startup {
+        print("[SHELL] ");
+        print(verb);
+        print(": quit suppressed\n");
+        true
+    } else {
+        false
+    }
+}
+
+/// Run `svc:path`'s lines through `dispatch_line` — the ONE shared
+/// implementation behind the boot `tmp:rc` leg (`startup`, verb
+/// `rc`) and `source`/`.` mid-session (verb `source`). Missing-file
+/// is the only asymmetry: at boot it is `rc: no file` journal-only
+/// and silent-success; mid-session it is `source: no file`, a typed
+/// refusal. Every other leg failure names its own tag on both legs;
+/// every returned row dispatches through the full grammar (vars,
+/// chains, pipes, the U23 constructs all work inside a sourced
+/// file). Returns `keep` — `false` only when a dispatched row
+/// carried the quit family on a mid-session leg.
+fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> bool {
+    // The third in-flight run refuses BEFORE the epoch/CMD_FAILED
+    // resets — a refused run isn't a run (no census row; the
+    // enclosing line's own verdict stands via CMD_FAILED).
+    if unsafe { SOURCE_DEPTH } >= SOURCE_DEPTH_MAX {
+        u26_refuse(con, verb, ": too deep");
+        return true;
+    }
+    // The run's `$?` starts clean — an empty file or a missing-at-
+    // boot rc is a success; the last dispatched row's verdict lands
+    // the flag at the next prompt (the carried last-command rule).
+    unsafe { CMD_FAILED = false; }
+    let mut lines = 0usize;
+    let mut errs = 0usize;
+    let mut keep = true;
+    'run: {
+        let Some(ep) = u17_epoch(con, verb, svc, path) else {
+            errs += 1;
+            break 'run;
+        };
+        // STAT — the file's declared length arms the window loop
+        // and the verdict splits the missing-file asymmetry.
+        let (flen, ty) = match fs_stat_typed(ep, path) {
+            Ok(pair) => pair,
+            Err(w) => {
+                let code = d3_vfs_err_code(w);
+                u17_release(ep, None);
+                if code == D3_VFS_ERR_NOT_FOUND {
+                    if startup {
+                        // Silent-success — a clean journal row for
+                        // TCG, the console stays clean.
+                        print("\n[SHELL] rc: no file\n");
+                    } else {
+                        print(" refused\n");
+                        con_write(con, verb.as_bytes());
+                        refuse_line(con, ": no file");
+                        errs += 1;
+                    }
+                } else {
+                    print(" refused\n");
+                    u17_err(con, verb, code);
+                    errs += 1;
+                }
+                break 'run;
+            }
+        };
+        if ty == D3_VFS_TYPE_DIR {
+            print(" is-dir\n");
+            u17_release(ep, None);
+            u26_refuse(con, verb, ": is-dir");
+            errs += 1;
+            break 'run;
+        }
+        let fd = match fs_open_name(ep, path) {
+            Ok(fd) => fd,
+            Err(w) => {
+                print(" refused\n");
+                u17_err(con, verb, d3_vfs_err_code(w));
+                u17_release(ep, None);
+                errs += 1;
+                break 'run;
+            }
+        };
+        // The run is in-flight — nested `source` verbs see the
+        // raised depth; the dec balances every scan exit path.
+        unsafe { SOURCE_DEPTH += 1; }
+        // `u17_scan_lines`' armed-window grammar re-pointed at
+        // dispatch: each `\n`-closed row ≤RC_LINE_MAX rides
+        // `u26_dispatch_row`; a longer row is consumed to its `\n`
+        // and refused `line too long`; rows past `RC_MAX_LINES`
+        // stop the scan under `rc: line cap` (the file still "ran").
+        // The window is RC_LINE_MAX — nested `source` runs re-enter
+        // this frame, so per-level stack must stay small.
+        let mut scanned: u64 = 0;
+        let mut lbuf = [0u8; RC_LINE_MAX];
+        let mut llen = 0usize;
+        let mut over = false;
+        let mut stopped = false;
+        let mut buf = [0u8; RC_LINE_MAX];
+        'scan: while scanned < flen {
+            let want = core::cmp::min(RC_LINE_MAX as u64, flen - scanned);
+            let n = match userland_rt::vfs_read_bulk(ep, fd, want, &mut buf) {
+                Ok(n) => n,
+                Err(code) => {
+                    u17_err(con, verb, code);
+                    errs += 1;
+                    stopped = true;
+                    break 'scan;
+                }
+            };
+            if n < want {
+                u17_err(con, verb, D3_VFS_ERR_IO);
+                errs += 1;
+                stopped = true;
+                break 'scan;
+            }
+            scanned += want;
+            for &b in &buf[..want as usize] {
+                if b != b'\n' {
+                    if over {
+                        continue;
+                    }
+                    if llen >= RC_LINE_MAX {
+                        // The row passed the cap mid-byte — the tail
+                        // is consumed, the refusal lands at `\n`.
+                        over = true;
+                        continue;
+                    }
+                    lbuf[llen] = b;
+                    llen += 1;
+                    continue;
+                }
+                if over {
+                    u26_refuse(con, verb, ": line too long");
+                    errs += 1;
+                    over = false;
+                } else if lines >= RC_MAX_LINES {
+                    print("[SHELL] ");
+                    print(verb);
+                    print(": line cap\n");
+                    errs += 1;
+                    stopped = true;
+                    break 'scan;
+                } else {
+                    keep = u26_dispatch_row(con, verb, startup, &lbuf[..llen]);
+                    if unsafe { CMD_FAILED } {
+                        errs += 1;
+                    }
+                    lines += 1;
+                    if !keep {
+                        stopped = true;
+                        break 'scan;
+                    }
+                }
+                llen = 0;
+            }
+        }
+        // A last row without its newline still counts — the same
+        // verdicts in the same order.
+        if !stopped && over {
+            u26_refuse(con, verb, ": line too long");
+            errs += 1;
+        } else if !stopped && llen > 0 {
+            if lines >= RC_MAX_LINES {
+                print("[SHELL] ");
+                print(verb);
+                print(": line cap\n");
+                errs += 1;
+            } else {
+                keep = u26_dispatch_row(con, verb, startup, &lbuf[..llen]);
+                if unsafe { CMD_FAILED } {
+                    errs += 1;
+                }
+                lines += 1;
+            }
+        }
+        unsafe { SOURCE_DEPTH -= 1; }
+        u17_release(ep, Some(fd));
+    }
+    // The census row — emitted once per run, TCG pins it verbatim.
+    print("[SHELL] ");
+    print(verb);
+    print("_lines=");
+    print_dec(lines as u64);
+    print(" ");
+    print(verb);
+    print("_err=");
+    print_dec(errs as u64);
+    print("\n");
+    keep
+}
+
+/// `source <name>` / `. <name>` — run a file through the shared
+/// runner mid-session (POSIX `.`): same context as the REPL —
+/// exports set inside are session-visible, `break`/`continue` ride
+/// the caller's loop flag like any line, `exit` propagates.
+fn cmd_source(con: u64, name: Option<&str>) -> bool {
+    let Some(name) = name else {
+        refuse_line(con, "usage: source <name>");
+        return true;
+    };
+    let (svc, path) = resolve_ns(name);
+    if path.len() > VFS_NAME_CAP || path.is_empty() {
+        refuse_line(con, "source: name exceeds the 32-byte wire bound");
+        return true;
+    }
+    u26_run_file(con, "source", svc, path, false)
+}
+
+/// The startup leg — `tmp:rc` through the shared runner BEFORE the
+/// REPL's first prompt (never after). Missing is silent-success;
+/// the returned `keep` is always true — the boot leg swallows the
+/// quit family itself so a stray `exit` can't wedge the shell.
+fn u26_rc_boot(con: u64) {
+    let _ = u26_run_file(con, "rc", "tmpfs", "rc", true);
 }
 
 // ── domain entry ──────────────────────────────────────────────────
@@ -8224,6 +8511,12 @@ pub extern "C" fn rust_entry() -> ! {
         con,
         b"\r\nveridian shell (u4) - type help\r\n",
     );
+    // U26: the rc startup leg — `tmp:rc` runs BEFORE the REPL's
+    // first prompt (never after the first prompt prints, never
+    // after the first `con_read_line`), through the same runner
+    // `source`/`.` takes mid-session. Missing is silent-success
+    // and a fully-refused rc still leaves the prompt reachable.
+    u26_rc_boot(con);
     let _ = con_write(con, PROMPT);
     con_flush(con);
     print("[SHELL] prompt up\n");

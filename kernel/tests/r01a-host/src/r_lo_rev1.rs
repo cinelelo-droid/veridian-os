@@ -560,8 +560,8 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 15] = [
-        const SUCCESSORS: [&str; 9] = [
+        // Re-aim (u26): the rc lane lands at END.
+        const SUCCESSORS: [&str; 17] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -579,6 +579,7 @@ mod tests {
             // Re-aim (plat-wire-2-rev): the review lane lands at END.
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
+            "pub mod r_u26;",
         ];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {
