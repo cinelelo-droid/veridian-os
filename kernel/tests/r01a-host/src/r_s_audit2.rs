@@ -581,7 +581,9 @@ mod tests {
         assert!(
             last_row.contains("audit-shell-1")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last_row.contains("| g19 |"),
+                || last_row.contains("| g19 |")
+                // Re-aim (audit-shared-1): the shared-crate audit row may end.
+                || last_row.contains("| audit-shared-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

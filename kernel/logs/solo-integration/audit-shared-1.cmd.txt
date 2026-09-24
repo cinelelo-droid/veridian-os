@@ -1,0 +1,89 @@
+# audit-shared-1 — the 27th external audit cycle: `shared/` the whole
+# crate (syscall ABI door/error census, assist_toolcall grammar, the
+# contract codecs, boot_info/ddenv/inventory, bound literals, twin-const
+# parity, generation discipline). Read-only lane — report + pins +
+# ledger row + this sidecar only; zero edits to read-only surfaces.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-a6fab7b1ac394ea195e945398a6aef83)
+BASE: hoplite/parion-f1e092d0 @ 43e09855 (merged tip; anchors re-derived at tip)
+BRANCH: audit/shared-1
+COMMITS: audit shared-1: ×8
+SCOPE: shared/src/* (12 modules — syscall_abi.rs, assist_contract.rs,
+       assist_toolcall.rs, spawn_contract.rs, console_contract.rs,
+       d3_contract.rs, d3_session.rs, vbridge_contract.rs,
+       boot_info.rs, ddenv.rs, inventory.rs, slot_layout.rs,
+       sched_gate.rs, g3_contract.rs); kernel/src/syscall/{mod.rs,
+       abi.rs} (dispatch census + twin parity);
+       userland_rt/src/{lib.rs,toolcall.rs}; vfs_server/src/main.rs;
+       conformance/fuzz/src/harness/d3_wire.rs;
+       conformance/assist/src/cases.rs;
+       kernel/tests/r01a-host (pin conventions + re-aims);
+       TRACK-U-NATIVE-USERLAND.md ## U-ledger.
+
+VERDICT: findings-filed — 0c/1M/0m/7n.
+  F-SHARED-1-1 (major — lapse-band floor hole): SYS_ERR_IPC_CANCELLED
+  (u64::MAX-19, minted after the F-D3-A-2 band draw) sits below the
+  SYS_ERR_MSI_KIND_ABSENT (u64::MAX-18) floor at all four pull sites —
+  userland_rt lib.rs:465/:479, vfs_server main.rs:912, conformance
+  d3_wire.rs:106 → a typed refusal classifies PullWord::Data. Reach:
+  SYS_TCB_SUSPEND on an ordinary TCB cap → suspend_thread sets
+  ipc_wait_cancelled (tcb.rs:284) → resumed blocking arm returns
+  SYS_ERR_IPC_CANCELLED (~15 emit sites, e.g. syscall/mod.rs:652).
+  Same class as F-D3-A-2, new steerable reach → filed.
+  7 notes: reserved doors 72/78/79 fall to untyped `_`-tail u64::MAX
+  vs the typed 67-69 arm; stale "D3 ends at 0x43" comment
+  (console_contract.rs:116, band reaches 0x4A); duplicated
+  CSPACE_*_SLOT vs BOOTSTRAP_ROOT_* const families (driftable twins);
+  BootInfo repr(C) carrying repr(Rust) Option sub-layouts;
+  ddenv mmio/irq unclamped slices (panic>4/>2) vs inventory.rs:269
+  clamp; ddenv slot +=1 u16 wrap after saturating_add;
+  assist_negotiate_version accepts client_min=0 unvalidated.
+
+GATES RUN (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    → test result: ok (r_shared_audit1: 16 pins; suite green)
+  bash tools/check-abi-freeze.sh
+    → PASS: frozen surface identical to committed manifest
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    → clean (zero errors)
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features pci-program
+    → clean (zero errors)
+
+PINS: kernel/tests/r01a-host/src/r_shared_audit1.rs (16 #[test]s at
+  lib.rs END): report cells + verdict; ledger last-row + sidecar
+  fields; own-mod-last; door census (74 armed, dual-name eq, reserved
+  census, sorted-no-dup, dispatch needles); error alphabet (20-code
+  contiguity + twin text census); F-SHARED-1-1 floor arithmetic + 4
+  site needles + emit-arm census + local classify reproducer;
+  TOOL_VERBS/TOOL_RUN_VERBS literals + 17 exec-arm census +
+  conformance alphabet-tail; marshal round-trips (spawn/console/d3/vb/
+  assist negotiate); bound literals; op-band disjointness; zero-unsafe
+  census; twin parity live diff (167 ⊆ 219); boot_info/ddenv/generation
+  anchors; stale-comment nit; recount cell; re-aim census (14 unions +
+  18 disjunctions).
+RE-AIMS (equal-or-greater, `// Re-aim (audit-shared-1):` markers):
+  14 SUCCESSORS unions +1 member + size bump (r_g17 19→20,
+  r_iommu_r1_corr 38→39, r_lo_rev1 31→32, r_pci_rev1 29→30,
+  r_pci_rev1_corr 26→27, r_plat_rev1 25→26, r_plat_wire2 17→18,
+  r_plat_wire2_rev 16→17, r_plat_wire_r1_corr 21→22,
+  r_plat_wire_rev1 22→23, r_u22 20→21, r_u23 15→16, r_urt_r1_corr
+  32→33, r_urt_rev1 34→35); 15 last-mod disjunctions + arm (r_u22,
+  r_u24, r_u25, r_u26, r_u27, r_u28, r_g18, r_g18_r1_corr, r_g18_rev1,
+  r_llm_corr1, r_llm_r1_corr, r_llm_r1_rev, r_llm_r2_corr, r_llm_rev1,
+  r_g19's assert_eq → disjunction); r_llm_audit1 LAST_OK 15→16;
+  ledger last-row admissions on r40_wfix (`| audit-`), r_s_audit2,
+  r_g19 (`| audit-shared-1 |`); pw2_rev case table +1 each + admission
+  assert; `[38usize, …]` size lists → `[39usize, …]` in r_llm_corr1,
+  r_g18_r1_corr, r_g19 (+2 contains-literals).
+
+HOLD DISCHARGE: audit: cycle delivered — findings-filed
+  (0c/1M/0m/7n). No fabricated severities; every claim verified
+  against merged source at tip 43e09855; closed-classes census
+  enumerated before filing (USER_SPACE_LIMIT class CLOSED since
+  a-lo-corr — no sibling literal diverges; twin parity live-diffed);
+  findings filed, not fixed — the lane is read-only on source by
+  contract; TCG-only evidence class — host arithmetic + text pins
+  stand in (lane convention).
