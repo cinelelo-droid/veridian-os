@@ -560,8 +560,9 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 13] = [
-        const SUCCESSORS: [&str; 11] = [
+        // Re-aim (u25): unioned merge fallout collapsed —
+        // `pub mod r_u25;` admitted at lib.rs END.
+        const SUCCESSORS: [&str; 15] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -576,6 +577,7 @@ mod tests {
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
+            "pub mod r_u25;",
         ];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {

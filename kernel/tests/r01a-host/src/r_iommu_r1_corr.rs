@@ -332,8 +332,10 @@ mod tests {
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 20] = [
-        const SUCCESSORS: [&str; 18] = [
+        // Re-aim (u25): unioned merge fallout collapsed — one array
+        // carries every landed successor; `pub mod r_u25;` admitted
+        // at lib.rs END.
+        const SUCCESSORS: [&str; 22] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -355,6 +357,7 @@ mod tests {
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
+            "pub mod r_u25;",
         ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());

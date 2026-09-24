@@ -237,7 +237,7 @@ mod tests {
         assert!(shell.contains("fn u19_name_shape("));
         // Expansion precedes dispatch inside dispatch_line.
         let dl = fn_body(&shell, "fn dispatch_line(");
-        let xi = dl.find("u19_expand(seg").expect("expand call gone");
+        let xi = dl.find("u19_expand(con, seg").expect("expand call gone");
         let di = dl.find("dispatch(con, seg)").expect("dispatch call gone");
         assert!(xi < di, "expansion must run before dispatch");
         // The dispatch table carries no alias verb to an ungated
@@ -484,7 +484,9 @@ mod tests {
         // Successor-whitelist (architect merge): audit/review lanes
         // land their mods after — whitelisted successors only.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 16] = [
+        // Re-aim (u25): unioned merge fallout collapsed —
+        // `pub mod r_u25;` admitted at lib.rs END.
+        const SUCCESSORS: [&str; 18] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -495,12 +497,6 @@ mod tests {
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
-        const SUCCESSORS: [&str; 14] = [
-            "pub mod r_plat_audit1;", "pub mod r_urt_r1_corr;",
-            "pub mod r_lo_rev1;", "pub mod r_pci_audit1;",
-            "pub mod r_pci_corr;", "pub mod r_pci_rev1;",
-            "pub mod r_plat_corr;", "pub mod r_pci_rev1_corr;",
-            "pub mod r_plat_rev1;", "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
             "pub mod r_plat_wire_r1_corr;",
@@ -508,6 +504,7 @@ mod tests {
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
+            "pub mod r_u25;",
         ];
         let mods: Vec<&str> = lib
             .lines()

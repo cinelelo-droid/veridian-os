@@ -785,10 +785,13 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 4] = [
+        // Re-aim (u25): unioned merge fallout collapsed — one array
+        // carries every landed successor; `pub mod r_u25;` admitted
+        // at lib.rs END.
+        const SUCCESSORS: [&str; 6] = [
             "pub mod r_plat_wire_r1_corr;", "pub mod r_u22;", "pub mod r_g17;", "pub mod r_u24;",
+            "pub mod r_plat_wire2;", "pub mod r_u25;",
         ];
-        const SUCCESSORS: [&str; 2] = ["pub mod r_plat_wire_r1_corr;", "pub mod r_plat_wire2;"];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

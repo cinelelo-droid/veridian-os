@@ -176,11 +176,15 @@ mod tests {
             // Re-aim (architect merge): U19 vars (6,032) +
             // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
             // (+625) = merged 7,283.
-            (SHELL, 7352),
+            // Re-aim (u25): command substitution `$(cmd)` — the
+            // SUBST_* statics, con_write arm, close-scan + grammar
+            // refusals, the `$(` expansion arm (+281).
+            (SHELL, 7633),
             // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
             // Re-aim (ai-g17): ShellConfirmGate + CONFIRM_LINE_MAX +
             // the gate wiring on both tool_loop sites (+69).
-            (SHELL, 7352),
+            // Re-aim (u25): SUBST_* + `$(` expansion arm (+281).
+            (SHELL, 7633),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).

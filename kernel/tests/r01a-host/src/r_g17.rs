@@ -192,7 +192,7 @@ mod tests {
             "toolcall::GateVerdict::Approve",
             "toolcall::GateVerdict::Deny",
             "unsafe{CMD_FAILED=false;}",
-            "if!dispatch_line(self.con,line){",
+            "letran=dispatch_line(self.con,line);",
             "push_str(out,0,b\"applied\")",
             "letmutgate=ShellConfirmGate{con};",
         ] {
@@ -297,7 +297,7 @@ mod tests {
         for m in [
             "fnu14_parent_check(con:u64",
             "fnu14_write_gate<'a>(con:u64",
-            "if!dispatch_line(self.con,line){",
+            "letran=dispatch_line(self.con,line);",
         ] {
             assert!(f.contains(m), "shell gate/dispatch shape moved: `{m}`");
         }
@@ -508,7 +508,8 @@ mod tests {
             .position(|l| l.trim() == "pub mod r_g17;")
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
-        const SUCCESSORS: [&str; 1] = ["pub mod r_u24;"];
+        // Re-aim (u25): r_plat_wire2/r_u25 appended at lib.rs END.
+        const SUCCESSORS: [&str; 3] = ["pub mod r_u24;", "pub mod r_plat_wire2;", "pub mod r_u25;"];
         for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()),
@@ -545,7 +546,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_471, 570, 135),
+            (246, 147_624, 570, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

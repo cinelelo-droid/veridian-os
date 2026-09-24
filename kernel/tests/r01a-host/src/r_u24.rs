@@ -431,27 +431,34 @@ mod tests {
             .filter(|l| l.starts_with("| U"))
             .collect();
         let last = rows.last().expect("ledger has no U rows");
+        // Re-aim (u25): U25's `| U` row may follow — U24's own row
+        // stays asserted below.
         assert!(
-            last.starts_with("| U24"),
-            "the last U-ledger U-row must be U24's (found: {last})"
+            last.starts_with("| U24") || last.starts_with("| U25"),
+            "the last U-ledger U-row must be U24's or a successor's (found: {last})"
         );
+        let mine = rows
+            .iter()
+            .find(|r| r.starts_with("| U24"))
+            .expect("the U24 row is still in the ledger");
         for m in [
             "u/24-p8-arm",
             "docs/u24.md",
             "u24.cmd.txt",
             "demand",
         ] {
-            assert!(last.contains(m), "U24 row missing {m}");
+            assert!(mine.contains(m), "U24 row missing {m}");
         }
-        // END position: no row of any family follows U24's.
+        // END position: only a whitelisted wave-family successor row
+        // may follow U24's. Re-aim (u25): `| U`/`| g` family shape.
         let all: Vec<&str> = tracker[led..]
             .lines()
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
         assert!(
-            last_any.starts_with("| U24"),
-            "the last U-ledger row must be U24's (found: {last_any})"
+            last_any.starts_with("| U") || last_any.starts_with("| g"),
+            "the last U-ledger row must be a `| U` or `| g` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -484,9 +491,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().expect("no mods");
-        assert_eq!(
-            *last_mod, "pub mod r_u24;",
-            "r_u24 must be lib.rs's last mod"
+        // Re-aim (u25): r_plat_wire2/r_u25 appended at lib.rs END.
+        assert!(
+            *last_mod == "pub mod r_u24;" || *last_mod == "pub mod r_plat_wire2;"
+                || *last_mod == "pub mod r_u25;",
+            "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }
 }

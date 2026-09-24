@@ -127,6 +127,29 @@ fn con_write(con: u64, bytes: &[u8]) -> bool {
         }
         return true;
     }
+    // U25: while a `$(cmd)` substitution's inner dispatch runs,
+    // con_write is the capture door — the inner line's whole output
+    // (refusal lines included) lands in `SUBST_OUT`, never on the
+    // wire. An overflow marks `SUBST_OFLOW` and keeps swallowing so
+    // the inner command finishes in place; the runner's
+    // `subst: output cap` refusal prints after it returns — typed,
+    // never a silent truncation. The arm sits AFTER the PIPE_CAP
+    // door so an inner pipeline's non-last stages keep staging
+    // through `PIPE_OUT` while only the last stage's bytes land
+    // here.
+    if unsafe { SUBST_CAP } {
+        unsafe {
+            let room = SUBST_MAX_OUT - SUBST_LEN;
+            let n = bytes.len().min(room);
+            (&mut *(&raw mut SUBST_OUT))[SUBST_LEN..SUBST_LEN + n]
+                .copy_from_slice(&bytes[..n]);
+            SUBST_LEN += n;
+            if n < bytes.len() {
+                SUBST_OFLOW = true;
+            }
+        }
+        return true;
+    }
     for chunk in bytes.chunks(cc::CONSOLE_CHUNK_BYTES) {
         let mut w = [0u64; 8];
         w[0] = cc::CONSOLE_OP_WRITE;
@@ -4679,6 +4702,121 @@ fn pipe_in() -> Option<&'static [u8]> {
     }
 }
 
+// ── U25: command substitution — `$(cmd)` output capture ──────────
+//
+// `$(cmd)` inside a command line runs `cmd` through `dispatch_line`
+// itself — the same authority, the same verbs, full `;`/`&&`/`||`
+// chaining and `|` pipelines inside — while con_write's `SUBST_CAP`
+// door stages its output into `SUBST_OUT` (≤`SUBST_MAX_OUT`). The
+// captured text then splices into the expanded segment in place of
+// `$(...)`, whitespace runs normalized to single spaces and the
+// edges trimmed — the POSIX shape — through the one `u19_expand`
+// pass, so substituted bytes never re-enter connector or `$`
+// detection. `K=$(cat tmp:f); echo $K` therefore works across the
+// `;` boundary through the ordinary vars machinery.
+//
+// Bounds, each a typed refusal never a silent clamp:
+//   * output over `SUBST_MAX_OUT` → `subst: output cap` (the
+//     carrying segment refuses before its own dispatch),
+//   * a `$(` inside a `$(...)` span → `subst: too deep` (ONE level;
+//     the connector scan's depth walk refuses it at parse),
+//   * `$(` with no closing `)` → `subst: unclosed` — both grammar
+//     refusals run INSIDE the connector scan, before any segment of
+//     the line dispatches: a half-parsed line never runs.
+//
+// Eval contexts: `$(` is honored at expansion, before any verb's
+// dispatch — so no context can carry a raw `$(` past it. The one
+// context that re-runs a line, ShellConfirmGate's `exec_line`,
+// receives only post-splice text: `tool run write tmp:x $(cat f)`
+// displays `proposed="write tmp:x <capture> "` — the operator gates
+// the FINAL command, the substitution's inner dispatch already ran
+// (and reported `cmd=`) as part of the outer line's evaluation —
+// the POSIX expansion-time rule carried verbatim.
+//
+// `$?` rule: the substitution's own `CMD_FAILED` is captured and
+// the previous flag restored unconditionally — the substitution's
+// result is unobservable through `$?`; the flag the next segment
+// reads is the OUTER command's verdict. Backticks are deliberately
+// absent — they share no machinery with the `$(` grammar (a second
+// quote-like delimiter, not a free win), so the drop is named.
+
+/// Captured-output bound — one `$(cmd)`'s staged con_write bytes.
+/// A distinct bound from `PIPE_MAX` (the pipeline's stage buffer
+/// stays its own pool — a substitution mid-pipe must not eat the
+/// pipe's staging).
+const SUBST_MAX_OUT: usize = 4096;
+
+/// Capture arm — set while a `$(...)`'s inner dispatch_line runs.
+static mut SUBST_CAP: bool = false;
+/// The captured output — the inner line's con_write bytes.
+static mut SUBST_OUT: [u8; SUBST_MAX_OUT] = [0; SUBST_MAX_OUT];
+/// Live bytes in `SUBST_OUT` (≤`SUBST_MAX_OUT`; overflow only flags).
+static mut SUBST_LEN: usize = 0;
+/// Capture-overflow flag — the runner's `output cap` verdict.
+static mut SUBST_OFLOW: bool = false;
+
+/// The close-scan for `$(` at `open` — the shared grammar walker the
+/// connector scan (parse-time refusal) and `u19_expand` (splice
+/// point) both run: `$(` inside the span is TooDeep, end-of-line
+/// before the match is Unclosed, else Closed carries the `)` index.
+/// Quote bytes suppress a `)`/`$(` so `$(echo ")")` keeps POSIX's
+/// shape; `#` and connectors stay opaque (the inner line's own scan
+// judges them).
+enum U25Close {
+    /// The matching `)`'s index in the scanned line.
+    Closed(usize),
+    /// A `$(` appeared inside the span — ONE level is the bound.
+    TooDeep,
+    /// No `)` before end-of-line.
+    Unclosed,
+}
+fn u25_subst_close(line: &[u8], open: usize) -> U25Close {
+    let mut depth = 1usize;
+    let mut quote = 0u8;
+    let mut j = open + 2;
+    while j < line.len() {
+        let c = line[j];
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+            j += 1;
+            continue;
+        }
+        if c == b'\'' || c == b'"' {
+            quote = c;
+            j += 1;
+            continue;
+        }
+        if c == b'$' && line.get(j + 1) == Some(&b'(') {
+            return U25Close::TooDeep;
+        }
+        if c == b'(' {
+            depth += 1;
+        } else if c == b')' {
+            depth -= 1;
+            if depth == 0 {
+                return U25Close::Closed(j);
+            }
+        }
+        j += 1;
+    }
+    U25Close::Unclosed
+}
+
+/// The substitution family's typed refusals — the sibling
+/// `subst: <tag>` shape (a shell-side grammar class, no wire code).
+#[inline(never)]
+fn u25_err(con: u64, tag: &'static [u8]) {
+    fail();
+    con_write(con, b"subst: ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] subst tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
 /// The consume-census membership probe (row-filter verbs).
 fn u21_consumes(verb: &[u8]) -> bool {
     U21_CONSUME.contains(&verb)
@@ -4794,6 +4932,37 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
             comment = true;
             break;
         }
+        // U25: `$(` opens a substitution span — the whole `$(...)`
+        // copies verbatim into the segment (its `;`/`|`/`&&`
+        // interiors are the INNER line's connectors, never this
+        // scan's). The grammar is judged HERE — before the segment
+        // loop runs — so `subst: unclosed`/`subst: too deep` refuse
+        // the whole line with zero dispatches: a half-parsed line
+        // never runs.
+        if b == b'$' && line.get(i + 1) == Some(&b'(') {
+            match u25_subst_close(line, i) {
+                U25Close::TooDeep => {
+                    u25_err(con, b"too deep");
+                    print("[SHELL] subst too-deep\n");
+                    return true;
+                }
+                U25Close::Unclosed => {
+                    u25_err(con, b"unclosed");
+                    print("[SHELL] subst unclosed\n");
+                    return true;
+                }
+                U25Close::Closed(close) => {
+                    for &c in &line[i..=close] {
+                        if lens[n] < LINE_CAP {
+                            segs[n][lens[n]] = c;
+                            lens[n] += 1;
+                        }
+                    }
+                    i = close + 1;
+                    continue;
+                }
+            }
+        }
         let wide = if b == b'&' && line.get(i + 1) == Some(&b'&') {
             Some(1u8)
         } else if b == b'|' && line.get(i + 1) == Some(&b'|') {
@@ -4877,7 +5046,7 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
         // re-enter connector/comment detection. A refused segment
         // fails like any refused command and never dispatches.
         let mut expanded = [0u8; LINE_CAP];
-        let seg = match u19_expand(seg, &mut expanded) {
+        let seg = match u19_expand(con, seg, &mut expanded) {
             Ok(elen) => &expanded[..elen],
             Err(U19ExpandErr::TooLong) => {
                 con_write(con, b"expand");
@@ -4890,6 +5059,31 @@ fn dispatch_line(con: u64, line: &[u8]) -> bool {
                 con_write(con, b"expand");
                 refuse_line(con, ": unterminated ${name");
                 print("[SHELL] expand unterminated\n");
+                last_ok = false;
+                continue;
+            }
+            // U25: the substitution's runtime refusals fail the
+            // segment like any refused command — the segment never
+            // dispatches its verb. (`unclosed`/`too deep` are
+            // already refused up in the connector scan; the arms
+            // here keep the shared walker's verdicts typed if a
+            // segment buffer ever carried a span the scan didn't
+            // clear.)
+            Err(U19ExpandErr::SubstUnclosed) => {
+                u25_err(con, b"unclosed");
+                print("[SHELL] subst unclosed\n");
+                last_ok = false;
+                continue;
+            }
+            Err(U19ExpandErr::SubstTooDeep) => {
+                u25_err(con, b"too deep");
+                print("[SHELL] subst too-deep\n");
+                last_ok = false;
+                continue;
+            }
+            Err(U19ExpandErr::SubstCap) => {
+                u25_err(con, b"output cap");
+                print("[SHELL] subst output-cap\n");
                 last_ok = false;
                 continue;
             }
@@ -5318,13 +5512,24 @@ enum U19ExpandErr {
     TooLong,
     /// `${` without a closing `}` inside the segment.
     Unterminated,
+    /// `$(` whose span the connector scan didn't close — the
+    /// shared walker's defensive twin (unreachable on a scanned
+    /// line; the parse-time refusal is the real door).
+    SubstUnclosed,
+    /// `$(` nested inside a `$(...)` span or an already-armed
+    /// capture — ONE level is the bound.
+    SubstTooDeep,
+    /// The substitution's captured output passed `SUBST_MAX_OUT`.
+    SubstCap,
 }
 
 /// `$`-expansion for one chain segment — see the U19 header for the
-/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, literal `$`). Writes the
-/// expanded command into `out`, returns the used length.
+/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, `$(cmd)`, literal `$`).
+/// Writes the expanded command into `out`, returns the used length.
+/// `$(cmd)` runs the inner text through `dispatch_line` on `con`
+/// with `SUBST_CAP` armed — the capture splices in normalized.
 #[inline(never)]
-fn u19_expand(seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U19ExpandErr> {
+fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U19ExpandErr> {
     let mut w = 0usize;
     let mut i = 0usize;
     let mut emit = |w: &mut usize, s: &[u8]| -> bool {
@@ -5374,6 +5579,75 @@ fn u19_expand(seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U19ExpandEr
                 };
                 if !emit(&mut w, u19_lookup(&seg[i + 2..close])) {
                     return Err(U19ExpandErr::TooLong);
+                }
+                i = close + 1;
+            }
+            // `$(cmd)` — U25 command substitution: the span is
+            // already grammar-cleared by the connector scan (ONE
+            // level, always closed), so this arm only runs the
+            // capture: the inner text re-enters `dispatch_line`
+            // with `SUBST_CAP` armed, then the staged output
+            // splices in whitespace-normalized. `CMD_FAILED` is
+            // saved and restored unconditionally — the
+            // substitution's own result never reaches `$?`; the
+            // flag the rest of the line sees is the outer
+            // command's verdict.
+            Some(b'(') => {
+                if unsafe { SUBST_CAP } {
+                    return Err(U19ExpandErr::SubstTooDeep);
+                }
+                let close = match u25_subst_close(seg, i) {
+                    U25Close::Closed(c) => c,
+                    U25Close::TooDeep => {
+                        return Err(U19ExpandErr::SubstTooDeep);
+                    }
+                    U25Close::Unclosed => {
+                        return Err(U19ExpandErr::SubstUnclosed);
+                    }
+                };
+                let saved = unsafe { CMD_FAILED };
+                unsafe {
+                    SUBST_CAP = true;
+                    SUBST_LEN = 0;
+                    SUBST_OFLOW = false;
+                }
+                // `exit`/`quit` inside a substitution only ends the
+                // inner dispatch — the splice completes regardless;
+                // the outer REPL keeps running (the POSIX subshell
+                // shape carried).
+                let _ = dispatch_line(con, &seg[i + 2..close]);
+                unsafe { SUBST_CAP = false; }
+                let oflow = unsafe { SUBST_OFLOW };
+                let clen = unsafe { SUBST_LEN };
+                unsafe { CMD_FAILED = saved; }
+                if oflow {
+                    return Err(U19ExpandErr::SubstCap);
+                }
+                // Whitespace-normalize the capture into the token
+                // stream: every ` \t\r\n` run folds to one space,
+                // the edges trim (a captured newline can never
+                // reach the verb — the runner splits on spaces).
+                // Control bytes fold into the run too — a writer's
+                // padded `\0` tail (cat's approx buffer emits one)
+                // must normalize away, never dispatch as a verb.
+                let mut k = 0usize;
+                let mut pending_space = false;
+                while k < clen {
+                    let c = unsafe { (&*(&raw const SUBST_OUT))[k] };
+                    if c <= b' ' {
+                        pending_space = true;
+                    } else {
+                        if pending_space && w > 0 {
+                            if !emit(&mut w, b" ") {
+                                return Err(U19ExpandErr::TooLong);
+                            }
+                        }
+                        pending_space = false;
+                        if !emit(&mut w, &[c]) {
+                            return Err(U19ExpandErr::TooLong);
+                        }
+                    }
+                    k += 1;
                 }
                 i = close + 1;
             }
@@ -6378,7 +6652,13 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
 
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> toolcall::ExecOut {
         unsafe { CMD_FAILED = false; }
-        if !dispatch_line(self.con, line) {
+        // U25: the gated line is post-splice text — `$(...)` is
+        // evaluated by the outer line's expansion before `tool`'s
+        // dispatch ever parses a verb name, so `proposed=` always
+        // displays the final command. No raw `$(` can reach this
+        // line: the gate inherits the full grammar for free.
+        let ran = dispatch_line(self.con, line);
+        if !ran {
             let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
             return toolcall::ExecOut::RefusedReason("dispatch", n);
         }
@@ -7093,6 +7373,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
+    con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
     con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
