@@ -873,17 +873,22 @@ mod tests {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }
         // last-mod: this module is the LAST pub mod of lib.rs.
+        // Re-aim (plat-wire-2-rev): the review lane's mod may sit after
+        // it at END — the only permitted successor.
         let lib = read_anchor(LIB);
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        assert!(
-            !lib[mine..]
-                .lines()
-                .skip(1)
-                .any(|l| l.trim_start().starts_with("pub mod ")),
-            "a pub mod line sits after r_plat_wire2 — it must be at END"
-        );
+        const SUCCESSORS: [&str; 1] = ["pub mod r_plat_wire2_rev;"];
+        for l in lib[mine..].lines().skip(1) {
+            let t = l.trim_start();
+            if t.starts_with("pub mod ") {
+                assert!(
+                    SUCCESSORS.iter().any(|w| t == *w),
+                    "unexpected mod after r_plat_wire2: {t}"
+                );
+            }
+        }
         // It sits after the r1-corr module.
         let prior = lib
             .find("pub mod r_plat_wire_r1_corr;")

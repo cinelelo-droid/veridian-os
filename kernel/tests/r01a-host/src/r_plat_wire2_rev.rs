@@ -1,0 +1,706 @@
+//! r_plat_wire2_rev — plat-wire-2-rev lane pins (review/plat-wire-2-rev):
+//! the adversarial + fidelity review of `corr plat-wire-2` (merged at
+//! `79458971` — the wholesale MSI-evidence leg). The mechanism under
+//! review: `collect_endpoint_msi_probes` keeps the DMAR-scope walk
+//! verbatim FIRST (scope order, `scope=dmar` tags, `let _ =` pushes),
+//! then appends an `EndpointMsiProbe` for every `PciDevice` in
+//! `topology.devices` — `PciBdf::new`-gated (invalid BDF → honest skip,
+//! journal-logged `invalid-bdf`), BDF-deduped, `MAX_MSI_PROBES`-bounded
+//! (`probe budget exhausted n=` checked-push arm keeps the collected
+//! prefix), `scope=wholesale` tags. `msi_author_bdfs` widens the join's
+//! evaluated set to DMAR scopes ∪ probes (DMAR first, deduped tail);
+//! `author_endpoint_msi`'s call shape is verbatim;
+//! `MAX_MSI_VERDICTS = MAX_MSI_PROBES + MAX_IRQ_PROBES` bounds the
+//! union exactly.
+//!
+//! Verdict: REVISE — 1c/1M/2m/2n. Report `docs/review/PLAT-WIRE-2-REV.md`.
+//! The mechanism is sound on all eight adversarial axes; every finding
+//! is merge-fidelity or report-fidelity, not a mechanism defect.
+//!
+//!   * F-PLAT-WIRE-2-REV-1 (c): merge `79458971` left all eight re-aimed
+//!     `SUCCESSORS` whitelists corrupt — stray duplicate `const
+//!     SUCCESSORS` declarations over unioned element arrays
+//!     (`r_iommu_r1_corr`, `r_lo_rev1`, `r_pci_rev1`, `r_pci_rev1_corr`,
+//!     `r_plat_rev1`, `r_urt_r1_corr`, `r_urt_rev1` unclosed arrays;
+//!     `r_plat_wire_rev1`, `r_plat_wire_r1_corr` same-block duplicate
+//!     `const` → E0428). `cargo test --lib` errored before running a
+//!     single pin at merge head — the merge message's "Fallout
+//!     repaired: stacked SUCCESSORS unions" and "Suite 4205/0/19"
+//!     claims are falsified at head. Reproducer: the gate command
+//!     itself; post-repair the suite does report 4205/0/19 — the
+//!     intended content was correct, the merge resolution was not.
+//!   * F-PLAT-WIRE-2-REV-2 (M): the same merge message claims
+//!     "last-row/last-mod pins re-aimed to wave-family whitelist +
+//!     SUCCESSORS (r_g17, r_u22, r_u24)" — never applied. After compile
+//!     repair alone, r_g17 still fails three ways (SUCCESSORS `[u24]`
+//!     misses `r_plat_wire2`, recount cell stale at 147_471 vs merged
+//!     147_624, last-row whitelist misses `| plat-`), r_u22 fails two
+//!     (SUCCESSORS `[g17,u24]` misses `r_plat_wire2`, last-mod admits
+//!     only `u22|u24`, last-row misses `| plat-`), r_u24 fails two
+//!     (last-mod `== r_u24`, last-row `== | U24`).
+//!   * F-PLAT-WIRE-2-REV-3 (m): the report's "the budget arm is
+//!     forward-honest — `MAX_PCI_DEVICES` (64) < `MAX_MSI_PROBES` (128)
+//!     — unreachable on today's enumeration bounds" is false. The DMAR
+//!     leg is unbounded-by-dedupe: `MAX_DMAR_DRHDS`×`MAX_DEVICE_SCOPES`
+//!     = 8×16 = 128 endpoint scopes can fill `MAX_MSI_PROBES` entirely
+//!     (real firmware duplicates scopes across DRHDs; the DMAR leg has
+//!     no dedupe and no checked push). With the probe list full, every
+//!     `topology.devices` entry hits the `.is_err()` arm and the
+//!     `probe budget exhausted n=` line fires — reachable today.
+//!   * F-PLAT-WIRE-2-REV-4 (m): the report's "`RecordAbsent` is the
+//!     wholesale verdict class: records are still authored only for
+//!     DMAR-scope endpoints" understates the new authority surface.
+//!     `dmar_scope_to_firmware` maps `DMAR_SCOPE_TYPE_ENDPOINT |
+//!     DMAR_SCOPE_TYPE_BRIDGE` to `bus_scope=false`, so bridge scopes
+//!     author `DeviceId::Pci` records in `join_iommu_inventory`; a
+//!     bridge-scope device enumerated in `topology.devices` rides the
+//!     wholesale tail and graduates `Authored` — a device class the
+//!     report's framing assigns to `RecordAbsent`. Evidence-backed, so
+//!     sound-but-unreported.
+//!   * F-PLAT-WIRE-2-REV-5 (n): asymmetric journal honesty — the
+//!     wholesale leg journals `invalid-bdf` skips while the DMAR leg's
+//!     `PciBdf::new` else-arm `continue`s silently. Masked in practice
+//!     (the same device still surfaces via the wholesale leg), but the
+//!     identical defect class is journaled on one leg and invisible on
+//!     the other.
+//!   * F-PLAT-WIRE-2-REV-6 (n): `probe_budget_boundary_cells`'s live
+//!     `Vec::<_, 3>` `full.push(4).is_err()` mirror asserts heapless
+//!     Vec-capacity semantics, not the production bound — a soft cell;
+//!     the source-shape needles (`probe budget exhausted`, `.is_err()`)
+//!     stay load-bearing.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the collect shape is verbatim — DMAR leg first (`scope=dmar`),
+//!     then the wholesale enumerate leg (`scope=wholesale`) with the
+//!     `PciBdf::new` gate, the `invalid-bdf` skip journal, the BDF
+//!     dedupe, and the checked-push budget arm naming the unexamined
+//!     tail;
+//!   * the join consumes the widened union verbatim — DMAR bdfs first
+//!     in scope order, deduped probe tail, `MAX_MSI_VERDICTS` bound;
+//!   * the journal surface is exactly seven `[P-WIRE-MSI]` sites plus
+//!     the `probes=N graduated=M degraded=K` summary;
+//!   * the r1-corr invariants hold live: malformed never graduates,
+//!     `msi_evidence_covers` record-bdf binding on every author path,
+//!     `push_evidence_irq_source` sole non-synthetic path,
+//!     merge-before-mutate, degrade keeps the marker;
+//!   * `enumerate_pci_semantics` stays zero-caller;
+//!   * the nine corrupted whitelists are repaired at equal-or-greater
+//!     strength (union + `r_plat_wire2_rev`), the g17/u22/u24 re-aims
+//!     are completed, and this lane's artifacts land conventionally.
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    fn repo_root() -> PathBuf {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        here.parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .expect("repo root")
+            .to_path_buf()
+    }
+
+    fn read_anchor(rel: &str) -> String {
+        let path = repo_root().join(rel);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("anchor {rel} unreadable: {e}"))
+    }
+
+    fn anchor_path(rel: &str) -> PathBuf {
+        repo_root().join(rel)
+    }
+
+    const MAIN: &str = "kernel/src/main.rs";
+    const WIRING: &str = "kernel/src/platform/wiring.rs";
+    const IW: &str = "kernel/src/platform/iommu_wiring.rs";
+    const DT: &str = "kernel/src/platform/device_tree.rs";
+    const DMAR: &str = "kernel/src/acpi/dmar.rs";
+    const TOPO: &str = "kernel/src/pci/topology.rs";
+    const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const REV_MD: &str = "docs/review/PLAT-WIRE-2-REV.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/plat-wire-2-rev.cmd.txt";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const PW2_PINS: &str = "kernel/tests/r01a-host/src/r_plat_wire2.rs";
+
+    fn flat(src: &str) -> String {
+        src.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    fn u_ledger() -> String {
+        let t = read_anchor(TRACKER);
+        let i = t.find("## U-ledger").expect("## U-ledger missing");
+        let rest = &t[i..];
+        let end = rest[1..]
+            .find("\n## ")
+            .map(|e| e + 1)
+            .unwrap_or(rest.len());
+        rest[..end].to_string()
+    }
+
+    fn count_occurrences(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    /// Slice an item body: signature needle -> the next item marker
+    /// (the r33_1 idiom — tolerates const-generic `>` shapes and
+    /// fn-body strings containing braces).
+    fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let i = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let rest = &src[i..];
+        let end = ["\nfn ", "\npub fn ", "\npub(crate) fn ", "\n///", "\n#[", "\n    ///", "\n    #[", "\n}",]
+            .iter()
+            .filter_map(|m| rest[1..].find(m).map(|e| e + 1))
+            .min()
+            .unwrap_or(rest.len());
+        &rest[..end]
+    }
+
+    // ── mechanism re-verified live ──────────────────────────────────
+
+    /// The collect shape is verbatim: DMAR leg FIRST in scope order
+    /// (`scope=dmar` tags, `let _ =` push — the scope list documents
+    /// provenance), then the wholesale `topology.devices` enumerate
+    /// leg with `PciBdf::new` gate, `invalid-bdf` skip journal, BDF
+    /// dedupe, and the checked-push `probe budget exhausted n=` arm
+    /// that keeps the collected prefix.
+    #[test]
+    fn collect_shape_dmar_first_then_wholesale() {
+        let m = read_anchor(MAIN);
+        let collect = fn_body(&m, "fn collect_endpoint_msi_probes(");
+        let dmar_leg = collect
+            .find("for drhd in dmar.drhds.iter()")
+            .expect("DMAR leg missing");
+        let wholesale_leg = collect
+            .find("for (index, device) in topology.devices.iter().enumerate()")
+            .expect("wholesale leg missing");
+        assert!(
+            dmar_leg < wholesale_leg,
+            "wholesale leg precedes the DMAR-scope walk — ordering changed"
+        );
+        // DMAR leg: scope-type filter, PciBdf::new gate, scope=dmar tag.
+        let dmar = &collect[dmar_leg..wholesale_leg];
+        assert!(dmar.contains("scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT"));
+        assert!(dmar.contains("PciBdf::new"));
+        assert!(dmar.contains("scope=dmar"));
+        assert!(dmar.contains("let _ = probes.push(EndpointMsiProbe"));
+        // Wholesale leg: gate + invalid-bdf journal + dedupe + budget arm.
+        let wholesale = &collect[wholesale_leg..];
+        assert!(wholesale.contains("PciBdf::new"));
+        assert!(wholesale.contains("invalid-bdf"));
+        assert!(
+            wholesale.contains("probes.iter().any(|probe| probe.bdf == bdf)"),
+            "BDF dedupe needle missing — a twin could mint twice"
+        );
+        assert!(wholesale.contains("probe budget exhausted n={}"));
+        assert!(wholesale.contains(".is_err()"));
+        assert!(wholesale.contains("topology.devices.len() - index"));
+        assert!(wholesale.contains("scope=wholesale"));
+        // MAX_MSI_PROBES bound names the list capacity.
+        assert!(collect.contains("heapless::Vec<EndpointMsiProbe, MAX_MSI_PROBES>"));
+    }
+
+    /// The join consumes the union verbatim: `msi_author_bdfs` pushes
+    /// the DMAR scope list first (scope order — unprobed scopes keep
+    /// `Unprobed` rows in position), then dedupes the probe tail by
+    /// BDF; `MAX_MSI_VERDICTS` is `MAX_MSI_PROBES + MAX_IRQ_PROBES`
+    /// exactly; the install call shape is verbatim.
+    #[test]
+    fn union_bound_and_call_shape_verified() {
+        let w = read_anchor(WIRING);
+        let iw = read_anchor(IW);
+        let union_fn = fn_body(&w, "pub fn msi_author_bdfs(");
+        let dmar_loop = union_fn
+            .find("for bdf in dmar_endpoint_bdfs(dmar).iter()")
+            .expect("DMAR-first loop missing");
+        let probe_loop = union_fn
+            .find("for probe in probes.iter()")
+            .expect("probe-tail loop missing");
+        assert!(dmar_loop < probe_loop, "union order changed — DMAR must lead");
+        assert!(union_fn.contains("!bdfs.iter().any(|known| *known == probe.bdf)"));
+        assert!(union_fn.contains("MAX_MSI_VERDICTS"));
+        // The verdict bound is the exact union size.
+        assert!(iw.contains("pub const MAX_MSI_VERDICTS: usize = MAX_MSI_PROBES + MAX_IRQ_PROBES"));
+        assert!(iw.contains("pub const MAX_MSI_PROBES: usize = MAX_IRQ_PROBES"));
+        assert!(iw.contains("pub const MAX_IRQ_PROBES: usize = 8 * 16"));
+        // The pinned call shape is verbatim — the widened union feeds
+        // author_endpoint_msi inside the Once-gated install.
+        let install = fn_body(&w, "pub fn install_from_madt");
+        assert!(install.contains("msi_author_bdfs(dmar, &hints.endpoint_msi)"));
+        assert!(install.contains("author_endpoint_msi("));
+        assert!(install.contains("ENDPOINT_MSI_VERDICTS.lock()"));
+        // Verdict rows are (bdf, verdict) pairs — bound by value, not position.
+        let author = fn_body(&iw, "pub fn author_endpoint_msi<");
+        assert!(author.contains("verdicts.push((bdf, author_msi_one(tree, bdf, probes)))"));
+    }
+
+    /// The journal surface is exactly the seven `[P-WIRE-MSI]`
+    /// emission sites plus the `probes=N graduated=M degraded=K`
+    /// summary — census verified live in main.rs.
+    #[test]
+    fn journal_census_seven_and_summary() {
+        let m = read_anchor(MAIN);
+        assert_eq!(
+            count_occurrences(&m, "[P-WIRE-MSI]"),
+            7,
+            "P-WIRE-MSI emission-site census drifted"
+        );
+        assert!(m.contains("probes={} graduated={} degraded={}"));
+        // Summary counts the graduated classes only — degrades stay out.
+        let fm = flat(&m);
+        assert!(fm.contains("EndpointMsiVerdict::Authored { .. }"));
+        assert!(fm.contains("EndpointMsiVerdict::PartialCapacity"));
+        assert!(fm.contains("EndpointMsiVerdict::AlreadyReal { .. }"));
+        assert!(fm.contains("msi_verdicts.len() - graduated"));
+    }
+
+    /// Ordering + dedupe axes verified live: DMAR probes precede
+    /// wholesale probes in the collected list (the DMAR leg runs to
+    /// completion before the enumerate loop), dedupe is numeric-BDF
+    /// (`probe.bdf == bdf` — `PciBdf` derives `PartialEq`, `new` never
+    /// masks), and the Once-gated install makes the budget-exhaust
+    /// prefix terminal — no second authoring pass exists.
+    #[test]
+    fn ordering_dedupe_and_once_axes_verified() {
+        let m = read_anchor(MAIN);
+        let w = read_anchor(WIRING);
+        let collect = fn_body(&m, "fn collect_endpoint_msi_probes(");
+        let dmar_tag = collect.find("scope=dmar").expect("dmar tag missing");
+        let wholesale_tag = collect.find("scope=wholesale").expect("wholesale tag missing");
+        assert!(dmar_tag < wholesale_tag, "DMAR probes must lead the list");
+        // Dedupe is by PciBdf numeric equality — no string aliasing.
+        assert!(collect.contains("probe.bdf == bdf"));
+        let intr = read_anchor("kernel/src/platform/interrupt.rs");
+        assert!(intr.contains("device > 31 || function > 7"));
+        // Install runs under try_call_once — after `probe budget
+        // exhausted` no later author pass sees the unprobed tail.
+        let install = fn_body(&w, "pub fn install_from_madt");
+        assert!(install.contains("PHASE2_STATE.try_call_once"));
+        assert_eq!(
+            count_occurrences(&install, "author_endpoint_msi("),
+            1,
+            "a second author_endpoint_msi call appeared in install"
+        );
+    }
+
+    /// The r1-corr invariants hold verbatim: the malformed arm
+    /// precedes the absent arm inside `author_msi_one` (stamped via
+    /// `author_msi_capability`, merge-only — never graduates),
+    /// `msi_evidence_covers` binds the record's own BDF on every
+    /// author path, `push_evidence_irq_source` stays the sole
+    /// non-synthetic `irq_sources` path, merge-before-mutate on both
+    /// author doors, and every degrade keeps the synthetic marker.
+    #[test]
+    fn r1_invariants_hold_verbatim() {
+        let iw = read_anchor(IW);
+        let dt = read_anchor(DT);
+        let w = read_anchor(WIRING);
+        let one = fn_body(&iw, "fn author_msi_one<");
+        let malformed = one
+            .find("probe.list_malformed")
+            .expect("malformed arm missing");
+        let absent = one
+            .find("RecordAbsent")
+            .expect("absent arm missing");
+        assert!(
+            malformed < absent,
+            "malformed arm must stamp before the absent arm"
+        );
+        assert!(one.contains("author_msi_capability"));
+        assert!(one.contains("MalformedList"));
+        assert!(one.contains("CapabilityAbsent"));
+        // record-bdf binding lives inside msi_evidence_covers.
+        let covers = fn_body(&dt, "pub(crate) fn msi_evidence_covers(");
+        assert!(covers.contains("record.as_pci() != Some(source_bdf)"));
+        // sole non-synthetic irq_sources path census — the only
+        // `synthetic = false` writer in device_tree is the evidence door.
+        assert!(dt.contains("pub fn push_evidence_irq_source("));
+        // merge-before-mutate on both author doors.
+        let prim = fn_body(&dt, "pub fn author_msi_interrupt_source(");
+        let m = prim.find("merge_msi_capability").expect("primary merge missing");
+        let u = prim
+            .find("interrupt_source_synthetic = false")
+            .expect("primary unmark missing");
+        assert!(m < u, "primary door must merge before it unmarks");
+        let entry = fn_body(&dt, "pub fn author_msi_irq_source(");
+        let em = entry.find("merge_msi_capability").expect("entry merge missing");
+        let eu = entry
+            .find("synthetic = false")
+            .expect("entry unmark missing");
+        assert!(em < eu, "entry door must merge before it unmarks");
+        // declared-source door is evidence-gated: non-synthetic +
+        // covers + !list_malformed.
+        let cs = read_anchor("kernel/src/cap/space.rs");
+        assert!(cs.contains("declares_msi"));
+        // author_declared_resources never authors a DeviceId::Pci record —
+        // wholesale-probed devices without DMAR scope stay RecordAbsent.
+        let declared = fn_body(&w, "fn author_declared_resources(")
+            .to_owned();
+        assert!(
+            !flat(&declared).contains("DeviceId::Pci"),
+            "declared-resources door minted a Pci record — RecordAbsent upgraded"
+        );
+    }
+
+    /// `enumerate_pci_semantics` stays zero-caller — the wholesale leg
+    /// rides the raw `topology.devices` enumeration (the honest
+    /// minimum; the adapter leg needs live PciConfigAccess + graph
+    /// composition — a different mechanism).
+    #[test]
+    fn enumerate_pci_semantics_stays_zero_caller() {
+        let ks = {
+            let mut acc = String::new();
+            let root = repo_root().join("kernel/src");
+            let mut stack = vec![root];
+            while let Some(dir) = stack.pop() {
+                for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                    let p = e.unwrap().path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else if p.extension().is_some_and(|x| x == "rs") {
+                        let bytes = std::fs::read(&p).expect("rs unreadable");
+                        acc.push_str(&String::from_utf8_lossy(&bytes));
+                    }
+                }
+            }
+            acc
+        };
+        // The definition is generic (`enumerate_pci_semantics<`), so
+        // `enumerate_pci_semantics(` only ever matches a call site.
+        let calls = count_occurrences(&ks, "enumerate_pci_semantics(");
+        assert_eq!(
+            calls, 0,
+            "enumerate_pci_semantics gained a caller — the honest-minimum bound broke"
+        );
+        assert!(ks.contains("pub fn enumerate_pci_semantics<"));
+    }
+
+    // ── findings ────────────────────────────────────────────────────
+
+    /// F-PLAT-WIRE-2-REV-1 (c): the merge's "stacked SUCCESSORS
+    /// unions" resolution left every re-aimed whitelist with a stray
+    /// duplicate `const SUCCESSORS` declaration — `cargo test --lib`
+    /// errored before a single pin ran at merge head. Pinned at the
+    /// repaired state: each of the nine files carries exactly one
+    /// SUCCESSORS decl, contains both `r_plat_wire2` and the review
+    /// lane's `r_plat_wire2_rev`, and sizes the union correctly.
+    #[test]
+    fn f1_successors_corruption_repaired() {
+        let cases: &[(&str, usize)] = &[
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 22),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 15),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 13),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 10),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 9),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 6),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 16),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 18),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 5),
+        ];
+        for (path, n) in cases {
+            let src = read_anchor(path);
+            assert_eq!(
+                count_occurrences(&src, "const SUCCESSORS"),
+                1,
+                "{path}: duplicate const SUCCESSORS survived the repair"
+            );
+            assert!(
+                src.contains("\"pub mod r_plat_wire2;\""),
+                "{path}: r_plat_wire2 missing from the union"
+            );
+            assert!(
+                src.contains("\"pub mod r_plat_wire2_rev;\""),
+                "{path}: review-lane successor not admitted"
+            );
+            let size = format!("const SUCCESSORS: [&str; {n}]");
+            assert!(
+                src.contains(&size),
+                "{path}: SUCCESSORS size drifted off {n}"
+            );
+        }
+        // The merge's own commit message claims the repair — the
+        // recorded gate line is falsified at head (documented in the
+        // report, pinned here as the finding needle).
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-1"));
+        assert!(rev.contains("Suite 4205/0/19"));
+    }
+
+    /// F-PLAT-WIRE-2-REV-2 (M): the merge never applied its claimed
+    /// last-row/last-mod re-aims to r_g17, r_u22, r_u24 — they failed
+    /// on the plat-wire-2 landing itself. Pinned at the completed
+    /// re-aim: all three admit `r_plat_wire2` + `r_plat_wire2_rev`,
+    /// their last-row gates admit `| plat-`, and r_g17's recount cell
+    /// is at merged truth.
+    #[test]
+    fn f2_successor_last_pins_completed() {
+        for path in [
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u24.rs",
+        ] {
+            let src = read_anchor(path);
+            assert!(
+                src.contains("\"pub mod r_plat_wire2_rev;\""),
+                "{path}: review-lane mod not admitted to the last-mod gate"
+            );
+            assert!(
+                src.contains("\"| plat-\"") || src.contains("| plat-"),
+                "{path}: `| plat-` family not admitted to the last-row gate"
+            );
+        }
+        // r_g17's recount cell must be at merged truth — the stale
+        // 147_471 figure survived the merge.
+        let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
+        assert!(g17.contains("(246, 147_624, 570, 135)"));
+        assert!(!g17.contains("(246, 147_471, 570, 135)"));
+        // r_u22's last-mod gate admits the wave.
+        let u22 = read_anchor("kernel/tests/r01a-host/src/r_u22.rs");
+        assert!(u22.contains("\"pub mod r_plat_wire2;\""));
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-2"));
+    }
+
+    /// F-PLAT-WIRE-2-REV-3 (m): "the budget arm is unreachable on
+    /// today's enumeration bounds" is falsified — the DMAR leg has
+    /// no dedupe and a `let _ =` push, so `MAX_DMAR_DRHDS` ×
+    /// `MAX_DEVICE_SCOPES` endpoint scopes (8×16 = 128) can fill
+    /// `MAX_MSI_PROBES` (128) entirely, leaving the wholesale leg's
+    /// first push to hit `.is_err()` → `probe budget exhausted` fires
+    /// today. Pinned at the constant relationship and the leg shapes.
+    #[test]
+    fn f3_budget_arm_reachable_today() {
+        let dmar = read_anchor(DMAR);
+        let iw = read_anchor(IW);
+        let topo = read_anchor(TOPO);
+        let m = read_anchor(MAIN);
+        assert!(dmar.contains("pub const MAX_DMAR_DRHDS: usize = 8"));
+        assert!(dmar.contains("pub const MAX_DEVICE_SCOPES: usize = 16"));
+        assert!(iw.contains("pub const MAX_MSI_PROBES: usize = MAX_IRQ_PROBES"));
+        assert!(iw.contains("pub const MAX_IRQ_PROBES: usize = 8 * 16"));
+        assert!(topo.contains("pub const MAX_PCI_DEVICES: usize = 64"));
+        // 8*16 == 128 == MAX_MSI_PROBES — the DMAR leg alone can fill
+        // the probe budget; the report's bound only counts the
+        // wholesale leg's 64-device input.
+        assert_eq!(
+            8usize * 16,
+            128,
+            "DMAR scope slots (8*16) already reach the MSI probe budget (8*16)"
+        );
+        // The DMAR leg carries no dedupe and no checked push.
+        let collect = fn_body(&m, "fn collect_endpoint_msi_probes(");
+        let dmar_leg = collect.find("for drhd in dmar.drhds.iter()").unwrap();
+        let wholesale_leg = collect
+            .find("for (index, device) in topology.devices.iter().enumerate()")
+            .unwrap();
+        let dmar = &collect[dmar_leg..wholesale_leg];
+        assert!(!dmar.contains("probes.iter().any"));
+        assert!(!dmar.contains("probe budget exhausted"));
+        // The corr report's claim text is present (falsified there,
+        // pinned here).
+        let corr_md = read_anchor("docs/corr/PLAT-WIRE-2.md");
+        assert!(corr_md.contains("unreachable"));
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-3"));
+    }
+
+    /// F-PLAT-WIRE-2-REV-4 (m): "records are still authored only for
+    /// DMAR-scope endpoints" misses the bridge-scope path —
+    /// `dmar_scope_to_firmware` authors `DeviceId::Pci` records for
+    /// `ENDPOINT | BRIDGE`, so a bridge-scope device in
+    /// `topology.devices` graduates `Authored` through the wholesale
+    /// tail; `RecordAbsent` covers only scopeless devices.
+    #[test]
+    fn f4_bridge_scope_authority_frozen() {
+        let w = read_anchor(WIRING);
+        let iw = read_anchor(IW);
+        assert!(w.contains(
+            "DMAR_SCOPE_TYPE_ENDPOINT | DMAR_SCOPE_TYPE_BRIDGE => false"
+        ));
+        let join = fn_body(&iw, "pub fn join_iommu_inventory<");
+        assert!(join.contains("if scope.bus_scope"));
+        assert!(join.contains("DeviceId::Pci(bdf)"));
+        // The DMAR bdf list is endpoint-only — bridge-scope devices
+        // reach the author solely through the wholesale tail.
+        let bdfs = fn_body(&w, "pub fn dmar_endpoint_bdfs(");
+        assert!(bdfs.contains("scope.scope_type != DMAR_SCOPE_TYPE_ENDPOINT"));
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-4"));
+    }
+
+    /// F-PLAT-WIRE-2-REV-5 (n): the DMAR leg drops an invalid-BDF
+    /// scope silently (plain `continue`, no journal) while the
+    /// wholesale leg journals `invalid-bdf` — same defect class,
+    /// asymmetric honesty. Masked today (an invalid BDF cannot
+    /// enumerate, so the wholesale leg still covers any real device).
+    #[test]
+    fn f5_dmar_invalid_bdf_silent_frozen() {
+        let m = read_anchor(MAIN);
+        let collect = fn_body(&m, "fn collect_endpoint_msi_probes(");
+        let dmar_leg = collect.find("for drhd in dmar.drhds.iter()").unwrap();
+        let wholesale_leg = collect
+            .find("for (index, device) in topology.devices.iter().enumerate()")
+            .unwrap();
+        let dmar = &collect[dmar_leg..wholesale_leg];
+        let wholesale = &collect[wholesale_leg..];
+        // DMAR leg: the PciBdf::new else-arm is a bare `continue`.
+        assert!(dmar.contains("PciBdf::new"));
+        assert!(
+            !dmar.contains("invalid-bdf"),
+            "DMAR leg gained an invalid-bdf journal — the asymmetry closed"
+        );
+        // Wholesale leg journals exactly once.
+        assert_eq!(count_occurrences(wholesale, "invalid-bdf"), 1);
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-5"));
+    }
+
+    /// F-PLAT-WIRE-2-REV-6 (n): the corr pin's live budget cell
+    /// exercises heapless Vec semantics over a 3-capacity mirror —
+    /// deleting the production `.is_err()` still fails the
+    /// source-shape needle, so the mirror is additive weight, not
+    /// coverage. Pinned at the mirror's own source.
+    #[test]
+    fn f6_budget_mirror_soft_cell_frozen() {
+        let pins = read_anchor(PW2_PINS);
+        assert!(pins.contains("probe budget exhausted"));
+        assert!(pins.contains(".is_err()"));
+        let rev = read_anchor(REV_MD);
+        assert!(rev.contains("F-PLAT-WIRE-2-REV-6"));
+    }
+
+    // ── lane artifacts ──────────────────────────────────────────────
+
+    /// The report exists, carries the REVISE verdict and every finding
+    /// id at its severity, and names the mechanism surface it reviews.
+    #[test]
+    fn report_names_verdict_and_findings() {
+        assert!(anchor_path(REV_MD).exists(), "review report missing");
+        let md = read_anchor(REV_MD);
+        for needle in [
+            "REVISE",
+            "1c/1M/2m/2n",
+            "F-PLAT-WIRE-2-REV-1",
+            "F-PLAT-WIRE-2-REV-2",
+            "F-PLAT-WIRE-2-REV-3",
+            "F-PLAT-WIRE-2-REV-4",
+            "F-PLAT-WIRE-2-REV-5",
+            "F-PLAT-WIRE-2-REV-6",
+            "79458971",
+            "collect_endpoint_msi_probes",
+            "msi_author_bdfs",
+            "MAX_MSI_VERDICTS",
+            "probe budget exhausted",
+            "RecordAbsent",
+            "plat-wire-2-rev.cmd.txt",
+            "review/plat-wire-2-rev",
+            "TCG-only",
+        ] {
+            assert!(md.contains(needle), "report missing {needle}");
+        }
+    }
+
+    /// The `| plat-wire-2-rev |` row is the LAST table row of
+    /// `## U-ledger` (the `| plat-` family is whitelisted for
+    /// successors); the row names the branch, commit prefix, report,
+    /// pin file, and sidecar; the sidecar carries the convention
+    /// fields.
+    #[test]
+    fn ledger_row_end_and_sidecar_fields() {
+        let ledger = u_ledger();
+        let pos = ledger
+            .find("| plat-wire-2-rev |")
+            .expect("plat-wire-2-rev ledger row missing");
+        let row_end = ledger[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(ledger.len());
+        let row = &ledger[pos..row_end];
+        for needle in [
+            "review/plat-wire-2-rev",
+            "rev plat-wire-2:",
+            "PLAT-WIRE-2-REV.md",
+            "r_plat_wire2_rev",
+            "plat-wire-2-rev.cmd.txt",
+        ] {
+            assert!(row.contains(needle), "ledger row missing {needle}");
+        }
+        const FAMILIES: [&str; 27] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
+            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-",
+            "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G",
+            "| i", "| u", "| corr", "| iommu-", "| lo", "| pci",
+        ];
+        for later in ledger[row_end..].lines() {
+            let t = later.trim_start();
+            if t.starts_with('|') && t.len() > 2 {
+                assert!(
+                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    "ledger row after plat-wire-2-rev not whitelisted: {t}"
+                );
+            }
+        }
+        let sidecar = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
+            "PINS", "METHOD", "GATES", "VERDICT", "rev plat-wire-2",
+            "review/plat-wire-2-rev",
+        ] {
+            assert!(sidecar.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// `pub mod r_plat_wire2_rev;` is the LAST pub mod of lib.rs and
+    /// sits after the plat-wire-2 module it reviews.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB);
+        let mine = lib
+            .rfind("pub mod r_plat_wire2_rev;")
+            .expect("r_plat_wire2_rev mod missing");
+        assert!(
+            !lib[mine..]
+                .lines()
+                .skip(1)
+                .any(|l| l.trim_start().starts_with("pub mod ")),
+            "a pub mod line sits after r_plat_wire2_rev — it must be at END"
+        );
+        let prior = lib
+            .find("pub mod r_plat_wire2;")
+            .expect("r_plat_wire2 mod missing");
+        assert!(prior < mine);
+    }
+
+    /// Mechanical recount pinned at merged truth: 246 .rs /
+    /// 147,624 LoC / 570 lexical unsafe / 135 `asm!` — re-derived on
+    /// the review tree (the lane's files live under kernel/tests, so
+    /// the kernel/src cells do not move).
+    #[test]
+    fn mechanical_recount_cells() {
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![repo_root().join("kernel/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe fn").count()
+                        + t.matches("unsafe {").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_624, 570, 135),
+            "kernel/src recount drifted off merged truth"
+        );
+    }
+}

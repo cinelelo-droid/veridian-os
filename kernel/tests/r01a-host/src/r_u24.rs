@@ -450,8 +450,8 @@ mod tests {
             .collect();
         let last_any = all.last().expect("ledger is empty");
         assert!(
-            last_any.starts_with("| U24"),
-            "the last U-ledger row must be U24's (found: {last_any})"
+            last_any.starts_with("| U24") || last_any.starts_with("| plat-"),
+            "the last U-ledger row must be U24's or a `| plat-` successor's (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -484,9 +484,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last_mod = mods.last().expect("no mods");
-        assert_eq!(
-            *last_mod, "pub mod r_u24;",
-            "r_u24 must be lib.rs's last mod"
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        assert!(
+            *last_mod == "pub mod r_u24;"
+                || *last_mod == "pub mod r_plat_wire2;"
+                || *last_mod == "pub mod r_plat_wire2_rev;",
+            "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }
 }

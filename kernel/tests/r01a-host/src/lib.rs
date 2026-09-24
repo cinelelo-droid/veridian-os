@@ -9534,3 +9534,7 @@ pub mod r_u22;
 pub mod r_g17;
 pub mod r_u24;
 pub mod r_plat_wire2;
+// `r_plat_wire2_rev` — plat-wire-2-rev lane pins
+// (review/plat-wire-2-rev): adversarial + fidelity review of the
+// merged plat-wire-2 wholesale MSI-evidence leg.
+pub mod r_plat_wire2_rev;
