@@ -198,7 +198,9 @@ mod tests {
         // at END after this row.
         assert!(
             last.starts_with("| a-llm-corr |") || last.starts_with("| g")
-                || last.starts_with("| llm-") || last.starts_with("| U"),
+                || last.starts_with("| llm-") || last.starts_with("| U")
+                // Re-aim (audit-shell-1 w2): the `| audit-` family may end the ledger.
+                || last.starts_with("| audit-"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-` successor is admitted): {last}"
         );
     }
@@ -226,7 +228,9 @@ mod tests {
                 || last.trim() == "pub mod r_u27;"
                 || last.trim() == "pub mod r_g18_rev1;"
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || last.trim() == "pub mod r_g18_r1_corr;",
+                || last.trim() == "pub mod r_g18_r1_corr;"
+                // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+                || last.trim() == "pub mod r_s_audit2;",
             "the last mod must be r_llm_corr1's or a successor's (found: {last})"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -707,7 +711,9 @@ mod tests {
         // Re-aim (g18-r1-corr): every union admitted `r_g18_r1_corr`
         // — the table's nine counts each grew +1 again.
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [33usize, 26, 24, 21, 20, 17, 27, 29, 16] {
+        // Re-aim (audit-shell-1 w2): every union admitted `r_s_audit2`
+        // — the table’s nine counts each grew +1 again.
+        for n in [34usize, 27, 25, 22, 21, 18, 28, 30, 17] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

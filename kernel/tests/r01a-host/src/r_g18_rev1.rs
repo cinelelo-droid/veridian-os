@@ -294,7 +294,9 @@ mod tests {
             last.starts_with("| g18-rev-1") || last.starts_with("| llm-")
                 || last.starts_with("| U")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
-                || last.starts_with("| g18-"),
+                || last.starts_with("| g18-")
+                // Re-aim (audit-shell-1 w2): the `| audit-` family may end the ledger.
+                || last.starts_with("| audit-"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
@@ -346,7 +348,9 @@ mod tests {
             last == Some("pub mod r_g18_rev1;")
                 || last == Some("pub mod r_llm_r1_corr;")
                 || last == Some("pub mod r_u27;")
-                || last == Some("pub mod r_g18_r1_corr;"),
+                || last == Some("pub mod r_g18_r1_corr;")
+                // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+                || last == Some("pub mod r_s_audit2;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

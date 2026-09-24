@@ -368,10 +368,11 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18_r1_corr;"),
-            "r_g18_r1_corr is not the last module"
+        // Re-aim (audit-shell-1 w2): the shell audit lane may sit at END.
+        let last = mods.last().map(|l| l.trim());
+        assert!(
+            last == Some("pub mod r_g18_r1_corr;") || last == Some("pub mod r_s_audit2;"),
+            "r_g18_r1_corr is not the last module or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
         let mine = lib
@@ -430,14 +431,16 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [33usize, 26, 24, 21, 20, 17, 27, 29, 16] {
+        // Re-aim (audit-shell-1 w2): every union admitted `r_s_audit2`
+        // — the table’s nine counts each grew +1 again.
+        for n in [34usize, 27, 25, 22, 21, 18, 28, 30, 17] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[33usize, 26, 24, 21, 20, 17, 27, 29, 16]"));
+        assert!(c1.contains("[34usize, 27, 25, 22, 21, 18, 28, 30, 17]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

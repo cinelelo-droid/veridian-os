@@ -9663,3 +9663,26 @@ pub mod r_llm_r1_corr;
 // 246/147,624/570/135, zero-wire.
 pub mod r_u27;
 pub mod r_g18_r1_corr;
+
+// r_s_audit2 — audit-shell-1 wave-2 pins: the 27th cycle over the
+// post-U14 shell surface (line discipline, dispatch scanner,
+// u19/u25/u27 expansion, u21 pipes, u23 control flow, ~60-verb
+// table, u17 staged-file legs, u26 rc/source, confirm gate, ed
+// REPL). F-SHELL-1-1 (M): con_read_line drops past-LINE_CAP bytes
+// while rx echoes them — silent input truncation. F-SHELL-1-2 (M):
+// a same-provider verb inside source/rc vfs_byes the run's shared
+// same-tid session mid-scan — remaining lines never dispatch,
+// refusal misattributed as `err no-session`. F-SHELL-1-3 (m): raw
+// 0x01-0x04 reach the scanner via rc bytes/provider names — 0x01
+// mints pipe stages (read-only capped by U21 census). F-SHELL-1-4
+// (m): cut -f index u64 fold wraps unchecked. F-SHELL-1-5 (m):
+// pm_budget unchecked push_* compositions + buf[42] clip.
+// F-SHELL-1-6 (m): fs_write_all-loop verbs leave partial files on
+// mid-write ERR vs fs_copy's delete-partial arm. F-SHELL-1-7 (m):
+// `rc: line cap` journal-only vs `line too long` console-refused.
+// F-SHELL-1-8 (m): non-UTF8 arg folds to None — echo blank / ls+du
+// bare / rest usage. Verdict findings-filed 0c/2M/6m/6n. Pins:
+// report cells + field blocks, per-finding anchors, bound-const
+// census, closed-class probes, F-1 truncation + F-4 wrap host
+// reproducers, ledger-END + sidecar cells.
+pub mod r_s_audit2;

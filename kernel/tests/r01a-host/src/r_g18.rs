@@ -354,7 +354,9 @@ mod tests {
         assert!(
             last.starts_with("| g18-multitool") || last.starts_with("| llm-")
                 || last.starts_with("| g18-")
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (audit-shell-1 w2): the `| audit-` family may end the ledger.
+                || last.starts_with("| audit-"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -443,7 +445,9 @@ mod tests {
                 || last == Some("pub mod r_u27;")
                 || last == Some("pub mod r_g18_rev1;")
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || last == Some("pub mod r_g18_r1_corr;"),
+                || last == Some("pub mod r_g18_r1_corr;")
+                // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
+                || last == Some("pub mod r_s_audit2;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.
