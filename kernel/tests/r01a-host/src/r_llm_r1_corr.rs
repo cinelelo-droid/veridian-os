@@ -112,7 +112,9 @@ mod tests {
                 // Re-aim (u27): a `| U` wave row may end the family.
                 || last.starts_with("| U")
                 // Re-aim (g18-r1-corr): the corrective's row lands at END.
-                || last.starts_with("| g18-"),
+                || last.starts_with("| g18-")
+                // Re-aim (g19): the memsearch row lands at END.
+                || last.starts_with("| g19"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -164,7 +166,9 @@ mod tests {
             last.trim() == "pub mod r_llm_r1_corr;"
                 || last.trim() == "pub mod r_u27;"
                 // Re-aim (g18-r1-corr): the corrective's mod lands at END.
-                || last.trim() == "pub mod r_g18_r1_corr;",
+                || last.trim() == "pub mod r_g18_r1_corr;"
+                // Re-aim (g19): the memsearch lane lands at END.
+                || last.trim() == "pub mod r_g19;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

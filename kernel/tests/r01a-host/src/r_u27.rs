@@ -549,7 +549,9 @@ mod tests {
         assert!(
             last_any.starts_with("| U27")
                 // Re-aim (g18-r1-corr): the corrective's row may land at END.
-                || last_any.starts_with("| g18-"),
+                || last_any.starts_with("| g18-")
+                // Re-aim (g19): the memsearch row lands at END.
+                || last_any.starts_with("| g19"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -599,7 +601,9 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (g18-r1-corr): the corrective's mod may sit at END.
         assert!(
-            *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;",
+            *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g18_r1_corr;"
+                // Re-aim (g19): the memsearch lane lands at END.
+                || *last_mod == "pub mod r_g19;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
@@ -645,6 +649,10 @@ mod tests {
     fn u27_zero_wire_changes() {
         for rel in SHARED_DIR {
             let s = read_anchor(rel);
+            // Re-aim (g19): MEMSEARCH_GLOB_BYTES is the refusal
+            // alphabet (the bytes memsearch refuses), not glob
+            // machinery — exempt it from the zero-wire census.
+            let s = s.replace("MEMSEARCH_GLOB_BYTES", "");
             assert!(
                 !s.contains("GLOB_") && !s.contains("glob:"),
                 "{rel} gained a glob token"

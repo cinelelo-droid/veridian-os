@@ -45,6 +45,15 @@
 //! never authenticates a mutation. `TOOL_RUN_MAX` bounds the
 //! proposals per turn; its verdict splices `refused run-bound` and
 //! ends the loop like TOOL_BUDGET's.
+//!
+//! Track G.19's `memsearch` rides the same read-only surface: the
+//! `[memory]` inject block evicts whole records under a tight
+//! stage by design, and `[[tool:memsearch|<pattern>]]` pulls an
+//! evicted `assist_mem_*` memory back on demand — the inject
+//! census's own drain plus the read arms' windowed read, literal
+//! substring over names and content lines under its own
+//! `MEMSEARCH_RESULT_MAX` bound + `+? more`/`no memory match`
+//! rows — never a mutation, never the confirm gate.
 
 use libveridian::ipc::ServiceName;
 use libveridian::syscalls::{cnode_revoke, print, yield_now};
@@ -1716,6 +1725,181 @@ fn exec_mem(out: &mut [u8]) -> ExecOut {
     ExecOut::Ok(n)
 }
 
+/// One `memsearch` hit row — `name` alone for a name hit,
+/// `name:<leading ≤MEMSEARCH_LINE_MAX bytes of the hit line>` for
+/// a content hit (the row names WHERE to `cat`/`grep`, never the
+/// file). The row lands whole inside `bound` or not at all —
+/// `false` tells the scan to stop: whatever remains unemitted is
+/// can't-know (`+? more`), never a mid-row cut (the g18-r1-corr
+/// convention — a truncated result still reads as whole rows +
+/// the tail marker).
+fn memsearch_hit(
+    name: &str,
+    line: Option<&[u8]>,
+    out: &mut [u8],
+    n: &mut usize,
+    rows: &mut u32,
+    starts: &mut [usize; tc::TOOL_ROW_MAX as usize],
+    bound: usize,
+) -> bool {
+    let take = line.map_or(0, |l| l.len().min(tc::MEMSEARCH_LINE_MAX));
+    // `want` counts the row's full length before a byte moves — a
+    // row too big for its own stage or the remaining bound is
+    // refused whole (never emitted mid-form).
+    let want = name.len() + line.map_or(0, |_| 1) + take + 1;
+    let Some(slot) = starts.get_mut(*rows as usize) else {
+        return false;
+    };
+    if *n + want > bound {
+        return false;
+    }
+    *slot = *n;
+    *rows += 1;
+    *n = push_str(out, *n, name.as_bytes());
+    if let Some(l) = line {
+        *n = push_str(out, *n, b":");
+        *n = push_str(out, *n, &l[..take]);
+    }
+    *n = push_str(out, *n, b"\n");
+    true
+}
+
+/// `memsearch|<pattern>` — the G.19 recall arm: on-demand search
+/// over the caller's own `assist_mem_*` tmpfs namespace (the
+/// `[memory]` inject block's budget-evicted rows pull back on
+/// demand — the N6 interplay made eviction load-bearing; this is
+/// its recall side). One bounded drain — `mem_drain`, the inject
+/// census's own door — collects the `assist_mem_*` dirents to
+/// `MEM_NAMES_MAX`; each file's leading `TOOL_WIN_MAX` window then
+/// matches the literal substring per LINE, and the NAME itself
+/// matches as a hit. `mem_drain`'s `mem` count covers EVERY
+/// namespace dirent it saw, so `mem > filled` names unexamined
+/// files — the can't-know tail. A file that outgrew the window,
+/// a name that can't decode, or a row that couldn't land stops
+/// the scan the same way: `+? more`, the count never fabricated.
+/// `no memory match` is the explicit empty row — never silence.
+/// The pattern gate (empty, over `MEMSEARCH_PATTERN_MAX`, a glob
+/// byte, or a non-printable byte) refuses `refused bad-pattern`
+/// typed; every door leg's own refusal splices verbatim
+/// (`refused absent` / `refused code=<n>`, the `find` idiom —
+/// landed rows keep their place ahead of it).
+fn exec_memsearch(pat: &str, out: &mut [u8]) -> ExecOut {
+    let pat = pat.as_bytes();
+    let mut n = 0usize;
+    if pat.is_empty()
+        || pat.len() > tc::MEMSEARCH_PATTERN_MAX
+        || pat.iter().any(|&b| {
+            !(0x20..=0x7e).contains(&b) || tc::MEMSEARCH_GLOB_BYTES.contains(&b)
+        })
+    {
+        n = push_str(out, n, tc::TOOL_REFUSED_BAD_PATTERN);
+        n = push_str(out, n, b"\n");
+        return ExecOut::RefusedReason("bad-pattern", n);
+    }
+    // The scan's own result bound — a hit row lands only when it
+    // fits inside `MEMSEARCH_RESULT_MAX` (or the caller's tighter
+    // buffer), so the splice never reads a mid-row truncation.
+    let bound = out.len().min(tc::MEMSEARCH_RESULT_MAX);
+    let Some(ep) = vfs_bind("tmpfs") else {
+        n += tc::push_refusal_absent(&mut out[n..]);
+        return ExecOut::RefusedAbsent(n);
+    };
+    let mut names = [[0u64; 4]; MEM_NAMES_MAX];
+    let (mem_seen, filled) = match mem_drain(ep, "", &mut names) {
+        Ok((mem, _, f)) => (mem, f),
+        Err(code) => {
+            vfs_release(ep, None);
+            n = push_refuse(out, n, code);
+            return ExecOut::RefusedCode(code, n);
+        }
+    };
+    vfs_release(ep, None);
+    let mut rows = 0u32;
+    let mut starts = [0usize; tc::TOOL_ROW_MAX as usize];
+    let mut window = [0u8; TOOL_WIN_MAX];
+    let mut unknowable = mem_seen > filled as u64;
+    'scan: for name_words in names.iter().take(filled) {
+        let mut nameb = [0u8; 32];
+        for (j, w) in name_words.iter().enumerate() {
+            nameb[j * 8..j * 8 + 8].copy_from_slice(&w.to_le_bytes());
+        }
+        let nlen = nameb.iter().position(|&b| b == 0).unwrap_or(32);
+        let Ok(name) = core::str::from_utf8(&nameb[..nlen]) else {
+            // A dirent whose name can't decode can't be probed — its
+            // content is unexamined → can't-know.
+            unknowable = true;
+            continue;
+        };
+        // The name itself is a substring target — `notes` finds
+        // `assist_mem_notes` without reading it.
+        if name.as_bytes().windows(pat.len()).any(|w| w == pat)
+            && !memsearch_hit(
+                name,
+                None,
+                out,
+                &mut n,
+                &mut rows,
+                &mut starts,
+                bound,
+            )
+        {
+            unknowable = true;
+            break 'scan;
+        }
+        // The content leg rides the read arms' own window — a read
+        // that fails refuses its typed verdict after the landed
+        // rows (the `find`/`ls` idiom verbatim).
+        let mut pathb = [0u8; 4 + 32];
+        pathb[..4].copy_from_slice(b"tmp:");
+        pathb[4..4 + name.len()].copy_from_slice(name.as_bytes());
+        let path =
+            core::str::from_utf8(&pathb[..4 + name.len()]).unwrap_or("");
+        let w = match read_window(path, false, &mut window) {
+            Ok(w) => w,
+            Err(e) => return win_refuse(e, out, n),
+        };
+        if w.more_file {
+            // The file outgrew the window — its tail's lines are
+            // unexamined → can't-know.
+            unknowable = true;
+        }
+        for line in window[..w.got].split(|&b| b == b'\n') {
+            if line.windows(pat.len()).any(|w| w == pat)
+                && !memsearch_hit(
+                    name,
+                    Some(line),
+                    out,
+                    &mut n,
+                    &mut rows,
+                    &mut starts,
+                    bound,
+                )
+            {
+                unknowable = true;
+                break 'scan;
+            }
+        }
+    }
+    if unknowable {
+        emit_more_unknowable(&mut out[..bound], &mut n, &mut rows, &starts);
+    } else if rows == 0 {
+        if tc::TOOL_MEMSEARCH_NONE.len() <= bound {
+            n = push_str(out, n, tc::TOOL_MEMSEARCH_NONE);
+        } else {
+            // The empty row itself can't land — can't-know is the
+            // only honest tail left (a pathological <17B caller
+            // buffer; the convention's own buffers are 896B).
+            emit_more_unknowable(
+                &mut out[..bound],
+                &mut n,
+                &mut rows,
+                &starts,
+            );
+        }
+    }
+    ExecOut::Ok(n)
+}
+
 /// `stat <ns:name>` — D3_VFS_STAT's armed two-word pull rendered
 /// `<name> <len> <type>` (the metadata row `ls` prints per dirent).
 /// A mid-window sentinel is a proven collision (`refused
@@ -2029,6 +2213,7 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::Stat(path) => exec_stat(path, out),
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
+        tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
         // G.17 — the mutation wrappers never reach the door arms:
         // `tool_loop` intercepts them at the confirm gate. `exec`
         // still answers typed for shape completeness — a `run`/

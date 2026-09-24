@@ -314,7 +314,7 @@ mod tests {
     fn conformance_census_grew() {
         let f = flat(&read_anchor(CASES));
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);28]=[",
+            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
             "b\"[[tool:mem]][[tool:df]]\"",
             "b\"[[tool:mem]][[tool:zzz]]\"",
             "tc::SeqStep::Call{next:n1,call:c1}=tc::parse_seq_at(multi,0)",
@@ -354,7 +354,9 @@ mod tests {
         assert!(
             last.starts_with("| g18-multitool") || last.starts_with("| llm-")
                 || last.starts_with("| g18-")
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (g19): the memsearch row lands at END.
+                || last.starts_with("| g19"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -443,7 +445,9 @@ mod tests {
                 || last == Some("pub mod r_u27;")
                 || last == Some("pub mod r_g18_rev1;")
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || last == Some("pub mod r_g18_r1_corr;"),
+                || last == Some("pub mod r_g18_r1_corr;")
+                // Re-aim (g19): the memsearch lane lands at END.
+                || last == Some("pub mod r_g19;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

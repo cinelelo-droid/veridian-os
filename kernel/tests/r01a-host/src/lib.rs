@@ -9663,3 +9663,12 @@ pub mod r_llm_r1_corr;
 // 246/147,624/570/135, zero-wire.
 pub mod r_u27;
 pub mod r_g18_r1_corr;
+// G.19 — `memsearch` on-demand recall over the caller's own
+// assist_mem_* tmpfs namespace: literal-substring name+line hits
+// in `name[:line-prefix]` rows under MEMSEARCH_RESULT_MAX=192,
+// `+? more` can't-know tail, `no memory match` empty row,
+// `refused bad-pattern` on empty/over-bound/glob/non-printable
+// patterns. Read-only: never a mutation, never behind confirm,
+// never a run head; admitted inside `$(` inner census and run
+// chain census wherever read verbs live.
+pub mod r_g19;

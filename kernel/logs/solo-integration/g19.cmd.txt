@@ -1,0 +1,238 @@
+timestamp_start=2026-09-24T15:20:25+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/g19.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/g19.com1.in, guest TX drained from kernel/logs/solo-integration/g19.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (thirty-five legs — t1..t24 the G.11/G.15/G.17/G.18 set; the G.19 memsearch legs on NoConfirm: t25 [[tool:memsearch|pie]] content hit, t26 [[tool:memsearch|notes]] name hit, t27 [[tool:memsearch|]] empty -> refused bad-pattern, t28 [[tool:memsearch|p*e]] glob -> refused bad-pattern, t29 [[tool:memsearch|xyzzy]] -> no memory match, t30 [[tool:write|assist_mem_x|a x14 lines]] plants the overbound fixture, t31 [[tool:memsearch|a]] -> hits + '+? more' tail, t32 [[tool:memsearch|pie]] [[tool:mem]] seq=2 one splice, t33 [[tool:run memsearch|pie]] -> refused tool-unsupported (never a run head), t34 [[tool:run touch tmp:askpad ; memsearch x]] -> refused confirm-required (chain census admitted), t35 [[tool:run touch tmp:askpad $(memsearch x)]] -> refused confirm-required (subst census admitted); SAVE transcript), write tmp:assist_mem_s1 pie -> wrote 3 bytes, toolseq [[tool:memsearch|pie]] [[tool:run rm tmp:assist_mem_s1]] -> memsearch EXEC precedes proposed= -> injected 'y' -> applied, toolseq [[tool:memsearch|pie]] -> no memory match (the rm landed), toolseq [[tool:run memsearch|pie]] -> refused tool-unsupported, ls tmp:, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 15:20:25 up 51 min,  0 users,  load average: 0.93, 0.43, 0.17
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/g19.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/g19-tcg-run/esp -drive file=/tmp/g19-tcg-run/disks/g19_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/g19-tcg-run/ovmf/OVMF_VARS-g19.fd -display none
+note=TCG emulated-evidence for Track G.19 — memsearch is on-demand recall over the caller's own tmpfs assist_mem_* namespace: literal ASCII substring over dirent names AND content lines, rows 'name[:line-prefix]' bound at MEMSEARCH_RESULT_MAX=192 whole-rows-only with the '+? more' can't-know tail reclaiming dropped-row space, 'no memory match' the explicit empty row, 'refused bad-pattern' typed on empty/over-bound/glob/non-printable patterns. An observer verb — never a mutation, never behind confirm, never a run head — admitted inside $( inner census and run chain census wherever read verbs live. Zero new wire ops; the assistant domain stays claims-free — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=write
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=ls
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG19_marker_missing=1x [SHELL] cmd=run
+iter1_chainG19_marker_missing=1x [ASK] alive
+iter1_chainG19_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG19_marker_missing=1x XSCR_RESUME none
+iter1_chainG19_marker_missing=1x [ASK] sid=
+iter1_chainG19_marker_missing=1x [ASK] t24 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t25 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|pie"
+iter1_chainG19_marker_missing=1x [ASK] t25 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t26 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|notes"
+iter1_chainG19_marker_missing=1x [ASK] t26 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t27 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|"
+iter1_chainG19_marker_missing=1x [ASK] TOOL_REFUSED bad-pattern
+iter1_chainG19_marker_missing=1x [ASK] t27 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t28 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|p*e"
+iter1_chainG19_marker_missing=2x [ASK] TOOL_REFUSED bad-pattern
+iter1_chainG19_marker_missing=1x [ASK] t28 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t29 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|xyzzy"
+iter1_chainG19_marker_missing=1x [ASK] t29 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t30 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="write|assist_mem_x|a
+iter1_chainG19_marker_missing=1x [ASK] t30 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t31 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="memsearch|a"
+iter1_chainG19_marker_missing=1x [ASK] t31 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t32 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=2x [ASK] TOOL_CALL call="memsearch|pie"
+iter1_chainG19_marker_missing=3x [ASK] TOOL_MULTI seq=2
+iter1_chainG19_marker_missing=4x [ASK] TOOL_CALL call="mem"
+iter1_chainG19_marker_missing=1x [ASK] t32 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t33 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="run memsearch|pie"
+iter1_chainG19_marker_missing=2x [ASK] TOOL_REFUSED tool-unsupported
+iter1_chainG19_marker_missing=1x [ASK] t33 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t34 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad ; memsearch x"
+iter1_chainG19_marker_missing=5x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG19_marker_missing=5x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG19_marker_missing=6x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG19_marker_missing=1x [ASK] t34 emitted=
+iter1_chainG19_marker_missing=1x [ASK] t35 TOOL_EMIT scripted tag=
+iter1_chainG19_marker_missing=1x [ASK] TOOL_CALL call="run touch tmp:askpad $(memsearch x)"
+iter1_chainG19_marker_missing=6x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG19_marker_missing=6x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG19_marker_missing=7x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG19_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG19_marker_missing=1x [ASK] save bytes=
+iter1_chainG19_marker_missing=1x [ASK] closed
+iter1_chainG19_marker_missing=1x [ASK] emitted=
+iter1_chainG19_marker_missing=1x [ASK] exit
+iter1_chainG19_marker_missing=2x XSCR_RESUME none
+iter1_chainG19_marker_missing=1x [SHELL] ask sid=
+iter1_chainG19_marker_missing=1x [SHELL] cmd=write
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CALL call="memsearch|pie"
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_MULTI seq=2
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CALL call="run rm tmp:assist_mem_s1"
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CONFIRM verdict=approve
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CONFIRM reparse=call
+iter1_chainG19_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG19_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG19_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG19_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG19_marker_missing=2x [SHELL] TOOL_CALL call="memsearch|pie"
+iter1_chainG19_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG19_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG19_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG19_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG19_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_CALL call="run memsearch|pie"
+iter1_chainG19_marker_missing=1x [SHELL] TOOL_REFUSED tool-unsupported
+iter1_chainG19_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG19_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG19_marker_missing=1x [SHELL] cmd=ls
+iter1_chainG19_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG19_marker_missing=1x [SHELL] parked
+iter1_chainG19=broken
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@583 -> 1x [CONSOLE] irq4 fired@694
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@713 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_ok=1x [D3] blk provider registered@491 -> 1x [VFS] blk provider endpoint ok@596
+iter1_order_pair_ok=1x [D3] vfs registered@786 -> 1x [ASSIST] WGT_OPEN name=model.gguf@801
+iter1_order_pair_ok=1x [SPAWN] door thread armed@589 -> 1x [SPAWN] registered as pm@614
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@606 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t24 emitted= -> 1x [ASK] t25 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t30 emitted= -> 1x [ASK] t31 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=5x [ASK] TOOL_CONFIRM proposed= -> 6x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=6x [ASK] TOOL_CONFIRM proposed= -> 7x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=write (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] TOOL_CONFIRM proposed= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM proposed= -> 1x [SHELL] TOOL_CONFIRM verdict=approve (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM verdict=approve -> 2x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] TOOL_EXEC bytes=|2 -> [SHELL] TOOL_CALL call="memsearchx pie" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g19_crosscheck=missed:t25-content-hit t26-name-hit t27-empty-bad-pattern t28-glob-bad-pattern t29-empty-row t30-fill-write t31-hit-rows t31-more-tail t32-memsearch-call t32-mem-call t32-hit-row t33-unsupported t34-gate-reached t34-confirm-required t35-gate-reached t35-confirm-required shell-memsearch-hit shell-rm-applied shell-post-rm-empty shell-run-memsearch-unsupported shell-write-planted
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t19 emitted=
+iter1_detail_missing=[ASK] t22 emitted=
+iter1_detail_missing=[ASK] t24 emitted=
+iter1_detail_missing=[ASK] t25 emitted=
+iter1_detail_missing=[ASK] t31 emitted=
+iter1_detail_missing=[ASK] t35 emitted=
+iter1_detail_missing=[ASK] TOOL_MULTI seq=
+iter1_detail_missing=[ASK] TOOL_CONFIRM proposed=
+iter1_detail_missing=[ASK] TOOL_CONFIRM verdict=no-path
+iter1_detail_missing=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_missing=[ASK] TOOL_REFUSED tool-unsupported
+iter1_detail_missing=[ASK] TOOL_REFUSED bad-pattern
+iter1_detail_missing=[ASK] TOOL_REFUSED run-bound
+iter1_detail_missing=[ASK] TOOL_RUN exhausted
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_MULTI seq=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM proposed=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM verdict=approve
+iter1_detail_missing=[SHELL] TOOL_CONFIRM reparse=call
+iter1_detail_missing=[SHELL] TOOL_REFUSED tool-unsupported
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_ask_tool_budget_count=0
+iter1_ask_tool_live_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=0
+iter1_g19_confirm_shown=0
+iter1_g19_confirm_approve=0
+iter1_g19_confirm_deny=0
+iter1_g19_confirm_nopath=0
+iter1_g19_confirm_reparse=0
+iter1_g19_applied=0
+iter1_g19_refused_required=0
+iter1_g19_refused_denied=0
+iter1_g19_refused_bound=0
+iter1_g19_refused_unsupported=0
+iter1_g19_run_used_marks=0
+iter1_g19_run_exhausted=0
+iter1_g19_run_call_count=0
+iter1_g19_confirm_call_count=0
+iter1_g19_multi_seq_marks=0
+iter1_g19_multi_stop_denied=0
+iter1_g19_multi_stop_bad=0
+iter1_g19_multi_stop_toomany=0
+iter1_g19_multi_stop_ctx=0
+iter1_g19_refused_multi=0
+iter1_g19_seq_emit_count=0
+iter1_g19_ask_memsearch_calls=0
+iter1_g19_shell_memsearch_calls=0
+iter1_g19_bad_pattern=0
+iter1_g19_more_tail=0
+iter1_g19_no_match=0
+iter1_g19_hit_rows=0
+iter1_g19_ask_t25_count=0
+iter1_g19_ask_t35_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_xscr_save_count=7
+iter1_shell_ask_save_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=b53be423bfe1ec72c6f2c0da037d6336d7766f333396508a16ab7cc9e7ba6836
+timestamp_end=2026-09-24T16:30:27+00:00
+exit_status=1

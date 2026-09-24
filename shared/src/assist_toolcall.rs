@@ -12,7 +12,14 @@
 //! makes ONE emission carry a bounded SEQUENCE of `[[tool:..]]`
 //! tags — a multi-step task completes in a single turn, each call
 //! gated exactly like the solo path and every result threaded into
-//! the one `t\n` turn the model reads next).
+//! the one `t\n` turn the model reads next; Track G.19 closes the
+//! persistent-memory recall loop — the `[memory]` inject block is
+//! budget-evicted by design (a near-max turn pays history/memory
+//! first), so `memsearch` lets the model pull an evicted
+//! `assist_mem_*` memory back on demand: one bounded READ-only
+//! sweep over the caller's own tmpfs namespace, matching file
+//! names AND content lines — an observer like `ls`/`grep`, never
+//! the mutate family, never behind the confirm gate).
 //!
 //! ── What this file is not ────────────────────────────────────────
 //!
@@ -130,6 +137,23 @@
 //!                     `<name> <len>` rows over the caller's own
 //!                     tmpfs namespace — a genuinely different path
 //!                     than `ls tmp:` (only the memory namespace).
+//!     `memsearch`     `[[tool:memsearch|<pattern>]]` — the G.19
+//!                     recall arm: literal ASCII substring (case-
+//!                     sensitive, ≤ `MEMSEARCH_PATTERN_MAX`, no glob
+//!                     bytes — `*?[` are U.27's expansion surface)
+//!                     over the SAME `assist_mem_*` files `write`
+//!                     mints — names AND content lines. Rows are
+//!                     `name` for a name hit, `name:<leading ≤
+//!                     MEMSEARCH_LINE_MAX bytes of the hit line>`
+//!                     for a content hit — WHERE to `cat`/`grep`,
+//!                     never the file. Bounded at
+//!                     `MEMSEARCH_RESULT_MAX`; `+? more` names an
+//!                     unexamined tail, `no memory match` the empty
+//!                     result — read-only, no confirm gate, and it
+//!                     sits in the `run`/`$(` read-only census like
+//!                     every observation verb (still never a mutate
+//!                     head — `run memsearch …` stays
+//!                     `refused tool-unsupported`).
 //!
 //!   Forbidden by construction — the closed verb alphabet never
 //!   parses: create / delete / spawn and every mutating verb
@@ -227,12 +251,15 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 /// result byte bound binds first on realistic rows.
 pub const TOOL_ROW_MAX: u32 = 16;
 /// The closed verb alphabet — every permitted verb, in grammar
-/// order. The G.15 wave appends the nine observation verbs; the
-/// mutating arm set stays exactly `write` (the G.17 row-verb
-/// mutations ride the `run`/`confirm:` WRAPPERS, not TOOL_VERBS).
-pub const TOOL_VERBS: [&str; 15] = [
+/// order. The G.15 wave appends the nine observation verbs, and
+/// G.19's `memsearch` joins them as the sixteenth (the mutating
+/// arm set stays exactly `write` — the G.17 row-verb mutations
+/// ride the `run`/`confirm:` WRAPPERS, not TOOL_VERBS; `memsearch`
+/// is read-only, so the `$(` inner census and the `run` chain
+/// union admit it with the rest of the observation class).
+pub const TOOL_VERBS: [&str; 16] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-    "wc", "head", "tail", "stat", "file", "mem"
+    "wc", "head", "tail", "stat", "file", "mem", "memsearch"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -379,6 +406,38 @@ pub const TOOL_REFUSED_BAD_NAME: &[u8] = b"refused bad-name";
 pub const TOOL_REFUSED_TOO_LARGE: &[u8] = b"refused too-large";
 pub const TOOL_REFUSED_MEM_BOUND: &[u8] = b"refused mem-bound";
 
+// ── The `memsearch` recall arm (G.19) ─────────────────────────────
+/// `memsearch`'s inner prefix — `memsearch|<pattern>`: the
+/// pipe-separated shape `write|` pioneered, so the pattern may
+/// carry spaces verbatim (a one-token arg could never say
+/// `likes pie`).
+pub const TOOL_MEMSEARCH_PREFIX: &str = "memsearch|";
+/// The pattern bound — the literal substring binds ≤48B, well
+/// inside the tag window (`memsearch|` + 48 ≤ TOOL_TAG_INNER_MAX
+/// by construction). The exec layer owns every verdict on the
+/// value — empty, over-long, glob byte, non-printable (n-G3-2).
+pub const MEMSEARCH_PATTERN_MAX: usize = 48;
+/// The result-text bound on the hit listing — two maximal hit
+/// rows (`<name>` ≤ 32B + `:` + ≤`MEMSEARCH_LINE_MAX` + `\n` = 82B
+/// each) plus the can't-know tail fit inside it, and it stays
+/// under `TOOL_RESULT_MAX` so the splice's own bound is the
+/// looser surface.
+pub const MEMSEARCH_RESULT_MAX: usize = 192;
+/// The rendered line-prefix bound per content hit — a matching
+/// line renders its leading ≤48B; the row names WHERE to
+/// `cat`/`grep`, never carries the file.
+pub const MEMSEARCH_LINE_MAX: usize = 48;
+/// The glob alphabet — `*?[` are U.27's own expansion surface,
+/// never literal-substring bytes; a pattern carrying one refuses
+/// `TOOL_REFUSED_BAD_PATTERN` typed.
+pub const MEMSEARCH_GLOB_BYTES: &[u8] = b"*?[";
+/// The arm's named refusal — an empty, over-long, glob-carrying,
+/// or non-printable-ASCII pattern.
+pub const TOOL_REFUSED_BAD_PATTERN: &[u8] = b"refused bad-pattern";
+/// The explicit empty-result row — never silence (the `no-match`/
+/// `no-mem` idiom's own member for this arm).
+pub const TOOL_MEMSEARCH_NONE: &[u8] = b"no memory match\n";
+
 // ── Parsed call ───────────────────────────────────────────────────
 
 /// Provider selection for `ls` — bare lists both namespaces.
@@ -431,6 +490,13 @@ pub enum ToolCall<'a> {
     File(&'a str),
     /// `[[tool:mem]]` — the `assist_mem_*` census (name+len rows).
     Mem,
+    /// `[[tool:memsearch|<pattern>]]` — the G.19 recall arm:
+    /// literal ASCII substring over the `assist_mem_*` tmpfs
+    /// namespace — file names AND content lines (the [memory]
+    /// block's budget-evicted rows pull back on demand). Read-only
+    /// — the exec layer runs it ungated like `ls`/`grep`; every
+    /// pattern bound refuses `refused bad-pattern` typed.
+    MemSearch { pat: &'a str },
     /// `[[tool:run <verb> <args>]]` — the G.17 mutation proposal:
     /// `line` borrows the whole `verb args` span verbatim. It NEVER
     /// executes off the emission — the client's confirm gate is the
@@ -540,6 +606,14 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             }
             _ => ToolParse::Prose,
         };
+    }
+    // The G.19 recall arm parses before the single-token rule like
+    // `write|`: `memsearch|<pattern>`'s pipe shape lets the pattern
+    // carry spaces verbatim, and every pattern bound (empty,
+    // over-long, glob byte, non-printable) refuses typed at exec —
+    // the grammar owns only the shape (n-G3-2, same layering).
+    if let Some(rest) = inner.strip_prefix(TOOL_MEMSEARCH_PREFIX) {
+        return ToolParse::Call(ToolCall::MemSearch { pat: rest });
     }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
@@ -794,6 +868,10 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(b"stat ");
             push(path.as_bytes());
         }
+        ToolCall::MemSearch { pat } => {
+            push(b"memsearch|");
+            push(pat.as_bytes());
+        }
         ToolCall::File(path) => {
             push(b"file ");
             push(path.as_bytes());
@@ -936,7 +1014,7 @@ fn run_stage_verb<'a>(stage: &'a [u8]) -> &'a [u8] {
     }
 }
 
-/// Membership in the union alphabet — mutate verbs ∪ the fifteen
+/// Membership in the union alphabet — mutate verbs ∪ the sixteen
 /// observation verbs a confirmed line may run.
 fn run_verb_union(verb: &[u8]) -> bool {
     TOOL_RUN_VERBS

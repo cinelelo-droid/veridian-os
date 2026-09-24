@@ -160,13 +160,14 @@ mod tests {
             &u,
             &["mem_census(ep,name)", "d3::D3_VFS_CREATE"],
         );
-        // No fallback epoch open after DONE — exec_write is the
-        // only literal-tmpfs bind in the shared client (the read
-        // ops bind via the resolved svc string).
+        // No fallback epoch open after DONE — exec_write and the
+        // Re-aim (g19) exec_memsearch scan are the only literal-
+        // tmpfs binds in the shared client (the read ops bind via
+        // the resolved svc string).
         assert_eq!(
             u.matches("vfs_bind(\"tmpfs\")").count(),
-            1,
-            "exec_write must bind exactly one tmpfs epoch"
+            2,
+            "exec_write + exec_memsearch bind exactly two tmpfs epochs (Re-aim g19)"
         );
     }
 

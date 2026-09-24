@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 28] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 31] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1128,6 +1128,28 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolParse::Call(tc::ToolCall::File("tmp:x")),
         ),
         (b"[[tool:mem]]", 0, tc::ToolParse::Call(tc::ToolCall::Mem)),
+        // ── the G.19 recall arm — the pipe shape carries the
+        // pattern verbatim (spaces included), the empty pattern
+        // still PARSES (every pattern bound refuses typed at
+        // exec — n-G3-2 layering), and a prose prefix lands the
+        // same way every tag does.
+        (
+            b"[[tool:memsearch|pie]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::MemSearch { pat: "pie" }),
+        ),
+        (
+            b"[[tool:memsearch|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::MemSearch { pat: "" }),
+        ),
+        (
+            b"pre [[tool:memsearch|likes pie]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::MemSearch {
+                pat: "likes pie",
+            }),
+        ),
         // ── the G.17 mutation wrappers — the whole verb+args line
         // borrows the emission verbatim (spaces live inside
         // `write`'s text and `sed`'s expr+path); `run`/`confirm:`
@@ -1235,6 +1257,15 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let n = tc::canonical_call(&tc::ToolCall::Mem, &mut buf);
     if &buf[..n] != b"mem" {
         return Err("canonical mem echo drifted");
+    }
+    // The G.19 arm's canonical echo is the pipe form verbatim —
+    // the spliced `t\n` turn carries `memsearch|<pat>`.
+    let n = tc::canonical_call(
+        &tc::ToolCall::MemSearch { pat: "likes pie" },
+        &mut buf,
+    );
+    if &buf[..n] != b"memsearch|likes pie" {
+        return Err("canonical memsearch echo drifted");
     }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
@@ -1357,6 +1388,11 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
         b"[[tool:file]]",
         b"[[tool:mem 1]]",
         b"[[tool:df x]]",
+        // The G.19 arm's non-pipe shapes stay prose — `memsearch`
+        // bare or space-formed never parses (the pipe is the
+        // grammar, like `write|`).
+        b"[[tool:memsearch]]",
+        b"[[tool:memsearch pie]]",
     ] {
         if tc::parse_emission(text).1 != tc::ToolParse::Prose {
             return Err("hostile or malformed tag parsed as a call");
@@ -1410,10 +1446,43 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-            "wc", "head", "tail", "stat", "file", "mem"
+            "wc", "head", "tail", "stat", "file", "mem", "memsearch"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
+    }
+    // The G.19 recall arm's named bounds: the pattern window fits
+    // the tag inner bound by construction (the pipe prefix + a
+    // maximal pattern always parse inside one tag), the result
+    // bound sits inside the splice's own `TOOL_RESULT_MAX`, and
+    // the refusal texts are the house idiom verbatim. `memsearch`
+    // is a TOOL_VERBS member — the `run`-chain union and the `$(`
+    // inner census admit it with the rest of the observation class
+    // by construction (they derive from TOOL_VERBS); it never
+    // joins TOOL_RUN_VERBS, so it can never head a `run` line.
+    if tc::TOOL_MEMSEARCH_PREFIX.len() + tc::MEMSEARCH_PATTERN_MAX
+        > tc::TOOL_TAG_INNER_MAX
+    {
+        return Err("a maximal memsearch tag can exceed the tag window");
+    }
+    if tc::MEMSEARCH_RESULT_MAX > tc::TOOL_RESULT_MAX
+        || tc::MEMSEARCH_LINE_MAX > tc::TOOL_WRITE_TEXT_MAX
+    {
+        return Err("a memsearch bound outgrew its parent bound");
+    }
+    if tc::MEMSEARCH_PATTERN_MAX != 48
+        || tc::MEMSEARCH_RESULT_MAX != 192
+        || tc::MEMSEARCH_LINE_MAX != 48
+        || tc::MEMSEARCH_GLOB_BYTES != b"*?["
+        || tc::TOOL_REFUSED_BAD_PATTERN != b"refused bad-pattern"
+        || tc::TOOL_MEMSEARCH_NONE != b"no memory match\n"
+    {
+        return Err("a memsearch arm constant drifted");
+    }
+    if !tc::TOOL_VERBS.contains(&"memsearch")
+        || tc::TOOL_RUN_VERBS.contains(&"memsearch")
+    {
+        return Err("memsearch left the read-only class");
     }
     if !tc::tool_turn_within_prompt() {
         return Err("the t\\n turn can overflow the prompt stage");

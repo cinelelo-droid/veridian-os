@@ -170,13 +170,17 @@ mod tests {
             // Re-aim (g18-r1-corr): merged a-llm-corr whole-line
             // gate, ai-g18 seq stepper, llm-r1-corr `$(` class,
             // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
-            (TOOLCALL, 2480usize),
+            // Re-aim (g19): memsearch_hit + exec_memsearch + the
+            // dispatch arm — truth 2,665.
+            (TOOLCALL, 2665usize),
             (URT_LIB, 682),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
-            (ASTOOL, 1426),
+            // Re-aim (g19): the MemSearch variant + parse arm +
+            // consts + canonical echo — truth 1,504.
+            (ASTOOL, 1504),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr escape arm +29, ai-g18
             // toolseq arm +23 — merged truth 8,888.
@@ -193,7 +197,8 @@ mod tests {
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 576),
+            // Re-aim (g19): the t25..t35 memsearch legs (+88).
+            (ASK, 664),
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),

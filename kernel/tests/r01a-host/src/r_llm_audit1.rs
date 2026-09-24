@@ -1409,13 +1409,15 @@ mod tests {
         // the toolcall gate-consult comment names it (+3).
         // Re-aim (g18-r1-corr): +26 on assist_toolcall (bound
         // restatement) and +16 on toolcall (row-prefix arm).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_426);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_480);
+        // Re-aim (g19): +78 — the MemSearch variant, pipe arm,
+        // consts, and canonical echo.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_504);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_665);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
-            shared.contains("pubconstTOOL_VERBS:[&str;15]="),
+            shared.contains("pubconstTOOL_VERBS:[&str;16]="),
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
@@ -1814,7 +1816,8 @@ mod tests {
         // lanes land at END — strict last-mod becomes a whitelist.
         // Re-aim (g18-rev-1 + llm-r1-corr): the lanes' mods land at
         // END — strict last-mod becomes a whitelist.
-        const LAST_OK: [&str; 10] = [
+        // Re-aim (g19): the memsearch lane lands at END.
+        const LAST_OK: [&str; 11] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1825,11 +1828,13 @@ mod tests {
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
+            "pub mod r_g19;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
+        // Re-aim (g19): successor admitted at END.
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

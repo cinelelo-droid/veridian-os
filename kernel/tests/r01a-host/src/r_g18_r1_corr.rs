@@ -368,10 +368,11 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18_r1_corr;"),
-            "r_g18_r1_corr is not the last module"
+        // Re-aim (g19): the memsearch lane's mod may sit at END.
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_g18_r1_corr;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g19;"),
+            "r_g18_r1_corr is not the last module or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
         let mine = lib
@@ -430,14 +431,16 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [33usize, 26, 24, 21, 20, 17, 27, 29, 16] {
+        // Re-aim (g19): the memsearch lane appended `r_g19` to
+        // every union — each cell +1 again.
+        for n in [34usize, 27, 25, 22, 21, 18, 28, 30, 17] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[33usize, 26, 24, 21, 20, 17, 27, 29, 16]"));
+        assert!(c1.contains("[34usize, 27, 25, 22, 21, 18, 28, 30, 17]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -461,14 +464,16 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 2480usize)", "(ASTOOL, 1426)"] {
+        // Re-aim (g19): cells re-derived at the memsearch lane's head.
+        for needle in ["(TOOLCALL, 2665usize)", "(ASTOOL, 1504)"] {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         // Re-aim (u27 + llm-r1-corr bases): cells carry the
         // post-merge values — equal-or-greater.
-        for needle in ["shared/src/assist_toolcall.rs\"), 1_426",
-                       "userland_rt/src/toolcall.rs\"), 2_480"] {
+        // Re-aim (g19): the memsearch lane's cells re-derived.
+        for needle in ["shared/src/assist_toolcall.rs\"), 1_504",
+                       "userland_rt/src/toolcall.rs\"), 2_665"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
     }
@@ -515,8 +520,9 @@ mod tests {
         // The touched merged-truth cells, at this tree's real
         // counts (restated in the ledger row + report).
         let count = |p: &str| read_anchor(p).lines().count();
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_426);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_480);
+        // Re-aim (g19): memsearch grew both files.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_504);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_665);
         assert_eq!(count("shell/src/main.rs"), 9_370);
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
