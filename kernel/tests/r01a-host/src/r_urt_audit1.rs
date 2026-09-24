@@ -165,19 +165,26 @@ mod tests {
     #[test]
     fn census_counts_and_constants() {
         for (path, loc) in [
-            // a-urt-corr re-aim: post-fix LoC (toolcall +17,
-            // lib +5, shell +99).
-            (TOOLCALL, 2151usize),
+            // Re-aim (ai-g17): the confirm-gate trait/impls +
+            // the run/confirm dispatch match (+201).
+            (TOOLCALL, 2352usize),
             (URT_LIB, 682),
-            (ASTOOL, 812),
+            // Re-aim (ai-g17): the G.17 bounds consts + the
+            // Run/Confirm call variants (+147).
+            (ASTOOL, 959),
             (ASCONTRACT, 652),
             // Re-aim (architect merge): U19 vars (6,032) +
             // a-urt-corr (+99) + U20 editor (+527) + U21 pipes
             // (+625) = merged 7,283.
-            (SHELL, 7283),
+            (SHELL, 7352),
+            // a-urt-corr (+99) + U20 editor (+527) = merged 6,658.
+            // Re-aim (ai-g17): ShellConfirmGate + CONFIRM_LINE_MAX +
+            // the gate wiring on both tool_loop sites (+69).
+            (SHELL, 7352),
             (D3, 426),
             (SPAWN, 414),
-            (ASK, 501),
+            // Re-aim (ai-g17): the four NoConfirm legs + consts (+53).
+            (ASK, 554),
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).
             (TYPES, 193),
@@ -571,7 +578,31 @@ mod tests {
                         || t.starts_with("| G") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| i") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-")
                         || t.starts_with("| u") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| plat-") ||
-                        t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| lo-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u"),
+                        t.starts_with("| corr") || t.starts_with("| plat-") || t.starts_with("| pci-") || t.starts_with("| audit-") || t.starts_with("| a-") || t.starts_with("| tcb-") || t.starts_with("| cnode-") || t.starts_with("| vmm-") || t.starts_with("| U") || t.starts_with("| sys") || t.starts_with("| virt-") || t.starts_with("| arch-") || t.starts_with("| boot-") || t.starts_with("| comp-") || t.starts_with("| ulib-") || t.starts_with("| ipc-") || t.starts_with("| lo-") || t.starts_with("| mem-") || t.starts_with("| sch-") || t.starts_with("| cap-") || t.starts_with("| contrib") || t.starts_with("| G") || t.starts_with("| i") || t.starts_with("| u")
+                        || t.starts_with("| a-")
+                        || t.starts_with("| tcb-")
+                        || t.starts_with("| cnode-")
+                        || t.starts_with("| vmm-")
+                        || t.starts_with("| U")
+                        || t.starts_with("| sys")
+                        || t.starts_with("| virt-")
+                        || t.starts_with("| arch-")
+                        || t.starts_with("| boot-")
+                        || t.starts_with("| comp-")
+                        || t.starts_with("| ulib-")
+                        || t.starts_with("| ipc-")
+                        || t.starts_with("| mem-")
+                        || t.starts_with("| sch-")
+                        || t.starts_with("| cap-")
+                        || t.starts_with("| contrib")
+                        || t.starts_with("| G")
+                        || t.starts_with("| i")
+                        || t.starts_with("| u")
+                        || t.starts_with("| corr")
+                        // Re-aim (ai-g17): `| g` joins the successor whitelist —
+                        // the AI-pillar gNN lanes' lowercase family (case-distinct
+                        // from `| G`); `| g17-assistant-mutate` lands below.
+                        || t.starts_with("| g"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

@@ -202,7 +202,8 @@ mod tests {
         let c3_row = rows[c3_pos];
         for next_row in &rows[c3_pos + 1..] {
             assert!(
-                next_row.starts_with("| contrib-"),
+                next_row.starts_with("| contrib-")
+                    || next_row.starts_with("| g"),
                 "an unexpected Contrib-ledger row follows contrib-3: {next_row}"
             );
         }

@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 19] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 24] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1128,6 +1128,43 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolParse::Call(tc::ToolCall::File("tmp:x")),
         ),
         (b"[[tool:mem]]", 0, tc::ToolParse::Call(tc::ToolCall::Mem)),
+        // ── the G.17 mutation wrappers — the whole verb+args line
+        // borrows the emission verbatim (spaces live inside
+        // `write`'s text and `sed`'s expr+path); `run`/`confirm:`
+        // parse to calls but never execute off the emission.
+        (
+            b"[[tool:run write tmp:x hi there]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Run {
+                line: "write tmp:x hi there",
+            }),
+        ),
+        (
+            b"[[tool:run sed s/a b/c/g tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Run {
+                line: "sed s/a b/c/g tmp:x",
+            }),
+        ),
+        (
+            b"[[tool:confirm:rm tmp:x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Confirm {
+                line: "rm tmp:x",
+            }),
+        ),
+        (
+            b"[[tool:run kill 3]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Run { line: "kill 3" }),
+        ),
+        (
+            b"pre [[tool:run touch tmp:x]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Run {
+                line: "touch tmp:x",
+            }),
+        ),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1181,11 +1218,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
 fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     use veridian_shared::assist_toolcall as tc;
     // The forbidden surface never parses — refusal by construction:
-    // the space-formed `write` shape, create/delete/rm/append/kill/run
-    // and every unknown verb, unclosed or over-long spans,
-    // missing/extra args — all plain prose, never an error path that
-    // wedges the session. (The pipe-formed write arm is a real call;
-    // its own legs pin it.)
+    // the space-formed `write` shape, create/delete and every
+    // TOP-LEVEL mutating verb (rm/append/mkdir/rmdir/mv/cp/kill —
+    // they reach dispatch only through the `run`/`confirm:`
+    // wrappers, never as bare `[[tool:<verb>]]` calls) and every
+    // unknown verb, unclosed or over-long spans, missing/extra
+    // args — all plain prose, never an error path that wedges the
+    // session. (The pipe-formed write arm and the G.17 wrappers
+    // are real calls; their own legs pin them.)
     for text in [
         b"[[tool:write tmp:x]]" as &[u8],
         b"[[tool:write x]]",
@@ -1197,7 +1237,12 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
         b"[[tool:rm tmp:x]]",
         b"[[tool:append tmp:x]]",
         b"[[tool:kill 3]]",
-        b"[[tool:run x]]",
+        // The malformed `run`/`confirm:` shapes stay prose — the
+        // wrappers' own grammar owns shape (n-G3-2); a real `run x`
+        // proposal parses (its legs pin it).
+        b"[[tool:run]]",
+        b"[[tool:run ]]",
+        b"[[tool:confirm:]]",
         b"[[tool:xyzzy]]",
         b"[[tool:]]",
         b"[[tool:status abc]]",
@@ -1246,6 +1291,30 @@ fn c_tool_tag_hostile_prose<L: AssistLink>(_l: &mut L) -> Result<(), &'static st
     if tc::parse_emission(mixed).1 != tc::ToolParse::Prose {
         return Err("hostile tag smuggled a later valid tag through");
     }
+    // A `run` line past TOOL_RUN_LINE_MAX is prose — the confirm
+    // re-wrap must fit the tag window by construction (the 87..90
+    // band in `run`'s own inner bound stays unreachable).
+    let mut long = [0u8; 96];
+    let mut ln = 0usize;
+    for part in [b"[[tool:run touch tmp:" as &[u8], &[b'a'; 77], b"]]"] {
+        long[ln..ln + part.len()].copy_from_slice(part);
+        ln += part.len();
+    }
+    // line len = 87 > TOOL_RUN_LINE_MAX (86) — prose.
+    if tc::parse_emission(&long[..ln]).1 != tc::ToolParse::Prose {
+        return Err("an over-long run line parsed as a call");
+    }
+    let mut ln = 0usize;
+    for part in [b"[[tool:run touch tmp:" as &[u8], &[b'a'; 76], b"]]"] {
+        long[ln..ln + part.len()].copy_from_slice(part);
+        ln += part.len();
+    }
+    // line len = 86 == TOOL_RUN_LINE_MAX — still a call.
+    match tc::parse_emission(&long[..ln]).1 {
+        tc::ToolParse::Call(tc::ToolCall::Run { line })
+            if line.len() == tc::TOOL_RUN_LINE_MAX => {}
+        _ => return Err("a bound-exact run line did not parse"),
+    }
     Ok(())
 }
 
@@ -1278,6 +1347,39 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let n = tc::build_tool_turn(&mut buf, b"ls tmp:", &[b'x'; 900]);
     if n > buf.len() {
         return Err("tool-turn builder overran its buffer");
+    }
+    // The G.17 mutate family — the row-verb mutations the `run`/
+    // `confirm:` wrappers carry (never top-level verbs; the
+    // alphabet TOOL_VERBS is untouched).
+    if tc::TOOL_RUN_VERBS
+        != [
+            "write", "append", "rm", "cp", "mv", "mkdir", "touch",
+            "rmdir", "sed",
+        ]
+    {
+        return Err("the mutate-family alphabet is not the sanctioned set");
+    }
+    // The per-turn proposal bound rides under TOOL_BUDGET — never
+    // looser (a mutation is the risk surface; two keystroke-gated
+    // proposals per turn is the bound).
+    if !(1..=tc::TOOL_BUDGET).contains(&tc::TOOL_RUN_MAX) {
+        return Err("TOOL_RUN_MAX outside the budget's bound");
+    }
+    // The confirm re-wrap always fits the tag window by
+    // construction — the arithmetic the run-line bound pins.
+    if tc::TOOL_RUN_LINE_MAX
+        != tc::TOOL_TAG_INNER_MAX - tc::TOOL_CONFIRM_PREFIX.len()
+    {
+        return Err("the run-line bound drifted from the tag window");
+    }
+    if tc::TOOL_REFUSED_UNSUPPORTED != b"refused tool-unsupported"
+        || tc::TOOL_REFUSED_CONFIRM_REQUIRED
+            != b"refused confirm-required"
+        || tc::TOOL_REFUSED_CONFIRM_DENIED != b"refused confirm-denied"
+        || tc::TOOL_REFUSED_RUN_BOUND != b"refused run-bound"
+        || tc::TOOL_REFUSED_DISPATCH != b"refused dispatch"
+    {
+        return Err("a run-family refusal text drifted");
     }
     Ok(())
 }

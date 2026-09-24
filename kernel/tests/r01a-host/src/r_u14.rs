@@ -431,7 +431,8 @@ mod tests {
         // last row is a `| U` family row; U14's own row still exists.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U"),
+            last.starts_with("| U")
+                    || last.starts_with("| g"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         let u14 = rows

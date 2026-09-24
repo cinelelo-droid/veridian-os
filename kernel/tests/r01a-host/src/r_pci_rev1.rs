@@ -616,35 +616,36 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-",
-                    "| a-",
-                    "| tcb-",
-                    "| cnode-",
-                    "| vmm-",
-                    "| U",
-                    "| sys",
-                    "| virt-",
-                    "| arch-",
-                    "| boot-",
-                    "| comp-",
-                    "| ulib-",
-                    "| ipc-",
-                    "| pci-",
-                    "| plat-",
-                    "| lo-",
-                    "| mem-",
-                    "| sch-",
-                    "| cap-",
-                    "| contrib",
-                    "| G",
-                    "| i",
-                    "| u",
-                    "| corr",
-                    "| iommu-",
-                    "| lo",
-                    "| pci",
-                ];
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| lo",
+            "| pci",
+            "| g",
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -674,7 +675,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): the pci family's
         // corrective lane appends its pins below r_pci_rev1.
-        const SUCCESSORS: [&str; 9] = [
+        const SUCCESSORS: [&str; 10] = [
             "pub mod r_pci_r1_corr;",
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
@@ -684,6 +685,7 @@ mod tests {
             "pub mod r_plat_wire_rev1;",
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
+            "pub mod r_g17;",
         ];
         let mine = mods
             .iter()

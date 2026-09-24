@@ -725,11 +725,35 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 27] = [
-            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys",
-            "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-",
-            "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G",
-            "| i", "| u", "| corr", "| iommu-", "| lo", "| pci",
+        const FAMILIES: [&str; 28] = [
+            "| audit-",
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| lo",
+            "| pci",
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -759,7 +783,11 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 2] = ["pub mod r_plat_wire_r1_corr;", "pub mod r_u22;"];
+        const SUCCESSORS: [&str; 3] = [
+            "pub mod r_plat_wire_r1_corr;",
+            "pub mod r_u22;",
+            "pub mod r_g17;",
+        ];
         for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

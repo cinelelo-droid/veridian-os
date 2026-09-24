@@ -621,7 +621,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 27] = [
+        const FAMILIES: [&str; 28] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -649,6 +649,7 @@ mod tests {
             "| iommu-",
             "| lo",
             "| pci",
+            "| g",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -679,9 +680,13 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 5] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
-            "pub mod r_plat_wire_rev1;", "pub mod r_plat_wire_r1_corr;",
+        const SUCCESSORS: [&str; 6] = [
+            "pub mod r_plat_wire1;",
+            "pub mod r_u21;",
+            "pub mod r_plat_wire_rev1;",
+            "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
+            "pub mod r_g17;",
         ];
         let mine = mods
             .iter()

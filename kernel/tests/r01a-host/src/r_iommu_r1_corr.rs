@@ -332,7 +332,7 @@ mod tests {
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 18] = [
+        const SUCCESSORS: [&str; 19] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -350,9 +350,8 @@ mod tests {
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
             "pub mod r_plat_wire_r1_corr;",
-            "pub mod r_u22;",
+            "pub mod r_u22;", "pub mod r_g17;",
         ];
-
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -406,33 +405,34 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
-                    line.starts_with("| audit-")
-                        || line.starts_with("| a-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| tcb-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| cnode-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| vmm-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| U") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| sys") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| virt-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| arch-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| boot-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| comp-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| ulib-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| ipc-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                    || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                    || line.starts_with("| ipc-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                    || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| mem-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| sch-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| cap-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| contrib") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| G") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| i") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| u") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
-                        || line.starts_with("| corr") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| lo-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") ||
-                        line.starts_with("| iommu-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| lo-") || line.starts_with("| audit-") || line.starts_with("| a-") || line.starts_with("| tcb-") || line.starts_with("| cnode-") || line.starts_with("| vmm-") || line.starts_with("| U") || line.starts_with("| sys") || line.starts_with("| virt-") || line.starts_with("| arch-") || line.starts_with("| boot-") || line.starts_with("| comp-") || line.starts_with("| ulib-") || line.starts_with("| ipc-") || line.starts_with("| mem-") || line.starts_with("| sch-") || line.starts_with("| cap-") || line.starts_with("| contrib") || line.starts_with("| G") || line.starts_with("| i") || line.starts_with("| u") || line.starts_with("| corr"),
+                    line.starts_with("| audit-") ||
+                    line.starts_with("| a-") ||
+                    line.starts_with("| plat-") ||
+                    line.starts_with("| pci-") ||
+                    line.starts_with("| lo-") ||
+                    line.starts_with("| tcb-") ||
+                    line.starts_with("| cnode-") ||
+                    line.starts_with("| vmm-") ||
+                    line.starts_with("| U") ||
+                    line.starts_with("| sys") ||
+                    line.starts_with("| virt-") ||
+                    line.starts_with("| arch-") ||
+                    line.starts_with("| boot-") ||
+                    line.starts_with("| comp-") ||
+                    line.starts_with("| ulib-") ||
+                    line.starts_with("| ipc-") ||
+                    line.starts_with("| mem-") ||
+                    line.starts_with("| sch-") ||
+                    line.starts_with("| cap-") ||
+                    line.starts_with("| contrib") ||
+                    line.starts_with("| G") ||
+                    line.starts_with("| i") ||
+                    line.starts_with("| u") ||
+                    line.starts_with("| corr") ||
+                    line.starts_with("| iommu-") ||
+                    line.starts_with("| g"),
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
-                );
+    );
             }
         }
         let row_end = tail.find('\n').unwrap_or(tail.len());

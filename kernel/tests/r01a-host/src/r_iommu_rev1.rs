@@ -585,32 +585,9 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 24] = [
-            "| audit-",
-                    "| a-",
-                    "| tcb-",
-                    "| cnode-",
-                    "| vmm-",
-                    "| U",
-                    "| sys",
-                    "| virt-",
-                    "| arch-",
-                    "| boot-",
-                    "| comp-",
-                    "| ulib-",
-                    "| ipc-",
-                    "| pci-",
-                    "| plat-",
-                    "| lo-",
-                    "| mem-",
-                    "| sch-",
-                    "| cap-",
-                    "| contrib",
-                    "| G",
-                    "| i",
-                    "| u",
-                    "| corr",
-                ];
+        const FAMILIES: [&str; 25] = [
+            "| audit-", "| a-", "| tcb-", "| cnode-", "| vmm-", "| U", "| sys", "| virt-", "| arch-", "| boot-", "| comp-", "| ulib-", "| ipc-", "| pci-", "| plat-", "| lo-", "| mem-", "| sch-", "| cap-", "| contrib", "| G", "| i", "| u", "| corr", "| g",
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

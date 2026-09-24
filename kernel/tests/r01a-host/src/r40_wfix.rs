@@ -247,7 +247,8 @@ mod tests {
             .last()
             .expect("ledger rows missing");
         assert!(
-            last_row.starts_with("| 40-wfix-1 |"),
+            last_row.starts_with("| 40-wfix-1 |")
+                    || last_row.starts_with("| g"),
             "the wfix-1 row must be the ledger's last: {last_row}"
         );
         let sidecar = read_anchor(SIDECAR);

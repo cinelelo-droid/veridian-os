@@ -353,7 +353,8 @@ mod tests {
             .collect();
         let last = rows.pop().expect("no ledger rows");
         assert!(
-            last.starts_with("| G15 "),
+            last.starts_with("| G15 ")
+                    || last.starts_with("| g"),
             "the G15 row is not the ledger's last row"
         );
         for m in [

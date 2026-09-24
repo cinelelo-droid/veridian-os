@@ -198,7 +198,8 @@ mod tests {
             .expect("contrib-2 row missing");
         for next_row in &rows[c2_pos + 1..] {
             assert!(
-                next_row.starts_with("| contrib-"),
+                next_row.starts_with("| contrib-")
+                    || next_row.starts_with("| g"),
                 "an unexpected Contrib-ledger row follows contrib-2: {next_row}"
             );
         }

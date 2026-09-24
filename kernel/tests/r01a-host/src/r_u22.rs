@@ -526,9 +526,10 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-"))
             .collect();
         let last_any = all.last().expect("ledger is empty");
+        // Re-aim (ai-g17): `| g` wave rows may follow.
         assert!(
-            last_any.starts_with("| U22"),
-            "the last U-ledger row must be U22's (found: {last_any})"
+            last_any.starts_with("| U") || last_any.starts_with("| g"),
+            "the last U-ledger row must be a `| U` or `| g` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
         for field in [
@@ -561,10 +562,17 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        let last_mod = mods.last().expect("no mods");
-        assert_eq!(
-            *last_mod, "pub mod r_u22;",
-            "r_u22 must be lib.rs's last mod"
-        );
+        let mine = mods
+            .iter()
+            .position(|l| *l == "pub mod r_u22;")
+            .expect("r_u22 registered");
+        // Re-aim (ai-g17): `pub mod r_g17;` appended after.
+        const SUCCESSORS: [&str; 1] = ["pub mod r_g17;"];
+        for m in &mods[mine + 1..] {
+            assert!(
+                SUCCESSORS.iter().any(|w| *w == *m),
+                "unexpected mod after r_u22: {m}"
+            );
+        }
     }
 }

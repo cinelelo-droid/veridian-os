@@ -5,7 +5,10 @@
 //! tmpfs door; Track G.15 lands the second OBSERVATION wave —
 //! `df`/`find`/`grep`/`wc`/`head`/`tail`/`stat`/`file`/`mem`, the
 //! read-only senses so the assistant sees the whole system surface
-//! the caller's doors already reach, not just enumerates it).
+//! the caller's doors already reach, not just enumerates it; Track
+//! G.17 adds the sanctioned WRITE side — `run`/`confirm:` wrapper
+//! tags carry the shell's row-verb mutations through the caller's
+//! own dispatch behind the client's user-confirm gate).
 //!
 //! ── What this file is not ────────────────────────────────────────
 //!
@@ -52,6 +55,19 @@
 //!
 //!   Permitted (the client could already do each — the alphabet
 //!   never exceeds caller authority):
+//!     `run`           `[[tool:run <verb> <args>]]` — the G.17
+//!                     mutation PROPOSAL: `line` = the whole
+//!                     `<verb> <args>` span (args may hold spaces —
+//!                     `write`'s free text, `sed`'s expr+path). It
+//!                     NEVER executes off the emission — the
+//!                     client's confirm gate is the only leg that
+//!                     reaches the caller's own dispatch.
+//!     `confirm`       `[[tool:confirm:<verb> <args>]]` — the
+//!                     gate's authenticated re-entry shape: the
+//!                     client's `y` reply re-parses the tag the
+//!                     gate built. Parsed off a raw emission it
+//!                     refuses `confirm-required` — the wire never
+//!                     authenticates a mutation.
 //!     `ls`            `[[tool:ls]]` / `[[tool:ls tmp:]]` /
 //!                     `[[tool:ls blk:]]` — enumerate a provider's
 //!                     root (bare = both providers).
@@ -112,17 +128,32 @@
 //!                     than `ls tmp:` (only the memory namespace).
 //!
 //!   Forbidden by construction — the closed verb alphabet never
-//!   parses: create / delete / rm / append / mkdir / rmdir / mv /
-//!   cp / kill / run / spawn — every mutating door outside the
-//!   memory namespace — the space-formed `write <arg>` shape, and
-//!   the recorded wave-2 drops: `uptime`/`sys` (the spawned
-//!   callers' pm surface carries no tick/uptime counter and
-//!   BUDGET stays fenced by M-U2-3 — no honest row exists to
-//!   print) and `du` (subsumed by `df`'s provider totals and
-//!   `stat`'s single-file row). Anything else not in `TOOL_VERBS`
-//!   is prose. The tool layer narrows, never widens, caller
-//!   authority — the write arm uses only the CREATE+WRITE surface
-//!   the caller's own tmpfs door already carries.
+//!   parses: create / delete / spawn and every mutating verb
+//!   TOP-LEVEL (rm / append / mkdir / rmdir / mv / cp / kill —
+//!   they reach dispatch only as `run` proposals behind the
+//!   confirm gate, never as bare `[[tool:<verb>]]` calls) — the
+//!   space-formed `write <arg>` shape, and the recorded wave-2
+//!   drops: `uptime`/`sys` (the spawned callers' pm surface
+//!   carries no tick/uptime counter and BUDGET stays fenced by
+//!   M-U2-3 — no honest row exists to print) and `du` (subsumed
+//!   by `df`'s provider totals and `stat`'s single-file row).
+//!   Anything else not in `TOOL_VERBS` (or a `run`/`confirm`
+//!   wrapper) is prose. The tool layer narrows, never widens,
+//!   caller authority — the write arm uses only the CREATE+WRITE
+//!   surface the caller's own tmpfs door already carries, and a
+//!   confirmed `run` line rides the caller's own `dispatch` —
+//!   the SAME `u14_write_gate` + `u14_parent_check` + routed
+//!   `D3_VFS_*` arms a typed command takes (single mechanism,
+//!   no parallel impl).
+//!
+//!   The `run` family's refusal classes — verbs outside the mutate
+//!   set `TOOL_RUN_VERBS` (`refused tool-unsupported`), a `confirm:`
+//!   tag or a `run` on a client with no user-confirm path
+//!   (`refused confirm-required`), the user's `n` keystroke
+//!   (`refused confirm-denied`), the per-turn proposal bound
+//!   `TOOL_RUN_MAX` (`refused run-bound`), and the caller's own
+//!   dispatch verdict (`refused dispatch` — the verb's typed
+//!   refusal already printed verbatim on the console).
 //!
 //! ── The loop ─────────────────────────────────────────────────────
 //!
@@ -132,7 +163,9 @@
 //!   extra args — all plain text, never an error path that wedges the
 //!   session. Budget: each ask runs at most `TOOL_BUDGET` executed
 //!   calls; a further parsed call earns the `TOOL_BUDGET exhausted`
-//!   typed bound and the loop ends. A call whose door leg refuses
+//!   typed bound and the loop ends. A `run` call additionally counts
+//!   against `TOOL_RUN_MAX` — its bound earns `refused run-bound` +
+//!   `TOOL_RUN exhausted` and the loop ends the same way. A call whose door leg refuses
 //!   returns its typed refusal INTO the transcript — the spliced
 //!   result reads `refused code=<n>` (or `refused absent`), never a
 //!   fabricated success. The spliced turn is
@@ -183,7 +216,8 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 pub const TOOL_ROW_MAX: u32 = 16;
 /// The closed verb alphabet — every permitted verb, in grammar
 /// order. The G.15 wave appends the nine observation verbs; the
-/// mutating arm set stays exactly `write`.
+/// mutating arm set stays exactly `write` (the G.17 row-verb
+/// mutations ride the `run`/`confirm:` WRAPPERS, not TOOL_VERBS).
 pub const TOOL_VERBS: [&str; 15] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem"
@@ -192,6 +226,60 @@ pub const TOOL_VERBS: [&str; 15] = [
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
 /// The absent-provider refusal text — a lookup miss is not a wire ERR.
 pub const TOOL_REFUSED_ABSENT: &[u8] = b"refused absent";
+
+// ── The `run`/`confirm` mutation arms (G.17) ────────────────────
+
+/// The mutate family reachable through `[[tool:run <verb> <args>]]`
+/// — each names a shell `cmd_*` verb verbatim and the confirmed line
+/// rides the client's OWN dispatch (`u14_write_gate` +
+/// `u14_parent_check` + the routed `D3_VFS_*` ops a typed command
+/// takes — single mechanism, no parallel impl). `edit` is OUT (a
+/// REPL, not a one-shot verb).
+pub const TOOL_RUN_VERBS: [&str; 9] = [
+    "write", "append", "rm", "cp", "mv", "mkdir", "touch", "rmdir",
+    "sed",
+];
+/// Run proposals per turn — tighter than TOOL_BUDGET: every mutation
+/// already carries its own confirm keystroke; the count caps the
+/// proposals a scripted emitter re-emitting run tags could stack
+/// into one turn. The bound is typed — `TOOL_RUN used=`/`bound=`
+/// marks + the spliced `refused run-bound` + `TOOL_RUN exhausted`.
+pub const TOOL_RUN_MAX: u32 = 2;
+/// `run`'s inner prefix — `run <verb> <args>` carries a whole shell
+/// line verbatim (the single-token rule can't describe `write`'s
+/// free text or `sed`'s expr+path; the line borrows the emission).
+pub const TOOL_RUN_PREFIX: &str = "run ";
+/// `confirm:`'s inner prefix — `confirm:<line>` is the gate's
+/// authenticated re-entry shape; inside a raw emission it refuses
+/// `confirm-required` (never a silent mutation path).
+pub const TOOL_CONFIRM_PREFIX: &str = "confirm:";
+/// The run-line bound: `confirm:` + `line` must always fit the tag
+/// window so the gate's re-entry re-parses by construction —
+/// `TOOL_TAG_INNER_MAX - TOOL_CONFIRM_PREFIX.len()` (86). `run`'s
+/// own inner bound is `TOOL_TAG_INNER_MAX - TOOL_RUN_PREFIX.len()`
+/// (90); the last 4 bytes stay unreachable rather than admitting a
+/// line whose confirm re-wrap could never parse.
+pub const TOOL_RUN_LINE_MAX: usize =
+    TOOL_TAG_INNER_MAX - TOOL_CONFIRM_PREFIX.len();
+/// The run family's named refusal classes — spliced verbatim into
+/// the t-record. `tool-unsupported`: a `run` verb outside the mutate
+/// family (and outside the read alphabet — `run kill`, `run uptime`)
+/// — the existing path's name for a verb the convention refuses.
+pub const TOOL_REFUSED_UNSUPPORTED: &[u8] = b"refused tool-unsupported";
+/// `confirm-required`: a `confirm:` tag in a raw emission (the wire
+/// never authenticates) or a `run` on a client with no user-confirm
+/// path — the assistant must print the proposed command for the
+/// user to run instead.
+pub const TOOL_REFUSED_CONFIRM_REQUIRED: &[u8] = b"refused confirm-required";
+/// `confirm-denied`: the user's literal `n` (any non-`y` answer).
+pub const TOOL_REFUSED_CONFIRM_DENIED: &[u8] = b"refused confirm-denied";
+/// `run-bound`: the `TOOL_RUN_MAX` per-turn proposal bound.
+pub const TOOL_REFUSED_RUN_BOUND: &[u8] = b"refused run-bound";
+/// `dispatch`: the confirmed line ran the caller's own dispatch and
+/// the verb refused typed (its `<verb>: <class>` line already
+/// printed on the console) — or the line carried an exit-family
+/// segment, which the gate never honors mid-tool.
+pub const TOOL_REFUSED_DISPATCH: &[u8] = b"refused dispatch";
 
 // ── The write arm's named bounds (G.12) ───────────────────────────
 
@@ -270,6 +358,16 @@ pub enum ToolCall<'a> {
     File(&'a str),
     /// `[[tool:mem]]` — the `assist_mem_*` census (name+len rows).
     Mem,
+    /// `[[tool:run <verb> <args>]]` — the G.17 mutation proposal:
+    /// `line` borrows the whole `verb args` span verbatim. It NEVER
+    /// executes off the emission — the client's confirm gate is the
+    /// only leg that reaches the caller's dispatch.
+    Run { line: &'a str },
+    /// `[[tool:confirm:<verb> <args>]]` — the gate's authenticated
+    /// re-entry shape. Parsed off a raw emission it refuses
+    /// `confirm-required` — the parser knows the shape but the wire
+    /// never authenticates it.
+    Confirm { line: &'a str },
 }
 
 /// The parse verdict — a call, or plain prose (no tag, malformed,
@@ -339,6 +437,29 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     // separator or empty name is prose); the name grammar, byte and
     // file-count bounds refuse typed at exec (n-G3-2 — each bound
     // refuses at the layer that owns it).
+    // The G.17 arms parse before the single-token rule like
+    // `write|`: `run`'s rest is a whole shell line (spaces live
+    // inside `write`'s text and `sed`'s expr+path) and `confirm:`'s
+    // rest is the same line back — the gate's authenticated
+    // re-entry shape. `run`'s line binds at `TOOL_RUN_LINE_MAX` so
+    // its `confirm:` re-wrap always fits the tag window. Neither
+    // arm executes off the emission — the gate is the only leg
+    // that reaches the caller's dispatch (n-G3-2 stays: the grammar
+    // owns the shape, exec owns the verdicts).
+    if let Some(rest) = inner.strip_prefix(TOOL_RUN_PREFIX) {
+        return if rest.is_empty() || rest.len() > TOOL_RUN_LINE_MAX {
+            ToolParse::Prose
+        } else {
+            ToolParse::Call(ToolCall::Run { line: rest })
+        };
+    }
+    if let Some(rest) = inner.strip_prefix(TOOL_CONFIRM_PREFIX) {
+        return if rest.is_empty() {
+            ToolParse::Prose
+        } else {
+            ToolParse::Call(ToolCall::Confirm { line: rest })
+        };
+    }
     if let Some(rest) = inner.strip_prefix("write|") {
         return match rest.split_once('|') {
             Some((name, text)) if !name.is_empty() => {
@@ -555,6 +676,14 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(path.as_bytes());
         }
         ToolCall::Mem => push(b"mem"),
+        ToolCall::Run { line } => {
+            push(b"run ");
+            push(line.as_bytes());
+        }
+        ToolCall::Confirm { line } => {
+            push(b"confirm:");
+            push(line.as_bytes());
+        }
     }
     n
 }
@@ -628,6 +757,24 @@ pub fn push_refusal_reason(buf: &mut [u8], reason: &[u8]) -> usize {
         n += take;
     }
     n
+}
+
+/// A run line's verb token — the text up to its first space (or the
+/// whole line). Family membership is an exec-layer verdict, not a
+/// grammar one (n-G3-2): `run kill` parses to `Call(Run)` and
+/// refuses `tool-unsupported` typed rather than vanishing as prose.
+pub fn run_verb(line: &str) -> &str {
+    match line.find(' ') {
+        Some(i) => &line[..i],
+        None => line,
+    }
+}
+
+/// Mutate-family membership — the nine row-verb mutations the
+/// caller's own `cmd_*` arms carry (the `run`/`confirm:` wrappers'
+/// whole verb set).
+pub fn run_verb_ok(verb: &str) -> bool {
+    TOOL_RUN_VERBS.contains(&verb)
 }
 
 /// The write arm's name grammar: `assist_mem_<slug>` with

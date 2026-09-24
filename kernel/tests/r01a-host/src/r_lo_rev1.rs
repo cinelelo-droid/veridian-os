@@ -502,34 +502,35 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 26] = [
+        const FAMILIES: [&str; 27] = [
             "| audit-",
-                    "| a-",
-                    "| tcb-",
-                    "| cnode-",
-                    "| vmm-",
-                    "| U",
-                    "| sys",
-                    "| virt-",
-                    "| arch-",
-                    "| boot-",
-                    "| comp-",
-                    "| ulib-",
-                    "| ipc-",
-                    "| pci-",
-                    "| plat-",
-                    "| lo-",
-                    "| mem-",
-                    "| sch-",
-                    "| cap-",
-                    "| contrib",
-                    "| G",
-                    "| i",
-                    "| u",
-                    "| corr",
-                    "| iommu-",
-                    "| lo",
-                ];
+            "| a-",
+            "| tcb-",
+            "| cnode-",
+            "| vmm-",
+            "| U",
+            "| sys",
+            "| virt-",
+            "| arch-",
+            "| boot-",
+            "| comp-",
+            "| ulib-",
+            "| ipc-",
+            "| pci-",
+            "| plat-",
+            "| lo-",
+            "| mem-",
+            "| sch-",
+            "| cap-",
+            "| contrib",
+            "| G",
+            "| i",
+            "| u",
+            "| corr",
+            "| iommu-",
+            "| lo",
+            "| g",
+        ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -559,7 +560,7 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): later lanes append
         // whitelisted mods below r_lo_rev1.
-        const SUCCESSORS: [&str; 11] = [
+        const SUCCESSORS: [&str; 12] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -571,6 +572,7 @@ mod tests {
             "pub mod r_plat_wire_rev1;",
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
+            "pub mod r_g17;",
         ];
         let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {

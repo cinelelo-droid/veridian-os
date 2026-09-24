@@ -366,7 +366,8 @@ mod tests {
         // still be present (checked below).
         // Successor-whitelist (architect merge): U22's row followed.
         assert!(
-            last.starts_with("| U"),
+            last.starts_with("| U")
+                    || last.starts_with("| g"),
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );
         // U19's own row (not necessarily last — successors land after).

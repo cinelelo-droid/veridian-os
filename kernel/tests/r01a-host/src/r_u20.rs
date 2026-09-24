@@ -395,7 +395,8 @@ mod tests {
         let last = rows.last().expect("ledger has no U rows");
         // Successor-whitelist (architect merge): U22's row followed.
         assert!(
-            last.starts_with("| U20") || last.starts_with("| U22"),
+            last.starts_with("| U20") || last.starts_with("| U22")
+                    || last.starts_with("| g"),
             "the last U-ledger U-row must be U20's or a successor's (found: {last})"
         );
         let u20 = rows
