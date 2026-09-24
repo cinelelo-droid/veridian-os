@@ -563,7 +563,7 @@ mod tests {
             "usize::from(newly)",
             "cpu_apic_ids.len()",
             "r02b-i1-logical-topology",
-            "147_471",
+            "147_624",
         ] {
             assert!(pins.contains(needle), "corrective pin missing {needle}");
         }
@@ -679,8 +679,8 @@ mod tests {
             .collect();
         // Successor-whitelist (architect merge): nothing may follow
         // this lane's module yet — future lanes are swept by merge.
-        const SUCCESSORS: [&str; 4] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
-            "pub mod r_plat_wire_rev1;", "pub mod r_plat_wire_r1_corr;",
+        const SUCCESSORS: [&str; 5] = ["pub mod r_plat_wire1;", "pub mod r_u21;",
+            "pub mod r_plat_wire_rev1;", "pub mod r_plat_wire_r1_corr;", "pub mod r_plat_wire2;",
         ];
         let mine = mods
             .iter()
@@ -720,7 +720,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_471, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 146,670 -> 147,380 -> 147,471.
+            (246, 147_624, 570, 135), // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 146,670 -> 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

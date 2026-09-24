@@ -9494,3 +9494,4 @@ pub mod r_plat_wire_rev1;
 // re-aimed residual pin, report + ledger-row-END + sidecar + last-mod
 // + the merged recount cells.
 pub mod r_plat_wire_r1_corr;
+pub mod r_plat_wire2;

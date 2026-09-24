@@ -332,7 +332,7 @@ mod tests {
         // Successor-whitelist (architect merge): lanes landed after
         // this one append their mods; only whitelisted successors.
         // Re-aim (u21-pipes): r_u21 appended at lib.rs END.
-        const SUCCESSORS: [&str; 17] = [
+        const SUCCESSORS: [&str; 18] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -350,6 +350,7 @@ mod tests {
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
             "pub mod r_plat_wire_r1_corr;",
+            "pub mod r_plat_wire2;",
         ];
 
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
@@ -501,7 +502,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, uns, asm),
-            (246, 147_471, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471.
+            (246, 147_624, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

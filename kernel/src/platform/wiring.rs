@@ -145,12 +145,18 @@ pub struct BootResourceHints {
     /// fail-closed defaults.
     pub endpoint_chains: Vec<EndpointChainProbe, MAX_CHAIN_PROBES>,
     /// plat-wire (F-PLAT-1-2): the probed MSI/MSI-X cap-header offsets
-    /// per type-1 DMAR endpoint scope — the caller derives them from
-    /// the ECAM enumeration's `PciDevice::capability_evidence` (the
-    /// volatile access stays out of this module). The join graduates
+    /// per evaluated endpoint — the caller derives them from the ECAM
+    /// enumeration's `PciDevice::capability_evidence` (the volatile
+    /// access stays out of this module). plat-wire-2 widened coverage
+    /// past type-1 DMAR endpoint scopes: the list is DMAR-scope probes
+    /// first (scope order, provenance), then every other enumerated
+    /// `PciDevice`, deduplicated by BDF — the join evaluates the union
+    /// (`msi_author_bdfs`) so wholesale coverage journals a verdict
+    /// (`RecordAbsent` where no record names the BDF — records are
+    /// still join-authored only for DMAR scopes). The join graduates
     /// each endpoint's synthetic `PciMsi{bdf,0}` placeholder to a real
     /// declaration only through this evidence. Empty = nothing probed
-    /// → every type-1 endpoint verdicts `Unprobed` and every record
+    /// → every evaluated endpoint verdicts `Unprobed` and every record
     /// keeps its synthetic marker (honest degrade).
     pub endpoint_msi: Vec<EndpointMsiProbe, MAX_MSI_PROBES>,
 }
@@ -182,10 +188,13 @@ pub static ENDPOINT_SEC65_VERDICTS: spin::Mutex<
 > = spin::Mutex::new(Vec::new());
 
 /// plat-wire MSI-evidence-authoring journal: the verdict the join
-/// recorded for every type-1 DMAR endpoint scope at
-/// `install_from_madt` — sibling of [`ENDPOINT_SEC65_VERDICTS`], read
-/// by the caller for its `P-WIRE-MSI` serial markers. Cleared and
-/// rewritten per install attempt.
+/// recorded for every evaluated endpoint at `install_from_madt` —
+/// sibling of [`ENDPOINT_SEC65_VERDICTS`], read by the caller for its
+/// `P-WIRE-MSI` serial markers. plat-wire-2 widened the evaluated set
+/// to the DMAR scope list union the wholesale probe tail
+/// ([`msi_author_bdfs`]); `MAX_MSI_VERDICTS` bounds the union so no
+/// evaluated endpoint can drop its row. Cleared and rewritten per
+/// install attempt.
 pub static ENDPOINT_MSI_VERDICTS: spin::Mutex<
     Vec<(PciBdf, EndpointMsiVerdict), MAX_MSI_VERDICTS>,
 > = spin::Mutex::new(Vec::new());
@@ -665,6 +674,33 @@ pub fn dmar_endpoint_bdfs(dmar: &DmarTable) -> Vec<PciBdf, MAX_IRQ_PROBES> {
     endpoint_bdfs
 }
 
+/// plat-wire-2 (F-PLAT-WIRE-2): the evaluated endpoint set for the
+/// MSI-evidence authoring leg — the DMAR type-1 scope list verbatim
+/// (DMAR order preserved: unprobed scopes keep their `Unprobed`
+/// journal rows in scope position), then every probe BDF no DMAR scope
+/// named, appended in probe order. Probes arrive DMAR-first from
+/// `collect_endpoint_msi_probes`, so the union mirrors the consume
+/// order exactly and a device that is both DMAR-scope and enumerated
+/// appears once — dedupe by BDF. Bounded by `MAX_MSI_VERDICTS`
+/// (DMAR `MAX_IRQ_PROBES` + probe list `MAX_MSI_PROBES`), so the
+/// pushes below can never overflow — `let _ =` is honest by
+/// construction.
+pub fn msi_author_bdfs(
+    dmar: &DmarTable,
+    probes: &[EndpointMsiProbe],
+) -> Vec<PciBdf, MAX_MSI_VERDICTS> {
+    let mut bdfs = Vec::new();
+    for bdf in dmar_endpoint_bdfs(dmar).iter() {
+        let _ = bdfs.push(*bdf);
+    }
+    for probe in probes.iter() {
+        if !bdfs.iter().any(|known| *known == probe.bdf) {
+            let _ = bdfs.push(probe.bdf);
+        }
+    }
+    bdfs
+}
+
 /// Feed a parsed DMAR into the frozen inventory (R0.7 25.6b + 25.7):
 /// DRHD units join via `join_iommu_inventory`, RMRR windows author the
 /// P25-R7 deny list via `register_rmrr_deny_list`.
@@ -936,15 +972,20 @@ pub fn install_from_madt(
                 &mut chain_verdicts,
             );
             // plat-wire (F-PLAT-1-2): the MSI-evidence authoring leg —
-            // the same endpoint-scope list, the same pre-publish window
-            // and sibling-call convention. Each probed endpoint's
-            // synthetic `PciMsi{bdf,0}` placeholder graduates to a real
-            // declaration only through the enumeration's cap-header
-            // evidence; unprobed/malformed/cap-absent endpoints keep
-            // the marker (honest degrade, never fabricate).
+            // the same pre-publish window and sibling-call convention.
+            // plat-wire-2: the evaluated set widens past the DMAR scope
+            // list to `msi_author_bdfs` — DMAR scopes first (verbatim
+            // order, unprobed scopes keep their `Unprobed` rows), then
+            // the wholesale-only probe tail in probe order. Each probed
+            // endpoint's synthetic `PciMsi{bdf,0}` placeholder graduates
+            // to a real declaration only through the enumeration's
+            // cap-header evidence; unprobed/malformed/cap-absent
+            // endpoints keep the marker, and a probed BDF no record
+            // names verdicts `RecordAbsent` (records still join only
+            // through DMAR scope — the honest bound).
             author_endpoint_msi(
                 &mut state.device_tree,
-                dmar_endpoint_bdfs(dmar).as_slice(),
+                msi_author_bdfs(dmar, &hints.endpoint_msi).as_slice(),
                 &hints.endpoint_msi,
                 &mut msi_verdicts,
             );

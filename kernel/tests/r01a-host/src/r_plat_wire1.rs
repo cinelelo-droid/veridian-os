@@ -53,7 +53,7 @@
 //!     construction, and the join's placeholder stays synthetic;
 //!   * the honest-degrade census: every verdict that fails to
 //!     observe evidence leaves the marker in place;
-//!   * recount cells at the merged truth 246 / 147,471 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471).
+//!   * recount cells at the merged truth 246 / 147,624 / 570 / 135 (re-aim plat-wire-r1-corr: 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624).
 
 #[cfg(test)]
 mod tests {
@@ -268,10 +268,14 @@ mod tests {
         assert!(collect.contains("device.capability_evidence"));
         assert!(collect.contains("pci::ecam::enumerate_into"));
         assert!(m.contains("endpoint_msi"));
+        // Re-aim (plat-wire-2): the wholesale leg added a second probe
+        // line (scope=dmar / scope=wholesale provenance), the
+        // invalid-bdf skip, the budget-exhausted degrade, and the
+        // probes=N summary — 3 -> 7 emission sites.
         assert_eq!(
             count_occurrences(&m, "[P-WIRE-MSI]"),
-            3,
-            "P-WIRE-MSI journal marks (probe + topology-fail + author) drifted"
+            7,
+            "P-WIRE-MSI journal marks (dmar + wholesale probes + topology-fail + skip + budget + author + summary) drifted"
         );
         assert!(m.contains("ENDPOINT_MSI_VERDICTS"));
     }
@@ -422,7 +426,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_471, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471.
+            (246, 147_624, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted off merged truth"
         );
     }

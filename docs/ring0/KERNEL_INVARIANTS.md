@@ -984,3 +984,24 @@ what was observed), `cap/space` +11 (`declares_msi`'s evidence
 arms refuse `list_malformed` wholesale + the record-bdf covers
 binding); all arms are `forbid(unsafe_code)`-rooted safe code
 (+0 lexical unsafe, +0 `asm!`).
+
+## plat-wire-2 recount row (2026-09-24 — re-derived post-plat-wire-2)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 147,624 LoC / 570 lexical unsafe / 135 `asm!`** — +153
+LoC net, +0 unsafe, +0 `asm!` over the plat-wire-r1-corr merged
+figure (147,471 / 570 / 135); the plat-wire-2 kernel/src delta is
+the wholesale MSI-evidence leg: `kernel/src/main` +97 (the
+`collect_endpoint_msi_probes` wholesale tail — DMAR-scope probes
+first for provenance, then every enumerated `PciDevice`,
+`PciBdf::new`-gated, deduped by BDF, `MAX_MSI_PROBES`-bounded — and
+the `[P-WIRE-MSI] probes=N graduated=M degraded=K` journal
+summary), `platform/wiring` +41 (the `msi_author_bdfs` union —
+DMAR scope order then the wholesale-only probe tail — consumed by
+`author_endpoint_msi` inside `install_from_madt`, plus the
+hints/journal docs), `platform/iommu_wiring` +14
+(`MAX_MSI_VERDICTS` re-bounded to `MAX_MSI_PROBES +
+MAX_IRQ_PROBES` so the union can never drop a verdict row, plus
+the probe/author doc updates); all arms are
+`forbid(unsafe_code)`-rooted or plain-iterator safe code (+0
+lexical unsafe, +0 `asm!`).
