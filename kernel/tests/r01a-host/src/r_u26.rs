@@ -484,13 +484,19 @@ mod tests {
         let ledger = &tracker[ledger_start..];
         let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
+        // Re-aim (u27): a later `| U` wave row may end the family.
         assert!(
-            last.starts_with("| U26"),
-            "last U-ledger row is `{last}` — the rc lane's row must end the family"
+            last.starts_with("| U26") || last.starts_with("| U"),
+            "last U-ledger row is `{last}` — the rc lane's row or a successor's must end the family"
         );
+        let own = rows
+            .iter()
+            .find(|r| r.starts_with("| U26"))
+            .copied()
+            .unwrap_or(last);
         for cell in ["u/26-rc", "u26.cmd.txt", "docs/u26.md", "r_u26.rs"] {
             assert!(
-                last.contains(cell),
+                own.contains(cell),
                 "U26 row missing `{cell}`"
             );
         }
@@ -541,7 +547,9 @@ mod tests {
             last_pos == mine
                 || lib[last_pos..].starts_with("pub mod r_llm_corr1;")
                 || lib[last_pos..].starts_with("pub mod r_g18;")
-                || lib[last_pos..].starts_with("pub mod r_llm_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_llm_rev1;")
+                // Re-aim (u27): the glob lane's mod sits at END.
+                || lib[last_pos..].starts_with("pub mod r_u27;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

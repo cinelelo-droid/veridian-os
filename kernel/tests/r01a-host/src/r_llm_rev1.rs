@@ -222,7 +222,9 @@ mod tests {
             last.starts_with("| llm-rev-1 |")
                 || last.starts_with("| audit-")
                 || last.starts_with("| corr-")
-                || last.starts_with("| rev-"),
+                || last.starts_with("| rev-")
+                // Re-aim (u27): a `| U` wave row may end the family.
+                || last.starts_with("| U"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -245,10 +247,10 @@ mod tests {
         let last = mods.last().expect("lib.rs has no mod decls");
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_rev1;",
-            "the last mod is not r_llm_rev1's: {last}"
+        // Re-aim (u27): the glob lane's mod may sit at END.
+        assert!(
+            last.trim() == "pub mod r_llm_rev1;" || last.trim() == "pub mod r_u27;",
+            "the last mod must be r_llm_rev1's or a successor's (found: {last})"
         );
         let corr_pos = lib
             .find("pub mod r_llm_corr1;")

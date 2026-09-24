@@ -342,8 +342,10 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (llm-rev-1): the review lane's `| llm-` row may
         // land at END — admitted equal-or-greater.
+        // Re-aim (u27): a `| U` wave row may end the family.
         assert!(
-            last.starts_with("| g18-multitool") || last.starts_with("| llm-"),
+            last.starts_with("| g18-multitool") || last.starts_with("| llm-")
+                || last.starts_with("| U"),
             "the last U-ledger row is not the g18 lane's or a successor's"
         );
         for m in [
@@ -415,9 +417,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         // Re-aim (llm-rev-1): the review lane's mod may sit at END.
+        // Re-aim (u27): the glob lane's mod may sit at END.
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_g18;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_u27;"),
             "the last module must be r_g18's or a successor's (found: {:?})",
             mods.last()
         );

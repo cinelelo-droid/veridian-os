@@ -9633,7 +9633,7 @@ pub mod r_llm_rev1;
 // Order: AFTER u19_expand (spliced metas DO glob), BEFORE pipe
 // split + dispatch; for-words composes through u23_exec's arm.
 // Bounds: `glob: no match`/`expansion too long`/`unterminated
-// class`/`tmpfs not registered`/drain-refused, all typed
+// class`/`tmpfs not registered`/`glob drain-refused`, all typed
 // before dispatch. Pins: consts/enum/err shape, matcher grammar
 // (star backtrack + class arms), suppression cells, scope cells,
 // positional expansion-order cells, refusal ordering, lazy LIST,
