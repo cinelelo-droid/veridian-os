@@ -473,7 +473,9 @@ mod tests {
         // U25's own row stays asserted below.
         assert!(
             last_any.starts_with("| U") || last_any.starts_with("| a-")
-                || last_any.starts_with("| audit-") || last_any.starts_with("| rev-"),
+                || last_any.starts_with("| audit-") || last_any.starts_with("| rev-")
+                // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                || last_any.starts_with("| llm-"),
             "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
         let own = all
@@ -524,7 +526,9 @@ mod tests {
         // r_u25 — whitelisted successors only.
         assert!(
             *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_u26;"
-                || *last_mod == "pub mod r_llm_corr1;",
+                || *last_mod == "pub mod r_llm_corr1;"
+                // Re-aim (llm-rev-1): the review lane lands at END.
+                || *last_mod == "pub mod r_llm_rev1;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

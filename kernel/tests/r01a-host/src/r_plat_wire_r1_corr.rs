@@ -337,7 +337,8 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 10] = [
+        // Re-aim (llm-rev-1): +1 — the llm review lane lands at END.
+        const SUCCESSORS: [&str; 11] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -348,6 +349,7 @@ mod tests {
             "pub mod r_u25;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
+            "pub mod r_llm_rev1;",
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
@@ -411,7 +413,7 @@ for l in lib[mine..].lines().skip(1) {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 28] = [
+        const FAMILIES: [&str; 29] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -440,7 +442,10 @@ for l in lib[mine..].lines().skip(1) {
             "| lo",
             "| pci",
             "| g",
-        ];
+                    // Re-aim (llm-rev-1): the `| llm-` review row family
+            // lands at END — admitted equal-or-greater.
+            "| llm-",
+];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {

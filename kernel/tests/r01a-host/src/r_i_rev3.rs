@@ -643,6 +643,9 @@ mod tests {
         // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[rev_pos + 1..] {
             assert!(
+                // Re-aim (llm-rev-1): the review lane's `| llm-`
+                // family row lands at END — admitted here.
+                next_row.starts_with("| llm-") ||
                 next_row.starts_with("| audit-")
                     || next_row.starts_with("| a-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
                     || next_row.starts_with("| i") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-")
@@ -657,6 +660,9 @@ mod tests {
         }
         for prev_row in &rows[..rev_pos] {
             assert!(
+                // Re-aim (llm-rev-1): the review lane's `| llm-`
+                // family row lands at END — admitted here.
+                prev_row.starts_with("| llm-") ||
                 prev_row.starts_with("| i2-corr |")
                     || prev_row.starts_with("| a-v1-corr |") || prev_row.starts_with("| plat-") || prev_row.starts_with("| pci-") || prev_row.starts_with("| plat-")
                     || prev_row.starts_with("| i-rev-2 |") || prev_row.starts_with("| plat-") || prev_row.starts_with("| pci-") || prev_row.starts_with("| plat-")

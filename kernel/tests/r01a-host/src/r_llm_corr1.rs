@@ -194,9 +194,11 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         let last = rows.last().expect("U-ledger has no rows");
+        // Re-aim (llm-rev-1): the review lane's `| llm-` row lands
+        // at END after this row.
         assert!(
-            last.starts_with("| a-llm-corr |"),
-            "the a-llm-corr row is not the U-ledger's last row: {last}"
+            last.starts_with("| a-llm-corr |") || last.starts_with("| llm-"),
+            "the last U-ledger row is not a-llm-corr's or a successor's: {last}"
         );
     }
 
@@ -210,10 +212,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().expect("lib.rs has no mod decls");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_llm_corr1;",
-            "r_llm_corr1 is not lib.rs's last mod decl: {last}"
+        // Re-aim (llm-rev-1): the review lane's mod lands at END.
+        assert!(
+            last.trim() == "pub mod r_llm_corr1;"
+                || last.trim() == "pub mod r_llm_rev1;",
+            "the last mod is not r_llm_corr1's or a successor's: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
         // mod — positional, not adjacency (U-wave mods sit between).
@@ -682,8 +685,10 @@ mod tests {
         // The review pin's case table carries the +1 sizes.
         // Re-aim (architect merge): merged union sizes (+r_u26 also
         // landed) — the table's current nine counts.
+        // Re-aim (llm-rev-1): +r_llm_rev1 landed in every union —
+        // each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [27usize, 20, 18, 15, 14, 11, 21, 23, 10] {
+        for n in [28usize, 21, 19, 16, 15, 12, 22, 24, 11] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

@@ -436,6 +436,8 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
+                    // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    line.starts_with("| llm-") ||
                     line.starts_with("| audit-") ||
                     line.starts_with("| a-") ||
                     line.starts_with("| plat-") ||

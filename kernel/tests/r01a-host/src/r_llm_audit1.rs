@@ -1741,6 +1741,9 @@ mod tests {
         ];
         for next_row in &rows[pos + 1..] {
             assert!(
+                // Re-aim (llm-rev-1): the review lane's `| llm-`
+                // family row lands at END — admitted here.
+                next_row.starts_with("| llm-") ||
                 FAMILIES.iter().any(|f| next_row.starts_with(f)),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
@@ -1800,11 +1803,13 @@ mod tests {
             .position(|l| l.trim() == "pub mod r_llm_audit1;")
             .expect("r_llm_audit1 not registered in lib.rs");
         // Re-aim (a-llm-corr): r_llm_corr1 lands at END.
+        // Re-aim (llm-rev-1): the review lane's mod lands at END.
         assert!(
             *mods.last().expect("no mods") == "pub mod r_llm_audit1;"
                 || *mods.last().unwrap() == "pub mod r_u25;"
                 || *mods.last().unwrap() == "pub mod r_u26;"
-                || *mods.last().unwrap() == "pub mod r_llm_corr1;",
+                || *mods.last().unwrap() == "pub mod r_llm_corr1;"
+                || *mods.last().unwrap() == "pub mod r_llm_rev1;",
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

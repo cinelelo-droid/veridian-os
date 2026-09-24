@@ -502,6 +502,9 @@ mod tests {
             .expect("the a-virt-corr ledger row is missing");
         for next_row in &rows[pos + 1..] {
             assert!(
+                    // Re-aim (llm-rev-1): the review lane's `| llm-`
+                    // family row lands at END — admitted here.
+                    next_row.starts_with("| llm-") ||
                     next_row.starts_with("| audit-") ||
                     next_row.starts_with("| a-") ||
                     next_row.starts_with("| plat-") ||
