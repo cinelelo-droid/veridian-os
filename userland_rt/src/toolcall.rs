@@ -2254,12 +2254,15 @@ pub fn tool_loop(
                         let n = push_str(res_buf, 0, tc::TOOL_REFUSED_UNSUPPORTED);
                         ExecOut::RefusedReason("tool-unsupported", n)
                     } else if !tc::run_line_ok(line) {
-                        // Whole-line gate (F-LLM-1-11): a `;`/`&&`/`||`
-                        // tail or `|` stage inside `<line>` rides the
-                        // confirm gate's own exec into the whole
-                        // dispatch alphabet — every chain-split segment
-                        // head must be in the union alphabet, else the
-                        // line refuses typed BEFORE any `propose` (the
+                        // Whole-line gate (F-LLM-1-11 +
+                        // F-LLM-REV-1-1): a `;`/`&&`/`||` tail, a `|`
+                        // stage, or a `$(...)` span inside `<line>`
+                        // rides the confirm gate's own exec into the
+                        // dispatch alphabet — every chain-split
+                        // segment head must be in the union alphabet
+                        // and every substitution inner head in the
+                        // observation alphabet, else the line
+                        // refuses typed BEFORE any `propose` (the
                         // gate never displays what it can't gate).
                         let n = push_str(res_buf, 0, tc::TOOL_REFUSED_RUN_VERB);
                         ExecOut::RefusedReason("run-verb", n)

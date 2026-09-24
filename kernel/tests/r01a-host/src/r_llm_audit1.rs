@@ -1402,8 +1402,11 @@ mod tests {
         // (run_line_ok +185, whole-line arm +10) and the multi-tool
         // lane +115/+99 on top — merged truth census.
         assert_eq!(count("assistant/src/main.rs"), 3_505);
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_259);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_461);
+        // Re-aim (llm-r1-corr): the `$(` close-scan twin +
+        // inner-alphabet census + depth-tagged gate (+141), and
+        // the toolcall gate-consult comment names it (+3).
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_400);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_464);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
@@ -1822,7 +1825,9 @@ mod tests {
                 || *mods.last().unwrap() == "pub mod r_u25;"
                 || *mods.last().unwrap() == "pub mod r_u26;"
                 || *mods.last().unwrap() == "pub mod r_llm_corr1;"
-                || *mods.last().unwrap() == "pub mod r_llm_rev1;",
+                || *mods.last().unwrap() == "pub mod r_llm_rev1;"
+                // Re-aim (llm-r1-corr): the corr lane lands at END.
+                || *mods.last().unwrap() == "pub mod r_llm_r1_corr;",
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

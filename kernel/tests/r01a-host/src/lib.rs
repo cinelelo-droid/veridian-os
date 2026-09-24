@@ -9622,3 +9622,23 @@ pub mod r_g18;
 //   cells, re-aims equal-or-greater, merged recount.
 pub mod r_llm_rev1;
 pub mod r_g18_rev1;
+
+// Lane `corr/llm-r1` (llm-r1-corr): the corrective closing the
+// REV-LLM-1 findings — F-LLM-REV-1-1 (M): run_line_ok now
+// classifies `$(` exactly as dispatch_line does — the
+// u25_subst_close twin (quote-suppressed, paren-balanced,
+// nested `$(` too-deep, exhausted scan unclosed), the verbatim
+// span copy (inner `;`/`&&`/`||`/`|` never mint outer
+// connectors), and the one-level recursive inner census against
+// the observation/production alphabet (TOOL_VERBS minus `write`,
+// plus `echo`) — `$(rm …)`/`$(run …)`/`$(kill …)`/`$(source …)`/
+// `$(edit)`/`$(tool run …)`/nested+unclosed refuse, `cat $(echo
+// tmp:x)` admits. F-LLM-REV-1-2 (m): exec_line's comment is
+// restated — the gate is the shared authority over the FULL
+// connector grammar for BOTH typed and tag-sourced dispatch.
+// F-LLM-REV-1-3 (n): the corr-doc anchors read :7536-7559/
+// :7564. Pins: own row/end/sidecar cells, mechanical probes on
+// the real gate, mechanism parity with the dispatch arms,
+// consumer order unchanged, re-aims equal-or-greater, merged
+// recount.
+pub mod r_llm_r1_corr;

@@ -261,9 +261,12 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (llm-r1-corr): the corr lane's `| llm-` row may
+        // land at END — admitted equal-or-greater; own-row needles
+        // pin below.
         assert!(
-            last.starts_with("| g18-rev-1"),
-            "the last U-ledger row is not this lane's: {last}"
+            last.starts_with("| g18-rev-1") || last.starts_with("| llm-"),
+            "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         for m in [
             "rev/g18-1",
@@ -271,7 +274,9 @@ mod tests {
             "r_g18_rev1",
             "findings",
         ] {
-            assert!(last.contains(m), "rev row missing {m}");
+            let own = rows.iter().find(|r| r.starts_with("| g18-rev-1"))
+                .expect("g18-rev-1 row missing");
+            assert!(own.contains(m), "rev row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -295,9 +300,10 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_g18_rev1;"),
+        // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_g18_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_llm_r1_corr;"),
             "r_g18_rev1 is not the last module"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

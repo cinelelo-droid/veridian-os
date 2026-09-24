@@ -937,6 +937,62 @@ fn run_verb_union(verb: &[u8]) -> bool {
         .any(|v| v.as_bytes() == verb)
 }
 
+/// The substitution-span close scan — `dispatch_line`'s
+/// `u25_subst_close` verbatim: `(`/`)` balanced, quote-suppressed,
+/// a `$(` inside the span is `TooDeep` (the grammar's own
+/// one-level bound), a scan that exhausts the line is `Unclosed`.
+enum RunSubst {
+    Closed(usize),
+    TooDeep,
+    Unclosed,
+}
+
+fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
+    let mut depth = 1usize;
+    let mut quote = 0u8;
+    let mut j = open + 2;
+    while j < line.len() {
+        let c = line[j];
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+            j += 1;
+            continue;
+        }
+        if c == b'\'' || c == b'"' {
+            quote = c;
+            j += 1;
+            continue;
+        }
+        if c == b'$' && line.get(j + 1) == Some(&b'(') {
+            return RunSubst::TooDeep;
+        }
+        if c == b'(' {
+            depth += 1;
+        } else if c == b')' {
+            depth -= 1;
+            if depth == 0 {
+                return RunSubst::Closed(j);
+            }
+        }
+        j += 1;
+    }
+    RunSubst::Unclosed
+}
+
+/// The substitution inner census: a `$(...)` head must be an
+/// observation/production verb — the consent shows the inner
+/// text verbatim but can never show its EFFECT, so no mutation
+/// rides inside a span (the outer union's mutate family and
+/// `write` refuse at this level). `echo` is the production verb
+/// the outer union lacks — the alphabet is TOOL_VERBS minus
+/// `write`, plus `echo`.
+fn run_subst_verb_ok(verb: &[u8]) -> bool {
+    verb == b"echo"
+        || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb))
+}
+
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
 /// rides the caller's own `dispatch_line`, which splits on
 /// `;`/`&&`/`||` into chain segments and bare `|` into pipe stages
@@ -944,12 +1000,27 @@ fn run_verb_union(verb: &[u8]) -> bool {
 /// replays the scan: quote-aware (`'`/`"` carry bytes verbatim,
 /// never connectors), `#` comment iff segment-start or space-led,
 /// `0x02`/`0x01` normalizing sentinels for segment/stage bounds,
-/// then EVERY segment head — and every `|` stage head inside it —
-/// must be ∈ TOOL_RUN_VERBS ∪ TOOL_VERBS (assign-only stages and
-/// control keywords refuse like any unlisted head: the payload is
-/// a command list, never a script). `false` → the typed
+/// and — U25 parity — `$(` copies to its matching `)` verbatim
+/// (the same close-scan shape dispatch uses, quote-suppressed and
+/// paren-balanced, quoted `$(` classified identically since the
+/// delimiters strip before expansion), then the INNER line is
+/// censused recursively at exactly one level of depth against
+/// `run_subst_verb_ok` — `$(rm …)`/`$(source …)`/`$(tool run …)`
+/// refuse, unclosed or nested spans refuse typed. EVERY segment
+/// head — and every `|` stage head inside it — must then be ∈
+/// TOOL_RUN_VERBS ∪ TOOL_VERBS (assign-only stages and control
+/// keywords refuse like any unlisted head: the payload is a
+/// command list, never a script). `false` → the typed
 /// `run: verb not allowed` refusal before any `propose`.
 pub fn run_line_ok(line: &str) -> bool {
+    run_line_gate(line.as_bytes(), 0)
+}
+
+/// The scan itself, depth-tagged: `depth == 0` is the consented
+/// line's own census (the union alphabet); `depth == 1` is a
+/// `$(...)` inner line (the observation alphabet, and a `$(` here
+/// is the grammar's own too-deep refusal).
+fn run_line_gate(line: &[u8], depth: usize) -> bool {
     // The normalized scan: 0x02 ends a chain segment, 0x01 a pipe
     // stage (unreachable printable input — the U21 convention).
     let mut nbuf = [0u8; TOOL_RUN_LINE_MAX];
@@ -959,13 +1030,23 @@ pub fn run_line_ok(line: &str) -> bool {
     let mut seg_bytes = 0usize;
     let mut last_b = 0u8;
     let mut quote = 0u8;
-    let line = line.as_bytes();
     let mut i = 0usize;
     while i < line.len() {
         let b = line[i];
         if quote != 0 {
             if b == quote {
                 quote = 0;
+            } else if b == b'$' && line.get(i + 1) == Some(&b'(') {
+                // A quoted `$(` still substitutes — the delimiter
+                // strips before expansion, so the span classifies
+                // exactly as it does unquoted.
+                match run_subst_arm(line, i, depth, &mut nbuf, &mut nlen, &mut seg_bytes, &mut last_b) {
+                    Some(close) => {
+                        i = close + 1;
+                        continue;
+                    }
+                    None => return false,
+                }
             } else if nlen < nbuf.len() {
                 nbuf[nlen] = b;
                 nlen += 1;
@@ -982,6 +1063,23 @@ pub fn run_line_ok(line: &str) -> bool {
         }
         if b == b'#' && (seg_bytes == 0 || last_b == b' ') {
             break;
+        }
+        // U25 parity: `$(` opens a substitution span — dispatch
+        // copies it verbatim and re-enters the FULL inner grammar
+        // at expansion, so the gate does the same at exactly one
+        // level: the span copies `$(`…`)` verbatim (its `;`/`|`/
+        // `&&` interiors are the INNER line's connectors, never
+        // this scan's) and the inner line is censused against the
+        // observation alphabet. Unclosed/nested spans refuse —
+        // dispatch's own typed refusal classes.
+        if b == b'$' && line.get(i + 1) == Some(&b'(') {
+            match run_subst_arm(line, i, depth, &mut nbuf, &mut nlen, &mut seg_bytes, &mut last_b) {
+                Some(close) => {
+                    i = close + 1;
+                    continue;
+                }
+                None => return false,
+            }
         }
         let wide = if b == b'&' && line.get(i + 1) == Some(&b'&') {
             Some(1u8)
@@ -1055,12 +1153,55 @@ pub fn run_line_ok(line: &str) -> bool {
                 return false;
             }
             let verb = run_stage_verb(&stage[x..y]);
-            if verb.is_empty() || !run_verb_union(verb) {
+            // Depth selects the alphabet: the consented line
+            // takes the union; a `$(...)` inner takes the
+            // observation/production set only.
+            let ok = if depth == 0 {
+                run_verb_union(verb)
+            } else {
+                run_subst_verb_ok(verb)
+            };
+            if verb.is_empty() || !ok {
                 return false;
             }
         }
     }
     true
+}
+
+/// The shared `$(` arm — the verbatim span copy plus the
+/// one-level inner census. Returns the span's close index on
+/// admission; `None` on any refusal (a `$(` past the grammar's
+/// one level, an unclosed or nested span, or an inner head
+/// outside the observation alphabet).
+fn run_subst_arm(
+    line: &[u8],
+    open: usize,
+    depth: usize,
+    nbuf: &mut [u8; TOOL_RUN_LINE_MAX],
+    nlen: &mut usize,
+    seg_bytes: &mut usize,
+    last_b: &mut u8,
+) -> Option<usize> {
+    if depth != 0 {
+        return None;
+    }
+    let close = match run_subst_close(line, open) {
+        RunSubst::Closed(c) => c,
+        _ => return None,
+    };
+    for &c in &line[open..=close] {
+        if *nlen < nbuf.len() {
+            nbuf[*nlen] = c;
+            *nlen += 1;
+            *seg_bytes += 1;
+            *last_b = c;
+        }
+    }
+    if !run_line_gate(&line[open + 2..close], depth + 1) {
+        return None;
+    }
+    Some(close)
 }
 
 /// The write arm's name grammar: `assist_mem_<slug>` with

@@ -536,6 +536,7 @@ mod tests {
             .expect("r_u26 mod missing");
         // Re-aim (a-llm-corr): the corr lane's mod may sit at END.
         // Re-aim (llm-rev-1): the review lane's mod may sit at END.
+        // Re-aim (llm-r1-corr): the corr lane's mod may sit at END.
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
         assert!(
             last_pos == mine
@@ -543,7 +544,8 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_g18;")
                 || lib[last_pos..].starts_with("pub mod r_llm_rev1;")
                 // Re-aim (g18-rev-1): the review lane lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g18_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_g18_rev1;")
+                || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
