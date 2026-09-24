@@ -206,7 +206,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.starts_with("| g19")
                 // Re-aim (a-shared-corr): the corrective's row may end.
-                || last.starts_with("| a-"),
+                || last.starts_with("| a-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -245,7 +247,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_shared_corr;",
+                || last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -736,7 +740,8 @@ mod tests {
         // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
+        // Re-aim (shared-rev-1): the review lane's mod lands at END.
+        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

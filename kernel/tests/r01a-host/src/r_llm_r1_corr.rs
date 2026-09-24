@@ -121,6 +121,8 @@ mod tests {
                 || last.starts_with("| g18-")
                 || last.starts_with("| audit-")
                 || last.starts_with("| llm-r1-rev |")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1")
                 // Re-aim (llm-r2-corr): the corrective's `| llm-`
                 // row lands at END — admitted equal-or-greater.
                 || last.starts_with("| llm-r2-corr |")
@@ -195,7 +197,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_shared_corr;",
+                || last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

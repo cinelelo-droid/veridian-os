@@ -535,6 +535,9 @@ mod tests {
             assert!(
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    next_row.starts_with("| shared-rev-1") ||
                     next_row.starts_with("| llm-") ||
                     next_row.starts_with("| audit-") ||
                     next_row.starts_with("| a-") ||

@@ -413,15 +413,17 @@ mod tests {
         let cases: &[(&str, usize)] = &[
             // Re-aim (a-shared-corr): the corrective lane appended
             // `r_shared_corr` to every union — each size grows +1.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 41),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 34),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 32),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 29),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 28),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 25),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 35),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 37),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 24),
+            // Re-aim (shared-rev-1): the review lane appended
+            // `r_shared_rev1` to every union — each size grows +1.
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 42),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 35),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 33),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 30),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 29),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 26),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 36),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 38),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 25),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -727,7 +729,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 29] = [
+        const FAMILIES: [&str; 30] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -757,6 +759,8 @@ mod tests {
             "| pci",
             "| g",
             "| llm-",
+            // Re-aim (shared-rev-1): the review lane's row lands at END.
+            "| shared-rev-1",
         ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -795,7 +799,7 @@ mod tests {
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 19] = [
+        const SUCCESSORS: [&str; 20] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -811,6 +815,8 @@ mod tests {
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
+            // Re-aim (shared-rev-1): the review lane's mod lands at END.
+            "pub mod r_shared_rev1;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",

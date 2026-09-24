@@ -1,0 +1,102 @@
+# shared-rev-1 — adversarial + fidelity review of merged
+# a-shared-corr (merge 2f12ca96; claim sources
+# docs/audit-shared-1.md + docs/a-shared-corr.md).
+# Review lane — findings reported, never fixed: the only edits are
+# this lane's own pins (r_shared_rev1.rs), docs/shared-rev-1.md, one
+# ## U-ledger row, this sidecar, and equal-or-greater Re-aims on the
+# whitelist pins the lane's own mod/row trips. Zero kernel/src bytes.
+
+TIMESTAMP: 2026-09-24
+RUNNER: devin (session devin-b3918789ce0f44a7ac8740bd964562a2)
+BASE: hoplite/parion-f1e092d0 @ 2f12ca96 (merged tip carrying
+      a-shared-corr; all claims verified on the merged tree)
+BRANCH: rev/shared-1
+COMMITS: shared rev-1: ×4
+SCOPE: kernel/tests/r01a-host (r_shared_rev1.rs + re-aims);
+       docs/shared-rev-1.md; TRACK-U-NATIVE-USERLAND.md ## U-ledger;
+       this sidecar. Read-only: shared/, kernel/src, userland_rt/,
+       vfs_server/, conformance/.
+
+VERDICT: SOUND — findings-filed 0c/0M/0m/4n (0 critical / 0 major /
+  0 minor / 4 notes). All eight a-shared-corr fixes VERIFY on the
+  merged tree; the four notes are fidelity observations
+  (literal-anchored truth pin, three census-shape evasion windows,
+  text-shaped pins where an executed probe is stronger, residual
+  visibility) — each repaired in this lane's own pin file.
+
+PER-FINDING VERDICTS (all VERIFIED at source):
+  F-SHARED-1-1 — LAPSE_BAND_FLOOR = SYS_ERR_IPC_CANCELLED single
+    source (syscall_abi.rs:541) + is_lapse_word (:549); consumed
+    verbatim at all four pull sites (userland_rt ×2, vfs_server,
+    conformance d3_wire); kernel emit census closes (4 names ×64
+    sites, all in-band; pending_send_error mints only u64::MAX;
+    `_` tail keeps the generic sentinel).
+  F-SHARED-1-2 — reserved doors 72/78/79 armed to the sibling
+    shape verbatim (SYS_ERR_DMA_UNSUPPORTED); freeze amended §13.
+  F-SHARED-1-3 — comment re-derived TRUE (D3 max recomputed from
+    d3_contract.rs decls = 0x4A < ASSIST 0x50..0x5e).
+  F-SHARED-1-4 — CSPACE_* ×5 literal-equal slot_layout aliases.
+  F-SHARED-1-5 — repr(Rust) Option residual documented (N4).
+  F-SHARED-1-6/7 — ddenv clamps + slot saturation EXECUTED on a
+    hostile record (255→4/2; u16 tail lands DDENV_SLOT_NONE).
+  F-SHARED-1-8 — client_min == 0 refused FIRST, executed ∀max.
+  Reach re-derived end-to-end: SYS_TCB_SUSPEND → suspend_thread
+  arms ipc_wait_cancelled (commit-guarded) → emit mints
+  SYS_ERR_IPC_CANCELLED → is_lapse_word → PullWord::Lapsed.
+
+GATES: host suite from /tmp; abi-freeze; cargo check x5.
+GATES RUN (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    → test result: ok. 4493 passed; 0 failed; 19 ignored
+    (baseline 4476 + r_shared_rev1 17; see TAIL below)
+  bash tools/check-abi-freeze.sh
+    → PASS: frozen surface identical to committed manifest
+  cargo check -p veridian-kernel
+    → clean (zero errors; pre-existing warnings only)
+  cargo check -p veridian-kernel --features pci-program
+    → clean (zero errors)
+  cargo check -p veridian-shared / userland_rt / vfs_server
+    → clean (zero errors)
+
+GATE TAIL (host suite, verbatim):
+  test result: ok. 4493 passed; 0 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in ~3s
+
+GATE TAIL (abi freeze, verbatim):
+  PASS: frozen surface identical to committed manifest
+
+PINS: kernel/tests/r01a-host/src/r_shared_rev1.rs (17 #[test]s at
+  lib.rs END): (i) floor names the lowest armed refusal;
+  (ii) four pull sites consume is_lapse_word verbatim;
+  (iii) kernel emit census — every kabi SYS_ERR_* N<=19 count-locked
+  at 19, every `return SYS_ERR_*` name resolves armed, emit-shape
+  `ipc_wait_cancelled(){return SYS_ERR_IPC_CANCELLED;` = 14 of 16;
+  (iv) refusal-surface EVASION census — single-line decl enforcement,
+  prod-code `u64::MAX - N>=20` literal zero-hits, no `return` of
+  band math, pending_send_error mints only u64::MAX;
+  (v) reach chain SYS_TCB_SUSPEND → ipc_wait_cancelled → emit →
+  Lapsed end-to-end; (vi) reserved-door sibling-shape arm verbatim;
+  (vii) band-comment truth DERIVED from decls (not literal-anchored);
+  (viii) CSPACE aliases single-source; (ix) boot_info residual doc;
+  (x) ddenv clamps EXECUTED on hostile record; (xi) slot program
+  saturates to DDENV_SLOT_NONE, never wraps; (xii) negotiate refuses
+  client_min==0 FIRST, executed ∀max; (xiii) tree-wide no literal
+  `>= SYS_ERR_` lapse-test census; (xiv) ledger END + sidecar fields
+  + report cells; (xv) own-mod LAST; (xvi) re-aim census;
+  (xvii) recount 246/147,636/570/135.
+
+RE-AIMS (equal-or-greater, `// Re-aim (shared-rev-1):` markers):
+  15 unions +1 each (SUCCESSORS/LAST_OK sizes bumped): r_g17,
+  r_iommu_r1_corr, r_llm_audit1, r_lo_rev1, r_pci_rev1,
+  r_pci_rev1_corr, r_plat_rev1, r_plat_wire2, r_plat_wire2_rev,
+  r_plat_wire_r1_corr, r_plat_wire_rev1, r_u22, r_u23, r_urt_r1_corr,
+  r_urt_rev1. 17 last-mod disjunctions admit pub mod r_shared_rev1;.
+  6 last-row `| shared-rev-1 |` admissions (r_g19, r_g20,
+  r_s_audit2, r40_wfix, r_shared_audit1, r_shared_corr incl. its
+  own-mod disjunction + own-row needle fix). ~75 last-row
+  whitelists admit the row (literal `for`-loop disjunctions,
+  FAMILIES arrays +1 element/size, last/last_any disjunctions).
+  Union-size table +1 (pw2 42/35/33/30/29/26/36/38/25 + mirrors
+  r_llm_corr1, r_shared_corr, r_g18_r1_corr, r_g19, r_g20,
+  r_llm_r1_rev, r_llm_r2_corr). Recount cells unchanged.

@@ -447,7 +447,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20 |")
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
-                || last.starts_with("| a-shared-corr |"),
+                // Re-aim (shared-rev-1): the review lane's row may end.
+                || last.starts_with("| a-shared-corr |")
+                || last.starts_with("| shared-rev-1 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -553,7 +555,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last == Some("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last == Some("pub mod r_shared_corr;"),
+                || last == Some("pub mod r_shared_corr;")
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last == Some("pub mod r_shared_rev1;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -631,7 +635,8 @@ mod tests {
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
+        // Re-aim (shared-rev-1): the review lane appended `r_shared_rev1` — the table reads +1 again.
+        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -639,7 +644,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[41usize, 34, 32, 29, 28, 25, 35, 37, 24]"));
+        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

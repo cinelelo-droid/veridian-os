@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 29] = [
+        const SUCCESSORS: [&str; 30] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -227,6 +227,8 @@ mod tests {
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
+            // Re-aim (shared-rev-1): the review lane's mod lands at END.
+            "pub mod r_shared_rev1;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
@@ -285,6 +287,9 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    line.starts_with("| shared-rev-1") ||
                     line.starts_with("| llm-") ||
                     line.starts_with("| audit-") || line.starts_with("| pci-") || line.starts_with("| plat-")
                         || line.starts_with("| a-") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")

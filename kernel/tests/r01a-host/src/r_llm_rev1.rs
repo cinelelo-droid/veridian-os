@@ -230,7 +230,9 @@ mod tests {
                 // Re-aim (u27): a `| U` wave row may end the family.
                 || last.starts_with("| U")
                 // Re-aim (a-shared-corr): the corrective's row may end.
-                || last.starts_with("| a-"),
+                || last.starts_with("| a-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -281,7 +283,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_shared_corr;",
+                || last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

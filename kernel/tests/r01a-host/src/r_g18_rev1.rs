@@ -314,7 +314,9 @@ mod tests {
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
                 || last.starts_with("| g18-")
                 // Re-aim (a-shared-corr): the corrective's row may end.
-                || last.starts_with("| a-"),
+                || last.starts_with("| a-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
@@ -383,7 +385,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last == Some("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last == Some("pub mod r_shared_corr;"),
+                || last == Some("pub mod r_shared_corr;")
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last == Some("pub mod r_shared_rev1;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

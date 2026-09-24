@@ -137,7 +137,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20 |")
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
-                || last.starts_with("| a-shared-corr |"),
+                // Re-aim (shared-rev-1): the review lane's row may end.
+                || last.starts_with("| a-shared-corr |")
+                || last.starts_with("| shared-rev-1 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -183,7 +185,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_shared_corr;",
+                || last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }

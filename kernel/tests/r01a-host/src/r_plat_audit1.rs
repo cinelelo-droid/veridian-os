@@ -606,6 +606,9 @@ mod tests {
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    t.starts_with("| shared-rev-1") ||
                     t.starts_with("| llm-") ||
                     t.starts_with("| audit-") ||
                     t.starts_with("| a-") ||

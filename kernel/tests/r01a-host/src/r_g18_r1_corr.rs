@@ -310,6 +310,9 @@ mod tests {
             }
             if line.starts_with('|') && line.len() > 2 {
                 assert!(
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    line.starts_with("| shared-rev-1") ||
                     line.starts_with("| g") || line.starts_with("| llm-")
                         || line.starts_with("| audit-") || line.starts_with("| rev-")
                         || line.starts_with("| corr") || line.starts_with("| pci-")
@@ -386,7 +389,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shared_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shared_corr;")
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shared_rev1;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -448,7 +453,8 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (llm-r1-rev): every union grew +1 again.
         // Re-aim (llm-r2-corr): every union grew +1 again.
-        for n in [41usize, 34, 32, 29, 28, 25, 35, 37, 24] {
+        // Re-aim (shared-rev-1): the review lane appended `r_shared_rev1` — the table reads +1 again.
+        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -456,7 +462,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
-        assert!(c1.contains("[41usize, 34, 32, 29, 28, 25, 35, 37, 24]"));
+        assert!(c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

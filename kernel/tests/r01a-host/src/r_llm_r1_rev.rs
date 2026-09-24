@@ -111,7 +111,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
                 // Re-aim (a-shared-corr): the corrective's row may end.
-                || last.starts_with("| a-"),
+                || last.starts_with("| a-")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -173,7 +175,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last.trim() == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_shared_corr;",
+                || last.trim() == "pub mod r_shared_corr;"
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last.trim() == "pub mod r_shared_rev1;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -616,7 +620,8 @@ mod tests {
         // now reads the post-audit sizes.
         // Re-aim (a-shared-corr): every union grew +1 again — the
         // corrective's END admit landed.
-        for n in ["41", "34", "32", "29", "28", "25", "35", "37", "24"] {
+        // Re-aim (shared-rev-1): the review lane appended `r_shared_rev1` — the table reads +1 again.
+        for n in ["42", "35", "33", "30", "29", "26", "36", "38", "25"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

@@ -365,7 +365,9 @@ mod tests {
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
-                || last.starts_with("| g20"),
+                || last.starts_with("| g20")
+                // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
+                || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -469,7 +471,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || last == Some("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || last == Some("pub mod r_shared_corr;"),
+                || last == Some("pub mod r_shared_corr;")
+                // Re-aim (shared-rev-1): the review lane's mod lands at END.
+                || last == Some("pub mod r_shared_rev1;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

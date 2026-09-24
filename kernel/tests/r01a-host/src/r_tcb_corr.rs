@@ -329,6 +329,9 @@ mod tests {
                 // end like every other family does.
                 assert!(
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
+                    // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
+                    // row lands at END — admitted here.
+                    line.starts_with("| shared-rev-1") ||
                     line.starts_with("| llm-") ||
                     line.starts_with("| audit-") ||
                     line.starts_with("| a-") ||
