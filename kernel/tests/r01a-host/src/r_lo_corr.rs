@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 49] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -650,6 +650,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.

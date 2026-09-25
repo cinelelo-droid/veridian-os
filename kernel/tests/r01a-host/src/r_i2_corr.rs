@@ -527,7 +527,7 @@ mod tests {
             assert!(last.contains(needle), "i2-corr row missing `{needle}`");
         }
         assert!(
-            rows[idx - 1].starts_with("| i-rev-2 |")  ||             rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */
+            rows[idx - 1].starts_with("| i-rev-2 |")  ||             rows[idx - 1].starts_with("| G23 |") || rows[idx - 1].starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
                 || rows[idx - 1].starts_with("| a-") ||  rows[idx - 1].starts_with("| G23")
                 || rows[idx - 1].starts_with("| audit-") ||  rows[idx - 1].starts_with("| G23")
                 || rows[idx - 1].starts_with("| i") ||  rows[idx - 1].starts_with("| G23")

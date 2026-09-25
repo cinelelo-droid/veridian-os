@@ -426,31 +426,31 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again â€” sizes re-derived.
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 75),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 76),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 69),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 66),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 67),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 63),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 64),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 62),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 63),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 59),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 60),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 69),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 70),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 71),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 72),
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 58),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 59),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -805,7 +805,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 53] = [
+        const FAMILIES: [&str; 54] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -855,6 +855,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             "| a-init-corr",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -914,7 +915,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 53] = [
+        const SUCCESSORS: [&str; 54] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -1001,6 +1002,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (g22-rev-1): the script review lands at END.
             "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.

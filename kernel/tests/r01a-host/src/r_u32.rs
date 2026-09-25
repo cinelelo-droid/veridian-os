@@ -349,11 +349,11 @@ mod tests {
             "no wire op may be minted by the posparams lane"
         );
         // The shell's staging span is unchanged — the lane rides the
-        // band extended to 1340..1423 at demand 73 (no opt-level pressure).
+        // band extended to 1340..1424 at demand 73 (no opt-level pressure).
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1423"),
-            "shell.elf stage_span drifted off 1340..1423"
+            loader.contains("base:1340,limit:1424"),
+            "shell.elf stage_span drifted off 1340..1424"
         );
     }
 
@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -422,7 +422,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.last().expect("no U rows");
         assert!(
-            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23"),
+            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23"),  // Re-aim (g22-r2-corr)
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows
@@ -577,7 +577,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["75", "68", "66", "63", "62", "59", "69", "71", "58"] {
+        for n in ["76", "69", "67", "64", "63", "60", "70", "72", "59"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -591,7 +591,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
+                src.contains("[76usize, 69, 67, 64, 63, 60, 70, 72, 59]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -610,7 +610,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 13542)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 13561)", "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

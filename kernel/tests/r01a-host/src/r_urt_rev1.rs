@@ -281,7 +281,7 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1340,1423)`
+    /// The shell's declared stage span is exactly `[1340,1424)`
     /// once (U.30's case dispatch carried the demand 70→75,
     /// growing the window +10 — Re-aim (u30); U.20's 65-slot editor
     /// demand superseded the surveyed
@@ -299,9 +299,9 @@ mod tests {
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1423,}").count(), // Re-aim (u33): demand 78
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1424,}").count(), // Re-aim (u33): demand 78
             1,
-            "shell stage span must be [1340,1423) exactly once"
+            "shell stage span must be [1340,1424) exactly once"
         );
         assert!(!loader.contains("stage_span:SlotSpan{base:3700,limit:3760,}"));
         // Budget consumes the spec's declared base — the fence
@@ -350,7 +350,7 @@ mod tests {
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1340..1423"), // Re-aim (u31): the merged band grew to demand 80
+            u5.contains("1340..1424"), // Re-aim (u31): the merged band grew to demand 80
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 49] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -503,6 +503,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -553,7 +554,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 71] = [
+        const SUCCESSORS: [&str; 72] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -664,6 +665,7 @@ mod tests {
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",

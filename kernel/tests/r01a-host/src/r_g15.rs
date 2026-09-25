@@ -356,7 +356,7 @@ mod tests {
             .collect();
         let last = rows.pop().expect("no ledger rows");
         assert!(
-            last.starts_with("| G15 ") || last.starts_with("| G23 |") /* Re-aim (g23) */
+            last.starts_with("| G15 ") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
                     || last.starts_with("| g") || last.starts_with("| G23")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                 || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")

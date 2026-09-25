@@ -500,7 +500,7 @@ mod tests {
         // Re-aim (u28): the history lane's row may end the family
         // after U26 — whitelisted `| U` successors only.
         assert!(
-            last.starts_with("| U26") || last.starts_with("| G23 |") || last.starts_with("| U") || last.starts_with("| G23")
+            last.starts_with("| U26") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)
                 // Re-aim (u28): the `| U28` row may end the family.
                 || last.starts_with("| U28") || last.starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.
@@ -580,86 +580,86 @@ mod tests {
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
         assert!(
             last_pos == mine
-                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_g18;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_llm_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_g18;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_llm_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-rev-1): the review lane lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_llm_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (u27): the glob lane's mod sits at END.
-                || lib[last_pos..].starts_with("pub mod r_u27;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_u27;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_g18_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g18-r1-corr): the corrective lane lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g18_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_g18_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
-                || lib[last_pos..].starts_with("pub mod r_s_audit2;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_s_audit2;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-rev): the review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_u28;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_u28;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_llm_r2_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_llm_r2_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g19;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_g19;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-shared-1): the shared-crate audit mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_shared_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_shared_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (g20): the repair lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_g20;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_g20;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_shared_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_shared_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 // Re-aim (shared-rev-1): the shared review mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_shared_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_vfs_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_shared_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_vfs_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_vfs_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_vfs_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_vfs_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_vfs_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_u29;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_u29;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
 
                     // Re-aim (u30): the case lane lands at END — its mod is admitted.
 
                     
-                    || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     || lib[last_pos..].starts_with(                    // Re-aim (u33): the arithmetic lane lands at END.
 "pub mod r_u33;")  // Re-aim (u33): r_u33 lands last
-                    || lib[last_pos..].starts_with("pub mod r_evid1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_evid1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_fp1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_fp1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (g21): the fileedit lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_g21;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_g21;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") /* Re-aim (g22-rev-1) */ /* Re-aim (g22-r1-corr) */
-                    || lib[last_pos..].starts_with("pub mod r_evid_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") /* Re-aim (g22-rev-1) */ /* Re-aim (g22-r1-corr) */  // Re-aim (g22-r2-corr)
+                    || lib[last_pos..].starts_with("pub mod r_evid_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_fp1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_fp1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (fp-rev-1): the review lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_fp_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_shell_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
+                    || lib[last_pos..].starts_with("pub mod r_fp_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_shell_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */  // Re-aim (g22-r2-corr)
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_vfs3_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_vfs3_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (vfs3-rev-1): the review lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_vfs3_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                    || lib[last_pos..].starts_with("pub mod r_evid_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_vfs3_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                    || lib[last_pos..].starts_with("pub mod r_evid_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_shell_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                    || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_shell_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                    || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_vfs2_corr;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                    || lib[last_pos..].starts_with("pub mod r_vfs2_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     // Re-aim (audit-init-1): the init audit mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_init_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;")
-                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_init_audit1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (init-rev-1): the init review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_init_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;")
+                || lib[last_pos..].starts_with("pub mod r_init_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (u31-merge): the merged successors land at END.
-                || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u33;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u31;") || lib[last_pos..].starts_with("pub mod r_g23;") // Re-aim (g22-r1-corr-rev-1): merged successor.
+                || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u33;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u31;") || lib[last_pos..].starts_with("pub mod r_g23;") // Re-aim (g22-r1-corr-rev-1): merged successor.  // Re-aim (g22-r2-corr)
     // Re-aim (u32): the posparams lane lands at END.
-        || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u34;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u35;") || lib[last_pos..].starts_with("pub mod r_g23;"), // Re-aim (g22-r1-corr-rev-1)
+        || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u34;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g23;") || lib[last_pos..].starts_with("pub mod r_u35;") || lib[last_pos..].starts_with("pub mod r_g23;"), // Re-aim (g22-r1-corr-rev-1)  // Re-aim (g22-r2-corr)
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -747,6 +747,7 @@ mod tests {
             "| U26",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             "147_854",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.

@@ -54,7 +54,7 @@
 //!   * the dispatch arm, both census seats at 13/25, the HELP
 //!     census tail + grammar row;
 //!   * zero wire: no `0x4B` in the contract; the staging band at
-//!     demand 79 → `SlotSpan{base:1340,limit:1423}` everywhere;
+//!     demand 79 → `SlotSpan{base:1340,limit:1424}` everywhere;
 //!   * `pub mod r_u34;` is lib.rs's last mod, the `| U34` row ends
 //!     `## U-ledger`, the sidecar `u34-read.cmd.txt` + runner +
 //!     docs page exist with the pinned shape, and every disturbed
@@ -254,7 +254,7 @@ mod tests {
 
     /// (iv) Zero wire — the lane is pure shell-side machinery: no
     /// `0x4B` minted, the contract file untouched; the staging band
-    /// honestly at demand 79 → [1340,1423).
+    /// honestly at demand 79 → [1340,1424).
     #[test]
     fn u34_zero_wire_staging() {
         let dc = read_anchor("shared/src/d3_contract.rs");
@@ -268,13 +268,13 @@ mod tests {
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1423,").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1424,").count(),
             1,
-            "shell stage span must be [1340,1423) exactly once (demand 79)"
+            "shell stage span must be [1340,1424) exactly once (demand 79)"
         );
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1423"),
+            pool.contains("1340..1424"),
             "spawn_pool band doc must carry the demand-79 window"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
@@ -297,7 +297,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
@@ -307,7 +307,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") /* Re-aim (g23) */,
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -372,20 +372,20 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 13542)"),
+            urt.contains("(SHELL, 13561)"),
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("13_542"),
-            "r_g18_r1_corr SHELL size cell not re-aimed to 13_542"
+            g18r1.contains("13_561"),
+            "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
+            fprev.contains("[76usize, 69, 67, 64, 63, 60, 70, 72, 59]"),
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across

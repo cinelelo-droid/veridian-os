@@ -483,7 +483,7 @@ mod tests {
             assert!(last.contains(needle), "a-s1-corr row missing `{needle}`");
         }
         assert!(
-            rows[idx - 1].starts_with("| i-rev-1 |")  ||             rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */
+            rows[idx - 1].starts_with("| i-rev-1 |")  ||             rows[idx - 1].starts_with("| G23 |") || rows[idx - 1].starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
                 || rows[idx - 1].starts_with("| audit-") ||  rows[idx - 1].starts_with("| G23")
                 || rows[idx - 1].starts_with("| a-") ||  rows[idx - 1].starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.

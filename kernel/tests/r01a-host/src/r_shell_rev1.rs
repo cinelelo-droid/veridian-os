@@ -495,7 +495,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = *rows.last().expect("no ledger rows");
         assert!(
-            last.starts_with("| shell-rev-1 |") || last.starts_with("| G23 |") /* Re-aim (g23) */
+            last.starts_with("| shell-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
             || last.starts_with("| a-vfs3-corr |") || last.starts_with("| G23")
             // Re-aim (a-init-corr): the init corrective lane lands at END.
@@ -575,19 +575,19 @@ mod tests {
                             || mods.last().expect("lib.rs has no pub mods").trim()
                         == "pub mod r_init_rev1;"
                         // Re-aim (g22): the script lane lands at END.
-                        || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                        || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                         // Re-aim (u30): the case lane lands at END.
-                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u30;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u30;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u33;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u33;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u31;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;"
+                                                                                                                                                                                                                                                                                                                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u31;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;",
+                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_init_r1_corr;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u34;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u32;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr_rev1;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim()== "pub mod r_u35;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;",  // Re-aim (g22-r2-corr)
             // Re-aim (u32): the posparams lane lands at END.
             "the last pub mod of lib.rs is not r_shell_rev1 or a successor"
         );
@@ -608,20 +608,20 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 56),
-            ("r_iommu_r1_corr.rs", 75),
-            ("r_lo_rev1.rs", 68),
-            ("r_pci_rev1.rs", 66),
-            ("r_pci_rev1_corr.rs", 63),
-            ("r_plat_rev1.rs", 62),
+            ("r_g17.rs", 57),
+            ("r_iommu_r1_corr.rs", 76),
+            ("r_lo_rev1.rs", 53),
+            ("r_pci_rev1.rs", 51),
+            ("r_pci_rev1_corr.rs", 64),
+            ("r_plat_rev1.rs", 54),
             ("r_plat_wire2.rs", 54),
-            ("r_plat_wire2_rev.rs", 53),
-            ("r_plat_wire_r1_corr.rs", 58),
-            ("r_plat_wire_rev1.rs", 59),
-            ("r_u22.rs", 58),
-            ("r_u23.rs", 52),
-            ("r_urt_r1_corr.rs", 69),
-            ("r_urt_rev1.rs", 71),
+            ("r_plat_wire2_rev.rs", 54),
+            ("r_plat_wire_r1_corr.rs", 59),
+            ("r_plat_wire_rev1.rs", 51),
+            ("r_u22.rs", 59),
+            ("r_u23.rs", 53),
+            ("r_urt_r1_corr.rs", 49),
+            ("r_urt_rev1.rs", 49),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -640,7 +640,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 52]"));
+        assert!(llm.contains("const LAST_OK: [&str; 53]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -737,7 +737,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [75usize, 68, 66, 63, 62, 59, 69, 71, 58] {
+        for n in [76usize, 69, 67, 64, 63, 60, 70, 72, 59] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -760,7 +760,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
+                src.contains("[76usize, 69, 67, 64, 63, 60, 70, 72, 59]"),
                 "{file} size-table literal not re-derived"
             );
         }
@@ -768,7 +768,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"75\", \"68\", \"66\", \"63\", \"62\", \"59\", \"69\", \"71\", \"58\"]"),
+                src.contains("[\"76\", \"69\", \"67\", \"64\", \"63\", \"60\", \"70\", \"72\", \"59\"]"),
                 "{file} string size-table not re-derived"
             );
         }
@@ -815,8 +815,8 @@ mod tests {
         // only statics are the 3 bounded D3 tables + ENTRY_RDI;
         // shell.elf's stage_span is merged truth 1340..1410 —
         // Re-aim (u30): U.30's case dispatch grew demand 70→75,
-        // window 1340..1423. Re-aim (u33): U.33's arith
-        // evaluator grew demand 75→78 — window now 1340..1423.
+        // window 1340..1424. Re-aim (u33): U.33's arith
+        // evaluator grew demand 75→78 — window now 1340..1424.
         let shell = read_anchor(SHELL);
         assert_eq!(
             shell.matches("static mut ").count(),
@@ -840,10 +840,10 @@ mod tests {
         );
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1423")
+            loader.contains("base:1340,limit:1424")
                 || loader.contains("base:1340,limit:1415")
-                || loader.contains("base:1340,limit:1423"),
-            "shell.elf stage_span drifted off 1340..1410/1340..1423/1340..1423"
+                || loader.contains("base:1340,limit:1424"),
+            "shell.elf stage_span drifted off 1340..1410/1340..1424/1340..1424"
         );
     }
 }

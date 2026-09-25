@@ -351,27 +351,23 @@ mod tests {
         // family is `| U`.
         for next_row in &rows[u13_pos + 1..] {
             assert!(
-                // Re-aim (llm-rev-1): the review lane's `| llm-`
-                // family row lands at END — admitted here.
-                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") /* Re-aim (g23) */ ||
-                next_row.starts_with("| U") || next_row.starts_with("| G23")
-                    || next_row.starts_with("| g") || next_row.starts_with("| G23")
-                    // Re-aim (init-rev-1): the init review lane row lands at END.
-                    || next_row.starts_with("| init-rev-1 |") || next_row.starts_with("| G23")
-                    // Re-aim (g22): the script lane lands at END.
-                                        || next_row.starts_with("| g22 |") || next_row.starts_with("| G23")
-                                        // Re-aim (u30): the case lane lands at END.
-                                                                                || next_row.starts_with("| U30 |") || next_row.starts_with("| G23")
-                                                                                // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |") || next_row.starts_with("| G23")
-                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                || next_row.starts_with("| g22-r1-corr |") || next_row.starts_with("| G23")
-                                                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |") || next_row.starts_with("| G23")
-                                                                                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |") || next_row.starts_with("| G23")
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U35 |") || next_row.starts_with("| G23"),
+                next_row.starts_with("| llm-") ||
+                next_row.starts_with("| G23 |") /* Re-aim (g23) */ ||
+                next_row.starts_with("| U") ||
+                next_row.starts_with("| g") ||
+                next_row.starts_with("| init-rev-1 |") ||
+                next_row.starts_with("| g22 |") ||
+                next_row.starts_with("| U30 |") ||
+                next_row.starts_with("| g22-rev-1 |") ||
+                next_row.starts_with("| g22-r1-corr |") ||
+                next_row.starts_with("| U33 |") ||
+                next_row.starts_with("| U31 |") ||
+                next_row.starts_with("| init-r1-corr |") ||
+                next_row.starts_with("| U34 |") ||
+                next_row.starts_with("| U35 |") ||
+                next_row.starts_with("| G23 |") /* Re-aim (g23) */
+                || next_row.starts_with("| g22-r2-corr |"),
+                // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "an unexpected U-ledger row follows U13: {next_row:?}"
             );
         }

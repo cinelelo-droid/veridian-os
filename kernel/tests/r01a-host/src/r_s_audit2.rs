@@ -663,6 +663,7 @@ mod tests {
             .expect("U-ledger has no rows");
         assert!(
             last_row.contains("audit-shell-1")
+                || last_row.contains("| g22-r2-corr |")  // Re-aim (g22-r2-corr)
                 // Re-aim (g22-r1-corr-rev-1): the review row may end.
                 || last_row.contains("| g22-r1-corr-rev-1 |")
                 || last_row.contains("| U32 |") || last_row.contains("| init-r1-corr |") || last_row.contains("| U32 |") || last_row.contains("| U34 |") || last_row.contains("| U32 |") || last_row.contains("| init-r1-corr |") || last_row.contains("| U32 |") || last_row.contains("| U32 |") || last_row.contains("| U35 |")

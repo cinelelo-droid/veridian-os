@@ -9984,3 +9984,7 @@ pub mod r_u35;
 // g23: [[tool:history]] recall verb.
 // Re-aim (g23)
 pub mod r_g23;
+
+// g22-r2-corr: $/$$-marker split + interactive head re-gate fix.
+// Re-aim (g22-r2-corr)
+pub mod r_g22_r2_corr;

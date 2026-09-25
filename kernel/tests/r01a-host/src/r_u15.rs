@@ -314,7 +314,7 @@ mod tests {
         // immediately after U14's.
         let last = rows.last().expect("ledger has no U rows");
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") /* Re-aim (g23) */
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */  // Re-aim (g22-r2-corr)
                     || last.starts_with("| g") || last.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")

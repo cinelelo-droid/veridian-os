@@ -592,7 +592,7 @@ mod tests {
             "U23 row missing the `u23.cmd.txt` sidecar"
         );
         assert!(
-            rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") /* Re-aim (g23) */ && r.contains("userland/u21")),
+            rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") ||  r.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ && r.contains("userland/u21")),  // Re-aim (g22-r2-corr)
             "U21 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's field shape.
@@ -742,7 +742,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 52] = [
+        const SUCCESSORS: [&str; 53] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -828,6 +828,7 @@ mod tests {
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.

@@ -257,8 +257,8 @@ mod tests {
         ] {
             assert_eq!(
                 tc::script_gate(lines),
-                tc::ScriptGate::ReadOnly,
-                "whitespace-parity divergence changed ({label})"
+                tc::ScriptGate::Mutating,
+                "the -c trim-parity gate weakened ({label})"
             );
         }
         // The site's two shapes, verbatim: space-only skip in the
@@ -267,7 +267,7 @@ mod tests {
         let f = flat(&read_anchor(TOOLCALL));
         for m in [
             "ifhead==b\"history\"{",
-            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             "letarg=tail.iter().position(|&b|b!=b'')",
         ] {
             assert!(f.contains(m), "census needle missing: {m}");
@@ -294,18 +294,26 @@ mod tests {
     fn finding_rev_1_3_tail_over_gate() {
         use crate::assist_toolcall as tc;
         for (lines, label) in [
-            ("echo $$", "pid-literal $"),
-            ("echo $?", "exit-class 0/1"),
-            ("echo $5", "digit arg — literal"),
-            ("echo $-", "dash arg — literal"),
-            ("echo ${z:-a}", "braced miss → empty"),
-            ("history $$", "history pid-literal"),
-            ("echo $((1+2))", "u33 arith → decimal"),
+            ("echo $$", "pid-literal $ — fixed splice, ReadOnly"),
+            ("echo $?", "exit-class 0/1 — fixed splice, ReadOnly"),
+            ("echo $5", "digit arg — literal, ReadOnly"),
+            ("echo $-", "dash arg — literal, ReadOnly"),
+            ("history $$", "history pid-literal — fixed splice, ReadOnly"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::ReadOnly,
+                "fixed-literal forms must stay ReadOnly ({label})"
+            );
+        }
+        for (lines, label) in [
+            ("echo ${z:-a}", "braced var content may carry >"),
+            ("echo $((1+2))", "subst output may carry >"),
         ] {
             assert_eq!(
                 tc::script_gate(lines),
                 tc::ScriptGate::Mutating,
-                "over-gate shape changed ({label})"
+                "sourced forms must stay Mutating ({label})"
             );
         }
         // The real channel stays gated — `$NAME` tails can carry
@@ -344,9 +352,9 @@ mod tests {
             "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
             "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
             "letclass=script_head_class(head);",
-            "(head==b\"echo\"||head==b\"history\")&&tail.contains(&b'$'){returnScriptClass::Mutating;}",
+            "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
             "ifhead==b\"history\"{",
-            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
             "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
             "breakscript_stage_class(head,&rest[head_end..]);",
             "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
@@ -380,6 +388,11 @@ mod tests {
             // u33 merged-truth surface.
             "\"expr\"=>cmd_expr",
             "\"let\"=>cmd_let",
+            // Re-aim (g22-r2-corr): REV-1-1's fix — a minted post-
+            // expansion Interactive head re-gates inline through
+            // the armed SCRIPT_CAP window.
+            "ifunsafe{SCRIPT_CAP}&&tc::script_head_class(name.as_bytes())==tc::ScriptClass::Interactive{",
+            "u26_refuse(con,\"script\",\":interactive\")",
         ] {
             assert!(s.contains(m), "shell needle missing: {m}");
         }
@@ -400,7 +413,7 @@ mod tests {
         let recv = mods.last().map(|l| l.trim());
         assert!(
             recv == Some("pub mod r_g22_r1_corr_rev1;")
-                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;"), // Re-aim (u32): the posparams lane lands at END.
+                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;"), // Re-aim (u32): the posparams lane lands at END.  // Re-aim (g22-r2-corr)
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -423,7 +436,7 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (u32): the posparams lane's row may end — own row rebinds.
         assert!(
-            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
+            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),  // Re-aim (g22-r2-corr)
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows

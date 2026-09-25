@@ -912,7 +912,7 @@ mod tests {
                     t.starts_with("| vmm-") ||
                     t.starts_with("| cnode-") ||
                     t.starts_with("| tcb-") ||
-                    t.starts_with("| G") || /* Re-aim (g23) */ t.starts_with("| G23 |") ||
+                    t.starts_with("| G") || /* Re-aim (g23) */ t.starts_with("| G23 |") || t.starts_with("| g22-r2-corr |") ||  // Re-aim (g22-r2-corr)
                     t.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
