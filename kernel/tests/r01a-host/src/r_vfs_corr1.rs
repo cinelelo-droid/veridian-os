@@ -490,7 +490,9 @@ mod tests {
         assert!(
             last.starts_with("| a-vfs-corr |")
                 // Re-aim (vfs-rev-1): the vfs review row may end.
-                || last.starts_with("| vfs-rev-1 |"),
+                || last.starts_with("| vfs-rev-1 |")
+                    // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
+                    || last.starts_with("| audit-evid-1 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -549,7 +551,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfs_corr1;"
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || last.trim() == "pub mod r_vfs_rev1;",
+                || last.trim() == "pub mod r_vfs_rev1;"
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || last.trim() == "pub mod r_evid1;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

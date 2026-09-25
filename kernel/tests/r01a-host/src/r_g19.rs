@@ -453,7 +453,9 @@ mod tests {
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
                 || last.starts_with("| a-vfs-corr |")
                 // Re-aim (vfs-rev-1): the vfs review row may end.
-                || last.starts_with("| vfs-rev-1 |"),
+                || last.starts_with("| vfs-rev-1 |")
+                    // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
+                    || last.starts_with("| audit-evid-1 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -567,7 +569,9 @@ mod tests {
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
                 || last == Some("pub mod r_vfs_corr1;")
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
-                || last == Some("pub mod r_vfs_rev1;"),
+                || last == Some("pub mod r_vfs_rev1;")
+                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+                    || last == Some("pub mod r_evid1;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -649,7 +653,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [45usize, 38, 36, 33, 32, 29, 39, 41, 28] {
+        for n in [46usize, 39, 37, 34, 33, 30, 40, 42, 29] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -657,7 +661,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[45usize, 38, 36, 33, 32, 29, 39, 41, 28]"));
+        assert!(c1.contains("[46usize, 39, 37, 34, 33, 30, 40, 42, 29]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

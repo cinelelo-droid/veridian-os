@@ -9772,3 +9772,12 @@ pub mod r_vfs_corr1;
 //   the dirent byte_len residual posture + union admissions + ledger/
 //   sidecar/recount bookkeeping.
 pub mod r_vfs_rev1;
+
+// ── lane `audit/evid-1` (audit-evid-1): the evidence layer itself —
+//   conformance/fuzz corpus↔expected closed census, the ABI-freeze
+//   enumerable escape surface + presence-only amendment gate, the
+//   verify-* class + self-test coverage census, the ledger
+//   follower-whitelist admit breadth + fn_body over-slice censuses,
+//   the u17 recorded-but-ungated corroboration rows, and this lane's
+//   own ledger/sidecar/report bookkeeping.
+pub mod r_evid1;
