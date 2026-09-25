@@ -350,7 +350,9 @@ mod tests {
                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                 || line.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| U32 |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -456,7 +458,9 @@ mod tests {
                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;"),
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -524,7 +528,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -534,7 +538,7 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"));
+        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -623,7 +627,8 @@ mod tests {
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 2_849);
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
-        assert_eq!(count("shell/src/main.rs"), 11_100);
+        // Re-aim (u32): +306 — positional-param frame + shift.
+        assert_eq!(count("shell/src/main.rs"), 11_406);
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
 }

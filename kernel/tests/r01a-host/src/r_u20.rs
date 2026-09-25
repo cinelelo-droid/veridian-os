@@ -424,7 +424,9 @@ mod tests {
         assert!(
             last.starts_with("| U") || last.starts_with("| g")
             // Re-aim (init-rev-1): the init review lane lands at END.
-            || last.starts_with("| init-rev-1 |"),
+            || last.starts_with("| init-rev-1 |")
+            // Re-aim (u32): the posparams lane lands at END.
+            || last.starts_with("| U32 |"),
             "the last U-ledger U-row must be a `| U`/`| g` wave row (found: {last})"
         );
         let u20 = rows

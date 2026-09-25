@@ -310,21 +310,26 @@ mod tests {
     fn u26_shared_runner_call_sites() {
         let shell = read_anchor(SHELL_MAIN);
         let boot = flat(fn_body(&shell, "fn u26_rc_boot"));
+        // Re-aim (u32): the shared runner gained the positional-args
+        // operand — the boot leg feeds an empty frame (`&[]`).
         assert!(
-            boot.contains("u26_run_file(con,\"rc\",\"tmpfs\",\"rc\",true)"),
+            boot.contains("u26_run_file(con,\"rc\",\"tmpfs\",\"rc\",true,&[])"),
             "u26_rc_boot must run tmp:rc through the shared runner"
         );
         let src = flat(fn_body(&shell, "fn cmd_source"));
+        // Re-aim (u32): `source <name> [args]` binds the frame's argv
+        // — the call sites the parsed tail's slice.
         assert_in_order(
             &src,
             &[
                 "resolve_ns(name)",
-                "u26_run_file(con,\"source\",svc,path,false)",
+                "u26_run_file(con,\"source\",svc,path,false,&args[..argc])",
             ],
         );
         // Usage + the wire name bound are typed refusals.
         for needle in [
-            "refuse_line(con,\"usage:source<name>\");",
+            // Re-aim (u32): usage names the optional arg list.
+            "refuse_line(con,\"usage:source<name>[args]\");",
             "refuse_line(con,\"source:nameexceedsthe32-bytewirebound\");",
         ] {
             assert!(src.contains(needle), "cmd_source missing `{needle}`");
@@ -338,10 +343,11 @@ mod tests {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
             "\"source\"|\".\"=>{returncmd_source(con,",
-            "source/.<name>-runafile'slinesthroughtheshell(tmp:rcalsorunsatstartup)",
-            // Re-aim (u29): the census row tail carries the
-            // dump/scan verbs.
-            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
+            // Re-aim (u32): the source row names the args operand + the
+            // positional bindings.
+            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
+            // Re-aim (u32): the census row tail carries `shift`.
+            "breakcontinuesourcehistoryodhexdumpxxdstringsshift\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -503,7 +509,9 @@ mod tests {
                 // Re-aim (u28): the `| U28` row may end the family.
                 || last.starts_with("| U28")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last.starts_with("| init-rev-1 |"),
+                                || last.starts_with("| init-rev-1 |")
+                                // Re-aim (u32): the posparams lane lands at END.
+                                || last.starts_with("| U32 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -633,7 +641,9 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
                 || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
                 // Re-aim (init-rev-1): the init review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_init_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_init_rev1;")
+                // Re-aim (u32): the posparams lane lands at END.
+                || lib[last_pos..].starts_with("pub mod r_u32;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -720,9 +730,8 @@ mod tests {
             "\"pub mod r_u26;\"",
             "| U26",
             "147_824",
-            // Re-aim (u29): r_u23's needle carries the
-            // dump/scan verbs.
-            "break continue source history od hexdump xxd strings\\\"", // r_u23's HELP needle is a raw string literal
+            // Re-aim (u32): r_u23's needle carries `shift`.
+            "break continue source history od hexdump xxd strings shift\\\"", // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

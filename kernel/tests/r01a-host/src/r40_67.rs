@@ -89,7 +89,9 @@ mod tests {
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                 || roadmap.contains("| vfs3-rev-1 |")
                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                || roadmap.contains("| init-rev-1 |"),
+                                                                                                                                                                                                || roadmap.contains("| init-rev-1 |")
+                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                || roadmap.contains("| U32 |"),
             "the R0.12 scaffold row drifted"
         );
         // Prior close-out sections survive verbatim.

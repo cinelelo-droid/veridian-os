@@ -393,7 +393,9 @@ mod tests {
                 // Re-aim (vfs3-rev-1): the vfs3 review row lands at END.
                 || last.starts_with("| vfs3-rev-1 |")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last.starts_with("| init-rev-1 |"),
+                                || last.starts_with("| init-rev-1 |")
+                                // Re-aim (u32): the posparams lane lands at END.
+                                || last.starts_with("| U32 |"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -541,7 +543,9 @@ mod tests {
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last == Some("pub mod r_vfs3_rev1;")
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                || last == Some("pub mod r_init_rev1;"),
+                                                                                                                                                                || last == Some("pub mod r_init_rev1;")
+                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                || last == Some("pub mod r_u32;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

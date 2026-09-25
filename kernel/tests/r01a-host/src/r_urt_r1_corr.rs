@@ -31,12 +31,12 @@
 //!     marker, and every served word is pattern-verified — a
 //!     drifted cursor surfaces `verified=0`, never silent).
 //!   * F-URT-REV-1-2 verified FIXED at merge — `u5_spawn`'s
-//!     `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+//!     `SHELL_STAGE_LIMIT = 1413` (Re-aim (u32): demand 73) mirrors
 //!     the merged band; no
 //!     `3700..3760`-as-shell-window prose survives (`3760`
 //!     legitimately stays as `SPAWN_POOL_BASE`).
 //!   * F-URT-REV-1-1 dispositioned — the doc-honesty half: the
-//!     span cell is `base:1340,limit:1410` (Re-aim (u29)) exactly
+//!     span cell is `base:1340,limit:1413` (Re-aim (u32)) exactly
 //!     once, the freed
 //!     `3700..3759` band has no permanent occupier (LLM worker
 //!     floors cap at 3696; only the vm-pager's transient
@@ -241,7 +241,7 @@ mod tests {
     // ── F-URT-REV-1-2 + F-URT-REV-1-1: merged-truth cells ─────────
 
     /// F-URT-REV-1-2 verified FIXED at merge (dispositioned here):
-    /// `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+    /// `SHELL_STAGE_LIMIT = 1413` (Re-aim (u32): demand 73) mirrors
     /// the real band limit and
     /// the prose names the U.20 window — no `3700..3760`-as-
     /// shell-window claim survives in u5_spawn (`3760` legitimately
@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1410")); // Re-aim (u29): demand 70
-        assert!(u5.contains("1340..1410")); // Re-aim (u29)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1413")); // Re-aim (u32): demand 73
+        assert!(u5.contains("1340..1413")); // Re-aim (u32)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -268,7 +268,7 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1410` exactly once (U.20's relocation grown
+    /// `base:1340,limit:1413` exactly once (U.20's relocation grown
     /// +5 at U.29 — Re-aim (u29) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
@@ -281,9 +281,9 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(), // Re-aim (u29)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1413,}").count(), // Re-aim (u32)
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1413) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:1065,limit:1128,}",
@@ -321,7 +321,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
-        assert!(pool.contains("1340..1410")); // Re-aim (u29)
+        assert!(pool.contains("1340..1413")); // Re-aim (u32)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 37] = [
+        const FAMILIES: [&str; 38] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -459,6 +459,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             "| vfs3-rev-1",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
+            "| U32 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -488,7 +489,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 57] = [
+        const SUCCESSORS: [&str; 58] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -582,6 +583,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    // Re-aim (u32): the posparams lane lands at END.
+    "pub mod r_u32;",
 ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {

@@ -281,7 +281,7 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1340,1410)`
+    /// The shell's declared stage span is exactly `[1340,1413)`
     /// once (U.29's dump/scan verbs carried the demand 65→70,
     /// growing the window +5 — Re-aim (u29); U.20's 65-slot editor
     /// demand superseded the surveyed
@@ -299,9 +299,9 @@ mod tests {
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(), // Re-aim (u29): demand 70
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1413,}").count(), // Re-aim (u32): demand 73
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1413) exactly once"
         );
         assert!(!loader.contains("stage_span:SlotSpan{base:3700,limit:3760,}"));
         // Budget consumes the spec's declared base — the fence
@@ -343,14 +343,14 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1410"), // Re-aim (u29): demand 70
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1413"), // Re-aim (u32): demand 73
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1410"), // Re-aim (u29): the window grew +5
+            u5.contains("1413"), // Re-aim (u32): the window grew +8
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 37] = [
+        const FAMILIES: [&str; 38] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -503,6 +503,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
+            "| U32 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -535,7 +536,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -631,6 +632,8 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    // Re-aim (u32): the posparams lane lands at END.
+    "pub mod r_u32;",
 ];
 let mods: Vec<&str> = lib
             .lines()

@@ -6794,9 +6794,12 @@ fn cmd_test(con: u64, arg: Option<&[u8]>, bracket: bool) {
 // command's recorded status (`0`/`1`); `$$` emits a literal `$` —
 // the escape for stored text, since write/append/echo/ask/tool
 // bodies DO expand (a literal `$NAME` in payload text rides
-// `$$`); a `$` not followed by `$`/`?`/`{`/name-start stays
-// literal (`cost $5` keeps `$5`). Every bound refuses typed —
-// never a silent truncate.
+// `$$`); a `$` not followed by `$`/`?`/`{`/`#`/`@`/`*`/digit/
+// name-start stays literal (`cost $-5` keeps `$-5`). U32 re-aims
+// the digit case: `$<digit>` is a positional read — inside a
+// `source`d frame it binds an arg, outside it expands empty
+// (`cost $5` mints `cost ` now — escape with `$$5` to keep the
+// literal). Every bound refuses typed — never a silent truncate.
 
 /// The variable table's slot bound — 16 live names.
 const SHELL_VARS_MAX: usize = 16;
@@ -7026,7 +7029,10 @@ enum U19ExpandErr {
 }
 
 /// `$`-expansion for one chain segment — see the U19 header for the
-/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, `$(cmd)`, literal `$`).
+/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, `$(cmd)`, literal `$`)
+/// plus U32's positional reads (`$N`, `${N}`, `$#`, `$@`, `$*`,
+/// `${#}`/`${@}`/`${*}`) — the live `source` frame's args at this
+/// same stage, `0`/empty outside one.
 /// Writes the expanded command into `out`, returns the used length.
 /// `$(cmd)` runs the inner text through `dispatch_line` on `con`
 /// with `SUBST_CAP` armed — the capture splices in normalized.
@@ -7069,6 +7075,24 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
                 }
                 i += 2;
             }
+            // U32 — `$#`/`$@`/`$*` read the innermost live `source`
+            // frame at this SAME stage: the remaining count, and the
+            // remaining args space-joined. Outside any run they read
+            // the empty frame (`$#`→`0`, the joins→``).
+            Some(b'#') => {
+                let mut d = [0u8; 3];
+                let dl = u32_pos_count_bytes(&mut d);
+                if !emit(&mut w, &d[..dl]) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
+            Some(b'@') | Some(b'*') => {
+                if !emit(&mut w, u32_pos_joined()) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
             // `${NAME}` — braces bound the name; no `}` is the
             // unterminated refusal.
             Some(b'{') => {
@@ -7079,8 +7103,30 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
                 let Some(close) = close else {
                     return Err(U19ExpandErr::Unterminated);
                 };
-                if !emit(&mut w, u19_lookup(&seg[i + 2..close])) {
-                    return Err(U19ExpandErr::TooLong);
+                // U32 — braces also bound the positional reads:
+                // `${N}` (all digits) is arg N of the live frame;
+                // `${#}`/`${@}`/`${*}` are the count/joined twins of
+                // the unbraced forms. Anything else stays a name
+                // lookup (`${#foo}` is NOT POSIX length — a name
+                // lookup that misses empty like any other).
+                let name = &seg[i + 2..close];
+                if name == b"#" {
+                    let mut d = [0u8; 3];
+                    let dl = u32_pos_count_bytes(&mut d);
+                    if !emit(&mut w, &d[..dl]) {
+                        return Err(U19ExpandErr::TooLong);
+                    }
+                } else {
+                    let val: &[u8] = if let Some(n) = u32_pos_index(name) {
+                        u32_pos(n)
+                    } else if name == b"@" || name == b"*" {
+                        u32_pos_joined()
+                    } else {
+                        u19_lookup(&seg[i + 2..close])
+                    };
+                    if !emit(&mut w, val) {
+                        return Err(U19ExpandErr::TooLong);
+                    }
                 }
                 i = close + 1;
             }
@@ -7153,8 +7199,20 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
                 }
                 i = close + 1;
             }
+            // U32 — `$N` unbraced is ONE positional digit: `$12`
+            // reads arg 1 then a literal `2` (the `${12}` brace is
+            // the two-digit form). `$0`/past-the-end read empty, and
+            // outside any `source` run every `$<digit>` reads empty
+            // — the positional read supersedes U19's literal-digit
+            // fold.
+            Some(c) if c.is_ascii_digit() => {
+                if !emit(&mut w, u32_pos((c - b'0') as usize)) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
             // `$NAME` — a name-start char begins a name scan;
-            // anything else leaves the `$` literal (`$5`, `$-`).
+            // anything else leaves the `$` literal (`$-`, `$x-`).
             Some(c) if c.is_ascii_alphabetic() || c == b'_' => {
                 let mut j = i + 2;
                 while j < seg.len()
@@ -9073,7 +9131,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings shift";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -9104,7 +9162,8 @@ fn cmd_help(con: u64) {
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
-    con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
+    con_line(con, "  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp:rc also runs at startup)");
+    con_line(con, "  shift [n] - rotate the live source frame's positional args (past the count refuses)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
@@ -9297,6 +9356,9 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "source" | "." => {
             return cmd_source(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
         }
+        // ─── U32 positional params — `shift` rotates the innermost
+        // live `source` frame's arg base ───
+        "shift" => cmd_shift(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "history" => cmd_history(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U29 byte-dump + printable-scan verbs (A-U29-DUMP) —
         // the same `from_utf8(..).ok()` arg fold every `&str` verb
@@ -9440,7 +9502,7 @@ fn u26_dispatch_row(con: u64, verb: &str, startup: bool, line: &[u8]) -> bool {
 /// chains, pipes, the U23 constructs all work inside a sourced
 /// file). Returns `keep` — `false` only when a dispatched row
 /// carried the quit family on a mid-session leg.
-fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> bool {
+fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool, args: &[&str]) -> bool {
     // The third in-flight run refuses BEFORE the epoch/CMD_FAILED
     // resets — a refused run isn't a run (no census row; the
     // enclosing line's own verdict stands via CMD_FAILED).
@@ -9448,6 +9510,12 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
         u26_refuse(con, verb, ": too deep");
         return true;
     }
+    // U32 — the run's positional frame installs at its own depth
+    // slot (SOURCE_DEPTH at entry IS the run's index). A nested
+    // `source` writes the NEXT slot, so the caller's frame survives
+    // untouched and reads back the moment the inner run returns —
+    // POSIX save/restore is structural here, no copy back.
+    u32_pos_install(unsafe { SOURCE_DEPTH }, args);
     // The run's `$?` starts clean — an empty file or a missing-at-
     // boot rc is a success; the last dispatched row's verdict lands
     // the flag at the next prompt (the carried last-command rule).
@@ -9657,29 +9725,267 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
     keep
 }
 
-/// `source <name>` / `. <name>` — run a file through the shared
-/// runner mid-session (POSIX `.`): same context as the REPL —
-/// exports set inside are session-visible, `break`/`continue` ride
-/// the caller's loop flag like any line, `exit` propagates.
-fn cmd_source(con: u64, name: Option<&str>) -> bool {
-    let Some(name) = name else {
-        refuse_line(con, "usage: source <name>");
-        return true;
+/// `source <name> [args…]` / `. <name> [args…]` — run a file
+/// through the shared runner mid-session (POSIX `.`): same context
+/// as the REPL — exports set inside are session-visible,
+/// `break`/`continue` ride the caller's loop flag like any line,
+/// `exit` propagates. U32: the whitespace-cut tail binds the run's
+/// positional frame (`$1..$N`, `$#`, `$@`/`$*`) — a list past
+/// SOURCE_ARGV_MAX refuses `source: too many args`, never a silent
+/// truncate.
+fn cmd_source(con: u64, arg: Option<&str>) -> bool {
+    let arg = arg.unwrap_or("").trim();
+    // The first whitespace-cut word is the script; the tail is the
+    // frame's argv.
+    let (name, tail) = match arg.split_once(' ') {
+        Some((n, t)) => (n, t.trim_start()),
+        None => (arg, ""),
     };
+    if name.is_empty() {
+        refuse_line(con, "usage: source <name> [args]");
+        return true;
+    }
     let (svc, path) = resolve_ns(name);
     if path.len() > VFS_NAME_CAP || path.is_empty() {
         refuse_line(con, "source: name exceeds the 32-byte wire bound");
         return true;
     }
-    u26_run_file(con, "source", svc, path, false)
+    // The arg list is a small bound — the SOURCE_ARGV_MAX'th-plus
+    // word is a typed refusal, and empty words (space runs) never
+    // count.
+    let mut args: [&str; SOURCE_ARGV_MAX] = [""; SOURCE_ARGV_MAX];
+    let mut argc = 0usize;
+    for w in tail.split(' ') {
+        if w.is_empty() {
+            continue;
+        }
+        if argc >= SOURCE_ARGV_MAX {
+            con_write(con, b"source");
+            refuse_line(con, ": too many args");
+            return true;
+        }
+        args[argc] = w;
+        argc += 1;
+    }
+    u26_run_file(con, "source", svc, path, false, &args[..argc])
 }
 
 /// The startup leg — `tmp:rc` through the shared runner BEFORE the
 /// REPL's first prompt (never after). Missing is silent-success;
 /// the returned `keep` is always true — the boot leg swallows the
 /// quit family itself so a stray `exit` can't wedge the shell.
+/// rc gets an empty frame — `$1`/`$#`/`$@` inside it read the
+/// documented empty expansion.
 fn u26_rc_boot(con: u64) {
-    let _ = u26_run_file(con, "rc", "tmpfs", "rc", true);
+    let _ = u26_run_file(con, "rc", "tmpfs", "rc", true, &[]);
+}
+
+// ── U32: positional parameters — `source <name> [args…]` binds
+// `$1..$N`, `$#`, `$@`/`$*`, `shift [n]` ─────────────────────────
+//
+// A sourced script is a function-by-convention: `source tmp:greet
+// Alice` runs tmp:greet's lines with `$1`=`Alice`. The frame lives
+// at the run's SOURCE_DEPTH slot — inner runs write the NEXT slot,
+// so a nested `source` never has to save or restore anything: the
+// outer frame reads back the moment the inner run ends (the POSIX
+// shape). Outside any run the frame is empty — `$1`→``, `$#`→`0`,
+// `$@`→`` — and `$$` stays the literal-`$` escape ahead of them.
+// Positional vars expand inside `u19_expand` at the EXISTING `$VAR`
+// stage — inside `$(...)` the enclosing frame is still the
+// innermost live one, so captures see it (e.g. `echo $(echo $1)`).
+//
+// Bounds are all typed refusals, never silent truncates: arg lists
+// past SOURCE_ARGV_MAX refuse `source: too many args`; `shift`
+// past the remaining count refuses `shift: past count` (POSIX's
+// failure); a non-numeric `shift` operand refuses `shift: bad
+// count`; the run-depth bound stays U26's `source: too deep`. The
+// arena is LINE_CAP — the tail rode in on a ≤LINE_CAP line, so the
+// single-space join can never overflow it.
+//
+// `set`/`export`/`unset` cannot touch the frame — their names are
+// `[A-Za-z_]`-shaped while positions are digits, so `unset 1` is
+// the existing `unset: malformed name` refusal and `unset $1`
+// expands arg 1's VALUE first, unsets that var, never the frame
+// (the POSIX posture — positional params are unsettable-immune).
+
+/// `source`'s arg-list bound — a 17th word refuses
+/// `source: too many args`.
+const SOURCE_ARGV_MAX: usize = 16;
+/// The args arena per in-flight depth slot — the tail re-joined on
+/// single spaces (the `$@`/`$*` wire shape verbatim).
+static mut POS_ARGV: [[u8; LINE_CAP]; SOURCE_DEPTH_MAX] =
+    [[0; LINE_CAP]; SOURCE_DEPTH_MAX];
+/// Per-arg start offsets inside the slot's arena — arg i ends at
+/// the next offset - 1 (the join space) or the used length.
+static mut POS_ARGV_OFF: [[u8; SOURCE_ARGV_MAX]; SOURCE_DEPTH_MAX] =
+    [[0; SOURCE_ARGV_MAX]; SOURCE_DEPTH_MAX];
+/// Arena used bytes per slot (≤ LINE_CAP — the line's own bound).
+static mut POS_ARGV_LEN: [u8; SOURCE_DEPTH_MAX] = [0; SOURCE_DEPTH_MAX];
+/// Arg count per slot (≤ SOURCE_ARGV_MAX).
+static mut POS_ARGC: [usize; SOURCE_DEPTH_MAX] = [0; SOURCE_DEPTH_MAX];
+/// The `shift` base per slot — `$1` reads arg[base], `$#` counts
+/// `argc - base`.
+static mut POS_BASE: [usize; SOURCE_DEPTH_MAX] = [0; SOURCE_DEPTH_MAX];
+
+/// The innermost live frame's slot — `None` outside any `source`
+/// run (every positional read folds through this empty frame).
+fn u32_frame() -> Option<usize> {
+    match unsafe { SOURCE_DEPTH } {
+        0 => None,
+        d => Some(d - 1),
+    }
+}
+
+/// Positional arg `k` (1-based) of the innermost live frame — empty
+/// on no frame, on `$0`, or on an index the frame/shift doesn't
+/// reach.
+fn u32_pos(k: usize) -> &'static [u8] {
+    let Some(d) = u32_frame() else { return b""; };
+    if k == 0 {
+        return b"";
+    }
+    let (argc, base) = unsafe { (POS_ARGC[d], POS_BASE[d]) };
+    let idx = base + k - 1;
+    if idx >= argc {
+        return b"";
+    }
+    let (off, len) =
+        unsafe { (POS_ARGV_OFF[d][idx] as usize, POS_ARGV_LEN[d] as usize) };
+    let end = if idx + 1 < argc {
+        (unsafe { POS_ARGV_OFF[d][idx + 1] as usize }) - 1
+    } else {
+        len
+    };
+    let argv = unsafe { &*(&raw const POS_ARGV) };
+    &argv[d][off..end]
+}
+
+/// `$#` — the frame's remaining count (`0` outside any run and
+/// after every arg shifted away).
+fn u32_pos_count() -> usize {
+    match u32_frame() {
+        Some(d) => {
+            let (argc, base) = unsafe { (POS_ARGC[d], POS_BASE[d]) };
+            argc.saturating_sub(base)
+        }
+        None => 0,
+    }
+}
+
+/// `$#`'s decimal bytes into `buf` — the count is ≤ SOURCE_ARGV_MAX
+/// so a 3-byte scratch always fits (`print_dec`'s fold, buffer-side
+/// for `emit`).
+fn u32_pos_count_bytes(buf: &mut [u8; 3]) -> usize {
+    let mut n = u32_pos_count();
+    let mut i = 3usize;
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    let l = 3 - i;
+    buf.copy_within(i..3, 0);
+    l
+}
+
+/// `$@`/`$*` — the frame's remaining args space-joined (the arena's
+/// own wire shape); empty outside any run or past the shift base.
+fn u32_pos_joined() -> &'static [u8] {
+    let Some(d) = u32_frame() else { return b""; };
+    let (argc, base, len) =
+        unsafe { (POS_ARGC[d], POS_BASE[d], POS_ARGV_LEN[d] as usize) };
+    if base >= argc {
+        return b"";
+    }
+    let off = unsafe { POS_ARGV_OFF[d][base] as usize };
+    let argv = unsafe { &*(&raw const POS_ARGV) };
+    &argv[d][off..len]
+}
+
+/// All-digits → the positional index for the `${N}` braces arm
+/// (`None` on empty or any non-digit byte — those stay a name
+/// lookup). Saturating: a long digit tail can never wrap.
+fn u32_pos_index(name: &[u8]) -> Option<usize> {
+    if name.is_empty() {
+        return None;
+    }
+    let mut v = 0usize;
+    for &b in name {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        v = v.saturating_mul(10).saturating_add((b - b'0') as usize);
+    }
+    Some(v)
+}
+
+/// Install the run's frame at slot `d` — args re-join single-spaced
+/// into the slot's arena (the `$@`/`$*` read), offsets mark each
+/// arg, the shift base starts at 0.
+fn u32_pos_install(d: usize, args: &[&str]) {
+    let argv = unsafe { &mut *(&raw mut POS_ARGV) };
+    let offs = unsafe { &mut *(&raw mut POS_ARGV_OFF) };
+    let mut len = 0usize;
+    for (i, a) in args.iter().enumerate() {
+        if i > 0 {
+            argv[d][len] = b' ';
+            len += 1;
+        }
+        offs[d][i] = len as u8;
+        argv[d][len..len + a.len()].copy_from_slice(a.as_bytes());
+        len += a.len();
+    }
+    unsafe {
+        POS_ARGV_LEN[d] = len as u8;
+        POS_ARGC[d] = args.len();
+        POS_BASE[d] = 0;
+    }
+}
+
+/// `shift [n]` — rotate the innermost live frame: `n` args drop and
+/// `$1` re-points at the old `$n+1`. No arg is `shift 1`; `shift 0`
+/// is a no-op success; `n` past the remaining count is POSIX's
+/// failure — a typed `shift: past count` refusal, never a silent
+/// clamp. Outside any run the count is `0`, so a nonzero `shift`
+/// refuses the same way; a non-numeric operand is
+/// `shift: bad count`.
+fn cmd_shift(con: u64, arg: Option<&str>) {
+    let arg = arg.unwrap_or("").trim();
+    let n = if arg.is_empty() {
+        1
+    } else {
+        match u32_pos_index(arg.as_bytes()) {
+            Some(v) => v,
+            None => {
+                con_write(con, b"shift");
+                refuse_line(con, ": bad count");
+                return;
+            }
+        }
+    };
+    if n == 0 {
+        // POSIX's no-op success — even outside any frame.
+        return;
+    }
+    let Some(d) = u32_frame() else {
+        con_write(con, b"shift");
+        refuse_line(con, ": past count");
+        return;
+    };
+    let (argc, base) = unsafe { (POS_ARGC[d], POS_BASE[d]) };
+    if n > argc - base {
+        con_write(con, b"shift");
+        refuse_line(con, ": past count");
+        return;
+    }
+    unsafe { POS_BASE[d] = base + n; }
+    // The COM1 marker is the TCG leg's record — like `var set`'s.
+    print("[SHELL] shift ");
+    print_dec(n as u64);
+    print("\n");
 }
 
 // ── U28: command history — the in-RAM ring + `!` re-execution ────

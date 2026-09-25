@@ -199,10 +199,10 @@ mod tests {
         ] {
             assert!(f.contains(arm), "dispatch arm missing `{arm}`");
         }
-        // HELP_TEXT's census row carries the four after `history`.
+        // Re-aim (u32): the census row tail carries `shift`.
         assert!(
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstrings\""),
-            "HELP_TEXT census row missing the dump/scan verbs"
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringsshift\""),
+            "HELP_TEXT census row missing shift"
         );
         // The dedicated help row is verbatim.
         assert!(
@@ -541,7 +541,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                 || last == Some("pub mod r_init_rev1;")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last == Some("pub mod r_init_rev1;"),
+                                || last == Some("pub mod r_init_rev1;")
+                                // Re-aim (u32): the posparams lane lands at END.
+                                || last == Some("pub mod r_u32;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -613,9 +615,17 @@ mod tests {
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
+        // Re-aim (u32): a successor's row may be last — the field
+        // census binds this lane's OWN row instead of the tail.
+        let own = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| U29"))
+            .expect("own ledger row missing");
         for cell in [
             "u/29-hexdump",
             "u29.cmd.txt",
@@ -626,7 +636,7 @@ mod tests {
             "xxd",
             "strings",
         ] {
-            assert!(last.contains(cell), "U29 row missing `{cell}`");
+            assert!(own.contains(cell), "U29 row missing `{cell}`");
         }
         // Ledger history preserved — U28's row still there.
         assert!(
@@ -714,7 +724,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["63", "56", "54", "51", "50", "47", "57", "59", "46"] {
+        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -730,21 +740,23 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"),
+                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
                 "{file} literal size table not re-derived"
             );
         }
         // The HELP needles carry the dump/scan verbs (u23's raw
         // string, u26's flat + asserted needles, u28's both).
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
+        // Re-aim (u32): r_u23's HELP needle carries `shift`.
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings"),
+            u23.contains("break continue source history od hexdump xxd strings shift"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
+        // Re-aim (u32): r_u26's HELP needles carry `shift`.
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstrings",
-            "break continue source history od hexdump xxd strings",
+            "breakcontinuesourcehistoryodhexdumpxxdstringsshift",
+            "break continue source history od hexdump xxd strings shift",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
@@ -774,7 +786,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2136)", "(SHELL, 11100)", "Re-aim (u29)"] {
+        for needle in ["(ASTOOL, 2136)", "(SHELL, 11406)", "Re-aim (u29)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

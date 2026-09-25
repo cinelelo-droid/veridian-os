@@ -2390,7 +2390,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // Slots: the free band above the door + the U11-freed pool
     // window (1059..1129 — the pool territory relocated to
     // 3760..3888; re-surveyed for the shell's U.20 window and
-    // vacant again — the demand's edge landed at 1340..1405),
+    // vacant again — the demand's edge landed at 1340..1413),
     // below the transient rodata window
     // (1200). Pair 1130/1131; service staging tail 1132..1137 (the
     // 892..897 pattern); anchor base 1138
@@ -2441,7 +2441,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 1340..1410 — the FIFTH move for
+    // requests). Staging window 1340..1413 — the FIFTH move for
     // this spec: the window was 944..999 (demand 50 at U.4), then
     // the U8 kill/status/budget surface moved it to 3700..3760,
     // the a-urt-corr wave moved it to 1065..1128 (the U11-freed
@@ -2469,7 +2469,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // (65 PT_LOAD + 4 stack + DDENV) — the band extended one
     // slot upward to 1340..1410, still inside the same
     // surveyed-free span (the llm idx-1 floor at 1500 keeps 90
-    // slots of headroom). The agent bands' contiguous claim is
+    // slots of headroom). U.32's positional-parameter frame
+    // (the `source` argv surface + `shift` verb) carried the
+    // real demand to 73 — the band extended three slots
+    // upward to 1340..1413, still inside the same
+    // surveyed-free span. The agent bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
     // idx-0 still binds at vfs's 600 — and the vacated
     // 3700..3760 returns to the radix-top free span (the
@@ -2483,7 +2487,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1410,
+            limit: 1413,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

@@ -359,7 +359,9 @@ mod tests {
             assert!(
                 later.starts_with('G') || later.starts_with("audit") || later.starts_with("a-")
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || later.starts_with("| init-rev-1 |"),
+                || later.starts_with("| init-rev-1 |")
+                // Re-aim (u32): the posparams lane lands at END.
+                || later.starts_with("| U32 |"),
                 "unexpected ledger row after audit-g1: {later}"
             );
         }

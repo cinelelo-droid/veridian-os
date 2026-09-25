@@ -1,0 +1,162 @@
+timestamp_start=2026-09-25T07:25:38+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u32-posparams.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u32-posparams.com1.in, guest TX drained from kernel/logs/solo-integration/u32-posparams.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (source-arg + shift rows listed); Phase A fixtures 'echo echo $$1 $$# $$@ > tmp:s' + braces/'$12'/subst fixture files via '$$' literal-dollar escapes (<=4 live under the tmpfs table bound); outside-frame 'echo A=$1,B=$#,C=$@' -> 'A=,B=0,C=' + 'echo zero=$0' -> 'zero='; source legs 'source tmp:s a b c' -> 'a 3 a b c', 'source tmp:s x' -> 'x 1 x', 'source tmp:b a b c' -> 'A=a,B=3,C=a b c' (braces ${1}/${#}/${@}), 'source tmp:d a b' -> 'a2' ($12 = arg1 + literal 2), 'source tmp:c a b' -> 'a-2' ($(...) sees the enclosing frame), 'source tmp:s' -> argc-0 ' 0 '; rm cleanups; Phase B nested 'source tmp:o A B' -> 'in1=P cnt=2 rest=P Q' + 'source: too deep' (third frame refuses) + 'out=A/A B' (caller frame restored); Phase C 'source tmp:h a b c d' -> 'a b c'/'[SHELL] shift 1'/'b c 3'/'[SHELL] shift 2'/'d 1' + 'source tmp:p a b' -> 'shift: past count'; refusal legs 'shift 9' -> 'shift: past count', 'shift zz' -> 'shift: bad count', 'shift 0' -> no-op, 'source tmp:m <17 args>' -> 'source: too many args', 'source' -> 'usage: source <name> [args]', 'unset 1' -> 'unset: malformed name', 'echo cost-$$5' -> 'cost-$5'; rm cleanups + 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:25:38 up  2:00,  0 users,  load average: 0.49, 1.08, 1.21
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u32-posparams.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u32-esp -drive file=/tmp/u32-disks/u32_d1.89004.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u32.Q0xjO1.fd -display none
+note=TCG emulated-evidence for Track U.32 — positional parameters for sourced scripts: 'source tmp:s a b c' installs a bounded frame (SOURCE_ARGV_MAX=16 over SOURCE_DEPTH_MAX=2 slots — the existing depth bound) pinning $1..$N, '$#' count, '$@'/'$*' join at the EXISTING '$VAR' stage ('$$' stays the pid-literal escape, '$$'-supersession: '$<digit>' reads the frame, '$0' is empty); nested 'source' saves/restores the caller's frame (own-frame POSIX semantics — the third run hits 'source: too deep'); 'shift [n]' rotates base+=[n] with typed refusals 'shift: past count'/'shift: bad count' (no-arg = 1, 0 = no-op); braces forms ${1}/${#}/${@}; '$(...)' sees the enclosing frame; set/export/unset never touch the frame ('unset 1' -> 'unset: malformed name', 'unset $1' unsets the expanded var — POSIX-faithful, documented); outside any frame params expand empty/0; all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@567 -> [CONSOLE] irq4 fired@736
+iter1_order_pair_ok=[CONSOLE] close ack@746 -> [SHELL] console hello ack ver=1@748
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@793 -> [ASSIST] WGT_OPEN name=model.gguf@796
+iter1_order_pair_ok=[SPAWN] door thread armed@587 -> [SPAWN] registered as pm@611
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@748 -> [SHELL] tmpfs epoch bound@756
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@756 -> [SHELL] rc name=rc@757
+iter1_order_pair_ok=[SHELL] rc name=rc@757 -> [SHELL] rc: no file@764
+iter1_order_pair_ok=[SHELL] rc: no file@764 -> rc_lines=0 rc_err=0@765
+iter1_order_pair_ok=rc_lines=0 rc_err=0@765 -> [SHELL] prompt up@768
+iter1_order_pair_ok=[TMPFS] serving door=97@579 -> [SHELL] cmd=help@805
+iter1_order_pair_ok=[SHELL] prompt up@768 -> [SHELL] cmd=help@805
+iter1_order_pair_ok=[SHELL] cmd=help@805 -> [SHELL] cmd=echo@1045
+iter1_order_pair_ok=[SHELL] cmd=echo@1045 -> wrote 14 bytes to tmp:s@1047
+iter1_order_pair_ok=wrote 14 bytes to tmp:s@1047 -> wrote 26 bytes to tmp:b@1097
+iter1_order_pair_ok=wrote 26 bytes to tmp:b@1097 -> wrote 11 bytes to tmp:d@1130
+iter1_order_pair_ok=wrote 11 bytes to tmp:d@1130 -> appended 13 bytes to tmp:d@1166
+iter1_order_pair_ok=appended 13 bytes to tmp:d@1166 -> wrote 19 bytes to tmp:c@1209
+iter1_order_pair_ok=wrote 19 bytes to tmp:c@1209 -> A=,B=0,C=@1236
+iter1_order_pair_ok=A=,B=0,C=@1236 -> zero=@1254
+iter1_order_pair_ok=zero=@1254 -> [SHELL] cmd=source@1277
+iter1_order_pair_ok=a 3 a b c@1281 -> x 1 x@1306
+iter1_order_pair_ok=x 1 x@1306 -> A=a,B=3,C=a b c@1335
+iter1_order_pair_ok=A=a,B=3,C=a b c@1335 -> qqa2@1362
+iter1_order_pair_ok=qqa2@1362 -> argc=2@1364
+iter1_order_pair_ok=argc=2@1364 -> a-2@1392
+iter1_order_pair_ok=a-2@1392 -> qq2@1415
+iter1_order_pair_ok=qq2@1415 -> argc=0@1417
+iter1_order_pair_ok=argc=0@1417 -> [SHELL] cmd=rm@1432
+iter1_order_pair_ok=[SHELL] cmd=rm@1432 -> wrote 27 bytes to tmp:i@1532
+iter1_order_pair_ok=wrote 27 bytes to tmp:i@1532 -> appended 15 bytes to tmp:i@1569
+iter1_order_pair_ok=appended 15 bytes to tmp:i@1569 -> wrote 10 bytes to tmp:e@1600
+iter1_order_pair_ok=wrote 10 bytes to tmp:e@1600 -> wrote 17 bytes to tmp:o@1638
+iter1_order_pair_ok=wrote 17 bytes to tmp:o@1638 -> appended 15 bytes to tmp:o@1677
+iter1_order_pair_ok=appended 15 bytes to tmp:o@1677 -> in1=P cnt=2 rest=P Q@1707
+iter1_order_pair_ok=in1=P cnt=2 rest=P Q@1707 -> source: too deep@1709
+iter1_order_pair_ok=source: too deep@1709 -> out=A/A B@1714
+iter1_order_pair_ok=out=A/A B@1714 -> wrote 14 bytes to tmp:h@1800
+iter1_order_pair_ok=wrote 14 bytes to tmp:h@1800 -> wrote 8 bytes to tmp:p@1962
+iter1_order_pair_ok=w x y@1993 -> [SHELL] shift 1@1995
+iter1_order_pair_ok=[SHELL] shift 1@1995 -> x y 3@1997
+iter1_order_pair_ok=x y 3@1997 -> [SHELL] shift 2@1999
+iter1_order_pair_ok=[SHELL] shift 2@1999 -> z 1@2001
+iter1_order_pair_ok=z 1@2001 -> shift: past count@2028
+iter1_order_pair_ok=shift: past count@2028 -> shift: bad count@2089
+iter1_order_pair_ok=shift: bad count@2089 -> source: too many args@2161
+iter1_order_pair_ok=source: too many args@2161 -> usage: source <name>@2173
+iter1_order_pair_ok=usage: source <name>@2173 -> unset: malformed name@2186
+iter1_order_pair_ok=unset: malformed name@2186 -> cost-$5@2205
+iter1_order_pair_ok=cost-$5@2205 -> [SHELL] cmd=exit@2214
+iter1_order_pair_ok=[SHELL] cmd=exit@2214 -> [SHELL] parked@2216
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=wrote 14 bytes to tmp:s
+iter1_detail_found=wrote 26 bytes to tmp:b
+iter1_detail_found=wrote 11 bytes to tmp:d
+iter1_detail_found=appended 13 bytes to tmp:d
+iter1_detail_found=wrote 19 bytes to tmp:c
+iter1_detail_found=wrote 27 bytes to tmp:i
+iter1_detail_found=appended 15 bytes to tmp:i
+iter1_detail_found=wrote 10 bytes to tmp:e
+iter1_detail_found=wrote 17 bytes to tmp:o
+iter1_detail_found=appended 15 bytes to tmp:o
+iter1_detail_found=wrote 14 bytes to tmp:h
+iter1_detail_found=appended 6 bytes to tmp:h
+iter1_detail_found=appended 14 bytes to tmp:h
+iter1_detail_found=appended 9 bytes to tmp:h
+iter1_detail_found=appended 11 bytes to tmp:h
+iter1_detail_found=wrote 8 bytes to tmp:p
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=A=,B=0,C=
+iter1_detail_found=zero=
+iter1_detail_found=a 3 a b c
+iter1_detail_found=x 1 x
+iter1_detail_found=A=a,B=3,C=a b c
+iter1_detail_found=qqa2
+iter1_detail_found=argc=2
+iter1_detail_found=a-2
+iter1_detail_found=qq2
+iter1_detail_found=argc=0
+iter1_detail_found=in1=P cnt=2 rest=P Q
+iter1_detail_found=source: too deep
+iter1_detail_found=out=A/A B
+iter1_detail_found=w x y
+iter1_detail_found=[SHELL] shift 1
+iter1_detail_found=x y 3
+iter1_detail_found=[SHELL] shift 2
+iter1_detail_found=z 1
+iter1_detail_found=shift: past count
+iter1_detail_found=shift: bad count
+iter1_detail_found=source: too many args
+iter1_detail_found=usage: source <name>
+iter1_detail_found=unset: malformed name
+iter1_detail_found=cost-$5
+iter1_detail_found=[SHELL] cmd=source
+iter1_detail_found=[SHELL] cmd=shift
+iter1_detail_found=[SHELL] cmd=rm
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_source_cmd_count=13
+iter1_shift_cmd_count=6
+iter1_shift_mark_count=2
+iter1_past_count_count=2
+iter1_bad_count_count=1
+iter1_too_many_args_count=1
+iter1_too_deep_count=1
+iter1_wrote_count=10
+iter1_appended_count=7
+iter1_rm_cmd_count=9
+iter1_unset_malformed_count=1
+iter1_usage_source_count=1
+iter1_not_found_count=0
+iter1_epoch_released_count=27
+iter1_shell_cmd_count=64
+iter1_prompt_count=45
+iter1_rx_byte_count=857
+iter1_busy_err_count=26
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=51b9377c72161f5d8b49c583aeed9b063b375318ef9c933d148f9046cdd21edb
+timestamp_end=2026-09-25T08:55:39+00:00
+exit_status=0
+VERDICT=PASS — U32 positional-parameter legs green: $1/$#/$@/${}-forms/$12/$(..) binds, nested frames + too-deep + restore, shift rotations + typed refusals on the wire

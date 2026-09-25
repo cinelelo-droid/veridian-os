@@ -556,7 +556,9 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_vfs3_rev1;"
             // Re-aim (init-rev-1): the init review lane lands at END.
-            || last_mod.trim() == "pub mod r_init_rev1;",
+            || last_mod.trim() == "pub mod r_init_rev1;"
+            // Re-aim (u32): the posparams lane lands at END.
+            || last_mod.trim() == "pub mod r_u32;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

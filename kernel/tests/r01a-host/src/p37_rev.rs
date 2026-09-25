@@ -521,7 +521,9 @@ mod tests {
             last.starts_with("| 37-rev |")
                     || last.starts_with("| g")
                     // Re-aim (init-rev-1): the init review lane lands at END.
-                                        || last.starts_with("| init-rev-1 |"),
+                                        || last.starts_with("| init-rev-1 |")
+                                        // Re-aim (u32): the posparams lane lands at END.
+                                        || last.starts_with("| U32 |"),
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(

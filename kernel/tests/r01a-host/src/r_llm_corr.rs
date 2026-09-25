@@ -477,7 +477,9 @@ mod tests {
                     next_row.starts_with("| G") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-")
                     || next_row.starts_with("| g")
                     // Re-aim (init-rev-1): the init review lane row lands at END.
-                    || next_row.starts_with("| init-rev-1 |"),
+                    || next_row.starts_with("| init-rev-1 |")
+                    // Re-aim (u32): the posparams lane lands at END.
+                    || next_row.starts_with("| U32 |"),
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

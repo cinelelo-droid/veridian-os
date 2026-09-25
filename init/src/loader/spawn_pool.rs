@@ -9,8 +9,8 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1410` (the U.20 relocation grown five
-//!     slots at U.29's demand 70 — the a-urt-corr band at
+//! `1340..1413` (the U.20 relocation grown eight
+//!     slots at U.32's demand 73 — the a-urt-corr band at
 //! `1065..1128` could not hold the editor's demand 65 in 63 slots;
 //! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
 //! window), the virtio driver window is 2820, agent-3's contiguous
@@ -33,7 +33,7 @@
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
 //!     relocation, briefly the shell's stage span at `1065..1128`
 //!     (a-urt-corr), then surveyed vacant again when U.20's demand
-//!     65 didn't fit and the shell moved to `1340..1409`; the tmpfs
+//!     65 didn't fit and the shell moved to `1340..1413`; the tmpfs
 //!     band at `1130..1199` beside it is untouched);
 //!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
@@ -103,7 +103,8 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// is surveyed free; the shell window itself moved again at U.20
 /// to the band above the transient rodata — 1340..1405,
 /// extended to 1340..1409 at a-shell-corr's demand 69,
-/// then 1340..1410 at U.29's demand 70).
+/// then 1340..1410 at U.29's demand 70, then 1340..1413
+/// at U.32's demand 73).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
@@ -113,7 +114,7 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// `1065..1129` was re-surveyed for the shell's U.20 window and
 /// stays vacant (a slot short of the demand — the 1340..1409 band
 /// above the transient rodata windows owns it; the window is now
-/// 1340..1410 at U.29's demand 70).
+/// 1340..1413 at U.32's demand 73).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded
 /// raise: 4 bands. The declared bound is the band territory — 4 × 32

@@ -648,7 +648,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -718,7 +720,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                || last.trim() == "pub mod r_u32;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -800,7 +804,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -819,7 +823,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"),
+                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
                 "{file} size-table literal not re-derived"
             );
         }

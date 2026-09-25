@@ -465,7 +465,7 @@ mod tests {
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -512,7 +512,9 @@ mod tests {
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
         // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
@@ -613,7 +615,9 @@ mod tests {
                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;"),
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"),
             "r_evid_r1_corr is not the last module"
         );
         assert_eq!(

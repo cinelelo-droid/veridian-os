@@ -490,10 +490,10 @@ mod tests {
             assert!(f.contains(needle), "dispatch missing `{needle}`");
         }
         assert!(
-            // Re-aim (u29): the dump-verbs lane appended
-            // `od hexdump xxd strings` to the census row.
-            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings\""),
-            "HELP_TEXT census row missing the control verbs (U29 appended the dump/scan verbs)"
+            // Re-aim (u32): the posparams lane appended ` shift`
+            // to the census row.
+            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings shift\""),
+            "HELP_TEXT census row missing the control verbs (U32 appended shift)"
         );
         for row in [
             "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)",
@@ -731,7 +731,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 40] = [
+        const SUCCESSORS: [&str; 41] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -806,6 +806,7 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    "pub mod r_u32;",
 ];
 for m in &mods[mine + 1..] {
             assert!(

@@ -474,7 +474,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "a-shell-corr row lost its row-family shape"
         );
         for needle in [

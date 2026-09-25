@@ -346,12 +346,13 @@ mod tests {
             .map(|n| src.matches(n).count())
             .sum::<usize>();
         }
-        // At bdfb8ecc+u29: | i=88 | u=56 | U=114 | g=87 (345 single-char
-        // admits) across 98 pin files; broad 2-3-char admits = 287
+        // At bdfb8ecc+u32: | U admits 115 (+1 — r_u32's own last-row
+        // pin carries `starts_with("| U")`) across 99 pin files;
+        // broad 2-3-char admits = 287
         // (| sys=87 | sch=40 | corr=52 | contrib=54 | lo-=54).
-        assert_eq!(singles, 345, "single-char ledger admits drifted");
+        assert_eq!(singles, 346, "single-char ledger admits drifted");
         assert_eq!(broad, 287, "broad ledger admits drifted");
-        assert_eq!(files, 98, "whitelist-carrying pin files drifted");
+        assert_eq!(files, 99, "whitelist-carrying pin files drifted");
     }
 
     /// F-EVID-1-10 disposition-pin: fn_body-style slicing terminates
@@ -381,11 +382,11 @@ mod tests {
                 slicers += 1;
             }
         }
-        // At bdfb8ecc+u29: 39 files carry the `\n    fn ` terminator
-        // pattern; 12 of them slice with `.find(...)`. Any new
-        // over-slice-prone slicer or repaired terminator re-derives
-        // this census.
-        assert_eq!(files, 39, "fn_body terminator-pattern surface drifted");
+        // At bdfb8ecc+u32: 40 files carry the `\n    fn ` terminator
+        // pattern (+1 — r_u32's fn_body helper lists the literal);
+        // slicers stay indent-aware. Any new over-slice-prone slicer
+        // or repaired terminator re-derives this census.
+        assert_eq!(files, 40, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.

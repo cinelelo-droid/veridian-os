@@ -338,7 +338,9 @@ mod tests {
                 || next_row.unwrap().starts_with("| G")
                 || next_row.unwrap().starts_with("| a-")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || next_row.unwrap().starts_with("| init-rev-1 |"),
+                                || next_row.unwrap().starts_with("| init-rev-1 |")
+                                // Re-aim (u32): the posparams lane lands at END.
+                                || next_row.unwrap().starts_with("| U32 |"),
             "an unexpected G-ledger row follows a-g4-corr: {next_row:?}"
         );
         for needle in [
@@ -369,7 +371,9 @@ mod tests {
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                 || prev.starts_with("| vfs3-rev-1 |")
                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                || prev.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                || prev.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                || prev.starts_with("| U32 |"),
             "the row before a-g4-corr is `{prev}`, expected `| G-rev-4 |`"
         );
         let sidecar_path = repo_root().join(SIDECAR);

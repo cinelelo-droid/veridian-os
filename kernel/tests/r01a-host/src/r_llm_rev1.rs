@@ -289,7 +289,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -384,7 +386,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                || last.trim() == "pub mod r_u32;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -454,7 +458,9 @@ mod tests {
             "Some(b'(')=>{",
             "let_=dispatch_line(con,&seg[i+2..close]);",
             "staticmutSUBST_CAP:bool=false;",
-            "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool)->bool{",
+            // Re-aim (u32): the shared runner gained the positional
+            // args operand.
+            "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool,args:&[&str])->bool{",
         ] {
             assert!(shell.contains(needle), "shell `$(` machinery missing `{needle}`");
         }
@@ -610,7 +616,9 @@ mod tests {
                 // so the held-close marker drains before the quit
                 // split — same ordering contract.
                 "letran=dispatch_line(con,line);",
-                "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool)->bool{",
+                // Re-aim (u32): the shared runner gained the
+                // positional args operand.
+                "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool,args:&[&str])->bool{",
             ],
         );
     }

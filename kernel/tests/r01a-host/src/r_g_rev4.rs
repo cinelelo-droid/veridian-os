@@ -399,7 +399,9 @@ mod tests {
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                 || rows[idx - 1].starts_with("| vfs3-rev-1 |")
                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                || rows[idx - 1].starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                || rows[idx - 1].starts_with("| init-rev-1 |")
+                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                || rows[idx - 1].starts_with("| U32 |"),
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );

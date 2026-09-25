@@ -268,7 +268,9 @@ mod tests {
                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                 || rows[0].contains("| vfs3-rev-1 |")
                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                || rows[0].contains("| init-rev-1 |"),
+                                                                                                                                                                                                || rows[0].contains("| init-rev-1 |")
+                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                || rows[0].contains("| U32 |"),
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {

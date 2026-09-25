@@ -9943,3 +9943,4 @@ pub mod r_vfs3_corr;
 /// never fix.
 pub mod r_vfs3_rev1;
 pub mod r_init_rev1;
+pub mod r_u32;

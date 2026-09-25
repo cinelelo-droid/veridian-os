@@ -381,7 +381,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
         // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
@@ -466,7 +468,9 @@ mod tests {
                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;"),
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"),
             "r_evid_corr is not the last module"
         );
         assert_eq!(

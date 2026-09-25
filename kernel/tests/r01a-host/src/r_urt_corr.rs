@@ -459,7 +459,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                 || t.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || t.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || t.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || t.starts_with("| U32 |"),
                     "ledger row after a-urt-corr not whitelisted: {t}"
     );
             }
@@ -479,7 +481,7 @@ mod tests {
     /// (58 PT_LOAD + 4 stack + 1 DDENV), over the 3700..3760 window —
     /// the span re-declared at the U11-freed band [1065,1128), then
     /// U.20's editor demand (65 slots) superseded it at 1340..1405,
-    /// grown to 1340..1410 at U.29's demand 70 — Re-aim (u29) —
+    /// grown to 1340..1413 at U.32's demand 73 — Re-aim (u32) —
     /// re-aimed to the merged band (the lane's mechanism — relocated
     /// to a surveyed-free band at the demand's own edge — is what
     /// this pin guards; the band itself moved once more).
@@ -487,10 +489,10 @@ mod tests {
     fn shell_stage_span_relocated_to_freed_band() {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            src.matches("stage_span:SlotSpan{base:1340,limit:1410,}") // Re-aim (u29)
+            src.matches("stage_span:SlotSpan{base:1340,limit:1413,}") // Re-aim (u32)
                 .count(),
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1413) exactly once"
         );
         assert!(
             !src.contains("stage_span:SlotSpan{base:3700,limit:3760,}"),

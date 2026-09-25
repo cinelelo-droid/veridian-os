@@ -364,9 +364,8 @@ mod tests {
         for needle in [
             "\"history\"=>cmd_history(con,arg.and_then(|r|core::str::from_utf8(r).ok())),",
             "history[-c][>tmp:f|>>tmp:f]-recordedrows;!n/!!/!prefixre-run(token-0)",
-            // Re-aim (u29): the census row tail carries the
-            // dump/scan verbs.
-            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
+            // Re-aim (u32): the census row tail carries `shift`.
+            "breakcontinuesourcehistoryodhexdumpxxdstringsshift\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -505,7 +504,9 @@ mod tests {
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u32): the posparams lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U32 |"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
         // Re-aim (u29): cells check the U28 row itself, not the
@@ -609,7 +610,9 @@ mod tests {
                                         // Re-aim (init-rev-1): the init review lane lands at END.
                                         || m.trim() == "pub mod r_init_rev1;"
                                         // Re-aim (init-rev-1): the init review lane lands at END.
-                                        || m.trim() == "pub mod r_init_rev1;",
+                                        || m.trim() == "pub mod r_init_rev1;"
+                                        // Re-aim (u32): the posparams lane lands at END.
+                                        || m.trim() == "pub mod r_u32;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }
@@ -701,19 +704,17 @@ mod tests {
         for needle in [
             "\"pub mod r_u28;\"",
             "| U28",
-            // Re-aim (u29): r_u26's HELP needle carries the
-            // dump/scan verbs.
-            "break continue source history od hexdump xxd strings",
+            // Re-aim (u32): r_u26's HELP needle carries `shift`.
+            "break continue source history od hexdump xxd strings shift",
         ] {
             assert!(u26.contains(needle), "r_u26 re-aim missing `{needle}`");
         }
         // r_u23's HELP needle re-aimed and r_u21's census re-pinned
         // at the twenty-three produce verbs.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
-        // Re-aim (u29): r_u23's HELP needle carries the
-        // dump/scan verbs.
+        // Re-aim (u32): r_u23's HELP needle carries `shift`.
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings"),
+            u23.contains("break continue source history od hexdump xxd strings shift"),
             "r_u23 HELP needle not re-aimed"
         );
         let u21 = read_anchor("kernel/tests/r01a-host/src/r_u21.rs");

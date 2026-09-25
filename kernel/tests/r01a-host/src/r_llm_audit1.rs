@@ -1758,7 +1758,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 36] = [
+        const FAMILIES: [&str; 37] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1803,6 +1803,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
+            "| U32 |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1819,7 +1820,9 @@ mod tests {
                 next_row.starts_with("| vfs2-rev-1 |") ||
                 FAMILIES.iter().any(|f| next_row.starts_with(f))
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || next_row.starts_with("| init-rev-1 |"),
+                || next_row.starts_with("| init-rev-1 |")
+                // Re-aim (u32): the posparams lane lands at END.
+                || next_row.starts_with("| U32 |"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1887,7 +1890,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 40] = [
+        const LAST_OK: [&str; 41] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1961,6 +1964,7 @@ mod tests {
     "pub mod r_init_corr1;",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "pub mod r_init_rev1;",
+            "pub mod r_u32;",
     // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
     "pub mod r_vfs3_rev1;",
 ];

@@ -481,9 +481,18 @@ mod tests {
             .find(|l| l.trim_start().starts_with('|'))
             .expect("no ledger rows");
         assert!(
-            last.starts_with("| init-rev-1 |"),
+            last.starts_with("| init-rev-1 |")
+            // Re-aim (u32): the posparams lane lands at END.
+            || last.starts_with("| U32 |"),
             "the init-rev-1 row is not the ledger's last: {last}"
         );
+        // Re-aim (u32): a successor's row may be last — the field
+        // census binds this lane's OWN row instead of the tail.
+        let own = ledger
+            .lines()
+            .rev()
+            .find(|l| l.starts_with("| init-rev-1 |"))
+            .expect("own ledger row missing");
         for needle in [
             "rev/init-1",
             "rev init-1: ×1",
@@ -493,7 +502,7 @@ mod tests {
             "findings-filed",
             "Re-aim (init-rev-1)",
         ] {
-            assert!(last.contains(needle), "ledger row missing `{needle}`");
+            assert!(own.contains(needle), "ledger row missing `{needle}`");
         }
         let sidecar = std::fs::read_to_string(repo_root().join(SIDECAR))
             .expect("sidecar unreadable");
@@ -520,10 +529,11 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_init_rev1;"),
-            "the last lib.rs mod is not r_init_rev1"
+        // Re-aim (u32): the posparams lane's mod lands at END.
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;"),
+            "the last lib.rs mod is not r_init_rev1 or a successor"
         );
         assert_eq!(
             count(&lib, "pub mod r_init_rev1;"),

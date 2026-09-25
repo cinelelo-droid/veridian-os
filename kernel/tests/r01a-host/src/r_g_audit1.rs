@@ -574,7 +574,9 @@ mod tests {
                 || next_row.unwrap().starts_with("| G-")
                 || next_row.unwrap().starts_with("| a-")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || next_row.unwrap().starts_with("| init-rev-1 |"),
+                                || next_row.unwrap().starts_with("| init-rev-1 |")
+                                // Re-aim (u32): the posparams lane lands at END.
+                                || next_row.unwrap().starts_with("| U32 |"),
             "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
         for needle in ["a-g1-corr", "corr/a-g1", "corr a-g1:"] {
