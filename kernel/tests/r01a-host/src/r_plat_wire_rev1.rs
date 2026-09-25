@@ -727,7 +727,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 47] = [
+        const FAMILIES: [&str; 48] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -790,7 +790,8 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
-    "| init-r1-corr |",
+    "| init-r1-corr |", // Re-aim (u35): U35 joins the END set
+    "| U35 |", // Re-aim (u35): U35 joins the END set
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -820,7 +821,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 56] = [
+        const SUCCESSORS: [&str; 57] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -920,7 +921,8 @@ mod tests {
         "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
-    "pub mod r_init_r1_corr;",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

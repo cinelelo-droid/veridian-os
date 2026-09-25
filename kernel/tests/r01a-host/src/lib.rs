@@ -9509,7 +9509,7 @@ pub mod r_u22;
 // same u14_write_gate/u14_parent_check/D3_VFS_* arms — the u14
 // census stays exactly 13); user/ask's NoConfirm gate is the
 // console-less fallback (every run/confirm: refuses
-// confirm-required). Pins: TOOL_RUN_VERBS [&str;9] + TOOL_RUN_MAX=2
+// confirm-required). Pins: TOOL_RUN_VERBS [&str;10] + TOOL_RUN_MAX=2
 // + TOOL_RUN_LINE_MAX arithmetic + the five typed refusals, the
 // never-silent ordering (Confirm refuses before every arm;
 // verb-check → bound → runs+=1 → proposed → verdict → reparse →
@@ -9973,3 +9973,13 @@ pub mod r_u31;
 pub mod r_g22_r1_corr_rev1;
 pub mod r_u32;
 pub mod r_init_r1_corr;
+
+// U.35 — the pipe/format verbs: `printf` (%s/%d/%x/%% specs +
+// \n/\t escapes, `printf: bad format` typed refusal on unknown
+// spec or dangling escape), `tee` (staged capture → tmpfs write
+// plus pass-through; pipeless → `usage: tee <file>`), `xargs`
+// (capture lines → argv bounded by LINE_CAP, the inner verb
+// rides the same dispatch — `xargs: too many args` over-cap).
+// HELP tail ` printf tee xargs`, U21_CONSUME=14 / PRODUCE=25,
+// shell stage band 1340..1423 at demand 83.
+pub mod r_u35;

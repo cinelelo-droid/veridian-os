@@ -1,0 +1,117 @@
+timestamp_start=2026-09-25T11:38:15+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=5400
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=kernel/logs/solo-integration/u35-pipefmt.com1 (-serial chardev:com1); guest RX scripted via kernel/logs/solo-integration/u35-pipefmt.com1.in, guest TX drained from kernel/logs/solo-integration/u35-pipefmt.com1.out
+script=LF for console evidence client at 'irq4 armed'; boot leg before injection: 'tmpfs epoch bound' -> 'rc name=rc' -> 'rc: no file' -> 'rc_lines=0 rc_err=0' -> first prompt; then: help (the 'printf tee xargs' census tail); printf legs: 'A=%s n=%d' -> A=hi n=3, 'x=%x' -> x=ff, 'a\%b' -> a%b, 'q%dq' -> q0q (missing->0); 'a%zb' -> printf: bad format; tee legs: 'echo hi | tee tmp:t1' -> hi + tee name=t1 + bytes=, 'cat tmp:t1' -> hi, 'tee' -> usage: tee <file>, 'echo r | tee' -> usage: tee <file>; xargs legs: 'a\nb\nc' | xargs echo -> a b c (+ xargs line= journal + inner cmd=echo), 'xargs' -> usage: xargs <verb>, 'tmp:t1' | xargs wc -> wc: 1 1 4 tmp:t1, 'l1 l2 l3' | xargs wc -> usage: wc [-lwc] <name>, 'help | xargs echo' -> xargs: too many args; 'exit' -> 'cmd=exit' + 'console epoch released' + '[SHELL] parked'
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:38:15 up  1:44,  0 users,  load average: 0.06, 0.40, 0.67
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=kernel/logs/solo-integration/u35-pipefmt.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/tmp/u35-esp -drive file=/tmp/u35-disks/u35_d1.55775.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-u35.fZ31Io.fd -display none
+note=TCG emulated-evidence for Track U.35 — the pipe/format verbs: `printf` substitutes %s/%d/%x/%% + \n/\t escapes through u35_fmt_emit (validate-before-emit: an unknown spec or a dangling escape is `printf: bad format` typed, never a partial row; %s missing->empty, %d/%x missing->0, non-numeric->bad format; NO implicit trailing newline); `tee` stages through the u14_write_gate -> fs_open/fs_create/fs_write_all tmpfs path (R-U-4 intact, F-SHELL-1-6's mid-write-ERR partial delete) and passes the capture through verbatim — pipeless -> `usage: tee <file>`; `xargs` joins staged lines into a LINE_CAP argv buffer (\r folds per line, empties skipped) and re-enters the SAME dispatch — never a second executor — bare -> `usage: xargs <verb>`, over-cap/TooLarge -> `xargs: too many args`; pipe seats: tee/xargs join U21_CONSUME (14), printf joins U21_PRODUCE_ONLY (25); class: tee joins TOOL_RUN_VERBS (Mutating), xargs recurses into its inner head's stage class, printf stays ReadOnly; all client-side — zero wire changes, no 0x4B minted, R-U-4 intact; not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS=present_in_order
+iter1_order_pair_ok=[CONSOLE] irq4 armed@565 -> [CONSOLE] irq4 fired@820
+iter1_order_pair_ok=[CONSOLE] close ack@839 -> [SHELL] console hello ack ver=1@841
+iter1_order_pair_ok=[D3] blk provider registered@475 -> [VFS] blk provider endpoint ok@573
+iter1_order_pair_ok=[D3] vfs registered@805 -> [ASSIST] WGT_OPEN name=model.gguf@819
+iter1_order_pair_ok=[SPAWN] door thread armed@591 -> [SPAWN] registered as pm@613
+iter1_order_pair_ok=[SHELL] console hello ack ver=1@841 -> [SHELL] tmpfs epoch bound@856
+iter1_order_pair_ok=[SHELL] tmpfs epoch bound@856 -> [SHELL] rc name=rc@857
+iter1_order_pair_ok=[SHELL] rc name=rc@857 -> [SHELL] rc: no file@860
+iter1_order_pair_ok=[SHELL] rc: no file@860 -> rc_lines=0 rc_err=0@861
+iter1_order_pair_ok=rc_lines=0 rc_err=0@861 -> [SHELL] prompt up@862
+iter1_order_pair_ok=[TMPFS] serving door=97@579 -> [SHELL] cmd=help@944
+iter1_order_pair_ok=[SHELL] prompt up@862 -> [SHELL] cmd=help@944
+iter1_order_pair_ok=[SHELL] cmd=help@944 -> A=hi n=3@5424
+iter1_order_pair_ok=A=hi n=3@5424 -> x=ff@5459
+iter1_order_pair_ok=x=ff@5459 -> a%b@5493
+iter1_order_pair_ok=a%b@5493 -> printf: bad format@5521
+iter1_order_pair_ok=printf: bad format@5521 -> q0q@5550
+iter1_order_pair_ok=q0q@5550 -> [SHELL] tee name=t1@5593
+iter1_order_pair_ok=[SHELL] tee name=t1@5593 -> usage: tee <file>@5645
+iter1_order_pair_ok=usage: tee <file>@5645 -> a b c@5727
+iter1_order_pair_ok=a b c@5727 -> usage: xargs <verb>@5750
+iter1_order_pair_ok=usage: xargs <verb>@5750 -> wc: 1 1 4 tmp:t1@5799
+iter1_order_pair_ok=wc: 1 1 4 tmp:t1@5799 -> usage: wc [-lwc] <name>@5858
+iter1_order_pair_ok=usage: wc [-lwc] <name>@5858 -> xargs: too many args@5893
+iter1_order_pair_ok=xargs: too many args@5893 -> [SHELL] cmd=exit@5912
+iter1_order_pair_ok=[SHELL] cmd=exit@5912 -> [SHELL] parked@5914
+iter1_order_pairs=all_honored
+iter1_detail_missing=registered (virtio-blk, D3 provider)
+iter1_detail_missing=registered - VRD1FS ro
+iter1_detail_missing=registered - RAM arena rw
+iter1_detail_found=[SHELL] rc: no file
+iter1_detail_found=rc_lines=0 rc_err=0
+iter1_detail_found=[SHELL] prompt up
+iter1_detail_found=printf tee xargs
+iter1_detail_found=A=hi n=3
+iter1_detail_found=x=ff
+iter1_detail_found=a%b
+iter1_detail_found=q0q
+iter1_detail_found=printf: bad format
+iter1_detail_found=[SHELL] tee name=t1
+iter1_detail_found= bytes=
+iter1_detail_found=hi
+iter1_detail_found=usage: tee <file>
+iter1_detail_found=a b c
+iter1_detail_found=usage: xargs <verb>
+iter1_detail_found=[SHELL] xargs line=
+iter1_detail_found=wc: 1 1 4 tmp:t1
+iter1_detail_found=usage: wc [-lwc] <name>
+iter1_detail_found=xargs: too many args
+iter1_detail_found=[SHELL] pipe stages=2
+iter1_detail_found=[SHELL] cmd=printf
+iter1_detail_found=[SHELL] cmd=tee
+iter1_detail_found=[SHELL] cmd=xargs
+iter1_detail_found=[SHELL] cmd=echo
+iter1_detail_found=[SHELL] cmd=cat
+iter1_detail_found=[SHELL] cmd=wc
+iter1_detail_found=[SHELL] cmd=exit
+iter1_detail_found=console epoch released
+iter1_detail_found=[SHELL] parked
+iter1_detail_found=epoch bound
+iter1_detail_found=vfs epoch released
+iter1_detail_found=platform claim minted
+iter1_detail_found=irq4 fired
+iter1_detail_found=rx drained n=
+iter1_detail_found=refused
+iter1_printf_cmd_count=8
+iter1_tee_cmd_count=3
+iter1_xargs_cmd_count=5
+iter1_echo_cmd_count=3
+iter1_wc_cmd_count=2
+iter1_cat_cmd_count=1
+iter1_help_cmd_count=2
+iter1_tee_usage_count=2
+iter1_xargs_usage_count=1
+iter1_xargs_over_count=1
+iter1_bad_format_count=1
+iter1_xargs_line_count=3
+iter1_pipe_stages_count=6
+iter1_shell_cmd_count=25
+iter1_prompt_count=17
+iter1_rx_byte_count=264
+iter1_busy_err_count=45
+iter1_malformed_artifact_count=6
+iter1_tmpfs_serving_count=1
+iter1_exit_status=0
+iter1_timeout_status=not_timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=29b4483db7549cd071730f0de3351c732072fb39b47104ca86e4c6ec232c9b12
+timestamp_end=2026-09-25T11:49:38+00:00
+exit_status=0
+VERDICT=PASS — U35 pipe/format legs green: printf %s/%d/%x substitution + \n escapes + literal-escape + missing-arg zero + the typed bad-format refusal, tee tmpfs write + verbatim pass-through + file round-trip + both usage shapes, xargs capture-lines->argv through the SAME dispatch + bare usage + over-cap typed refusal, and every census cmd=printf/tee/xargs row counted on the wire

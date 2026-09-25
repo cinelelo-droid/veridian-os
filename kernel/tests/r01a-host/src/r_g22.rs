@@ -142,7 +142,7 @@ mod tests {
         assert!(tc::TOOL_REPAIR_SNAP.contains(&"script"));
         assert_eq!(
             tc::TOOL_RUN_VERBS.len(),
-            9,
+            10,
             "TOOL_RUN_VERBS grew — the composer never heads a run line"
         );
         assert!(
@@ -868,7 +868,7 @@ mod tests {
                         // Re-aim (u33): the arithmetic lane lands at END.
                                                 || last == Some("pub mod r_u33;")
                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_init_r1_corr;"), // Re-aim (g22-r1-corr-rev-1) 
+                                                                                                || last == Some("pub mod r_u31;") || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u35;"), // Re-aim (g22-r1-corr-rev-1) 
             "the last module is not r_g22 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -964,7 +964,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [72usize, 65, 63, 60, 59, 56, 66, 68, 55] {
+        for n in [73usize, 66, 64, 61, 60, 57, 67, 69, 56] { // Re-aim (u35): SUCCESSORS +1 each
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -972,7 +972,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"));
+        assert!(c1.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]")); // Re-aim (u35): SUCCESSORS +1 each
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

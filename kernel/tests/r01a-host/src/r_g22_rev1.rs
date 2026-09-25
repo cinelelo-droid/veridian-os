@@ -495,7 +495,7 @@ mod tests {
         assert_eq!(tc::TOOL_VERBS.len(), 18);
         assert_eq!(tc::TOOL_VERBS.last(), Some(&"script"));
         assert!(tc::TOOL_REPAIR_SNAP.contains(&"script"));
-        assert_eq!(tc::TOOL_RUN_VERBS.len(), 9);
+        assert_eq!(tc::TOOL_RUN_VERBS.len(), 10); // Re-aim (u35): tee joins the run family
         assert!(!tc::TOOL_RUN_VERBS.contains(&"script"));
         assert!(!tc::run_verb_ok("script"));
 
@@ -569,20 +569,20 @@ mod tests {
             );
         }
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 53),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 72),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 65),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 63),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 60),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 59),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 51),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 50),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 55),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 56),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 55),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 49),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 66),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 54), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 73), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 66), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 64), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 61), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 60), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 52), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 51), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 56), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 57), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_u22.rs", 56), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_u23.rs", 50), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 67), // Re-aim (u35): union +1
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 69), // Re-aim (u35): union +1
         ] {
             let s = read_anchor(f);
             assert!(
@@ -591,17 +591,17 @@ mod tests {
             );
         }
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [72usize, 65, 63, 60, 59, 56, 66, 68, 55] {
+        for n in [73usize, 66, 64, 61, 60, 57, 67, 69, 56] { // Re-aim (u35): SUCCESSORS +1 each
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the g22-rev-1 +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"));
+        assert!(c1.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]")); // Re-aim (u35): SUCCESSORS +1 each
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         // Re-aim (g22-r1-corr): the corrective's member grew the union.
-        assert!(llm.contains("const LAST_OK: [&str; 49]"));
+        assert!(llm.contains("const LAST_OK: [&str; 50]")); // Re-aim (u35): LAST_OK +1
         // FAMILIES unions admit the review row.
         for f in [
             "kernel/tests/r01a-host/src/r_iommu_corr.rs",
@@ -667,7 +667,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("[\"72\", \"65\", \"63\", \"60\", \"59\", \"56\", \"66\", \"68\", \"55\"]"),
+                s.contains("[\"73\", \"66\", \"64\", \"61\", \"60\", \"57\", \"67\", \"69\", \"56\"]"),
                 "{f} string size-table not re-derived"
             );
         }
@@ -692,7 +692,7 @@ mod tests {
                 // Re-aim (u33): the arithmetic lane lands at END.
                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
                                 // Re-aim (u31): the eval lane lands at END.
-                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;"), // Re-aim (g22-r1-corr-rev-1) 
+                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;"), // Re-aim (g22-r1-corr-rev-1) 
             "the last module is not r_g22_rev1 or a successor"
         );
         let prior = lib.rfind("pub mod r_g22;").expect("r_g22 mod missing");
@@ -713,7 +713,7 @@ mod tests {
                 // Re-aim (u33): the arithmetic lane lands at END.
                                 || last.starts_with("| U33 |")
                                 // Re-aim (u31): the eval lane lands at END.
-                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"),
+                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U35 |"),
             "the last U-ledger row is not | g22-rev-1 | or a successor's: {last}"
         );
         // Re-aim (g22-r1-corr): the row-needle check applies only

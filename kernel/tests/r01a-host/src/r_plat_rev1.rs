@@ -622,7 +622,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 50] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -685,8 +685,10 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
-    "pub mod r_init_r1_corr;",
-    "| init-r1-corr |",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
+    "| init-r1-corr |", // Re-aim (u35): U35 joins the END set
+    "| U35 |", // Re-aim (u35): U35 joins the END set
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -720,7 +722,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -823,7 +825,8 @@ mod tests {
         "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
-    "pub mod r_init_r1_corr;",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
 ];
 let mine = mods
             .iter()

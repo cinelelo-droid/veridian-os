@@ -307,7 +307,7 @@ mod tests {
         for needle in [
             "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
             "shift[n]-rotatethelivesourceframe'spositionalargs(pastthecountrefuses)",
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftprintfteexargs\"",
         ] {
             assert!(f.contains(needle), "HELP_TEXT missing `{needle}`");
         }
@@ -352,7 +352,7 @@ mod tests {
         // band extended to 1340..1413 at demand 73 (no opt-level pressure).
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1422"),
+            loader.contains("base:1340,limit:1423"), // Re-aim (u35): demand 83
             "shell.elf stage_span drifted off 1340..1413"
         );
     }
@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;"),
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u35;"),
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -422,9 +422,16 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U32"),
+            last.starts_with("| U32") || last.starts_with("| U35 |"),
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
+        // Re-aim (u35): the pipe-fmt lane's row ends the family —
+        // find THIS lane's row rather than asserting on END.
+        let last = rows
+            .iter()
+            .find(|r| r.starts_with("| U32 |"))
+            .copied()
+            .unwrap_or(last);
         for cell in [
             "u/32-posparams",
             "u32:",
@@ -573,7 +580,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["72", "65", "63", "60", "59", "56", "66", "68", "55"] {
+        for n in ["73", "66", "64", "61", "60", "57", "67", "69", "56"] { // Re-aim (u35): SUCCESSORS +1 each
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -587,26 +594,26 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"),
+                src.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"), // Re-aim (u35): SUCCESSORS +1 each
                 "{file} literal size table not re-derived"
             );
         }
         // r_u23/r_u26's HELP needles carry `shift`.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift printf tee xargs"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift",
-            "break continue source history od hexdump xxd strings case expr let eval shift",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftprintfteexargs",
+            "break continue source history od hexdump xxd strings case expr let eval shift printf tee xargs",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 12786)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 13228)", "Re-aim (u32)"] { // Re-aim (u35)
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

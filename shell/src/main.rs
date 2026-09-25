@@ -4811,9 +4811,12 @@ const PIPE_SEGS_MAX: usize = 8;
 /// always wins over the armed pipe — file-arg-beats-stdin). The
 /// U29 dump/scan verbs sit here too: `cat tmp:x | hexdump` reads
 /// the staged rows exactly like `| head` does (POSIX stdin shape).
-const U21_CONSUME: [&[u8]; 12] = [
+/// U35's `tee`/`xargs` are consumers that also produce — tee's
+/// pass-through and xargs' inner-verb output stage onward exactly
+/// like `grep` mid-pipe.
+const U21_CONSUME: [&[u8]; 14] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
-    b"od", b"hexdump", b"xxd", b"strings",
+    b"od", b"hexdump", b"xxd", b"strings", b"tee", b"xargs",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -4824,11 +4827,13 @@ const U21_CONSUME: [&[u8]; 12] = [
 /// `edit`/`ed` is a REPL that would eat staged rows as editor
 /// commands. An assign-only stage (no verb token) refuses too —
 /// a pipeline has no subshell for the assignment to die inside.
-const U21_PRODUCE_ONLY: [&[u8]; 24] = [
+/// U35's `printf` sits here — it emits text rows and never reads
+/// a capture, so `a | printf` stays `pipe: err unsupported`.
+const U21_PRODUCE_ONLY: [&[u8]; 25] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
-    b"history", b"expr",
+    b"history", b"expr", b"printf",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -10397,7 +10402,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift printf tee xargs";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -10648,6 +10653,14 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         // `source`d mid-session row ───
         "eval" => {
             return cmd_eval(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
+        }
+        // ─── U35 pipe/format verbs — `printf` formats, `tee` tees
+        // the staged capture, `xargs` composes argv through the SAME
+        // dispatch (the quit family inside propagates like eval's) ───
+        "printf" => cmd_printf(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "tee" => cmd_tee(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "xargs" => {
+            return cmd_xargs(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
         }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(
@@ -12676,6 +12689,435 @@ fn cmd_eval(con: u64, arg: Option<&str>) -> bool {
     let keep = dispatch_line(con, &joined[..jlen]);
     unsafe { EVAL_DEPTH -= 1; }
     keep
+}
+
+// ── U35: the pipe/format verbs — `printf`/`tee`/`xargs` ───────────
+//
+// The three scripting-critical POSIX primitives that were left.
+// Everything is client-side — zero wire ops, zero new mints, R-U-4's
+// tmpfs-only write grammar intact (`tee` rides the same
+// `u14_write_gate`/`u14_parent_check`/routed-fs legs `write` takes).
+//
+//   * `printf <fmt> [args...]` — formatted output: `%s`/`%d`/`%x`/
+//     `%%` specs and `\n`/`\t` escapes (a `\` before any other byte
+//     emits that byte literally — `\%` spells the literal percent).
+//     `\n` emits the console newline `\r\n`. An unknown spec or a
+//     dangling `\`/`%` is `printf: bad format` — typed, never a
+//     silent literal. Quote bytes strip before dispatch, so
+//     `printf 'A=%s n=%d\n' hi 3` arrives flat and the fmt/arg
+//     boundary must be rebuilt from the spec census — the fmt is
+//     the FIRST leading word-run whose `%`-spec count covers the
+//     trailing word count (POSIX's quoted-format shape recovered
+//     exactly); a fmt-heavy arg keeps the whole text as fmt and
+//     missing args read POSIX's empty (`%s`) or `0` (`%d`/`%x`),
+//     while a non-numeric `%d`/`%x` word is `printf: bad format`
+//     (the shared evaluator's `not-numeric` posture — never
+//     POSIX's silent `0`).
+//   * `tee <tmp:|blk:name>` — the POSIX tee: the staged capture
+//     writes to `<name>` AND passes through to the next stage /
+//     the wire verbatim (the staged rows ARE stdin here). One
+//     operand only — multi-file tee is out of the flat
+//     namespace's grammar (`usage: tee <file>`); outside a pipe
+//     there is no stdin to read — the same usage refusal (a
+//     silent empty write would mint a file nobody asked for —
+//     the named divergence from POSIX's tty-read).
+//   * `xargs <verb> [args...]` — the staged capture's lines
+//     become argv appended AFTER the verb's own args, and the
+//     composed line re-enters `dispatch` — the SAME verb census
+//     and code path every typed line takes, never a second
+//     executor (`xargs rm` mutates exactly like `rm`; `xargs
+//     quit` exits like the quit family). The join binds at
+//     `LINE_CAP` — an over-cap composition is `xargs: too many
+//     args`, typed, never a silent cut. `xargs` with no verb is
+//     `usage: xargs <verb>`; an empty or absent capture still
+//     runs the verb once — POSIX's every-time rule. Nested
+//     `xargs` composes through the same arm — bounded by
+//     construction (each level spends ≥6 bytes of the
+//     `LINE_CAP` line).
+//
+// Pipe seats: `printf` joins `U21_PRODUCE_ONLY` (it never reads a
+// capture — `a | printf` stays `pipe: err unsupported`), `tee` and
+// `xargs` join `U21_CONSUME` (both consume and produce — tee's
+// pass-through and xargs' inner-verb output stage onward exactly
+// like `grep` mid-pipe). Mutation census (shared/assist_toolcall):
+// `tee` joins `TOOL_RUN_VERBS` — the mutate family wherever the
+// write class sits (`tool run` proposals and `[[tool:script]]`'s
+// union gate alike); `printf` stays ReadOnly, and `xargs`
+// re-classifies on the inner verb's head — `xargs rm` Mutating,
+// `xargs echo` ReadOnly — the SAME census dispatch applies, never
+// a second judge.
+
+/// `%`-spec census inside a fmt candidate — only the real specs
+/// (`%s`/`%d`/`%x`) count toward the boundary; `%%` and every
+/// `\`-escape are literals (a `\` consumes two bytes so an
+/// escaped `%` never mints a spec). Unknown specs don't count —
+/// the emit-side validation owns `printf: bad format`.
+fn u35_fmt_specs(fmt: &[u8]) -> usize {
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < fmt.len() {
+        match fmt[i] {
+            b'%' => match fmt.get(i + 1) {
+                Some(b's') | Some(b'd') | Some(b'x') => {
+                    n += 1;
+                    i += 2;
+                }
+                Some(b'%') => i += 2,
+                _ => i += 1,
+            },
+            b'\\' => i += 2,
+            _ => i += 1,
+        }
+    }
+    n
+}
+
+/// The fmt/arg boundary — quote bytes strip before dispatch, so
+/// `printf 'A=%s n=%d\n' hi 3` arrives as one flat arg and the
+/// boundary is rebuilt, never guessed: walk words left-to-right
+/// and take the FIRST leading run whose spec count covers the
+/// trailing word count. Returns `(fmt_end, argc)` — fmt is
+/// `arg[..fmt_end]`, the args the last `argc` words. A fmt-heavy
+/// arg (specs outnumber words at every split) keeps the whole
+/// arg as fmt — the missing args read POSIX's empty/`0`.
+fn u35_printf_split(arg: &[u8]) -> (usize, usize) {
+    let mut words = 0usize;
+    let mut in_word = false;
+    for &b in arg {
+        if b == b' ' {
+            in_word = false;
+        } else if !in_word {
+            in_word = true;
+            words += 1;
+        }
+    }
+    let mut k = 0usize;
+    let mut i = 0usize;
+    while i < arg.len() {
+        while i < arg.len() && arg[i] == b' ' {
+            i += 1;
+        }
+        if i == arg.len() {
+            break;
+        }
+        let mut j = i;
+        while j < arg.len() && arg[j] != b' ' {
+            j += 1;
+        }
+        k += 1;
+        if u35_fmt_specs(&arg[..j]) >= words - k {
+            return (j, words - k);
+        }
+        i = j;
+    }
+    (arg.len(), 0)
+}
+
+/// The upfront validation — every `%` must carry `s`/`d`/`x`/`%`
+/// and every `\` must carry a byte; the first offender refuses
+/// `printf: bad format` BEFORE a single byte emits (a partial row
+/// never lands — the format is judged whole).
+fn u35_fmt_ok(fmt: &[u8]) -> bool {
+    let mut i = 0usize;
+    while i < fmt.len() {
+        match fmt[i] {
+            b'%' => match fmt.get(i + 1) {
+                Some(b's') | Some(b'd') | Some(b'x') | Some(b'%') => i += 2,
+                _ => return false,
+            },
+            b'\\' => {
+                if fmt.get(i + 1).is_none() {
+                    return false;
+                }
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    true
+}
+
+/// u64 → lowercase hex ASCII in a caller buffer — the
+/// `u33_fmt_i64` shape verbatim (fills from the end, returns the
+/// start index). `%x` reinterprets the parsed i64 as u64 —
+/// POSIX's unsigned conversion (`%x` on `-1` prints
+/// `ffffffffffffffff`).
+fn u35_fmt_hex(v: u64, out: &mut [u8; 24]) -> usize {
+    let mut i = 24usize;
+    let mut v = v;
+    loop {
+        i -= 1;
+        if let Some(slot) = out.get_mut(i) {
+            *slot = U29_HEX[(v & 0xF) as usize];
+        }
+        v >>= 4;
+        if v == 0 {
+            break;
+        }
+    }
+    i
+}
+
+/// A `%d`/`%x` word → i64 — leading/trailing blanks ride
+/// (POSIX's whitespace tolerance); a non-numeric word is the
+/// typed `bad format` class, never POSIX's silent `0`. The
+/// shared evaluator's own parse posture (`u33_prim`'s
+/// `not-numeric` arm) verbatim.
+fn u35_fmt_num(arg: &[u8]) -> Result<i64, ()> {
+    let mut a = 0usize;
+    let mut b = arg.len();
+    while a < b && arg[a] == b' ' {
+        a += 1;
+    }
+    while b > a && arg[b - 1] == b' ' {
+        b -= 1;
+    }
+    if a == b {
+        return Ok(0);
+    }
+    core::str::from_utf8(&arg[a..b])
+        .ok()
+        .and_then(|s| s.parse::<i64>().ok())
+        .ok_or(())
+}
+
+/// The emitter — walks the validated fmt once, flushing literal
+/// runs and substituting specs left-to-right. `\n` emits the
+/// console newline `\r\n`, `\t` a tab, `\X` any other byte `X`
+/// literally. `%s` consumes a word verbatim (missing → empty);
+/// `%d`/`%x` parse the word as i64 (missing → `0`, non-numeric
+/// → `false` — the caller prints `printf: bad format`) and emit
+/// decimal/lower-hex.
+fn u35_fmt_emit(con: u64, fmt: &[u8], args: &[&[u8]]) -> bool {
+    let mut ai = 0usize;
+    let mut i = 0usize;
+    let mut lit = 0usize;
+    let mut num = [0u8; 24];
+    while i < fmt.len() {
+        let b = fmt[i];
+        if b == b'\\' {
+            con_write(con, &fmt[lit..i]);
+            match fmt.get(i + 1) {
+                Some(b'n') => {
+                    con_write(con, b"\r\n");
+                }
+                Some(b't') => {
+                    con_write(con, b"\t");
+                }
+                Some(&c) => {
+                    con_write(con, &[c]);
+                }
+                None => {}
+            }
+            i += 2;
+            lit = i;
+            continue;
+        }
+        if b == b'%' {
+            con_write(con, &fmt[lit..i]);
+            match fmt.get(i + 1) {
+                Some(b's') => {
+                    if let Some(a) = args.get(ai) {
+                        con_write(con, a);
+                    }
+                    ai += 1;
+                }
+                Some(spec @ (b'd' | b'x')) => {
+                    let v = match args.get(ai) {
+                        Some(a) => match u35_fmt_num(a) {
+                            Ok(v) => v,
+                            Err(()) => return false,
+                        },
+                        None => 0,
+                    };
+                    ai += 1;
+                    if *spec == b'd' {
+                        let n = u33_fmt_i64(v, &mut num);
+                        con_write(con, &num[..n]);
+                    } else {
+                        let at = u35_fmt_hex(v as u64, &mut num);
+                        con_write(con, &num[at..]);
+                    }
+                }
+                Some(b'%') => {
+                    con_write(con, b"%");
+                }
+                _ => {}
+            }
+            i += 2;
+            lit = i;
+            continue;
+        }
+        i += 1;
+    }
+    con_write(con, &fmt[lit..]);
+    true
+}
+
+/// `printf <fmt> [args...]` — formatted output; the spec census
+/// rebuilds the fmt/arg boundary the stripped quotes lost (the
+/// lane comment's shape). Bare arg is the usage refusal; an
+/// unknown spec or dangling escape is `printf: bad format`.
+#[inline(never)]
+fn cmd_printf(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        refuse_line(con, "usage: printf <fmt> [args...]");
+        return;
+    };
+    let arg = arg.as_bytes();
+    let (fmt_end, argc) = u35_printf_split(arg);
+    let fmt = &arg[..fmt_end];
+    if !u35_fmt_ok(fmt) {
+        refuse_line(con, "printf: bad format");
+        return;
+    }
+    // The arg words — the `argc` tails past `fmt_end`; bounded by
+    // LINE_CAP's own construction (a word is ≥1 byte plus its
+    // space, so the word count can never pass LINE_CAP/2 + 1).
+    let mut args = [&b""[..]; LINE_CAP];
+    let mut n = 0usize;
+    let mut i = fmt_end;
+    while i < arg.len() && n < argc {
+        while i < arg.len() && arg[i] == b' ' {
+            i += 1;
+        }
+        if i == arg.len() {
+            break;
+        }
+        let mut j = i;
+        while j < arg.len() && arg[j] != b' ' {
+            j += 1;
+        }
+        if let Some(slot) = args.get_mut(n) {
+            *slot = &arg[i..j];
+        }
+        n += 1;
+        i = j;
+    }
+    if !u35_fmt_emit(con, fmt, &args[..n]) {
+        refuse_line(con, "printf: bad format");
+    }
+}
+
+/// `tee <tmp:|blk:name>` — the staged capture writes to `<name>`
+/// AND passes through verbatim (the lane comment's POSIX shape —
+/// the staged rows ARE stdin). Outside a pipe there is no stdin:
+/// the usage refusal, never a silent empty file.
+#[inline(never)]
+fn cmd_tee(con: u64, arg: Option<&str>) {
+    let Some(arg) = arg else {
+        refuse_line(con, "usage: tee <file>");
+        return;
+    };
+    let name = arg.trim();
+    if name.is_empty() || name.contains(' ') {
+        refuse_line(con, "usage: tee <file>");
+        return;
+    }
+    let Some(pb) = pipe_in() else {
+        refuse_line(con, "usage: tee <file>");
+        return;
+    };
+    let Some((svc, path)) = u14_write_gate(con, "tee", name) else {
+        return;
+    };
+    let Some(ep) = fs_open(svc) else {
+        con_write(con, b"tee: ");
+        con_write(con, svc.as_bytes());
+        refuse_line(con, " not registered");
+        return;
+    };
+    print("[SHELL] tee name=");
+    print(path);
+    if u14_parent_check(con, "tee", path) {
+        vfs_bye(ep, None);
+        let _ = cnode_revoke(ep);
+        print("[SHELL] vfs epoch released\n");
+        return;
+    }
+    let fd = match fs_create(ep, path) {
+        Ok(fd) => fd,
+        Err(w) => {
+            print(" refused\n");
+            fs_err_show(con, "tee", w);
+            vfs_bye(ep, None);
+            let _ = cnode_revoke(ep);
+            return;
+        }
+    };
+    match fs_write_all(ep, fd, pb) {
+        Ok(n) => {
+            // The pass-through — POSIX tee's stdout leg: the
+            // staged bytes land verbatim (mid-pipe they stage
+            // onward through the same con_write door).
+            con_write(con, pb);
+            print(" bytes=");
+            print_dec(n);
+            print("\n");
+        }
+        Err(w) => {
+            print(" refused\n");
+            // F-SHELL-1-6's minted-destination arm: a mid-write
+            // ERR deletes the partial, the `write` convention.
+            let _ = fs_delete(ep, path);
+            fs_err_show(con, "tee", w);
+        }
+    }
+    vfs_bye(ep, Some(fd));
+    let _ = cnode_revoke(ep);
+}
+
+/// `xargs <verb> [args...]` — staged lines become argv appended
+/// after the verb's own args; the composed line re-enters
+/// `dispatch` — the SAME census every typed line takes, never a
+/// second executor. The join binds at LINE_CAP (over-cap →
+/// `xargs: too many args`); the verb runs even on an empty
+/// capture (POSIX's every-time rule).
+#[inline(never)]
+fn cmd_xargs(con: u64, arg: Option<&str>) -> bool {
+    let Some(arg) = arg else {
+        refuse_line(con, "usage: xargs <verb>");
+        return true;
+    };
+    let arg = arg.trim();
+    if arg.is_empty() {
+        refuse_line(con, "usage: xargs <verb>");
+        return true;
+    }
+    let pb = pipe_in().unwrap_or(b"");
+    // The composed line — verb + own args verbatim, then one word
+    // per staged line; bounded at LINE_CAP (arg itself already
+    // came off a LINE_CAP segment, so the copy always fits).
+    let mut joined = [0u8; LINE_CAP];
+    let mut jlen = arg.len().min(LINE_CAP);
+    joined[..jlen].copy_from_slice(&arg.as_bytes()[..jlen]);
+    let mut over = false;
+    let scan = u21_pipe_lines(pb, usize::MAX, &mut |line: &[u8]| {
+        // u26's row grammar — the wire's `\r\n` terminator folds
+        // back before the row becomes argv.
+        let l = match line.last() {
+            Some(b'\r') => &line[..line.len() - 1],
+            _ => line,
+        };
+        if l.is_empty() {
+            return;
+        }
+        if jlen + 1 + l.len() > LINE_CAP {
+            over = true;
+            return;
+        }
+        joined[jlen] = b' ';
+        joined[jlen + 1..jlen + 1 + l.len()].copy_from_slice(l);
+        jlen += 1 + l.len();
+    });
+    if over || matches!(scan, LineScan::TooLarge { .. }) {
+        refuse_line(con, "xargs: too many args");
+        return true;
+    }
+    print("[SHELL] xargs line=");
+    print(core::str::from_utf8(&joined[..jlen]).unwrap_or("?"));
+    print("\n");
+    dispatch(con, &joined[..jlen])
 }
 
 // ── domain entry ──────────────────────────────────────────────────

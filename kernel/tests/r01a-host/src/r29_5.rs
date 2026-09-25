@@ -437,7 +437,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:1340,limit:1422,}", // Re-aim (u33): the window grew +3 at demand 78
+            "stage_span:SlotSpan{base:1340,limit:1423,}", // Re-aim (u35): the window grew +1 at demand 83
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

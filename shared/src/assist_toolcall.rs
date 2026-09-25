@@ -302,10 +302,13 @@ pub const TOOL_REFUSED_ABSENT: &[u8] = b"refused absent";
 /// rides the client's OWN dispatch (`u14_write_gate` +
 /// `u14_parent_check` + the routed `D3_VFS_*` ops a typed command
 /// takes — single mechanism, no parallel impl). `edit` is OUT (a
-/// REPL, not a one-shot verb).
-pub const TOOL_RUN_VERBS: [&str; 9] = [
+/// REPL, not a one-shot verb). U35's `tee` joins the family — it
+/// writes the staged capture to a file, the mutation class wherever
+/// the write class sits (`run` lines pipe into it; `[[tool:script]]`
+/// rows gate on it).
+pub const TOOL_RUN_VERBS: [&str; 10] = [
     "write", "append", "rm", "cp", "mv", "mkdir", "touch", "rmdir",
-    "sed",
+    "sed", "tee",
 ];
 /// Run proposals per turn — tighter than TOOL_BUDGET: every mutation
 /// already carries its own confirm keystroke; the count caps the
@@ -2369,6 +2372,29 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
     }
     if (head == b"echo" || head == b"history") && tail.contains(&b'$') {
         return ScriptClass::Mutating;
+    }
+    // U35: `xargs` mutates iff its inner verb does — the stage's
+    // class is the inner head's own `script_stage_class` verdict
+    // (the same census dispatch the composed line rides at run
+    // time — never a second judge). The inner head consumes one
+    // word of tail, so recursion is bounded by the tail's own
+    // length. `xargs` with no inner verb stays ReadOnly (the
+    // usage refusal dispatches inline).
+    if head == b"xargs" {
+        let arg = tail
+            .iter()
+            .position(|&b| b != b' ')
+            .map(|p| &tail[p..])
+            .unwrap_or(b"");
+        let inner_end = arg
+            .iter()
+            .position(|&b| b == b' ')
+            .unwrap_or(arg.len());
+        let inner_head = &arg[..inner_end];
+        if inner_head.is_empty() {
+            return ScriptClass::ReadOnly;
+        }
+        return script_stage_class(inner_head, &arg[inner_end..]);
     }
     if head == b"history" {
         let arg = tail

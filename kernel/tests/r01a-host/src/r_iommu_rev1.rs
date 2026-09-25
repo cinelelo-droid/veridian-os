@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -679,7 +679,8 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
-    "| init-r1-corr |",
+    "| init-r1-corr |", // Re-aim (u35): U35 joins the END set
+    "| U35 |", // Re-aim (u35): U35 joins the END set
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

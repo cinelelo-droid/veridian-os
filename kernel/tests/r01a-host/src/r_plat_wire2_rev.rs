@@ -426,31 +426,31 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again â€” sizes re-derived.
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 72),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 73), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 65),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 66), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 63),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 64), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 60),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 61), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 59),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 60), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 56),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 57), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 66),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 67), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 69), // Re-aim (u35): union +1
             // Re-aim (audit-init-1): union +1 again.
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 55),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 56), // Re-aim (u35): union +1
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -805,7 +805,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 50] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -868,8 +868,10 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
-    "pub mod r_init_r1_corr;",
-    "| init-r1-corr |",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
+    "| init-r1-corr |", // Re-aim (u35): U35 joins the END set
+    "| U35 |", // Re-aim (u35): U35 joins the END set
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -908,7 +910,7 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 50] = [
+        const SUCCESSORS: [&str; 51] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -1000,7 +1002,8 @@ let cases: &[(&str, usize)] = &[ // Re-aim (shell-rev-1): unions grew +1 again â
         "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
-    "pub mod r_init_r1_corr;",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

@@ -994,9 +994,9 @@ mod tests {
         ] {
             assert!(shared.contains(needle), "run_line_ok anchor `{needle}` moved");
         }
-        // The nine-verb mutate family is verbatim.
+        // The ten-verb mutate family is verbatim.
         assert!(
-            shared.contains("TOOL_RUN_VERBS:[&str;9]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",]"),
+            shared.contains("TOOL_RUN_VERBS:[&str;10]=[\"write\",\"append\",\"rm\",\"cp\",\"mv\",\"mkdir\",\"touch\",\"rmdir\",\"sed\",\"tee\",]"), // Re-aim (u35): tee joins the run family
             "the TOOL_RUN_VERBS alphabet moved"
         );
         // The exec layer's ordering — first-token check, then the
@@ -1450,7 +1450,7 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_714); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_740); // Re-aim (u35): pipefmt census +26: script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
@@ -1462,7 +1462,7 @@ mod tests {
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
-            shared.contains("TOOL_RUN_VERBS:[&str;9]="),
+            shared.contains("TOOL_RUN_VERBS:[&str;10]="),
             "the TOOL_RUN_VERBS alphabet size moved"
         );
         for needle in [
@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1818,7 +1818,8 @@ mod tests {
             "| U31 |",
             // Re-aim (u32): the posparams row lands at END.
             "| U32 |",
-    "| init-r1-corr |",
+    "| init-r1-corr |", // Re-aim (u35): U35 joins the END set
+    "| U35 |", // Re-aim (u35): U35 joins the END set
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1915,7 +1916,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 49] = [
+        const LAST_OK: [&str; 50] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -2007,7 +2008,8 @@ mod tests {
         "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
-    "pub mod r_init_r1_corr;",
+    "pub mod r_init_r1_corr;", // Re-aim (u35): U35 joins the END set
+    "pub mod r_u35;", // Re-aim (u35): U35 joins the END set
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),
