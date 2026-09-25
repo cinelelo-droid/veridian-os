@@ -422,7 +422,7 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
+        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-rev-1 +1"
@@ -512,7 +512,8 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
             // Re-aim (a-fp-corr): the corrective lane lands at END.
-            || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;"),
             "r_evid_rev1 is not the last module"
         );
         assert_eq!(

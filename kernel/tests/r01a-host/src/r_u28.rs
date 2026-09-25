@@ -571,6 +571,8 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || m.trim() == "pub mod r_fp1_corr;"
+                    // Re-aim (fp-rev-1): the review lane lands at END.
+                    || m.trim() == "pub mod r_fp_rev1;"
                     || m.trim() == "pub mod r_evid_rev1;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );

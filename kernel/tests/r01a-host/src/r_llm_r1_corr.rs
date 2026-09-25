@@ -166,6 +166,8 @@ mod tests {
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
                 || last.starts_with("| a-fp-corr |")
+                // Re-aim (fp-rev-1): the review lane's row lands at END.
+                || last.starts_with("| fp-rev-1 |")
                 || last.starts_with("| a-")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 || last.starts_with("| evid-rev-1 |"),
@@ -260,6 +262,8 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || last.trim() == "pub mod r_fp1_corr;"
+                    // Re-aim (fp-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_fp_rev1;"
                     || last.trim() == "pub mod r_evid_rev1;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );

@@ -612,6 +612,8 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last_row.contains("| a-fp-corr |")
+                // Re-aim (fp-rev-1): the review lane's row may end.
+                || last_row.contains("| fp-rev-1 |")
                 || last_row.contains("| evid-rev-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );

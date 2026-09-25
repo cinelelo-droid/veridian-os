@@ -360,9 +360,17 @@ mod tests {
             .collect();
         let last = rows.last().expect("no ledger rows");
         assert!(
-            last.starts_with("| a-fp-corr |"),
+            // Re-aim (fp-rev-1): the review lane's row lands at END.
+            last.starts_with("| a-fp-corr |") || last.starts_with("| fp-rev-1 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
+        // Re-aim (fp-rev-1): a successor row ends the ledger — check
+        // our own row's cells on the row that is actually ours.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| a-fp-corr |"))
+            .expect("a-fp-corr row missing");
         for cell in [
             "corr/fp-1",
             "corr fp-1:",
@@ -371,7 +379,7 @@ mod tests {
             "r_fp1_corr.rs",
             "corrected",
         ] {
-            assert!(last.contains(cell), "ledger row missing {cell}");
+            assert!(mine.contains(cell), "ledger row missing {cell}");
         }
     }
 
@@ -395,10 +403,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("lib.rs has no pub mods");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_fp1_corr;",
-            "r_fp1_corr must be the last pub mod of lib.rs"
+        // Re-aim (fp-rev-1): the review lane lands at END.
+        assert!(
+            last.trim() == "pub mod r_fp1_corr;"
+                || last.trim() == "pub mod r_fp_rev1;",
+            "the last pub mod is not r_fp1_corr or a successor"
         );
     }
 

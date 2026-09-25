@@ -574,6 +574,8 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last_any.starts_with("| a-fp-corr |")
+                // Re-aim (fp-rev-1): the review lane's row lands at END.
+                || last_any.starts_with("| fp-rev-1 |")
                 || last_any.starts_with("| evid-rev-1 |"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
@@ -630,7 +632,6 @@ mod tests {
                 // Re-aim (llm-r1-rev): the review lane's mod may sit at END.
                 || *last_mod == "pub mod r_llm_r1_rev;"
                 || *last_mod == "pub mod r_u28;"
-                || *last_mod == "pub mod r_llm_r1_rev;"
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || *last_mod == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
@@ -662,6 +663,8 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || *last_mod == "pub mod r_fp1_corr;"
+                    // Re-aim (fp-rev-1): the review lane lands at END.
+                    || *last_mod == "pub mod r_fp_rev1;"
                     || *last_mod == "pub mod r_evid_rev1;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
