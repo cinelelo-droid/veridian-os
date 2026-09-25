@@ -9797,3 +9797,18 @@ pub mod r_evid1;
 // emitters, refuse arms + checked-parse F-SHELL-1-4 class, pipe
 // membership + gate mirror, re-aim coverage of every flipped pin.
 pub mod r_u29;
+
+// audit-fp-1 — the thirtieth external audit cycle: FASTPATH↔SLOWPATH
+// semantic parity (the systematic twin-arm evasion class). Censuses
+// every two-path divergence: the fastpath reply leg's register-only
+// write set + dead out-ptr gate (F-FP-1-1), the timer drain's
+// missing q.current consult (F-FP-1-2), decode `as`-cast survivors
+// (F-FP-1-3), and the eleven inert notes (deadline disarm, r15
+// receiver gate, trampoline consume skip, dying-gate holes,
+// usercopy residue, dead fastpath_switch, leaf-only U/S).
+// Pins: reply-leg register-set census, dead-gate text, slowpath
+// parity twin verbatim, consume-chain census, q.current/dying gate
+// censuses, deadline-disarm census, decode census, usercopy census,
+// SYS_WAIT r15 refuse, ledger-END + sidecar + own-mod-END + re-aim
+// coverage of every flipped pin.
+pub mod r_fp1;

@@ -521,7 +521,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 28] = [
+        const SUCCESSORS: [&str; 29] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -568,8 +568,9 @@ mod tests {
             // Re-aim (vfs-rev-1): successor admitted at END.
             "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                 "pub mod r_evid1;",
-
-        ];
+                // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+                "pub mod r_fp1;",
+];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()),

@@ -494,7 +494,10 @@ mod tests {
                     // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
                     // Re-aim (u29): the dump-verbs lane row lands at END.
                     || last.starts_with("| U29 |")
-                    || last.starts_with("| audit-evid-1 |"),
+                    || last.starts_with("| audit-evid-1 |")
+                    // Re-aim (audit-fp-1): the parity-audit lane's row lands at END.
+                    || last.starts_with("| audit-fp-1 |"),
+
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -557,7 +560,10 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1;",
+
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

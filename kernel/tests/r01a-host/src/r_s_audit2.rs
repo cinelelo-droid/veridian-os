@@ -601,7 +601,9 @@ mod tests {
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last_row.contains("| U29 |")
-                || last_row.contains("| audit-evid-1 |"),
+                || last_row.contains("| audit-evid-1 |")
+                // Re-aim (audit-fp-1): the parity-audit lane's row lands at END.
+                || last_row.contains("| audit-fp-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

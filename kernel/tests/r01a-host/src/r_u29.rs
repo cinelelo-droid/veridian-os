@@ -510,10 +510,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_u29;"),
-            "the last module is not r_u29 (found: {last:?})"
+        // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+        assert!(
+            matches!(last, Some("pub mod r_u29;") | Some("pub mod r_fp1;")),
+            "the last module is not r_u29 or a successor (found: {last:?})"
         );
         let prior = lib
             .find("pub mod r_g19;")
@@ -662,7 +662,8 @@ mod tests {
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["47", "40", "38", "35", "34", "31", "41", "43", "30"] {
+        // Re-aim (audit-fp-1): `r_fp1` landed in every union — each size grew +1.
+        for n in ["48", "41", "39", "36", "35", "32", "42", "44", "31"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -676,7 +677,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[47usize, 40, 38, 35, 34, 31, 41, 43, 30]"),
+                src.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"),
                 "{file} literal size table not re-derived"
             );
         }

@@ -1,0 +1,34 @@
+# audit-fp-1 — the thirtieth external audit cycle:
+# FASTPATH↔SLOWPATH semantic parity (the systematic twin-arm
+# evasion class). Read-only census on kernel/src + host pins.
+LANE=audit/fp-1
+RUNNER=host pins + static census (no TCG legs — host-side surfaces only)
+BASE=hoplite/parion-f1e092d0 @ 10bff0d4
+DATE=2026-09-25
+VERDICT=findings-filed 0c/1M/2m/11n
+
+# gates run from a neutral cwd (E0152 workaround):
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+# -> 4564 passed / 0 failed / 19 ignored (+19 doctests)
+cd ~/repos/veridian-os && tools/check-abi-freeze.sh
+# -> PASS
+cd ~/repos/veridian-os && cargo check -p veridian-kernel
+# -> clean
+
+# findings:
+# F-FP-1-1 (major)  fastpath REPLY_RECV reply legs write 4 regs only
+#                   (rax/rsi/rdi/rdx vs slowpath r9/r12/r8/r10/r13/r14
+#                   + write_recv_output_to_vspace); gate :632
+#                   `tx_frame.rax != 33 && tx_frame.rsi != 0` is dead
+#                   (reply_owed binds CALL clients only => rax==33)
+#                   and reads rsi where r14 was intended.
+# F-FP-1-2 (minor)  drain_expired_timer_events lacks the q.current
+#                   consult suspend/delete carry — expiry inside the
+#                   arm->block window marks Ready-while-running.
+# F-FP-1-3 (minor)  decode `as` survivors: parse_cap_type raw as u8
+#                   (u64->u8 aliasing), CapRights::from_bits(r10 as u32).
+# A-FP-1-1..11      inert/unreachable notes (stale reply_thread on
+#                   suspend+reply-park, deadline-disarm residue, rx
+#                   r15 gate, trampoline consume skip, usercopy
+#                   residue, dying-gate holes x3, dead fastpath_switch,
+#                   leaf-only U/S, eager-vs-commit r14 timing).

@@ -561,7 +561,10 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || m.trim() == "pub mod r_u29;"
-                    || m.trim() == "pub mod r_evid1;",
+                    || m.trim() == "pub mod r_evid1;"
+                    // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+                    || m.trim() == "pub mod r_fp1;",
+
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

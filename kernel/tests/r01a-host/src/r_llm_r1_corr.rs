@@ -210,7 +210,10 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1;",
+
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib

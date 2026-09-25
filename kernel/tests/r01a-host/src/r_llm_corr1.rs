@@ -260,7 +260,10 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
+                    || last.trim() == "pub mod r_fp1;",
+
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -755,7 +758,8 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [47usize, 40, 38, 35, 34, 31, 41, 43, 30] {
+        // Re-aim (audit-fp-1): `r_fp1` landed in every union — each size grew +1.
+        for n in [48usize, 41, 39, 36, 35, 32, 42, 44, 31] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"
