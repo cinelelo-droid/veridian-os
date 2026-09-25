@@ -693,7 +693,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     || *last_mod == "pub mod r_vfs2_rev1;"
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
-                                        || *last_mod == "pub mod r_init_audit1;",
+                                        || *last_mod == "pub mod r_init_audit1;"
+                                        // Re-aim (u31): the eval lane lands at END.
+                                        || *last_mod == "pub mod r_u31;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

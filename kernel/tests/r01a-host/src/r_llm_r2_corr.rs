@@ -180,7 +180,9 @@ mod tests {
                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                 || last.trim().starts_with("| a-init-corr |")
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                || last.trim().starts_with("| vfs3-rev-1 |"),
+                                                                                                                                || last.trim().starts_with("| vfs3-rev-1 |")
+                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                || last.trim().starts_with("| U31"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -279,7 +281,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                || last.trim() == "pub mod r_u31;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -691,7 +695,8 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
+        // Re-aim (u31): unions grew +1 again — sizes re-derived.
+        for n in ["63", "56", "54", "51", "50", "47", "57", "59", "46"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

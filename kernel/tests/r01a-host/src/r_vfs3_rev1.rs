@@ -530,10 +530,18 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (u31): the eval lane's row lands at END — the
+        // last-row pin becomes a disjunction at equal strength.
         assert!(
-            last.starts_with("| vfs3-rev-1 |"),
+            last.starts_with("| vfs3-rev-1 |") || last.starts_with("| U31 |"),
             "the last U-ledger row is not | vfs3-rev-1 |: {last}"
         );
+        // Re-aim (u31): the eval lane's row is END — the cell
+        // census finds this lane's own row rather than the popped one.
+        let last = *rows
+            .iter()
+            .find(|r| r.starts_with("| vfs3-rev-1 |"))
+            .expect("vfs3-rev-1 row missing — ledger history must be preserved");
         for m in [
             "rev/vfs-3",
             "rev vfs-3:",
@@ -552,9 +560,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last_mod.trim(),
-            "pub mod r_vfs3_rev1;",
+        // Re-aim (u31): the eval lane's mod lands at END — own-mod
+        // pin becomes a disjunction at equal strength.
+        assert!(
+            last_mod.trim() == "pub mod r_vfs3_rev1;"
+                || last_mod.trim() == "pub mod r_u31;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

@@ -4,7 +4,7 @@
 //! minted window's destination slots → `VM Pager: failed to
 //! retype init image frame`, the persona parked in
 //! `loop { yield_now() }` mid-boot). U.20's shell relocation to
-//! `1340..1410` (Re-aim (u29): the U.20 window grown +5 at
+//! `1340..1413` (Re-aim (u31): the U.20 window grown +8 at
 //! demand 70) plus U.19's `opt-level="z"` demand cut freed the
 //! band; the merged tree now runs the leg to completion under TCG:
 //! `validate_vm_pager_exception_ipc()` mints the transient
@@ -60,7 +60,7 @@
 //!     steady-state marker; DRIVER_DOMAINS' spawn loop precedes
 //!     `sender_loop`'s invocation in `main`;
 //!   * the band is free of sibling minters — the shell's U.20
-//!     `stage_span:SlotSpan{base:1340,limit:1410,}` once (Re-aim
+//!     `stage_span:SlotSpan{base:1340,limit:1413,}` once (Re-aim
 //!     (u29): grown +5 at demand 70), no
 //!     `base:37__` occupier cell anywhere in the loader, the LLM
 //!     floors' worst-case extent `3600 + AGENT_MAX_IDX*32 +
@@ -287,7 +287,7 @@ mod tests {
     }
 
     /// The band is free of sibling minters: the shell's U.20 span
-    /// once at 1340..1410 (Re-aim (u29): grown +5 at demand 70), no
+    /// once at 1340..1413 (Re-aim (u31): grown +8 at demand 73), no
     /// `base:37__` occupier cell in the
     /// loader's span table, the LLM worker floors' declared-literal
     /// worst case capping at 3699 < 3700, and the spawn pool's
@@ -297,9 +297,9 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(),
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1413,}").count(), // Re-aim (u31)
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1413) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:3700,limit:3760,}",
@@ -618,7 +618,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 44] = [
+        const SUCCESSORS: [&str; 45] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -698,6 +698,8 @@ mod tests {
             "pub mod r_vfs3_corr;",
             // Re-aim (a-init-corr): the init corrective lands at END.
     "pub mod r_init_corr1;",
+    // Re-aim (u31): the eval lane's mod lands at END.
+    "pub mod r_u31;"
 ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -789,7 +791,9 @@ for m in &mods[mine + 1..] {
                                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                                                 || *last_mod == "pub mod r_init_corr1;"
                                                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                || *last_mod == "pub mod r_u31;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

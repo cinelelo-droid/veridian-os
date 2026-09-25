@@ -380,7 +380,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                || last.trim() == "pub mod r_u31;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -836,9 +838,11 @@ mod tests {
         let shell = read_anchor(SHELL);
         // Re-aim (u28): the bang-expansion leg dispatches the
         // substituted line from the read loop — a 5th call site.
+        // Re-aim (u31): cmd_eval re-enters dispatch_line for the
+        // joined text — a 6th call site.
         assert_eq!(
             shell.matches("dispatch_line(").count(),
-            6,
+            7,
             "dispatch_line call-site census moved — recount the minting paths"
         );
         let shell_flat = flat(&shell);

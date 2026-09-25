@@ -492,7 +492,7 @@ mod tests {
         assert!(
             // Re-aim (u29): the dump-verbs lane appended
             // `od hexdump xxd strings` to the census row.
-            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings\""),
+            shell.contains(" edit test [ if for while break continue source history od hexdump xxd strings eval\""),
             "HELP_TEXT census row missing the control verbs (U29 appended the dump/scan verbs)"
         );
         for row in [
@@ -731,7 +731,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 39] = [
+        const SUCCESSORS: [&str; 40] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -804,6 +804,8 @@ mod tests {
     "pub mod r_init_corr1;",
     // Re-aim (vfs3-rev-1): the vfs3 review lands at END.
     "pub mod r_vfs3_rev1;",
+    // Re-aim (u31): the eval lane's mod lands at END.
+    "pub mod r_u31;"
 ];
 for m in &mods[mine + 1..] {
             assert!(

@@ -201,7 +201,7 @@ mod tests {
         }
         // HELP_TEXT's census row carries the four after `history`.
         assert!(
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstrings\""),
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringseval\""),
             "HELP_TEXT census row missing the dump/scan verbs"
         );
         // The dedicated help row is verbatim.
@@ -537,7 +537,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 // Re-aim (audit-init-1): the init/bootstrap audit lands at END.
                 || last == Some("pub mod r_init_audit1;")
-                || last == Some("pub mod r_vfs2_rev1;"),
+                || last == Some("pub mod r_vfs2_rev1;")
+                // Re-aim (u31): the eval lane lands at END.
+                || last == Some("pub mod r_u31;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -607,9 +609,17 @@ mod tests {
                                                                 // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                                                                 || last.starts_with("| a-init-corr |")
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U31 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
+        // Re-aim (u31): the eval lane's row is END — the cell
+        // census finds this lane's own row rather than the popped one.
+        let last = *rows
+            .iter()
+            .find(|r| r.starts_with("| U29"))
+            .expect("U29 row missing — ledger history must be preserved");
         for cell in [
             "u/29-hexdump",
             "u29.cmd.txt",
@@ -708,7 +718,8 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["62", "55", "53", "50", "49", "46", "56", "58", "45"] {
+        // Re-aim (u31): unions grew +1 again — sizes re-derived.
+        for n in ["63", "56", "54", "51", "50", "47", "57", "59", "46"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -724,7 +735,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[62usize, 55, 53, 50, 49, 46, 56, 58, 45]"),
+                src.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -732,7 +743,7 @@ mod tests {
         // string, u26's flat + asserted needles, u28's both).
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings"),
+            u23.contains("break continue source history od hexdump xxd strings eval"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
@@ -768,7 +779,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2136)", "(SHELL, 11100)", "Re-aim (u29)"] {
+        for needle in ["(ASTOOL, 2136)", "(SHELL, 11219)", "Re-aim (u29)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

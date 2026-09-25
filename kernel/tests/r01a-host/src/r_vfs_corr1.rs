@@ -522,7 +522,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.starts_with("| a-init-corr |")
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |"),
+                                                                                                                                                                || last.starts_with("| vfs3-rev-1 |")
+                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                || last.starts_with("| U31 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -615,7 +617,9 @@ mod tests {
                                         // Re-aim (a-init-corr): the init corrective lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_corr1;"
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last.trim() == "pub mod r_vfs3_rev1;",
+                                                                                || last.trim() == "pub mod r_vfs3_rev1;"
+                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                || last.trim() == "pub mod r_u31;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

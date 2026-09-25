@@ -537,7 +537,9 @@ mod tests {
                     // Re-aim (a-init-corr): the init corrective lane lands at END.
                                         || last == Some("pub mod r_init_corr1;")
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
-                                                                                || last == Some("pub mod r_vfs3_rev1;"),
+                                                                                || last == Some("pub mod r_vfs3_rev1;")
+                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                || last == Some("pub mod r_u31;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

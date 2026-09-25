@@ -201,7 +201,9 @@ mod tests {
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
-            (SHELL, 11100),
+            // Re-aim (u31): the eval builtin + the $\x03 status
+            // arm +119 → truth 11,219.
+            (SHELL, 11219),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),

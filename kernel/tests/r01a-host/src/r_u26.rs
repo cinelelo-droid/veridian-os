@@ -341,7 +341,7 @@ mod tests {
             "source/.<name>-runafile'slinesthroughtheshell(tmp:rcalsorunsatstartup)",
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
-            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringseval\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -629,7 +629,9 @@ mod tests {
                     // Re-aim (vfs2-rev-1): the review lane lands at END.
                     // Re-aim (audit-init-1): the init audit mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
-                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
+                // Re-aim (u31): the eval lane lands at END.
+                || lib[last_pos..].starts_with("pub mod r_u31;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -718,7 +720,7 @@ mod tests {
             "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings\\\"", // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings eval\\\"", // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

@@ -9935,3 +9935,19 @@ pub mod r_vfs3_corr;
 /// structured echo). findings-filed 0c/0M/0m/2n. REVIEW —
 /// never fix.
 pub mod r_vfs3_rev1;
+
+/// U31 (u/31-eval): the `eval` builtin — `eval [args...]` joins
+/// its arguments with single spaces and re-parses/re-dispatches
+/// the joined text through the SAME line pipeline a typed line
+/// takes (connector scan, u19 expansion incl. `$(...)`, glob,
+/// pipe split, U23 construct census — ShellConfirmGate and the
+/// tool:script union gate apply identically). POSIX surface:
+/// `eval` alone is exit-0; `eval "exit"` propagates the quit
+/// family like a `source`d mid-session row; eval'd assigns are
+/// session-visible. Bounds: `EVAL_DEPTH_MAX`=4 in-flight frames
+/// (`eval: too deep` typed, never silent) + LINE_CAP by
+/// construction (the join only removes bytes). Named
+/// divergences: eval never rides a pipe stage (`pipe: err
+/// unsupported`) and stays out of the tool-run union alphabet
+/// (`run: verb not allowed`) — both refusal sides, never admit.
+pub mod r_u31;
