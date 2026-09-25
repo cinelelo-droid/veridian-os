@@ -559,7 +559,9 @@ mod tests {
                     next_row.starts_with("| sch") ||
                     next_row.starts_with("| corr") ||
                     next_row.starts_with("| mem-") ||
-                    next_row.starts_with("| g"),
+                    next_row.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows cap-rev-1: {next_row:?}"
     );
         }

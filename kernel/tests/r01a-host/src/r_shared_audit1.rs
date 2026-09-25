@@ -153,7 +153,9 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
-                    || last.starts_with("| a-evid-corr |"),
+                    || last.starts_with("| a-evid-corr |")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -217,7 +219,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_evid_rev1;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }

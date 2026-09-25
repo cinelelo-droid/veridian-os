@@ -913,7 +913,9 @@ mod tests {
                     t.starts_with("| cnode-") ||
                     t.starts_with("| tcb-") ||
                     t.starts_with("| G") ||
-                    t.starts_with("| g"),
+                    t.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || t.starts_with("| evid-rev-1 |"),
                     "ledger row after audit-iommu-1 not whitelisted: {t}"
     );
             }

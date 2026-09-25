@@ -277,7 +277,9 @@ mod tests {
                     next_row.starts_with("| cnode-") ||
                     next_row.starts_with("| tcb-") ||
                     next_row.starts_with("| iommu-") ||
-                    next_row.starts_with("| g"),
+                    next_row.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || next_row.starts_with("| evid-rev-1 |"),
                     "an unexpected U-ledger row follows a-comp-corr: {next_row:?}"
     );
         }

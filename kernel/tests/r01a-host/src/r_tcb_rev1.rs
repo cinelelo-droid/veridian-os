@@ -548,7 +548,9 @@ mod tests {
                     line.starts_with("| contrib") ||
                     line.starts_with("| G") ||
                     line.starts_with("| iommu-") ||
-                    line.starts_with("| g"),
+                    line.starts_with("| g")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || line.starts_with("| evid-rev-1 |"),
                     "ledger row after | tcb-rev-1 | not whitelisted: {line}"
     );
             }

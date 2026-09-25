@@ -500,7 +500,9 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
-                    || last.starts_with("| a-evid-corr |"),
+                    || last.starts_with("| a-evid-corr |")
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -569,7 +571,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_evid_rev1;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

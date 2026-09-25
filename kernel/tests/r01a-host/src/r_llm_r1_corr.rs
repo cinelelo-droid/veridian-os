@@ -164,7 +164,9 @@ mod tests {
                 // row lands at END — admitted equal-or-greater.
                 || last.starts_with("| llm-r2-corr |")
                 // Re-aim (a-shared-corr): the corrective's row may end.
-                || last.starts_with("| a-"),
+                || last.starts_with("| a-")
+                // Re-aim (evid-rev-1): the review lane lands at END.
+                || last.starts_with("| evid-rev-1 |"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -252,7 +254,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
-                    || last.trim() == "pub mod r_evid_corr;",
+                    || last.trim() == "pub mod r_evid_corr;"
+                    // Re-aim (evid-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_evid_rev1;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib
