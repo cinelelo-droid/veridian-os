@@ -2494,7 +2494,13 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 ///   verbatim bytes, never sourced output (R-G22-R1-REV-1-3);
 /// * `history -c` clears the session's audit ring — a mutation
 ///   class of its own (R-G22-REV-1-2), not the var-table
-///   sanction's session-state writes.
+///   sanction's session-state writes;
+/// * `trap`'s set/reset arms write the trap table — and a set
+///   action is OPAQUE CODE beyond the consent display (the
+///   `source` precedent verbatim), so any `trap` tail that isn't
+///   the bare list (`trap`, `trap -p`) gates Mutating. `getopts`
+///   stays ReadOnly — OPTIND/OPTARG/name writes ride
+///   `u19_assign`, the var-table sanction verbatim (U36).
 ///
 /// The var-table sanction itself stays ReadOnly — `set`/`export`/
 /// `unset`/`NAME=VAL` heads never reach here (assign-skip) and
@@ -2540,6 +2546,15 @@ fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
         // the exec's bad-byte arm still refuses the byte, the
         // classes now agree outright).
         if core::str::from_utf8(tail).unwrap_or("").trim() == "-c" {
+            return ScriptClass::Mutating;
+        }
+    }
+    if head == b"trap" {
+        // U36: the bare list (`trap`, `trap -p`) is read-side;
+        // every set/reset arm writes the trap table AND arms
+        // opaque code — `source`'s Mutating precedent verbatim.
+        let t = core::str::from_utf8(tail).unwrap_or("").trim();
+        if !t.is_empty() && t != "-p" {
             return ScriptClass::Mutating;
         }
     }

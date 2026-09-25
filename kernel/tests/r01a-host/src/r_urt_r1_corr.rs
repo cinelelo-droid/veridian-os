@@ -249,8 +249,8 @@ mod tests {
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1423")); // Re-aim (u33): demand 78
-        assert!(u5.contains("1340..1424")); // Re-aim (u33)
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1425")); // Re-aim (u33): demand 78
+        assert!(u5.contains("1340..1425")); // Re-aim (u33)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -268,7 +268,7 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1424` exactly once (U.20's relocation grown
+    /// `base:1340,limit:1425` exactly once (U.20's relocation grown
     /// +10 at U.30, +3 at U.33 — Re-aim (u33) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
@@ -281,7 +281,7 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1424,}").count(), // Re-aim (u33)
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1425,}").count(), // Re-aim (u33)
             1,
             "shell stage span must be [1340,1424) exactly once"
         );
@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 49] = [
+        const FAMILIES: [&str; 50] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -460,6 +460,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
+            "| U36 |",  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -507,7 +508,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] = [  // Re-aim (u36): +1 member
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -617,6 +618,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1424"
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
+        "pub mod r_u36;",  // Re-aim (u36)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",

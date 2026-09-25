@@ -366,7 +366,7 @@ mod tests {
                 next_row.starts_with("| U34 |") ||
                 next_row.starts_with("| U35 |") ||
                 next_row.starts_with("| G23 |") /* Re-aim (g23) */
-                || next_row.starts_with("| g22-r2-corr |"),
+                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| U36 |"),  // Re-aim (u36)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "an unexpected U-ledger row follows U13: {next_row:?}"
             );

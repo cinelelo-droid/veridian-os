@@ -422,7 +422,7 @@ mod tests {
         // Successor-whitelist (architect merge): U22's row followed,
         // then U24's (`u/24-p8-arm`).
         assert!(
-            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)
+            last.starts_with("| U") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23")  // Re-aim (g22-r2-corr)  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")
             // Re-aim (g22): the script lane lands at END.

@@ -54,7 +54,7 @@
 //!   * the dispatch arm, both census seats at 13/25, the HELP
 //!     census tail + grammar row;
 //!   * zero wire: no `0x4B` in the contract; the staging band at
-//!     demand 79 → `SlotSpan{base:1340,limit:1424}` everywhere;
+//!     demand 79 → `SlotSpan{base:1340,limit:1425}` everywhere;
 //!   * `pub mod r_u34;` is lib.rs's last mod, the `| U34` row ends
 //!     `## U-ledger`, the sidecar `u34-read.cmd.txt` + runner +
 //!     docs page exist with the pinned shape, and every disturbed
@@ -236,12 +236,12 @@ mod tests {
         );
         for needle in [
             "constU21_CONSUME:[&[u8];15]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",b\"tee\",b\"xargs\",];",
-            "constU21_PRODUCE_ONLY:[&[u8];26]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",];",
+            "constU21_PRODUCE_ONLY:[&[u8];27]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",b\"printf\",b\"trap\",];",
         ] {
             assert!(f.contains(needle), "census `{needle}` missing");
         }
         assert!(
-            f.contains("stringscaseexprletevalshiftreadprintfteexargs\""),
+            f.contains("stringscaseexprletevalshiftreadprintfteexargstrapgetopts\""),
             "HELP_TEXT census tail missing `read`"
         );
         assert!(
@@ -268,7 +268,7 @@ mod tests {
         );
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1424,").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1425,").count(),
             1,
             "shell stage span must be [1340,1424) exactly once (demand 79)"
         );
@@ -279,7 +279,7 @@ mod tests {
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1423"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1425"),
             "u5_spawn band pin must be re-aimed at 1419"
         );
     }
@@ -297,7 +297,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)  // Re-aim (u36)
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
@@ -307,7 +307,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)  // Re-aim (u36)
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -372,20 +372,20 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 13561)"),
+            urt.contains("(SHELL, 14126)"),
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("13_561"),
-            "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
+            g18r1.contains("14_126"),  // Re-aim (u36): SHELL 14126
+            "r_g18_r1_corr SHELL size cell not re-aimed to 14_126"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[76usize, 69, 67, 64, 63, 60, 70, 72, 59]"),
+            fprev.contains("[77usize, 70, 68, 65, 64, 61, 71, 73, 60]"),
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across
@@ -397,7 +397,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1423"),
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1425"),
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");

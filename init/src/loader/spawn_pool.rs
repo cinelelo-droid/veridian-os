@@ -9,10 +9,11 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1424` (the U.20 relocation grown twelve
+//! `1340..1425` (the U.20 relocation grown twelve
 //!     slots at U.30's demand 75, three more at U.33's
 //!     demand 78, four at U.31+U.32's merged 82, one at U.35's
-//!     demand 83 — the a-urt-corr band at
+//!     demand 83, one at the g23+g22-r2-corr merged 84, one at
+//!     U.36's trap/getopts demand 85 — the a-urt-corr band at
 //! `1065..1128` could not hold the editor's demand 65 in 63 slots;
 //! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
 //! window), the virtio driver window is 2820, agent-3's contiguous
@@ -110,7 +111,8 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// then 1340..1418 at U.33's demand 78, then 1340..1422
 /// at the U.31+U.33 merged demand 80, then 1340..1423
 /// at U.35's demand 83, then 1340..1424 at the
-/// g23+g22-r2-corr merged demand 84).
+/// g23+g22-r2-corr merged demand 84, then 1340..1425
+/// at U.36's trap/getopts demand 85).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
@@ -121,7 +123,8 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// stays vacant (a slot short of the demand — the 1340..1409 band
 /// above the transient rodata windows owns it; the window is now
 /// 1340..1423 at U.35's demand 83, then
-/// 1340..1424 at the g23+g22-r2-corr merged demand 84).
+/// 1340..1424 at the g23+g22-r2-corr merged demand 84, then
+/// 1340..1425 at U.36's trap/getopts demand 85).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded
 /// raise: 4 bands. The declared bound is the band territory — 4 × 32

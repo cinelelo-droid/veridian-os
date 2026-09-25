@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [  // Re-aim (u36): +1 member
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -430,6 +430,7 @@ mod tests {
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
+        "pub mod r_u36;",  // Re-aim (u36)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -503,7 +504,7 @@ for l in lib[mine..].lines().skip(1) {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 51] = [
+        const FAMILIES: [&str; 52] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -554,6 +555,7 @@ for l in lib[mine..].lines().skip(1) {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
+            "| U36 |",  // Re-aim (u36)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             "| U33 |",

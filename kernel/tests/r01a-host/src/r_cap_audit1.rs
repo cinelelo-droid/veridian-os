@@ -564,7 +564,7 @@ mod tests {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
-                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ ||  // Re-aim (g22-r2-corr)
+                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||  next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| U36 |") /* Re-aim (g23) */ ||  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                 next_row.starts_with("| audit-") || next_row.starts_with("| G23")
                     || next_row.starts_with("| a-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23")
                     || next_row.starts_with("| i") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23")
