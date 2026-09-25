@@ -849,7 +849,7 @@ mod tests {
 ];
 for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_u23: {m}"
             );
         }

@@ -322,7 +322,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 49] = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 50] = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",
@@ -389,12 +389,13 @@ mod tests {
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
+    "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */,
                     "ledger row after a-plat-corr not whitelisted: {t}"
                 );
             }

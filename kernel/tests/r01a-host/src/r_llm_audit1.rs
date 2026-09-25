@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 48] = [
+        const FAMILIES: [&str; 49] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1824,6 +1824,7 @@ mod tests {
     "| init-r1-corr |",
     "| U34 |",
     "| U35 |",
+    "| rev-class-1 |",  // Re-aim (rev-class-1): review lane row admitted at END
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -2027,7 +2028,7 @@ mod tests {
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods"))
-                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;"), // Re-aim (audit-class-1): class audit mod admitted at END
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;") || mods.last().map(|m| m.trim()) == Some("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */, // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

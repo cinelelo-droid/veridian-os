@@ -527,7 +527,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */,
                     "ledger row after urt-rev-1 not whitelisted: {t}"
                 );
             }
@@ -690,7 +690,7 @@ let mods: Vec<&str> = lib
             .expect("r_urt_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| m.trim() == *w) || m.trim() == "pub mod r_class_audit1;" /* Re-aim (audit-class-1): class audit mod admitted at END */,
+                SUCCESSORS.iter().any(|w| m.trim() == *w) || m.trim() == "pub mod r_class_audit1;" || m.trim() == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_urt_rev1: {m}"
             );
         }

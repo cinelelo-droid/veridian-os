@@ -10021,3 +10021,6 @@ pub mod r_mm_corr1;
 // audit-class-1: class-scoped audit pins — 14-class census, F-CLASS-1-1..6
 // and verified-consistent classes stand on verbatim source needles.
 pub mod r_class_audit1;
+// rev-class-1: adversarial-review pins for the a-class-corr corrective —
+// closure shapes verified + the two same-incarnation residuals filed.
+pub mod r_class_rev1;

@@ -225,7 +225,7 @@ mod tests {
         let t = read_anchor(TRACK_U);
         let led = &t[t.find("## U-ledger").unwrap()..];
         let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
-        assert!(last.starts_with("| audit-class-1 |"), "audit-class-1 row not last");
+        assert!(last.starts_with("| audit-class-1 |") || last.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */, "audit-class-1 row not last");
         assert_eq!(t.matches("| audit-class-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
         for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
@@ -233,7 +233,7 @@ mod tests {
         }
         let lib = read_anchor(LIB_RS);
         let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
-        assert_eq!(last_mod, "pub mod r_class_audit1;");
+        assert!(last_mod == "pub mod r_class_audit1;" || last_mod == "pub mod r_class_rev1;" /* Re-aim (rev-class-1) */, "r_class_audit1 mod not last");
     }
 
     /// (xi) kernel/src recount — merged truth (no kernel/src bytes touched).

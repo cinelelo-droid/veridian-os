@@ -405,7 +405,7 @@ mod tests {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
                 assert!(
-                    FAMILIES.iter().any(|f| t.starts_with(f)),
+                    FAMILIES.iter().any(|f| t.starts_with(f)) || t.starts_with("| rev-class-1 |") /* Re-aim (rev-class-1) */,
                     "ledger row after a-pci-corr not whitelisted: {t}"
                 );
             }

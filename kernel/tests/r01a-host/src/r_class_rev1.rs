@@ -1,0 +1,398 @@
+//! Lane `rev/class-1` (r_class_rev1): the adversarial REVIEW of the
+//! `a-class-corr` corrective (branch `corr/class-1`, head `a68203c5`)
+//! against `docs/audit-class-1.md`'s six findings. Verdict
+//! `findings-filed` — **0c/0M/2m/0n**: all six closures verified at
+//! mechanism level; two same-incarnation residuals the new generation
+//! gate cannot see are filed (R-CLASS-REV-1-1 root swap between Phase 1
+//! and Phase 3, R-CLASS-REV-1-2 cap mutation between Phase 2 and Phase
+//! 3). Review lanes touch nothing in kernel/src — the pins freeze the
+//! verified shapes AND the residual mechanisms.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/rev-class-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/class_rev1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
+    const VM: &str = "kernel/src/vm.rs";
+    const VMX: &str = "kernel/src/arch/x86_64/vmx.rs";
+    const TCB: &str = "kernel/src/sched/tcb.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const MESSAGE: &str = "kernel/src/ipc/message.rs";
+    const ABI: &str = "kernel/src/syscall/abi.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const HANDOFF: &str = "kernel/src/virtio/handoff.rs";
+    const IOMMU: &str = "kernel/src/iommu/mod.rs";
+    const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
+    const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
+
+    fn count_in(dirs: &[&str], needle: &str) -> usize {
+        let mut n = 0usize;
+        let mut stack: Vec<_> = dirs.iter().map(|d| repo_root().join(d)).collect();
+        while let Some(p) = stack.pop() {
+            if p.is_dir() {
+                if p.file_name().is_some_and(|x| x == "target") {
+                    continue;
+                }
+                for e in std::fs::read_dir(&p).expect("scope dir unreadable") {
+                    stack.push(e.unwrap().path());
+                }
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                n += t.matches(needle).count();
+            }
+        }
+        n
+    }
+
+    fn fn_body(src: &str, sig: &str) -> String {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} gone"));
+        let rest = &src[start..];
+        let end = rest.find("\n}\n").expect("fn body unterminated");
+        rest[..end].to_string()
+    }
+
+    /// (i) Report shape: verdict, tally, both finding IDs, per-finding
+    /// closure records.
+    #[test]
+    fn report_present_with_verdict_and_findings() {
+        let r = read_anchor(REPORT_MD);
+        for n in [
+            "rev-class-1",
+            "findings-filed",
+            "0c/0M/2m/0n",
+            "R-CLASS-REV-1-1 (minor)",
+            "R-CLASS-REV-1-2 (nit)",
+            "Confirmed closures",
+            "F-CLASS-1-1 (major)",
+            "F-CLASS-1-2 (minor)",
+            "F-CLASS-1-3 (nit)",
+            "F-CLASS-1-4/5/6",
+        ] {
+            assert!(r.contains(n), "report missing `{n}`");
+        }
+    }
+
+    /// (ii) F-CLASS-1-1 closure shape: Phase-1 captures generation+root,
+    /// Phase-3 writes only the same incarnation, and the sibling grant
+    /// path revalidates generation inside its own hold.
+    #[test]
+    fn closure_1_1_generation_gate() {
+        let s = read_anchor(SYSCALL);
+        let body = fn_body(&s, "fn recompute_ioport_ranges()");
+        assert!(
+            body.contains("(tcb.generation, tcb.cspace_root.clone())"),
+            "Phase-1 capture lost the generation"
+        );
+        assert!(
+            body.contains("if tcb.generation == generation {\n                tcb.allowed_io_ranges = ranges;"),
+            "ungated Phase-3 write back"
+        );
+        // Sibling grant path carries the same incarnation discipline.
+        assert!(
+            s.contains("if tcb.generation != target_gen {"),
+            "SYS_IOPORT_ENABLE grant lost its generation check"
+        );
+        let h = read_anchor(HELPERS);
+        assert!(h.contains("fn bound_tcb_thread_idx("));
+        // Every real TCB install re-incarnates; the placeholder is gen-0
+        // + root-less (never captured by Phase 1).
+        let t = read_anchor(TCB);
+        assert!(t.contains("NEXT_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed)"));
+        assert!(t.contains("fn reserved_placeholder()"));
+        assert!(t.contains("PLACEHOLDER_TID: u64 = 0"));
+    }
+
+    /// (iii) R-CLASS-REV-1-1's mechanism pinned: a same-generation root
+    /// swap exists (`SYS_TCB_CONFIGURE` r8 → `configure_user_thread` →
+    /// `set_cspace` with no generation bump) and the Phase-3 gate does
+    /// not authenticate the root handle.
+    #[test]
+    fn residual_1_1_same_incarnation_root_swap() {
+        let s = read_anchor(SYSCALL);
+        assert!(
+            s.contains("let cspace_root_override = if frame.r8 == 0 {"),
+            "SYS_TCB_CONFIGURE r8 override arm moved"
+        );
+        assert!(s.contains("CapType::CNode, CapRights::READ"));
+        let sched = read_anchor(SCHED);
+        let cfg = fn_body(&sched, "pub fn configure_user_thread(");
+        assert!(
+            cfg.contains("entry_slot.tcb.set_cspace(root_cap);"),
+            "configure no longer swaps the root — re-audit R-CLASS-REV-1-1"
+        );
+        assert!(
+            cfg.contains("ThreadState::Inactive"),
+            "configure's Inactive gate moved"
+        );
+        assert!(
+            !cfg.contains("NEXT_GENERATION"),
+            "configure grew a generation bump — R-CLASS-REV-1-1's hole closed; re-aim"
+        );
+        let t = read_anchor(TCB);
+        let sc = fn_body(&t, "pub fn set_cspace(");
+        assert!(sc.contains("self.cspace_root = Some(cap);"));
+        assert!(!sc.contains("generation"), "set_cspace now bumps generation — close R-CLASS-REV-1-1");
+        // The gate compares incarnation only — Phase 3 never re-reads the
+        // thread's live root, so a same-generation swap slips through.
+        let body = fn_body(&s, "fn recompute_ioport_ranges()");
+        let p3 = &body[body.find("// Phase 3").unwrap()..];
+        assert!(
+            !p3.contains("tcb.cspace_root"),
+            "Phase 3 re-checks the thread's live root — R-CLASS-REV-1-1 closed; re-aim"
+        );
+    }
+
+    /// (iv) R-CLASS-REV-1-2's mechanism pinned: Phase 2's CAP_SPACE
+    /// sweep and Phase 3's stamp are separate holds — root-content
+    /// mutation between them is invisible to the gate.
+    #[test]
+    fn residual_1_2_phase_non_atomicity() {
+        let s = read_anchor(SYSCALL);
+        let body = fn_body(&s, "fn recompute_ioport_ranges()");
+        assert!(
+            body.contains("let space = crate::cap::space::CAP_SPACE.lock();"),
+            "Phase-2 CAP_SPACE hold moved"
+        );
+        assert_eq!(
+            body.matches("for i in 0..thread_count").count(),
+            2,
+            "Phase-2/Phase-3 loop pair changed — re-audit R-CLASS-REV-1-2"
+        );
+        // The stamp loop runs AFTER the hold's closing brace.
+        let p3 = body.find("// Phase 3").expect("Phase-3 comment moved");
+        let hold = body
+            .find("let space = crate::cap::space::CAP_SPACE.lock();")
+            .unwrap();
+        assert!(
+            hold < p3 && body[hold..p3].contains("    }"),
+            "Phase-2 hold reaches into Phase 3 — atomic; close R-CLASS-REV-1-2"
+        );
+    }
+
+    /// (v) F-CLASS-1-2 closure: the record_window verdict propagates
+    /// and unwinds map + retention, in lock order, under the feature
+    /// gate; first-window-wins remains the sanctioned lifecycle.
+    #[test]
+    fn closure_1_2_record_err_unwinds() {
+        let s = read_anchor(SYSCALL);
+        let body = fn_body(&s, "fn dma_map_and_record(");
+        assert!(
+            !body.contains("let _ = record_window("),
+            "record_window verdict discarded again"
+        );
+        assert!(
+            body.contains("crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len)"),
+            "the unwind lost its unmap leg"
+        );
+        assert_eq!(
+            body.matches("space.dma_release_phys_range(hpa, len);").count(),
+            2,
+            "release legs drifted — retention released once per failure arm"
+        );
+        assert!(s.contains(
+            "#[cfg(all(feature = \"virtio\", feature = \"iommu-program\"))]\nfn dma_map_and_record("
+        ));
+        // unmap_iova clears SLPT tables AND invalidates the domain IOTLB.
+        let io = read_anchor(IOMMU);
+        let unmap = fn_body(&io, "pub fn unmap_iova(");
+        assert!(unmap.contains("unmap_domain_range(root, iova, len, aw)?;"));
+        assert!(unmap.contains("flush_domain(self, domain, Some((iova, len)))?;"));
+        // first-window-wins stays the pinned G3 lifecycle.
+        assert!(read_anchor(HANDOFF).contains("entry.window.get_or_insert(window);"));
+        assert!(read_anchor(HANDOFF).contains("fn clear_window_on_unmap("));
+    }
+
+    /// (vi) F-CLASS-1-3 closure: positional pairing — EVERY vcpu-latch
+    /// `dying` write in the tree is followed by a `dying_mirror.store`
+    /// (stronger than the corrective's count parity), and kick's
+    /// contended fallback reads the mirror.
+    #[test]
+    fn closure_1_3_mirror_pairing_treewide() {
+        // Tree-wide: any `.dying = <bool>;` line that is NOT a TCB
+        // `entry.tcb.dying` write must sit in cap/space.rs with the
+        // mirror store on the very next non-empty line.
+        let mut writes = 0usize;
+        let mut stores = 0usize;
+        let mut stack = vec![repo_root().join("kernel/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    let lines: Vec<&str> = t.lines().collect();
+                    for (i, l) in lines.iter().enumerate() {
+                        for val in ["true", "false"] {
+                            if l.contains(&format!(".dying = {val};"))
+                                && !l.contains("entry.tcb.dying")
+                            {
+                                writes += 1;
+                                assert!(
+                                    p.ends_with("cap/space.rs"),
+                                    "unmirrored vcpu dying write outside cap/space.rs: {}:{} `{l}`",
+                                    p.display(),
+                                    i + 1
+                                );
+                                let next = lines[i + 1..]
+                                    .iter()
+                                    .find(|x| !x.trim().is_empty())
+                                    .copied()
+                                    .unwrap_or("");
+                                assert!(
+                                    next.contains(&format!("dying_mirror.store({val},")),
+                                    "dying write unpaired at {}:{} — `{l}` then `{next}`",
+                                    p.display(),
+                                    i + 1
+                                );
+                            }
+                        }
+                    }
+                    stores += t.matches("dying_mirror.store(").count();
+                }
+            }
+        }
+        assert_eq!(writes, 7, "vcpu-latch dying-write census drifted");
+        assert_eq!(stores, 7, "dying_mirror.store census drifted");
+        let v = read_anchor(VM);
+        let kick = fn_body(&v, "pub unsafe fn kick(");
+        assert!(kick.contains("None => v.dying_mirror.load(Ordering::Acquire),"));
+        assert!(kick.contains("return Err(VmmError::VcpuDying);"));
+        assert!(v.contains("pub dying_mirror: AtomicBool"));
+        assert!(read_anchor(SPACE).contains("dying_mirror: core::sync::atomic::AtomicBool::new(false)"));
+    }
+
+    /// (vii) F-CLASS-1-4/5/6 closure: both widths named at every site;
+    /// the two surviving literals are the argued ones (frozen-ABI
+    /// `RecvOutput.words`, the self-revealing self-test assert); the
+    /// vmx citation names a live symbol.
+    #[test]
+    fn closure_1_4_5_6_constants_and_citation() {
+        let t = read_anchor(TCB);
+        assert!(t.contains("pub const MAX_IO_RANGES: usize = 4;"));
+        assert!(t.contains("pub allowed_io_ranges: [Option<(u16, u16)>; MAX_IO_RANGES],"));
+        let m = read_anchor(MESSAGE);
+        assert!(m.contains("pub const MAX_MSG_WORDS: usize = 8;"));
+        assert!(m.contains("pub words: [u64; MAX_MSG_WORDS],"));
+        let s = read_anchor(SYSCALL);
+        assert!(!s.contains("if extra_words > 7 {"), "F-CLASS-1-5 door literal back");
+        assert_eq!(
+            s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {").count(),
+            2,
+            "both doors bound by the constant"
+        );
+        // Frozen-ABI literal: RecvOutput.words stays a literal — the
+        // manifest enumerates RecvOutput as frozen #[repr(C)] surface.
+        let a = read_anchor(ABI);
+        assert!(a.contains("pub(crate) words: [u64; 8],"));
+        assert!(
+            read_anchor(MANIFEST).contains("RecvOutput"),
+            "RecvOutput no longer enumerated as frozen surface"
+        );
+        // The sole surviving [None; 4] is the self-test's fail-loud assert.
+        assert_eq!(
+            count_in(&["kernel/src"], "[None; 4]"),
+            1,
+            "a second unnamed-width sibling appeared"
+        );
+        // Symbol-accurate citation.
+        assert!(read_anchor(VM).contains("`io_is_input` decode in vmx.rs."));
+        assert!(read_anchor(VMX).contains("fn io_is_input(&self) -> bool"));
+    }
+
+    /// (viii) ABI §13 amendment row + manifest drift: exactly the three
+    /// named dispatch bodies drifted, nothing else.
+    #[test]
+    fn abi_row_matches_manifest_drift() {
+        let d = read_anchor(FREEZE_MD);
+        assert!(d.contains("a-class-corr (F-CLASS-1-1/1-4/1-5)"));
+        assert!(d.contains("corr/class-1"));
+        let m = read_anchor(MANIFEST);
+        for n in [
+            "body SYS_SEND sha256:08095297d5fd100e",
+            "body SYS_CALL sha256:444265f1ac440edd",
+            "body SYS_IOPORT_ENABLE sha256:51beb4a865448ff8",
+            "a-class-corr (F-CLASS-1-1/1-4/1-5) | corr/class-1",
+        ] {
+            assert!(m.contains(n), "manifest missing `{n}`");
+        }
+    }
+
+    /// (ix) The review's own re-aims carry the marker and admit the new
+    /// END mod + END row without weakening a prior admission.
+    #[test]
+    fn reaim_census_and_marker() {
+        let mut n = 0usize;
+        let mut stack = vec![repo_root().join("kernel/tests/r01a-host/src")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.extension().is_some_and(|x| x == "rs") {
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    n += t.matches("Re-aim (rev-class-1)").count();
+                }
+            }
+        }
+        assert!(n >= 100, "rev-class-1 re-aim census under-counted: {n}");
+        // The audit lane's own asserts now admit the review successor.
+        let ca = read_anchor("kernel/tests/r01a-host/src/r_class_audit1.rs");
+        assert!(ca.contains("| rev-class-1 |"), "r_class_audit1 last-row pin not re-aimed");
+        assert!(ca.contains("pub mod r_class_rev1;"), "r_class_audit1 last-mod pin not re-aimed");
+    }
+
+    /// (x) Ledger row last, sidecar present, own mod last in lib.rs.
+    #[test]
+    fn ledger_sidecar_lib_tail() {
+        let t = read_anchor(TRACK_U);
+        let led = &t[t.find("## U-ledger").unwrap()..];
+        let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+        assert!(last.starts_with("| rev-class-1 |"), "rev-class-1 row not last");
+        assert_eq!(
+            led.lines()
+                .filter(|l| l.starts_with("| rev-class-1 |"))
+                .count(),
+            1
+        );
+        let sc = read_anchor(SIDECAR);
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
+            assert!(sc.contains(n), "sidecar missing `{n}`");
+        }
+        let lib = read_anchor(LIB_RS);
+        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        assert_eq!(last_mod, "pub mod r_class_rev1;");
+    }
+
+    /// (xi) kernel/src recount — review lanes touch no kernel/src bytes.
+    #[test]
+    fn recount_cells_unchanged() {
+        let mut stack = vec![repo_root().join("kernel/src")];
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let b = std::fs::read(&p).unwrap();
+                    loc += b.iter().filter(|&&c| c == b'\n').count();
+                    let t = String::from_utf8_lossy(&b);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_166, 571, 135));
+    }
+}

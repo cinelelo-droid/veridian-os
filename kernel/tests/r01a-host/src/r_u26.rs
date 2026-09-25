@@ -582,7 +582,7 @@ mod tests {
         let last_pos = lib.rfind("pub mod ").expect("no pub mod");
         assert!(
             last_pos == mine
-                || lib[last_pos..].starts_with("pub mod r_class_audit1;") // Re-aim (audit-class-1)
+                || lib[last_pos..].starts_with("pub mod r_class_audit1;") || lib[last_pos..].starts_with("pub mod r_class_rev1;") /* Re-aim (rev-class-1) */ // Re-aim (audit-class-1)
                 || lib[last_pos..].starts_with("pub mod r_llm_corr1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || lib[last_pos..].starts_with("pub mod r_g18;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 || lib[last_pos..].starts_with("pub mod r_llm_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
