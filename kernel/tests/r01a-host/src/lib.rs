@@ -9721,3 +9721,17 @@ pub mod r_s_audit2;
 // never a run head; admitted inside `$(` inner census and run
 // chain census wherever read verbs live.
 pub mod r_g19;
+
+// U.29 — byte-dump + printable-scan verbs: `od` POSIX-lite rows
+// (-A x|d|o|n address radix, -t x1|x2|c|d1|d2 field type, -N/-j
+// bounds, `skip-past-end` typed refusal), `hexdump` canonical -C
+// (offset + 16 `hh ` fields + ` |ascii|`, `·` for non-printable),
+// `xxd` aliasing the -C layout (`-r` refused typed), `strings`
+// (-n min checked u64 ≤256, -t x|d|o|n offset radix) — all over
+// the shared U29 windowed pull: the head/wc bound posture
+// (≤U29_DUMP_MAX_BYTES then `+? more`), `n < n_want` → `io`, all
+// four in U21_CONSUME (produce rows into the staged pipe).
+// Pins: verb alphabet + dispatch arms, bound census, GNU-layout
+// emitters, refuse arms + checked-parse F-SHELL-1-4 class, pipe
+// membership + gate mirror, re-aim coverage of every flipped pin.
+pub mod r_u29;

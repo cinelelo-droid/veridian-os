@@ -273,7 +273,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last.trim() == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last.trim() == "pub mod r_g19;",
+                || last.trim() == "pub mod r_g19;"
+                // Re-aim (u29): the dump-verbs lane's mod lands at END.
+                || last.trim() == "pub mod r_u29;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib

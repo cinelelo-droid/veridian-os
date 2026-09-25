@@ -186,7 +186,9 @@ mod tests {
         for tok in [
             "constPIPE_MAX:usize=4096;",
             "constPIPE_SEGS_MAX:usize=8;",
-            "constU21_CONSUME:[&[u8];8]",
+            // Re-aim (u29): the consume seat admits the four
+            // dump/scan verbs — the census grew to twelve.
+            "constU21_CONSUME:[&[u8];12]",
             "constU21_PRODUCE_ONLY:[&[u8];23]",
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
@@ -209,19 +211,28 @@ mod tests {
         );
     }
 
-    /// The verb censuses are verbatim — the eight consume verbs and
-    /// the twenty-two produce-only verbs; the census check orders
-    /// stage 0 produce → last consume → middles both, all BEFORE
-    /// stage 0 dispatches (a refused pipeline runs nothing).
+    /// The verb censuses are verbatim — the twelve consume verbs
+    /// (Re-aim (u29): the row-filter eight plus the dump/scan
+    /// four) and the twenty-three produce-only verbs; the census
+    /// check orders stage 0 produce → last consume → middles both,
+    /// all BEFORE stage 0 dispatches (a refused pipeline runs
+    /// nothing).
     #[test]
     fn u21_census_verbatim() {
         let shell = read_anchor(SHELL_MAIN);
         let f = flat(&shell);
+        // Re-aim (u29): the consume seat is twelve — the row-filter
+        // eight verbatim, then the dump/scan four after the lane's
+        // doc comment (the comment text survives flat()).
         assert!(
             f.contains(
-                "constU21_CONSUME:[&[u8];8]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\",];"
+                "constU21_CONSUME:[&[u8];12]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
             ),
-            "U21_CONSUME must be the row-filter eight verbatim"
+            "U21_CONSUME lost the row-filter eight or the twelve-seat census"
+        );
+        assert!(
+            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",];"),
+            "U21_CONSUME lost the dump/scan four at its tail"
         );
         assert!(
             f.contains(
@@ -514,9 +525,11 @@ mod tests {
     #[test]
     fn u21_help_row_verbatim() {
         let shell = read_anchor(SHELL_MAIN);
+        // Re-aim (u29): the help row names the twelve consume
+        // verbs — the row-filter eight + the dump/scan four.
         assert!(
             shell.contains(
-                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut; <=8 stages)"
+                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings; <=8 stages)"
             ),
             "help row for `|` missing"
         );

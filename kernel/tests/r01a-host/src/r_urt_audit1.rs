@@ -179,12 +179,15 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             // Re-aim (llm-r2-corr): the span census grew +100 —
             // merged truth 1,526.
-            (ASTOOL, 1604),
+            // Re-aim (u29): +3 — RUN_PIPE_CONSUME admits the four
+            // dump/scan verbs (12-member mirror).
+            (ASTOOL, 1607),
             (ASCONTRACT, 652),
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
-            (SHELL, 9772),
+            // Re-aim (u29): the dump-verbs lane +932 → truth 10,704.
+            (SHELL, 10706), // Re-aim (u29): cell-layout recount
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24

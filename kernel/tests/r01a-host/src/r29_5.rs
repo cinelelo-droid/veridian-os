@@ -344,10 +344,11 @@ mod tests {
     /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
     /// 416..420 / 445..450, the declared-never-minted 248 / 651 /
     /// 899 / 943), plus U.3's console band 890..899 + staging 910..934,
-    /// U.4's shell band 935..943 + staging 1340..1405 (the U.20
+    /// U.4's shell band 935..943 + staging 1340..1410 (the U.20
     /// relocation — the surveyed-free band between the transient
     /// test-echo rodata window 1300..1339 and the llm idx-1 floor
-    /// 1500, the demand's own 65-slot edge), and U.6's tmpfs band
+    /// 1500; Re-aim (u29): grown +5 to the demand-70 edge), and
+    /// U.6's tmpfs band
     /// 1130..1140 + staging 1140..1199 — below the rodata
     /// window (1200).
     #[test]
@@ -401,7 +402,7 @@ mod tests {
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
-            (1340, 1405, "shell staging (U.20 relocation — demand 65 outgrew 3700..3760)"),
+            (1340, 1410, "shell staging (U.20 relocation grown +5 at U.29 — demand 70 outgrew the demand-65 edge)"), // Re-aim (u29): demand 70
             (1130, 1140, "tmpfs pair + service tail + declared anchor (U.6)"),
             (1140, 1199, "tmpfs staging (U.6)"),
         ];
@@ -436,7 +437,7 @@ mod tests {
             "anchor_base:899",
             "anchor_base:943",
             "stage_span:SlotSpan{base:910,limit:934,}",
-            "stage_span:SlotSpan{base:1340,limit:1405,}",
+            "stage_span:SlotSpan{base:1340,limit:1410,}", // Re-aim (u29): the window grew +5 at demand 70
             "anchor_base:1138",
             "stage_span:SlotSpan{base:1140,limit:1199,}",
         ] {

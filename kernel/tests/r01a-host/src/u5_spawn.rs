@@ -19,7 +19,8 @@
 //!     DDENV`), every band disjoint, and the whole region clear of
 //!     the surveyed neighbours — the agent frame bands' contiguous
 //!     claim bound at the vmm 3888 stage base (the shell window sits
-//!     at 1340..1405 since the U.20 relocation — below every agent
+//!     at 1340..1410 since the U.20 relocation (grown +5 at U.29's
+//!     demand 70 — Re-aim (u29)) — below every agent
 //!     floor, so the 3700-vintage fence is
 //!     gone), the LLM worker floors
 //!     capped at 3696, the agent-mem untypeds at `1040..=1058`, the
@@ -134,7 +135,8 @@ mod tests {
         assert_eq!(SPAWN_DOOR_STACK_BASE, 1061);
         // The door's territory ends where the U5-vintage pool began;
         // the U11 relocation freed 1065..1129 (surveyed vacant since —
-        // the shell's U.20 window took the 1340..1405 band instead)
+        // the shell's U.20 window took the 1340..1405 band instead,
+        // grown to 1340..1410 at U.29's demand 70 — Re-aim (u29))
         // and moved the pool to the radix top — the door itself stays
         // put (it is a live thread's minted objects, not a layout
         // contract).
@@ -153,13 +155,14 @@ mod tests {
         assert_eq!(SPAWN_POOL_LIMIT, SPAWN_POOL_BASE + 4 * PROGRAM_BAND_STRIDE);
         assert_eq!(SPAWN_POOL_LIMIT, 3888);
         // The region clears the surveyed neighbours: it sits above
-        // the shell's U.20-relocated staging window (1340..1405 —
+        // the shell's U.20-relocated staging window (1340..1410 —
+        // grown +5 at U.29's demand 70 — Re-aim (u29)
         // the band above the transient rodata windows; the
         // contiguous claim's fence above
         // the agent bands is the vmm stage base at 3888 now, per
         // `agent_frame_budget`) and ends inside
         // the radix bound it is fenced by.
-        const SHELL_STAGE_LIMIT: u64 = 1405; // loader.rs shell.elf stage_span.limit
+        const SHELL_STAGE_LIMIT: u64 = 1410; // Re-aim (u29): loader.rs shell.elf stage_span.limit at demand 70
         const INIT_ROOT_SLOTS_BOUND: u64 = 4096; // loader.rs INIT_ROOT_SLOTS
         assert!(SPAWN_POOL_BASE > *AGENT_MEM_UNTYPED_SLOTS.iter().max().unwrap());
         assert!(SPAWN_POOL_BASE >= SHELL_STAGE_LIMIT);

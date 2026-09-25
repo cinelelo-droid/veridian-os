@@ -1413,7 +1413,9 @@ mod tests {
         // span census grew: `>`/`NAME=VAL` arms, dispatchability,
         // the U21 pipe census, the F-2 named bound).
         // Re-aim (g19): +78 on assist_toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_604);
+        // Re-aim (u29): +3 — RUN_PIPE_CONSUME admits the four
+        // dump/scan verbs.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_607);
         assert_eq!(count("userland_rt/src/toolcall.rs"), 2_665);
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
@@ -1824,7 +1826,8 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 15] = [
+        // Re-aim (u29): successor admitted at END (16).
+        const LAST_OK: [&str; 16] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u26;",
@@ -1842,6 +1845,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): the memsearch lane's mod lands at END.
             "pub mod r_g19;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
         // Re-aim (llm-rev-1): successor admitted at END.
         // Re-aim (g18-rev-1): successor admitted at END.
         // Re-aim (llm-r1-corr): successor admitted at END.

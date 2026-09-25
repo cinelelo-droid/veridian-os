@@ -364,7 +364,9 @@ mod tests {
         for needle in [
             "\"history\"=>cmd_history(con,arg.and_then(|r|core::str::from_utf8(r).ok())),",
             "history[-c][>tmp:f|>>tmp:f]-recordedrows;!n/!!/!prefixre-run(token-0)",
-            "breakcontinuesourcehistory\"",
+            // Re-aim (u29): the census row tail carries the
+            // dump/scan verbs.
+            "breakcontinuesourcehistoryodhexdumpxxdstrings\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -482,11 +484,22 @@ mod tests {
         let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| U")).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U28"),
+            last.starts_with("| U28")
+                // Re-aim (u29): the dump-verbs lane's row may end
+                // the family.
+                || last.starts_with("| U29"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
+        // Re-aim (u29): cells check the U28 row itself, not the
+        // family tail.
+        let own = rows
+            .iter()
+            .copied()
+            .chain(core::iter::once(last))
+            .find(|r| r.starts_with("| U28"))
+            .expect("U28 row missing");
         for cell in ["u/28-history", "u28.cmd.txt", "docs/u28.md", "r_u28.rs"] {
-            assert!(last.contains(cell), "U28 row missing `{cell}`");
+            assert!(own.contains(cell), "U28 row missing `{cell}`");
         }
         assert!(
             rows.iter()
@@ -530,7 +543,9 @@ mod tests {
                     // Re-aim (audit-shell-1): the audit mod lands at END.
                     || m.trim() == "pub mod r_s_audit2;"
                     // Re-aim (g19): the memsearch lane's mod lands at END.
-                    || m.trim() == "pub mod r_g19;",
+                    || m.trim() == "pub mod r_g19;"
+                    // Re-aim (u29): the dump-verbs lane's mod lands at END.
+                    || m.trim() == "pub mod r_u29;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }
@@ -621,19 +636,23 @@ mod tests {
         for needle in [
             "\"pub mod r_u28;\"",
             "| U28",
-            "break continue source history",
+            // Re-aim (u29): r_u26's HELP needle carries the
+            // dump/scan verbs.
+            "break continue source history od hexdump xxd strings",
         ] {
             assert!(u26.contains(needle), "r_u26 re-aim missing `{needle}`");
         }
         // r_u23's HELP needle re-aimed and r_u21's census re-pinned
         // at the twenty-three produce verbs.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
+        // Re-aim (u29): r_u23's HELP needle carries the
+        // dump/scan verbs.
         assert!(
-            u23.contains("break continue source history"),
+            u23.contains("break continue source history od hexdump xxd strings"),
             "r_u23 HELP needle not re-aimed"
         );
         let u21 = read_anchor("kernel/tests/r01a-host/src/r_u21.rs");
-        for needle in ["[&[u8];23]", "b\\\"history\\\""] {
+        for needle in ["[&[u8];23]", "b\\\"history\\\"", "[&[u8];12]"] {
             assert!(u21.contains(needle), "r_u21 re-aim missing `{needle}`");
         }
         // r_llm_corr1's own-mod cell admits the successor.

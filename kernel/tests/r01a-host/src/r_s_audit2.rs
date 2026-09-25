@@ -276,7 +276,9 @@ mod tests {
             "constGLOB_QLBRACK:u8=0x04;",
             "fnu27_qmark(b:u8)->u8{",
             "fnu27_lit(b:u8)->u8{",
-            "constU21_CONSUME:[&[u8];8]",
+            // Re-aim (u29): the consume seat admits the four
+            // dump/scan verbs — the census grew to twelve.
+            "constU21_CONSUME:[&[u8];12]",
             "constU21_PRODUCE_ONLY:[&[u8];23]",
             "u21_err(con,\"pipe\",b\"unsupported\")",
             "u21_err(con,\"pipe\",b\"malformed\")",
@@ -581,7 +583,9 @@ mod tests {
         assert!(
             last_row.contains("audit-shell-1")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last_row.contains("| g19 |"),
+                || last_row.contains("| g19 |")
+                // Re-aim (u29): the dump-verbs lane's row may end.
+                || last_row.contains("| U29 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

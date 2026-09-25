@@ -2451,22 +2451,27 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // kill/status/budget surface grew the ELF's real demand past
     // the old band's 55; later merges grew it again —
     // shared/assist_toolcall's +190-line merge plus U.20's
-    // in-shell line editor carry the real demand to 65
+    // in-shell line editor carried the real demand to 65
     // (60 PT_LOAD + 4 stack + DDENV) — 5 over the window's 60,
     // one over the U11-freed pool band's 64 (1065..1129 — the
     // first span surveyed, vacant but short). No 65-slot window
     // remains at the radix top (LLM worker floors cap at 3696,
     // the U11-relocated spawn pool owns 3760..3888, the 41-ev
     // vmm window owns 3888..3947, and 3947..4096 stays the
-    // fence's headroom), so the window takes the surveyed-free
+    // fence's headroom), so the window took the surveyed-free
     // band at 1340..1405 — between the transient test-echo
     // rodata window (1300..1339) below and the llm idx-1 floor
-    // (1500) above, exactly the demand's own edge. The agent
-    // bands' contiguous claim is unfenced by it — every agent
-    // base ≥1500 sits above it and idx-0 still binds at vfs's
-    // 600 — and the vacated 3700..3760 returns to the radix-top
-    // free span (the vm-pager's transient init-image window
-    // there is freed before the spawn sequence runs, as ever).
+    // (1500) above, exactly the demand's own edge.
+    // U.29's dump/scan verbs carry the real demand to 70
+    // (65 PT_LOAD + 4 stack + DDENV) — the band extends five
+    // slots upward to 1340..1410, still inside the same
+    // surveyed-free span (the llm idx-1 floor at 1500 keeps 90
+    // slots of headroom). The agent bands' contiguous claim is
+    // unfenced by it — every agent base ≥1500 sits above it and
+    // idx-0 still binds at vfs's 600 — and the vacated
+    // 3700..3760 returns to the radix-top free span (the
+    // vm-pager's transient init-image window there is freed
+    // before the spawn sequence runs, as ever).
     DriverDomainSpec {
         elf_name: "shell.elf",
         registry_door: false,
@@ -2475,7 +2480,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1405,
+            limit: 1410,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

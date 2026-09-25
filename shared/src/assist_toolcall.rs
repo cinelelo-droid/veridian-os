@@ -1031,9 +1031,12 @@ fn run_verb_union(verb: &[u8]) -> bool {
 /// own `pipe: err unsupported` consults (F-LLM-R1-REV-3: the gap
 /// is closed at BOTH depths — `touch tmp:x | cat` and
 /// `$(wc | echo)` alike refuse at census rather than dying typed
-/// inside the confirmed dispatch).
-const RUN_PIPE_CONSUME: [&[u8]; 8] = [
+/// inside the confirmed dispatch). U29's dump/scan verbs ride the
+/// consume seat too — dispatch's own `U21_CONSUME` admits them, so
+/// `run od tmp:x | grep aa` pre-admits at the gate.
+const RUN_PIPE_CONSUME: [&[u8]; 12] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
+    b"od", b"hexdump", b"xxd", b"strings",
 ];
 const RUN_PIPE_PRODUCE_ONLY: [&[u8]; 22] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",

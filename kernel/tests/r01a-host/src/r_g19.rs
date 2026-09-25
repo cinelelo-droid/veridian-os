@@ -534,10 +534,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_g19;"),
-            "the last module is not r_g19 (found: {last:?})"
+        // Re-aim (u29): the dump-verbs lane's mod lands at END.
+        assert!(
+            last == Some("pub mod r_g19;") || last == Some("pub mod r_u29;"),
+            "the last module is neither r_g19 nor r_u29 (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
         let prior = lib
@@ -613,8 +613,10 @@ mod tests {
         }
         // The SUCCESSORS-size census table re-derived +1 — every
         // counted mod list grew by one.
+        // Re-aim (u29): every union grew +1 again for the dump-verbs
+        // lane — the table pins carry the new counts.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [38usize, 31, 29, 26, 25, 22, 32, 34, 21] {
+        for n in [39usize, 32, 30, 27, 26, 23, 33, 35, 22] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -622,7 +624,9 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[38usize, 31, 29, 26, 25, 22, 32, 34, 21]"));
+        // Re-aim (u29): r_llm_corr1's own table pin re-derived for the
+        // dump-verbs lane's +1 — the literal list carries it.
+        assert!(c1.contains("[39usize, 32, 30, 27, 26, 23, 33, 35, 22]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

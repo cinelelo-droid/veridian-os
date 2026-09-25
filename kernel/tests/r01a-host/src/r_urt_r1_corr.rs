@@ -31,11 +31,13 @@
 //!     marker, and every served word is pattern-verified — a
 //!     drifted cursor surfaces `verified=0`, never silent).
 //!   * F-URT-REV-1-2 verified FIXED at merge — `u5_spawn`'s
-//!     `SHELL_STAGE_LIMIT = 1405` mirrors the merged band; no
+//!     `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+//!     the merged band; no
 //!     `3700..3760`-as-shell-window prose survives (`3760`
 //!     legitimately stays as `SPAWN_POOL_BASE`).
 //!   * F-URT-REV-1-1 dispositioned — the doc-honesty half: the
-//!     span cell is `base:1340,limit:1405` exactly once, the freed
+//!     span cell is `base:1340,limit:1410` (Re-aim (u29)) exactly
+//!     once, the freed
 //!     `3700..3759` band has no permanent occupier (LLM worker
 //!     floors cap at 3696; only the vm-pager's transient
 //!     init-image window mints there — freed-for-revalidation, not
@@ -239,15 +241,16 @@ mod tests {
     // ── F-URT-REV-1-2 + F-URT-REV-1-1: merged-truth cells ─────────
 
     /// F-URT-REV-1-2 verified FIXED at merge (dispositioned here):
-    /// `SHELL_STAGE_LIMIT = 1405` mirrors the real band limit and
+    /// `SHELL_STAGE_LIMIT = 1410` (Re-aim (u29): demand 70) mirrors
+    /// the real band limit and
     /// the prose names the U.20 window — no `3700..3760`-as-
     /// shell-window claim survives in u5_spawn (`3760` legitimately
     /// stays as `SPAWN_POOL_BASE` in the pool file).
     #[test]
     fn f_urt_rev_1_2_stage_limit_1405_and_prose() {
         let u5 = read_anchor(U5_SPAWN_PINS);
-        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1405"));
-        assert!(u5.contains("1340..1405"));
+        assert!(u5.contains("SHELL_STAGE_LIMIT: u64 = 1410")); // Re-aim (u29): demand 70
+        assert!(u5.contains("1340..1410")); // Re-aim (u29)
         // The stale prose the review filed — "bound at the 3700
         // stage base" / "abutting the shell's relocated staging
         // window" — is gone; only historical "U8-vintage"/
@@ -265,7 +268,8 @@ mod tests {
     }
 
     /// F-URT-REV-1-1 doc-honesty half: the span cell is
-    /// `base:1340,limit:1405` exactly once (U.20's relocation —
+    /// `base:1340,limit:1410` exactly once (U.20's relocation grown
+    /// +5 at U.29 — Re-aim (u29) —
     /// the 1065..1128 move it superseded is gone, the 3700..3760
     /// window stays vacated), and the freed band has no permanent
     /// occupier: the vm-pager's transient init-image window at
@@ -277,9 +281,9 @@ mod tests {
     fn f_urt_rev_1_1_span_cell_and_freed_band() {
         let loader = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1405,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(), // Re-aim (u29)
             1,
-            "shell stage span must be [1340,1405) exactly once"
+            "shell stage span must be [1340,1410) exactly once"
         );
         for stale in [
             "stage_span:SlotSpan{base:1065,limit:1128,}",
@@ -316,7 +320,7 @@ mod tests {
             "spawn_pool kept the stale 1065-occupation claim"
         );
         assert!(pool.contains("stays vacant"));
-        assert!(pool.contains("1340..1405"));
+        assert!(pool.contains("1340..1410")); // Re-aim (u29)
         // The fence cells: LLM worker floors cap below 3700; the
         // pool's declared territory starts at 3760.
         assert!(lsrc.contains("LLM_WORKER_NOTIF_BASE: u64 = 3600"));
@@ -463,7 +467,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 32] = [
+        const SUCCESSORS: [&str; 33] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -497,6 +501,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
+            // Re-aim (u29): the dump-verbs lane's mod lands at END.
+            "pub mod r_u29;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.
