@@ -560,7 +560,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 61] = [
+        const SUCCESSORS: [&str; 62] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -666,6 +666,8 @@ mod tests {
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
             "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
+            // Re-aim (a-mm-corr): successor admitted at END.
+            "pub mod r_mm_corr1;",
 ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -705,7 +707,7 @@ for m in &mods[mine + 1..] {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135),
+            (246, 148_125, 571, 135),
             "kernel/src recount drifted off merged truth"
         );
     }

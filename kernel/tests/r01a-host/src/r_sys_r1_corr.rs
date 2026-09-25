@@ -104,19 +104,19 @@ mod tests {
         // lands on the a-fp-corr decode block.
         let line = sys
             .lines()
-            .nth(2240)
+            .nth(2244) // Re-aim (a-mm-corr): FRAME_PROTECT's reprotect arm grew mod.rs +4 lines — anchor now at :2245
             .expect("mod.rs shrank below :2174");
         assert!(
             line.contains("a-fp-corr"),
-            "mod.rs:2241 no longer anchors the a-fp-corr decode: {line:?}"
+            "mod.rs:2245 no longer anchors the a-fp-corr decode: {line:?}"
         );
         let decode = sys
             .lines()
-            .nth(2243)
+            .nth(2247)
             .expect("mod.rs shrank below the MINT decode");
         assert!(
             decode.contains("u32::try_from(frame.r10)"),
-            "mod.rs:2244 is no longer the MINT rights decode: {decode:?}"
+            "mod.rs:2248 is no longer the MINT rights decode: {decode:?}"
         );
         let report = read_anchor(CORR_REPORT);
         assert!(report.contains(":2174 `CapRights::from_bits(frame.r10 as u32)`"));

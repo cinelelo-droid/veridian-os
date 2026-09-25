@@ -554,15 +554,15 @@ mod tests {
         // 146,500 / 570 / 135.
         // Re-aim (iommu-r1-corr): +66 LoC → 146,500.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!(loc, 147_854, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+        assert_eq!(loc, /* Re-aim (a-mm-corr) */ 148_125, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
         // 146,422 / 570 / 135.
         // Re-aim (a-lo-corr): -153 object/ +165 elsewhere → 146,500.
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-        assert_eq!(loc, 147_854, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+        assert_eq!(loc, 148_125, "kernel/src LoC drifted: {loc}");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
         // Re-aim (a-cnode-corr): +248 LoC (cdt +39, space +184,
         // cnode +12, untyped +9, capability +4) → 145,336 / 564.
-        assert_eq!(uns, 570, "lexical unsafe drifted: {uns}");
+        assert_eq!(uns, /* Re-aim (a-mm-corr) */ 571, "lexical unsafe drifted: {uns}");
         assert_eq!(asm, 135, "asm! drifted: {asm}");
     }
 

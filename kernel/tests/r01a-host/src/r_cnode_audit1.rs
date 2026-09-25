@@ -226,7 +226,7 @@ mod tests {
         // kind check + claim-plan entry accessor — 10,764 -> 10,777.
         // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf binding
         // + the list_malformed refusal arms — 10,777 -> 10,788.
-        assert_eq!(space.lines().count(), 10788, "space.rs LoC drift");
+        assert_eq!(space.lines().count(), 10790, "space.rs LoC drift"); // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment
 
         // Pool/arena constants.
         assert!(cnode.contains("CNODE_POOL_SIZE: usize = 65536"));
@@ -864,7 +864,7 @@ mod tests {
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 147_854), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+        assert_eq!((files, loc), (246, 148_125), /* Re-aim (a-mm-corr) */ "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
         // Re-aim (a-cnode-corr): the corrective carries +248 — cdt +39,
         // space +184, cnode +12, untyped +9, capability +4; mod/transfer
         // unchanged.

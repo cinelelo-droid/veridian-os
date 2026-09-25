@@ -257,6 +257,27 @@ pub fn synchronize_current_vspace(cpu: usize) {
     publish_active_vspace(cpu, PhysAddr::new(cr3 & 0x000F_FFFF_FFFF_F000));
 }
 
+/// F-MM-1-1: is any tracked CPU's published ACTIVE or PENDING record
+/// `root`? ACTIVE is stamped from the real CR3 on every syscall entry
+/// (`synchronize_current_vspace`) and after every scheduler install;
+/// PENDING is stamped before every install. Every CR3-install path
+/// publishes — fastpath, reply, and scheduler arms alike — so the union
+/// is the authoritative live set: unlike a mutex-guarded affinity mask
+/// it is maintained unconditionally and cannot be dropped under
+/// contention. A stale PENDING bit conservatively answers `true` until
+/// the next entry re-syncs — fail-closed for destroy.
+pub fn vspace_recorded_live(root: PhysAddr) -> bool {
+    let root_u64 = root.as_u64();
+    for cpu in 0..MAX_TRACKED_CPUS {
+        if ACTIVE_VSPACES[cpu].load(Ordering::Acquire) == root_u64
+            || PENDING_VSPACES[cpu].load(Ordering::Acquire) == root_u64
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
 unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
@@ -344,9 +365,85 @@ pub fn flush_vspace_invalidations_batched(
     );
     target_mask |= local_bit;
 
+    match drive_shootdown(pml4, pages, operation, initiator, target_mask) {
+        Ok((id, acknowledged)) => {
+            // Release the coordinator BEFORE the THREADS sweep: a concurrent
+            // delete_thread holds a THREADS lock while unmapping (THREADS ->
+            // TLB_COORDINATOR); taking THREADS under the coordinator would
+            // close an AB-BA cycle and deadlock both CPUs.
+            drop(_serial);
+            REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+            r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
+            mark_inactive_threads_stale(pml4);
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// F-MM-1-2: acknowledged invalidation for an edit to the shared kernel
+/// half. Direct-map installs are reachable under every CR3 because the
+/// upper-half tables are shared by every VSpace, so the stale set is
+/// every online tracked CPU — not a CR3-matched subset. The initiator
+/// invalidates locally inside the batch; the IPI handler's full CR3
+/// reload covers every remote CPU. Direct-map entries are non-global,
+/// so a scheduled-out thread's later CR3 switch flushes them — no
+/// stale-mark sweep is needed for the shared half. `vspace_label`
+/// rides the request/trace fields for observability only.
+pub fn flush_kernel_mappings_batched(
+    vspace_label: PhysAddr,
+    pages: &[VirtAddr],
+    operation: ShootdownOperation,
+) -> Result<(), TlbShootdownError> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+    #[cfg(feature = "bringup-self-tests")]
+    if TLB_TEST_FORCE_TIMEOUT.load(Ordering::SeqCst) {
+        return Err(TlbShootdownError::TimedOut {
+            id: 0,
+            target_mask: 0,
+            acknowledged_mask: 0,
+        });
+    }
+    let initiator = current_cpu_index();
+    let local_bit = cpu_bit(initiator).ok_or(TlbShootdownError::UnsupportedCpu)?;
+    let _serial = TLB_COORDINATOR.lock();
+
+    let online_mask =
+        ONLINE_TLB_CPUS.load(Ordering::Acquire) & ONLINE_TLB_CPU_MASK & TRACKED_CPU_MASK;
+    let mut target_mask = crate::mm::tlb_targets::shared_kernel_shootdown_targets(
+        online_mask,
+        initiator,
+    );
+    target_mask |= local_bit;
+
+    match drive_shootdown(vspace_label, pages, operation, initiator, target_mask) {
+        Ok((id, acknowledged)) => {
+            drop(_serial);
+            REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
+            r01d_trace("TLB_COMPLETE", id, vspace_label, initiator, acknowledged);
+            Ok(())
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// Publish one shootdown request, IPI every targeted remote CPU, and
+/// spin for the acknowledged mask. Caller holds `TLB_COORDINATOR` and
+/// consumes the `(request id, acknowledged mask)` on success — the
+/// coordinator release, Completed store, and per-caller follow-up stay
+/// at the call site so the ordering discipline lives with the lock.
+fn drive_shootdown(
+    vspace: PhysAddr,
+    pages: &[VirtAddr],
+    operation: ShootdownOperation,
+    initiator: usize,
+    target_mask: u64,
+) -> Result<(u64, u64), TlbShootdownError> {
     let id = next_nonzero_id();
     REQUEST_ID.store(id, Ordering::Relaxed);
-    REQUEST_VSPACE.store(pml4.as_u64(), Ordering::Relaxed);
+    REQUEST_VSPACE.store(vspace.as_u64(), Ordering::Relaxed);
     REQUEST_GENERATION.store(id, Ordering::Relaxed);
     REQUEST_VIRTUAL_ADDRESS.store(pages[0].as_u64(), Ordering::Relaxed);
     REQUEST_PAGE_COUNT.store(pages.len() as u64, Ordering::Relaxed);
@@ -363,12 +460,12 @@ pub fn flush_vspace_invalidations_batched(
     local_invalidate(pages);
     // All request fields above happen-before a handler that observes Published.
     REQUEST_STATE.store(ShootdownState::Published as u8, Ordering::Release);
-    r01d_trace("TLB_PUBLISH", id, pml4, initiator, target_mask);
+    r01d_trace("TLB_PUBLISH", id, vspace, initiator, target_mask);
 
     for cpu in 0..MAX_ONLINE_TLB_CPUS {
         let bit = 1u64 << cpu;
         if cpu != initiator && target_mask & bit != 0 {
-            r01d_trace("TLB_IPI_SEND", id, pml4, cpu, target_mask);
+            r01d_trace("TLB_IPI_SEND", id, vspace, cpu, target_mask);
             #[cfg(feature = "r02b-i1-logical-topology")]
             {
                 let logical =
@@ -388,7 +485,7 @@ pub fn flush_vspace_invalidations_batched(
     r01d_trace(
         "TLB_LOCAL_INVALIDATE",
         id,
-        pml4,
+        vspace,
         initiator,
         ACKNOWLEDGED_MASK.load(Ordering::Acquire),
     );
@@ -397,22 +494,14 @@ pub fn flush_vspace_invalidations_batched(
     for _ in 0..TLB_ACK_SPIN_LIMIT {
         let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
         if acknowledged == target_mask && ACK_FOR_ID.load(Ordering::Acquire) == id {
-            // Release the coordinator BEFORE the THREADS sweep: a concurrent
-            // delete_thread holds a THREADS lock while unmapping (THREADS ->
-            // TLB_COORDINATOR); taking THREADS under the coordinator would
-            // close an AB-BA cycle and deadlock both CPUs.
-            drop(_serial);
-            REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
-            r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
-            mark_inactive_threads_stale(pml4);
-            return Ok(());
+            return Ok((id, acknowledged));
         }
         core::hint::spin_loop();
     }
 
     let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
     REQUEST_STATE.store(ShootdownState::TimedOut as u8, Ordering::Release);
-    r01d_trace("TLB_TIMEOUT", id, pml4, initiator, acknowledged);
+    r01d_trace("TLB_TIMEOUT", id, vspace, initiator, acknowledged);
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::serial_println!(
         "[R01E] TLB_TIMEOUT_DIAG id={} target={:#x} ack={:#x} stages=[{},{},{},{}]",

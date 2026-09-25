@@ -326,7 +326,9 @@ mod tests {
     #[test]
     fn rev1_4_register_destroy_toctou_anchors() {
         let vmm = read_anchor(VMM);
-        let reg = arm(&vmm, "pub fn register_vspace_record", "pub fn update_vspace_affinity");
+        // Re-aim (a-mm-corr): update_vspace_affinity is deleted (F-MM-1-1) — the
+        // arm now bounds at the next declaration, DestroyVSpaceReport.
+        let reg = arm(&vmm, "pub fn register_vspace_record", "pub struct DestroyVSpaceReport");
         // Re-aim (mem-r1-corr): F-MEM-REV-1-4 resolved — the tombstone
         // is one-way: a `(root, g >= generation)` ring entry refuses
         // registration outright; a re-issued phys registers only as a
@@ -467,7 +469,10 @@ mod tests {
                         mapping.vspace_root,"));
         assert!(protect.contains("mapping.vspace_root == crate::mm::vmm::active_pml4()"));
         let flat_protect = flat(protect);
-        assert!(flat_protect.contains("unmap_page_expect"));
+        // Re-aim (a-mm-corr): F-MM-1-8 — the two-hold unmap→map pair
+        // is one conditional re-protect under a single edit hold.
+        assert!(flat_protect.contains("reprotect_page_expect"));
+        assert!(!flat_protect.contains("vmm.unmap_page_expect(mapped_virt"));
 
         // Door 3 — TCB_CONFIGURE: one gate covering both r10 legs.
         assert!(flat_sys.contains(
@@ -700,12 +705,12 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135),  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
+            (246, 148_125, 571, 135),  /* Re-aim (a-mm-corr) */  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854
             "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
-        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 570;"));
+        assert!(r42_2.contains("const EXPECT_UNSAFE: usize = 571;")); // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block
     }
 
     // ── Verified-good: no evasion ───────────────────────────────────

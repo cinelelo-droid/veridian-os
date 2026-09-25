@@ -946,15 +946,23 @@ mod tests {
         );
 
         // X5: update_vspace_affinity touches CREATED_VSPACES by try only.
+        // Re-aim (a-mm-corr): the carve-out is gone outright — a-mm-corr
+        // deleted the droppable affinity mirror (F-MM-1-1). The stronger
+        // truth now: NOTHING under kernel/src touches CREATED_VSPACES by
+        // try_lock in the switch path, and the destroy live-set consult
+        // is lock-free — it reads the atomic ACTIVE/PENDING CR3 records.
         let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
-        let affinity = fn_body(&vmm_src, "fn update_vspace_affinity");
         assert!(
-            affinity.contains("CREATED_VSPACES.try_lock()"),
-            "affinity uses the try carve-out"
+            !vmm_src.contains("CREATED_VSPACES.try_lock()"),
+            "a droppable CREATED_VSPACES try_lock survives in vmm.rs"
         );
         assert!(
-            !affinity.contains("CREATED_VSPACES.lock()"),
-            "blocking CREATED_VSPACES in affinity"
+            !vmm_src.contains("pub fn update_vspace_affinity"),
+            "the affinity mirror was reintroduced"
+        );
+        assert!(
+            vmm_src.contains("crate::mm::tlb::vspace_recorded_live"),
+            "destroy_vspace lost the lock-free atomic live-set consult"
         );
 
         // C1 (§4.3): timer_tick's in-hold window never names CAP_SPACE —

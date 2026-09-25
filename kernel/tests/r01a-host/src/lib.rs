@@ -10007,3 +10007,11 @@ pub mod r_mm_audit1;
 // findings-fixed 0c/0M/0m/4n closed.
 // Re-aim (g22-r3-corr)
 pub mod r_g22_r3_corr;
+
+// Re-aim (a-mm-corr): the corrective closing all ten audit-mm-1
+// findings — the affinity mask folded into the atomic ACTIVE/PENDING
+// CR3 records (droppable try_lock gone outright), broadcast kernel-half
+// shootdown on every map_mmio_region install, PDPT-PS refuse, telemetry
+// NX, every-level usercopy parity, and the nit set. The pins assert the
+// fixed shapes on their verbatim needles.
+pub mod r_mm_corr1;

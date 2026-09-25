@@ -572,8 +572,8 @@ body SYS_RECV sha256:328fc2434c853305
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
 body SYS_FRAME_MAP sha256:953e6cf3fa730af1
-body SYS_FRAME_UNMAP sha256:a82b95d233f0cbf8
-body SYS_FRAME_PROTECT sha256:e691ed77097e69ad
+body SYS_FRAME_UNMAP sha256:45f36477bf920243
+body SYS_FRAME_PROTECT sha256:9292b7eefa46e7f6
 body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
 body SYS_TCB_CREATE sha256:9f16557083d53792
 body SYS_PROCESS_EXIT sha256:4217e7300a3f004e
@@ -607,7 +607,7 @@ body SYS_POLICY_INJECT sha256:2ee737e1e9f92aea
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
 body SYS_TCB_MIGRATE sha256:f2a87b4b178ccc88
 body SYS_SET_AFFINITY sha256:bd89a39096ce766f
-body SYS_VSPACE_MAP_ANON sha256:7308fa1e37a70e12
+body SYS_VSPACE_MAP_ANON sha256:2586d6a45a364528
 body SYS_VIRTIO_SETUP_QUEUE cfg(feature = "virtio") sha256:853d0f02aa69cac6
 body SYS_VIRTIO_NOTIFY cfg(feature = "virtio") sha256:f17a9470dd285a51
 body SYS_VIRTIO_READ_ISR cfg(feature = "virtio") sha256:3e1e511c68d39f94
@@ -1405,6 +1405,7 @@ a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | kernel/src/syscall/mod.rs —
 a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: tools/check_abi_scope.py marker↔drift scope check replacing the presence-only comm loop in tools/check-abi-freeze.sh; tools/freeze_manifest.py watch-set extension — every watched .rs's pub/pub(...) consts/type-aliases/structs(field lists+#[repr])/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch body sha256 rows + match-sites, freeze-doc §N prose hashes, docs/ring0/decisions/ file *content* hashes; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name
 evid-r1-corr (F-EVID-REV-1-1/1-2 + notes) | corr/evid-rev-1 | the guard itself: tools/freeze_manifest.py FN_RE signature-span depth accounting (multi-line pub fn sigs no longer underflow — the recovered surface now enumerated in kernel/src/syscall/abi.rs: SyscallFrame, RecvOutput, reap_dead_bound_interrupts, msi_rearm, irq_ack_allowed; and in kernel/src/syscall/mod.rs: deferred_proofs_self_test, cspace_dispatch_self_test, trigger_hardware_interrupt); tools/check_abi_scope.py real-§N doc refs, §N sha256: row keys, fail-closed malformed §13 rows, non-SYS_* arm-key fallback; tools/verify-r02b-ilc-log.sh left-anchored mask=/target_count=; recursive docs/ring0/decisions/ census + comment-exact match-sites; ABI-FREEZE-1.0.md §8 §N-binding + residual-bounds clause; conformance/abi-freeze-1.0.manifest.txt regenerated | record-class: guard-hardening under the evid-rev-1 review — zero wire values changed; the same pinned surface, now correctly enumerated incl. the ABI's own SyscallFrame/RecvOutput #[repr(C)] layouts the underflow hid
 a-fp-corr (F-FP-1-3) | corr/fp-1 | kernel/src/syscall/mod.rs — the SYS_CNODE_MINT dispatch arm body: the rights-bits decode CapRights::from_bits(frame.r10 as u32) → u32::try_from(frame.r10) then CapRights::from_bits(bits), with a typed u64::MAX refusal + serial log on ≥2³² (dispatch body sha256 + match-sites drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | record-class: decoder-convention hardening under the F-FP-1 corrective — the door's wire contract is unchanged (same args, same success/refusal shape); a ≥2³² rights word now refuses instead of truncating before the rights mask — an inert-or-stricter change on a door that never accepted those bits
+a-mm-corr (F-MM-1-6/1-7/1-8) | corr/mm-1 | kernel/src/syscall/mod.rs — three dispatch arm bodies (dispatch body sha256 drift only): SYS_VSPACE_MAP_ANON refuses map_flags & !FRAME_MAP_KNOWN_BITS with the siblings' u64::MAX + serial log (F-MM-1-6 unknown-bits rejection); SYS_FRAME_UNMAP and SYS_FRAME_PROTECT derive selected from crate::cap::space::MAX_MAPPINGS instead of the literal 4 (F-MM-1-7 — the constant carries the same bound); SYS_FRAME_PROTECT's unmap→map pair is replaced by vmm.reprotect_page_expect under ONE page-table edit hold, with ExpectReprotect outcomes replacing ExpectUnmap's and the re-map arm removed (F-MM-1-8); docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment | §8 record-class on a refuse-now/atomic-now surface: MAP_ANON's wire contract gains a refusal on bits it never honoured (same shape as the sibling frame doors — inert-or-stricter); PROTECT's success/refusal wire shape is unchanged — the change closes the TOCTOU window between hold-drop and hold-retake where a racing installer could claim the freed VA, and no longer reports "page not re-mapped" on a shootdown failure (the page is re-flagged, the invalidation stays pending); the UNMAP bound is literal-equal — no implemented row's wire shape changed
 
 [decisions docs/ring0/decisions]
 ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e

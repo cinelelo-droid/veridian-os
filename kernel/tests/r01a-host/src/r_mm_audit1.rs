@@ -158,14 +158,17 @@ mod tests {
             "mm/ membership drifted"
         );
         // Per-file LoC + lexical unsafe/asm! counts, measured at this head.
+        // Re-aim (a-mm-corr): the F-MM-1-* fixes' census — vmm
+        // +135 (+1 unsafe-word for reprotect_page_expect's walk),
+        // tlb +89, tlb_targets +14, usercopy +29.
         let cases: [(&str, usize, usize, usize); 10] = [
-            (VMM, 1_886, 21, 8),
+            (VMM, 2_021, 22, 8),
             (PMM, 1_230, 16, 0),
-            (TLB, 879, 20, 4),
-            (USERCOPY, 323, 3, 2),
+            (TLB, 968, 20, 4),
+            (USERCOPY, 352, 3, 2),
             (USER_RANGE, 24, 0, 0),
             (TLB_PROTOCOL, 194, 0, 0),
-            (TLB_TARGETS, 56, 0, 0),
+            (TLB_TARGETS, 70, 0, 0),
             (ADDRESS, 382, 0, 0),
             (FRAME, 150, 2, 0),
             (MM_MOD, 377, 2, 3),
@@ -189,13 +192,13 @@ mod tests {
         }
         assert_eq!(
             (total_loc, total_unsafe, total_asm),
-            (5_501, 64, 17),
+            (5_768, 65, 17), // Re-aim (a-mm-corr): +267 loc, +1 unsafe-word
             "mm/ cluster totals drifted"
         );
         // Consumer census — the authority paths read alongside.
         assert_eq!(
             read_anchor(SPACE).lines().count(),
-            10_788,
+            10_790, // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + bound doc
             "cap/space.rs census drifted"
         );
         assert_eq!(
@@ -205,47 +208,56 @@ mod tests {
         );
     }
 
-    /// (iii) F-MM-1-1 (major) — `update_vspace_affinity` drops the
-    /// affinity set whenever CREATED_VSPACES is contended: the guard
-    /// `destroy_vspace` consults (`entry.affinity.load() != 0`) can
-    /// then see a CPU actually running the vspace as inactive. Pins
-    /// the try_lock shape, the guard, and the switch-site call order
-    /// (affinity update precedes the pending/active publish + CR3
-    /// install).
+    /// (iii) F-MM-1-1 (major) — Re-aim (a-mm-corr): FIXED. The whole
+    /// droppable affinity machinery is deleted (`update_vspace_affinity`,
+    /// the `affinity` field, every `CREATED_VSPACES.try_lock()` switch
+    /// call site); `destroy_vspace`'s live-consult now reads
+    /// `tlb::vspace_recorded_live` — the TLB tracker's atomic
+    /// ACTIVE∪PENDING CR3 records every switch publishes unconditionally.
+    /// The pin now asserts the fix's absence-of-machinery + consult shape
+    /// (equal-or-greater: a deleted droppable mask can never drop).
     #[test]
     fn f_mm_1_1_affinity_trylock_drop() {
         let vmm = read_anchor(VMM);
         assert!(
-            vmm.contains("if let Some(mut registry) = CREATED_VSPACES.try_lock() {"),
-            "update_vspace_affinity no longer drops on contention — re-audit F-MM-1-1"
+            !vmm.contains("CREATED_VSPACES.try_lock()"),
+            "a droppable CREATED_VSPACES try_lock survives — re-audit F-MM-1-1"
         );
         assert!(
-            flat(&vmm).contains("ifentry.root==root&&entry.affinity.load()!=0{"),
-            "destroy_vspace's active-affinity guard moved — re-audit F-MM-1-1"
+            !vmm.contains("pub fn update_vspace_affinity"),
+            "the affinity mirror fn was reintroduced — re-audit F-MM-1-1"
         );
-        // The guard never consults the TLB tracker's atomic registries.
+        assert!(
+            !flat(&vmm).contains("entry.affinity.load()"),
+            "destroy_vspace's active-affinity guard is back — re-audit F-MM-1-1"
+        );
+        // The guard consults the TLB tracker's atomic registries.
         let guard_window = &vmm[vmm.find("pub fn destroy_vspace").unwrap()..];
         assert!(
-            !guard_window[..guard_window.len().min(6_000)]
-                .contains("ACTIVE_VSPACES"),
-            "destroy_vspace consults ACTIVE_VSPACES — re-audit F-MM-1-1"
+            guard_window[..guard_window.len().min(6_000)]
+                .contains("vspace_recorded_live"),
+            "destroy_vspace lost the atomic live-set consult — re-audit F-MM-1-1"
         );
-        // Switch sites still route affinity through the droppable call.
+        // Switch sites no longer route through the droppable call.
         for (path, site) in [
-            (ARCH_SYSCALL, "crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);"),
-            (SCHED, "crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);"),
+            (ARCH_SYSCALL, "update_vspace_affinity(old_vspace, new_vspace, cpu as usize);"),
+            (SCHED, "update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);"),
         ] {
             let src = read_anchor(path);
             assert!(
-                src.contains(site),
-                "{path} switch site no longer calls update_vspace_affinity"
+                !src.contains(site),
+                "{path} switch site still calls update_vspace_affinity"
             );
         }
     }
 
-    /// (iv) F-MM-1-2 (major) — `map_mmio_region` installs PTEs (and can
-    /// split a covering direct-map leaf / change leaf attrs to NC|WT)
-    /// with zero TLB invalidation anywhere in the region install.
+    /// (iv) F-MM-1-2 (major) — Re-aim (a-mm-corr): FIXED. The install
+    /// now runs in bounded `MMIO_SHOOTDOWN_CHUNK` chunks, each closed by
+    /// ONE acknowledged `flush_kernel_mappings_batched` (initiator-local
+    /// invlpg + `shared_kernel_shootdown_targets` broadcast — the shared
+    /// upper-half tables make the stale set every online tracked CPU).
+    /// The pin asserts the flush call inside the install body plus the
+    /// broadcast helper's presence in tlb.rs.
     #[test]
     fn f_mm_1_2_mmio_install_no_invalidation() {
         let vmm = read_anchor(VMM);
@@ -261,12 +273,17 @@ mod tests {
             body.contains("vmm.map_page_no_flush(virt, p, flags)"),
             "map_mmio_region's no-flush install moved"
         );
-        for forbidden in ["invlpg", "flush_vspace_invalidations", "broadcast_tlb_shootdown", "mov cr3"] {
-            assert!(
-                !body.contains(forbidden),
-                "map_mmio_region gained {forbidden} — F-MM-1-2 may be fixed, re-audit"
-            );
-        }
+        assert!(
+            body.contains("flush_kernel_mappings_batched")
+                && body.contains("MMIO_SHOOTDOWN_CHUNK"),
+            "map_mmio_region lost its chunked shootdown — re-audit F-MM-1-2"
+        );
+        // The broadcast half lives in tlb.rs — pin the helper verbatim.
+        let tlb = read_anchor(TLB);
+        assert!(
+            tlb.contains("shared_kernel_shootdown_targets"),
+            "tlb.rs lost the shared-kernel shootdown target set"
+        );
     }
 
     /// (v) F-MM-1-3 (minor) — `map_page_no_flush` walks a present PDPT
@@ -284,14 +301,14 @@ mod tests {
         );
     }
 
-    /// (vi) F-MM-1-4 (minor) — the telemetry page is installed
-    /// `PRESENT|USER` with no `NO_EXECUTE`: an executable user page
-    /// over the kernel-owned telemetry frame in every new vspace.
+    /// (vi) F-MM-1-4 (minor) — Re-aim (a-mm-corr): FIXED. The
+    /// telemetry page is now `PRESENT|USER|NO_EXECUTE` — the user-
+    /// executable kernel-owned frame is gone.
     #[test]
     fn f_mm_1_4_telemetry_page_executable() {
         let vmm = read_anchor(VMM);
         assert!(
-            flat(&vmm).contains("letpte_flags=PageFlags::PRESENT|PageFlags::USER;"),
+            flat(&vmm).contains("letpte_flags=PageFlags::PRESENT|PageFlags::USER|PageFlags::NO_EXECUTE;"),
             "telemetry page flags changed — re-audit F-MM-1-4"
         );
         assert!(
@@ -300,10 +317,11 @@ mod tests {
         );
     }
 
-    /// (vii) F-MM-1-5 (minor) — `copy_to_user_in_vspace` checks leaf-
-    /// only WRITABLE|USER while `validate_user_window` requires U/S at
-    /// every walked level — the explicit-vspace door carries the weaker
-    /// contract.
+    /// (vii) F-MM-1-5 (minor) — Re-aim (a-mm-corr): FIXED. The
+    /// every-level U/S contract now lives in the shared
+    /// `inspection_all_levels_user` helper — `validate_user_window`
+    /// calls it and `copy_to_user_in_vspace` consults it alongside the
+    /// leaf W|U check (the stronger contract everywhere).
     #[test]
     fn f_mm_1_5_leaf_only_us_check() {
         let uc = read_anchor(USERCOPY);
@@ -313,10 +331,22 @@ mod tests {
             ),
             "REQUIRED_LEAF_FLAGS changed — re-audit F-MM-1-5"
         );
-        // The sibling's every-level contract still stands for contrast.
+        // The every-level contract survives in the shared helper.
         assert!(
-            uc.contains(".all(|entry| entry & PageFlags::USER.bits() != 0);"),
-            "validate_user_window's every-level U/S check moved"
+            uc.contains("fn inspection_all_levels_user(")
+                && uc.contains(".all(|entry| entry & PageFlags::USER.bits() != 0)"),
+            "the every-level U/S helper moved — re-audit F-MM-1-5"
+        );
+        // Both doors consult it.
+        let flat_uc = flat(&uc);
+        assert!(
+            flat_uc.contains("inspection_all_levels_user(&inspection)"),
+            "copy_to_user_in_vspace lost the every-level consult"
+        );
+        assert!(
+            flat_uc.contains("inspection_all_levels_user(&inspection);")
+                || flat_uc.matches("inspection_all_levels_user").count() >= 2,
+            "validate_user_window lost the every-level consult"
         );
     }
 
@@ -327,8 +357,8 @@ mod tests {
         let vmm = read_anchor(VMM);
         let uc = read_anchor(USERCOPY);
 
-        // F-MM-1-6: SYS_VSPACE_MAP_ANON reads frame.rdx and masks only
-        // WRITE/EXEC — the sibling doors' KNOWN_BITS refusal is absent.
+        // F-MM-1-6: Re-aim (a-mm-corr): FIXED — MAP_ANON now carries
+        // the sibling doors' KNOWN_BITS refusal verbatim.
         let anon = &sys[sys.find("SYS_VSPACE_MAP_ANON => {").unwrap()..];
         let anon_body = &anon[..anon.find("SYS_VIRTIO_SETUP_QUEUE").unwrap_or(anon.len())];
         assert!(
@@ -336,43 +366,57 @@ mod tests {
             "MAP_ANON flag read moved — re-audit F-MM-1-6"
         );
         assert!(
-            !anon_body.contains("FRAME_MAP_KNOWN_BITS"),
-            "MAP_ANON gained a known-bits refusal — F-MM-1-6 may be fixed"
+            anon_body.contains("FRAME_MAP_KNOWN_BITS"),
+            "MAP_ANON lost its known-bits refusal — re-audit F-MM-1-6"
         );
 
-        // F-MM-1-7: selected[4] literal rides MAX_MAPPINGS=4.
+        // F-MM-1-7: Re-aim (a-mm-corr): FIXED — both `selected[]` arrays
+        // now derive from `crate::cap::space::MAX_MAPPINGS` (pub(crate)).
         assert_eq!(
-            sys.matches("let mut selected = [None; 4];").count(),
+            sys.matches("let mut selected = [None; crate::cap::space::MAX_MAPPINGS];")
+                .count(),
             2,
-            "the literal-4 selected arrays moved — re-audit F-MM-1-7"
+            "the MAX_MAPPINGS-derived selected arrays moved — re-audit F-MM-1-7"
         );
         let space = read_anchor(SPACE);
         assert!(
-            space.contains("const MAX_MAPPINGS: usize = 4;"),
+            space.contains("pub(crate) const MAX_MAPPINGS: usize = 4;"),
             "MAX_MAPPINGS left 4 — F-MM-1-7's coupling drifted"
         );
 
-        // F-MM-1-8: FRAME_PROTECT unmaps then re-maps across two
-        // edit-lock holds.
+        // F-MM-1-8: Re-aim (a-mm-corr): FIXED — the two-hold unmap→map
+        // pair is one conditional re-protect under a single edit hold.
+        // The UNMAP door keeps its expect-verify shape; scope the
+        // absence check to the PROTECT arm.
+        let protect = &sys[sys.find("SYS_FRAME_PROTECT =>").unwrap()..];
+        let protect_arm =
+            &protect[..protect.find("SYS_CSPACE_ROOT_RADIX").unwrap_or(protect.len())];
+        let flat_protect = flat(protect_arm);
         assert!(
-            flat(&sys).contains("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base()){")
-                && flat(&sys).contains("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)"),
-            "FRAME_PROTECT's unmap→map pair moved — re-audit F-MM-1-8"
+            flat_protect.contains("vmm.reprotect_page_expect(")
+                && !flat_protect.contains("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base())")
+                && !flat_protect.contains("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)"),
+            "FRAME_PROTECT's re-protect shape moved — re-audit F-MM-1-8"
         );
 
-        // F-MM-1-9: phys-only destroy arm — generation 0 on an
-        // untracked root proceeds with no ownership consult.
+        // F-MM-1-9: Re-aim (a-mm-corr): FIXED — the phys-only arm is
+        // gated: `generation == 0` refuses at the entry gate.
         assert!(
-            flat(&vmm).contains("ifgeneration!=0{returnErr(\"vspaceincarnationunknown\");}"),
-            "destroy_vspace's phys-only arm changed — re-audit F-MM-1-9"
+            flat(&vmm).contains("ifgeneration==0{returnErr(\"vspaceincarnationrequired\");}"),
+            "destroy_vspace's gen-0 gate changed — re-audit F-MM-1-9"
         );
 
-        // F-MM-1-10: validate-then-copy — the recovery window covers
-        // faults, but partial prefix writes are already committed.
+        // F-MM-1-10: Re-aim (a-mm-corr): FIXED — the validate→copy
+        // sequencing is unchanged and the partial-prefix window is now a
+        // documented contract on both doors.
         assert!(
             uc.contains("validate_user_window(user_ptr, dst.len(), false)?;")
                 && uc.contains("validate_user_window(user_ptr, src.len(), true)?;"),
             "usercopy validate→copy sequencing moved — re-audit F-MM-1-10"
+        );
+        assert!(
+            uc.matches("F-MM-1-10 contract:").count() >= 2,
+            "the F-MM-1-10 contract doc moved — re-audit"
         );
     }
 
@@ -431,26 +475,32 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (a-mm-corr): the corrective row now sits at END —
+        // | audit-mm-1 | must be the immediately preceding row (or
+        // still the last until the corrective merges).
+        let audit_row = if last.starts_with("| a-mm-corr") {
+            rows
+                .iter()
+                .rev()
+                .copied()
+                .find(|r| r.starts_with("| audit-mm-1 |"))
+                .expect("no | audit-mm-1 | row beneath | a-mm-corr |")
+        } else {
+            last
+        };
         assert!(
-            last.starts_with("| audit-mm-1 |")
-                    // Re-aim (g22-r3-corr): own row admitted at END.
-                    || last.starts_with("| g22-r3-corr |"),
-            "the last U-ledger row is not | audit-mm-1 |: {last}"
+            audit_row.starts_with("| audit-mm-1 |"),
+            "the row beneath | a-mm-corr | is not | audit-mm-1 |: {audit_row}"
         );
-        // Re-aim (g22-r3-corr): the r3 corrective's row lands at
-        // END — the cell check applies only while | audit-mm-1 |
-        // is still the last row.
-        if last.starts_with("| audit-mm-1 |") {
-            for m in [
-                "audit/mm-1",
-                "audit mm-1:",
-                "docs/audit-mm-1.md",
-                "r_mm_audit1",
-                "mm_audit1.cmd.txt",
-                "0c/2M/3m/5n",
-            ] {
-                assert!(last.contains(m), "| audit-mm-1 | row missing {m}");
-            }
+        for m in [
+            "audit/mm-1",
+            "audit mm-1:",
+            "docs/audit-mm-1.md",
+            "r_mm_audit1",
+            "mm_audit1.cmd.txt",
+            "0c/2M/3m/5n",
+        ] {
+            assert!(audit_row.contains(m), "| audit-mm-1 | row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -478,9 +528,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
+        // Re-aim (a-mm-corr): the corrective's own mod is the new END;
+        // r_mm_audit1's decl remains directly beneath it.
         assert!(
-            // Re-aim (g22-r3-corr): the r3 corrective's mod lands at END.
-            last.trim() == "pub mod r_mm_audit1;" || last.trim() == "pub mod r_g22_r3_corr;",
+            last.trim() == "pub mod r_mm_audit1;"
+                || last.trim() == "pub mod r_mm_corr1;",
             "the last lib.rs mod is not r_mm_audit1 or a successor"
         );
         // The Re-aim marker sits above this lane's mod.
@@ -519,7 +571,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_854, 570, 135),
+            (246, 148_125, 571, 135), /* Re-aim (a-mm-corr) */
             "kernel/src recount drifted off merged truth"
         );
     }
@@ -612,7 +664,7 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [80usize, 73, 71, 68, 67, 64, 74, 76, 63] /* Re-aim (g22-r3-corr) */ {
+        for n in [81usize, 74, 72, 69, 68, 65, 75, 77, 64] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -620,7 +672,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[80usize, 73, 71, 68, 67, 64, 74, 76, 63]" /* Re-aim (g22-r3-corr) */),
+            c1.contains("[81usize, 74, 72, 69, 68, 65, 75, 77, 64]"),
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }

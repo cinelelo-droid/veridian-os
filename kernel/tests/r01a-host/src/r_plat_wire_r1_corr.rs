@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 63] = [
+        const SUCCESSORS: [&str; 64] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 24+1.
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -445,6 +445,8 @@ mod tests {
             
                     "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
+            // Re-aim (a-mm-corr): successor admitted at END.
+            "pub mod r_mm_corr1;",
 ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
@@ -635,7 +637,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 148_125, 571, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {
@@ -657,7 +659,7 @@ for l in lib[mine..].lines().skip(1) {
         // malformed arm on iommu_wiring. Re-aim (plat-wire-2): +55 —
         // the union helper + verdict-journal bound + doc updates.
         assert!(r0.contains("42,652"), "R0_14 platform/ cluster row drifted");
-        assert!(r0.contains("12,597"), "R0_14 cap/ cluster row drifted");
+        assert!(r0.contains("12,599"), "R0_14 cap/ cluster row drifted");
         assert!(
             r0.contains("(xxxv)"),
             "R0_14 missing the plat-wire-r1-corr hop"

@@ -45,8 +45,8 @@ bare `unsafe fn`/`unsafe {` class the total reads 555.
 | measure | plan snapshot @ `cf70cc10` | this lane's tree (base `b6dfa430`) | drift |
 | --- | ---: | ---: | ---: |
 | `kernel/src` `.rs` files | 248 | **246** | −2 |
-| `kernel/src` LoC | 140,384 | **147,636** | **+7,252** |
-| lexical unsafe sites | 556 | **570** | +14 |
+| `kernel/src` LoC | 140,384 | **148,125** | **+7,741** |
+| lexical unsafe sites | 556 | **571** | +15 |
 | `asm!` invocations | 132 | **135** | +3 |
 
 **Drift explained verbatim:** the +3,838 LoC lands in twenty-two
@@ -441,25 +441,44 @@ endpoint_msi/journal docs), `platform/iommu_wiring` +14
 carries +0 `unsafe` +0 `asm!` (platform/ roots are
 `#![forbid(unsafe_code)]`; the main.rs leg is safe iterator code).
 
+(xxxvii) +271 — `a-mm-corr` (the audit-mm-1 corrective): `mm/vmm` +135
+(the F-MM-1-1 affinity fold — `update_vspace_affinity` and the
+`CREATED_VSPACES` mirror deleted, `destroy_vspace` consults
+`tlb::vspace_recorded_live`; F-MM-1-2 chunked mmio install +
+broadcast flush; F-MM-1-3 PDPT `pte_huge` refuse; F-MM-1-4 telemetry
+`NO_EXECUTE`; F-MM-1-8 `reprotect_page_expect` single-hold;
+F-MM-1-9 gen-0 destroy gate), `mm/tlb` +89 + `mm/tlb_targets` +14
+(`vspace_recorded_live` + `flush_kernel_mappings_batched` +
+`shared_kernel_shootdown_targets`), `mm/usercopy` +29
+(`inspection_all_levels_user` every-level parity + the partial-prefix
+contract doc), `syscall/mod` +10 (MAP_ANON `!FRAME_MAP_KNOWN_BITS`
+refusal + `MAX_MAPPINGS`-derived arrays + single-hold PROTECT),
+`cap/space` +2 (`MAX_MAPPINGS` `pub(crate)` + bound doc),
+`sched/scheduler` −6 (`old_vspace` field + capture retired),
+`arch/x86_64/syscall` −2 (the two fastpath affinity calls retired)
+— 147,854 carried to 148,125. Hop (xxxvii) carries +1 `unsafe` +0
+`asm!` (`reprotect_page_expect`'s `unsafe {}` walk block, mm `vmm`
+21→22).
+
 ## 3. Per-cluster breakdown (the 39.4-refresh convention)
 
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,617 | **282** | **88** | splits in §3.1 |
-| `mm/` | 10 | 5,501 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
-| `syscall/` | 5 | 8,996 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
+| `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,615 | **282** | **88** | splits in §3.1 |
+| `mm/` | 10 | 5,768 | 62 | 17 | `vmm` 22/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
+| `syscall/` | 5 | 9,006 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
-| `sched/` | 8 | 7,374 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
+| `sched/` | 8 | 7,368 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
 | `loader/` | 4 | 907 | 10 | 0 | `elf` 5, `mod` 4, `inventory` 1 |
 | `acpi/` | 9 | 2,962 | 10 | 0 | `rsdp` 4, `sdt` 3, `mod` 2, `madt` 1 |
-| `cap/` | 8 | 12,597 | 12 | 0 | `space` 12 |
+| `cap/` | 8 | 12,599 | 12 | 0 | `space` 12 |
 | `virtio/` | 35 | 15,261 | 7 | 0 | all 7 in `transport.rs` — §4.2(b) |
 | `pci/` | 5 | 1,227 | 2 | 0 | both in `ecam.rs` — §4.1/§4.3 |
 | `ipc/` | 4 | 1,684 | 0 | 0 | — |
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | top-level (`kernel/src/*.rs`) | 7 | 5,604 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **147,854** | **570** | **135** | sums re-derived in-pin |
+| **total** | **246** | **148,125** | **571** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

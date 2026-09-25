@@ -1,0 +1,30 @@
+TIMESTAMP=2026-09-25T17:30Z
+RUNNER=devin-lane a-mm-corr (32nd-cycle corrective)
+BASE=hoplite/parion-f1e092d0 @ 036d2bfb
+BRANCH=corr/mm-1
+COMMITS=1 (`corr mm-1:` — single commit per lane convention)
+SCOPE=kernel/src/mm/ (10 files / 5,768 LoC: vmm 2021, pmm 1230, tlb 968, usercopy 352, user_range 24, tlb_protocol 194, tlb_targets 70, address 382, frame 150, mod 377; 62 lexical unsafe, 17 asm!) + consumers (cap/space.rs 10,790 LoC, syscall doors, sched/scheduler.rs, arch/x86_64/syscall.rs fastpath)
+METHOD=census-first corrective — every claim re-derived at this head; sanctioned shapes implemented verbatim per docs/audit-mm-1.md; equal-or-greater re-aims on every prior-lane pin flipped (`Re-aim (a-mm-corr)` markers)
+FINDINGS-CLOSED=10/10 — F-MM-1-1 (M): affinity fold — `update_vspace_affinity`, the `affinity` field, and every `CREATED_VSPACES.try_lock()` switch call site deleted; `destroy_vspace`'s live-consult reads `tlb::vspace_recorded_live` (atomic ACTIVE∪PENDING CR3 records every switch path publishes unconditionally — pending before install, active after, `synchronize_current_vspace` at each entry). F-MM-1-2 (M): `map_mmio_region` installs in bounded 32-page chunks (`MMIO_SHOOTDOWN_CHUNK`), each closed by ONE acknowledged `flush_kernel_mappings_batched` (local invlpg per installed page + `shared_kernel_shootdown_targets` broadcast to every online tracked CPU — shared upper-half tables make the stale set CR3-agnostic; timeout fail-closed `.expect`). F-MM-1-3 (m): PDPT-level PS-leaf refuse mirrors the PD arm verbatim (`present 1 GiB PDPT leaf (unsupported)`). F-MM-1-4 (m): telemetry page `| PageFlags::NO_EXECUTE`. F-MM-1-5 (m): shared `inspection_all_levels_user` — every-level U/S parity on the explicit-vspace copy door, `validate_user_window` calls the same helper. F-MM-1-6 (n): MAP_ANON `!FRAME_MAP_KNOWN_BITS` refusal parity. F-MM-1-7 (n): `selected[]` ×2 derives `crate::cap::space::MAX_MAPPINGS` (now `pub(crate)`). F-MM-1-8 (n): `reprotect_page_expect` — phys-match + flag swap + ONE Protect shootdown under a single edit hold (unmapped instant and map-failure arm both gone). F-MM-1-9 (n): `destroy_vspace` refuses `generation == 0` at the entry gate (phys-only arm deleted — every caller binds an incarnation). F-MM-1-10 (n): check-then-copy partial-prefix window documented as a contract on both usercopy doors (recovery covers safety, not atomicity).
+CARRY=map_huge_page shares the PDPT walk without the PS arm — latent (nothing mints PDPT leaves in-tree; same class the audit marked latent). TCG not run — no TCG-exercisable surface changed (host-pinned evidence class).
+PINS=kernel/tests/r01a-host/src/r_mm_corr1.rs (+`pub mod r_mm_corr1;` at lib.rs END) — 12 pins: report shape+tally, F-1-1 census-absolute (zero `update_vspace_affinity(` under kernel/src) + recorded-live consult, F-1-2 shootdown-in-body + broadcast target verbatim + chunked bound, F-1-3 refuse verbatim, F-1-4 NX, F-1-5 shared-helper parity, nit-set fixed needles ×5 (KNOWN_BITS arm, MAX_MAPPINGS derived ×2 + pub(crate), reprotect call + unmap/map absence in PROTECT arm, gen-0 gate, contract doc ×2), ledger END + sidecar fields, own-mod-last + Re-aim marker, kernel/src recount 246/148,125/571/135, re-aim census + union-size mirror +1
+VERDICT=findings-closed 10/10; re-aims equal-or-greater (`Re-aim (a-mm-corr)` markers on every flipped prior-lane pin: recount cells, union admissions, last-mod/last-row disjuncts, census cells, audit's own flipped needles, arm delimiters, line anchors, try-lock carve-out)
+GATES=
+  [1] host pin suite
+      $ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  [2] ABI freeze
+      $ bash tools/check-abi-freeze.sh
+  [3] kernel check
+      $ cargo check -p veridian-kernel
+
+---- verbatim tails ----
+
+[1] host pin suite
+test result: ok. 4921 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 3.75s
+
+[2] tools/check-abi-freeze.sh
+PASS: frozen surface identical to committed manifest
+
+[3] cargo check -p veridian-kernel
+warning: `veridian-kernel` (bin "veridian-kernel") generated 535 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s

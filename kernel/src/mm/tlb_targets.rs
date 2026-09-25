@@ -38,6 +38,20 @@ pub const fn cr3_shootdown_targets(
     targets
 }
 
+/// F-MM-1-2: select every online tracked CPU — the stale set for an
+/// edit to the shared kernel half. Direct-map installs (MMIO re-flags
+/// and leaf splits) are reachable under any CR3 because the upper-half
+/// tables are shared by every VSpace, so a CR3-matched subset would
+/// leave stale translations on CPUs running other VSpaces.
+#[inline]
+pub const fn shared_kernel_shootdown_targets(online_mask: u64, local_cpu: usize) -> u64 {
+    let mut targets = online_mask & TRACKED_CPU_MASK;
+    if local_cpu < MAX_TRACKED_CPUS {
+        targets |= 1u64 << local_cpu;
+    }
+    targets
+}
+
 #[cfg(test)]
 mod tests {
     use super::cr3_shootdown_targets;

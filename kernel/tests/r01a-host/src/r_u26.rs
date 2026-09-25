@@ -663,7 +663,7 @@ mod tests {
     // Re-aim (u32): the posparams lane lands at END.
         || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g23;") ||  lib[last_pos..].starts_with("pub mod r_g22_r2_corr;") || lib[last_pos..].starts_with("pub mod r_u32;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_init_r1_corr;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_u34;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_u35;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */ // Re-aim (g22-r1-corr-rev-1)  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_mm_audit1;") || lib[last_pos..].starts_with("pub mod r_g22_r3_corr;"), /* Re-aim (g22-r3-corr) */
+                || lib[last_pos..].starts_with("pub mod r_mm_audit1;") || lib[last_pos..].starts_with("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */ || lib[last_pos..].starts_with("pub mod r_g22_r3_corr;"), /* Re-aim (g22-r3-corr) */
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -690,7 +690,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_854, 570, 135),
+            (246, 148_125, 571, 135),
             "merged recount drifted: {files} files {loc} LoC {unsafe_n} unsafe {asm_n} asm!"
         );
     }
@@ -752,7 +752,7 @@ mod tests {
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
-            "147_854",
+            "148_125",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
             "break continue source history od hexdump xxd strings case expr let eval shift read printf tee xargs trap getopts\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
