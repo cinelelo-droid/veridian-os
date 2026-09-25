@@ -569,7 +569,9 @@ mod tests {
                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                 || rows[rev_pos - 1].starts_with("| U30 |")
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                || rows[rev_pos - 1].starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                || rows[rev_pos - 1].starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                || rows[rev_pos - 1].starts_with("| g22-r1-corr |"),
             "the row before i-rev-2 is `{}`, expected `| i1-corr2 |` or a review/corr row",
             rows[rev_pos - 1]
         );
@@ -597,7 +599,9 @@ mod tests {
                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                 || next_row.starts_with("| U30 |")
                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-r1-corr |"),
                 "an unexpected U-ledger row follows i-rev-2: {next_row:?}"
             );
         }

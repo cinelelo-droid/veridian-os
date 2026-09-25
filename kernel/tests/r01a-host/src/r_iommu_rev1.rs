@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 39] = [
+        const FAMILIES: [&str; 40] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -672,6 +672,8 @@ mod tests {
             "| U30 |",
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
+            // Re-aim (g22-r1-corr): the script corrective lands at END.
+            "| g22-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

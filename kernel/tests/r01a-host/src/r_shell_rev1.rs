@@ -509,7 +509,9 @@ mod tests {
                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U30 |")
                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |"),
             "shell-rev-1's row must end the U-ledger (found: {last})"
         );
         // Re-aim (a-vfs3-corr): the field census rides on this
@@ -573,7 +575,9 @@ mod tests {
                         // Re-aim (u30): the case lane lands at END.
                                                 || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u30;"
                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_rev1;",
+                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_rev1;"
+                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r1_corr;",
             "the last pub mod of lib.rs is not r_shell_rev1 or a successor"
         );
         assert_eq!(
@@ -593,20 +597,20 @@ mod tests {
         // (a) SUCCESSORS/LAST_OK unions admit the mod at +1 size.
         for (file, n) in [
             // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-            ("r_g17.rs", 47),
-            ("r_iommu_r1_corr.rs", 66),
-            ("r_lo_rev1.rs", 59),
-            ("r_pci_rev1.rs", 57),
-            ("r_pci_rev1_corr.rs", 54),
-            ("r_plat_rev1.rs", 53),
-            ("r_plat_wire2.rs", 45),
-            ("r_plat_wire2_rev.rs", 44),
-            ("r_plat_wire_r1_corr.rs", 49),
-            ("r_plat_wire_rev1.rs", 50),
-            ("r_u22.rs", 48),
-            ("r_u23.rs", 43),
-            ("r_urt_r1_corr.rs", 60),
-            ("r_urt_rev1.rs", 62),
+            ("r_g17.rs", 48),
+            ("r_iommu_r1_corr.rs", 67),
+            ("r_lo_rev1.rs", 60),
+            ("r_pci_rev1.rs", 58),
+            ("r_pci_rev1_corr.rs", 55),
+            ("r_plat_rev1.rs", 54),
+            ("r_plat_wire2.rs", 46),
+            ("r_plat_wire2_rev.rs", 45),
+            ("r_plat_wire_r1_corr.rs", 50),
+            ("r_plat_wire_rev1.rs", 51),
+            ("r_u22.rs", 49),
+            ("r_u23.rs", 44),
+            ("r_urt_r1_corr.rs", 61),
+            ("r_urt_rev1.rs", 63),
         ] {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
@@ -625,7 +629,7 @@ mod tests {
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(llm.contains("\"pub mod r_shell_rev1;\""));
         // Re-aim (a-vfs3-corr): LAST_OK grew +1 — size re-derived.
-        assert!(llm.contains("const LAST_OK: [&str; 43]"));
+        assert!(llm.contains("const LAST_OK: [&str; 44]"));
         // (b) FAMILIES row-prefix unions admit the ledger row.
         for file in [
             "r_iommu_corr.rs",
@@ -705,7 +709,9 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || src.contains("| U30 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || src.contains("| g22-r1-corr |"),
                 "{file} disjunction missing the admission"
             );
             assert!(
@@ -716,7 +722,7 @@ mod tests {
         // (d) The pw2r nine-file size census re-derived + mirrors.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [66usize, 59, 57, 54, 53, 50, 60, 62, 49] {
+        for n in [67usize, 60, 58, 55, 54, 51, 61, 63, 50] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the shell-rev-1 +1"
@@ -739,7 +745,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[66usize, 59, 57, 54, 53, 50, 60, 62, 49]"),
+                src.contains("[67usize, 60, 58, 55, 54, 51, 61, 63, 50]"),
                 "{file} size-table literal not re-derived"
             );
         }
@@ -747,7 +753,7 @@ mod tests {
             let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
             assert!(
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[\"66\", \"59\", \"57\", \"54\", \"53\", \"50\", \"60\", \"62\", \"49\"]"),
+                src.contains("[\"67\", \"60\", \"58\", \"55\", \"54\", \"51\", \"61\", \"63\", \"50\"]"),
                 "{file} string size-table not re-derived"
             );
         }

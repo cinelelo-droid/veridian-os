@@ -510,7 +510,9 @@ mod tests {
                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                 || last.starts_with("| U30 |")
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -624,7 +626,7 @@ mod tests {
                     // Re-aim (g21): the fileedit lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_g21;")
                     // Re-aim (g22): the toolscript lane lands at END.
-                    || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") /* Re-aim (g22-rev-1) */
+                    || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") /* Re-aim (g22-rev-1) */ /* Re-aim (g22-r1-corr) */
                     || lib[last_pos..].starts_with("pub mod r_evid_corr;")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

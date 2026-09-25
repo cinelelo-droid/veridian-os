@@ -1,0 +1,507 @@
+//! r_g22_r1_corr — g22-r1-corr lane pins (corr/g22-r1):
+//! post-fix truth for the g22-rev-1 discharge
+//! (docs/g22-rev-1.md → docs/g22-r1-corr.md).
+//!
+//! R-G22-REV-1-1 (critical → FIXED): the union census classed
+//! stage heads on AS-WRITTEN text while `dispatch_line`
+//! re-derives verbs POST-expansion. Closed by marking derived
+//! text — every `$(` span (quoted arm and unquoted arm of
+//! `script_subst_arm`) writes a `b'$'` sentinel byte into nbuf
+//! so the stage classifier sees "expansion was here" verbatim,
+//! and the new `script_stage_class` re-aims the head rules:
+//! a head token carrying `$` is Mutating (`x=rm; $x tmp:v`,
+//! `$(echo rm) tmp:v`); `echo`/`history` heads with `$` in the
+//! tail are Mutating (their own post-strip `arg.find('>')`
+//! scans mint redirects from EXPANDED bytes — file content and
+//! the ring supply it); `case`/`in`/`)`-headed stages re-class
+//! the rest (u30's arm LISTs dispatch as real segments). The
+//! var-table sanction holds — `x=$(cat f)` keeps the marker
+//! INSIDE the assign word (assign-skip), so assigns stay
+//! ReadOnly.
+//!
+//! R-G22-REV-1-2 (minor → FIXED): `history -c` clears the
+//! process-local audit ring — the stage class rules gate
+//! `history -c` verbatim.
+//!
+//! Equal-or-greater: no Mutating/Interactive/NestedTool verdict
+//! weakened; the sanctioned dead verbs (`eval`/`elif`/`until`)
+//! and the var table stay ReadOnly; unclosed/too-deep `$(`
+//! over-gates Mutating still.
+//!
+//! Pins assert CURRENT truth, never claimed-truth.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/g22-r1-corr.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/g22-r1-corr.cmd.txt";
+    const TCG: &str = "tools/run-ai-g22-tcg.sh";
+    const G22_MD: &str = "docs/g22.md";
+    const REV1_PINS: &str = "kernel/tests/r01a-host/src/r_g22_rev1.rs";
+    const G22_PINS: &str = "kernel/tests/r01a-host/src/r_g22.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACKER);
+        let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
+        tracker[ledger_start..].to_string()
+    }
+
+    // ── R-G22-REV-1-1: the verbatim escapes all gate ──────────────
+
+    /// Every verbatim escape the review carried — plus the
+    /// case-arm hole found under the corrective — answers
+    /// Mutating (this test is the regression tripwire: a
+    /// rollback of the over-gate turns it red).
+    #[test]
+    fn closed_holes_mutating() {
+        use crate::assist_toolcall as tc;
+        for (lines, label) in [
+            // Var-minted verb heads.
+            ("x=rm; $x tmp:v", "var-minted head, same row"),
+            ("x=rm\n$x tmp:v", "var-minted head, union-wide"),
+            ("x=rm && $x tmp:v", "var-minted head, chain"),
+            ("x=rm; ${x} tmp:v", "var-minted head, braced"),
+            // `$(`-minted heads — the nbuf marker lands `$`
+            // as the head byte.
+            ("$(echo rm) tmp:v", "subst-minted head"),
+            ("$(echo rm) tmp:v; ls", "subst-minted head pre-chain"),
+            ("$(echo rm) tmp:v | wc", "subst-minted head in pipe"),
+            // `>` minted into echo/history args from expanded
+            // bytes — file content and the audit ring supply it.
+            ("x=$(cat tmp:f); echo $x", "file-content > mint"),
+            ("echo $(history)", "ring-content > mint"),
+            ("echo $(cat tmp:f)", "subst-arg > mint"),
+            ("x=3; echo $x", "echo arg via $NAME"),
+            ("count=$(ls tmp:); echo $count", "echo arg via subst"),
+            ("x=rm; history $x", "history arg via $NAME"),
+            // The ring clear — R-G22-REV-1-2.
+            ("history -c", "audit-ring clear gated"),
+            ("history -c; ls", "ring clear mid-chain"),
+            // The construct hole the review did not enumerate —
+            // `case` arm LISTs dispatch as segments through `;;`.
+            ("case a in a) rm tmp:v;; esac", "case-arm minted verb"),
+            ("case $v in a) rm tmp:v;; esac", "case-head minted verb"),
+            ("case a in a|b) rm tmp:v;; esac", "case alternation arm"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "a closed hole silently reopened ({label})"
+            );
+        }
+    }
+
+    // ── The sanctions hold — nothing over-gated ──────────────────
+
+    /// Equal-or-greater, never over: the var-table sanction,
+    /// read-only unions, the dead verbs, and capture-through-
+    /// non-`>`-scanning verbs all stay ReadOnly.
+    #[test]
+    fn sanctions_hold_readonly() {
+        use crate::assist_toolcall as tc;
+        for (lines, label) in [
+            // The var-table sanction (axis-1 verdict).
+            ("set X=1", "set writes var table"),
+            ("export X=1", "export writes var table"),
+            ("unset X", "unset writes var table"),
+            ("x=$(cat tmp:f)", "subst capture into var"),
+            ("x=$(cat tmp:f); wc $x", "capture via wc stays read"),
+            // Var-expanded args on verbs with no `>` arg scan.
+            ("x=tmp:; ls $x", "var read via ls"),
+            ("x=3; ls $x | head -1", "var arg inside a pipe"),
+            // Read-only unions unchanged.
+            ("ls tmp:", "bare read"),
+            ("ls tmp: | wc", "read pipe"),
+            ("if [ -e tmp:x ]; then cat tmp:x; fi", "if read arm"),
+            ("cat tmp:x | grep x | wc", "multi-stage read"),
+            ("ls tmp:\ncat tmp:x\nwc tmp:x", "multi-row read"),
+            // Truncated case and the dead verbs stay in the
+            // unknown-read default.
+            ("case x", "case carries no `)` arm"),
+            ("elif x", "elif bare"),
+            ("until ls; do ls; done", "until is not a verb"),
+            ("eval rm tmp:v", "eval is inert at dispatch today"),
+            ("quit", "quit is not a mutation"),
+            ("exit", "exit is not a mutation"),
+            // `$$`/`$?` on non-scanning verbs ride the same
+            // head-rule; on echo they gate (see the hole pin).
+            ("ls $$", "pid read via ls"),
+            ("wc $?", "status read via wc"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::ReadOnly,
+                "a sanctioned line drifted ({label})"
+            );
+        }
+    }
+
+    // ── No weakening — every gated class still gated ─────────────
+
+    /// The mutation/interactive/nested classes the review pinned
+    /// gated hold verbatim — the corrective only ADDS members.
+    #[test]
+    fn gated_classes_held() {
+        use crate::assist_toolcall as tc;
+        for (lines, label) in [
+            ("rm tmp:v", "bare mutating head"),
+            ("ls; rm tmp:v", "mutating tail"),
+            ("ls && rm tmp:v", "chain mutating tail"),
+            ("ls || rm tmp:v", "or-chain mutating tail"),
+            ("cat tmp:x | rm tmp:v", "pipe-stage mutating head"),
+            ("echo hi > tmp:x", "unquoted redirect"),
+            ("echo \"a > tmp:x\"", "quoted redirect via echo scan"),
+            ("run srv:x", "run verb"),
+            ("kill 3", "kill verb"),
+            ("source tmp:x", "source verb"),
+            (". tmp:x", "dot verb"),
+            ("for x in a; do rm tmp:y; done", "for-rest re-class"),
+            ("for x in $(rm tmp:v); do ls; done", "word-list $( scan"),
+            ("if ls; then rm tmp:x; fi", "if-arm re-class"),
+            ("while ls; do rm tmp:x; done", "while-arm re-class"),
+            ("x=$(cat tmp:f", "unclosed $( over-gate"),
+            ("echo $(( $(cat a) ))", "deep $( over-gate"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "a mutating union weakened ({label})"
+            );
+        }
+        for (lines, label) in [
+            ("edit tmp:x", "edit is interactive"),
+            ("ed tmp:x", "ed is interactive"),
+            ("ask hi", "ask is interactive"),
+            ("tool x", "tool head is interactive"),
+            ("toolrep hi", "toolrep is interactive"),
+            ("toolseq hi", "toolseq is interactive"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Interactive,
+                "an interactive union weakened ({label})"
+            );
+        }
+        assert_eq!(
+            tc::script_gate("echo [[tool:x]]"),
+            tc::ScriptGate::NestedTool,
+            "the nested-tool ban weakened"
+        );
+    }
+
+    // ── The mechanism, verbatim ──────────────────────────────────
+
+    /// The corrected census shape pinned in source: both `$(`
+    /// arms write the `b'$'` marker, `script_stage_class` owns
+    /// the head/tail/history rules, `case`/`in`/`)` re-enter the
+    /// rest, and dispatch-side needles are unchanged.
+    #[test]
+    fn mechanism_needles_verbatim() {
+        let f = flat(&read_anchor(TOOLCALL));
+        // The `b'$'` derived-text marker — once per `$(` arm
+        // (quoted + unquoted): the head classifier sees the
+        // expansion verbatim instead of post-span text.
+        assert_eq!(
+            f.matches("nbuf[nlen]=b'$'").count(),
+            2,
+            "a `$(` arm lost the derived-text marker"
+        );
+        assert_eq!(f.matches("last_b=b'$'").count(), 2);
+        // Two run-side skip arms predate the marker + the two
+        // script-side arms it landed on — the census count is
+        // verbatim.
+        assert_eq!(f.matches("i=close+1;continue;").count(), 4);
+        for m in [
+            // The stage-class rules.
+            "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
+            "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
+            "letclass=script_head_class(head);",
+            "(head==b\"echo\"||head==b\"history\")&&tail.contains(&b'$'){returnScriptClass::Mutating;}",
+            "ifhead==b\"history\"{",
+            "ifarg==b\"-c\"{returnScriptClass::Mutating;}",
+            // The `case`/`in`/`)` re-entry — the arm's own verb
+            // re-classes after the `)` pattern boundary.
+            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
+            "breakscript_stage_class(head,&rest[head_end..]);",
+            // Pre-existing census arms held.
+            "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
+            "head==b\"if\"||head==b\"while\"||head==b\"then\"||head==b\"do\"||head==b\"else\"",
+            "TOOL_RUN_VERBS.iter().any(|v|v.as_bytes()==head)",
+            "head==b\"run\"||head==b\"kill\"",
+            "head==b\"source\"||head==b\".\"",
+            "head==b\"edit\"||head==b\"ed\"||head==b\"ask\"||head==b\"tool\"||head==b\"toolrep\"||head==b\"toolseq\"",
+        ] {
+            assert!(f.contains(m), "assist_toolcall needle missing: {m}");
+        }
+        // Dispatch-side truth unchanged — expansion stays
+        // quote-blind, the arg scans keep minting `>`.
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "let_=dispatch_line(con,&seg[i+2..close]);",
+            "SUBST_CAP=true;",
+            "u19_lookup(&seg[i+1..j])",
+            "letSome(gt)=arg.find('>')else{",
+            "ifletSome(gt)=arg.find('>'){",
+            "u14_write_gate(con,\"echo\",target)",
+            "u14_write_gate(con,\"history\",target)",
+            "u26_dispatch_row(self.con,\"script\",false,row)",
+            "HISTORY_TOTAL=0;HISTORY_LENS=[0;HISTORY_MAX];",
+        ] {
+            assert!(s.contains(m), "shell needle missing: {m}");
+        }
+    }
+
+    // ── This lane's own artifacts ────────────────────────────────
+
+    /// `pub mod r_g22_r1_corr;` is the LAST mod of lib.rs;
+    /// `| g22-r1-corr |` is the last U-ledger row and carries
+    /// the sanctioned cells; the report + sidecar exist with
+    /// the finding ids.
+    #[test]
+    fn own_artifacts() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        assert_eq!(
+            mods.last().map(|l| l.trim()),
+            Some("pub mod r_g22_r1_corr;"),
+            "the last module is not r_g22_r1_corr"
+        );
+        let rev = lib
+            .rfind("pub mod r_g22_rev1;")
+            .expect("r_g22_rev1 mod missing");
+        let mine = lib
+            .rfind("pub mod r_g22_r1_corr;")
+            .expect("r_g22_r1_corr mod missing");
+        assert!(rev < mine, "r_g22_r1_corr must land AFTER r_g22_rev1");
+
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| g22-r1-corr |"),
+            "the last U-ledger row is not | g22-r1-corr |: {last}"
+        );
+        for m in [
+            "corr/g22-r1",
+            "g22 r1 corr:",
+            "docs/g22-r1-corr.md",
+            "r_g22_r1_corr",
+            "g22-r1-corr.cmd.txt",
+            "R-G22-REV-1-1",
+            "R-G22-REV-1-2",
+            "FIXED",
+        ] {
+            assert!(last.contains(m), "| g22-r1-corr | row missing {m}");
+        }
+
+        assert!(anchor_path(REPORT).exists(), "docs/g22-r1-corr.md missing");
+        let md = read_anchor(REPORT);
+        for m in [
+            "R-G22-REV-1-1",
+            "R-G22-REV-1-2",
+            "script_gate",
+            "script_stage_class",
+            "nbuf[nlen]",
+            "case",
+            "history -c",
+            "FIXED",
+        ] {
+            assert!(md.contains(m), "report missing {m}");
+        }
+        let sc = read_anchor(SIDECAR);
+        for m in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: corr/g22-r1",
+            "COMMITS:",
+            "SCOPE:",
+            "METHOD:",
+            "PINS:",
+            "RE-AIMS:",
+            "GATES:",
+            "VERDICT:",
+        ] {
+            assert!(sc.contains(m), "sidecar missing `{m}`");
+        }
+    }
+
+    // ── The runner leg + claim doc stay honest ───────────────────
+
+    /// `run-ai-g22-tcg.sh`'s read-only leg re-aimed to a var
+    /// read through `ls` (no `>`-scanning verb) — the gated
+    /// `echo $x` shape is gone from every leg and the expected
+    /// emits still read `script lines=3 err=0`.
+    #[test]
+    fn runner_leg_reaimed() {
+        let tcg = read_anchor(TCG);
+        assert!(
+            tcg.contains("x=tmp:; ls $x | head -1; echo done"),
+            "the re-aimed read-only leg missing"
+        );
+        assert!(
+            !tcg.contains("x=3; echo $x; ls tmp: | head -1"),
+            "the gated leg still present in the runner"
+        );
+        assert!(
+            tcg.contains("script lines=3 err=0"),
+            "the runner's census emit changed"
+        );
+        let md = read_anchor(G22_MD);
+        assert!(
+            md.contains("x=tmp:; ls $x | head -1; echo done"),
+            "docs/g22.md still carries the gated leg"
+        );
+        assert!(
+            !md.contains("x=3; echo $x; ls tmp: | head -1"),
+            "docs/g22.md carries the gated leg verbatim"
+        );
+    }
+
+    // ── Re-aim census at equal-or-greater ────────────────────────
+
+    /// Every file the corrective's sweep touched carries the
+    /// `Re-aim (g22-r1-corr)` marker + the new member; the size
+    /// tables re-derived.
+    #[test]
+    fn re_aims_equal_or_greater() {
+        // 14 SUCCESSORS unions admit `pub mod r_g22_r1_corr;`
+        // with the +1 size.
+        for (f, n) in [
+            ("kernel/tests/r01a-host/src/r_g17.rs", 48),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 67),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 60),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 58),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 55),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 54),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 46),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 45),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 50),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 51),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 49),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 44),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 61),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 63),
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_g22_r1_corr;\""),
+                "{f} SUCCESSORS missing the corrective member"
+            );
+            assert!(
+                s.contains(&format!("[&str; {n}]")),
+                "{f} array size not re-derived to {n}"
+            );
+        }
+        // 16 FAMILIES unions admit `| g22-r1-corr |`.
+        for f in [
+            "kernel/tests/r01a-host/src/r_iommu_corr.rs",
+            "kernel/tests/r01a-host/src/r_iommu_rev1.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_lo_corr.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_corr.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"| g22-r1-corr |\","),
+                "{f} FAMILIES missing the corrective row member"
+            );
+        }
+        // LAST_OK grew 43 -> 44 in r_llm_audit1.
+        let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
+        assert!(llm.contains("const LAST_OK: [&str; 44]"));
+        // The nine-file census re-derived — pw2's cases table
+        // and the usize literal mirror.
+        let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        for n in [67usize, 60, 58, 55, 54, 51, 61, 63, 50] {
+            assert!(
+                pw2.contains(&format!("{n})")),
+                "r_plat_wire2_rev size table lost the corrective +1"
+            );
+        }
+        let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
+        assert!(c1.contains("[67usize, 60, 58, 55, 54, 51, 61, 63, 50]"));
+        // The string size-table mirrors.
+        for f in [
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_u29.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"67\", \"60\", \"58\", \"55\", \"54\", \"51\", \"61\", \"63\", \"50\""),
+                "{f} string size-table not re-derived"
+            );
+        }
+        // The review lane's own file admits the successor arms.
+        let rev = read_anchor(REV1_PINS);
+        assert!(rev.contains("pub mod r_g22_r1_corr;"));
+        assert!(rev.contains("| g22-r1-corr |"));
+        assert!(rev.contains("Re-aim (g22-r1-corr)"));
+        // The original lane's pins moved to the new truth.
+        let g22 = read_anchor(G22_PINS);
+        assert!(g22.contains("x=3; echo $x"));
+        assert!(g22.contains("ScriptGate::Mutating"));
+    }
+
+    // ── kernel/src zero-drift ────────────────────────────────────
+
+    /// A census-only corrective touches no kernel/src bytes —
+    /// the merged recount holds verbatim.
+    #[test]
+    fn kernel_src_zero_drift() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_824, 570, 135),
+            "kernel/src recount drifted — a corrective touches no kernel/src bytes"
+        );
+    }
+}

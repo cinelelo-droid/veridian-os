@@ -784,7 +784,9 @@ mod tests {
                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                 || next_row.starts_with("| U30 |")
                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| g22-r1-corr |"),
                 "an unexpected U-ledger row follows audit-vfs-1: {next_row:?}"
             );
         }

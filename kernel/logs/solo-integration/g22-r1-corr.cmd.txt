@@ -1,0 +1,104 @@
+# g22-r1-corr — the R-G22-REV-1 corrective on `[[tool:script]]`
+# (review `g22-rev-1` merged on `hoplite/parion-f1e092d0`,
+# docs/g22-rev-1.md + `| g22-rev-1 |` row): close the
+# expansion-surface class — the union census now sees derived
+# text (the `b'$'` marker) and gates `$`-bearing heads,
+# echo/history `$` tails, `case`/`in`/`)` arm re-entry, and
+# `history -c`.
+#
+# Writes: shared/src/assist_toolcall.rs (census), the pin file +
+# `pub mod r_g22_r1_corr;` at lib.rs END, `| g22-r1-corr |` row
+# at U-ledger END, docs/g22-r1-corr.md, this sidecar,
+# tools/run-ai-g22-tcg.sh + docs/g22.md honesty legs, and
+# equal-or-greater re-aim repairs in kernel/tests only. Zero
+# kernel/src bytes.
+#
+# R-G22-REV-1-1 (critical) CLOSED:
+#   * Both `$(` arms of script_subst_arm (quoted ~assist_
+#     toolcall.rs:2146, unquoted ~:2193) write a `b'$'` marker
+#     to nbuf — `$(echo rm) tmp:v`'s head is `$`, never `tmp:v`.
+#   * script_stage_class (~:2362): head.contains($) → Mutating
+#     (x=rm; $x tmp:v, x=rm\n$x tmp:v, x=rm && $x tmp:v,
+#     x=rm; ${x} tmp:v, $(echo rm) tmp:v [; ls / | wc]);
+#     (echo|history) head + $ tail → Mutating (x=$(cat tmp:f);
+#     echo $x, echo $(history), echo $(cat tmp:f), x=3; echo $x,
+#     count=$(ls tmp:); echo $count, x=rm; history $x);
+#     head-class consulted between (never weaker).
+#   * case/in/)`-head rule (~:2293) — the THIRD hole class the
+#     review did not enumerate: `case` arm LISTs dispatch as
+#     segments (u30 `09712fe0`): `case a in a) rm tmp:v;; esac`
+#     → Mutating; `case x` → ReadOnly.
+# R-G22-REV-1-2 (minor) CLOSED: `history -c` → Mutating —
+# clearing the audit ring is not var-table session state.
+#
+# Sanctions held: set/export/unset/NAME=VAL, x=$(cat tmp:f)
+# (marker inside assign word → assign-skip), x=tmp:; ls $x,
+# x=$(cat tmp:f); wc $x, ls $$ / wc $?, case x, elif/until/eval
+# (dead at dispatch — U31's lane), quit/exit, for/if/while
+# pure-read shapes. Equal-or-greater: every Mutating/Interactive/
+# NestedTool/Lines/Bytes verdict intact.
+#
+# Honest-leg updates: run-ai-g22-tcg.sh read-only leg
+# `x=3; echo $x; ls tmp: | head -1` → `x=tmp:; ls $x | head -1;
+# echo done` (11 sites + comments; still 3 rows, script lines=3
+# err=0, no TOOL_CONFIRM); docs/g22.md leg table updated.
+#
+# Boundary unchanged: u21 owns `|` dispatch refusal — the census
+# now simply agrees on Mutating for pipe-stage holes too.
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-8ad7e3bdeffe43f194b95ab1903f48c1)
+BASE: hoplite/parion-f1e092d0 @ 8f0ee2a9
+BRANCH: corr/g22-r1
+COMMITS: g22 r1 corr: xN
+SCOPE: shared/src/assist_toolcall.rs union census — derived-text
+       marker + script_stage_class + case-arm re-entry;
+       TCG/docs honesty legs; pins + sidecar + ledger + report;
+       equal-or-greater re-aim sweep in kernel/tests.
+METHOD: verbatim script_gate verdict tables on every closed
+        hole + every sanctioned shape (compile + run on the
+        mounted production source); mechanism needles on the
+        new census shape; dispatch-side needles unchanged;
+        the sweep census re-derived on disk.
+PINS: kernel/tests/r01a-host/src/r_g22_r1_corr.rs (8 tests) +
+      `pub mod r_g22_r1_corr;` at lib.rs END — closed-hole
+      verdicts verbatim (incl. case-arm class), sanctions held,
+      gated classes held (mutating/interactive/nested verbatim),
+      mechanism needles (b'$' marker x2, i=close+1;continue; x4,
+      script_stage_class rules, case/) re-entry, u19_expand/
+      arg.find('>')/u14_write_gate/HISTORY clear unchanged),
+      runner-leg re-aim + docs/g22.md honesty, own artifacts
+      (mod LAST + row END + report + sidecar fields), re-aim
+      census, kernel/src recount 246/147,824/570/135.
+RE-AIMS: equal-or-greater (`Re-aim (g22-r1-corr)` markers):
+         r_g22 census pin — three ReadOnly rows flipped
+         (x=3; echo $x / count=$(ls tmp: | wc); echo $count /
+         for f in $(ls tmp:); do echo $f; done) -> Mutating
+         table, read table re-seeded with ls/wc-verb
+         equivalents; r_g22_rev1 hole pin -> Mutating at the
+         new truth + mechanism needles -> marker shape +
+         own-artifact disjunctions + scoped needle loop +
+         (file,N) + escaped-string tables; 14 SUCCESSORS +1
+         member/+1 size (48/67/60/58/55/54/46/45/50/51/49/44/
+         61/63); 16 FAMILIES +1 row member; LAST_OK 43->44;
+         ~140 last-row `| g22-r1-corr |` admissions + ~80
+         last-mod disjunctions (starts_with/contains/==/
+         Some(..)/m.trim()/*last_mod/lib[last_pos..]
+         variants); 38 multi-`||` inline tails; nine-file
+         census [66usize,59,57,54,53,50,60,62,49] ->
+         [67usize,60,58,55,54,51,61,63,50] + (path,n) tuples
+         + 3 string mirrors + escaped form — zero kernel/src
+         bytes.
+HONEST BOUNDS:
+  1. `eval`/`elif`/`until` stay ReadOnly — dead at dispatch
+     today; U31 carries them when they gain arms.
+  2. The `case`/`in`/`)` rule over-gates a bare `)` head on a
+     non-case stage (`a) rm` is an unknown command at
+     dispatch) — sanctioned over-gate, never under-gate.
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+  tools/check-abi-freeze.sh
+  (results filled post-run)
+VERDICT: FIXED — both findings closed at the census; sanctions
+         and every gated class held at equal-or-greater.
