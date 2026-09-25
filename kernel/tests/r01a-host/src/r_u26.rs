@@ -615,6 +615,8 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_fp1_corr;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_fp_rev1;") || lib[last_pos..].starts_with("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
+                    // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_vfs3_corr;")
                     || lib[last_pos..].starts_with("pub mod r_evid_rev1;")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.

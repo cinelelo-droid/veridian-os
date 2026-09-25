@@ -707,7 +707,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last_row.contains("| audit-init-1 |")
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                                                || last_row.contains("| shell-rev-1 |"),
+                                                                || last_row.contains("| shell-rev-1 |")
+                                                                // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                                                                || last_row.contains("| a-vfs3-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

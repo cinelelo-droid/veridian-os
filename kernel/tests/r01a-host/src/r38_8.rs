@@ -166,7 +166,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                 || line.contains("| audit-init-1 |")
                 // Re-aim (shell-rev-1): the shell review lane lands at END.
-                                || line.contains("| shell-rev-1 |"),
+                                || line.contains("| shell-rev-1 |")
+                                // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                                || line.contains("| a-vfs3-corr |"),
                 "ledger row lacks done status: {line}"
             );
             assert!(

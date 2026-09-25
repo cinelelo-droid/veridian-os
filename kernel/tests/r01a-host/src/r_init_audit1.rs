@@ -463,7 +463,9 @@ mod tests {
             mods.last().map(|l| l.trim())
                 == Some("pub mod r_init_audit1;")
                 || mods.last().map(|l| l.trim())
-                    == Some("pub mod r_shell_rev1;"),
+                    == Some("pub mod r_shell_rev1;")
+                    // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
+                    || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;"),
             "r_init_audit1 is not the last pub mod of lib.rs"
         );
     }

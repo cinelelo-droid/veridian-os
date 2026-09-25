@@ -795,6 +795,19 @@ fn serve_op(
                 let mut nw = [0u8; 32];
                 let nlen = name.len().min(32);
                 nw[..nlen].copy_from_slice(&name[..nlen]);
+                // a-vfs3-corr/R-VFS2-REV-1-1: the dirent NAME words
+                // carry the same sentinel class as the length twin —
+                // a blk-image entry name is validated only
+                // ASCII+`/`+NUL+unique, and `is_ascii` admits
+                // `0x35`/`0x37`, so a crafted image packs a word the
+                // pull legs read as DONE/ERR/lapse mid-row. The wire
+                // name bound refuses at request level ahead of the
+                // pack — the file exists, its row is unservable (the
+                // a-vfs2-corr bound), never a minted DONE mid-row.
+                if !d3_wire_name_ok(&nw) {
+                    err_marker(op, "wire-ambiguous-name");
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
                 buf[wlen..wlen + 32].copy_from_slice(&nw);
                 buf[wlen + 32..wlen + 40].copy_from_slice(&size.to_le_bytes());
                 buf[wlen + 40..wlen + 48].copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());

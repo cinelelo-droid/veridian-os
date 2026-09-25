@@ -527,7 +527,9 @@ mod tests {
             // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
             || !last.contains("| audit-init-1 |")
             // Re-aim (shell-rev-1): the shell review lane lands at END.
-                        || !last.contains("| shell-rev-1 |"),
+                        || !last.contains("| shell-rev-1 |")
+                        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+                        || !last.contains("| a-vfs3-corr |"),
             "the row is filled, not the empty stub"
         );
     }

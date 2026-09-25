@@ -9891,3 +9891,14 @@ pub mod r_vfs2_rev1;
 // counts, census closures, verbatim anchors at cf47d021.
 pub mod r_init_audit1;
 pub mod r_shell_rev1;
+
+/// a-vfs3-corr — the R-VFS2-REV-1-1 CORRECTIVE lane: the F-VFS-1-2
+/// sentinel class survived on vfs_server dirent NAME words
+/// (word0-3 of the packed LS rows): `entry_at` returns blk-image
+/// names verbatim and the row packed them raw — image names are
+/// validated ASCII+`/`+NUL+unique only, so `is_ascii` admits
+/// `0x35`/`0x37` and a crafted image mints DONE/ERR mid-row.
+/// `d3_wire_name_ok` now consults the packed field ahead of the
+/// pack line at the single name-pack site — request-level typed
+/// refusal, file-exists-row-unservable bound, zero client edits.
+pub mod r_vfs3_corr;
