@@ -471,7 +471,9 @@ mod tests {
                     || line.starts_with("| a-fp-corr |")
                     || line.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || line.starts_with("| evid-r1-corr |"),
+                    || line.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || line.starts_with("| a-vfs2-corr |"),
                     "ledger row after | tcb-r1-corr | not whitelisted: {line}"
     );
             }

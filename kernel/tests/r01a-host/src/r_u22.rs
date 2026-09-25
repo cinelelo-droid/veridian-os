@@ -562,7 +562,9 @@ mod tests {
                 || last_any.starts_with("| a-fp-corr |")
                 || last_any.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                || last_any.starts_with("| evid-r1-corr |"),
+                || last_any.starts_with("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                || last_any.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row must be a `| U` or `| g` or `| plat-` or `| audit-` or `| a-` wave row (found: {last_any})"
         );
         let side = read_anchor(SIDECAR);
@@ -604,7 +606,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 35] = [
+        const SUCCESSORS: [&str; 36] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -666,6 +668,8 @@ mod tests {
             "pub mod r_evid_r1_corr;",
             // Re-aim (a-fp-corr): the corrective lane lands at END.
             "pub mod r_fp1_corr;",
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs2_corr;",
         ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -739,7 +743,9 @@ for m in &mods[mine + 1..] {
                     || *last_mod == "pub mod r_fp1_corr;"
                     || *last_mod == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || *last_mod == "pub mod r_evid_r1_corr;",
+                    || *last_mod == "pub mod r_evid_r1_corr;"
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || *last_mod == "pub mod r_vfs2_corr;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

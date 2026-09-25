@@ -444,7 +444,8 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        // Re-aim (a-vfs2-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})"))
                     // Re-aim (evid-r1-corr): unions grew +1 again — sizes
@@ -540,6 +541,8 @@ mod tests {
             // Re-aim (a-fp-corr): the corrective lane lands at END.
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;")
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
             || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
             "r_evid_rev1 is not the last module"
         );

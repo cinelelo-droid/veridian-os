@@ -120,6 +120,13 @@ pub mod lv_ipc;
 #[path = "../../../../libveridian/src/syscalls.rs"]
 pub mod lv_syscalls;
 
+/// a-vfs2-corr (F-VFS-REV-1-M2): userland_rt's serve-side length-word
+/// bound, mounted verbatim so the r_vfs2_corr battery EXECUTES the
+/// real `d3_wire_len_ok` — the same refused set the name bound uses,
+/// applied to dirent `byte_len` / STAT word0 on the provider legs.
+#[path = "../../../../userland_rt/src/d3_len.rs"]
+pub mod d3_len;
+
 use core::ops::{Deref, DerefMut};
 
 #[macro_export]
@@ -9824,3 +9831,11 @@ pub mod r_evid_rev1;
 pub mod r_fp1_corr;
 
 pub mod r_evid_r1_corr;
+
+/// a-vfs2-corr — the corrective lane on the vfs-rev-1 M2 carry:
+/// the serve-side `d3_wire_len_ok` bound mounted at the four
+/// length-word pack sites (LS word4 + STAT word0 on both provider
+/// twins), derived-not-literal refused set, typed `D3_VFS_ERR_IO`
+/// refusal at request level, and the mint battery re-executed on
+/// the real production bound.
+pub mod r_vfs2_corr;

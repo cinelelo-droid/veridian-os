@@ -850,7 +850,9 @@ mod tests {
                     || last.starts_with("| a-fp-corr |")
                     || last.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last.starts_with("| evid-r1-corr |"),
+                    || last.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | shared-rev-1 |: {last}"
         );
         let mine = *rows
@@ -929,7 +931,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last.trim() == "pub mod r_evid_r1_corr;",
+                    || last.trim() == "pub mod r_evid_r1_corr;"
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || last.trim() == "pub mod r_vfs2_corr;",
             "the last lib.rs mod is not r_shared_rev1 or a successor"
         );
     }
@@ -1021,7 +1025,8 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        // Re-aim (a-vfs2-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -1029,12 +1034,12 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
+        assert!(c1.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"));
         // The corr lane's own re-aim pin asserts the re-derived table
         // (equal-or-greater: the table is still current truth).
         let corr = read_anchor("kernel/tests/r01a-host/src/r_shared_corr.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(corr.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
+        assert!(corr.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"));
     }
 
     /// (xvii) kernel/src recount cell — this lane touches only

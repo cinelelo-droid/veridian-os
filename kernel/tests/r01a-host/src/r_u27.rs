@@ -576,7 +576,9 @@ mod tests {
                 || last_any.starts_with("| a-fp-corr |")
                 || last_any.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                || last_any.starts_with("| evid-r1-corr |"),
+                || last_any.starts_with("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                || last_any.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -666,7 +668,9 @@ mod tests {
                     || *last_mod == "pub mod r_fp1_corr;"
                     || *last_mod == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || *last_mod == "pub mod r_evid_r1_corr;",
+                    || *last_mod == "pub mod r_evid_r1_corr;"
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || *last_mod == "pub mod r_vfs2_corr;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

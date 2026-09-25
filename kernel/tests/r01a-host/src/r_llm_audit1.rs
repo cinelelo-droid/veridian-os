@@ -1800,6 +1800,8 @@ mod tests {
                 next_row.starts_with("| evid-rev-1 |") ||
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 next_row.starts_with("| evid-r1-corr |") ||
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                next_row.starts_with("| a-vfs2-corr |") ||
                 FAMILIES.iter().any(|f| next_row.starts_with(f)),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
@@ -1868,7 +1870,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 30] = [
+        const LAST_OK: [&str; 31] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1925,6 +1927,8 @@ mod tests {
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs2_corr;",
         ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

@@ -181,7 +181,8 @@ mod tests {
             // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
-            (URT_LIB, 685),
+            (URT_LIB, 690),
+            // Re-aim (a-vfs2-corr): +5 — d3_len module doc + decl (F-VFS-REV-1-M2).
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -214,7 +215,8 @@ mod tests {
             (IPC, 137),
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
-            (TMPFS, 699),
+            (TMPFS, 714),
+            // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
         ] {
             assert_eq!(
                 read_anchor(path).lines().count(),
@@ -640,7 +642,9 @@ mod tests {
                         || t.starts_with("| a-fp-corr |")
                         || t.starts_with("| evid-rev-1 |")
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                        || t.starts_with("| evid-r1-corr |"),
+                        || t.starts_with("| evid-r1-corr |")
+                        // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                        || t.starts_with("| a-vfs2-corr |"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );
             }

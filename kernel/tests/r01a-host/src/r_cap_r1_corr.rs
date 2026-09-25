@@ -503,7 +503,9 @@ mod tests {
                     || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || next_row.starts_with("| evid-r1-corr |"),
+                    || next_row.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || next_row.starts_with("| a-vfs2-corr |"),
                     "an unexpected U-ledger row follows cap-r1-corr: {next_row:?}"
     );
         }

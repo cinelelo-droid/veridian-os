@@ -506,7 +506,9 @@ mod tests {
                     || last.starts_with("| a-fp-corr |")
                     || last.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last.starts_with("| evid-r1-corr |"),
+                    || last.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
         // Re-aim (vfs-rev-1): a successor row may hold END; the
@@ -581,7 +583,9 @@ mod tests {
                     || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last.trim() == "pub mod r_evid_r1_corr;",
+                    || last.trim() == "pub mod r_evid_r1_corr;"
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || last.trim() == "pub mod r_vfs2_corr;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
     }

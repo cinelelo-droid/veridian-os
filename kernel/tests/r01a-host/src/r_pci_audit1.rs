@@ -573,7 +573,9 @@ mod tests {
                         || t.starts_with("| a-fp-corr |")
                         || t.starts_with("| evid-rev-1 |")
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                        || t.starts_with("| evid-r1-corr |"),
+                        || t.starts_with("| evid-r1-corr |")
+                        // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                        || t.starts_with("| a-vfs2-corr |"),
                     "ledger row after audit-pci-1 not whitelisted: {t}"
                 );
             }

@@ -497,6 +497,27 @@ mod tests {
             tc.contains("got%d3::D3_VFS_DIRENT_WORDS==0&&word==d3::D3_OP_DONE"),
             "toolcall ls drain lost the boundary can't-know accept"
         );
+        // Re-aim (a-vfs2-corr): the residual is FIXED — a
+        // `d3_wire_len_ok` bound now guards the pack on both
+        // twins (the raw pack lines above are still required
+        // verbatim: in-bounds lengths mint unchanged).
+        for (path, needles) in [
+            (
+                TMPFS,
+                ["!d3_wire_len_ok(file.len)", "!d3_wire_len_ok(files[f].len)"].as_slice(),
+            ),
+            (VFS, ["!d3_wire_len_ok(size)"].as_slice()),
+        ] {
+            let f = code(&read_anchor(path));
+            for needle in needles {
+                assert!(f.contains(needle), "{path}: length bound arm lost");
+            }
+        }
+        let bound = code(&read_anchor("userland_rt/src/d3_len.rs"));
+        assert!(
+            bound.contains("pubconstfnd3_wire_len_ok(len:u64)->bool"),
+            "the serve-side length bound moved"
+        );
     }
 
     /// (v) Arity cross-census — every in-tree vfs/tmpfs-door send
@@ -649,7 +670,9 @@ mod tests {
                 || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                || last.starts_with("| evid-r1-corr |"),
+                || last.starts_with("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -722,7 +745,9 @@ mod tests {
                 || last.trim() == "pub mod r_fp1_corr;"
                 || last.trim() == "pub mod r_evid_rev1;"
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                || last.trim() == "pub mod r_evid_r1_corr;",
+                || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_vfs2_corr;",
             "the last lib.rs mod is not r_vfs_rev1"
         );
     }

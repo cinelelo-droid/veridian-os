@@ -464,7 +464,8 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        // Re-aim (a-vfs2-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -487,10 +488,19 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (a-vfs2-corr): the corrective lane's row lands at END.
         assert!(
-            last.starts_with("| evid-r1-corr |"),
+            last.starts_with("| evid-r1-corr |")
+                || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
+        // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
+        // row (always present) — a successor row needn't name it.
+        let mine = rows
+            .iter()
+            .copied()
+            .find(|r| r.starts_with("| evid-r1-corr |"))
+            .expect("| evid-r1-corr | row missing");
         for needle in [
             "corr/evid-rev-1",
             "evid r1 corr:",
@@ -498,7 +508,7 @@ mod tests {
             "evid-r1-corr.cmd.txt",
             "F-EVID-REV-1-1",
         ] {
-            assert!(last.contains(needle), "ledger row missing {needle}");
+            assert!(mine.contains(needle), "ledger row missing {needle}");
         }
     }
 
@@ -554,7 +564,9 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
+            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;")
+                // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;"),
             "r_evid_r1_corr is not the last module"
         );
         assert_eq!(

@@ -472,7 +472,9 @@ mod tests {
                     || last.starts_with("| a-fp-corr |")
                     || last.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last.starts_with("| evid-r1-corr |"),
+                    || last.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -602,7 +604,9 @@ mod tests {
                     || last == Some("pub mod r_fp1_corr;")
                     || last == Some("pub mod r_evid_rev1;")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                    || last == Some("pub mod r_evid_r1_corr;"),
+                    || last == Some("pub mod r_evid_r1_corr;")
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || last == Some("pub mod r_vfs2_corr;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -685,7 +689,8 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        // Re-aim (a-vfs2-corr): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -694,7 +699,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
+        assert!(c1.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

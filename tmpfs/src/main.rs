@@ -42,7 +42,7 @@ use veridian_shared::d3_contract::{
     D3_OP_CLOSE, D3_OP_DONE,
     D3_OP_NEXT, D3_VFS_CLOSE, D3_VFS_CREATE, D3_VFS_DELETE, D3_VFS_DIRENT_WORDS,
     D3_VFS_ERR_BAD_HANDLE,
-    D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
+    D3_VFS_ERR_FILE_TOO_LARGE, D3_VFS_ERR_IO, D3_VFS_ERR_MALFORMED, D3_VFS_ERR_NO_SESSION,
     D3_VFS_ERR_NOT_FOUND, D3_VFS_ERR_TOO_MANY_FDS, D3_VFS_ERR_TOO_MANY_FILES,
     D3_VFS_ERR_UNKNOWN_OP, D3_VFS_HELLO, D3_VFS_LS, D3_VFS_MAX_FDS, D3_VFS_MAX_SESSIONS,
     D3_VFS_OPEN, D3_VFS_READ, D3_VFS_READ_BULK, D3_VFS_SEEK, D3_VFS_SEEK_CUR,
@@ -60,6 +60,7 @@ use veridian_shared::syscall_abi::{
 use userland_rt::{
     corroborate_ddenv_zero, entry_rdi, halt, park, print_dec, print_hex, recv_out, reply_one,
 };
+use userland_rt::d3_len::d3_wire_len_ok;
 
 #[panic_handler]
 fn panic_handler(_info: &PanicInfo) -> ! {
@@ -607,6 +608,14 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
                 if wlen + need > buf.len() {
                     break;
                 }
+                // a-vfs2-corr/F-VFS-REV-1-M2: a byte_len the pull
+                // wire would read as a sentinel/lapse word can never
+                // be staged — typed refusal at request level, never a
+                // minted DONE mid-row, never a fabricated length.
+                if !d3_wire_len_ok(file.len) {
+                    err_marker(op, "wire-ambiguous-len");
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
                 let mut nw = [0u8; 32];
                 nw[..file.name_len as usize]
                     .copy_from_slice(&file.name[..file.name_len as usize]);
@@ -629,6 +638,12 @@ fn serve_op(sess: &mut D3SessionTable, idx: usize, op: u64, out: &[u64; 16]) -> 
             match file_index(&name[..name_len(&name)]) {
                 Some(f) => {
                     let files = unsafe { &*(&raw const FILES) };
+                    // a-vfs2-corr/F-VFS-REV-1-M2: see LS — STAT's
+                    // word0 is the same unservable-word class.
+                    if !d3_wire_len_ok(files[f].len) {
+                        err_marker(op, "wire-ambiguous-len");
+                        return d3_vfs_err(D3_VFS_ERR_IO);
+                    }
                     let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
                     stages[idx][0..8].copy_from_slice(&files[f].len.to_le_bytes());
                     stages[idx][8..16]
