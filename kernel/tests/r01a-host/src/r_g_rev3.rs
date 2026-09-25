@@ -367,7 +367,9 @@ mod tests {
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                 || later.starts_with("| g22-rev-1 |")
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || later.starts_with("| g22-r1-corr |"),
+                                                                                                                                || later.starts_with("| g22-r1-corr |")
+                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
+                                                                                                                                                                                                                                                                || later.starts_with("| U33 |"),
                 "unexpected ledger row after audit-g1: {later}"
             );
         }

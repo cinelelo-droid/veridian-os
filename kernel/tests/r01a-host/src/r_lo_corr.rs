@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 41] = [
+        const FAMILIES: [&str; 42] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -654,6 +654,7 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            "| U33 |",
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.

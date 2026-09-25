@@ -342,7 +342,7 @@ mod tests {
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "breakcontinuesourcehistoryodhexdumpxxdstringscase\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -512,7 +512,9 @@ mod tests {
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |")
+                                                                                                                                                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -619,6 +621,8 @@ mod tests {
 
                     
                     || lib[last_pos..].starts_with("pub mod r_u30;")
+                    || lib[last_pos..].starts_with(                    // Re-aim (u33): the arithmetic lane lands at END.
+"pub mod r_u33;")  // Re-aim (u33): r_u33 lands last
                     || lib[last_pos..].starts_with("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -738,7 +742,7 @@ mod tests {
             "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings case\\\"", // Re-aim (u30): the case verb tail. // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings case expr let\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

@@ -4824,11 +4824,11 @@ const U21_CONSUME: [&[u8]; 12] = [
 /// `edit`/`ed` is a REPL that would eat staged rows as editor
 /// commands. An assign-only stage (no verb token) refuses too —
 /// a pipeline has no subshell for the assignment to die inside.
-const U21_PRODUCE_ONLY: [&[u8]; 23] = [
+const U21_PRODUCE_ONLY: [&[u8]; 24] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
-    b"history",
+    b"history", b"expr",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -6214,6 +6214,10 @@ fn u30_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Option<usize> {
             print("[SHELL] subst output-cap\n");
             None
         }
+        Err(U19ExpandErr::Arith(tag)) => {
+            u33_err(con, tag);
+            None
+        }
     }
 }
 
@@ -6541,6 +6545,12 @@ fn u23_run_segment(con: u64, seg: &[u8]) -> (bool, bool) {
         Err(U19ExpandErr::SubstCap) => {
             u25_err(con, b"output cap");
             print("[SHELL] subst output-cap\n");
+            return (true, false);
+        }
+        // U33: the arithmetic arm's own refusal — the `arith:`
+        // tail came verbatim out of the shared evaluator.
+        Err(U19ExpandErr::Arith(tag)) => {
+            u33_err(con, tag);
             return (true, false);
         }
     };
@@ -6873,6 +6883,10 @@ fn u23_exec(
             Err(U19ExpandErr::SubstCap) => {
                 u25_err(con, b"output cap");
                 print("[SHELL] subst output-cap\n");
+                return true;
+            }
+            Err(U19ExpandErr::Arith(tag)) => {
+                u33_err(con, tag);
                 return true;
             }
         };
@@ -7544,6 +7558,579 @@ fn cmd_unset(con: u64, arg: Option<&str>) {
     u19_unset(arg.as_bytes());
 }
 
+// ── U33: arithmetic expansion — `$((expr))`, `expr`, `let` ──────
+//
+// The numeric counter the scripting story was missing —
+// `i=$((i+1))` inside `while`/`for`, exit-code arithmetic, `if
+// [ $((a*2)) -gt 10 ]`. ONE evaluator — a pure recursive descent
+// over a pre-lexed token span — serves the `$(( ))` arm inside
+// `u19_expand` (riding the same `$(` span grammar and the SHELL_VAR
+// resolve machinery — never a second engine, the G17 lesson), the
+// `expr` builtin's classic surface (`expr 1 + 2` → `3`), and
+// `let`'s `name=expr` words (stores via the U19 assign path
+// verbatim).
+//
+// Grammar (POSIX subset, i64, C precedence — `&&`/`||`/comparisons
+// yield 1/0):
+//   or  := and ('||' and)*              and := eq  ('&&' eq )*
+//   eq  := rel (('=='|'!=') rel)*       rel := add (('<'|'<='|'>='|'>') add)*
+//   add := mul (('+'|'-') mul)*         mul := un  (('*'|'/'|'%') un )*
+//   un  := '-' un | '+' un | prim       prim := NUM | NAME | '$'NAME | '(' or ')'
+//
+// Bare names (and the `$name` spelling) resolve against SHELL_VAR
+// at EVAL time — unset/EMPTY is 0 (POSIX arith), garbage is the
+// `arith: not-numeric` refusal (never a silent 0). `&&`/`||`
+// short-circuit lazily: the skipped side still PARSES (grammar
+// refusals fire) but never evaluates — no name resolve, no
+// div-zero — exactly POSIX's lazy shape.
+//
+// Every refusal is TYPED — `arith: <tag>`, the sibling
+// `subst: <tag>` shape: `div-zero` (`/0`, `%0`), `not-numeric`,
+// `op` (`**` `<<` `>>` `&` `|` `~` `++` `--` `=` `?:` `!` and every
+// other unlisted op-byte — never silent support), `overflow`
+// (checked i64 ops — i64::MIN edges refuse, NEVER wrap), `parse`
+// (malformed grammar, trailing tokens, empty `$(( ))`), `too-long`
+// (the `ARITH_EXPR_MAX` token cap), `too-deep` (the
+// `ARITH_DEPTH_MAX` paren bound). Classic `expr`'s `|`/`&`/`:`/
+// `match`/`substr`/`length` string ops sit outside the sanctioned
+// set — the same `arith: op` refusal. `$( (…)` with a space stays
+// command substitution; `$((` inside `$( )` meets the shared
+// walker's ONE-level subst bound (`subst: too deep`) — the
+// existing rules verbatim, no special casing. Quoted glob
+// sentinels de-mark at the lexer — `'$((2*3))'`/`"$((2*3))"`
+// expand on this shell's existing quote rules (quotes never
+// suppress `$` expansion here); `?`/`[` stay `op` either way.
+
+/// Token bound for one arith expr — past it the lex refuses
+/// `arith: too-long` (the cap keeps the parse provably finite).
+const ARITH_EXPR_MAX: usize = 64;
+/// Paren-nesting bound — deeper refuses `arith: too-deep`; bounds
+/// the descent's own recursion alongside `ARITH_EXPR_MAX`.
+const ARITH_DEPTH_MAX: usize = 8;
+
+/// One lexed atom — `Num` carries its checked i64 literal; `Name`
+/// carries a (start, len) byte span into the expr (resolution is
+/// eval-time, never lex-time — a dead `&&`/`||` side must not
+/// resolve).
+#[derive(Clone, Copy, PartialEq)]
+enum ATok {
+    Num(i64),
+    Name(u8, u8),
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Lt,
+    Le,
+    Eq,
+    Ne,
+    Ge,
+    Gt,
+    And,
+    Or,
+    LP,
+    RP,
+}
+
+/// The lexer — a whitespace-skipping walk over the expr text into
+/// the fixed token span. Two-byte operators read greedily; every
+/// unlisted op-byte (incl. `**`/`<<`/`>>`, bare `&`/`|`/`=`/`!`,
+/// `++`/`--`, `~`/`?`/`:`/`;`/`,`/quote braces) is the `arith: op`
+/// refusal; literals accumulate under checked ops →
+/// `arith: overflow`; the U27 quoted-meta sentinels de-mark so a
+/// quoted `*` still multiplies.
+fn u33_lex(s: &[u8], toks: &mut [ATok; ARITH_EXPR_MAX]) -> Result<usize, &'static [u8]> {
+    let mut n = 0usize;
+    let mut i = 0usize;
+    macro_rules! push {
+        ($t:expr) => {{
+            if n >= ARITH_EXPR_MAX {
+                return Err(b"too-long");
+            }
+            toks[n] = $t;
+            n += 1;
+        }};
+    }
+    while i < s.len() {
+        let c = match s[i] {
+            GLOB_QSTAR => b'*',
+            GLOB_QQUEST => b'?',
+            GLOB_QLBRACK => b'[',
+            c => c,
+        };
+        if c == b' ' || c == b'\t' {
+            i += 1;
+            continue;
+        }
+        if c.is_ascii_digit() {
+            let mut v: i64 = 0;
+            while i < s.len() && s[i].is_ascii_digit() {
+                v = v
+                    .checked_mul(10)
+                    .and_then(|m| m.checked_add((s[i] - b'0') as i64))
+                    .ok_or(b"overflow" as &[u8])?;
+                i += 1;
+            }
+            push!(ATok::Num(v));
+            continue;
+        }
+        let name0 = c.is_ascii_alphabetic() || c == b'_';
+        let dollar = c == b'$'
+            && s.get(i + 1)
+                .is_some_and(|&b| b.is_ascii_alphabetic() || b == b'_');
+        if name0 || dollar {
+            let st = if dollar { i + 1 } else { i };
+            i = st + 1;
+            while i < s.len() && (s[i].is_ascii_alphanumeric() || s[i] == b'_') {
+                i += 1;
+            }
+            push!(ATok::Name(st as u8, (i - st) as u8));
+            continue;
+        }
+        let c2 = s.get(i + 1).copied();
+        match c {
+            b'+' => {
+                if c2 == Some(b'+') {
+                    return Err(b"op");
+                }
+                push!(ATok::Add);
+                i += 1;
+            }
+            b'-' => {
+                if c2 == Some(b'-') {
+                    return Err(b"op");
+                }
+                push!(ATok::Sub);
+                i += 1;
+            }
+            b'*' => {
+                if c2 == Some(b'*') {
+                    return Err(b"op");
+                }
+                push!(ATok::Mul);
+                i += 1;
+            }
+            b'/' => {
+                push!(ATok::Div);
+                i += 1;
+            }
+            b'%' => {
+                push!(ATok::Mod);
+                i += 1;
+            }
+            b'<' => {
+                if c2 == Some(b'<') {
+                    return Err(b"op");
+                }
+                if c2 == Some(b'=') {
+                    push!(ATok::Le);
+                    i += 2;
+                } else {
+                    push!(ATok::Lt);
+                    i += 1;
+                }
+            }
+            b'>' => {
+                if c2 == Some(b'>') {
+                    return Err(b"op");
+                }
+                if c2 == Some(b'=') {
+                    push!(ATok::Ge);
+                    i += 2;
+                } else {
+                    push!(ATok::Gt);
+                    i += 1;
+                }
+            }
+            b'=' => {
+                if c2 == Some(b'=') {
+                    push!(ATok::Eq);
+                    i += 2;
+                } else {
+                    return Err(b"op");
+                }
+            }
+            b'!' => {
+                if c2 == Some(b'=') {
+                    push!(ATok::Ne);
+                    i += 2;
+                } else {
+                    return Err(b"op");
+                }
+            }
+            b'&' => {
+                if c2 == Some(b'&') {
+                    push!(ATok::And);
+                    i += 2;
+                } else {
+                    return Err(b"op");
+                }
+            }
+            b'|' => {
+                if c2 == Some(b'|') {
+                    push!(ATok::Or);
+                    i += 2;
+                } else {
+                    return Err(b"op");
+                }
+            }
+            b'(' => {
+                push!(ATok::LP);
+                i += 1;
+            }
+            b')' => {
+                push!(ATok::RP);
+                i += 1;
+            }
+            _ => return Err(b"op"),
+        }
+    }
+    Ok(n)
+}
+
+/// The descent state — a pos-cursor over the lexed span; `live`
+/// gates the eval-time side-effects (name resolution, div-zero) so
+/// a short-circuited `&&`/`||` side parses without evaluating.
+struct U33P<'a> {
+    e: &'a [u8],
+    toks: &'a [ATok],
+    pos: usize,
+    depth: usize,
+    live: bool,
+}
+
+fn u33_or(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_and(p)?;
+    while p.toks.get(p.pos) == Some(&ATok::Or) {
+        p.pos += 1;
+        let save = p.live;
+        if acc != 0 {
+            p.live = false;
+        }
+        let r = u33_and(p)?;
+        p.live = save;
+        if save {
+            acc = if acc != 0 || r != 0 { 1 } else { 0 };
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_and(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_eq(p)?;
+    while p.toks.get(p.pos) == Some(&ATok::And) {
+        p.pos += 1;
+        let save = p.live;
+        if acc == 0 {
+            p.live = false;
+        }
+        let r = u33_eq(p)?;
+        p.live = save;
+        if save {
+            acc = if acc != 0 && r != 0 { 1 } else { 0 };
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_eq(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_rel(p)?;
+    loop {
+        let eq = match p.toks.get(p.pos) {
+            Some(&ATok::Eq) => true,
+            Some(&ATok::Ne) => false,
+            _ => break,
+        };
+        p.pos += 1;
+        let r = u33_rel(p)?;
+        if p.live {
+            acc = if eq == (acc == r) { 1 } else { 0 };
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_rel(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_add(p)?;
+    loop {
+        let t = p.toks.get(p.pos).copied();
+        if t != Some(ATok::Lt) && t != Some(ATok::Le) && t != Some(ATok::Gt) && t != Some(ATok::Ge)
+        {
+            break;
+        }
+        p.pos += 1;
+        let r = u33_add(p)?;
+        if p.live {
+            acc = if match t.unwrap_or(ATok::RP) {
+                ATok::Lt => acc < r,
+                ATok::Le => acc <= r,
+                ATok::Gt => acc > r,
+                _ => acc >= r,
+            } {
+                1
+            } else {
+                0
+            };
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_add(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_mul(p)?;
+    loop {
+        let add = match p.toks.get(p.pos) {
+            Some(&ATok::Add) => true,
+            Some(&ATok::Sub) => false,
+            _ => break,
+        };
+        p.pos += 1;
+        let r = u33_mul(p)?;
+        if p.live {
+            acc = if add {
+                acc.checked_add(r)
+            } else {
+                acc.checked_sub(r)
+            }
+            .ok_or(b"overflow" as &[u8])?;
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_mul(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    let mut acc = u33_unary(p)?;
+    loop {
+        let t = p.toks.get(p.pos).copied();
+        if t != Some(ATok::Mul) && t != Some(ATok::Div) && t != Some(ATok::Mod) {
+            break;
+        }
+        p.pos += 1;
+        let r = u33_unary(p)?;
+        if p.live {
+            if t == Some(ATok::Mul) {
+                acc = acc.checked_mul(r).ok_or(b"overflow" as &[u8])?;
+            } else {
+                if r == 0 {
+                    return Err(b"div-zero");
+                }
+                acc = if t == Some(ATok::Div) {
+                    acc.checked_div(r)
+                } else {
+                    acc.checked_rem(r)
+                }
+                .ok_or(b"overflow" as &[u8])?;
+            }
+        }
+    }
+    Ok(acc)
+}
+
+fn u33_unary(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    match p.toks.get(p.pos).copied() {
+        Some(ATok::Sub) => {
+            p.pos += 1;
+            let v = u33_unary(p)?;
+            if p.live {
+                v.checked_neg().ok_or(b"overflow" as &[u8])
+            } else {
+                Ok(0)
+            }
+        }
+        Some(ATok::Add) => {
+            p.pos += 1;
+            u33_unary(p)
+        }
+        _ => u33_prim(p),
+    }
+}
+
+fn u33_prim(p: &mut U33P) -> Result<i64, &'static [u8]> {
+    match p.toks.get(p.pos).copied() {
+        Some(ATok::Num(v)) => {
+            p.pos += 1;
+            Ok(v)
+        }
+        Some(ATok::Name(st, ln)) => {
+            p.pos += 1;
+            if !p.live {
+                return Ok(0);
+            }
+            let raw = u19_lookup(&p.e[st as usize..st as usize + ln as usize]);
+            // unset/EMPTY → 0 (POSIX arith); garbage → not-numeric.
+            let mut a = 0usize;
+            let mut b = raw.len();
+            while a < b && raw[a] == b' ' {
+                a += 1;
+            }
+            while b > a && raw[b - 1] == b' ' {
+                b -= 1;
+            }
+            if a == b {
+                return Ok(0);
+            }
+            core::str::from_utf8(&raw[a..b])
+                .ok()
+                .and_then(|s| s.parse::<i64>().ok())
+                .ok_or(b"not-numeric" as &[u8])
+        }
+        Some(ATok::LP) => {
+            p.pos += 1;
+            p.depth += 1;
+            if p.depth > ARITH_DEPTH_MAX {
+                return Err(b"too-deep");
+            }
+            let v = u33_or(p)?;
+            if p.toks.get(p.pos) != Some(&ATok::RP) {
+                return Err(b"parse");
+            }
+            p.pos += 1;
+            p.depth -= 1;
+            Ok(v)
+        }
+        _ => Err(b"parse"),
+    }
+}
+
+/// The evaluator — ONE engine behind `$(( ))`, `expr`, and `let`:
+/// lex → descend → the trailing-cursor check (leftover tokens are
+/// `arith: parse`, never silently dropped).
+fn u33_eval(s: &[u8]) -> Result<i64, &'static [u8]> {
+    let mut toks = [ATok::RP; ARITH_EXPR_MAX];
+    let n = u33_lex(s, &mut toks)?;
+    if n == 0 {
+        return Err(b"parse");
+    }
+    let mut p = U33P {
+        e: s,
+        toks: &toks[..n],
+        pos: 0,
+        depth: 0,
+        live: true,
+    };
+    let v = u33_or(&mut p)?;
+    if p.pos != n {
+        return Err(b"parse");
+    }
+    Ok(v)
+}
+
+/// i64 → decimal ASCII in a caller buffer — sign + magnitude, the
+/// `get_mut` posture (`print_dec`'s unsigned-only sibling).
+fn u33_fmt_i64(v: i64, out: &mut [u8; 24]) -> usize {
+    let mut mag = v.unsigned_abs();
+    let mut i = 24usize;
+    loop {
+        i -= 1;
+        if let Some(slot) = out.get_mut(i) {
+            *slot = b'0' + (mag % 10) as u8;
+        }
+        mag /= 10;
+        if mag == 0 {
+            break;
+        }
+    }
+    if v < 0 {
+        i -= 1;
+        if let Some(slot) = out.get_mut(i) {
+            *slot = b'-';
+        }
+    }
+    let n = 24 - i;
+    out.copy_within(i..24, 0);
+    n
+}
+
+/// The arith family's typed refusal — `arith: <tag>` on the console
+/// + the serial tag (the sibling `u25_err` shape verbatim).
+#[inline(never)]
+fn u33_err(con: u64, tag: &'static [u8]) {
+    fail();
+    con_write(con, b"arith: ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] arith tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// `expr E` — the classic builtin on the SAME evaluator: the whole
+/// arg is one arith text (`expr 1 + 2`, `expr '4 * 5'` — the scan's
+/// quote-strip makes both spellings the same bytes). Prints the
+/// i64; the exit class is POSIX's — nonzero value → success, 0 →
+/// `fail()` (`$?`=1); every refusal is the evaluator's
+/// `arith: <tag>` (the POSIX error→2 class carried typed).
+#[inline(never)]
+fn cmd_expr(con: u64, arg: Option<&str>) {
+    let Some(s) = arg else {
+        u23_refuse(con, b"expr", ": err malformed");
+        return;
+    };
+    match u33_eval(s.as_bytes()) {
+        Ok(v) => {
+            let mut nb = [0u8; 24];
+            let nlen = u33_fmt_i64(v, &mut nb);
+            con_write(con, &nb[..nlen]);
+            con_write(con, b"\r\n");
+            if v == 0 {
+                fail();
+            }
+        }
+        Err(tag) => u33_err(con, tag),
+    }
+}
+
+/// `let "n=e" [n=e ..]` — each space-separated word runs the SAME
+/// evaluator: `name=expr` stores the i64 through the U19 assign
+/// path verbatim (name-shape/bound refusals ride `<verb>=let`), a
+/// bare word evaluates without a store. The exit class is POSIX's —
+/// the LAST word's value nonzero → success, 0 → `fail()`. `=`
+/// stays `arith: op` INSIDE an expr — the word split is the verb's
+/// own operand grammar, never a second evaluator's assignment op.
+#[inline(never)]
+fn cmd_let(con: u64, arg: Option<&str>) {
+    let Some(s) = arg else {
+        u23_refuse(con, b"let", ": err malformed");
+        return;
+    };
+    let mut last = 1i64;
+    let mut any = false;
+    for w in s.split(' ') {
+        if w.is_empty() {
+            continue;
+        }
+        any = true;
+        let (name, expr) = match w.find('=') {
+            Some(eq) => (Some(&w[..eq]), &w[eq + 1..]),
+            None => (None, w),
+        };
+        match u33_eval(expr.as_bytes()) {
+            Ok(v) => {
+                if let Some(name) = name {
+                    let mut nb = [0u8; 24];
+                    let nlen = u33_fmt_i64(v, &mut nb);
+                    if !u19_assign(con, "let", name.as_bytes(), &nb[..nlen]) {
+                        return;
+                    }
+                }
+                last = v;
+            }
+            Err(tag) => {
+                u33_err(con, tag);
+                return;
+            }
+        }
+    }
+    if !any {
+        u23_refuse(con, b"let", ": err malformed");
+        return;
+    }
+    if last == 0 {
+        fail();
+    }
+}
+
 /// Expansion failures — the segment never dispatches; the chain
 /// sees a refused command (`fail()` marked at print time).
 enum U19ExpandErr {
@@ -7560,13 +8147,18 @@ enum U19ExpandErr {
     SubstTooDeep,
     /// The substitution's captured output passed `SUBST_MAX_OUT`.
     SubstCap,
+    /// U33: `$((expr))`'s evaluator refused — the `arith: <tag>`
+    /// tail verbatim.
+    Arith(&'static [u8]),
 }
 
 /// `$`-expansion for one chain segment — see the U19 header for the
-/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, `$(cmd)`, literal `$`).
-/// Writes the expanded command into `out`, returns the used length.
-/// `$(cmd)` runs the inner text through `dispatch_line` on `con`
-/// with `SUBST_CAP` armed — the capture splices in normalized.
+/// grammar (`$$`, `$?`, `${NAME}`, `$NAME`, `$(cmd)`, `$((expr))`,
+/// literal `$`). Writes the expanded command into `out`, returns
+/// the used length. `$(cmd)` runs the inner text through
+/// `dispatch_line` on `con` with `SUBST_CAP` armed — the capture
+/// splices in normalized. `$((expr))` evaluates through the U33
+/// descent and splices the i64 decimal in like any `$`-word.
 #[inline(never)]
 fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U19ExpandErr> {
     let mut w = 0usize;
@@ -7620,6 +8212,34 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
                     return Err(U19ExpandErr::TooLong);
                 }
                 i = close + 1;
+            }
+            // `$((expr))` — U33 arithmetic: the shared `$(` span
+            // grammar already closed it (the inner `(` just
+            // depth-counts, so the expr slice is the inner
+            // `( ... )` wall), the descent evaluates, the decimal
+            // splices in like any `$`-word — refusals carry the
+            // `arith:` tag through `U19ExpandErr::Arith`.
+            Some(b'(') if seg.get(i + 2) == Some(&b'(') => {
+                let close = match u25_subst_close(seg, i) {
+                    U25Close::Closed(c) => c,
+                    U25Close::TooDeep => {
+                        return Err(U19ExpandErr::SubstTooDeep);
+                    }
+                    U25Close::Unclosed => {
+                        return Err(U19ExpandErr::SubstUnclosed);
+                    }
+                };
+                match u33_eval(&seg[i + 3..close - 1]) {
+                    Ok(v) => {
+                        let mut nb = [0u8; 24];
+                        let nlen = u33_fmt_i64(v, &mut nb);
+                        if !emit(&mut w, &nb[..nlen]) {
+                            return Err(U19ExpandErr::TooLong);
+                        }
+                        i = close + 1;
+                    }
+                    Err(tag) => return Err(U19ExpandErr::Arith(tag)),
+                }
             }
             // `$(cmd)` — U25 command substitution: the span is
             // already grammar-cleared by the connector scan (ONE
@@ -9708,7 +10328,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -9734,6 +10354,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
     con_line(con, "  set/export NAME=VAL, unset NAME, env - shell vars ($NAME ${N} $? $$)");
     con_line(con, "  $(cmd) - command substitution: splice cmd's output into the line (<=4KiB, one level)");
+    con_line(con, "  $((expr)) / expr E / let n=e - i64 arithmetic on ONE evaluator: + - * / % ( ) cmp && || (arith:<tag> refusals)");
     con_line(con, "  tmp:* tmp:? tmp:[a-z] - glob tmpfs names after $-expansion (quote suppresses; sorted)");
     con_line(con, "  edit <tmp:path> - line editor (ed-subset: p l N a i d s/OLD/NEW w q = $)");
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
@@ -9910,6 +10531,11 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "export" => cmd_export(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "env" => cmd_env(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "unset" => cmd_unset(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U33 arithmetic verbs — the shared evaluator's console
+        // surface (the `$(( ))` arm itself sits inside
+        // `u19_expand`); `expr` prints, `let` stores ───
+        "expr" => cmd_expr(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        "let" => cmd_let(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U20 line editor (A-U20-EDIT) ───
         "edit" | "ed" => {
             cmd_edit(con, arg.and_then(|r| core::str::from_utf8(r).ok()))

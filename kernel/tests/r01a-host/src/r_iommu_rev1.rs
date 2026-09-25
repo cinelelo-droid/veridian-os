@@ -619,7 +619,7 @@ mod tests {
         }
         // Successor whitelist — the CURRENT family set (21): the row's
         // own `| iommu-` family is deliberately absent.
-        const FAMILIES: [&str; 40] = [
+        const FAMILIES: [&str; 41] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -670,6 +670,7 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            "| U33 |",
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.

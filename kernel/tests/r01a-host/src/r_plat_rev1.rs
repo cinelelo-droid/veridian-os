@@ -622,7 +622,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 43] = [
+        const FAMILIES: [&str; 44] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -676,6 +676,7 @@ mod tests {
             "| g22 |",
             // Re-aim (u30): the case lane lands at END.
             "| U30 |",
+            "| U33 |",  // Re-aim (u33): the arith lane lands at END.
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.
@@ -713,7 +714,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 54] = [
+        const SUCCESSORS: [&str; 55] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -800,6 +801,8 @@ mod tests {
     "pub mod r_init_rev1;",
     // Re-aim (u30): the case lane lands at END.
     "pub mod r_u30;",
+        // Re-aim (u33): the arithmetic lane lands at END.
+"pub mod r_u33;",
     // Re-aim (a-shell-corr): member restored — union dropped it.
     "pub mod r_shell_corr;",
     // Re-aim (u29): member restored — union dropped it.

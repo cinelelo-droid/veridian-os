@@ -509,7 +509,9 @@ mod tests {
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                 || last.starts_with("| g22-rev-1 |")
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || last.starts_with("| g22-r1-corr |"),
+                                                                                                                                || last.starts_with("| g22-r1-corr |")
+                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
+                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
@@ -543,7 +545,9 @@ mod tests {
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
                                                                                                                                                                                                                                                                 || rows[idx - 1].starts_with("| g22-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                || rows[idx - 1].starts_with("| g22-r1-corr |"),
+                                                                                                                                                                                                                                                                || rows[idx - 1].starts_with("| g22-r1-corr |")
+                                                                                                                                                                                                                                                                // Re-aim (u33): the arithmetic lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || rows[idx - 1].starts_with("| U33 |"),
             "the row before i1-corr2 is `{}`, expected the i-rev-1 row or a same-family row",
             rows[idx - 1]
         );
