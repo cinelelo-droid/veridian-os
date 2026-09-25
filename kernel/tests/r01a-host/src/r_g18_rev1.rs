@@ -298,7 +298,9 @@ mod tests {
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
-                || last.starts_with("| g18-"),
+                || last.starts_with("| g18-")
+                // Re-aim (a-shell-corr): the corrective's `| a-` row may land at END.
+                || last.starts_with("| a-"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
@@ -361,7 +363,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last == Some("pub mod r_llm_r2_corr;")
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last == Some("pub mod r_g19;"),
+                || last == Some("pub mod r_g19;")
+                // Re-aim (a-shell-corr): the corrective's mod lands at END.
+                || last == Some("pub mod r_shell_corr;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

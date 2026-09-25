@@ -228,7 +228,9 @@ mod tests {
                 || last.starts_with("| rev-")
                 || last.starts_with("| g")
                 // Re-aim (u27): a `| U` wave row may end the family.
-                || last.starts_with("| U"),
+                || last.starts_with("| U")
+                // Re-aim (a-shell-corr): the corrective's `| a-` row may land at END.
+                || last.starts_with("| a-"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -273,7 +275,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last.trim() == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last.trim() == "pub mod r_g19;",
+                || last.trim() == "pub mod r_g19;"
+                // Re-aim (a-shell-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_shell_corr;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -495,7 +499,10 @@ mod tests {
             &shell,
             &[
                 "fnu26_dispatch_row(con:u64,verb:&str,startup:bool,line:&[u8])->bool{",
-                "ifdispatch_line(con,line){",
+                // Re-aim (a-shell-corr): the verdict lands in `ran`
+                // so the held-close marker drains before the quit
+                // split — same ordering contract.
+                "letran=dispatch_line(con,line);",
                 "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool)->bool{",
             ],
         );

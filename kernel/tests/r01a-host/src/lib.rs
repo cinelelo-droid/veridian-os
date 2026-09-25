@@ -9721,3 +9721,22 @@ pub mod r_s_audit2;
 // never a run head; admitted inside `$(` inner census and run
 // chain census wherever read verbs live.
 pub mod r_g19;
+
+// r_shell_corr — lane `corr/shell-1` (a-shell-corr): the
+// audit-shell-1 wave-2 corrective — F-SHELL-1-1..8 closed
+// client-side (shell/ + userland_rt), zero wire changes.
+// F-1+F-7: over-cap lines typed-refuse on every source
+// (console `line too long` + usize::MAX verdict; rc scan
+// `bad byte`/`<verb>: line cap` via u26_refuse). F-2:
+// run-held provider sessions — ep notes at HELLO, holds
+// armed across the scan, both D3_OP_CLOSE sites consult,
+// `session busy` at the row boundary. F-3: provider-boundary
+// sanitize (rc `bad byte`, glob `bad name`). F-4: cut -f
+// checked fold. F-5: pm_budget bounded push_*_lim +
+// `+trunc` + `+N more`. F-6: delete-partial unified on
+// fs_copy's posture (append's exception documented). F-8:
+// non-UTF8 arg refuses once in dispatch. Pins: per-fix
+// code-verbatim anchors + host reproducers + ledger-END +
+// sidecar cells; re-aims equal-or-greater at the files the
+// lane flips.
+pub mod r_shell_corr;

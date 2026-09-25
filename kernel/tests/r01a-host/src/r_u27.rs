@@ -557,7 +557,9 @@ mod tests {
                 // Re-aim (u28): a successor `| U` wave row may end.
                 || last_any.starts_with("| U")
                 // Re-aim (g19): the memsearch lane's row may end.
-                || last_any.starts_with("| g19"),
+                || last_any.starts_with("| g19")
+                // Re-aim (a-shell-corr): the corrective's `| a-` row may land at END.
+                || last_any.starts_with("| a-"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -617,7 +619,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || *last_mod == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || *last_mod == "pub mod r_g19;",
+                || *last_mod == "pub mod r_g19;"
+                // Re-aim (a-shell-corr): the corrective's mod lands at END.
+                || *last_mod == "pub mod r_shell_corr;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }

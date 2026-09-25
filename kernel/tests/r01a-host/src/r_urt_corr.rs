@@ -452,7 +452,8 @@ mod tests {
     /// the lane's URT-1 surface grew shell.elf to 63 staging slots
     /// (58 PT_LOAD + 4 stack + 1 DDENV), over the 3700..3760 window —
     /// the span re-declared at the U11-freed band [1065,1128), then
-    /// U.20's editor demand (65 slots) superseded it at 1340..1405 —
+    /// U.20's editor demand (65 slots) superseded it at 1340..1405,
+    /// then a-shell-corr extended it to 1340..1409 (demand 69) —
     /// re-aimed to the merged band (the lane's mechanism — relocated
     /// to a surveyed-free band at the demand's own edge — is what
     /// this pin guards; the band itself moved once more).
@@ -460,10 +461,11 @@ mod tests {
     fn shell_stage_span_relocated_to_freed_band() {
         let src = flat(&read_anchor(INIT_LOADER));
         assert_eq!(
-            src.matches("stage_span:SlotSpan{base:1340,limit:1405,}")
+                        // Re-aim (a-shell-corr): span cell is [1340,1409) once (demand 69).
+src.matches("stage_span:SlotSpan{base:1340,limit:1409,}")
                 .count(),
             1,
-            "shell stage span must be [1340,1405) exactly once"
+            "shell stage span must be [1340,1409) exactly once"
         );
         assert!(
             !src.contains("stage_span:SlotSpan{base:3700,limit:3760,}"),

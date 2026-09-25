@@ -366,7 +366,8 @@ mod tests {
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
             (1300, 1340, "test-echo rodata staging 1300..1339"),
-            (1340, 1405, "shell staging window 1340..1404 (U.20 relocation — demand's own edge 65, below the llm floor)"),
+                        // Re-aim (a-shell-corr): occupancy cell extended to the demand-69 edge.
+(1340, 1409, "shell staging window 1340..1408 (a-shell-corr extension — demand's own edge 69, below the llm floor)"),
             (1500, 1600, "llm frame staging (idx-1 stride floor 1500)"),
             (2000, 2040, "shell objects CPTR_SHELL_* 2000..2039"),
             (2500, 2600, "vision frame staging (idx-2 stride floor 2500)"),
@@ -374,7 +375,7 @@ mod tests {
             (3100, 3200, "P8 init-image frames 3100.."),
             (3500, 3536, "vfs-agent frames + llm worker TCB band 3500..3535"),
             (3600, 3640, "llm worker notif band 3600..3639"),
-            (3700, 3800, "vm-pager init-image frames 3700.. (U.22 REVIVED transient leg: Phase-5 mints 3700..3768 via map_init_image_into_vspace, drives the exception-IPC roundtrip, revokes via revoke_init_image_frames pre-spawn; shell staging vacated U.20 → 1340..1405)"),
+            (3700, 3800, "vm-pager init-image frames 3700.. (U.22 REVIVED transient leg: Phase-5 mints 3700..3768 via map_init_image_into_vspace, drives the exception-IPC roundtrip, revokes via revoke_init_image_frames pre-spawn; shell staging vacated U.20 → 1340..1409)"),
             (3760, 3888, "spawn pool band territory 3760..3887 — 4×32 bands (U.11 relocation from the freed 1065..1129)"),
         ];
         for (lo, hi) in vfs_ranges {

@@ -260,6 +260,15 @@ fn con_hello(con: u64) -> bool {
 /// goes via SYS_PRINT.
 fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
     let mut len = 0usize;
+    // F-SHELL-1-1: a byte past `buf`'s bound is refused, never
+    // silently dropped — the rx worker echoes it before we can gate
+    // it, so the refusal arm erases that echo (`\x08 \x08`, the same
+    // write backspace carries) and arms `over`: the screen never
+    // shows bytes the dispatcher did not accept, and Enter on an
+    // over-cap line prints `line too long` + returns `usize::MAX`
+    // (the refusal verdict — never a buffer length). Any erased byte
+    // disarms: enough backspaces recover the line under the cap.
+    let mut over = false;
     let mut err_streak = 0u32;
     loop {
         let byte = match con_read(con) {
@@ -291,10 +300,17 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
             }
         };
         match byte {
-            b'\r' | b'\n' => return len,
+            b'\r' | b'\n' => {
+                if over {
+                    refuse_line(con, "line too long");
+                    return usize::MAX;
+                }
+                return len;
+            }
             0x08 | 0x7f => {
                 if len > 0 {
                     len -= 1;
+                    over = false;
                     let _ = con_write(con, b"\x08 \x08");
                 }
             }
@@ -302,6 +318,9 @@ fn con_read_line(con: u64, buf: &mut [u8]) -> usize {
                 if len < buf.len() {
                     buf[len] = byte;
                     len += 1;
+                } else {
+                    over = true;
+                    let _ = con_write(con, b"\x08 \x08");
                 }
             }
             _ => {}
@@ -453,6 +472,35 @@ fn push_dec(buf: &mut [u8], n: usize, v: u64) -> usize {
 fn push_str(buf: &mut [u8], n: usize, s: &[u8]) -> usize {
     buf[n..n + s.len()].copy_from_slice(s);
     n + s.len()
+}
+
+/// Bounded `push_str` — writes the fitting prefix and records any
+/// dropped tail in `clip` so the caller emits the clip marker
+/// (F-SHELL-1-5: the provider-shaped compositions can't panic-bound;
+/// an over-long field lands `+trunc` like `build_dec_tail`'s honest
+/// bound).
+fn push_str_lim(buf: &mut [u8], n: usize, s: &[u8], clip: &mut bool) -> usize {
+    let room = buf.len().saturating_sub(n.min(buf.len()));
+    let w = s.len().min(room);
+    buf[n..n + w].copy_from_slice(&s[..w]);
+    *clip |= w < s.len();
+    n + w
+}
+
+/// Bounded `push_dec` — same clip contract through `push_str_lim`.
+fn push_dec_lim(buf: &mut [u8], n: usize, v: u64, clip: &mut bool) -> usize {
+    let mut num = [0u8; 20];
+    let mut i = 20;
+    let mut v = v;
+    loop {
+        i -= 1;
+        num[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    push_str_lim(buf, n, &num[i..], clip)
 }
 
 /// `run <name>` - pm door RUN of `user-<name>.elf` as a pool program.
@@ -698,7 +746,7 @@ fn pm_budget(con: u64, ep: u64) {
     // never a silent fold; the sink bounds itself past `buf`.
     let want = (rows as usize) * sc::SPAWN_BUDGET_ROW_WORDS;
     let mut buf = [0u64; 42];
-    let staged = match pull_bounded(
+    let (staged, got_total) = match pull_bounded(
         || pm_next(ep),
         want,
         spawn_pull_word,
@@ -716,7 +764,7 @@ fn pm_budget(con: u64, ep: u64) {
                 con_write(con, b"\r\n");
                 return;
             }
-            got.min(buf.len())
+            (got.min(buf.len()), got)
         }
         PullDrain::Ambiguous { .. } | PullDrain::Overrun { .. } => {
             fail();
@@ -736,36 +784,60 @@ fn pm_budget(con: u64, ep: u64) {
     }
     // totals row: [max, live, stride, stage_slots, pool_base, pool_limit]
     // Each line rides ONE write — `bands used=L/T` greps whole.
-    let mut line = [0u8; 96];
-    let n = push_str(&mut line, 0, b"spawn bands used=");
-    let n = push_dec(&mut line, n, buf[1]);
-    let n = push_str(&mut line, n, b"/");
-    let n = push_dec(&mut line, n, buf[0]);
-    let n = push_str(&mut line, n, b" stage=");
-    let n = push_dec(&mut line, n, buf[3]);
-    let n = push_str(&mut line, n, b"-slots region=");
-    let n = push_dec(&mut line, n, buf[4]);
-    let n = push_str(&mut line, n, b"..");
-    let n = push_dec(&mut line, n, buf[5]);
-    let n = push_str(&mut line, n, b"\r\n");
+    // F-SHELL-1-5: the composition bounds by construction AND by
+    // checked writes — five ≤20-digit decimals + 45 fixed ≤ 160, three
+    // + 25 ≤ 96 — so a provider-field overflow can never panic-bound;
+    // `clip` lands the `+trunc` marker (the documented bounded outcome).
+    let mut line = [0u8; 160];
+    let mut clip = false;
+    let n = push_str_lim(&mut line, 0, b"spawn bands used=", &mut clip);
+    let n = push_dec_lim(&mut line, n, buf[1], &mut clip);
+    let n = push_str_lim(&mut line, n, b"/", &mut clip);
+    let n = push_dec_lim(&mut line, n, buf[0], &mut clip);
+    let n = push_str_lim(&mut line, n, b" stage=", &mut clip);
+    let n = push_dec_lim(&mut line, n, buf[3], &mut clip);
+    let n = push_str_lim(&mut line, n, b"-slots region=", &mut clip);
+    let n = push_dec_lim(&mut line, n, buf[4], &mut clip);
+    let n = push_str_lim(&mut line, n, b"..", &mut clip);
+    let n = push_dec_lim(&mut line, n, buf[5], &mut clip);
+    let n = push_str_lim(&mut line, n, b"\r\n", &mut clip);
     con_write(con, &line[..n]);
+    if clip {
+        con_write(con, b"+trunc\r\n");
+    }
     // band rows: [index, used, cnode, tcb, stage_base, stage_limit]
     for i in 1..staged / sc::SPAWN_BUDGET_ROW_WORDS {
         let r = &buf[i * sc::SPAWN_BUDGET_ROW_WORDS..i * sc::SPAWN_BUDGET_ROW_WORDS + 6];
-        let mut line = [0u8; 80];
-        let n = push_str(&mut line, 0, b"  band ");
-        let n = push_dec(&mut line, n, r[0]);
-        let n = push_str(&mut line, n, if r[1] == 1 {
+        let mut line = [0u8; 96];
+        let mut clip = false;
+        let n = push_str_lim(&mut line, 0, b"  band ", &mut clip);
+        let n = push_dec_lim(&mut line, n, r[0], &mut clip);
+        let n = push_str_lim(&mut line, n, if r[1] == 1 {
             b" used " as &[u8]
         } else {
             b" free "
-        });
-        let n = push_str(&mut line, n, b"stage=");
-        let n = push_dec(&mut line, n, r[4]);
-        let n = push_str(&mut line, n, b"..");
-        let n = push_dec(&mut line, n, r[5]);
-        let n = push_str(&mut line, n, b"\r\n");
+        }, &mut clip);
+        let n = push_str_lim(&mut line, n, b"stage=", &mut clip);
+        let n = push_dec_lim(&mut line, n, r[4], &mut clip);
+        let n = push_str_lim(&mut line, n, b"..", &mut clip);
+        let n = push_dec_lim(&mut line, n, r[5], &mut clip);
+        let n = push_str_lim(&mut line, n, b"\r\n", &mut clip);
         con_write(con, &line[..n]);
+        if clip {
+            con_write(con, b"+trunc\r\n");
+        }
+    }
+    // The `buf[42]` row-store clip is no longer silent: rows that
+    // arrived past the store land the `+N more` honest tail (the
+    // same marker class the fs legs' `+? more` boundary carries).
+    if got_total > staged {
+        let dropped = (got_total - staged) / sc::SPAWN_BUDGET_ROW_WORDS;
+        let mut tail = [0u8; 32];
+        let mut clip = false;
+        let t = push_str_lim(&mut tail, 0, b"  +", &mut clip);
+        let t = push_dec_lim(&mut tail, t, dropped as u64, &mut clip);
+        let t = push_str_lim(&mut tail, t, b" more\r\n", &mut clip);
+        con_write(con, &tail[..t]);
     }
     con_line(con, "  untyped watermark: kernel-internal (no init-readable surface)");
 }
@@ -787,12 +859,21 @@ fn vfs_hello(ep: u64) -> bool {
 }
 
 /// fd-level close + epoch close - the sequential-requester handoff.
+/// F-SHELL-1-2: the epoch close is refused (marked for the runner's
+/// typed `session busy` line) while `ep`'s provider is run-held — an
+/// inner verb can't tear down the `source`/rc run's shared session
+/// mid-scan; the fd close still lands.
 #[inline(never)]
 fn vfs_bye(ep: u64, fd: Option<u64>) {
     if let Some(fd) = fd {
         let _ = call_words(ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
     }
-    let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    if userland_rt::d3_ep_provider_held(ep) {
+        userland_rt::d3_held_close_mark();
+    } else {
+        let _ = call_words(ep, &[D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    userland_rt::d3_epoch_forget(ep);
 }
 
 // ── D3_VFS v2 legs (A-U6-VFS) ───────────────────────────────────────
@@ -825,9 +906,13 @@ fn fs_open(service: &str) -> Option<u64> {
         return None;
     }
     if !vfs_hello(ep) {
+        userland_rt::d3_epoch_forget(ep);
         let _ = cnode_revoke(ep);
         return None;
     }
+    // F-SHELL-1-2: the bound epoch notes its provider so `vfs_bye`
+    // can tell whether a close lands on a run-held session.
+    userland_rt::d3_epoch_note(ep, service);
     Some(ep)
 }
 
@@ -1402,6 +1487,10 @@ fn cmd_write(con: u64, arg: Option<&str>) {
         }
         Err(w) => {
             print(" refused\n");
+            // F-SHELL-1-6: `write` mints/truncates its destination —
+            // a mid-write ERR deletes the partial, the same arm
+            // `fs_copy` carries.
+            let _ = fs_delete(ep, path);
             fs_err_show(con, "write", w);
         }
     }
@@ -1467,6 +1556,10 @@ fn cmd_append(con: u64, arg: Option<&str>) {
                 print_dec(n);
                 print("\n");
             }
+            // F-SHELL-1-6's documented exception: a mid-write ERR
+            // leaves the genuinely-appended tail in place — nothing
+            // was minted or truncated here (SEEK_END landed), so
+            // delete-partial would erase real prior content.
             Err(w) => {
                 print(" refused\n");
                 fs_err_show(con, "append", w);
@@ -4190,6 +4283,10 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
     // `>>` open-or-creates then repositions END — a missing name
     // CREATEs (the POSIX shape); `>` CREATEs outright (tmpfs's
     // truncate-in-place IS the `>` semantics the wire expresses).
+    // F-SHELL-1-6: `minted` names the cases where THIS write created
+    // (or truncated) the destination — a mid-write ERR deletes the
+    // partial like `fs_copy`'s arm; a genuine append keeps its tail.
+    let mut minted = !append;
     let fd = if append {
         match fs_open_name(ep, path) {
             Ok(fd) => fd,
@@ -4198,7 +4295,10 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
                     == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
                 {
                     match fs_create(ep, path) {
-                        Ok(fd) => fd,
+                        Ok(fd) => {
+                            minted = true;
+                            fd
+                        }
                         Err(w2) => {
                             print(" refused\n");
                             u16_err(con, "echo", d3_vfs_err_code(w2));
@@ -4258,6 +4358,9 @@ fn cmd_echo(con: u64, arg: Option<&str>) {
         }
         Err(w) => {
             print(" refused\n");
+            if minted {
+                let _ = fs_delete(ep, path);
+            }
             u16_err(con, "echo", d3_vfs_err_code(w));
         }
     }
@@ -4598,6 +4701,10 @@ fn cmd_sed(con: u64, arg: Option<&str>) {
         let l = &out[i][..nlens[i] as usize];
         if let Err(w) = fs_write_all(wep, wfd, l) {
             print(" refused\n");
+            // F-SHELL-1-6: `fs_create` already minted/truncated the
+            // destination — a mid-write ERR deletes the partial, the
+            // same arm `fs_copy` carries.
+            let _ = fs_delete(wep, path);
             u18_err(con, "sed", d3_vfs_err_code(w));
             u17_release(wep, Some(wfd));
             return;
@@ -4606,6 +4713,7 @@ fn cmd_sed(con: u64, arg: Option<&str>) {
         if i + 1 < n || total == flen {
             if let Err(w) = fs_write_all(wep, wfd, b"\n") {
                 print(" refused\n");
+                let _ = fs_delete(wep, path);
                 u18_err(con, "sed", d3_vfs_err_code(w));
                 u17_release(wep, Some(wfd));
                 return;
@@ -4914,6 +5022,13 @@ enum U27GlobErr {
     SvcMissing,
     /// The LS arm or drain printed its own typed refusal.
     Drain,
+    /// A listed name carries a byte the console line discipline can
+    /// never mint (a control byte — the 0x01-0x04 sentinels among
+    /// them — or DEL): emitted verbatim it would ride the scanner's
+    /// raw-byte arm to a minted pipe split or glob suppression.
+    /// F-SHELL-1-3: the provider-supplied operand refuses at the
+    /// boundary instead of minting structure.
+    BadName,
 }
 
 /// Scan→segment: a meta inside quotes stores its sentinel.
@@ -5163,6 +5278,10 @@ fn u27_glob_refuse(con: u64, e: U27GlobErr) {
             fail();
             print("[SHELL] glob drain-refused\n");
         }
+        U27GlobErr::BadName => {
+            u27_err(con, b"bad name");
+            print("[SHELL] glob bad-name\n");
+        }
     }
 }
 
@@ -5227,6 +5346,16 @@ fn u27_glob(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U27
                     w += 1;
                 }
                 let nlen = nlens[hits[k]];
+                // F-SHELL-1-3: a provider name is an operand — a
+                // byte outside the console's printable alphabet in
+                // it refuses at the boundary instead of minting a
+                // pipe split / glob suppression on the scanner.
+                if names[hits[k]][..nlen]
+                    .iter()
+                    .any(|&b| !(0x20..=0x7e).contains(&b))
+                {
+                    return Err(U27GlobErr::BadName);
+                }
                 if w + 4 + nlen > LINE_CAP {
                     return Err(U27GlobErr::TooLong);
                 }
@@ -7510,7 +7639,17 @@ fn u17_cut_fields(
         }
         let mut v = 0u64;
         for b in tok.bytes() {
-            v = v * 10 + (b - b'0') as u64;
+            // F-SHELL-1-4: the fold is checked — a >20-digit index
+            // usage-refuses like any other bad `-f` spec instead of
+            // wrapping to a wrong field.
+            let Some(w) = v
+                .checked_mul(10)
+                .and_then(|v| v.checked_add((b - b'0') as u64))
+            else {
+                refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
+                return None;
+            };
+            v = w;
         }
         if v == 0 {
             refuse_line(con, "usage: cut -d <c> -f <n[,m..]> <name>");
@@ -8381,6 +8520,10 @@ fn ed_write(
         let l = &buf[i][..lens[i] as usize];
         if let Err(w) = fs_write_all(wep, wfd, l) {
             print(" refused\n");
+            // F-SHELL-1-6: `fs_create` already minted/truncated the
+            // destination — a mid-write ERR deletes the partial, the
+            // same arm `fs_copy` carries.
+            let _ = fs_delete(wep, path);
             u20_err(con, "edit", d3_vfs_err_code(w));
             u17_release(wep, Some(wfd));
             return false;
@@ -8388,6 +8531,7 @@ fn ed_write(
         wrote += l.len() as u64;
         if let Err(w) = fs_write_all(wep, wfd, b"\n") {
             print(" refused\n");
+            let _ = fs_delete(wep, path);
             u20_err(con, "edit", d3_vfs_err_code(w));
             u17_release(wep, Some(wfd));
             return false;
@@ -8539,6 +8683,11 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
     'repl: loop {
         let _ = con_write(con, EDIT_PROMPT);
         let len = con_read_line(con, &mut eline);
+        if len == usize::MAX {
+            // F-SHELL-1-1: the over-cap command already refused —
+            // re-prompt, nothing staged.
+            continue 'repl;
+        }
         let mut cm = [0u8; 64 + EDIT_MAX_LINE];
         let t = push_str(&mut cm, 0, b"[SHELL] ed cmd=");
         let t = push_str(&mut cm, t, &eline[..len]);
@@ -8610,6 +8759,11 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                 let ins_after = cmd[0] == b'a';
                 loop {
                     let ilen = con_read_line(con, &mut eline);
+                    if ilen == usize::MAX {
+                        // F-SHELL-1-1: the over-cap input already
+                        // refused — nothing staged, input mode stays.
+                        continue;
+                    }
                     let il = &eline[..ilen];
                     print("[SHELL] ed data\n");
                     if ilen == 1 && il[0] == b'.' {
@@ -8911,6 +9065,16 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         refuse_line(con, "non-utf8 input dropped");
         return true;
     };
+    // F-SHELL-1-8: one posture — a non-UTF8 arg is the same typed
+    // refusal for EVERY verb, before the per-arm `and_then` folds
+    // could fold it to `None` (`echo` printed blank, `ls`/`du` ran
+    // bare, the rest usage-refused).
+    if let Some(r) = arg {
+        if core::str::from_utf8(r).is_err() {
+            refuse_line(con, "non-utf8 input dropped");
+            return true;
+        }
+    }
     print("[SHELL] cmd=");
     print(name);
     print("\n");
@@ -9071,7 +9235,29 @@ fn u26_refuse(con: u64, verb: &str, tail: &str) {
 /// verdict — the caller reads it for `rc_err` and leaves it for
 /// `$?`.
 fn u26_dispatch_row(con: u64, verb: &str, startup: bool, line: &[u8]) -> bool {
-    if dispatch_line(con, line) {
+    let ran = dispatch_line(con, line);
+    // F-SHELL-1-2: a provider-teardown leg inside this row (a verb's
+    // own `vfs_bye`, or a `$(...)` leg's `vfs_release`) refused its
+    // session close while this run held the provider — surface the
+    // typed marker so the refusal is visible like every other row's.
+    if userland_rt::d3_held_close_take() > 0 {
+        // Name the row's own verb when legible — `bye: session busy`
+        // reads truer than `source: session busy` for a `bye` row.
+        let start = line
+            .iter()
+            .position(|&b| b != b' ')
+            .unwrap_or(line.len());
+        let end = line[start..]
+            .iter()
+            .position(|&b| b == b' ')
+            .map(|p| start + p)
+            .unwrap_or(line.len());
+        match core::str::from_utf8(&line[start..end]) {
+            Ok(h) if !h.is_empty() => u26_refuse(con, h, ": session busy"),
+            _ => u26_refuse(con, verb, ": session busy"),
+        }
+    }
+    if ran {
         return true;
     }
     if startup {
@@ -9160,17 +9346,35 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
         // The run is in-flight — nested `source` verbs see the
         // raised depth; the dec balances every scan exit path.
         unsafe { SOURCE_DEPTH += 1; }
+        // F-SHELL-1-2: the run's provider hold arms across the scan —
+        // an inner leg's `D3_OP_CLOSE` on this provider refuses
+        // (`session busy` typed via `u26_dispatch_row`) instead of
+        // killing the session this `fd`/scan rides on. Disarm runs
+        // just before the run's own release.
+        userland_rt::d3_hold_provider(svc);
         // `u17_scan_lines`' armed-window grammar re-pointed at
         // dispatch: each `\n`-closed row ≤RC_LINE_MAX rides
         // `u26_dispatch_row`; a longer row is consumed to its `\n`
-        // and refused `line too long`; rows past `RC_MAX_LINES`
-        // stop the scan under `rc: line cap` (the file still "ran").
+        // and refused `line too long`; a row carrying a byte the
+        // console line discipline can't produce (any <0x20 control
+        // byte — the 0x01-0x04 sentinels the scanner mints among
+        // them — or DEL) is consumed the same way and refused
+        // `bad byte` (F-SHELL-1-3 — the provider boundary is
+        // sanitized so `dispatch_line`'s scan never sees raw
+        // sentinels from a non-console source); `\r` counts as a row
+        // terminator like the typed console treats it; rows past
+        // `RC_MAX_LINES` stop the scan under the console-visible
+        // `u26_refuse` `<verb>: line cap` — the same typed posture
+        // as every other bound here (F-SHELL-1-7 — the file still
+        // "ran").
         // The window is RC_LINE_MAX — nested `source` runs re-enter
         // this frame, so per-level stack must stay small.
         let mut scanned: u64 = 0;
         let mut lbuf = [0u8; RC_LINE_MAX];
         let mut llen = 0usize;
         let mut over = false;
+        let mut badbyte = false;
+        let mut skip_lf = false;
         let mut stopped = false;
         let mut buf = [0u8; RC_LINE_MAX];
         'scan: while scanned < flen {
@@ -9192,8 +9396,22 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
             }
             scanned += want;
             for &b in &buf[..want as usize] {
-                if b != b'\n' {
-                    if over {
+                // A `\r\n` pair is ONE terminator — the `\r` already
+                // closed the row, so the `\n` isn't a second (empty)
+                // row.
+                if skip_lf && b == b'\n' {
+                    skip_lf = false;
+                    continue;
+                }
+                skip_lf = false;
+                if b != b'\n' && b != b'\r' {
+                    if over || badbyte {
+                        continue;
+                    }
+                    if !(0x20..=0x7e).contains(&b) {
+                        // A byte no console line can carry — the tail
+                        // is consumed, the refusal lands at `\n`.
+                        badbyte = true;
                         continue;
                     }
                     if llen >= RC_LINE_MAX {
@@ -9206,14 +9424,22 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
                     llen += 1;
                     continue;
                 }
-                if over {
-                    u26_refuse(con, verb, ": line too long");
+                if over || badbyte {
+                    u26_refuse(
+                        con,
+                        verb,
+                        if badbyte { ": bad byte" } else { ": line too long" },
+                    );
                     errs += 1;
                     over = false;
+                    badbyte = false;
                 } else if lines >= RC_MAX_LINES {
-                    print("[SHELL] ");
-                    print(verb);
-                    print(": line cap\n");
+                    // Row-count cap: rows past it are skipped, never
+                    // dispatched — the typed refusal is run-level
+                    // bookkeeping (census err + console text), NOT a
+                    // dispatched row's verdict, so no `fail()` mark.
+                    con_write(con, verb.as_bytes());
+                    con_line(con, ": line cap");
                     errs += 1;
                     stopped = true;
                     break 'scan;
@@ -9228,19 +9454,23 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
                         break 'scan;
                     }
                 }
+                skip_lf = b == b'\r';
                 llen = 0;
             }
         }
         // A last row without its newline still counts — the same
         // verdicts in the same order.
-        if !stopped && over {
-            u26_refuse(con, verb, ": line too long");
+        if !stopped && (over || badbyte) {
+            u26_refuse(
+                con,
+                verb,
+                if badbyte { ": bad byte" } else { ": line too long" },
+            );
             errs += 1;
         } else if !stopped && llen > 0 {
             if lines >= RC_MAX_LINES {
-                print("[SHELL] ");
-                print(verb);
-                print(": line cap\n");
+                con_write(con, verb.as_bytes());
+                con_line(con, ": line cap");
                 errs += 1;
             } else {
                 keep = u26_dispatch_row(con, verb, startup, &lbuf[..llen]);
@@ -9251,6 +9481,7 @@ fn u26_run_file(con: u64, verb: &str, svc: &str, path: &str, startup: bool) -> b
             }
         }
         unsafe { SOURCE_DEPTH -= 1; }
+        userland_rt::d3_unhold_provider(svc);
         u17_release(ep, Some(fd));
     }
     // The census row — emitted once per run, TCG pins it verbatim.
@@ -9581,6 +9812,10 @@ fn u28_history_to_file(con: u64, target: &str, append: bool) {
         print("[SHELL] vfs epoch released\n");
         return;
     }
+    // F-SHELL-1-6: `minted` names the cases where THIS write created
+    // (or truncated) the destination — a mid-write ERR deletes the
+    // partial like `fs_copy`'s arm; a genuine append keeps its tail.
+    let mut minted = !append;
     let fd = if append {
         match fs_open_name(ep, path) {
             Ok(fd) => fd,
@@ -9589,7 +9824,10 @@ fn u28_history_to_file(con: u64, target: &str, append: bool) {
                     == veridian_shared::d3_contract::D3_VFS_ERR_NOT_FOUND
                 {
                     match fs_create(ep, path) {
-                        Ok(fd) => fd,
+                        Ok(fd) => {
+                            minted = true;
+                            fd
+                        }
                         Err(w2) => {
                             print(" refused\n");
                             u16_err(con, "history", d3_vfs_err_code(w2));
@@ -9650,6 +9888,9 @@ fn u28_history_to_file(con: u64, target: &str, append: bool) {
                     Ok(w) => wrote += w,
                     Err(w2) => {
                         print(" refused\n");
+                        if minted {
+                            let _ = fs_delete(ep, path);
+                        }
                         u16_err(con, "history", d3_vfs_err_code(w2));
                         bad = true;
                     }
@@ -9729,6 +9970,12 @@ pub extern "C" fn rust_entry() -> ! {
     loop {
         // rx already echoed the newline; dispatch, re-prompt.
         let len = con_read_line(con, &mut line);
+        if len == usize::MAX {
+            // F-SHELL-1-1: the over-cap line refused inside
+            // `con_read_line` — nothing records, nothing dispatches.
+            let _ = con_write(con, PROMPT);
+            continue;
+        }
         let keep = if len > 0 {
             // U28: bang expansion judges the ring BEFORE the typed
             // line lands (`!!` = the previous entry), and the

@@ -2441,12 +2441,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 1340..1405 — the FOURTH move for
+    // requests). Staging window 1340..1409 — the FIFTH move for
     // this spec: the window was 944..999 (demand 50 at U.4), then
     // the U8 kill/status/budget surface moved it to 3700..3760,
     // the a-urt-corr wave moved it to 1065..1128 (the U11-freed
     // pool band, 63 slots — the URT-1 corrective's demand 63 fit
-    // exactly), and
+    // exactly),
     // U8 moved the window 944..999 → 3700..3760 when the
     // kill/status/budget surface grew the ELF's real demand past
     // the old band's 55; later merges grew it again —
@@ -2458,10 +2458,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // remains at the radix top (LLM worker floors cap at 3696,
     // the U11-relocated spawn pool owns 3760..3888, the 41-ev
     // vmm window owns 3888..3947, and 3947..4096 stays the
-    // fence's headroom), so the window takes the surveyed-free
+    // fence's headroom), so the window took the surveyed-free
     // band at 1340..1405 — between the transient test-echo
     // rodata window (1300..1339) below and the llm idx-1 floor
-    // (1500) above, exactly the demand's own edge. The agent
+    // (1500) above. The a-shell-corr wave grew the demand once
+    // more — the F-SHELL-1 corrective's typed-refusal surface
+    // carries the real demand to 69 (64 PT_LOAD + 4 stack +
+    // DDENV) — 4 over the 1340..1405 edge, so the window
+    // extends inside the same surveyed-free band to 1340..1409,
+    // still below the llm idx-1 floor. The agent
     // bands' contiguous claim is unfenced by it — every agent
     // base ≥1500 sits above it and idx-0 still binds at vfs's
     // 600 — and the vacated 3700..3760 returns to the radix-top
@@ -2475,7 +2480,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1405,
+            limit: 1409,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

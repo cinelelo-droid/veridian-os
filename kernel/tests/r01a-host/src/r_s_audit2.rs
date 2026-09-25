@@ -141,9 +141,12 @@ mod tests {
         }
     }
 
-    /// F-SHELL-1-1's anchors: the `0x20..=0x7e` arm's store is gated
-    /// by `len < buf.len()` with a bare `_ => {}` else — the past-cap
-    /// byte drops while the rx worker's echo already printed it.
+    /// F-SHELL-1-1's anchors — RE-AIMED post-fix (a-shell-corr): the
+    /// `0x20..=0x7e` arm's store is still `len < buf.len()`-gated but
+    /// its else is no longer bare — the refused byte's echo is erased
+    /// (`\x08 \x08`), `over` arms, and Enter lands `line too long` +
+    /// the `usize::MAX` refusal verdict. The finding is CLOSED; the
+    /// pins now hold the fix.
     #[test]
     fn f_shell_1_1_con_read_line_silent_drop_anchors() {
         let shell = flat(&read_anchor(SHELL));
@@ -153,22 +156,24 @@ mod tests {
             "0x20..=0x7e=>{iflen<buf.len(){buf[len]=byte;len+=1;}",
             "0x08|0x7f=>{iflen>0{len-=1;",
             "letlen=con_read_line(con,&mutline);",
+            // Re-aim (a-shell-corr): the fix's arms — the silent drop
+            // posture is gone for good.
+            "letmutover=false;",
+            "over=true;let_=con_write(con,b\"\\x08\\x08\");",
+            "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
+            "iflen==usize::MAX{",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
-        // The drop arm must stay bare — no marker, no refusal, no
-        // drain-and-refuse. If the corrective lands (a marker or a
-        // refuse), the pin breaks and the finding re-derives closed.
-        assert!(
-            !shell.contains("linetruncated") && !shell.contains("linetoolongatinput"),
-            "con_read_line grew a cap marker — F-SHELL-1-1 re-audit"
-        );
     }
 
-    /// F-SHELL-1-1's arithmetic: a 129-byte command line resolves its
-    /// operand's 124-byte prefix while the console echoes all 129 —
-    /// `rm tmp:` + a 121-byte name dispatches a different delete than
-    /// the one echoed.
+    /// F-SHELL-1-1's arithmetic — RE-AIMED (a-shell-corr): the bug
+    /// class as filed — a 129-byte line WOULD have dispatched the
+    /// 128-byte prefix of a 200-byte operand (the reproducer below
+    /// still models the pre-fix arm verbatim, kept as the bug-class
+    /// record). Post-fix the shipping arm refuses the line — the
+    /// second half asserts the fix's own markers are present so this
+    /// reproducer can never describe live code again.
     #[test]
     fn f_shell_1_1_truncation_arithmetic_host_reproducer() {
         const LINE_CAP: usize = 128;
@@ -229,6 +234,19 @@ mod tests {
             "let_=cnode_revoke(ep);",
             "3=>b\"no-session\",",
             "constSOURCE_DEPTH_MAX:usize=2;",
+        ] {
+            assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
+        }
+        // Re-aim (a-shell-corr): F-SHELL-1-2 is CLOSED — the run arms
+        // a provider hold across the scan and both `D3_OP_CLOSE`
+        // sites consult it; the suppressed close surfaces as the
+        // typed `session busy` at the row boundary.
+        for needle in [
+            "userland_rt::d3_hold_provider(svc);",
+            "userland_rt::d3_unhold_provider(svc);",
+            "ifuserland_rt::d3_ep_provider_held(ep){userland_rt::d3_held_close_mark();}",
+            "ifuserland_rt::d3_held_close_take()>0{",
+            "\":sessionbusy\"",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
@@ -306,8 +324,24 @@ mod tests {
                 );
             }
         }
+        // Re-aim (a-shell-corr): F-SHELL-1-3 is CLOSED at the provider
+        // boundary — a non-printable row byte refuses `bad byte` in
+        // u26_run_file's scan, and a glob-emitted name carrying a
+        // control byte refuses `bad name` before emission. The
+        // scanner's mints themselves stand (console path unchanged).
+        for needle in [
+            "if!(0x20..=0x7e).contains(&b){",
+            "badbyte=true;",
+            "\":badbyte\"",
+            "BadName,",
+            "u27_err(con,b\"badname\");",
+            "names[hits[k]][..nlen].iter().any(|&b|!(0x20..=0x7e).contains(&b))",
+        ] {
+            assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
+        }
         // The provider-name edge: `d3_wire_name_ok` validates NUL
-        // padding only — sentinel bytes are legal name bytes.
+        // padding only — sentinel bytes are legal name bytes (the
+        // refuse at emit is what closes it).
         let d3 = flat(&read_anchor(D3_CONTRACT));
         assert!(
             d3.contains("fnd3_wire_name_ok"),
@@ -315,42 +349,49 @@ mod tests {
         );
     }
 
-    /// F-SHELL-1-4's anchors + host reproducer: `u17_cut_fields`'s
-    /// unchecked `v*10+digit` fold wraps a >20-digit index; the
-    /// `v == 0` guard catches only wrap-to-zero, so
-    /// `cut -f 18446744073709551617` silently emits field 1.
+    /// F-SHELL-1-4's anchors + host reproducer — RE-AIMED
+    /// (a-shell-corr): the `-f` fold is now `checked_mul`/`checked_add`
+    /// — a >20-digit index usage-refuses typed, never wraps to a
+    /// wrong field. The bug class is CLOSED.
     #[test]
     fn f_shell_1_4_cut_field_wrap_anchors_and_arithmetic() {
         let shell = flat(&read_anchor(SHELL));
         for needle in [
             "fnu17_cut_fields(",
-            "v=v*10+(b-b'0')asu64;",
+            "v.checked_mul(10).and_then(|v|v.checked_add((b-b'0')asu64))",
             "ifv==0{",
             "constCUT_FIELDS_MAX:usize=8;",
             "refuse_line(con,\"cut:fieldlistexceedsthe8-fieldbound\");",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
-        // The verbatim fold, re-implemented word-for-word.
-        let fold = |tok: &[u8]| -> u64 {
+        // Re-aim (a-shell-corr): the unchecked fold must not return.
+        assert!(
+            !shell.contains("v=v*10+(b-b'0')asu64;"),
+            "u17_cut_fields refolded unchecked — F-SHELL-1-4 re-audit"
+        );
+        // The verbatim checked fold, host-side: every wrap class
+        // refuses instead of minting a wrong field index.
+        let fold = |tok: &[u8]| -> Option<u64> {
             let mut v = 0u64;
             for &b in tok {
-                v = v.wrapping_mul(10).wrapping_add((b - b'0') as u64);
+                v = v.checked_mul(10).and_then(|v| v.checked_add((b - b'0') as u64))?;
             }
-            v
+            Some(v)
         };
-        assert_eq!(fold(b"1"), 1);
-        assert_eq!(fold(b"18446744073709551615"), u64::MAX);
-        assert_eq!(fold(b"18446744073709551616"), 0); // → usage refuse
-        assert_eq!(fold(b"18446744073709551617"), 1); // → field 1, silent
-        assert_eq!(fold(b"18446744073709551618"), 2); // → field 2, silent
+        assert_eq!(fold(b"1"), Some(1));
+        assert_eq!(fold(b"18446744073709551615"), Some(u64::MAX));
+        assert_eq!(fold(b"18446744073709551616"), None); // usage refuse
+        assert_eq!(fold(b"18446744073709551617"), None); // never field 1
+        assert_eq!(fold(b"18446744073709551618"), None); // never field 2
     }
 
-    /// F-SHELL-1-5's anchors: `pm_budget`'s row store clips by
-    /// `if i < buf.len()` (a door delivering >42 budget words silently
-    /// drops the tail rows) and the `line[96]`/`line[80]` compositions
-    /// ride unchecked `push_*` writes that panic-bound on ~17+-digit
-    /// door values.
+    /// F-SHELL-1-5's anchors — RE-AIMED (a-shell-corr): the row-store
+    /// clip (`if i < buf.len()`) still bounds `buf[42]` but its tail
+    /// now surfaces `  +N more`, and the compositions ride bounded
+    /// `push_*_lim` writes into worst-case-sized buffers (`[u8;160]`
+    /// totals / `[u8;96]` band) with the `+trunc` clip marker — no
+    /// panic-bound path remains.
     #[test]
     fn f_shell_1_5_pm_budget_composition_anchors() {
         let shell = flat(&read_anchor(SHELL));
@@ -359,22 +400,39 @@ mod tests {
             "letwant=(rowsasusize)*sc::SPAWN_BUDGET_ROW_WORDS;",
             "letmutbuf=[0u64;42];",
             "ifi<buf.len(){buf[i]=w;}",
+            // Re-aim (a-shell-corr): the new bounds + bounded writes.
+            "letmutline=[0u8;160];",
             "letmutline=[0u8;96];",
-            "letmutline=[0u8;80];",
-            "fnpush_dec(",
-            "fnpush_str(",
+            "fnpush_dec_lim(",
+            "fnpush_str_lim(",
+            "con_write(con,b\"+trunc\\r\\n\");",
+            "ifgot_total>staged{",
             "pull_bounded(||pm_next(ep),want,spawn_pull_word",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
-        // The composition's max-payload math (the panic bound):
-        // fixed text + five ≤20-digit decimals must fit line[96].
+        // Re-aim (a-shell-corr): the unchecked `push_str`/`push_dec`
+        // stay for fixed-size payloads, but pm_budget must not call
+        // them — every row write is the bounded `_lim` form.
+        let raw = read_anchor(SHELL);
+        let pos = raw.find("fn pm_budget").expect("pm_budget lost");
+        let end = raw[pos + 1..]
+            .find("\nfn ")
+            .map(|e| pos + 1 + e)
+            .unwrap_or(raw.len());
+        let body = flat(&raw[pos..end]);
+        assert!(
+            !body.contains("push_str(&mutline") && !body.contains("push_dec(&mutline"),
+            "pm_budget still composes unchecked — F-SHELL-1-5 re-audit"
+        );
+        // The composition's max-payload math (was the panic bound):
+        // fixed text + five ≤20-digit decimals now FIT line[160].
         // "spawn bands used=" +dec+ "/" +dec+ " stage=" +dec+
-        // "-slots region=" +dec+ ".." +dec+ "\r\n" = 43 + 5*20 = 143 > 96.
+        // "-slots region=" +dec+ ".." +dec+ "\r\n" = 44 + 5*20 = 144 ≤ 160.
         let fixed = "spawn bands used=/ stage= -slots region= ..".len() + 2;
-        assert!(fixed + 5 * 20 > 96, "totals row bound math changed");
-        // band row: 23 fixed + 3 decimals ≤ 83 > 80.
-        assert!(23 + 3 * 20 > 80, "band row bound math changed");
+        assert!(fixed + 5 * 20 <= 160, "totals row bound math changed");
+        // band row: 23 fixed + 3 decimals ≤ 83 ≤ 96.
+        assert!(23 + 3 * 20 <= 96, "band row bound math changed");
     }
 
     /// F-SHELL-1-6's anchors: `fs_copy` deletes its partial dst on a
@@ -395,7 +453,7 @@ mod tests {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
         // The delete-partial arm fires exactly three times in fs_copy
-        // (read err, short fill, write err) — the only verb with it.
+        // (read err, short fill, write err).
         let pos = shell.find("fnfs_copy(").expect("fs_copy lost");
         let end = shell.find("fncmd_cp").expect("cmd_cp lost");
         let body = &shell[pos..end];
@@ -404,32 +462,48 @@ mod tests {
             3,
             "fs_copy's partial-dst arm count changed — re-derive F-SHELL-1-6"
         );
+        // Re-aim (a-shell-corr): F-SHELL-1-6 is CLOSED — the
+        // delete-partial posture is unified on fs_copy's across every
+        // minted/truncated destination (`append`'s genuine tail is
+        // the documented exception). The per-verb region pins live in
+        // r_shell_corr; here the headline sites must exist.
+        for needle in [
+            "letmutminted=!append;",
+            "ifminted{let_=fs_delete(ep,path);}",
+            "let_=fs_delete(wep,path);",
+        ] {
+            assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
+        }
     }
 
-    /// F-SHELL-1-7's anchors: `rc: line cap` prints journal-only at
-    /// both `lines >= RC_MAX_LINES` arms while the sibling
-    /// `line too long` refusal goes to the console.
+    /// F-SHELL-1-7's anchors — RE-AIMED (a-shell-corr): both
+    /// `lines >= RC_MAX_LINES` arms now refuse console-side through
+    /// `u26_refuse` `<verb>: line cap` — the journal-only arm is dead.
+    /// The finding is CLOSED; the pins hold the fix.
     #[test]
     fn f_shell_1_7_rc_line_cap_journal_only_anchors() {
         let shell = flat(&read_anchor(SHELL));
         for needle in [
             "constRC_MAX_LINES:usize=64;",
-            "print(\":linecap\\n\");",
-            "u26_refuse(con,verb,\":linetoolong\");",
+            "con_line(con,\":linecap\");",
             "u26_dispatch_row(con,verb,startup,&lbuf[..llen])",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }
-        // The journal-only arm appears twice (the `\n`-closed row +
-        // the unterminated tail) and never through `u26_refuse`.
-        assert!(
-            !shell.contains("u26_refuse(con,verb,\":linecap\")"),
-            "line cap grew a console refusal — F-SHELL-1-7 re-audit"
-        );
+        // Re-aim (a-shell-corr): the console refusal appears exactly
+        // twice (the `\n`-closed row + the unterminated tail) — a
+        // NON-marking emit (`con_write` + `con_line`, no `fail()`):
+        // the row-count cap is run-level bookkeeping, never a
+        // dispatched row's verdict (`ST6-0` pins it) — and the
+        // journal-only arm never returns.
         assert_eq!(
-            shell.matches("print(\":linecap\\n\");").count(),
+            shell.matches("con_line(con,\":linecap\");").count(),
             2,
-            "line-cap journal arms changed — re-derive F-SHELL-1-7"
+            "line-cap console arms changed — re-derive F-SHELL-1-7"
+        );
+        assert!(
+            !shell.contains("print(\":linecap\\n\");"),
+            "journal-only line cap returned — F-SHELL-1-7 re-audit"
         );
     }
 
@@ -449,6 +523,11 @@ mod tests {
             "\"echo\"=>cmd_echo(con,arg.and_then(|r|core::str::from_utf8(r).ok()))",
             "\"ls\"=>cmd_ls(con,arg.and_then(|r|core::str::from_utf8(r).ok()))",
             "\"du\"=>cmd_du(con,arg.and_then(|r|core::str::from_utf8(r).ok()))",
+            // Re-aim (a-shell-corr): F-SHELL-1-8 is CLOSED — the arg
+            // itself refuses once in `dispatch`, before any verb arm
+            // folds it to `None` (echo-blank / bare-ls / bare-du all
+            // unreachable now).
+            "ifletSome(r)=arg{ifcore::str::from_utf8(r).is_err(){refuse_line(con,\"non-utf8inputdropped\");returntrue;}}",
         ] {
             assert!(shell.contains(needle), "shell/src/main.rs lost `{needle}`");
         }

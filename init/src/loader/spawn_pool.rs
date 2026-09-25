@@ -9,7 +9,8 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1405` (the U.20 relocation — the a-urt-corr band at
+//! `1340..1409` (the U.20 relocation to 1340..1405, extended by
+//! a-shell-corr for demand 69 — the a-urt-corr band at
 //! `1065..1128` could not hold the editor's demand 65 in 63 slots;
 //! the door's M-U2-1 probe TCB at `944` rides the freed 944..999
 //! window), the virtio driver window is 2820, agent-3's contiguous
@@ -32,7 +33,7 @@
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
 //!     relocation, briefly the shell's stage span at `1065..1128`
 //!     (a-urt-corr), then surveyed vacant again when U.20's demand
-//!     65 didn't fit and the shell moved to `1340..1405`; the tmpfs
+//!     65 didn't fit and the shell moved to `1340..1409`; the tmpfs
 //!     band at `1130..1199` beside it is untouched);
 //!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
@@ -100,7 +101,7 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// (944..999, vacant since the U.8-vintage 3700..3760 relocation —
 /// the service-tail anchors at 940..943 are minted but the window
 /// is surveyed free; the shell window itself moved again at U.20
-/// to the band above the transient rodata — 1340..1405).
+/// to the band above the transient rodata — 1340..1409).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 
 /// First init-root slot of the spawned-program pool — the U11
@@ -108,7 +109,7 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// the shell's U8-vintage staging window (3700..3760 — vacated
 /// again at U.20 and returned to the free span). The old territory
 /// `1065..1129` was re-surveyed for the shell's U.20 window and
-/// stays vacant (a slot short of the demand — the 1340..1405 band
+/// stays vacant (a slot short of the demand — the 1340..1409 band
 /// above the transient rodata windows owns it).
 pub const SPAWN_POOL_BASE: u64 = 3760;
 /// Concurrent spawned programs the pool holds — the U11 bounded

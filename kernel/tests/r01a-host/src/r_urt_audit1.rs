@@ -171,8 +171,13 @@ mod tests {
             // gate, ai-g18 seq stepper, llm-r1-corr `$(` class,
             // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
             // Re-aim (g19): census at the merged truth.
-            (TOOLCALL, 2665usize),
-            (URT_LIB, 682),
+            // Re-aim (a-shell-corr): toolcall +10 (the HELLO
+            // ep→provider note + the held-close consult at
+            // vfs_release).
+            (TOOLCALL, 2675usize),
+            // Re-aim (a-shell-corr): lib +178 (the D3 ep-note /
+            // held-provider machinery at END).
+            (URT_LIB, 860),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -184,7 +189,10 @@ mod tests {
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
-            (SHELL, 9772),
+            // Re-aim (a-shell-corr): the F-SHELL-1-1..8
+            // corrective +241 (typed-refuse arms, hold/close
+            // plumbing, bounded compositions) → truth 10,013.
+            (SHELL, 10019),
             (D3, 426),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24

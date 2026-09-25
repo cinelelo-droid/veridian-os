@@ -680,3 +680,181 @@ pub fn register_service(registry: u64, name: &str, service_ep: u64, retries: u32
     }
     false
 }
+
+// ── run-held provider sessions (F-SHELL-1-2) ───────────────────────
+//
+// A scripted-file runner (the shell's `source`/rc leg) holds the
+// provider session its `vfs_read_bulk` scan rides on across per-row
+// dispatch — an inner leg's `D3_OP_CLOSE` on the same provider would
+// kill the run's epoch mid-file (the session table binds by tid, so
+// every same-tid HELLO shares the run's slot; `release` drops it
+// plus every fd it owns). The runner arms a hold on its provider
+// name for the scan's lifetime; each bound epoch notes its provider
+// at HELLO so a teardown can ask which session an `ep` rides on; the
+// `D3_OP_CLOSE` site consults the hold — a held session skips the
+// epoch close (the fd close still lands) and marks
+// `d3_held_close_mark` for the runner's typed `session busy` line.
+
+/// Provider-name bytes tracked per epoch/hold — every live D3_VFS
+/// provider name fits (`tmpfs`, `vfs`, `blk`); a longer name
+/// truncates identically on the note and the hold sides.
+const D3_SVC_NAME_MAX: usize = 16;
+/// Concurrent bound epochs tracked — sequential-requester userland
+/// never approaches it; an untracked epoch consults the holds
+/// fail-closed (a refused close, never a silent session kill).
+const D3_EP_TRACK_MAX: usize = 12;
+/// Concurrent armed runs — the shell's `SOURCE_DEPTH_MAX`.
+const D3_HELD_MAX: usize = 2;
+
+/// (ep slot, provider name bytes, name len) — `ep == u64::MAX` is a
+/// free slot.
+static mut D3_EP_SVC: [(u64, [u8; D3_SVC_NAME_MAX], usize); D3_EP_TRACK_MAX] =
+    [(u64::MAX, [0u8; D3_SVC_NAME_MAX], 0); D3_EP_TRACK_MAX];
+/// (provider name bytes, name len, hold count).
+static mut D3_HELD: [([u8; D3_SVC_NAME_MAX], usize, u8); D3_HELD_MAX] =
+    [([0u8; D3_SVC_NAME_MAX], 0, 0); D3_HELD_MAX];
+/// Session closes refused since the last drain — the runner's
+/// `session busy` marker reads and clears it at each row boundary.
+static mut D3_HELD_CLOSE_REFUSED: u32 = 0;
+
+fn d3_svc_len(svc: &str) -> usize {
+    svc.len().min(D3_SVC_NAME_MAX)
+}
+
+/// Provider-name equality under the same truncation both tables use.
+fn d3_svc_eq(name: &[u8; D3_SVC_NAME_MAX], len: usize, svc: &str) -> bool {
+    len == d3_svc_len(svc) && name[..len] == svc.as_bytes()[..len]
+}
+
+/// Note a bound epoch's provider at HELLO — teardown consults it
+/// when a run hold is armed. An already-recorded slot (cap-slot reuse
+/// after revoke) re-notes its provider. A table-past-
+/// `D3_EP_TRACK_MAX` epoch records nothing — teardown then fails
+/// CLOSED while any run is armed, never a silent session kill.
+#[allow(unsafe_code)]
+pub fn d3_epoch_note(ep: u64, svc: &str) {
+    unsafe {
+        let mut free = usize::MAX;
+        for i in 0..D3_EP_TRACK_MAX {
+            if D3_EP_SVC[i].0 == ep {
+                D3_EP_SVC[i].2 = d3_svc_len(svc);
+                D3_EP_SVC[i].1[..D3_EP_SVC[i].2]
+                    .copy_from_slice(&svc.as_bytes()[..D3_EP_SVC[i].2]);
+                return;
+            }
+            if D3_EP_SVC[i].0 == u64::MAX && free == usize::MAX {
+                free = i;
+            }
+        }
+        if free < D3_EP_TRACK_MAX {
+            D3_EP_SVC[free].0 = ep;
+            D3_EP_SVC[free].2 = d3_svc_len(svc);
+            D3_EP_SVC[free].1[..D3_EP_SVC[free].2]
+                .copy_from_slice(&svc.as_bytes()[..D3_EP_SVC[free].2]);
+        }
+    }
+}
+
+/// Forget an epoch — every teardown path calls it, whether the
+/// session close landed or was refused (the cap slot is revoked
+/// either way, so the note must not survive reuse).
+#[allow(unsafe_code)]
+pub fn d3_epoch_forget(ep: u64) {
+    unsafe {
+        for i in 0..D3_EP_TRACK_MAX {
+            if D3_EP_SVC[i].0 == ep {
+                D3_EP_SVC[i].0 = u64::MAX;
+            }
+        }
+    }
+}
+
+/// Arm a run's provider hold — `svc` is the runner's provider name as
+/// passed to `fs_open`/`vfs_bind`. Counted: a nested run on the same
+/// provider stacks a second hold so the inner run's own release
+/// still consults the outer's.
+#[allow(unsafe_code)]
+pub fn d3_hold_provider(svc: &str) {
+    unsafe {
+        for i in 0..D3_HELD_MAX {
+            if D3_HELD[i].2 > 0 && d3_svc_eq(&D3_HELD[i].0, D3_HELD[i].1, svc) {
+                D3_HELD[i].2 = D3_HELD[i].2.saturating_add(1);
+                return;
+            }
+        }
+        for i in 0..D3_HELD_MAX {
+            if D3_HELD[i].2 == 0 {
+                D3_HELD[i].1 = d3_svc_len(svc);
+                D3_HELD[i].0[..D3_HELD[i].1]
+                    .copy_from_slice(&svc.as_bytes()[..D3_HELD[i].1]);
+                D3_HELD[i].2 = 1;
+                return;
+            }
+        }
+    }
+}
+
+/// Disarm one hold — the runner calls it right before its own
+/// release so the consult sees only OTHER runs' holds.
+#[allow(unsafe_code)]
+pub fn d3_unhold_provider(svc: &str) {
+    unsafe {
+        for i in 0..D3_HELD_MAX {
+            if D3_HELD[i].2 > 0 && d3_svc_eq(&D3_HELD[i].0, D3_HELD[i].1, svc) {
+                D3_HELD[i].2 -= 1;
+                return;
+            }
+        }
+    }
+}
+
+/// Is `ep`'s provider currently run-held? — the `D3_OP_CLOSE` gate.
+/// An epoch the note table never learned (overflow) answers held
+/// while any hold is armed — fail-closed, never a silent kill.
+#[allow(unsafe_code)]
+pub fn d3_ep_provider_held(ep: u64) -> bool {
+    unsafe {
+        let mut any = false;
+        for i in 0..D3_HELD_MAX {
+            if D3_HELD[i].2 > 0 {
+                any = true;
+            }
+        }
+        if !any {
+            return false;
+        }
+        for i in 0..D3_EP_TRACK_MAX {
+            if D3_EP_SVC[i].0 == ep {
+                for j in 0..D3_HELD_MAX {
+                    if D3_HELD[j].2 > 0
+                        && D3_HELD[j].1 == D3_EP_SVC[i].2
+                        && D3_HELD[j].0[..D3_HELD[j].1] == D3_EP_SVC[i].1[..D3_EP_SVC[i].2]
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// Mark a refused epoch close — the runner prints its typed
+/// `session busy` marker at the next row boundary.
+#[allow(unsafe_code)]
+pub fn d3_held_close_mark() {
+    unsafe {
+        D3_HELD_CLOSE_REFUSED = D3_HELD_CLOSE_REFUSED.saturating_add(1);
+    }
+}
+
+/// Take the refused-close count — every armed-row boundary drains it.
+#[allow(unsafe_code)]
+pub fn d3_held_close_take() -> u32 {
+    unsafe {
+        let n = D3_HELD_CLOSE_REFUSED;
+        D3_HELD_CLOSE_REFUSED = 0;
+        n
+    }
+}

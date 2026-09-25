@@ -25,7 +25,7 @@
 //!     the `assist_mem_` prefix — no `/` reachable), the dispatch
 //!     table carries no alias verb to an ungated mutation path;
 //!   * the relocation cells — shell `stage_span` is exactly
-//!     `[1340,1405)` once (U.20's editor demand superseded the
+//!     `[1340,1409)` once (U.20's editor demand superseded the
 //!     1065..1128 band the a-urt-corr cut had surveyed — re-aimed
 //!     at architect merge; above the door territory `1059..1064`),
 //!     the `3700..3760` span is gone, and `agent_frame_budget` still
@@ -37,7 +37,7 @@
 //!     measures 54 ≤ 60 — the move is dead ceremony wrt demand,
 //!     kept honest here); F-URT-REV-1-2 the missed `3700` census
 //!     site — resolved at merge (U.20's relocation re-aimed
-//!     `SHELL_STAGE_LIMIT` to 1405; the merged cell is pinned —
+//!     `SHELL_STAGE_LIMIT` to 1409; the merged cell is pinned —
 //!     urt-r1-corr records the disposition); F-URT-REV-1-3 the
 //!     fold doc's "every consumer" contract overclaim (assistant
 //!     `stream_fetch` re-armed pulls on the unknowable cursor —
@@ -281,7 +281,7 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1340,1405)`
+    /// The shell's declared stage span is exactly `[1340,1409)`
     /// once (U.20's 65-slot editor demand superseded the surveyed
     /// `1065..1128` band — re-aimed at architect merge), the U8-era
     /// `3700..3760` span is gone, and the band's vacancy is real:
@@ -293,13 +293,14 @@ mod tests {
     fn relocation_span_and_vacancy_cells() {
         let loader = flat(&read_anchor(INIT_LOADER));
         // Re-aim (architect merge): U.20's editor demand (65 slots)
-        // superseded the 1065 band at 1340..1405 — the relocation
+        // superseded the 1065 band at 1340..1405, extended to 1340..1409 by a-shell-corr — the relocation
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1405,}").count(),
+                        // Re-aim (a-shell-corr): span cell is [1340,1409) once (demand 69).
+loader.matches("stage_span:SlotSpan{base:1340,limit:1409,}").count(),
             1,
-            "shell stage span must be [1340,1405) exactly once"
+            "shell stage span must be [1340,1409) exactly once"
         );
         assert!(!loader.contains("stage_span:SlotSpan{base:3700,limit:3760,}"));
         // Budget consumes the spec's declared base — the fence
@@ -328,7 +329,7 @@ mod tests {
 
     /// F-URT-REV-1-2 FIXED at merge — the missed `3700` census
     /// site: U.20's relocation already re-aimed `u5_spawn`'s
-    /// `SHELL_STAGE_LIMIT` to the merged band's real limit (1405)
+    /// `SHELL_STAGE_LIMIT` to the merged band's real limit (1409)
     /// and rewrote the prose; the stale `3760` literal and "3700
     /// stage base" framing are gone (`3760` legitimately stays as
     /// `SPAWN_POOL_BASE` in the pool file). Re-aim (urt-r1-corr):
@@ -341,14 +342,15 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1405"),
+                        // Re-aim (a-shell-corr): constant mirrors 1409.
+u5.contains("SHELL_STAGE_LIMIT: u64 = 1409"),
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
-        // band — U20's rewrite carried 1405/1340 (the stale 3700
+        // band — U20's rewrite carried 1409/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1405"),
+            u5.contains("1409"),
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -513,7 +515,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 34] = [
+        const SUCCESSORS: [&str; 35] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -549,6 +551,8 @@ mod tests {
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
             "pub mod r_g19;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

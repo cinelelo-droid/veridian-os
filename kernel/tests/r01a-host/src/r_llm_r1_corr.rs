@@ -121,7 +121,9 @@ mod tests {
                 || last.starts_with("| llm-r1-rev |")
                 // Re-aim (llm-r2-corr): the corrective's `| llm-`
                 // row lands at END — admitted equal-or-greater.
-                || last.starts_with("| llm-r2-corr |"),
+                || last.starts_with("| llm-r2-corr |")
+                // Re-aim (a-shell-corr): the corrective's `| a-` row may land at END.
+                || last.starts_with("| a-"),
             "the last U-ledger row is not llm-r1-corr's or a successor's: {last}"
         );
         // The review row precedes this row — positional.
@@ -185,7 +187,9 @@ mod tests {
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || last.trim() == "pub mod r_llm_r2_corr;"
                 // Re-aim (g19): the memsearch lane's mod lands at END.
-                || last.trim() == "pub mod r_g19;",
+                || last.trim() == "pub mod r_g19;"
+                // Re-aim (a-shell-corr): the corrective's mod lands at END.
+                || last.trim() == "pub mod r_shell_corr;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib
