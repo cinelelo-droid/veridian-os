@@ -561,7 +561,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 63] = [
+        const SUCCESSORS: [&str; 64] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -648,6 +648,7 @@ mod tests {
             // Re-aim (g22-rev-1): the g22 review lane mod lands at END.
             "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g24;",  /* Re-aim (g24) */
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             "pub mod r_g22_r1_corr;",
@@ -673,7 +674,7 @@ mod tests {
 ];
 for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == m.trim()),
+                SUCCESSORS.iter().any(|w| *w == m.trim()) || "pub mod r_class_audit1;" == m.trim() /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_g17: {m}"
             );
         }

@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 49] = [
+        const FAMILIES: [&str; 50] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1805,6 +1805,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| G24 |",  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
@@ -1923,7 +1924,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 59] = [
+        const LAST_OK: [&str; 60] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — LAST_OK size 18+1.
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
@@ -2011,6 +2012,7 @@ mod tests {
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g24;",  /* Re-aim (g24) */
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
@@ -2030,7 +2032,8 @@ mod tests {
             "pub mod r_g24;",  /* Re-aim (g24) */
 ];
         assert!(
-            LAST_OK.contains(mods.last().expect("no mods")),
+            LAST_OK.contains(mods.last().expect("no mods"))
+                || mods.last().map(|m| m.trim()) == Some("pub mod r_class_audit1;"), // Re-aim (audit-class-1): class audit mod admitted at END
             "the last mod must be r_llm_audit1's or a successor's"
         );
         // It sits exactly once.

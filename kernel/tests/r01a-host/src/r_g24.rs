@@ -754,14 +754,14 @@ mod tests {
         // mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g24): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [82usize, 75, 73, 70, 69, 66, 76, 78, 65] {
+        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[82usize, 75, 73, 70, 69, 66, 76, 78, 65]"));
+        assert!(c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",

@@ -1,0 +1,258 @@
+//! Lane `audit/class-1` (r_class_audit1): the 33rd audit cycle and the
+//! first class-scoped one — 14 recurring defect classes censused
+//! tree-wide. Verdict `findings-filed` — **0c/1M/1m/4n**. Audit lanes fix
+//! nothing outside their own pins; each finding pin stands on the
+//! offending shape verbatim so a fix (or a drift) flips it.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audit-class-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/class_audit1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const FASTPATH: &str = "kernel/src/arch/x86_64/syscall.rs";
+    const VM: &str = "kernel/src/vm.rs";
+    const VMX: &str = "kernel/src/arch/x86_64/vmx.rs";
+    const TCB: &str = "kernel/src/sched/tcb.rs";
+    const MESSAGE: &str = "kernel/src/ipc/message.rs";
+    const HANDOFF: &str = "kernel/src/virtio/handoff.rs";
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+
+    const SCOPE: [&str; 10] = [
+        "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
+        "tmpfs", "llm_agent", "registry", "vision_agent",
+    ];
+
+    fn count_in(dirs: &[&str], needle: &str) -> usize {
+        let mut n = 0usize;
+        let mut stack: Vec<_> = dirs.iter().map(|d| repo_root().join(d)).collect();
+        while let Some(p) = stack.pop() {
+            if p.is_dir() {
+                if p.file_name().is_some_and(|x| x == "target") {
+                    continue;
+                }
+                for e in std::fs::read_dir(&p).expect("scope dir unreadable") {
+                    stack.push(e.unwrap().path());
+                }
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                n += t.matches(needle).count();
+            }
+        }
+        n
+    }
+
+    fn line_of(src: &str, needle: &str) -> usize {
+        src.lines()
+            .position(|l| l.contains(needle))
+            .map(|i| i + 1)
+            .unwrap_or_else(|| panic!("needle `{needle}` absent"))
+    }
+
+    /// (i) Report shape + verdict + every finding ID + all 14 classes.
+    #[test]
+    fn report_present_with_sections_and_verdict() {
+        let r = read_anchor(REPORT_MD);
+        for n in [
+            "036d2bfb", "findings-filed", "0c/1M/1m/4n", "audit/class-1",
+            "## Scope", "## Method", "## Class census", "## Findings",
+            "## Verified-consistent", "## Limits", "## Gates",
+        ] {
+            assert!(r.contains(n), "report missing `{n}`");
+        }
+        for c in 1..=14 {
+            assert!(r.contains(&format!("### C{c} ")), "report missing class C{c}");
+        }
+        for f in 1..=6 {
+            assert!(r.contains(&format!("### F-CLASS-1-{f} ")), "report missing F-CLASS-1-{f}");
+        }
+        assert!(!r.contains("F-CLASS-1-7"), "finding count drifted past 6");
+        for p in [
+            "\\.try_lock\\(\\)",
+            "d3_wire_len_ok\\(",
+            "d3_wire_name_ok\\(",
+            "state = ThreadState::Ready",
+            "let _ = ",
+        ] {
+            assert!(r.contains(p), "census pattern `{p}` not recorded");
+        }
+    }
+
+    /// (ii) Per-class census counts — the measured tree-wide truth.
+    #[test]
+    fn class_census_counts() {
+        // Re-aim (audit-class-1 merge): a-mm-corr removed the droppable
+        // CREATED_VSPACES.try_lock() (F-MM-1-1) — 30 -> 29 at 96ce96be.
+        assert_eq!(count_in(&SCOPE, ".try_lock()"), 29, "C5 census drifted");
+        assert_eq!(count_in(&["kernel/src"], ".try_lock()"), 29, "C5: try_lock left kernel/src");
+        assert_eq!(count_in(&SCOPE, "d3_wire_len_ok("), 5, "C4 len census drifted");
+        assert_eq!(count_in(&SCOPE, "d3_wire_name_ok("), 8, "C4 name census drifted");
+        assert_eq!(count_in(&["kernel/src"], "state = ThreadState::Ready"), 15, "C13 census drifted");
+        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 33, "C12 census drifted");
+        // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
+        // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
+        // dispatch_line (TRAP_BUSY flat) 6 -> 7.
+        assert_eq!(count_in(&["kernel/src"], "[None; 4]"), 6, "C7 census drifted");
+        assert_eq!(count_in(&["shell"], "dispatch_line(con"), 7, "C2 re-entry census drifted");
+        assert_eq!(read_anchor(SHELL).matches("dispatch_line(self").count(), 1);
+    }
+
+    /// (iii) F-CLASS-1-1 — Phase 3 writes a captured idx with no
+    /// generation check, while the F-TCB-1-4 grant site checks it.
+    #[test]
+    fn f_class_1_1_recompute_no_generation() {
+        let s = read_anchor(SYSCALL);
+        let start = s.find("fn recompute_ioport_ranges()").expect("recompute moved");
+        let body = &s[start..start + s[start..].find("\n}\n").unwrap()];
+        assert!(body.contains(
+            "let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);"
+        ), "Phase-3 write shape changed — re-audit F-CLASS-1-1");
+        assert!(!body.contains("generation !="), "Phase 3 grew a generation check");
+        assert!(s.contains("if tcb.generation != target_gen {"), "F-TCB-1-4 sibling guard gone");
+    }
+
+    /// (iv) F-CLASS-1-2 — record verdict discarded; first window kept.
+    #[test]
+    fn f_class_1_2_record_window_discarded() {
+        let s = read_anchor(SYSCALL);
+        let start = s.find("fn dma_map_and_record(").unwrap();
+        let body = &s[start..start + s[start..].find("\n}\n").unwrap()];
+        assert!(body.contains("let _ = record_window("), "F-CLASS-1-2 shape changed");
+        assert!(read_anchor(HANDOFF).contains("entry.window.get_or_insert(window);"));
+    }
+
+    /// (v) F-CLASS-1-3 — kick's dying gate sits behind try_lock.
+    #[test]
+    fn f_class_1_3_kick_try_lock_dying() {
+        let s = read_anchor(VM);
+        let start = s.find("pub unsafe fn kick(").unwrap();
+        let body = &s[start..start + 600];
+        assert!(body.contains("if let Some(latch) = v.latch.try_lock() {"));
+        assert!(body.contains("return Err(VmmError::VcpuDying);"));
+    }
+
+    /// (vi) F-CLASS-1-4 / F-CLASS-1-5 — unnamed widths.
+    #[test]
+    fn f_class_1_4_5_unnamed_widths() {
+        let t = read_anchor(TCB);
+        assert!(t.contains("pub allowed_io_ranges: [Option<(u16, u16)>; 4],"));
+        assert!(!t.contains("MAX_IO_RANGES"));
+        let s = read_anchor(SYSCALL);
+        assert!(s.contains("for i in 0..4 {"));
+        assert_eq!(s.matches("if extra_words > 7 {").count(), 2, "F-CLASS-1-5 door literals");
+        let m = read_anchor(MESSAGE);
+        assert!(m.contains("pub words: [u64; 8],"));
+        assert!(m.contains("MAX_EXTRA_CAPS"), "cap arm lost its name");
+    }
+
+    /// (vii) F-CLASS-1-6 — the citation names lines the accessors left.
+    #[test]
+    fn f_class_1_6_stale_vmx_citation() {
+        assert!(read_anchor(VM).contains("`io_is_input` pins at vmx.rs:820–835"));
+        let x = read_anchor(VMX);
+        for f in ["fn io_port(&self)", "fn io_is_input(&self)", "fn io_width(&self)"] {
+            let l = line_of(&x, f);
+            assert!(!(820..=835).contains(&l), "{f} back inside the cited range");
+        }
+    }
+
+    /// (viii) Verified-consistent anchors — C1 chained pick, C4 len rule,
+    /// C8 bounds, C9 zero raw adds, C11 zero None→root decodes, C2 run-side.
+    #[test]
+    fn verified_consistent_anchors() {
+        let fp = read_anchor(FASTPATH);
+        assert!(fp.contains("peer.generation == next_client_entry.tcb.generation"));
+        assert!(fp.contains("&& next_client_entry.tcb.state == ThreadState::BlockedOnSend"));
+        let s = read_anchor(SYSCALL);
+        assert!(s.contains("tcb.generation == peer.generation"));
+        let urt = read_anchor("userland_rt/src/d3_len.rs");
+        assert!(urt.contains("!(len == D3_OP_DONE || len == D3_OP_ERR || is_lapse_word(len))"));
+        for r in ["rdi", "rsi", "rdx", "r10", "r8", "r9", "r12", "r13", "r14", "r15"] {
+            assert!(!s.contains(&format!("frame.{r} + ")), "C9: raw add on frame.{r}");
+        }
+        assert!(read_anchor("kernel/src/syscall/helpers.rs").contains("if num_caps > MAX_EXTRA_CAPS"));
+        for n in ["None => root", "unwrap_or(root", "unwrap_or(caller_root", "None => caller_root"] {
+            assert_eq!(count_in(&["kernel/src"], n), 0, "C11: `{n}` appeared");
+        }
+        let tc = read_anchor(TOOLCALL);
+        assert!(tc.contains("if head == b\"xargs\" {"), "C2 xargs recursion gone");
+        let run_verbs = &tc[tc.find("pub const TOOL_RUN_VERBS").unwrap()..];
+        let run_verbs = &run_verbs[..run_verbs.find("];").unwrap()];
+        let verbs = &tc[tc.find("pub const TOOL_VERBS").unwrap()..];
+        let verbs = &verbs[..verbs.find("];").unwrap()];
+        for v in ["\"eval\"", "\"xargs\""] {
+            assert!(!run_verbs.contains(v) && !verbs.contains(v), "C2: {v} joined the run alphabet");
+        }
+    }
+
+    /// (ix) Standing-open findings stay NOT re-filed and still stand.
+    #[test]
+    fn standing_findings_not_refiled() {
+        let r = read_anchor(REPORT_MD);
+        for id in ["R-G22-R2-REV-1-1", "R-G22-R2-REV-1-2", "R-G22-R2-REV-1-3", "F-MM-1-1", "F-MM-1-7"] {
+            assert!(r.contains(id), "report lost standing reference {id}");
+        }
+        // Re-aim (audit-class-1 merge): F-MM-1-1 closed by a-mm-corr — the
+        // droppable try_lock must stay gone.
+        assert!(!read_anchor("kernel/src/mm/vmm.rs").contains("CREATED_VSPACES.try_lock()"));
+        assert!(read_anchor("docs/a-mm-corr.md").contains("F-MM-1-1"));
+        assert!(read_anchor("docs/g22-r3-corr.md").contains("R-G22-R2-REV-1-1"));
+    }
+
+    /// (x) Ledger row last, sidecar present, own mod last in lib.rs.
+    #[test]
+    fn ledger_sidecar_lib_tail() {
+        let t = read_anchor(TRACK_U);
+        let led = &t[t.find("## U-ledger").unwrap()..];
+        let last = led.lines().filter(|l| l.starts_with('|')).last().unwrap();
+        assert!(last.starts_with("| audit-class-1 |"), "audit-class-1 row not last");
+        assert_eq!(t.matches("| audit-class-1 |").count(), 1);
+        let sc = read_anchor(SIDECAR);
+        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+            assert!(sc.contains(n), "sidecar missing `{n}`");
+        }
+        let lib = read_anchor(LIB_RS);
+        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        assert_eq!(last_mod, "pub mod r_class_audit1;");
+    }
+
+    /// (xi) kernel/src recount — merged truth (no kernel/src bytes touched).
+    #[test]
+    fn recount_cells_merged_truth() {
+        let mut stack = vec![repo_root().join("kernel/src")];
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let b = std::fs::read(&p).unwrap();
+                    loc += b.iter().filter(|&&c| c == b'\n').count();
+                    let t = String::from_utf8_lossy(&b);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        // Re-aim (audit-class-1 merge): re-measured at merged head 96ce96be.
+        assert_eq!((files, loc, unsafe_n, asm_n), (246, 148_125, 571, 135));
+    }
+
+    /// (xii) findings-filed tally.
+    #[test]
+    fn findings_filed() {
+        let r = read_anchor(REPORT_MD);
+        assert!(r.contains("Tally **0c/1M/1m/4n**"));
+        assert_eq!(r.matches("| major |").count(), 1);
+        assert_eq!(r.matches("| minor |").count(), 1);
+        assert_eq!(r.matches("| nit |").count(), 4);
+    }
+}

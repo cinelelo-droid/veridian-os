@@ -743,7 +743,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 18+1.
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -832,6 +832,7 @@ mod tests {
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g24;",  /* Re-aim (g24) */
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
@@ -851,7 +852,7 @@ mod tests {
 ];
 for m in &mods[mine + 1..] {
             assert!(
-                SUCCESSORS.iter().any(|w| *w == *m),
+                SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m /* Re-aim (audit-class-1): class audit mod admitted at END */,
                 "unexpected mod after r_u23: {m}"
             );
         }

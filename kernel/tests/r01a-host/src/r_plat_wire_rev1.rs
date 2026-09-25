@@ -727,7 +727,7 @@ mod tests {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 52] = [
+        const FAMILIES: [&str; 53] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -777,6 +777,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| G24 |",  /* Re-aim (g24) */
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
@@ -827,7 +828,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 25+1.
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
@@ -925,6 +926,7 @@ mod tests {
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
         "pub mod r_g23;",
+        "pub mod r_g24;",  /* Re-aim (g24) */
         "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
@@ -946,7 +948,7 @@ for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {
                 assert!(
-                    SUCCESSORS.iter().any(|w| t == *w),
+                    SUCCESSORS.iter().any(|w| t == *w) || t == "pub mod r_class_audit1;" /* Re-aim (audit-class-1): class audit mod admitted at END */,
                     "unexpected mod after r_plat_wire_rev1: {t}"
                 );
             }

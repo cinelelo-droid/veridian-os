@@ -396,9 +396,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-mm-corr |") || last.starts_with("| G24 |"),  /* Re-aim (g24) */
+            // Re-aim (audit-class-1): the class audit's row lands at END.
+            last.starts_with("| a-mm-corr |") || last.starts_with("| audit-class-1 |"),
             "the last U-ledger row is not | a-mm-corr |: {last}"
         );
+        let last = if last.starts_with("| audit-class-1 |") {
+            rows.iter().rev().find(|r| r.starts_with("| a-mm-corr |")).copied().expect("a-mm-corr row gone")
+        } else {
+            last
+        };
         for m in [
             "corr/mm-1",
             "corr mm-1:",
@@ -407,7 +413,7 @@ mod tests {
             "a-mm-corr.cmd.txt",
             "0c/2M/3m/5n",
         ] {
-            assert!(last.contains(m) || !last.starts_with("| a-mm-corr |"), "| a-mm-corr | row missing {m}");
+            assert!(last.contains(m), "| a-mm-corr | row missing {m}");
         }
         let s = read_anchor(SIDECAR);
         for m in [
@@ -435,8 +441,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
+        // Re-aim (audit-class-1): the class audit's mod lands at END.
         assert!(
-            last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_g24;",
+            last.trim() == "pub mod r_mm_corr1;" || last.trim() == "pub mod r_class_audit1;",
             "the last lib.rs mod is not r_mm_corr1 or a successor"
         );
         let pos = lib.rfind("pub mod r_mm_corr1;").unwrap();
@@ -562,7 +569,7 @@ mod tests {
         }
         // The SUCCESSORS-size census tables re-derived +1 again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [82usize, 75, 73, 70, 69, 66, 76, 78, 65] {
+        for n in [82usize, 76, 74, 70, 70, 67, 77, 79, 66] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -570,7 +577,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("[82usize, 75, 73, 70, 69, 66, 76, 78, 65]"),
+            c1.contains("[82usize, 76, 74, 70, 70, 67, 77, 79, 66]"),
             "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
         );
     }
