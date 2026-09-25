@@ -364,7 +364,7 @@ mod tests {
                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap().starts_with("| U31 |")
                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| U34 |"),
             "an unexpected G-ledger row follows G12: {next_row:?}"
         );
         let s = read_anchor(SIDECAR);
@@ -381,3 +381,4 @@ mod tests {
         }
     }
 }
+// Re-aim (u34)

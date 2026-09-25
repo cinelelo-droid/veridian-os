@@ -188,8 +188,8 @@ mod tests {
             "constPIPE_SEGS_MAX:usize=8;",
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
-            "constU21_CONSUME:[&[u8];12]",
-            "constU21_PRODUCE_ONLY:[&[u8];24]", // Re-aim (u33): expr joins the produce seat
+            "constU21_CONSUME:[&[u8];13]",
+            "constU21_PRODUCE_ONLY:[&[u8];25]", // Re-aim (u33): expr joins the produce seat
             "staticmutPIPE_CAP:bool=false;",
             "staticmutPIPE_OUT:[u8;PIPE_MAX]=[0;PIPE_MAX];",
             "staticmutPIPE_OUT_LEN:usize=0;",
@@ -227,17 +227,17 @@ mod tests {
         // doc comment (the comment text survives flat()).
         assert!(
             f.contains(
-                "constU21_CONSUME:[&[u8];12]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
+                "constU21_CONSUME:[&[u8];13]=[b\"grep\",b\"sort\",b\"uniq\",b\"head\",b\"tail\",b\"wc\",b\"tr\",b\"cut\","
             ),
             "U21_CONSUME lost the row-filter eight or the twelve-seat census"
         );
         assert!(
-            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",];"),
+            f.contains("b\"od\",b\"hexdump\",b\"xxd\",b\"strings\",b\"read\",];"),
             "U21_CONSUME lost the dump/scan four at its tail"
         );
         assert!(
             f.contains(
-                "constU21_PRODUCE_ONLY:[&[u8];24]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",];" // Re-aim (u33): expr is produce-side
+                "constU21_PRODUCE_ONLY:[&[u8];25]=[b\"cat\",b\"ls\",b\"echo\",b\"true\",b\"false\",b\":\",b\"basename\",b\"dirname\",b\"env\",b\"mounts\",b\"ps\",b\"domains\",b\"help\",b\"?\",b\"file\",b\"stat\",b\"df\",b\"du\",b\"find\",b\"diff\",b\"cmp\",b\"hello\",b\"history\",b\"expr\",b\"read\",];" // Re-aim (u33): expr is produce-side
             ),
             "U21_PRODUCE_ONLY must be the twenty-four produce verbs verbatim"
         );
@@ -530,7 +530,7 @@ mod tests {
         // verbs — the row-filter eight + the dump/scan four.
         assert!(
             shell.contains(
-                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings; <=8 stages)"
+                "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read; <=8 stages)"
             ),
             "help row for `|` missing"
         );
@@ -583,7 +583,7 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |"),
             "the last U-ledger U-row must be a `| U`/`| g`/`| plat-` wave row (found: {last})"
         );
         assert!(
@@ -678,3 +678,4 @@ mod tests {
     }
 }
 // Re-aim (init-r1-corr)
+// Re-aim (u34)

@@ -539,7 +539,7 @@ mod tests {
                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;")
                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;"),
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim())== Some("pub mod r_u34;"),
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );
@@ -632,3 +632,4 @@ mod tests {
         out
     }
 }
+// Re-aim (u34)

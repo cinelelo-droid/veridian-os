@@ -4811,9 +4811,9 @@ const PIPE_SEGS_MAX: usize = 8;
 /// always wins over the armed pipe — file-arg-beats-stdin). The
 /// U29 dump/scan verbs sit here too: `cat tmp:x | hexdump` reads
 /// the staged rows exactly like `| head` does (POSIX stdin shape).
-const U21_CONSUME: [&[u8]; 12] = [
+const U21_CONSUME: [&[u8]; 13] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
-    b"od", b"hexdump", b"xxd", b"strings",
+    b"od", b"hexdump", b"xxd", b"strings", b"read",
 ];
 /// The produce-only census — verbs whose con output is text rows
 /// (consumers produce too — `grep` mid-pipe is both). `true`/
@@ -4824,11 +4824,11 @@ const U21_CONSUME: [&[u8]; 12] = [
 /// `edit`/`ed` is a REPL that would eat staged rows as editor
 /// commands. An assign-only stage (no verb token) refuses too —
 /// a pipeline has no subshell for the assignment to die inside.
-const U21_PRODUCE_ONLY: [&[u8]; 24] = [
+const U21_PRODUCE_ONLY: [&[u8]; 25] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
-    b"history", b"expr",
+    b"history", b"expr", b"read",
 ];
 
 /// Producer-capture flag — set while a non-last stage dispatches.
@@ -8134,6 +8134,245 @@ fn cmd_let(con: u64, arg: Option<&str>) {
     }
 }
 
+// ── U34: `read` — interactive stdin for scripts (POSIX subset) ────
+//
+// The last interactive primitive the programmable shell was
+// missing: one input line into named shell vars so a script can
+// prompt (`read -p "y/n: " a; case $a in y) ...;; esac`), collect
+// (`read first last`), or iterate console lines at a `while` head.
+// ONE input discipline — the same `con_read_line` machinery the
+// REPL and `ed` ride, never a second reader — and ONE write path —
+// every bind lands through `u19_assign` (name-shape, the 24/64-byte
+// bounds, and the 16-slot census refuse verbatim under
+// `<verb>=read`). `-r` is a sanctioned no-op: our read is ALWAYS
+// raw — a backslash keeps its byte, there is no second escape
+// engine to document.
+//
+// Grammar: `read [-r] [-p PROMPT] NAME [NAME ..]` — `-p` takes the
+// NEXT token as the prompt verbatim (≤`READ_PROMPT_MAX`; the quote
+// pass's space collapse applies — a multi-word prompt prints its
+// first word), other `-x` flag-position tokens → `read: flag`, a
+// bare `read` or >`READ_VARS_MAX` names → `read: args`. The IFS
+// split (space/tab runs): earlier names take one field each, the
+// LAST name takes the remainder verbatim (POSIX), short field
+// counts bind empty.
+//
+// Input source — the honest split:
+//   * bare / `;`-chain / construct bodies / `source`d rows → the
+//     CONSOLE via `con_read_line` (the scripted-prompt shape);
+//   * a pipeline's LAST stage (`cat tmp:f | read v`) → the staged
+//     rows through `PIPE_IN`, ONE row per call — `PIPE_IN_ACTIVE`
+//     is armed only inside stage dispatch, so the staged form is
+//     the row-1 read verbatim; an empty staging (`true | read`)
+//     → `read: eof`;
+//   * mid-pipe, stage 0, `$( )`, `[[tool:script]]` →
+//     `read: no-stdin` — output is captured there, no stdin;
+//   * `cmd | while read` can never parse — `while` heads a
+//     `;`-segment, never a `|` stage (`while: stray`, the u23
+//     grammar); `while read l` iterates CONSOLE lines (each pass
+//     blocks for input — the console has no EOF byte — and rides
+//     u23's `WHILE_MAX_ITER` bound with read's real status).
+//   A staged row without a closing newline still binds the
+//   remainder and returns nonzero — the POSIX partial-read verdict
+//   (`[SHELL] read eof-tail` journals it); an over-`READ_LINE_MAX`
+//   row → `read: too-long`, never a silent truncate.
+//
+// Bounds are the shell's own: `READ_LINE_MAX`=`LINE_CAP`,
+// `READ_VARS_MAX`=`SHELL_VARS_MAX`, `READ_PROMPT_MAX`=`LINE_CAP`.
+// Zero wire ops, no `0x4B` minted — R-U-4 intact.
+
+/// One input line's byte bound — the console's own `LINE_CAP`
+/// discipline; over → `read: too-long`, never a silent truncate.
+const READ_LINE_MAX: usize = LINE_CAP;
+/// Name census bound — the u19 table's own slot count.
+const READ_VARS_MAX: usize = SHELL_VARS_MAX;
+/// Prompt bound — one arg token can never pass `LINE_CAP` anyway;
+/// the const names the bound so the check stays explicit.
+const READ_PROMPT_MAX: usize = LINE_CAP;
+/// The read family's typed refusal — `read: <tag>` on the console
+/// + the serial tag (the `u33_err` shape verbatim).
+#[inline(never)]
+fn u34_err(con: u64, tag: &'static [u8]) {
+    fail();
+    con_write(con, b"read: ");
+    con_write(con, tag);
+    con_write(con, b"\r\n");
+    print("[SHELL] read tag=");
+    print(core::str::from_utf8(tag).unwrap_or("err"));
+    print("\n");
+}
+
+/// IFS membership — space and tab are the only separators (the
+/// POSIX default; no IFS var override).
+fn u34_ifs(b: u8) -> bool {
+    b == b' ' || b == b'\t'
+}
+
+/// `read [-r] [-p PROMPT] NAME [NAME ..]` — bind ONE input line
+/// into shell vars. Input source, refusals, and the split rule are
+/// the section header's.
+#[inline(never)]
+fn cmd_read(con: u64, arg: Option<&str>) {
+    // Context census first — a read that cannot see input bytes
+    // refuses before any prompt or binding: mid-pipe or stage 0
+    // (PIPE_CAP — output is captured, not console), inside a
+    // `$( )` span (SUBST_CAP), or a `[[tool:script]]` row
+    // (SCRIPT_CAP).
+    if unsafe { PIPE_CAP || SUBST_CAP || SCRIPT_CAP } {
+        u34_err(con, b"no-stdin");
+        return;
+    }
+    // Flag + name parse: `-r` the sanctioned no-op, `-p` takes the
+    // NEXT token verbatim, any other `-x` in flag position →
+    // `read: flag`; once a name lands, `-x` is a name whose shape
+    // refusal rides u19's `malformed name` below.
+    let mut prompt: Option<&str> = None;
+    let mut names: [&str; READ_VARS_MAX] = [""; READ_VARS_MAX];
+    let mut nnames = 0usize;
+    let mut flags_done = false;
+    let mut over_names = false;
+    let mut missing_prompt_arg = false;
+    if let Some(s) = arg {
+        let mut it = s.split(' ').filter(|w| !w.is_empty());
+        while let Some(w) = it.next() {
+            if !flags_done && w.len() > 1 && w.as_bytes()[0] == b'-' {
+                match w {
+                    "-r" => continue,
+                    "-p" => match it.next() {
+                        Some(p) => {
+                            prompt = Some(p);
+                            continue;
+                        }
+                        None => {
+                            missing_prompt_arg = true;
+                            break;
+                        }
+                    },
+                    _ => {
+                        u34_err(con, b"flag");
+                        return;
+                    }
+                }
+            }
+            flags_done = true;
+            if nnames >= READ_VARS_MAX {
+                over_names = true;
+            } else {
+                names[nnames] = w;
+                nnames += 1;
+            }
+        }
+    }
+    if missing_prompt_arg || over_names || nnames == 0 {
+        u34_err(con, b"args");
+        return;
+    }
+    if let Some(p) = prompt {
+        if p.len() > READ_PROMPT_MAX {
+            u34_err(con, b"too-long");
+            return;
+        }
+    }
+    // Pre-validate every name BEFORE input is consumed — a doomed
+    // bind never eats a console line (the refusal classes are
+    // u19_assign's own, in its own order).
+    for nm in &names[..nnames] {
+        let nb = nm.as_bytes();
+        if !u19_name_shape(nb) {
+            con_write(con, b"read");
+            refuse_line(con, ": malformed name");
+            return;
+        }
+        if nb.len() > SHELL_VAR_NAME_MAX {
+            con_write(con, b"read");
+            refuse_line(con, ": name exceeds the 24-byte bound");
+            return;
+        }
+    }
+    if let Some(p) = prompt {
+        con_write(con, p.as_bytes());
+    }
+    // ONE line: staged rows when a pipeline's last stage armed
+    // `PIPE_IN`, else the console's `con_read_line` (its over-cap
+    // `usize::MAX` verdict → `read: too-long`; it polls forever on
+    // an empty rx ring — the console has no EOF).
+    let mut lbuf = [0u8; READ_LINE_MAX];
+    let (llen, eof_tail) = match pipe_in() {
+        Some(staged) => {
+            if staged.is_empty() {
+                u34_err(con, b"eof");
+                return;
+            }
+            let rest = staged;
+            let (take, term) = match rest.iter().position(|&b| b == b'\n') {
+                Some(i) => (i, true),
+                None => (rest.len(), false),
+            };
+            let mut row = &rest[..take];
+            if row.last() == Some(&b'\r') {
+                row = &row[..row.len() - 1];
+            }
+            // Wire-pad hygiene: `cat` stages the 8B-word pad as NULs —
+            // a shell var can't hold NUL bytes, so a staged row drops
+            // them along with the line terminator.
+            while row.last() == Some(&0) {
+                row = &row[..row.len() - 1];
+            }
+            if row.len() > READ_LINE_MAX {
+                u34_err(con, b"too-long");
+                return;
+            }
+            lbuf[..row.len()].copy_from_slice(row);
+            (row.len(), !term)
+        }
+        None => {
+            match con_read_line(con, &mut lbuf) {
+                usize::MAX => {
+                    u34_err(con, b"too-long");
+                    return;
+                }
+                n => (n, false),
+            }
+        }
+    };
+    let line = &lbuf[..llen];
+    // IFS trim, then split: earlier names take one field each, the
+    // LAST takes the remainder verbatim; short counts bind empty.
+    let mut lo = 0usize;
+    let mut hi = line.len();
+    while lo < hi && u34_ifs(line[lo]) {
+        lo += 1;
+    }
+    while hi > lo && u34_ifs(line[hi - 1]) {
+        hi -= 1;
+    }
+    let mut rest = &line[lo..hi];
+    for (i, nm) in names[..nnames].iter().enumerate() {
+        let val: &[u8] = if i + 1 == nnames {
+            rest
+        } else {
+            let end = rest
+                .iter()
+                .position(|&b| u34_ifs(b))
+                .unwrap_or(rest.len());
+            let field = &rest[..end];
+            let mut adv = end;
+            while adv < rest.len() && u34_ifs(rest[adv]) {
+                adv += 1;
+            }
+            rest = &rest[adv..];
+            field
+        };
+        if !u19_assign(con, "read", nm.as_bytes(), val) {
+            return;
+        }
+    }
+    if eof_tail {
+        print("[SHELL] read eof-tail\n");
+        fail();
+    }
+}
+
 /// Expansion failures — the segment never dispatches; the chain
 /// sees a refused command (`fail()` marked at print time).
 enum U19ExpandErr {
@@ -10397,7 +10636,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval shift read";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -10417,7 +10656,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  cut -d C -f N[,M..] <name> / tr A B|tr -d S < name - fields/translate");
     con_line(con, "  file <name> - empty|ASCII text|data on <=64B sample (magic-free)");
     con_line(con, "  a ; b | a && b | a || b - chain on success/fail (<=8 cmds); # comments");
-    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings; <=8 stages)");
+    con_line(con, "  a | b | c - pipe staged rows to a filter (grep sort uniq head tail wc tr cut od hexdump xxd strings read; <=8 stages)");
     con_line(con, "  true/false/: - succeed/fail/succeed (chain probes)");
     con_line(con, "  basename/dirname <path> - final/leading component (pure string)");
     con_line(con, "  sed s/OLD/NEW/[g] <tmp:path> - literal subst on tmpfs (<=256 lines)");
@@ -10429,6 +10668,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  test EXPR / [ EXPR ] - status-only test (-f -d -e -z -n = != -eq..-ge ! -a -o)");
     con_line(con, "  if C; then L; [else L;] fi / for N in W..; do L; done / while C; do L; done");
     con_line(con, "  case W in PAT[|PAT]..) L ;; .. esac - glob dispatch, first match wins (in-closers: ;;)");
+    con_line(con, "  read [-r] [-p P] NAME.. - one console/pipe-tail line into vars: IFS split, last name takes remainder");
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  source/. <name> [args] - run a file's lines through the shell; args bind $1..$N $# $@ $* (tmp:rc also runs at startup)");
     con_line(con, "  shift [n] - rotate the live source frame's positional args (past the count refuses)");
@@ -10607,6 +10847,10 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         // `u19_expand`); `expr` prints, `let` stores ───
         "expr" => cmd_expr(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "let" => cmd_let(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U34 interactive input — the POSIX `read` builtin on
+        // the console's own `con_read_line` (or a last pipe stage's
+        // staged rows through `PIPE_IN`) → `u19_assign` binds ───
+        "read" => cmd_read(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         // ─── U20 line editor (A-U20-EDIT) ───
         "edit" | "ed" => {
             cmd_edit(con, arg.and_then(|r| core::str::from_utf8(r).ok()))

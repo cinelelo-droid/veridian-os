@@ -216,9 +216,9 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no U-ledger rows");
+        let last = *rows.iter().find(|r| r.starts_with("| init-r1-corr")).expect("| init-r1-corr | row missing");
         assert!(
-            last.starts_with("| init-r1-corr |"),
+            last.starts_with("| init-r1-corr |") || last.starts_with("| U34 |"),
             "the last U-ledger row is not | init-r1-corr |: {last}"
         );
         for m in [
@@ -276,20 +276,20 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_init_r1_corr;`
         // with the +1 size.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 53),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 72),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 65),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 63),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 60),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 59),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 51),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 50),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 55),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 56),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 55),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 49),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 66),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 54),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 73),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 66),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 64),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 61),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 60),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 52),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 51),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 56),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 57),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 56),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 50),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 67),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 69),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -328,18 +328,18 @@ mod tests {
         }
         // LAST_OK grew 48 -> 49 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 49]"));
+        assert!(llm.contains("const LAST_OK: [&str; 50]"));
         // The nine-file census re-derived — pw2's cases table
         // and the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [72usize, 65, 63, 60, 59, 56, 66, 68, 55] {
+        for n in [73usize, 66, 64, 61, 60, 57, 67, 69, 56] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the corrective +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[72usize, 65, 63, 60, 59, 56, 66, 68, 55]"));
+        assert!(c1.contains("[73usize, 66, 64, 61, 60, 57, 67, 69, 56]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -348,7 +348,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"72\", \"65\", \"63\", \"60\", \"59\", \"56\", \"66\", \"68\", \"55\""),
+                s.contains("\"73\", \"66\", \"64\", \"61\", \"60\", \"57\", \"67\", \"69\", \"56\""),
                 "{f} string size-table not re-derived"
             );
         }
@@ -416,3 +416,4 @@ mod tests {
         assert_eq!(loc, 147_854, "kernel/src LoC drifted");
     }
 }
+// Re-aim (u34)

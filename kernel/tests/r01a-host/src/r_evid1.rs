@@ -354,9 +354,9 @@ mod tests {
         // Re-aim (u33): the arith lane's `| U` admit lands — 347.
         // Re-aim (u31): the eval lane's `| U` admit lands — 348.
         // Re-aim (u32): the posparams lane's `| U` admit lands — 349.
-        assert_eq!(singles, 349, "single-char ledger admits drifted");
+        assert_eq!(singles, 350, "single-char ledger admits drifted");
         assert_eq!(broad, 287, "broad ledger admits drifted");
-        assert_eq!(files, 102, "whitelist-carrying pin files drifted");  // Re-aim (u33): r_u33 carries the whitelists
+        assert_eq!(files, 103, "whitelist-carrying pin files drifted");  // Re-aim (u33): r_u33 carries the whitelists
         // Re-aim (u31): r_u31 carries the whitelists
     }
 
@@ -394,7 +394,7 @@ mod tests {
         // Re-aim (u33): r_u33's fn_body carries the same terminator — 41.
         // Re-aim (u31): r_u31's fn_body carries the same terminator — 42.
         // Re-aim (u32): r_u32's fn_body carries the same terminator — 43.
-        assert_eq!(files, 43, "fn_body terminator-pattern surface drifted");
+        assert_eq!(files, 44, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.
