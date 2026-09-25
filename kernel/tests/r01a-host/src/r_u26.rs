@@ -595,7 +595,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_u29;")
-                    || lib[last_pos..].starts_with("pub mod r_evid1;"),
+                    || lib[last_pos..].starts_with("pub mod r_evid1;")
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_evid_corr;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.

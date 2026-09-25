@@ -1245,7 +1245,6 @@ pub mod r02bi3af0e_enable;
 
 
 
-
 #[path = "../../../src/arch/x86_64/smp_bootstrap_model.rs"]
 pub mod r02b_model;
 
@@ -7050,7 +7049,6 @@ pub mod r24_5b;
 /// exactness.
 pub mod r24_6a;
 
-
 /// Phase 24.8a corrective pins (merged 24.7a/24.7b audits): bound
 /// retype-minted IoMem caps (F-1), destination-CNode own-root
 /// attribution incl. foreign/shared interior nodes (F-2), MMIO window
@@ -7304,7 +7302,6 @@ pub mod r28_8;
 // never the `SYS_` prefix), the R-LDD-1..9 + DQ-LDD-1..4 doc shape, the
 // PROPOSED status header, and the ARCH-DECISION-2 "refined by" line.
 pub mod r29_1;
-
 
 // ─── Phase 28.2: vfs_server domain arm (P28-R5 / DQ-28-2a / DQ-28-9a) ──
 // The 27.4 ServiceSlots pattern ported to the claims-free vfs domain:
@@ -7905,7 +7902,6 @@ pub mod u7_demos;
 pub mod u_corr2;
 
 
-
 // ─── Phase 38.1 (p38/1-machinery): the A-38-1 machinery — the
 // chunk-granular claim mint (one IoMem cap per maximal admitted
 // aligned {12,21,30} chunk of a declared window; the e1000/vblk
@@ -8444,7 +8440,6 @@ pub mod r_i_rev1;
 // recorded loader residuals, ledger row at END + sidecar fields.
 pub mod r_i1_corr2;
 
-
 // ─── Phase 10 / G14: assistant memory auto-injection (source pins) ───
 // The `[memory]` block prepended inside `assist_turn` — verbatim
 // format + 192/384 bounds, the injection-site anchor, the
@@ -8655,7 +8650,6 @@ pub mod r_i2_corr;
 pub mod r_i_rev3;
 
 
-
 // Lane `audit/cap-1` (audit-cap-1): the seventh external audit cycle
 // — the kernel capability heart: CARL rights lattice + mint, CSpace/CNode
 // machinery, CDT/revoke bound, transfer preconditions, generation/epoch,
@@ -8664,7 +8658,6 @@ pub mod r_i_rev3;
 // capacity arm / debug-only tripwire / untyped free ordering; mint
 // call-site + funnel census pins; ledger-row-at-END + sidecar fields.
 pub mod r_cap_audit1;
-
 
 // Lane `audit/d3-1` (audit-d3-1): the sixth external audit — the D3
 // session/framing backbone: client pull core, d3_contract alphabet +
@@ -8676,7 +8669,6 @@ pub mod r_cap_audit1;
 // pull-leg census, coverage matrix, ledger-row-END + sidecar fields.
 pub mod r_d3_audit1;
 
-
 // Lane `a-cap-corr` (corr/cap-1): the audit-cap-1 corrective —
 // owner-or-REVOKE share gate on both gmem doors (F-CAP-1-1), the
 // cfg(test) gate on test_create_notification (F-CAP-1-2), the per-type
@@ -8685,7 +8677,6 @@ pub mod r_d3_audit1;
 // stale-gen refusal, free-before-clear, curated claim masks, recorded
 // bounds, funnel parity comments); audit/review pins re-aimed.
 pub mod r_cap_corr;
-
 
 
 // Lane `contrib-4` (contrib/stack-4): the final contribution-
@@ -9537,7 +9528,6 @@ pub mod r_plat_wire2_rev;
 pub mod r_u23;
 
 
-
 // Lane `audit/llm-1` (audit-llm-1): the twenty-sixth external
 // audit — second pass over the AI engine stack (assist_engine
 // decode/model/tokenizer forward impls + engine + sampler +
@@ -9723,7 +9713,6 @@ pub mod r_s_audit2;
 pub mod r_g19;
 
 
-
 /// audit-shared-1 (r_shared_audit1): the 27th external cycle —
 /// `shared/` the whole crate (door/error census, the toolcall wire,
 /// contract codecs, bound literals, twin-const parity, generation
@@ -9781,6 +9770,17 @@ pub mod r_vfs_rev1;
 //   verify-* class + self-test coverage census, the ledger
 //   follower-whitelist admit breadth + fn_body over-slice censuses,
 //   the u17 recorded-but-ungated corroboration rows, and this lane's
+
+// ── lane `a-evid-corr` (corr/evid-1): the audit-evid-1 corrective —
+//   the marker↔drift scope check on the freeze gate (check_abi_scope.py),
+//   the manifest's extended enumerable surface (structs/enums/fns/
+//   statics/traits/types + decision content hashes + dispatch arm-body
+//   hashes), verifier self-test legs 7-of-7 + ordered-marker f0e/f0w,
+//   the anchored ILC mask check, u17 fail_pattern/detail_missing
+//   gating, the corpus orphans reverse census, the real d3_wire msgs
+//   metric, and the indent-aware fn_body slicer census — plus this
+//   lane's own ledger/sidecar bookkeeping.
+
 //   own ledger/sidecar/report bookkeeping.
 pub mod r_evid1;
 
@@ -9797,3 +9797,5 @@ pub mod r_evid1;
 // emitters, refuse arms + checked-parse F-SHELL-1-4 class, pipe
 // membership + gate mirror, re-aim coverage of every flipped pin.
 pub mod r_u29;
+
+pub mod r_evid_corr;

@@ -310,6 +310,21 @@ stays contract-internal (P40-R1) and is *not* gated here.
   private-field drift now fails the gate, and the CI workflow
   additionally runs the `abi_gates` host pins against arm-body
   semantic drift.
+- **The marker check is scope-checked since a-evid-corr** (F-EVID-1-1):
+  a marker legitimizes only the drift it *names* — a §13 row's "Surface
+  touched" cell or a decision file's "Surface touched"/"Referenced rows"
+  section must reference both the drifted row's source (`path`/`§N`) and
+  its key (const/decl name, `SYS_*` arm, row number); a marker that
+  covers nothing — an empty file, an unrelated amendment — does not
+  pass the gate (`tools/check_abi_scope.py`). And the manifest watches
+  far more than consts (F-EVID-1-2): every watched `.rs` source's `pub`/
+  `pub(...)` consts, type aliases, structs (field lists + `#[repr]`),
+  enums (variants + discriminants + reprs), fns (impl-qualified
+  signatures), statics and trait names; each dispatch arm's normalized
+  body sha256 and the `match syscall_num` site count; every freeze-doc
+  section's prose sha256 outside the row-extracted tables; and every
+  decision file's *content* sha256 — an edited or emptied decision file
+  is drift now, not just a new filename.
 
 ## 9. F-22-1 discharge — verdict: **ratified-as-is**
 
@@ -400,6 +415,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | a-i1-corr (A-I1-1) | corr/a-i1 | `shared/src/spawn_contract.rs` — `SPAWN_ERR_STALE_BINDING` `16` adjoined; `SPAWN_ERR_CODES_V2` `[u64; 5]` → `[u64; 6]` | §8 additive contract-internal wire: a new KILL refusal code, contiguous under the spawn contract's own amendment convention — no existing op's wire shape changed |
 | a-sch-corr (A-SCH-1-1) | corr/sched-1 | `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — `SYS_ERR_IPC_CANCELLED` `u64::MAX - 19` adjoined under the `SYS_ERR_*` tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by `SYS_TCB_SUSPEND` now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed |
 | a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | `kernel/src/syscall/mod.rs` — `SYS_DEVICE_RESERVED_72/78/79` adjoined to a second typed reserved arm → `SYS_ERR_DMA_UNSUPPORTED`; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR` const + `is_lapse_word` adjoined; `CSPACE_*_SLOT` RHS re-pointed to `crate::slot_layout::BOOTSTRAP_ROOT_*` (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the `_`-tail `u64::MAX` — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed |
+| a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: `tools/check_abi_scope.py` marker↔drift scope check replacing the presence-only `comm` loop in `tools/check-abi-freeze.sh`; `tools/freeze_manifest.py` watch-set extension — every watched `.rs`'s `pub`/`pub(...)` consts/type-aliases/structs(field lists+`#[repr]`)/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch `body` sha256 rows + `match-sites`, freeze-doc `§N` prose hashes, `docs/ring0/decisions/` file *content* hashes; `conformance/abi-freeze-1.0.manifest.txt` regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name |
 
 ---
 

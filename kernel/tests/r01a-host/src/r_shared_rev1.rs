@@ -838,7 +838,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
                     // Re-aim (u29): the dump-verbs lane row lands at END.
                     || last.starts_with("| U29 |")
-                    || last.starts_with("| audit-evid-1 |"),
+                    || last.starts_with("| audit-evid-1 |")
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | shared-rev-1 |: {last}"
         );
         let mine = *rows
@@ -905,7 +907,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last.trim() == "pub mod r_evid_corr;",
             "the last lib.rs mod is not r_shared_rev1 or a successor"
         );
     }
@@ -996,18 +1000,18 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [47usize, 40, 38, 35, 34, 31, 41, 43, 30] {
+        for n in [48usize, 41, 39, 36, 35, 32, 42, 44, 31] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[47usize, 40, 38, 35, 34, 31, 41, 43, 30]"));
+        assert!(c1.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"));
         // The corr lane's own re-aim pin asserts the re-derived table
         // (equal-or-greater: the table is still current truth).
         let corr = read_anchor("kernel/tests/r01a-host/src/r_shared_corr.rs");
-        assert!(corr.contains("[47usize, 40, 38, 35, 34, 31, 41, 43, 30]"));
+        assert!(corr.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"));
     }
 
     /// (xvii) kernel/src recount cell — this lane touches only

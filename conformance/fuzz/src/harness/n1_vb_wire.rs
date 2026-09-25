@@ -259,6 +259,10 @@ mod tests {
         }
         assert!(rep.mismatches.is_empty(), "n1-vb-wire corpus mismatches");
         assert!(rep.unexpected.is_empty(), "n1-vb-wire corpus coverage holes");
+        assert!(
+            rep.orphans.is_empty(),
+            "n1-vb-wire expected rows naming no case"
+        );
         assert!(!rep.rows.is_empty(), "n1-vb-wire corpus is empty");
     }
 

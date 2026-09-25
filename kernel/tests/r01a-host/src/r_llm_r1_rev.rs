@@ -188,7 +188,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
-                    || last.trim() == "pub mod r_evid1;",
+                    || last.trim() == "pub mod r_evid1;"
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last.trim() == "pub mod r_evid_corr;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -635,7 +637,7 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["47", "40", "38", "35", "34", "31", "41", "43", "30"] {
+        for n in ["48", "41", "39", "36", "35", "32", "42", "44", "31"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

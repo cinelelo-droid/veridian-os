@@ -484,7 +484,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last == Some("pub mod r_u29;")
-                    || last == Some("pub mod r_evid1;"),
+                    || last == Some("pub mod r_evid1;")
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

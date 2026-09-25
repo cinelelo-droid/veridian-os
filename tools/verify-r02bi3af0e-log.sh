@@ -28,18 +28,27 @@ done
 
 case "$mode" in
   success|Success)
-    for m in \
-      '[R02BI3AF0E] BSP-exclusive pre-IF transaction entered' \
-      '[R02BI3AF0E] HPET config snapshot value=' \
-      '[R02BI3AF0E] HPET timers quiescent timer_count=' \
-      '[R02BI3AF0E] PM timer watchdog ready' \
-      '[R02BI3AF0E] HPET temporary enable written' \
-      '[R02BI3AF0E] HPET temporary enable readback passed' \
-      '[R02BI3AF0E] HPET counter progress observed' \
-      '[R02BI3AF0E] HPET original configuration restored' \
-      '[R02BI3AF0E] HPET restore readback passed' \
+    # a-evid-corr (F-EVID-1-6): ordered — a shuffled log with every marker
+    # present is no longer a pass. The protocol order is the protocol.
+    ordered=(
+      '[R02BI3AF0E] BSP-exclusive pre-IF transaction entered'
+      '[R02BI3AF0E] HPET config snapshot value='
+      '[R02BI3AF0E] HPET timers quiescent timer_count='
+      '[R02BI3AF0E] PM timer watchdog ready'
+      '[R02BI3AF0E] HPET temporary enable written'
+      '[R02BI3AF0E] HPET temporary enable readback passed'
+      '[R02BI3AF0E] HPET counter progress observed'
+      '[R02BI3AF0E] HPET original configuration restored'
+      '[R02BI3AF0E] HPET restore readback passed'
       '[R02BI3AF0E] temporary enable protocol passed'
-    do has "$m" || fail "missing $m"; done
+    )
+    prev=0
+    for m in "${ordered[@]}"; do
+      ln="$(grep -nFm1 -- "$m" "$log" | cut -d: -f1 || true)"
+      [[ -n "$ln" ]] || fail "missing $m"
+      [[ "$ln" -gt "$prev" ]] || fail "out of order: $m"
+      prev="$ln"
+    done
     has 'restore unproven' && fail "unexpected restore unproven"
     has 'enable rejected' && fail "unexpected enable rejected"
     has 'transaction rejected after verified restore' && fail "unexpected rejected-restored"

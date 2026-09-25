@@ -169,68 +169,78 @@ mod tests {
             (18, 4, 16, 21, 0),
             "wire-source unenumerated surface drifted — re-derive F-EVID-1-2"
         );
-        // The kernel ABI twin: consts + struct fields are watched;
-        // its fn/static surface is not.
+        // The kernel ABI twin's own surface census is unchanged
+        // (kernel/src is untouched this lane).
         let kabi = read_anchor("kernel/src/syscall/abi.rs");
         assert_eq!(
             (count_decl(&kabi, "pub fn"), count_decl(&kabi, "pub static")),
             (4, 1),
             "kernel ABI twin fn/static surface drifted"
         );
-        // repr attrs on the six watched structs are invisible to the
-        // manifest (collect_structs records `NAME {fields}` only):
         let sabi = read_anchor("shared/src/syscall_abi.rs");
         assert_eq!(
             sabi.matches("#[repr").count() + kabi.matches("#[repr").count(),
             5,
             "watched-struct repr attr surface drifted"
         );
-        // And the manifest itself records no struct/enum section for
-        // the wire sources — observable as section rows.
+        // Re-aim (a-evid-corr, F-EVID-1-2): the deriver now enumerates
+        // the full structural surface — every wire source carries all
+        // seven sections, including struct field lists, enum variants,
+        // repr attrs, fn signatures, statics and traits.
         let manifest = read_anchor(MANIFEST);
         for w in WIRE_SOURCES {
-            assert!(
-                manifest.contains(&format!("[consts {w}]")),
-                "manifest lost its {w} consts section"
-            );
-            assert!(
-                !manifest.contains(&format!("[structs {w}]")),
-                "manifest gained {w} structs — re-derive the escape census"
-            );
+            for sec in ["consts", "types", "structs", "enums", "fns", "statics", "traits"] {
+                assert!(
+                    manifest.contains(&format!("[{sec} {w}]")),
+                    "manifest lost its [{sec} {w}] section"
+                );
+            }
         }
+        // Honest residual bound: fn BODIES (semantic logic) stay
+        // unenumerated — the manifest pins signatures, not bodies.
+        // Dispatch arm bodies ARE covered by content sha256.
+        assert!(
+            manifest.contains("[dispatch kernel/src/syscall/mod.rs]")
+                && manifest.contains("sha256:")
+                && manifest.contains("match-sites = "),
+            "dispatch arm-body hashes or match-site census missing"
+        );
     }
 
-    /// F-EVID-1-1 disposition-pin: the amendment gate is a presence
-    /// tripwire. check-abi-freeze.sh's marker diff covers exactly the
-    /// [amendments] and [decisions] sections, and freeze_manifest.py
-    /// records decisions as `p.name` — filename presence, content
-    /// unwatched. Proven this lane: `D3_OP_HELLO 0x30→0x31` + an empty
-    /// `ARCH-DECISION-9999-fabricated.md` reproduces gate exit 0.
+    /// Re-aim (a-evid-corr, F-EVID-1-1): the amendment gate is no
+    /// longer presence-only. check-abi-freeze.sh delegates to
+    /// tools/check_abi_scope.py, which requires every drifted row to
+    /// be named by a §13 marker row's surface column or a decision
+    /// file's surface section; freeze_manifest.py content-hashes
+    /// decision files (filename presence was unobservable to edits).
+    /// Adversarial legs proven in the sidecar: fabricated empty
+    /// decision file FAILS; a marker naming the drifted row PASSES.
     #[test]
     fn freeze_amendment_gate_is_presence_only() {
         let sh = read_anchor(FREEZE_SH);
         assert!(
-            sh.contains("for sec in amendments decisions"),
-            "marker-gate section loop drifted — re-derive F-EVID-1-1"
+            sh.contains("check_abi_scope.py"),
+            "the freeze gate no longer runs the marker↔drift scope check"
         );
-        // Decisions are filename-listed, never content-read — the
-        // deriver's five read_text calls cover shared/kernel/dispatch/
-        // doc/wire-sources only.
         let py = read_anchor(FREEZE_PY);
         assert!(
-            py.contains("p.name for p in (root / DECISIONS).iterdir()"),
-            "decisions collection is no longer filename-only — re-derive"
+            py.contains("hashlib.sha256(p.read_bytes()).hexdigest()[:16]")
+                && py.contains("{p.name} sha256:{h}"),
+            "decisions are no longer content-hashed — re-derive"
         );
-        assert_eq!(
-            py.matches(".read_text").count(),
-            5,
-            "freeze_manifest.py now reads file bodies beyond the pinned sources"
-        );
+        // The scope checker itself: parses both manifests, computes
+        // drift, and demands per-row marker coverage.
+        let scope = read_anchor("tools/check_abi_scope.py");
+        for needle in ["where_alts", "what_keys", "uncovered", "uncovered {direction}"] {
+            assert!(scope.contains(needle), "scope check lost {needle}");
+        }
     }
 
-    /// Verifier-class census pin (Surface 2): seven verify-* scripts,
-    /// and exactly {r02b-ilc-log, r02bi3af-log, r02bi3ar2-log} carry a
-    /// test-verify-* self-test fixture — the other four are untested.
+    /// Verifier-class census pin (Surface 2) — Re-aim (a-evid-corr,
+    /// F-EVID-1-6): all seven verify-*.sh scripts now carry a
+    /// test-verify-* self-test fixture (the four previously untested
+    /// gained mktemp-fixture legs; the two presence-only ones gained
+    /// ordered-marker assertions).
     #[test]
     fn verifier_selftest_coverage_census() {
         let tools = repo_root().join("tools");
@@ -258,32 +268,32 @@ mod tests {
             covered,
             [
                 "verify-r02b-ilc-log.sh".to_string(),
+                "verify-r02bi3a-log.sh".to_string(),
                 "verify-r02bi3af-log.sh".to_string(),
-                "verify-r02bi3ar2-log.sh".to_string()
+                "verify-r02bi3af0e-log.sh".to_string(),
+                "verify-r02bi3af0w-log.sh".to_string(),
+                "verify-r02bi3ar2-log.sh".to_string(),
+                "verify-r02bi3ar2-production.sh".to_string()
             ],
             "verifier self-test coverage drifted"
         );
     }
 
-    /// F-EVID-1-5 disposition-pin: the ILC mask check is a substring
-    /// match — `contains "mask=${expected_mask}"` admits mask=0xff on
-    /// an expected_mask=0xf run (prefix extension). Pinned verbatim so
-    /// a fix re-derives.
+    /// Re-aim (a-evid-corr, F-EVID-1-5): the ILC mask check is
+    /// whole-token anchored — `mask=${expected_mask}([[:space:]]|$)`
+    /// rejects a prefix-extended `mask=0xff` on an expected `0xf` run,
+    /// and `target_count` is anchored the same way.
     #[test]
     fn ilc_mask_check_is_substring_not_whole_token() {
         let src = read_anchor(ILC);
         assert!(
-            src.contains(
-                "contains \"mask=${expected_mask}\" || contains \"mask=$expected_mask\""
-            ),
-            "ilc mask check changed — re-derive F-EVID-1-5"
+            src.contains("mask=${expected_mask}([[:space:]]|$)")
+                && src.contains("target_count=${expected_targets}([[:space:]]|$)"),
+            "ilc mask/target checks lost token anchoring — re-derive F-EVID-1-5"
         );
-        // The anchored counterpart that would reject prefix extension
-        // is absent.
         assert!(
-            !src.contains("mask=${expected_mask}\"$")
-                && !src.contains("mask=${expected_mask} "),
-            "ilc mask check gained anchoring — re-derive"
+            !src.contains("contains \"mask=${expected_mask}\""),
+            "the substring mask check returned"
         );
     }
 
@@ -354,7 +364,10 @@ mod tests {
         walk(&src_dir, &mut paths);
         let mut slicers = 0usize;
         for p in &paths {
-            if p.ends_with("r_evid1.rs") {
+            // The pin files are the measurers, not the audited surface
+            // (Re-aim a-evid-corr: r_evid_corr carries the hardened-
+            // shape needles).
+            if p.ends_with("r_evid1.rs") || p.ends_with("r_evid_corr.rs") {
                 continue;
             }
             let src = std::fs::read_to_string(p).unwrap();
@@ -370,7 +383,10 @@ mod tests {
         // over-slice-prone slicer or repaired terminator re-derives
         // this census.
         assert_eq!(files, 39, "fn_body terminator-pattern surface drifted");
-        assert_eq!(slicers, 12, "fn_body find-slicer surface drifted");
+        // Re-aim (a-evid-corr): every find-slicer was repaired
+        // indent-aware by the corrective — a regression reintroduces
+        // the `.find(...)` over-slice and re-raises this count.
+        assert_eq!(slicers, 0, "fn_body find-slicer surface drifted");
     }
 
     /// F-EVID-1-9 disposition-pin: d3_wire's `msgs` metric counts `:`
@@ -379,10 +395,16 @@ mod tests {
     #[test]
     fn d3_wire_msgs_metric_counts_colons() {
         let src = read_anchor(D3_WIRE);
+        // Re-aim (a-evid-corr): F-EVID-1-9 fixed — the colon-counting
+        // artifact is gone; `msgs` is now a real counter.
         assert_eq!(
             src.matches("msgs += v.matches(':').count()").count(),
-            1,
-            "d3_wire msgs metric changed — re-derive F-EVID-1-9"
+            0,
+            "d3_wire msgs colon-counting artifact returned — re-derive F-EVID-1-9"
+        );
+        assert!(
+            src.contains("let mut msgs = 0u64;"),
+            "d3_wire msgs real counter missing — re-derive F-EVID-1-9"
         );
     }
 

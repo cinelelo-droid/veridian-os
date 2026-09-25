@@ -298,6 +298,10 @@ mod tests {
         }
         assert!(rep.mismatches.is_empty(), "virtq-desc corpus mismatches");
         assert!(rep.unexpected.is_empty(), "virtq-desc corpus coverage holes");
+        assert!(
+            rep.orphans.is_empty(),
+            "virtq-desc expected rows naming no case"
+        );
         assert!(!rep.rows.is_empty(), "virtq-desc corpus is empty");
     }
 

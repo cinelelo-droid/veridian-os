@@ -116,6 +116,10 @@ pub struct Report {
     /// `(case-name, bytes)` for committed seeds with no expected line —
     /// a coverage hole, reported, never silently ok.
     pub unexpected: Vec<String>,
+    /// Expected rows naming no committed case — the reverse census
+    /// (F-EVID-1-4): a stale/typo'd `expected.txt` line can no longer
+    /// pass silently beside a renamed or deleted seed.
+    pub orphans: Vec<String>,
 }
 
 /// Replay `harness`'s corpus through `run` (one input → one verdict
@@ -140,10 +144,16 @@ pub fn replay(harness: &'static str, run: impl Fn(&[u8]) -> String) -> Report {
         }
         rows.push((case.name.clone(), got, want));
     }
+    let orphans: Vec<String> = expected
+        .iter()
+        .filter(|(n, _)| !cases.iter().any(|c| &c.name == n))
+        .map(|(n, _)| n.clone())
+        .collect();
     Report {
         harness,
         rows,
         mismatches,
         unexpected,
+        orphans,
     }
 }

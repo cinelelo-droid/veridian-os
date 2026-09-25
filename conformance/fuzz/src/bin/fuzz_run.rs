@@ -38,12 +38,17 @@ fn report(rep: &Report) -> bool {
     for (name, got, want) in &rep.mismatches {
         println!("  FINDING {name}: replayed `{got}` vs expected `{want}`");
     }
+    for name in &rep.orphans {
+        println!("  ORPHAN {name}: expected.txt row names no committed case");
+        ok = false;
+    }
     println!(
-        "[FUZZ-{}] cases={} mismatches={} unexpected={}",
+        "[FUZZ-{}] cases={} mismatches={} unexpected={} orphans={}",
         rep.harness,
         rep.rows.len(),
         rep.mismatches.len(),
-        rep.unexpected.len()
+        rep.unexpected.len(),
+        rep.orphans.len()
     );
     ok
 }
@@ -64,8 +69,8 @@ fn main() {
     ok &= report(&pci_cfg_write::run_corpus());
 
     if sweep {
-        let (c, _m, e) = d3_wire::sweep(SEED, SWEEP_ITERS);
-        println!("[FUZZ-d3-wire] sweep cases={c} errs={e} seed={SEED:#x}");
+        let (c, m, e) = d3_wire::sweep(SEED, SWEEP_ITERS);
+        println!("[FUZZ-d3-wire] sweep cases={c} msgs={m} errs={e} seed={SEED:#x}");
         let (c, f, cl) = n1_vb_wire::sweep(SEED, SWEEP_ITERS);
         println!("[FUZZ-n1-vb-wire] sweep cases={c} frames={f} closed={cl} seed={SEED:#x}");
         let (c, p, e) = vsock_frames::sweep(SEED, 5_000);

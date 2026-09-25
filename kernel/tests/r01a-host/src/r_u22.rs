@@ -598,7 +598,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 29] = [
+        const SUCCESSORS: [&str; 30] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -646,7 +646,10 @@ mod tests {
             // Re-aim (vfs-rev-1): successor admitted at END.
             "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                 "pub mod r_evid1;",
+                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                "pub mod r_evid_corr;",
 
+        
         ];
 for m in &mods[mine + 1..] {
             assert!(
@@ -708,7 +711,9 @@ for m in &mods[mine + 1..] {
                 // Re-aim (vfs-rev-1): the vfs review mod lands at END.
                 || *last_mod == "pub mod r_vfs_rev1;"
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                    || *last_mod == "pub mod r_evid1;",
+                    || *last_mod == "pub mod r_evid1;"
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || *last_mod == "pub mod r_evid_corr;",
             "the last mod must be r_u22's or a successor's (found: {last_mod})"
         );
     }

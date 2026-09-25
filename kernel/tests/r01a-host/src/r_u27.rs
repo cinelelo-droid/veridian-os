@@ -644,7 +644,9 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || *last_mod == "pub mod r_u29;"
-                    || *last_mod == "pub mod r_evid1;",
+                    || *last_mod == "pub mod r_evid1;"
+                    // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    || *last_mod == "pub mod r_evid_corr;",
             "r_u27's mod must be last or admit the corrective's (found: {last_mod})"
         );
     }
