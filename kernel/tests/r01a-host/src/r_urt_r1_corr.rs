@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 32] = [
+        const FAMILIES: [&str; 33] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -448,7 +448,9 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "| evid-r1-corr",
             // Re-aim (fp-rev-1): the review lane's row lands at END.
-            "| fp-rev-1",
+            "| fp-rev-1",            // Re-aim (vfs2-rev-1): the review lane's row lands at END.
+            "| vfs2-rev-1",
+
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -478,7 +480,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 50] = [
+        const SUCCESSORS: [&str; 51] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -551,6 +553,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
 
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs2_corr;",
+            // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
+            "pub mod r_vfs2_rev1;",
         
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",

@@ -402,7 +402,9 @@ mod tests {
             // Re-aim (a-vfs2-corr): the vfs2 corrective lands after.
                 || last.trim() == "pub mod r_fp_rev1;"
                 // Re-aim (a-vfs2-corr): the vfs2 corrective lands at END.
-                || last.trim() == "pub mod r_vfs2_corr;",
+                || last.trim() == "pub mod r_vfs2_corr;"
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs2_rev1;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }

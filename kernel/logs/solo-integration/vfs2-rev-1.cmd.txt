@@ -1,0 +1,77 @@
+# vfs2-rev-1 — the a-vfs2-corr corrective's adversarial REVIEW lane.
+# Subject: corr/vfs-2 merged at `e49ae5e9` (+ pin fixup `8636aa46`)
+# on hoplite/parion-f1e092d0 — docs/vfs-rev-1.md F-VFS-REV-1-M2
+# carried → FIXED: the LS dirent word4 byte_len and STAT word0
+# packed the RAW file length on both provider twins; a 0x35/0x37
+# byte file minted D3_OP_DONE/D3_OP_ERR mid-row. The fix mounts
+# `pub const fn d3_wire_len_ok(len: u64) -> bool`
+# (userland_rt/src/d3_len.rs) at the four pack sites (tmpfs LS
+# file.len, tmpfs STAT files[f].len, vfs_server LS+STAT size) —
+# err_marker(op,"wire-ambiguous-len") + d3_vfs_err(D3_VFS_ERR_IO)
+# at request level, zero client edits.
+# Review method: every claim re-derived at mechanism level at merge
+# HEAD — the bound's derivation (const fn + the same constants the
+# classifier consults, no literals), a mechanical census of every
+# .len/size to_le_bytes pack in both serve loops (4 sites, no 5th:
+# no RENAME op, CREATE replies a handle, SEEK/WRITE replies are
+# d3_vfs_val ACK-packed, vfs_server mutating ops read-only-refused),
+# the WRITE-mints-sentinel-len evasion sliced to the documented
+# A-VFS2-2 bound (file valid, its row unservable — typed refusal
+# at pack time), the typed refusal chain on every client reader
+# (shell fs_is_err masked leg + fs_stat_typed Err + fs_ls
+# wire-ambiguity drain; toolcall ls_rows/exec_stat; assistant
+# fs_stat_len pull_bounded→None), the zero-client-edit claim
+# diffed and pinned (zero d3_wire_len_ok/wire-ambiguous-len on any
+# client surface), and the SUBSET proof (refused set == the pull
+# classifier's control alphabet exactly — masked 0x37|code<<32 is
+# Data, never over-refused). One note filed: R-VFS2-REV-1-1, the
+# F-VFS-1-2 sentinel class persisting on vfs_server dirent NAME
+# words via crafted image state (entry_at verbatim; image names
+# validated ASCII//-free/NUL-pad/unique only; read-only wire reach;
+# tmpfs transitively safe via the CREATE name gate). Pre-existing,
+# unchanged by this lane. Read-only on source: zero kernel/src
+# bytes, zero tools/ bytes — only kernel/tests pins,
+# docs/vfs2-rev-1.md, the TRACK-U row, this sidecar.
+# lane: rev/vfs2-1 off hoplite/parion-f1e092d0 (merge e49ae5e9 + 8636aa46)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-23698bcd5b76421189c8e6ca66148097)
+BASE: hoplite/parion-f1e092d0 @ 8636aa46 (merge e49ae5e9 + fixup)
+BRANCH: rev/vfs2-1
+COMMITS: rev vfs2-1: ×1
+SCOPE: userland_rt/src/d3_len.rs + tmpfs/src/main.rs +
+       vfs_server/src/main.rs + shell/src/main.rs +
+       userland_rt/src/{lib,toolcall}.rs + assistant/src/main.rs +
+       shared/src/{d3_contract,syscall_abi}.rs +
+       crates/veridian-vfs-core/src/block_transport.rs
+       (all read-only); kernel/tests/r01a-host/src/r_vfs2_rev1.rs
+       NEW + lib.rs END mod + re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/vfs2-rev-1.md NEW (the report).
+METHOD: const-eval proof of the derived refused set; verbatim
+        guard census + guard-before-pack positional checks;
+        .len/.size to_le_bytes occurrence census (no 5th site);
+        WRITE-arm positional no-bound proof (documented bound);
+        client refusal-anchor census on all three readers;
+        zero-client-edit occurrence sweep; SUBSET proof vs the
+        pull classifier; residual-name note census (LS arm,
+        block_transport validator, read-only arm, CREATE gate).
+VERDICT: findings-filed — 0c/0M/0m/1n; all six review items
+         VERIFIED. Note R-VFS2-REV-1-1: dirent-NAME sentinel class
+         persists on vfs_server image state (crafted-image reach,
+         typed client refusal, pre-existing).
+
+GATES:
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    → GREEN (baseline 4672 + 14 r_vfs2_rev1 pins)
+  tools/check-abi-freeze.sh → PASS
+  cargo check -p veridian-kernel → clean
+
+RE-AIMS (equal-or-greater, `Re-aim (vfs2-rev-1)` markers):
+  15 SUCCESSORS/LAST_OK member admissions + size bumps
+  (37/56/49/47/44/43/35/34/39/40/38/33/50/52/33 +1); 16 FAMILIES
+  row-prefix members; 79 last-row `| vfs2-rev-1 |` disjunctions +
+  r_vfs2_corr own-row re-aim; 31 last-mod `pub mod r_vfs2_rev1;`
+  disjunctions + r_vfs2_corr own-mod re-aim; nine-file
+  SUCCESSORS-size census +1 → (57/50/48/45/44/41/51/53/40) in
+  pw2r + 12 literal mirrors + 3 string lists.

@@ -1,0 +1,674 @@
+//! Lane `rev/vfs2-1` (vfs2-rev-1) — the ADVERSARIAL REVIEW lane on
+//! the merged a-vfs2-corr corrective (merge `e49ae5e9` + fixup
+//! `8636aa46` on `hoplite/parion-f1e092d0`). Claims under review:
+//! docs/a-vfs2-corr.md + docs/vfs-rev-1.md F-VFS-REV-1-M2 — the LS
+//! dirent word4 `byte_len` and STAT word0 packed the RAW file
+//! length, minting D3_OP_DONE/D3_OP_ERR mid-row for a `0x35`/`0x37`
+//! byte file; the fix mounts `d3_wire_len_ok` at four pack sites.
+//!
+//! Six items re-derived at merge HEAD, never trusted:
+//!   1. the refused set is DERIVED from the frozen wire constants,
+//!      const-provable, carrying no sentinel/lapse literal;
+//!   2. the guard reached all four word4/word0 pack sites — and a
+//!      mechanical census finds no fifth length-word pack;
+//!   3. a sentinel-length file is still mintable legally (WRITE of
+//!      exactly 0x35 bytes) — its row is unservable by the bound,
+//!      which is the lane's documented honest posture (A-VFS2-2
+//!      refused the write-side censor);
+//!   4. every client reader lands a typed refusal — request-level
+//!      `d3_vfs_err(D3_VFS_ERR_IO)` before `arm_pull`, identical on
+//!      both provider twins;
+//!   5. zero client edits — every length-word reader's refusal path
+//!      was already correct;
+//!   6. the refused set is a strict SUBSET of the pull classifier's
+//!      control alphabet — nothing the old wire could serve is now
+//!      refused, and nothing new is minted.
+//!
+//! One note filed: the F-VFS-1-2 sentinel class persists on
+//! vfs_server dirent NAME words — `entry_at` serves image rows
+//! verbatim and image names are validated ASCII/`/`/NUL/unique
+//! only, so a crafted image named a single `0x35` byte mints a
+//! mid-row DONE on LS. Crafted-image reach only (the provider is
+//! read-only on the wire); the client's Ambiguous refusal is still
+//! typed. Pre-existing, unchanged by this lane.
+//!
+//! Zero kernel/src bytes, zero tools/ bytes. REVIEW — never fix.
+
+#[cfg(test)]
+mod tests {
+    use crate::d3_contract as d3;
+    use crate::d3_len;
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::syscall_abi as abi;
+
+    const VFS: &str = "vfs_server/src/main.rs";
+    const TMPFS: &str = "tmpfs/src/main.rs";
+    const D3_LEN: &str = "userland_rt/src/d3_len.rs";
+    const D3_CONTRACT: &str = "shared/src/d3_contract.rs";
+    const SYSCALL_ABI: &str = "shared/src/syscall_abi.rs";
+    const LIBRT: &str = "userland_rt/src/lib.rs";
+    const TOOLCALL: &str = "userland_rt/src/toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const ASSIST: &str = "assistant/src/main.rs";
+    const BLK_TRANSPORT: &str = "crates/veridian-vfs-core/src/block_transport.rs";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/vfs2-rev-1.cmd.txt";
+    const REPORT: &str = "docs/vfs2-rev-1.md";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    /// `//` line comments stripped BEFORE flattening — a comment can
+    /// never fake or hide a census row.
+    fn code(src: &str) -> String {
+        flat(&src
+            .lines()
+            .map(|l| match l.find("//") {
+                Some(p) => &l[..p],
+                None => l,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+
+    fn count(hay: &str, needle: &str) -> usize {
+        hay.matches(needle).count()
+    }
+
+    fn u_ledger() -> String {
+        let doc = read_anchor(TRACK_U);
+        let pos = doc
+            .lines()
+            .position(|l| l.trim() == "## U-ledger")
+            .expect("## U-ledger heading missing");
+        doc.lines().skip(pos + 1).collect::<Vec<_>>().join("\n")
+    }
+
+    /// (1) VERIFIED — the refused set is DERIVED, not literal: the
+    /// bound is a `pub const fn` whose body names the frozen wire
+    /// constants and nothing else; a `const` item proves it
+    /// evaluates at compile time.
+    #[test]
+    fn bound_derivation_const_provable() {
+        let f = code(&read_anchor(D3_LEN));
+        assert!(
+            f.contains("pubconstfnd3_wire_len_ok(len:u64)->bool"),
+            "the bound stopped being a const fn"
+        );
+        for needle in [
+            "len==D3_OP_DONE",
+            "len==D3_OP_ERR",
+            "is_lapse_word(len)",
+            "veridian_shared::d3_contract::{D3_OP_DONE,D3_OP_ERR}",
+            "veridian_shared::syscall_abi::is_lapse_word",
+        ] {
+            assert!(f.contains(needle), "d3_len derivation row missing {needle}");
+        }
+        // No sentinel or band literal anywhere in the bound's code —
+        // a drifted constant must move the bound with it.
+        for needle in ["0x35", "0x37", "0xFFFF", "u64::MAX"] {
+            assert!(
+                !f.contains(needle),
+                "d3_len hardcodes {needle} — the derivation drifted"
+            );
+        }
+        // Compile-time proof the const fn discharges on the real
+        // constants — not just a runtime branch.
+        const DONE_REFUSED: bool = d3_len::d3_wire_len_ok(d3::D3_OP_DONE);
+        const ERR_REFUSED: bool = d3_len::d3_wire_len_ok(d3::D3_OP_ERR);
+        const LAPSE_REFUSED: bool = d3_len::d3_wire_len_ok(abi::LAPSE_BAND_FLOOR);
+        const HONEST_OK: bool = d3_len::d3_wire_len_ok(d3::D3_OP_DONE - 1);
+        const _: () = {
+            assert!(!DONE_REFUSED, "DONE admitted");
+            assert!(!ERR_REFUSED, "ERR admitted");
+            assert!(!LAPSE_REFUSED, "lapse word admitted");
+            assert!(HONEST_OK, "honest length refused");
+        };
+    }
+
+    /// (2a) VERIFIED — the mechanical census: the four sites carry
+    /// the guard verbatim, each ahead of its `to_le_bytes` pack.
+    #[test]
+    fn guard_census_four_sites_pack_order() {
+        let tmp = code(&read_anchor(TMPFS));
+        assert!(
+            tmp.contains("if!d3_wire_len_ok(file.len){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"),
+            "tmpfs LS arm lost the length bound"
+        );
+        assert!(
+            tmp.contains("if!d3_wire_len_ok(files[f].len){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"),
+            "tmpfs STAT arm lost the length bound"
+        );
+        let vfs = code(&read_anchor(VFS));
+        assert_eq!(
+            count(&vfs, "if!d3_wire_len_ok(size){err_marker(op,\"wire-ambiguous-len\");returnd3_vfs_err(D3_VFS_ERR_IO);}"),
+            2,
+            "vfs LS+STAT arms must carry the identical bound"
+        );
+        for (path, arm) in [
+            (TMPFS, ("d3_wire_len_ok(file.len)", "copy_from_slice(&file.len.to_le_bytes())")),
+            (TMPFS, ("d3_wire_len_ok(files[f].len)", "copy_from_slice(&files[f].len.to_le_bytes())")),
+            (VFS, ("d3_wire_len_ok(size)", "copy_from_slice(&size.to_le_bytes())")),
+        ] {
+            let f = code(&read_anchor(path));
+            let gp = f.find(arm.0).unwrap_or_else(|| panic!("{path}: bound arm missing"));
+            let pp = f.find(arm.1).unwrap_or_else(|| panic!("{path}: pack line missing"));
+            assert!(gp < pp, "{path}: the bound no longer precedes the pack");
+        }
+    }
+
+    /// (2b) VERIFIED — no fifth length-word pack site escaped the
+    /// census: every `.len`/`size` `to_le_bytes` copy in the two
+    /// serve loops is inside a guarded arm, and no RENAME-style
+    /// reply packs a length.
+    #[test]
+    fn no_fifth_length_pack_site() {
+        let tmp = code(&read_anchor(TMPFS));
+        // Every length-field pack in tmpfs is one of the two
+        // guarded copies — the cursor/type words pack differently.
+        assert_eq!(
+            count(&tmp, "len.to_le_bytes()"),
+            2,
+            "a tmpfs length-word pack appeared outside the guarded sites"
+        );
+        let vfs = code(&read_anchor(VFS));
+        assert_eq!(
+            count(&vfs, "size.to_le_bytes()"),
+            2,
+            "a vfs_server length-word pack appeared outside the guarded sites"
+        );
+        // The dispatch knows no reply that packs a length besides
+        // LS word4 and STAT word0: no RENAME op, no CREATE reply
+        // carrying a length, SEEK/WRITE replies are ACK-packed
+        // `d3_vfs_val`, never a staged pull word.
+        for path in [TMPFS, VFS] {
+            let f = code(&read_anchor(path));
+            assert!(
+                !f.contains("D3_VFS_RENAME"),
+                "{path}: a RENAME arm exists — the census missed a reply"
+            );
+        }
+        // tmpfs's mutating replies are `d3_vfs_val`-packed ACKs —
+        // never a staged pull word carrying a length.
+        assert!(
+            tmp.contains("d3_vfs_val(D3_OP_ACK,len)"),
+            "tmpfs WRITE ack pack moved"
+        );
+        // The read-only twin refuses the mutating ops — image state
+        // is the only name/length mint it ever serves.
+        assert!(
+            vfs.contains("D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE=>{err_marker(op,\"read-only\");d3_vfs_err(D3_VFS_ERR_READ_ONLY)}"),
+            "vfs_server's read-only refusal moved — re-census mutating arms"
+        );
+    }
+
+    /// (3) VERIFIED — evasion: a sentinel-length file is mintable
+    /// through the legal WRITE arm (≤40-byte ops, 8KiB cap — two
+    /// writes reach 0x35), and the bound deliberately does NOT
+    /// censor at write time: the file exists, its dirent/STAT row
+    /// is refused typed at serve time — the documented A-VFS2-2
+    /// honest bound.
+    #[test]
+    fn evasion_write_reach_bound_at_serve_time() {
+        let tmp = code(&read_anchor(TMPFS));
+        // The WRITE arm still stores verbatim: 40-byte per-op
+        // payload, `file.len` grows by max — no length bound on
+        // creation (the refused write-side censor A-VFS2-2).
+        for needle in [
+            "letmutdata=[0u8;40];",
+            "arena[tf.fileasusize][tf.cursorasusize..(tf.cursor+len)asusize]",
+            "file.len=core::cmp::max(file.len,tf.cursor+len);",
+        ] {
+            assert!(tmp.contains(needle), "tmpfs WRITE arm changed — {needle}");
+        }
+        // Positional proof: the WRITE arm carries NO bound — the
+        // mint stays legal and the refusal stays at pack time.
+        let write_arm = tmp.find("letmutdata=[0u8;40];").expect("WRITE payload moved");
+        let arm_end = tmp.find("d3_vfs_val(D3_OP_ACK,len)").expect("WRITE reply moved");
+        assert!(
+            !tmp[write_arm..arm_end].contains("d3_wire_len_ok"),
+            "the length bound reached the WRITE arm — posture changed"
+        );
+        // And the serve arms do refuse — the row is unservable.
+        assert_eq!(count(&tmp, "d3_wire_len_ok("), 2);
+    }
+
+    /// (4) VERIFIED — every client reader lands a typed refusal;
+    /// the refusal is at REQUEST level before `arm_pull` on both
+    /// twins (no half-staged row, no silent censor).
+    #[test]
+    fn client_readers_typed_refusal_consistent() {
+        let sh = code(&read_anchor(SHELL));
+        assert!(
+            sh.contains("w&0xffff_ffff==D3_OP_ERR"),
+            "shell fs_is_err lost the masked-ERR leg"
+        );
+        assert!(
+            sh.contains("iffs_is_err(len)"),
+            "stat clients lost the length-leg ERR check"
+        );
+        assert!(
+            sh.contains("refusedwire-ambiguity"),
+            "ls drain lost the typed mid-row refusal"
+        );
+        let tc = code(&read_anchor(TOOLCALL));
+        assert!(
+            tc.contains("PullDrain::Ambiguous{word,..}=>Err("),
+            "toolcall ls drain lost the typed mid-row refusal"
+        );
+        assert!(
+            tc.contains("*n=push_dec(out,*n,row[4]);"),
+            "toolcall ls_rows word4 decode moved"
+        );
+        let a = code(&read_anchor(ASSIST));
+        assert!(
+            a.contains("userland_rt::pull_bounded("),
+            "assistant stat pull moved off pull_bounded"
+        );
+        let lib = code(&read_anchor(LIBRT));
+        assert!(lib.contains("PullWord::Sentinel=>{"), "pull classifier moved");
+        assert!(
+            lib.contains("Ambiguous{got:usize,word:u64}"),
+            "pull_bounded lost the Ambiguous drain"
+        );
+        // Posture parity: on each twin's LS arm the wire-ambiguous
+        // refusal lands inside the arm BEFORE its `arm_pull` — the
+        // request aborts before a row can stream.
+        for path in [TMPFS, VFS] {
+            let f = code(&read_anchor(path));
+            let arm = f.find("D3_VFS_LS=>{").expect("{path}: LS arm moved");
+            let pull = f[arm..].find("sess.arm_pull(").expect("{path}: LS arm_pull moved");
+            let region = &f[arm..arm + pull];
+            assert!(
+                region.contains("wire-ambiguous-len"),
+                "{path}: the LS refusal is not ahead of arm_pull"
+            );
+            assert!(
+                region.contains("returnd3_vfs_err(D3_VFS_ERR_IO);"),
+                "{path}: the LS refusal is not a request-level typed ERR"
+            );
+        }
+    }
+
+    /// (5) VERIFIED — zero client edits: no client surface gained
+    /// a bound call, and the refusal alphabets the clients read
+    /// are unchanged from the review's anchor set.
+    #[test]
+    fn zero_client_edit_verbatim() {
+        for path in [SHELL, TOOLCALL, ASSIST] {
+            let f = code(&read_anchor(path));
+            assert!(
+                !f.contains("d3_wire_len_ok"),
+                "{path} gained a bound call — the zero-edit claim broke"
+            );
+            assert!(
+                !f.contains("wire-ambiguous-len"),
+                "{path} gained the refusal marker — the zero-edit claim broke"
+            );
+        }
+        // The bound is mounted exactly where the census says: the
+        // two serve loops plus its own module — nowhere else in the
+        // userland surface.
+        for (path, n) in [(TMPFS, 2usize), (VFS, 2usize), (TOOLCALL, 0), (SHELL, 0), (ASSIST, 0)] {
+            let f = code(&read_anchor(path));
+            assert_eq!(
+                count(&f, "d3_wire_len_ok("),
+                n,
+                "{path}: bound-call count drifted — the mount set changed"
+            );
+        }
+    }
+
+    /// (6) VERIFIED — the refused set is a strict SUBSET of the
+    /// pull classifier's control alphabet: the classifier is the
+    /// value test `w == DONE || w == ERR || is_lapse_word(w)` and
+    /// the bound refuses exactly that set — nothing the old wire
+    /// could serve became refused, and no masked `0x37|code<<32`
+    /// reply (Data on the pull wire) is over-refused.
+    #[test]
+    fn refused_set_subset_of_pull_classifier() {
+        let vfs = code(&read_anchor(VFS));
+        assert!(
+            vfs.contains("w==D3_OP_DONE||w==D3_OP_ERR||is_lapse_word(w)"),
+            "vfs_server's pull classifier moved — the SUBSET claim needs a new census"
+        );
+        let f = code(&read_anchor(D3_LEN));
+        assert!(
+            f.contains("!(len==D3_OP_DONE||len==D3_OP_ERR||is_lapse_word(len))"),
+            "the bound's refused set is no longer exactly the classifier's alphabet"
+        );
+        // The masked v2 ERR reply shape is Data on the pull wire —
+        // the bound must NOT refuse it.
+        for shaped in [
+            d3::d3_vfs_err(1),
+            d3::d3_vfs_err(d3::D3_VFS_ERR_IO),
+            d3::d3_vfs_err(63),
+        ] {
+            assert!(
+                d3_len::d3_wire_len_ok(shaped),
+                "masked-ERR-shaped word {shaped:#x} over-refused"
+            );
+        }
+        // And nothing outside the classifier set refuses: the whole
+        // honest band minus the exact three classes mints verbatim.
+        for ok in [
+            0u64,
+            1,
+            d3::D3_OP_DONE - 1,
+            d3::D3_OP_DONE + 1,
+            d3::D3_OP_ERR - 1,
+            d3::D3_OP_ERR + 1,
+            abi::LAPSE_BAND_FLOOR - 1,
+            u64::MAX >> 8,
+        ] {
+            assert!(d3_len::d3_wire_len_ok(ok), "honest word {ok:#x} refused");
+        }
+    }
+
+    /// NOTE R-VFS2-REV-1-1 — the F-VFS-1-2 sentinel class survives
+    /// on vfs_server dirent NAME words: `entry_at` serves image
+    /// rows verbatim, image names are validated ASCII/`/`/NUL/
+    /// unique only, and the LS arm packs dirent names raw — a
+    /// crafted image named a single `0x35` byte mints word0 = DONE
+    /// mid-row. Crafted-image reach only (CREATE/WRITE/DELETE are
+    /// read-only-refused on the wire; tmpfs names all transit the
+    /// CREATE gate). The client's Ambiguous refusal is still
+    /// typed — same bound class as M2, pre-existing, unchanged by
+    /// this lane. Pinned here so the residual stays visible.
+    #[test]
+    fn residual_image_name_class_note() {
+        let vfs = code(&read_anchor(VFS));
+        // The LS arm packs the image name into the dirent with no
+        // name-word bound — between the arm and its arm_pull there
+        // is no `d3_wire_name_ok` consult on the dirent name.
+        let arm = vfs.find("D3_VFS_LS=>{").expect("vfs LS arm moved");
+        let pull = vfs[arm..].find("sess.arm_pull(").expect("vfs LS arm_pull moved");
+        let region = &vfs[arm..arm + pull];
+        assert!(
+            region.contains("nw[..nlen].copy_from_slice(&name[..nlen]);"),
+            "vfs LS name pack changed shape — re-census the residual"
+        );
+        assert!(
+            !region.contains("d3_wire_name_ok"),
+            "the dirent-name residual is closed — retire this note"
+        );
+        // The image validator admits ASCII punctuation including the
+        // sentinel bytes' own octets — no packed-word check exists
+        // on the parse path.
+        let bt = code(&read_anchor(BLK_TRANSPORT));
+        assert!(
+            bt.contains("!byte.is_ascii()||byte==b'/'"),
+            "block_transport name validation changed — re-census"
+        );
+        assert!(
+            !bt.contains("d3_wire_name_ok"),
+            "block_transport gained a wire-name bound — re-census"
+        );
+        // Reach stays crafted-image-only: the mutating ops still
+        // refuse on the wire.
+        assert!(
+            vfs.contains("D3_VFS_ERR_READ_ONLY"),
+            "vfs_server's read-only refusal moved — the residual's reach changed"
+        );
+        // tmpfs stays safe by transitivity: every tmpfs name mints
+        // through D3_VFS_CREATE, which carries the name bound.
+        let tmp = code(&read_anchor(TMPFS));
+        assert!(
+            tmp.contains("D3_VFS_CREATE=>{letname=name_from_words(&out[5..9]);") ||
+            tmp.contains("D3_VFS_CREATE=>{"),
+            "tmpfs CREATE arm moved — re-census the name gate"
+        );
+        let create_arm = tmp.find("D3_VFS_CREATE=>{").expect("CREATE moved");
+        assert!(
+            tmp[create_arm..create_arm + 400].contains("d3_wire_name_ok(&name)"),
+            "tmpfs CREATE lost the name gate — the transitively-safe claim broke"
+        );
+    }
+
+    /// The lane's own artifacts: the findings-filed report with
+    /// the per-claim verdict table.
+    #[test]
+    fn report_present_findings_filed() {
+        assert!(anchor_path(REPORT).exists(), "docs/vfs2-rev-1.md missing");
+        let md = read_anchor(REPORT);
+        for m in [
+            "vfs2-rev-1",
+            "VERIFIED",
+            "F-VFS-REV-1-M2",
+            "d3_wire_len_ok",
+            "0x35",
+            "wire-ambiguous-len",
+            "R-VFS2-REV-1-1",
+            "findings-filed",
+            "check-abi-freeze",
+        ] {
+            assert!(md.contains(m), "report missing {m}");
+        }
+    }
+
+    /// `| vfs2-rev-1 |` is `## U-ledger`'s last row and carries the
+    /// convention cells.
+    #[test]
+    fn ledger_row_at_end_with_fields() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| vfs2-rev-1 |"),
+            "the last U-ledger row is not | vfs2-rev-1 |: {last}"
+        );
+        for m in [
+            "rev/vfs2-1",
+            "rev vfs2-1:",
+            "docs/vfs2-rev-1.md",
+            "vfs2-rev-1.cmd.txt",
+            "r_vfs2_rev1",
+            "findings-filed",
+        ] {
+            assert!(last.contains(m), "| vfs2-rev-1 | row missing {m}");
+        }
+    }
+
+    /// The sidecar carries the gate commands + lane fields.
+    #[test]
+    fn sidecar_present_with_fields() {
+        let side = read_anchor(SIDECAR);
+        for field in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH:",
+            "COMMITS:",
+            "SCOPE:",
+            "VERDICT:",
+            "RUST_MIN_STACK=16777216",
+            "check-abi-freeze.sh",
+            "cargo check -p veridian-kernel",
+        ] {
+            assert!(side.contains(field), "sidecar missing {field}");
+        }
+    }
+
+    /// `pub mod r_vfs2_rev1;` is lib.rs's last `pub mod`, declared
+    /// exactly once.
+    #[test]
+    fn own_mod_is_last_and_unique() {
+        let lib = read_anchor(LIB_RS);
+        let last = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .last()
+            .expect("no pub mod lines");
+        assert!(
+            last.trim() == "pub mod r_vfs2_rev1;",
+            "the last lib.rs mod is not r_vfs2_rev1 (found: {last})"
+        );
+        assert_eq!(
+            lib.lines()
+                .filter(|l| l.trim() == "pub mod r_vfs2_rev1;")
+                .count(),
+            1,
+            "r_vfs2_rev1 declared more than once"
+        );
+    }
+
+    /// Re-aim census — every predecessor pin this lane's END-mod +
+    /// END-ledger-row + union-size + nine-tuple trips was repaired
+    /// at equal-or-greater and marked `// Re-aim (vfs2-rev-1):`.
+    #[test]
+    fn re_aims_equal_or_greater() {
+        // (a) SUCCESSORS/LAST_OK union members + size bumps — the
+        // fifteen files the a-vfs2-corr wave enumerated, now +1.
+        for (file, n) in [
+            ("r_g17.rs", 38),
+            ("r_iommu_r1_corr.rs", 57),
+            ("r_lo_rev1.rs", 50),
+            ("r_pci_rev1.rs", 48),
+            ("r_pci_rev1_corr.rs", 45),
+            ("r_plat_rev1.rs", 44),
+            ("r_plat_wire2.rs", 36),
+            ("r_plat_wire2_rev.rs", 35),
+            ("r_plat_wire_r1_corr.rs", 40),
+            ("r_plat_wire_rev1.rs", 41),
+            ("r_u22.rs", 39),
+            ("r_u23.rs", 34),
+            ("r_urt_r1_corr.rs", 51),
+            ("r_urt_rev1.rs", 53),
+        ] {
+            let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
+            assert!(
+                src.contains("\"pub mod r_vfs2_rev1;\""),
+                "{file} SUCCESSORS union missing the member"
+            );
+            assert!(
+                src.contains(&format!("[&str; {n}]")),
+                "{file} array size not bumped to {n}"
+            );
+            assert!(
+                src.contains("Re-aim (vfs2-rev-1)"),
+                "{file} missing the re-aim marker"
+            );
+        }
+        let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
+        assert!(llm.contains("\"pub mod r_vfs2_rev1;\""));
+        assert!(llm.contains("const LAST_OK: [&str; 34]"));
+        // (b) FAMILIES row-prefix unions admit the ledger row.
+        for file in [
+            "r_iommu_corr.rs",
+            "r_iommu_rev1.rs",
+            "r_llm_audit1.rs",
+            "r_lo_corr.rs",
+            "r_lo_rev1.rs",
+            "r_pci_corr.rs",
+            "r_pci_rev1.rs",
+            "r_plat_corr.rs",
+            "r_plat_rev1.rs",
+            "r_plat_wire1.rs",
+            "r_plat_wire2.rs",
+            "r_plat_wire2_rev.rs",
+            "r_plat_wire_r1_corr.rs",
+            "r_plat_wire_rev1.rs",
+            "r_urt_r1_corr.rs",
+            "r_urt_rev1.rs",
+        ] {
+            let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
+            assert!(
+                src.contains("\"| vfs2-rev-1\""),
+                "{file} FAMILIES missing the row member"
+            );
+        }
+        // (c) The pw2r nine-file size census re-derived + mirrors.
+        let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        for n in [57usize, 50, 48, 45, 44, 41, 51, 53, 40] {
+            assert!(
+                pw2.contains(&format!("{n})")),
+                "r_plat_wire2_rev size table lost the vfs2-rev-1 +1"
+            );
+        }
+        for file in [
+            "r_evid_r1_corr.rs",
+            "r_evid_rev1.rs",
+            "r_fp1.rs",
+            "r_fp_rev1.rs",
+            "r_g18_r1_corr.rs",
+            "r_g19.rs",
+            "r_g20.rs",
+            "r_g21.rs",
+            "r_llm_corr1.rs",
+            "r_shared_corr.rs",
+            "r_shared_rev1.rs",
+            "r_u29.rs",
+        ] {
+            let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
+            assert!(
+                src.contains("[57usize, 50, 48, 45, 44, 41, 51, 53, 40]"),
+                "{file} size-table literal not re-derived"
+            );
+        }
+        for file in ["r_llm_r1_rev.rs", "r_u29.rs", "r_llm_r2_corr.rs"] {
+            let src = read_anchor(&format!("kernel/tests/r01a-host/src/{file}"));
+            assert!(
+                src.contains("\"57\", \"50\", \"48\", \"45\", \"44\", \"41\", \"51\", \"53\", \"40\""),
+                "{file} string size-table literal not re-derived"
+            );
+        }
+        // (d) Marker census — the whole wave is marked.
+        let mut marked = 0usize;
+        let mut marked_files = 0usize;
+        for e in std::fs::read_dir(repo_root().join("kernel/tests/r01a-host/src"))
+            .expect("src dir unreadable")
+        {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs")
+                && p.file_name().unwrap().to_string_lossy() != "r_vfs2_rev1.rs"
+            {
+                let src = std::fs::read_to_string(&p).expect("rs unreadable");
+                let n = src.matches("Re-aim (vfs2-rev-1)").count();
+                marked += n;
+                marked_files += usize::from(n > 0);
+            }
+        }
+        assert!(
+            marked >= 140 && marked_files >= 95,
+            "the re-aim marker census shrank ({marked} markers / {marked_files} files)"
+        );
+    }
+
+    /// The lane touches zero `kernel/src` lines — merged truth
+    /// stays 246 files / 147,824 LoC / 570 lexical unsafe / 135 asm!.
+    #[test]
+    fn kernel_src_zero_drift_recount() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_824, 570, 135),
+            "kernel/src recount drifted — this lane moves zero kernel/src bytes"
+        );
+    }
+}

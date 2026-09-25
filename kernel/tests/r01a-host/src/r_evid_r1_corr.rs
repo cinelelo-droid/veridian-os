@@ -464,7 +464,7 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
+        for n in [57usize, 50, 48, 45, 44, 41, 51, 53, 40] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -497,7 +497,9 @@ mod tests {
         // Re-aim (a-vfs2-corr): the corrective lane's row lands at END.
         assert!(
             last.starts_with("| evid-r1-corr |")
-                || last.starts_with("| a-vfs2-corr |"),
+                || last.starts_with("| a-vfs2-corr |")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.starts_with("| vfs2-rev-1 |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
         // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
@@ -581,7 +583,10 @@ mod tests {
                 == Some("pub mod r_fp_rev1;")
                 // Re-aim (a-vfs2-corr): the vfs2 corrective lands at END.
                 || mods.last().map(|l| l.trim())
-                == Some("pub mod r_vfs2_corr;"),
+                == Some("pub mod r_vfs2_corr;")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || mods.last().map(|l| l.trim())
+                == Some("pub mod r_vfs2_rev1;"),
             "r_evid_r1_corr is not the last module"
         );
         assert_eq!(

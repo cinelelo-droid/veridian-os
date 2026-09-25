@@ -636,7 +636,9 @@ mod tests {
                 || last.starts_with("| a-shell-corr |")
                 || last.starts_with("| evid-r1-corr |")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                || last.starts_with("| a-vfs2-corr |"),
+                || last.starts_with("| a-vfs2-corr |")
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.starts_with("| vfs2-rev-1 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -692,7 +694,9 @@ mod tests {
                 || last.trim() == "pub mod r_shell_corr;"
                 || last.trim() == "pub mod r_evid_r1_corr;"
                 // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
-                || last.trim() == "pub mod r_vfs2_corr;",
+                || last.trim() == "pub mod r_vfs2_corr;"
+                // Re-aim (vfs2-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs2_rev1;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }
@@ -773,7 +777,7 @@ mod tests {
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [56usize, 49, 47, 44, 43, 40, 50, 52, 39] {
+        for n in [57usize, 50, 48, 45, 44, 41, 51, 53, 40] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -791,7 +795,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[56usize, 49, 47, 44, 43, 40, 50, 52, 39]"),
+                src.contains("[57usize, 50, 48, 45, 44, 41, 51, 53, 40]"),
                 "{file} size-table literal not re-derived"
             );
         }
