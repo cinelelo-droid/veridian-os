@@ -358,7 +358,7 @@ mod tests {
         }
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
-        const FAMILIES: [&str; 42] = [
+        const FAMILIES: [&str; 43] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -416,6 +416,8 @@ mod tests {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -460,7 +462,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_854, 570, 135), // Re-aim (plat-wire-1): +710 kernel/src LoC — 146,670 -> 147,380. Re-aim (plat-wire-r1-corr): +91 — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted off merged truth"
         );
     }

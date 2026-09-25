@@ -741,7 +741,7 @@ mod tests {
         // families below the row. Re-aim (ai-g17): `| g` joins —
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
-        const FAMILIES: [&str; 40] = [
+        const FAMILIES: [&str; 41] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -797,6 +797,8 @@ mod tests {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -845,6 +847,6 @@ mod tests {
         // Re-aim (a-pci-corr): +73 kernel/src LoC — 146_500 -> 146,573.
         // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-        assert_eq!((files, loc), (246, 147_824), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        assert_eq!((files, loc), (246, 147_854), "kernel/src recount drifted");  // Re-aim (a-plat-corr+pci-r1-corr merged): 146_500 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
     }
 }

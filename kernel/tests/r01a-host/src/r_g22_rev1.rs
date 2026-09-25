@@ -569,20 +569,20 @@ mod tests {
             );
         }
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 50),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 69),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 62),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 60),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 57),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 56),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 48),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 47),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 52),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 53),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 52),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 46),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 63),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 65),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 51),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 70),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 63),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 61),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 58),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 57),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 49),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 48),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 53),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 54),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 53),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 47),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 64),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 66),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -591,17 +591,17 @@ mod tests {
             );
         }
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
+        for n in [70usize, 63, 61, 58, 57, 54, 64, 66, 53] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the g22-rev-1 +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"));
+        assert!(c1.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"));
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         // Re-aim (g22-r1-corr): the corrective's member grew the union.
-        assert!(llm.contains("const LAST_OK: [&str; 46]"));
+        assert!(llm.contains("const LAST_OK: [&str; 47]"));
         // FAMILIES unions admit the review row.
         for f in [
             "kernel/tests/r01a-host/src/r_iommu_corr.rs",
@@ -642,7 +642,9 @@ mod tests {
                 // Re-aim (u33): the arithmetic lane lands at END.
                 || s.contains("| U33 |")
                 // Re-aim (u31): the eval lane lands at END.
-                                || s.contains("| U31 |"),
+                                || s.contains("| U31 |")
+                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                || s.contains("| init-r1-corr |"),
                 "{f} disjunction missing the admission"
             );
             // Re-aim (g22-r1-corr): the corrective's sweep landed
@@ -667,7 +669,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("[\"69\", \"62\", \"60\", \"57\", \"56\", \"53\", \"63\", \"65\", \"52\"]"),
+                s.contains("[\"70\", \"63\", \"61\", \"58\", \"57\", \"54\", \"64\", \"66\", \"53\"]"),
                 "{f} string size-table not re-derived"
             );
         }
@@ -692,7 +694,9 @@ mod tests {
                 // Re-aim (u33): the arithmetic lane lands at END.
                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
                                 // Re-aim (u31): the eval lane lands at END.
-                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;"),
+                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;")
+                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;"),
             "the last module is not r_g22_rev1 or a successor"
         );
         let prior = lib.rfind("pub mod r_g22;").expect("r_g22 mod missing");
@@ -713,7 +717,9 @@ mod tests {
                 // Re-aim (u33): the arithmetic lane lands at END.
                                 || last.starts_with("| U33 |")
                                 // Re-aim (u31): the eval lane lands at END.
-                                                                || last.starts_with("| U31 |"),
+                                                                || last.starts_with("| U31 |")
+                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                || last.starts_with("| init-r1-corr |"),
             "the last U-ledger row is not | g22-rev-1 | or a successor's: {last}"
         );
         // Re-aim (g22-r1-corr): the row-needle check applies only
@@ -770,7 +776,7 @@ mod tests {
 
     /// (xi) kernel/src zero-drift — a review lane touches no
     /// kernel/src bytes: the merged recount holds verbatim
-    /// (246 .rs / 147,824 LoC / 570 lexical unsafe / 135 `asm!`).
+    /// (246 .rs / 147,854 LoC / 570 lexical unsafe / 135 `asm!`).
     #[test]
     fn kernel_src_zero_drift() {
         let root = repo_root().join("kernel/src");
@@ -796,7 +802,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135), // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted — a review lane touches no kernel/src bytes"
         );
     }

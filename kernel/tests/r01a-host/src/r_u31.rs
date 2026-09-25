@@ -448,7 +448,9 @@ mod tests {
                 || last == Some("pub mod r_init_audit1;")
                 || last == Some("pub mod r_vfs2_rev1;")
                 // Re-aim (u31-merge): merged successors land at END.
-                || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_u33;"),
+                || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_u33;")
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            || last == Some("pub mod r_init_r1_corr;"),
             "the last module is not r_u31 (found: {last:?})"
         );
         let prior = lib
@@ -483,7 +485,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135), // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted — this lane touches no kernel/src bytes"
         );
     }
@@ -617,7 +619,8 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["69", "62", "60", "57", "56", "53", "63", "65", "52"] {
+        for n in // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+        ["70", "63", "61", "58", "57", "54", "64", "66", "53"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -636,7 +639,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"),
+                src.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -660,6 +663,8 @@ mod tests {
             "break continue source history od hexdump xxd strings case expr let eval",
             "| U31",
             "pub mod r_u31;",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "pub mod r_init_r1_corr;",
         ] {
             assert!(u28.contains(needle), "r_u28 re-aim missing `{needle}`");
         }
@@ -667,6 +672,8 @@ mod tests {
         for needle in [
             "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval",
             "pub mod r_u31;",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "pub mod r_init_r1_corr;",
             "Re-aim (u31)",
         ] {
             assert!(u29.contains(needle), "r_u29 re-aim missing `{needle}`");
@@ -687,6 +694,8 @@ mod tests {
             "(ASTOOL, 2714)",
             "| U31",
             "pub mod r_u31;",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "pub mod r_init_r1_corr;",
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }

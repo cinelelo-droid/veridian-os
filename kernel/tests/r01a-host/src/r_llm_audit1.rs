@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 42] = [
+        const FAMILIES: [&str; 43] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1816,6 +1816,8 @@ mod tests {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "| init-r1-corr |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1844,7 +1846,9 @@ mod tests {
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                 || next_row.starts_with("| U33 |")
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1912,7 +1916,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 46] = [
+        const LAST_OK: [&str; 47] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1963,6 +1967,8 @@ mod tests {
             // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+    // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+    "pub mod r_init_r1_corr;",
             "pub mod r_evid1;",
             // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
             "pub mod r_evid_corr;",
@@ -2041,7 +2047,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines.
+            (246, 147_854, 570, 135), // Re-aim (audit-llm-1): unchanged — the lane adds no kernel/src lines. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted off merged truth"
         );
     }

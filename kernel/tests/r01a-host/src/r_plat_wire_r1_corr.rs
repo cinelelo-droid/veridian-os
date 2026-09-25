@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 52] = [
+        const SUCCESSORS: [&str; 53] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -418,6 +418,8 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+    // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+    "pub mod r_init_r1_corr;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
     // Re-aim (g22): the script lane mod lands at END.
@@ -493,7 +495,7 @@ for l in lib[mine..].lines().skip(1) {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Only whitelisted families may sit below the row.
-        const FAMILIES: [&str; 45] = [
+        const FAMILIES: [&str; 46] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -554,6 +556,8 @@ for l in lib[mine..].lines().skip(1) {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -612,7 +616,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_854, 570, 135), // plat-wire-r1-corr: +91 kernel/src LoC — 147,380 -> 147,471. Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

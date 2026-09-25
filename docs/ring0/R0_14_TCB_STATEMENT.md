@@ -446,7 +446,7 @@ carries +0 `unsafe` +0 `asm!` (platform/ roots are
 | cluster | files | LoC | unsafe | asm | composition |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `arch/` (incl. `x86_64/`, `x86_64/hypervisor/`) | 24 | 16,617 | **282** | **88** | splits in §3.1 |
-| `mm/` | 10 | 5,471 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
+| `mm/` | 10 | 5,501 | 61 | 17 | `vmm` 21/8, `tlb` 18/4, `pmm` 15/0, `usercopy` 3/2, `mod` 2/3, `frame` 2/0 |
 | `syscall/` | 5 | 8,996 | 47 | 0 | `mod` 36, `telemetry` 7, `helpers` 4 |
 | `iommu/` | 14 | 8,443 | 47 | 2 | `intel_vtd` 24, `amd_vi` 21, `mod` 2 |
 | `sched/` | 8 | 7,374 | 20 | 13 | `scheduler` 19/13, `mod` 1/0 |
@@ -459,7 +459,7 @@ carries +0 `unsafe` +0 `asm!` (platform/ roots are
 | `platform/` | 55 | 42,652 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots (`mod`, `adapters`, `broker`, `iommu_wiring`, `wiring`) |
 | `component/` | 58 | 18,029 | 0 | 0 | ported-model half — `#![forbid(unsafe_code)]` roots |
 | top-level (`kernel/src/*.rs`) | 7 | 5,604 | 72 | 15 | `vm` 35/0, `main` 17/5, `serial` 9/5, `framebuffer` 9/3, `panic` 2/2, `dma_domain` 0/0, `test` 0/0 |
-| **total** | **246** | **147,824** | **570** | **135** | sums re-derived in-pin |
+| **total** | **246** | **147,854** | **570** | **135** | sums re-derived in-pin |
 
 ### 3.1 `arch/` splits (per the 39.4-refresh convention)
 

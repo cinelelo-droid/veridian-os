@@ -1,0 +1,69 @@
+# init-r1-corr — the R-INIT-REV-1-1 corrective
+# (review `init-rev-1` merged on `hoplite/parion-f1e092d0`,
+# docs/init-rev-1.md + `| init-rev-1 |` row): close the
+# unchecked `+` adds on crafted-BootInfo input in
+# `calculate_total_physical` and every sibling-class site in
+# init/src + kernel/src/mm.
+#
+# Writes: kernel/src/mm/mod.rs + kernel/src/mm/pmm.rs (the
+# checked_add conversions + the census comment — the ONLY
+# kernel/src change), the pin file + `pub mod r_init_r1_corr;`
+# at lib.rs END, `| init-r1-corr |` row at U-ledger END,
+# docs/init-r1-corr.md, this sidecar, the three ring0 recount
+# rows, and equal-or-greater re-aim repairs in kernel/tests.
+#
+# R-INIT-REV-1-1 (nit) CLOSED:
+# * mod.rs — `region.start + region.size` and the
+#   `max_addr + (1 << 30) - 1` round-up -> checked_add +
+#   `[MM] ... overflow — refusing to boot (R-INIT-REV-1-1
+#   fail-closed)`; initrd/initramfs reserve arms same idiom.
+# * pmm.rs — region-start align round-up, reservation-end
+#   round-up, add_region `start + size` x2 — same idiom.
+# * Documented-not-converted: stack_top - stack_size (sub,
+#   residual), fb walk (is_valid-bounded), constants, internal
+#   buddy/color/frame math, checked-adjacent `start += size`.
+# * init/src boundary-clean — no BootInfo-field surface.
+#
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-7e26b57155304045a9767937f7cabfdc)
+BASE: hoplite/parion-f1e092d0 @ d47a53dc
+BRANCH: corr/init-r1
+COMMITS: init r1 corr: ×1
+SCOPE: kernel/src/mm/{mod,pmm}.rs checked_add conversions +
+ census comment; pins + sidecar + ledger + report; ring0
+ recount rows; equal-or-greater re-aim sweep in kernel/tests.
+METHOD: source-pin assertions on the closed forms + residual
+ holds; census census-ed in pin; sweep re-derived on disk.
+PINS: kernel/tests/r01a-host/src/r_init_r1_corr.rs (8 tests) +
+ `pub mod r_init_r1_corr;` at lib.rs END — closed-form
+ asserts (both finding sites + 8 census sites), residual
+ holds, zero-wire, own artifacts, re-aim census, recount.
+RE-AIMS: equal-or-greater (`Re-aim (init-r1-corr)` markers):
+ r_init_rev1 residual pins flipped to closed forms; 14
+ SUCCESSORS +1 member/+1 size (51/70/63/61/58/57/49/48/53/
+ 54/53/47/64/66); 16 FAMILIES +1 row member; LAST_OK 46->47;
+ nine-file census [69,62,60,57,56,53,63,65,52] ->
+ [70,63,61,58,57,54,64,66,53] + (path,n) tables + string
+ mirrors; ~190 mod/row admissions; recount 147,824->147,854
+ across 69 pin files + 3 ring0 doc tails.
+HONEST BOUNDS:
+ 1. `stack_top - stack_size` stays a subtraction outside the
+    `+` census — a crafted `stack_size > stack_top` underflows
+    the boot-stack reservation (availability-bound) — named
+    residual for the architect.
+ 2. init's tar span adds index crafted archive CONTENT — a
+    different input boundary than the BootInfo class this
+    finding owns; documented, untouched.
+GATES:
+ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+ --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+ -> `test result: ok. 4832 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 6.14s`
+ tools/check-abi-freeze.sh
+ -> `PASS: frozen surface identical to committed manifest`
+ cargo check -p veridian-kernel --target x86_64-unknown-none
+ -> `Finished dev profile ... target(s) in 0.97s`
+    (0 error lines; 529 warnings all pre-existing —
+    unexpected_cfgs / unused-* on the un-touched surface)
+VERDICT: FIXED — the nit closed at the finding sites and the
+ full sibling census; bounds documented.

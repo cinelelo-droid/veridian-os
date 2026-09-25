@@ -450,8 +450,10 @@ impl BuddyAllocator {
                 continue;
             }
 
-            // Align start up and end down to page boundaries
-            let mut start = (region_start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            // Align start up and end down to page boundaries.
+            // R-INIT-REV-1-1: the phase-2 window is u64::MAX — a crafted
+            // region start this high makes the round-up wrap; refuse.
+            let mut start = (region_start.checked_add(PAGE_SIZE - 1).expect("[PMM] region-start align overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)")) & !(PAGE_SIZE - 1);
             let mut end = region_end & !(PAGE_SIZE - 1);
 
             if start >= end {
@@ -467,7 +469,10 @@ impl BuddyAllocator {
                 // free lists (misaligned u64 deref — caught by the C-7 host
                 // tests).
                 let res_start = raw_start & !(PAGE_SIZE - 1);
-                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                // R-INIT-REV-1-1: reservation ends are caller/BootInfo-
+                // delivered — a wrapped round-up inverts the range and the
+                // clip below reserves nothing. Refuse the wrap.
+                let res_end = (raw_end.checked_add(PAGE_SIZE - 1).expect("[PMM] reservation end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)")) & !(PAGE_SIZE - 1);
                 if start < res_end && end > res_start {
                     if start >= res_start && end <= res_end {
                         start = end; // fully reserved; nothing to add
@@ -541,8 +546,15 @@ impl BuddyAllocator {
             let mut order = MAX_ORDER - 1;
             loop {
                 let size = Self::block_size(order);
-                // Check alignment: block must be aligned to its own size
-                if start & (size - 1) == 0 && start + size <= end {
+                // Check alignment: block must be aligned to its own size.
+                // R-INIT-REV-1-1: `end` is one step off a crafted region
+                // bound — `start + size` must not wrap into a fit.
+                if start & (size - 1) == 0
+                    && start
+                        .checked_add(size)
+                        .expect("[PMM] free-block end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)")
+                        <= end
+                {
                     break;
                 }
                 if order == 0 {
@@ -552,7 +564,11 @@ impl BuddyAllocator {
             }
 
             let size = Self::block_size(order);
-            if start + size > end {
+            if start
+                .checked_add(size)
+                .expect("[PMM] free-block end overflow — refusing to boot (R-INIT-REV-1-1 fail-closed)")
+                > end
+            {
                 // Even order 0 doesn't fit — skip remaining
                 break;
             }

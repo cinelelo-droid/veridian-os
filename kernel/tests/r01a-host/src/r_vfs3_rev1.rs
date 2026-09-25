@@ -42,7 +42,7 @@
 //!      reach than tmpfs's can't-exist mint bound);
 //!   6. escape census — `git diff ec36f365^ ec36f365` on
 //!      kernel/src shared/src tools/ is EMPTY; the kernel/src
-//!      recount stays at merged truth (246 files / 147,824 LoC /
+//!      recount stays at merged truth (246 files / 147,854 LoC /
 //!      570 lexical unsafe / 135 `asm!`);
 //!   7. residual-class sweep — after this fix no provider-side
 //!      byte source can mint a sentinel: blk sector contents are
@@ -455,7 +455,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135), // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted — the review lane moves zero kernel/src bytes"
         );
     }
@@ -572,7 +572,9 @@ mod tests {
                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                 || last_mod.trim() == "pub mod r_u33;"
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || last_mod.trim() == "pub mod r_u31;",
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_u31;"
+                                                                                                                                                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_init_r1_corr;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

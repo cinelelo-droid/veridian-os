@@ -868,7 +868,9 @@ mod tests {
                         // Re-aim (u33): the arithmetic lane lands at END.
                                                 || last == Some("pub mod r_u33;")
                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                || last == Some("pub mod r_u31;"),
+                                                                                                || last == Some("pub mod r_u31;")
+                                                                                                // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+                                                                                                || last == Some("pub mod r_init_r1_corr;"),
             "the last module is not r_g22 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -964,7 +966,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
+        for n in [70usize, 63, 61, 58, 57, 54, 64, 66, 53] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -972,7 +974,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"));
+        assert!(c1.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.
@@ -1003,7 +1005,7 @@ mod tests {
 
     /// (xv) kernel/src recount cell — merged truth carried
     /// verbatim (this lane touches no kernel/src bytes): 246 .rs /
-    /// 147,824 LoC / 570 lexical unsafe / 135 `asm!`.
+    /// 147,854 LoC / 570 lexical unsafe / 135 `asm!`.
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");
@@ -1030,7 +1032,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135), // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted off merged truth"
         );
     }

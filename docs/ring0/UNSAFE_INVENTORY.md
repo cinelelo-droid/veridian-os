@@ -749,3 +749,19 @@ MAX_IRQ_PROBES` so the union can never drop a verdict row, plus
 the probe/author doc updates); all arms are
 `forbid(unsafe_code)`-rooted or plain-iterator safe code (+0
 lexical unsafe, +0 `asm!`).
+
+## init-r1-corr recount row (2026-09-25 — re-derived post-init-r1-corr)
+
+Re-derived under the stated convention at the lane tree:
+**246 .rs / 147,854 LoC / 570 lexical unsafe / 135 `asm!`** — +27
+LoC net, +0 unsafe, +0 `asm!` over the plat-wire-2 merged figure
+(147,824 / 570 / 135); the init-r1-corr kernel/src delta is the
+R-INIT-REV-1-1 census close-out on the crafted-BootInfo input
+class: `mm/mod.rs` +11 (the `calculate_total_physical`
+`region.start.checked_add(region.size)` + `max_addr.checked_add`
+fail-closed refusals, the initrd/initramfs reserve-arm twins, and
+the census doc comment), `mm/pmm.rs` +16 (the region-start and
+reservation-end align round-ups plus `add_region`'s `start + size`
+free-block-end sites — every operand reachable from crafted
+BootInfo fields); all sites are plain safe code (+0 lexical
+unsafe, +0 `asm!`).

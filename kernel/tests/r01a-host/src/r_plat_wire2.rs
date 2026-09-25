@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 45] = [
+        const FAMILIES: [&str; 46] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -911,6 +911,8 @@ mod tests {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+            "| init-r1-corr |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -941,7 +943,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 48] = [
+        const SUCCESSORS: [&str; 49] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1009,6 +1011,8 @@ mod tests {
             // Re-aim (g22): the toolscript lane lands at END.
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+    // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+    "pub mod r_init_r1_corr;",
             "pub mod r_g22;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",
@@ -1125,7 +1129,7 @@ for l in lib[mine..].lines().skip(1) {
         assert_eq!(
             (files, loc, uns, asm),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624.
+            (246, 147_854, 570, 135), // plat-wire-2: +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted"
         );
         for doc in [UNSAFE_INV, COMP_INV, INVARIANTS] {

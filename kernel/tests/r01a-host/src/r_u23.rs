@@ -739,7 +739,7 @@ mod tests {
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 46] = [
+        const SUCCESSORS: [&str; 47] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -806,6 +806,8 @@ mod tests {
             "pub mod r_vfs2_corr;",
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+    // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
+    "pub mod r_init_r1_corr;",
             // Re-aim (vfs2-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs2_rev1;",
             // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -867,7 +869,7 @@ for m in &mods[mine + 1..] {
             // Re-aim (plat-wire-2): kernel/src cells unchanged by
             // the userland wave — merged truth (246/147,624/570/135).
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            (246, 147_824, 570, 135),
+            (246, 147_854, 570, 135), // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,824 -> 147,854
             "kernel/src recount drifted off merged truth"
         );
     }
