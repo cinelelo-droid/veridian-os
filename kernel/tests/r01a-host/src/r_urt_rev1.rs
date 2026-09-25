@@ -299,7 +299,7 @@ mod tests {
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1421,}").count(), // Re-aim (u33): demand 78
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1422,}").count(), // Re-aim (u33): demand 78
             1,
             "shell stage span must be [1340,1418) exactly once"
         );
@@ -343,14 +343,14 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1421"), // Re-aim (u33): demand 78
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1422"), // Re-aim (u33): demand 78
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1340..1421"), // Re-aim (u31): the merged band grew to demand 80
+            u5.contains("1340..1422"), // Re-aim (u31): the merged band grew to demand 80
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 43] = [
+        const FAMILIES: [&str; 44] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -514,6 +514,8 @@ mod tests {
             "| g22-r1-corr |",
             // Re-aim (U31): the eval lane lands at END.
             "| U31 |",
+            // Re-aim (u32): the posparams row lands at END.
+            "| U32 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -546,7 +548,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 66] = [
+        const SUCCESSORS: [&str; 67] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -633,6 +635,8 @@ mod tests {
     "pub mod r_u31;",
             // Re-aim (g22-r1-corr-rev-1): member restored — union dropped it.
     "pub mod r_g22_r1_corr_rev1;",
+            // Re-aim (u32): the posparams lane lands at END.
+            "pub mod r_u32;",
             "pub mod r_init_audit1;",
             // Re-aim (shell-rev-1): the shell review lands at END.
     "pub mod r_shell_rev1;",

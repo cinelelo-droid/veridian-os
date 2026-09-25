@@ -9,7 +9,7 @@
 //! agents claim `500 + idx*1000`-wide bands, agent-memory untypeds
 //! sit at `1040..=1058` (shared/syscall_abi `AGENT_MEM_UNTYPED_SLOTS`),
 //! the console band ends below them, the shell's staging band sits at
-//! `1340..1421` (the U.20 relocation grown eleven
+//! `1340..1422` (the U.20 relocation grown eleven
 //!     slots at U.30's demand 75 and three more at U.33's
 //!     demand 78 — the a-urt-corr band at
 //! `1065..1128` could not hold the editor's demand 65 in 63 slots;
@@ -106,7 +106,7 @@ pub const SPAWN_DOOR_STACK_PAGES: u64 = 4;
 /// extended to 1340..1409 at a-shell-corr's demand 69,
 /// then 1340..1410 at U.29's demand 70,
 /// then 1340..1415 at U.30's demand 75,
-/// then 1340..1418 at U.33's demand 78, then 1340..1421
+/// then 1340..1418 at U.33's demand 78, then 1340..1422
 /// at the U.31+U.33 merged demand 80).
 pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 

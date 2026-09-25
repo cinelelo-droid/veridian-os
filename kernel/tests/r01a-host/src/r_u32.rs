@@ -307,7 +307,7 @@ mod tests {
         for needle in [
             "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
             "shift[n]-rotatethelivesourceframe'spositionalargs(pastthecountrefuses)",
-            "breakcontinuesourcehistoryodhexdumpxxdstringsshift\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift\"",
         ] {
             assert!(f.contains(needle), "HELP_TEXT missing `{needle}`");
         }
@@ -352,7 +352,7 @@ mod tests {
         // band extended to 1340..1413 at demand 73 (no opt-level pressure).
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains("base:1340,limit:1413"),
+            loader.contains("base:1340,limit:1422"),
             "shell.elf stage_span drifted off 1340..1413"
         );
     }
@@ -574,7 +574,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
+        for n in ["71", "64", "62", "59", "58", "55", "65", "67", "54"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -588,26 +588,26 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
+                src.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54]"),
                 "{file} literal size table not re-derived"
             );
         }
         // r_u23/r_u26's HELP needles carry `shift`.
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings shift"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringsshift",
-            "break continue source history od hexdump xxd strings shift",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift",
+            "break continue source history od hexdump xxd strings case expr let eval shift",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 11406)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 12786)", "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

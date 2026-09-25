@@ -436,7 +436,7 @@ mod tests {
                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |"),
             "the last U-ledger U-row must be a `| U`/`| g` wave row (found: {last})"
         );
         let u20 = rows

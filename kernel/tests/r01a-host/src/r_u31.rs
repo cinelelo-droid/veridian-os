@@ -168,13 +168,13 @@ mod tests {
         // ride with it.
         let loader = flat(&read_anchor("init/src/loader.rs"));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1421,}").count(),
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1422,}").count(),
             1,
             "shell stage span must be [1340,1413) exactly once"
         );
         let u5 = read_anchor("kernel/tests/r01a-host/src/u5_spawn.rs");
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1421"),
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1422"),
             "u5_spawn's mirrored shell stage limit not at demand-73 truth"
         );
         assert!(
@@ -185,7 +185,7 @@ mod tests {
         // headroom, exactly the U.29 comment's surveyed span.
         let pool = read_anchor("init/src/loader/spawn_pool.rs");
         assert!(
-            pool.contains("1340..1421"),
+            pool.contains("1340..1422"),
             "spawn_pool geometry comment not re-derived at U.31"
         );
     }
@@ -205,7 +205,7 @@ mod tests {
         }
         // HELP_TEXT's census row ends `eval` — the last primitive.
         assert!(
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval\""),
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift\""),
             "HELP_TEXT census row missing the eval tail"
         );
         // The dedicated help row is verbatim.
@@ -435,6 +435,7 @@ mod tests {
             last == Some("pub mod r_u31;")
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
                 || last == Some("pub mod r_g22_r1_corr_rev1;")
+                || last == Some("pub mod r_u32;")
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
@@ -511,9 +512,14 @@ mod tests {
                 || last.starts_with("| shell-rev-1 |")
                 || last.starts_with("| a-vfs3-corr |")
                 || last.starts_with("| a-init-corr |")
-                || last.starts_with("| vfs3-rev-1 |"),
+                || last.starts_with("| vfs3-rev-1 |")
+                || last.starts_with("| U32 |"), // Re-aim (u32): the posparams lane lands at END.
             "last U-ledger row is `{last}` — the eval lane's row must end the family"
         );
+        let own = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| U31 "))
+            .expect("own row missing");
         for cell in [
             "u/31-eval",
             "u31-eval.cmd.txt",
@@ -521,7 +527,7 @@ mod tests {
             "r_u31.rs",
             "eval",
         ] {
-            assert!(last.contains(cell), "U31 row missing `{cell}`");
+            assert!(own.contains(cell), "U31 row missing `{cell}`");
         }
         // Ledger history preserved — U29's row still there.
         assert!(
@@ -612,14 +618,16 @@ mod tests {
             "kernel/tests/r01a-host/src/r_vfs_rev1.rs",
         ] {
             let src = read_anchor(file);
-            for needle in ["pub mod r_u31;", "Re-aim (u31)"] {
+            for needle in ["pub mod r_u31;",
+            // Re-aim (u32): the posparams lane lands at END.
+                "pub mod r_u32;"] {
                 assert!(src.contains(needle), "{file} re-aim missing `{needle}`");
             }
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (u31): unions grew +1 again — sizes re-derived.
-        for n in ["70", "63", "61", "58", "57", "54", "64", "66", "53"] {
+        for n in ["71", "64", "62", "59", "58", "55", "65", "67", "54"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -638,7 +646,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (u31): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[70usize, 63, 61, 58, 57, 54, 64, 66, 53]"),
+                src.contains("[71usize, 64, 62, 59, 58, 55, 65, 67, 54]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -646,29 +654,31 @@ mod tests {
         // u26's flat + escaped needles, u28's both, u29's flat).
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings case expr let eval"),
+            u23.contains("break continue source history od hexdump xxd strings case expr let eval shift"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval",
-            "break continue source history od hexdump xxd strings case expr let eval",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift",
+            "break continue source history od hexdump xxd strings case expr let eval shift",
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval",
-            "break continue source history od hexdump xxd strings case expr let eval",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift",
+            "break continue source history od hexdump xxd strings case expr let eval shift",
             "| U31",
             "pub mod r_u31;",
+            // Re-aim (u32): the posparams lane lands at END.
         ] {
             assert!(u28.contains(needle), "r_u28 re-aim missing `{needle}`");
         }
         let u29 = read_anchor("kernel/tests/r01a-host/src/r_u29.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift",
             "pub mod r_u31;",
+            // Re-aim (u32): the posparams lane lands at END.
             "Re-aim (u31)",
         ] {
             assert!(u29.contains(needle), "r_u29 re-aim missing `{needle}`");
@@ -689,11 +699,12 @@ mod tests {
             "(ASTOOL, 2714)",
             "| U31",
             "pub mod r_u31;",
+            // Re-aim (u32): the posparams lane lands at END.
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2714)", "(SHELL, 12481)"] {
+        for needle in ["(ASTOOL, 2714)", "(SHELL, 12786)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

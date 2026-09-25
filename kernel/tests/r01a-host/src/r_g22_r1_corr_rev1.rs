@@ -398,9 +398,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let recv = mods.last().map(|l| l.trim());
-        assert_eq!(
-            recv,
-            Some("pub mod r_g22_r1_corr_rev1;"),
+        assert!(
+            recv == Some("pub mod r_g22_r1_corr_rev1;")
+                || recv == Some("pub mod r_u32;"), // Re-aim (u32): the posparams lane lands at END.
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -421,10 +421,15 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
+        // Re-aim (u32): the posparams lane's row may end — own row rebinds.
         assert!(
-            last.starts_with("| g22-r1-corr-rev-1 |"),
-            "the last U-ledger row is not | g22-r1-corr-rev-1 |: {last}"
+            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |"),
+            "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
+        let own = *rows
+            .iter()
+            .rfind(|l| l.starts_with("| g22-r1-corr-rev-1 |"))
+            .expect("own row missing");
         for m in [
             "rev/g22-r1",
             "rev g22-r1",
@@ -436,7 +441,7 @@ mod tests {
             "R-G22-R1-REV-1-3",
             "REVISE",
         ] {
-            assert!(last.contains(m), "| g22-r1-corr-rev-1 | row missing {m}");
+            assert!(own.contains(m), "| g22-r1-corr-rev-1 | row missing {m}");
         }
         // The corrective's own row is preserved.
         assert!(

@@ -2476,8 +2476,9 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the real demand to 78 (73 PT_LOAD + 4 stack + DDENV) —
     // the band extended three slots upward to 1340..1418,
     // and U.31's eval + U.33's arithmetic carried the merged
-    // demand to 80 — the band lands at 1340..1421,
-    // still inside the same surveyed-free span (the llm idx-1
+    // demand to 80 — the band landed at 1340..1421, and U.32's
+    // positional frame carried the merged demand to 82 — the band
+    // lands at 1340..1422, still inside the same surveyed-free span (the llm idx-1
     // floor at 1500 keeps 82 slots of headroom). The agent
     // bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
@@ -2493,7 +2494,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1421,
+            limit: 1422,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

@@ -311,7 +311,7 @@ mod tests {
         let shell = read_anchor(SHELL_MAIN);
         let boot = flat(fn_body(&shell, "fn u26_rc_boot"));
         assert!(
-            boot.contains("u26_run_file(con,\"rc\",\"tmpfs\",\"rc\",true)"),
+            boot.contains("u26_run_file(con,\"rc\",\"tmpfs\",\"rc\",true,&[])"),
             "u26_rc_boot must run tmp:rc through the shared runner"
         );
         let src = flat(fn_body(&shell, "fn cmd_source"));
@@ -319,12 +319,12 @@ mod tests {
             &src,
             &[
                 "resolve_ns(name)",
-                "u26_run_file(con,\"source\",svc,path,false)",
+                "u26_run_file(con,\"source\",svc,path,false,&args[..argc])",
             ],
         );
         // Usage + the wire name bound are typed refusals.
         for needle in [
-            "refuse_line(con,\"usage:source<name>\");",
+            "refuse_line(con,\"usage:source<name>[args]\");",
             "refuse_line(con,\"source:nameexceedsthe32-bytewirebound\");",
         ] {
             assert!(src.contains(needle), "cmd_source missing `{needle}`");
@@ -338,11 +338,11 @@ mod tests {
         let f = flat(&read_anchor(SHELL_MAIN));
         for needle in [
             "\"source\"|\".\"=>{returncmd_source(con,",
-            "source/.<name>-runafile'slinesthroughtheshell(tmp:rcalsorunsatstartup)",
+            "source/.<name>[args]-runafile'slinesthroughtheshell;argsbind$1..$N$#$@$*(tmp:rcalsorunsatstartup)",
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshift\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -516,7 +516,7 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| U33 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -658,7 +658,8 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_init_rev1;")
                 // Re-aim (u31-merge): the merged successors land at END.
                 || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_u33;") || lib[last_pos..].starts_with("pub mod r_u31;") // Re-aim (g22-r1-corr-rev-1): merged successor.
-        || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;"), // Re-aim (g22-r1-corr-rev-1),
+    // Re-aim (u32): the posparams lane lands at END.
+        || lib[last_pos..].starts_with("pub mod r_g22_r1_corr_rev1;") || lib[last_pos..].starts_with("pub mod r_u32;"), // Re-aim (g22-r1-corr-rev-1)
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -747,7 +748,7 @@ mod tests {
             "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings case expr let eval\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings case expr let eval shift\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }
