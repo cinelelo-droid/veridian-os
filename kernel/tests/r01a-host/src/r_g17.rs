@@ -518,7 +518,8 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 22] = [
+        // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 22+1.
+        const SUCCESSORS: [&str; 23] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -545,6 +546,8 @@ mod tests {
             "pub mod r_g20;",
             // Re-aim (a-shared-corr): successor admitted at END.
             "pub mod r_shared_corr;",
+            // Re-aim (audit-mm-1): successor admitted at END.
+            "pub mod r_mm_audit1;",
         // Re-aim (audit-shell-1): successor admitted at END.
 // Re-aim (llm-rev-1): successor admitted at END.
 // Re-aim (g18-rev-1): successor admitted at END.

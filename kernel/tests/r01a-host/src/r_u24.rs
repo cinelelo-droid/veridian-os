@@ -545,7 +545,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || *last_mod == "pub mod r_g20;"
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || *last_mod == "pub mod r_shared_corr;",
+                || *last_mod == "pub mod r_shared_corr;"
+                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+                || *last_mod == "pub mod r_mm_audit1;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );
     }

@@ -1,0 +1,633 @@
+//! Lane `audit/mm-1` (r_mm_audit1): the 32nd dedicated audit cycle —
+//! `kernel/src/mm/` the whole memory-management cluster (10 files,
+//! 5,471 LoC at tip: vmm 1,886, pmm 1,214, tlb 879, usercopy 323,
+//! user_range 24, tlb_protocol 194, tlb_targets 56, address 382,
+//! frame 150, mod 363 — 64 lexical `unsafe`, 17 `asm!`) PLUS the
+//! address-space authority paths that consume it (cap/space.rs's
+//! vspace twins at 10,788 LoC, init/src/loader.rs's PT_LOAD staging
+//! contract at 4,156 LoC, the syscall map/unmap/protect/anon doors,
+//! the #PF fault-forward machinery, delete_thread's stack reclaim).
+//! Every prior audit crossed pieces of the cluster; none cycled it
+//! (vmm_audit1 was the VIRTUAL MACHINE manager — vcpu/NPT — not the
+//! host MM).
+//!
+//! Verdict `findings-filed` — **0c/2M/3m/5n**. Audit lanes fix nothing
+//! outside their own pins file; the finding pins stand on the
+//! offending shapes verbatim so a fix (or a drift) flips them.
+//!
+//! What the pins prove without booting:
+//!
+//!   * the report exists at `docs/audit-mm-1.md`, names the audited
+//!     tree `2f12ca96`, carries the mandated sections (scope census,
+//!     method, verified-consistent candidates, findings table,
+//!     per-finding F-MM-1-1..10, gates) and files the honest verdict
+//!     `0c/2M/3m/5n`;
+//!   * the cluster census is measured (file list, per-file LoC,
+//!     `unsafe`/`asm!` counts) and pinned verbatim;
+//!   * **F-MM-1-1 major** — `update_vspace_affinity` runs
+//!     `CREATED_VSPACES.try_lock()` (vmm.rs:1498): a contended
+//!     registry silently drops the affinity set for the switching
+//!     CPU, so `destroy_vspace`'s `entry.affinity.load() != 0` guard
+//!     (vmm.rs:1621) can see a running vspace as inactive — through
+//!     the documented non-atomic binder-scan→destroy window
+//!     (syscall/mod.rs:1464-1467) a remote CPU keeps walking page
+//!     tables the PMM has reclaimed (PTE-authority mint via lifecycle
+//!     ordering); the same mask is what lets `translate`/
+//!     `inspect_page`/`validate_user_window` walk tables lock-free;
+//!   * **F-MM-1-2 major** — `map_mmio_region` (vmm.rs:200-222)
+//!     installs/re-flags PTEs with zero TLB invalidation: covered
+//!     2MiB direct-map leaves are split (510-528) and WB→NC|WT leaf
+//!     attr changes persist stale translations on every CPU
+//!     including the initiator;
+//!   * F-MM-1-3 minor — `map_page_no_flush` walks a present PDPT
+//!     entry as a table unconditionally (vmm.rs:503-506): a 1GiB PS
+//!     leaf there would route PT writes into the leaf's phys base;
+//!   * F-MM-1-4 minor — the per-vspace telemetry page installs
+//!     `P|U` without `NO_EXECUTE` (vmm.rs:1105);
+//!   * F-MM-1-5 minor — `copy_to_user_in_vspace`'s
+//!     `REQUIRED_LEAF_FLAGS = W|U` (usercopy.rs:219) checks leaf-
+//!     only U/S vs `validate_user_window`'s every-level contract;
+//!   * F-MM-1-6..10 nits — MAP_ANON unknown map_flags accepted
+//!     silently; `selected[4]` rides `MAX_MAPPINGS`; FRAME_PROTECT's
+//!     unmap→map spans two edit-lock holds; the phys-only
+//!     `generation == 0` destroy arm; the check-then-copy partial-
+//!     write residue;
+//!   * the `| audit-mm-1 |` row is the last row of `## U-ledger`,
+//!     the sidecar exists at the convention path, and
+//!     `pub mod r_mm_audit1;` is lib.rs's last decl;
+//!   * every last-mod/SUCCESSORS/last-row gate this lane's END
+//!     placement trips was re-aimed equal-or-greater with a
+//!     `// Re-aim (audit-mm-1)` marker, and the SUCCESSORS decl
+//!     sizes were re-synced to member counts.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+
+    const REPORT_MD: &str = "docs/audit-mm-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/mm_audit1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const VMM: &str = "kernel/src/mm/vmm.rs";
+    const PMM: &str = "kernel/src/mm/pmm.rs";
+    const TLB: &str = "kernel/src/mm/tlb.rs";
+    const USERCOPY: &str = "kernel/src/mm/usercopy.rs";
+    const USER_RANGE: &str = "kernel/src/mm/user_range.rs";
+    const TLB_PROTOCOL: &str = "kernel/src/mm/tlb_protocol.rs";
+    const TLB_TARGETS: &str = "kernel/src/mm/tlb_targets.rs";
+    const ADDRESS: &str = "kernel/src/mm/address.rs";
+    const FRAME: &str = "kernel/src/mm/frame.rs";
+    const MM_MOD: &str = "kernel/src/mm/mod.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
+    const LOADER: &str = "init/src/loader.rs";
+    const CLAIM_SPAN: &str = "init/src/loader/claim_span.rs";
+    const SYSCALL: &str = "kernel/src/syscall/mod.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const ARCH_SYSCALL: &str = "kernel/src/arch/x86_64/syscall.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        let doc = read_anchor(TRACK_U);
+        let pos = doc
+            .lines()
+            .position(|l| l.trim() == "## U-ledger")
+            .expect("## U-ledger heading missing");
+        doc.lines().skip(pos + 1).collect::<Vec<_>>().join("\n")
+    }
+
+    /// (i) The report exists at the convention path, names the audited
+    /// tree, carries the mandated sections + finding blocks, and files
+    /// the honest verdict counts.
+    #[test]
+    fn report_present_with_sections_and_verdict() {
+        let report = read_anchor(REPORT_MD);
+        for needle in [
+            "2f12ca96",
+            "findings-filed",
+            "0c/2M/3m/5n",
+            "audit/mm-1",
+            "audit-mm-1",
+            "F-MM-1-1",
+            "F-MM-1-10",
+            "update_vspace_affinity",
+            "map_mmio_region",
+            "## Scope",
+            "## Method",
+            "## Findings",
+            "## Gates",
+        ] {
+            assert!(report.contains(needle), "report missing `{needle}`");
+        }
+    }
+
+    /// (ii) Cluster census — the mm/ file set is member-exact and the
+    /// per-file LoC / `unsafe` / `asm!` counts are the measured truth.
+    /// A drift in any count flips the pin (the census is the audit's
+    /// own coverage claim).
+    #[test]
+    fn cluster_census_measured() {
+        // File set — exactly ten members.
+        let mm_dir = repo_root().join("kernel/src/mm");
+        let mut names: Vec<String> = std::fs::read_dir(&mm_dir)
+            .expect("kernel/src/mm unreadable")
+            .filter_map(|e| {
+                let p = e.unwrap().path();
+                p.extension()
+                    .is_some_and(|x| x == "rs")
+                    .then(|| p.file_name().unwrap().to_string_lossy().into_owned())
+            })
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "address.rs",
+                "frame.rs",
+                "mod.rs",
+                "pmm.rs",
+                "tlb.rs",
+                "tlb_protocol.rs",
+                "tlb_targets.rs",
+                "user_range.rs",
+                "usercopy.rs",
+                "vmm.rs"
+            ],
+            "mm/ membership drifted"
+        );
+        // Per-file LoC + lexical unsafe/asm! counts, measured at this head.
+        let cases: [(&str, usize, usize, usize); 10] = [
+            (VMM, 1_886, 21, 8),
+            (PMM, 1_214, 16, 0),
+            (TLB, 879, 20, 4),
+            (USERCOPY, 323, 3, 2),
+            (USER_RANGE, 24, 0, 0),
+            (TLB_PROTOCOL, 194, 0, 0),
+            (TLB_TARGETS, 56, 0, 0),
+            (ADDRESS, 382, 0, 0),
+            (FRAME, 150, 2, 0),
+            (MM_MOD, 363, 2, 3),
+        ];
+        let mut total_loc = 0usize;
+        let mut total_unsafe = 0usize;
+        let mut total_asm = 0usize;
+        for (path, loc, unsafe_n, asm_n) in cases {
+            let src = read_anchor(path);
+            let real_loc = src.lines().count();
+            let real_unsafe = src.matches("unsafe").count();
+            let real_asm = src.matches("asm!").count();
+            assert_eq!(
+                (real_loc, real_unsafe, real_asm),
+                (loc, unsafe_n, asm_n),
+                "{path} census drifted (loc/unsafe/asm!)"
+            );
+            total_loc += loc;
+            total_unsafe += unsafe_n;
+            total_asm += asm_n;
+        }
+        assert_eq!(
+            (total_loc, total_unsafe, total_asm),
+            (5_471, 64, 17),
+            "mm/ cluster totals drifted"
+        );
+        // Consumer census — the authority paths read alongside.
+        assert_eq!(
+            read_anchor(SPACE).lines().count(),
+            10_788,
+            "cap/space.rs census drifted"
+        );
+        assert_eq!(
+            read_anchor(LOADER).lines().count(),
+            4_156,
+            "init/src/loader.rs census drifted"
+        );
+    }
+
+    /// (iii) F-MM-1-1 (major) — `update_vspace_affinity` drops the
+    /// affinity set whenever CREATED_VSPACES is contended: the guard
+    /// `destroy_vspace` consults (`entry.affinity.load() != 0`) can
+    /// then see a CPU actually running the vspace as inactive. Pins
+    /// the try_lock shape, the guard, and the switch-site call order
+    /// (affinity update precedes the pending/active publish + CR3
+    /// install).
+    #[test]
+    fn f_mm_1_1_affinity_trylock_drop() {
+        let vmm = read_anchor(VMM);
+        assert!(
+            vmm.contains("if let Some(mut registry) = CREATED_VSPACES.try_lock() {"),
+            "update_vspace_affinity no longer drops on contention — re-audit F-MM-1-1"
+        );
+        assert!(
+            flat(&vmm).contains("ifentry.root==root&&entry.affinity.load()!=0{"),
+            "destroy_vspace's active-affinity guard moved — re-audit F-MM-1-1"
+        );
+        // The guard never consults the TLB tracker's atomic registries.
+        let guard_window = &vmm[vmm.find("pub fn destroy_vspace").unwrap()..];
+        assert!(
+            !guard_window[..guard_window.len().min(6_000)]
+                .contains("ACTIVE_VSPACES"),
+            "destroy_vspace consults ACTIVE_VSPACES — re-audit F-MM-1-1"
+        );
+        // Switch sites still route affinity through the droppable call.
+        for (path, site) in [
+            (ARCH_SYSCALL, "crate::mm::vmm::update_vspace_affinity(old_vspace, new_vspace, cpu as usize);"),
+            (SCHED, "crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);"),
+        ] {
+            let src = read_anchor(path);
+            assert!(
+                src.contains(site),
+                "{path} switch site no longer calls update_vspace_affinity"
+            );
+        }
+    }
+
+    /// (iv) F-MM-1-2 (major) — `map_mmio_region` installs PTEs (and can
+    /// split a covering direct-map leaf / change leaf attrs to NC|WT)
+    /// with zero TLB invalidation anywhere in the region install.
+    #[test]
+    fn f_mm_1_2_mmio_install_no_invalidation() {
+        let vmm = read_anchor(VMM);
+        let start = vmm
+            .find("pub fn map_mmio_region")
+            .expect("map_mmio_region missing");
+        let end = vmm[start + 8..]
+            .find("\n}")
+            .map(|i| start + 8 + i)
+            .unwrap_or(vmm.len());
+        let body = &vmm[start..end.min(vmm.len())];
+        assert!(
+            body.contains("vmm.map_page_no_flush(virt, p, flags)"),
+            "map_mmio_region's no-flush install moved"
+        );
+        for forbidden in ["invlpg", "flush_vspace_invalidations", "broadcast_tlb_shootdown", "mov cr3"] {
+            assert!(
+                !body.contains(forbidden),
+                "map_mmio_region gained {forbidden} — F-MM-1-2 may be fixed, re-audit"
+            );
+        }
+    }
+
+    /// (v) F-MM-1-3 (minor) — `map_page_no_flush` walks a present PDPT
+    /// entry as a table without consulting PS: a 1GiB leaf would direct
+    /// subsequent PD/PT writes into the leaf's phys base. The PD level
+    /// below does check `pte_huge` — the asymmetry is the pin.
+    #[test]
+    fn f_mm_1_3_pdpt_ps_leaf_walked_as_table() {
+        let vmm = read_anchor(VMM);
+        assert!(
+            flat(&vmm).contains(
+                "if!PageTable::pte_present(pdpt.entries[pdpt_idx]){letframe=self.alloc_zeroed_table().ok_or(\"pagetableOOM\")?;pdpt.entries[pdpt_idx]=frame.as_u64()|PageFlags::TABLE_FLAGS.0;}letpd=Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));"
+            ),
+            "PDPT present-entry walk shape changed — re-audit F-MM-1-3"
+        );
+    }
+
+    /// (vi) F-MM-1-4 (minor) — the telemetry page is installed
+    /// `PRESENT|USER` with no `NO_EXECUTE`: an executable user page
+    /// over the kernel-owned telemetry frame in every new vspace.
+    #[test]
+    fn f_mm_1_4_telemetry_page_executable() {
+        let vmm = read_anchor(VMM);
+        assert!(
+            flat(&vmm).contains("letpte_flags=PageFlags::PRESENT|PageFlags::USER;"),
+            "telemetry page flags changed — re-audit F-MM-1-4"
+        );
+        assert!(
+            flat(&vmm).contains("constTELEMETRY_USER_VA:u64=crate::loader::TELEMETRY_USER_VA;"),
+            "telemetry VA single-source moved"
+        );
+    }
+
+    /// (vii) F-MM-1-5 (minor) — `copy_to_user_in_vspace` checks leaf-
+    /// only WRITABLE|USER while `validate_user_window` requires U/S at
+    /// every walked level — the explicit-vspace door carries the weaker
+    /// contract.
+    #[test]
+    fn f_mm_1_5_leaf_only_us_check() {
+        let uc = read_anchor(USERCOPY);
+        assert!(
+            uc.contains(
+                "const REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits();"
+            ),
+            "REQUIRED_LEAF_FLAGS changed — re-audit F-MM-1-5"
+        );
+        // The sibling's every-level contract still stands for contrast.
+        assert!(
+            uc.contains(".all(|entry| entry & PageFlags::USER.bits() != 0);"),
+            "validate_user_window's every-level U/S check moved"
+        );
+    }
+
+    /// (viii) F-MM-1-6..10 — the nit set, each on its verbatim anchor.
+    #[test]
+    fn f_mm_1_nits() {
+        let sys = read_anchor(SYSCALL);
+        let vmm = read_anchor(VMM);
+        let uc = read_anchor(USERCOPY);
+
+        // F-MM-1-6: SYS_VSPACE_MAP_ANON reads frame.rdx and masks only
+        // WRITE/EXEC — the sibling doors' KNOWN_BITS refusal is absent.
+        let anon = &sys[sys.find("SYS_VSPACE_MAP_ANON => {").unwrap()..];
+        let anon_body = &anon[..anon.find("SYS_VIRTIO_SETUP_QUEUE").unwrap_or(anon.len())];
+        assert!(
+            anon_body.contains("let map_flags = frame.rdx;"),
+            "MAP_ANON flag read moved — re-audit F-MM-1-6"
+        );
+        assert!(
+            !anon_body.contains("FRAME_MAP_KNOWN_BITS"),
+            "MAP_ANON gained a known-bits refusal — F-MM-1-6 may be fixed"
+        );
+
+        // F-MM-1-7: selected[4] literal rides MAX_MAPPINGS=4.
+        assert_eq!(
+            sys.matches("let mut selected = [None; 4];").count(),
+            2,
+            "the literal-4 selected arrays moved — re-audit F-MM-1-7"
+        );
+        let space = read_anchor(SPACE);
+        assert!(
+            space.contains("const MAX_MAPPINGS: usize = 4;"),
+            "MAX_MAPPINGS left 4 — F-MM-1-7's coupling drifted"
+        );
+
+        // F-MM-1-8: FRAME_PROTECT unmaps then re-maps across two
+        // edit-lock holds.
+        assert!(
+            flat(&sys).contains("vmm.unmap_page_expect(mapped_virt,frame_obj.phys_base()){")
+                && flat(&sys).contains("vmm.map_page(mapped_virt,frame_obj.phys_base(),page_flags)"),
+            "FRAME_PROTECT's unmap→map pair moved — re-audit F-MM-1-8"
+        );
+
+        // F-MM-1-9: phys-only destroy arm — generation 0 on an
+        // untracked root proceeds with no ownership consult.
+        assert!(
+            flat(&vmm).contains("ifgeneration!=0{returnErr(\"vspaceincarnationunknown\");}"),
+            "destroy_vspace's phys-only arm changed — re-audit F-MM-1-9"
+        );
+
+        // F-MM-1-10: validate-then-copy — the recovery window covers
+        // faults, but partial prefix writes are already committed.
+        assert!(
+            uc.contains("validate_user_window(user_ptr, dst.len(), false)?;")
+                && uc.contains("validate_user_window(user_ptr, src.len(), true)?;"),
+            "usercopy validate→copy sequencing moved — re-audit F-MM-1-10"
+        );
+    }
+
+    /// (ix) Verified-consistent anchors — the shapes the audit reasoned
+    /// sound and closed on: shootdown CR3-reload covers every size
+    /// class; stale-mark consume at the switch; unmap_expect phys-match;
+    /// stage_demand measured + fitted preflight; W^X decode; the
+    /// cap_owns_phys leaf skip. Pins here flip on regressions.
+    #[test]
+    fn verified_consistent_anchors_hold() {
+        let tlb = read_anchor(TLB);
+        assert!(
+            tlb.contains("mov {}, cr3") && tlb.contains("mov cr3, {}"),
+            "shootdown IPI no longer does a full CR3 reload"
+        );
+        let sched = read_anchor(SCHED);
+        assert!(
+            sched.contains("entry.tcb.tlb_stale.swap(false, Ordering::Acquire)"),
+            "tlb_stale consume moved off the switch path"
+        );
+        assert!(
+            flat(&sched).contains("let_cap_space=crate::cap::space::CAP_SPACE.lock();"),
+            "delete_thread's stack reclaim lost the CAP_SPACE hold"
+        );
+        let loader = read_anchor(LOADER);
+        assert!(
+            flat(&loader).contains(
+                "letstage_demand=elf_pages+DOMAIN_STACK_PAGES+1;if!claim_span::stage_demand_fits(spec.stage_span,stage_demand){"
+            ),
+            "stage demand preflight moved — re-audit the staging contract"
+        );
+        assert!(
+            flat(&loader).contains("base:1340,") && flat(&loader).contains("limit:1405,"),
+            "the shell stage window moved — re-audit staging bounds"
+        );
+        let cs = read_anchor(CLAIM_SPAN);
+        assert!(
+            flat(&cs).contains("span.base.checked_add(demand_pages)") && flat(&cs).contains("<=span.limit"),
+            "stage_demand_fits arithmetic changed"
+        );
+        let space = read_anchor(SPACE);
+        assert!(
+            space.contains("const MAX_MAPPINGS: usize = 4;"),
+            "MAX_MAPPINGS drifted"
+        );
+    }
+
+    /// (x) `| audit-mm-1 |` lands at `## U-ledger` END; the report +
+    /// sidecar carry the run's fields.
+    #[test]
+    fn ledger_row_at_end_and_sidecar() {
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| audit-mm-1 |"),
+            "the last U-ledger row is not | audit-mm-1 |: {last}"
+        );
+        for m in [
+            "audit/mm-1",
+            "audit mm-1:",
+            "docs/audit-mm-1.md",
+            "r_mm_audit1",
+            "mm_audit1.cmd.txt",
+            "0c/2M/3m/5n",
+        ] {
+            assert!(last.contains(m), "| audit-mm-1 | row missing {m}");
+        }
+        let s = read_anchor(SIDECAR);
+        for m in [
+            "TIMESTAMP",
+            "BRANCH",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "r01a-host",
+            "check-abi-freeze",
+            "veridian-kernel",
+        ] {
+            assert!(s.contains(m), "sidecar missing {m}");
+        }
+    }
+
+    /// (xi) `pub mod r_mm_audit1;` is lib.rs's last `pub mod`.
+    #[test]
+    fn own_mod_at_lib_end() {
+        let lib = read_anchor(LIB_RS);
+        let last = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .last()
+            .expect("no pub mod lines");
+        assert_eq!(
+            last.trim(),
+            "pub mod r_mm_audit1;",
+            "the last lib.rs mod is not r_mm_audit1 or a successor"
+        );
+        // The Re-aim marker sits above this lane's mod.
+        let pos = lib.rfind("pub mod r_mm_audit1;").unwrap();
+        assert!(
+            lib[..pos].contains("Re-aim (audit-mm-1)"),
+            "lib.rs missing the Re-aim (audit-mm-1) marker"
+        );
+    }
+
+    /// (xii) kernel/src recount cell — merged truth carried verbatim
+    /// (this lane touches no kernel/src bytes): 246 .rs / 147,636 LoC /
+    /// 570 lexical unsafe / 135 `asm!`.
+    #[test]
+    fn recount_cells_merged_truth() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_636, 570, 135),
+            "kernel/src recount drifted off merged truth"
+        );
+    }
+
+    /// (xiii) Re-aim census — every last-mod/SUCCESSORS/last-row gate
+    /// this lane's END placement trips was repaired at equal-or-greater
+    /// strength and carries a `// Re-aim (audit-mm-1)` marker (or the
+    /// admission itself); every SUCCESSORS decl size was re-synced to
+    /// its member count.
+    #[test]
+    fn re_aims_equal_or_greater() {
+        // SUCCESSORS unions — every file whose union must admit this
+        // lane's END mod carries the membership + marker.
+        for f in [
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u23.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("\"pub mod r_mm_audit1;\""),
+                "{f}: r_mm_audit1 successor not admitted"
+            );
+            assert!(
+                s.contains("Re-aim (audit-mm-1)"),
+                "{f}: missing the Re-aim (audit-mm-1) marker"
+            );
+        }
+        // Last-mod disjunctions — every gate naming the prior END mod
+        // admits r_mm_audit1.
+        for f in [
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_g18_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u24.rs",
+            "kernel/tests/r01a-host/src/r_u25.rs",
+            "kernel/tests/r01a-host/src/r_u26.rs",
+            "kernel/tests/r01a-host/src/r_u27.rs",
+            "kernel/tests/r01a-host/src/r_u28.rs",
+            "kernel/tests/r01a-host/src/r_shared_audit1.rs",
+            "kernel/tests/r01a-host/src/r_shared_corr.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("r_mm_audit1"),
+                "{f}: last-mod gate missing the audit-mm-1 admission"
+            );
+            assert!(
+                s.contains("Re-aim (audit-mm-1)"),
+                "{f}: last-mod admission missing the marker"
+            );
+        }
+        // Last-row ledger gates admit `| audit-mm-1` (or a quoted
+        // `| audit-` prefix admission).
+        // (The `| audit-`/`| a-`/`| U`-family gates already admit
+        // this row — only the five gates that tripped carry the
+        // explicit admission.)
+        for f in [
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+            "kernel/tests/r01a-host/src/r_s_audit2.rs",
+            "kernel/tests/r01a-host/src/r_shared_audit1.rs",
+            "kernel/tests/r01a-host/src/r_shared_corr.rs",
+        ] {
+            let s = read_anchor(f);
+            assert!(
+                s.contains("audit-mm-1"),
+                "{f}: last-row gate missing the audit-mm-1 admission"
+            );
+        }
+        // The SUCCESSORS-size census tables re-derived +1.
+        let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        for n in [42usize, 35, 33, 30, 29, 26, 36, 38, 25] {
+            assert!(
+                pw2.contains(&format!("{n})")),
+                "r_plat_wire2_rev size table lost the +1 re-aim"
+            );
+        }
+        let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
+        assert!(
+            c1.contains("[42usize, 35, 33, 30, 29, 26, 36, 38, 25]"),
+            "r_llm_corr1's SUCCESSORS size mirror lost the +1 re-aim"
+        );
+    }
+
+    /// (xiv) findings-filed summary — the verdict line in one place.
+    #[test]
+    fn findings_filed() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("0c/2M/3m/5n"), "verdict tally drifted");
+        for id in [
+            "F-MM-1-1", "F-MM-1-2", "F-MM-1-3", "F-MM-1-4", "F-MM-1-5",
+            "F-MM-1-6", "F-MM-1-7", "F-MM-1-8", "F-MM-1-9", "F-MM-1-10",
+        ] {
+            assert!(report.contains(id), "report missing {id}");
+        }
+    }
+}

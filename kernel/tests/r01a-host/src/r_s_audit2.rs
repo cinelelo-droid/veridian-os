@@ -587,7 +587,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's row may end.
                 || last_row.contains("| g20 |")
                 // Re-aim (a-shared-corr): the corrective lane's row may end.
-                || last_row.contains("| a-shared-corr |"),
+                || last_row.contains("| a-shared-corr |")
+                // Re-aim (audit-mm-1): the mm audit's row lands at END.
+                || last_row.contains("| audit-mm-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

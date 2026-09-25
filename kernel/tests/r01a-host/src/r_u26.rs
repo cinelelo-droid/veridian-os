@@ -581,7 +581,9 @@ mod tests {
                 // Re-aim (g20): the repair lane's mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_g20;")
                 // Re-aim (a-shared-corr): the corrective lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_shared_corr;"),
+                || lib[last_pos..].starts_with("pub mod r_shared_corr;")
+                // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+                || lib[last_pos..].starts_with("pub mod r_mm_audit1;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
