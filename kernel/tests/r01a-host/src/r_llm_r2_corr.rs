@@ -229,6 +229,8 @@ mod tests {
                     || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || last.trim() == "pub mod r_fp1;"
                     || last.trim() == "pub mod r_evid_corr;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
@@ -637,7 +639,7 @@ mod tests {
         // table now reads the post-corrective sizes.
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
-        for n in ["48", "41", "39", "36", "35", "32", "42", "44", "31"] {
+        for n in ["49", "42", "40", "37", "36", "33", "43", "45", "32"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

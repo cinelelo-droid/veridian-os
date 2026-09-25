@@ -688,7 +688,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 35] = [
+        const SUCCESSORS: [&str; 36] = [
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
             "pub mod r_plat_wire_rev1;",
@@ -743,6 +743,8 @@ mod tests {
                 "pub mod r_evid1;",
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 "pub mod r_evid_corr;",
+                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+                "pub mod r_fp1;",
 
         
         ];

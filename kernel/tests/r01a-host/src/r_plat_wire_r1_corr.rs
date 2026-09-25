@@ -337,7 +337,7 @@ mod tests {
             .expect("my mod missing");
         assert!(rev1_pos < mine, "r_plat_wire_r1_corr not after r_plat_wire_rev1");
         // Re-aim (u22): successor lanes append whitelisted mods.
-        const SUCCESSORS: [&str; 31] = [
+        const SUCCESSORS: [&str; 32] = [
             "pub mod r_u22;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -388,6 +388,8 @@ mod tests {
                 "pub mod r_evid1;",
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 "pub mod r_evid_corr;",
+                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+                "pub mod r_fp1;",
 
         
         ];

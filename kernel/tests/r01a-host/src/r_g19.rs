@@ -459,6 +459,8 @@ mod tests {
                     || last.starts_with("| U29 |")
                     || last.starts_with("| audit-evid-1 |")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the audit lane row lands at END.
+                    || last.starts_with("| audit-fp-1 |")
                     || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
@@ -579,6 +581,8 @@ mod tests {
                     || last == Some("pub mod r_u29;")
                     || last == Some("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || last == Some("pub mod r_fp1;")
                     || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
@@ -661,7 +665,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [48usize, 41, 39, 36, 35, 32, 42, 44, 31] {
+        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -669,7 +673,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
-        assert!(c1.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"));
+        assert!(c1.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

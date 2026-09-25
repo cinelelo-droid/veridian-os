@@ -404,6 +404,8 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u29;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid1;")
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
@@ -470,7 +472,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [48usize, 41, 39, 36, 35, 32, 42, 44, 31] {
+        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -478,7 +480,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
-        assert!(c1.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"));
+        assert!(c1.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",

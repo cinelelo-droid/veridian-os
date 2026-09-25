@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 48] = [
+        const SUCCESSORS: [&str; 49] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -440,6 +440,8 @@ mod tests {
                 "pub mod r_evid1;",
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                 "pub mod r_evid_corr;",
+                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+                "pub mod r_fp1;",
 
         
         ];

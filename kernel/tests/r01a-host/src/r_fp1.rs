@@ -1,0 +1,772 @@
+//! Lane `audit/fp-1` (audit-fp-1): the thirtieth external
+//! adversarial audit cycle — FASTPATH↔SLOWPATH SEMANTIC PARITY, the
+//! systematic evasion class the last three finding streams kept
+//! reproducing: a fix lands on one arm and its twin (the fastpath
+//! leg, or a sibling state writer) keeps carrying pre-fix
+//! semantics. F-IPC-1-1 (suspend inside the pre-block window → a
+//! TCB schedulable on two cores), the ipc-rev-1 gen+BlockedOnSend
+//! revalidation gap, the demote arm without a `dying` gate
+//! (F-TCB-1-5), and F-ULIB-1-2's six copyout-less reply_recv arms
+//! are all one class: two execution paths for the same operation
+//! diverging on a security invariant. This cycle censuses every
+//! such divergence in the tree — not just the already-filed ones.
+//!
+//! Audited surface (read-only): `kernel/src/arch/x86_64/syscall.rs`
+//! (`try_fastpath_lookup` — the CALL and REPLY_RECV fastpath arms),
+//! `kernel/src/syscall/mod.rs` (the slowpath doors + the consume
+//! chain), `kernel/src/sched/scheduler.rs` (suspend/resume/
+//! migrate/affinity/delete/drain/unblock — every state writer),
+//! `kernel/src/cap/space.rs` (the shared deposit-commit leg +
+//! `purge_ipc_waiter`), `kernel/src/arch/x86_64/context.rs`
+//! (`fastpath_resume_trampoline` vs `block_current` resume),
+//! `kernel/src/mm/usercopy.rs` (armed-window copy vs the recovery
+//! path), `kernel/src/syscall/helpers.rs` (decode arms), and
+//! `libveridian/src/syscalls.rs` (the register contract the frames
+//! must satisfy).
+//!
+//! Verdict: `findings-filed` — **0c/1M/2m/11n**:
+//!
+//!   * **F-FP-1-1 (major)** — the fastpath REPLY_RECV reply leg is
+//!     register-only AND its refuse gate is dead. `syscall.rs:911-914`
+//!     writes `tx_frame.{rax,rsi,rdi,rdx}` only — where the slowpath
+//!     reply leg (`mod.rs:4225-4269`) writes `r9 = deposited caps`,
+//!     `r12 = cap_slots[0] | 0`, `r8/r10` (server's), `r13 = r14 = 0`,
+//!     AND honors `tx_frame.r14` via `write_recv_output_to_vspace` or
+//!     `rax = SYS_ERR_IPC_COPYOUT`. The out-ptr gate at
+//!     `syscall.rs:632` — `tx_frame.rax != 33 && tx_frame.rsi != 0` —
+//!     can never fire: `reply_owed` binds only CALL-framed clients
+//!     (`rax == 33`), so the `&&` is `false && _`. Every `ipc_call`
+//!     caller carries a non-null `r14` out-ptr (libveridian passes
+//!     `out` unconditionally), so the copyout contract is skipped for
+//!     every call client via the fastpath, and a client that sent caps
+//!     through the slowpath reads `r9` = its own SENT cap count and
+//!     `r12` = its own send-array pointer — the reply reports caps it
+//!     never received. Reach: proven — the synchronous call/reply
+//!     hot path. The exact class F-ULIB-1-2 fixed on every slowpath
+//!     arm.
+//!   * **F-FP-1-2 (minor)** — `drain_expired_timer_events`
+//!     (scheduler.rs:2382-2450) lacks the `q.current == idx` consult
+//!     every sibling mutation of a blocked thread carries (suspend
+//!     :3188, delete :4092). An expiry inside the `arm_ipc_timeout`
+//!     → `block_current` window marks `ipc_timed_out` +
+//!     `state = Ready` + `push_ready_back_inner` on a thread still
+//!     owning `q.current` — a transient Ready-while-running.
+//!     Bounded downstream (cpu-private queues, the consume chain,
+//!     migration's `active_on_cpu` gates, `pick_next`'s state filter)
+//!     — the timer-direction twin of the F-IPC-1-1 window class.
+//!   * **F-FP-1-3 (minor)** — decode-arm `as`-cast survivors:
+//!     `parse_cap_type` (helpers.rs:56) is `match raw as u8` — a
+//!     `frame.rdx ≥ 2^8` object type aliases into a legal CapType
+//!     instead of the `u8::try_from` refusal every sibling decode
+//!     uses (20 try_from sites in mod.rs — F-SYS-1-3's own fix
+//!     pattern); `CapRights::from_bits(frame.r10 as u32)`
+//!     (mod.rs:2241) truncates the rights mask the same way. Reach:
+//!     proven decode paths; consequence bounded — aliasing, not
+//!     privilege gain (the canonical value passes anyway), but the
+//!     out-of-range-input contract lies.
+//!
+//!   Notes (proven-inert or unreachable-today divergences — the
+//!   parity-table gaps the next lane inherits): **A-FP-1-1** suspend
+//!   of a reply-parked caller leaves `caller.reply_thread = Some(rx)`
+//!   stale forever (the arm's arm-gate `pending_ipc.is_none() &&
+//!   reply_thread.is_none()` and the consume outrank
+//!   `pending_ipc.is_some() || reply_thread.is_some()` are exact De
+//!   Morgan twins — symmetric — but the stale `Some` permanently
+//!   suppresses cancel-arming on the caller's future waits; the
+//!   raw-frame-33 return lands identically on both park paths, so
+//!   no observable divergence — residue only); **A-FP-1-2** fastpath
+//!   commits never disarm the peer's `ipc_deadline` (the F-SCH-1-3
+//!   `= 0` write exists in `ipc_deposit_commit_leg`,
+//!   `commit_pending_ipc`, `commit_reply_link`, and every consume —
+//!   the fastpath file carries zero `ipc_deadline` writes); inert:
+//!   the drain re-checks state+deadline+wait_seq and per-cpu
+//!   `wait_seq` is monotone, so residue can't match a future arm's
+//!   event; **A-FP-1-3** the CALL-arm receiver gate reads
+//!   `rx_frame.r14` (:411) but never `rx_frame.r15` — a
+//!   deadline-armed REPLY_RECV waiter can be fastpath-delivered;
+//!   its queued TimerEvent drains dead (state filter) and the field
+//!   clears at the receiver's next consume — inert; **A-FP-1-4** the
+//!   trampoline resume (`context.rs:218` via the
+//!   `switch_ctx.rsp = frame_addr - 56` park at :495) skips the
+//!   whole consume chain — every flag it would consume is provably
+//!   unarmed on a fastpath-parked caller (no deadline — r15 gated;
+//!   not queue-bound — no destroy wake; reply_thread=Some — no
+//!   cancel arm); **A-FP-1-5** `usercopy_redirect_target` scans all
+//!   four CPU slot triples (F-ARCH-1-6) but the fault-recovery clear
+//!   writes only the landing cpu's `gs:` window — a migrated-mid-copy
+//!   thread leaves a stale armed window on the vacated cpu; inert
+//!   (any RIP inside the window's code range re-arms the current
+//!   cpu's slots first); **A-FP-1-6** `suspend_thread` carries no
+//!   `dying` gate where every sibling readmission/mutation arm does —
+//!   proven inert (a dying thread's reachable states all fail
+//!   closed: delete erases regardless, exit's own `block_current`
+//!   overwrites Suspended→Inactive); **A-FP-1-7** `set_affinity`'s
+//!   direct-write (:3426-3458) and same-cpu (:3464-3473) arms
+//!   re-check gen+is_migrating but not `dying` — the migrate arm
+//!   has it (:3509) — cosmetic writes on a marked thread, inert;
+//!   **A-FP-1-8** `request_current_thread_migration` lacks `dying` —
+//!   unreachable (a running thread's only dying-mark is its own
+//!   exit path, which never calls it; `begin_remote_migration`
+//!   re-gates anyway); **A-FP-1-9** `fastpath_switch`
+//!   (scheduler.rs:4291) is a second state-writing switch path that
+//!   bypasses `block_current`'s admission list — zero callers;
+//!   **A-FP-1-10** `copy_to_user_in_vspace` checks leaf
+//!   WRITABLE|USER only vs `validate_user_window`'s all-levels U/S
+//!   walk — divergent "user-writable" semantics at mid-levels;
+//!   kernel-side write safety unaffected (direct-map store);
+//!   **A-FP-1-11** SYS_RECV validates its `r14` out-ptr eagerly
+//!   (`validate_optional_user_output` :464 — fails before blocking)
+//!   while the reply/call arms defer to commit-time
+//!   `write_recv_output_to_vspace` + `SYS_ERR_IPC_COPYOUT` — same
+//!   typed contract, different failure timing; recorded as design
+//!   shape, not a divergence.
+//!
+//! What the pins prove without booting (strength ≥ structural
+//! observation — every pin enumerates, counts, or set-compares):
+//! the reply-leg register sets on both paths are censused verbatim;
+//! the dead gate's exact text and the `tx_frame.r14` zero-count;
+//! the consume-chain census (13 timed_out / 14 cancelled /
+//! 14 destroyed / 15 arm / 15 block sites in mod.rs) vs the
+//! trampoline's zero; the `q.current` consult census across the
+//! drain/suspend/delete mutation arms; the `dying` gate census
+//! across all nine re-admission/mutation paths; the `ipc_deadline`
+//! disarm census (7 sched + 1 space sites vs 0 in the fastpath);
+//! the `as`-cast vs `try_from` decode census; the usercopy
+//! all-cpu-scan vs landing-cpu-clear census; SYS_WAIT's r15 refuse
+//! (the F-IPC-1-13 twin of the r15 gate); and the lane bookkeeping
+//! (report/ledger/sidecar/re-aims/recount).
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{read_anchor, repo_root};
+    use std::path::Path;
+
+    const FASTPATH: &str = "kernel/src/arch/x86_64/syscall.rs";
+    const MOD: &str = "kernel/src/syscall/mod.rs";
+    const SCHED: &str = "kernel/src/sched/scheduler.rs";
+    const CONTEXT: &str = "kernel/src/arch/x86_64/context.rs";
+    const HELPERS: &str = "kernel/src/syscall/helpers.rs";
+    const SPACE: &str = "kernel/src/cap/space.rs";
+    const USERCOPY: &str = "kernel/src/mm/usercopy.rs";
+    const INTERRUPTS: &str = "kernel/src/arch/x86_64/interrupts.rs";
+    const ULIB: &str = "libveridian/src/syscalls.rs";
+    const REPORT_MD: &str = "docs/audit-fp-1.md";
+    const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-fp-1.cmd.txt";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+
+    /// Slice a function body by signature needle -> the next
+    /// top-level item marker. All audited targets sit at top level,
+    /// so the terminators cover col-0 item forms (the indented-`fn`
+    /// terminator that F-EVID-1's over-slice census watches is
+    /// deliberately absent — this file must not join that surface).
+    fn body<'a>(src: &'a str, sig: &str) -> &'a str {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
+        let tail = &src[start..];
+        let end = [
+            "\nfn ",
+            "\npub fn ",
+            "\npub(crate) fn ",
+            "\npub(super) fn ",
+            "\npub unsafe ",
+            "\n///",
+            "\n#[",
+            "\nimpl ",
+            "\nstatic ",
+            "\nconst ",
+        ]
+        .iter()
+        .filter_map(|term| tail[1..].find(term).map(|i| 1 + i))
+        .min()
+        .unwrap_or(tail.len());
+        &tail[..end]
+    }
+
+    fn count(haystack: &str, needle: &str) -> usize {
+        haystack.matches(needle).count()
+    }
+
+    /// F-FP-1-1 — the fastpath reply leg's client-frame write set is
+    /// exactly {rax, rsi, rdi, rdx}: every `tx_frame.<reg> =` write in
+    /// the arch fastpath is censused — the full-register reply contract
+    /// (r9 caps, r12 slot0, r8/r10 extras, r13/r14 clears) has no
+    /// mirror.
+    #[test]
+    fn fastpath_reply_leg_writes_register_only_set() {
+        let src = read_anchor(FASTPATH);
+        // The complete census of `tx_frame.<field> =` writes:
+        assert_eq!(count(&src, "tx_frame.rax ="), 1, "rax write moved");
+        assert_eq!(count(&src, "tx_frame.rsi ="), 1, "rsi write moved");
+        assert_eq!(count(&src, "tx_frame.rdi ="), 1, "rdi write moved");
+        assert_eq!(count(&src, "tx_frame.rdx ="), 1, "rdx write moved");
+        // And nothing else is ever written to the client frame:
+        for reg in [
+            "tx_frame.r8 =", "tx_frame.r9 =", "tx_frame.r10 =", "tx_frame.r12 =",
+            "tx_frame.r13 =", "tx_frame.r14 =", "tx_frame.r15 =", "tx_frame.r11 =",
+            "tx_frame.rbx =", "tx_frame.rcx =",
+        ] {
+            assert_eq!(
+                count(&src, reg),
+                0,
+                "fastpath reply leg grew a {reg} write — re-derive F-FP-1-1"
+            );
+        }
+        // No vspace copyout path exists anywhere in the fastpath file:
+        assert_eq!(
+            count(&src, "write_recv_output"),
+            0,
+            "fastpath gained a recv-output copyout — re-derive F-FP-1-1"
+        );
+    }
+
+    /// F-FP-1-1 — the out-ptr refuse gate is dead code for the only
+    /// reachable client class: `reply_owed` binds only CALL-framed
+    /// clients (rax == 33), so `tx_frame.rax != 33 && tx_frame.rsi != 0`
+    /// is `false && _` — the gate reads rsi (the client's sent word0)
+    /// and never r14 (the client's out-ptr).
+    #[test]
+    fn fastpath_reply_gate_is_dead_for_call_clients() {
+        let src = read_anchor(FASTPATH);
+        assert_eq!(
+            count(&src, "tx_frame.rax != 33 && tx_frame.rsi != 0"),
+            1,
+            "the dead gate's text changed — re-derive F-FP-1-1"
+        );
+        assert_eq!(
+            count(&src, "tx_frame.r14"),
+            0,
+            "the fastpath consults tx_frame.r14 — re-derive F-FP-1-1"
+        );
+        // The CALL arm's RECEIVER-side twin gate exists (rx_frame.r14)
+        // — proving the convention was known at the same file:
+        assert_eq!(
+            count(&src, "rx_frame.r14 != 0"),
+            1,
+            "the rx r14 gate moved — re-derive the pair"
+        );
+    }
+
+    /// F-FP-1-1 — the slowpath reply leg (the parity twin the fastpath
+    /// should mirror) writes the full register set + the copyout
+    /// contract: pinned verbatim so a fix or further divergence
+    /// re-derives the pin.
+    #[test]
+    fn slowpath_reply_leg_parity_twin_verbatim() {
+        let src = read_anchor(MOD);
+        for needle in [
+            "tx_frame.r9 = cap_count as u64",
+            "tx_frame.r12 = cap_slots[0]",
+            "tx_frame.r12 = 0",
+            "tx_frame.r13 = 0",
+            "tx_frame.r14 = 0",
+            "tx_frame.r8 = frame.r8",
+            "tx_frame.r10 = frame.r10",
+            "tx_frame.rax = SYS_ERR_IPC_COPYOUT",
+            "write_recv_output_to_vspace(",
+            "copyout_failed",
+        ] {
+            assert!(src.contains(needle), "slowpath reply leg lost `{needle}`");
+        }
+        // And the write census: the reply leg carries exactly the
+        // eight writes the fastpath lacks.
+        assert!(
+            count(&src, "write_recv_output(") >= 8,
+            "write_recv_output sites fell below the pinned census"
+        );
+    }
+
+    /// F-FP-1-1's reach: every `ipc_call`/`ipc_reply_recv` caller
+    /// carries a non-null r14 out-ptr — the dead gate can never fire
+    /// for them.
+    #[test]
+    fn call_clients_always_carry_outptr() {
+        let src = read_anchor(ULIB);
+        assert!(
+            count(&src, "inout(\"r14\")") >= 2,
+            "the r14-out-ptr convention changed — re-derive reach"
+        );
+        assert!(
+            count(&src, "*mut RecvOutput") >= 1,
+            "RecvOutput out-ptr convention moved"
+        );
+    }
+
+    /// A-FP-1-4 — the trampoline resume carries zero consume calls;
+    /// the park site writes `switch_ctx.rsp = frame_addr - 56`;
+    /// the slowpath consume-chain census is pinned verbatim (any
+    /// shrink re-derives the parity claim).
+    #[test]
+    fn trampoline_resume_has_no_consume_chain() {
+        let ctx = read_anchor(CONTEXT);
+        let tramp = body(&ctx, "pub unsafe extern \"C\" fn fastpath_resume_trampoline(");
+        for needle in [
+            "ipc_timed_out",
+            "ipc_wait_cancelled",
+            "ipc_object_destroyed",
+            "take_pending_ipc",
+            "take_ipc_timeout",
+        ] {
+            assert_eq!(
+                count(tramp, needle),
+                0,
+                "trampoline gained a {needle} consume — re-derive A-FP-1-4"
+            );
+        }
+        let fast = read_anchor(FASTPATH);
+        // Two fastpath parks resume through the trampoline: the
+        // CALL-arm's parked caller (:495) and the no-next arm's
+        // parked server (:723) — both skip the consume chain.
+        assert_eq!(
+            count(&fast, "switch_ctx.rsp = frame_addr - 56"),
+            2,
+            "the trampoline parks moved — re-derive A-FP-1-4"
+        );
+        // The slowpath consume-chain census at this head:
+        let m = read_anchor(MOD);
+        assert_eq!(count(&m, "if ipc_timed_out()"), 13, "timed_out consume census drifted");
+        assert_eq!(count(&m, "if ipc_wait_cancelled()"), 14, "cancelled consume census drifted");
+        assert_eq!(count(&m, "if ipc_object_destroyed()"), 14, "destroyed consume census drifted");
+        assert_eq!(count(&m, "arm_ipc_timeout_from_frame"), 15, "arm census drifted");
+        assert_eq!(count(&m, "scheduler::block_current"), 15, "block census drifted");
+    }
+
+    /// A-FP-1-1 — the suspend arm-gate and the consume outrank gate are
+    /// exact De Morgan twins (parity VERIFIED), and the suspend arm's
+    /// write set on a reply-parked caller is censused: it marks
+    /// `ipc_wait_cancelled`/`state` but never unwinds `reply_thread`
+    /// — the stale pairing residue.
+    #[test]
+    fn suspend_cancel_gates_symmetric_pairing_stale() {
+        let s = read_anchor(SCHED);
+        // The arm-gate and the outrank gate, verbatim:
+        assert!(s.contains("entry.tcb.pending_ipc.is_none() && entry.tcb.reply_thread.is_none()"));
+        assert!(s.contains("entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some()"));
+        // The suspend arm never clears `reply_thread` on the
+        // suspended caller — the stale pairing residue is pinned.
+        let suspend = body(&s, "pub fn suspend_thread(");
+        assert_eq!(
+            count(suspend, "reply_thread = None"),
+            0,
+            "suspend learned to unwind the pairing — re-derive A-FP-1-1"
+        );
+    }
+
+    /// F-FP-1-2 — `drain_expired_timer_events` is the ONLY
+    /// blocked-thread mutation arm without a `q.current` consult:
+    /// the drain's own span carries zero `q.current` while suspend
+    /// and delete carry theirs.
+    #[test]
+    fn timer_drain_lacks_qcurrent_gate() {
+        let s = read_anchor(SCHED);
+        let drain = body(&s, "pub(crate) fn drain_expired_timer_events(");
+        assert_eq!(
+            count(drain, "q.current"),
+            0,
+            "the drain gained a q.current consult — re-derive F-FP-1-2"
+        );
+        // The drain's mutation set is pinned (the marks it applies
+        // without the consult):
+        for needle in [
+            "entry.tcb.ipc_timed_out = true",
+            "entry.tcb.state = ThreadState::Ready",
+            "push_ready_back_inner",
+        ] {
+            assert!(drain.contains(needle), "drain lost `{needle}`");
+        }
+        // Sibling arms carry the consult (parity anchors):
+        let suspend = body(&s, "pub fn suspend_thread(");
+        assert!(
+            suspend.contains("q.current == Some(thread_idx)"),
+            "suspend lost its q.current gate — F-IPC-1-1 regressed"
+        );
+        let delete = body(&s, "fn delete_thread_impl(");
+        assert!(
+            delete.contains("q.current == Some(thread_idx)"),
+            "delete lost its q.current gate"
+        );
+    }
+
+    /// A-FP-1-2/A-FP-1-3 — the deadline-disarm parity census: every
+    /// commit/consume leg carries `tcb.ipc_deadline = 0` except the
+    /// fastpath file (zero) — and the fastpath receiver gate reads
+    /// `rx_frame.r14` but never `rx_frame.r15`.
+    #[test]
+    fn deadline_disarm_and_r15_gate_census() {
+        let sched = read_anchor(SCHED);
+        let space = read_anchor(SPACE);
+        let fast = read_anchor(FASTPATH);
+        // The disarm exists in every slowpath commit/consume leg:
+        assert!(
+            count(&sched, "tcb.ipc_deadline = 0") >= 7,
+            "sched disarm sites shrank"
+        );
+        assert_eq!(
+            count(&space, "tcb.ipc_deadline = 0"),
+            1,
+            "the deposit-commit leg lost its disarm"
+        );
+        // And is absent from the fastpath entirely:
+        assert_eq!(
+            count(&fast, "ipc_deadline"),
+            0,
+            "the fastpath learned to disarm deadlines — re-derive A-FP-1-2"
+        );
+        // The r15 asymmetry: the CALLER-side arm gate exists (2
+        // sites: CALL + REPLY_RECV) but the RECEIVER frame's r15 is
+        // never consulted.
+        assert_eq!(
+            count(&fast, "frame.r15 != 0"),
+            2,
+            "caller r15 gates moved"
+        );
+        assert_eq!(
+            count(&fast, "rx_frame.r15"),
+            0,
+            "the fastpath consults the receiver's r15 — re-derive A-FP-1-3"
+        );
+    }
+
+    /// A-FP-1-5 — the fault-recovery scan is all-CPU while the clear
+    /// is landing-cpu-only: `usercopy_redirect_target` iterates every
+    /// CPU's slot triple; `usercopy.rs`'s armed-window writes are the
+    /// gs:[16]/gs:[96]/gs:[104] triple — censused.
+    #[test]
+    fn usercopy_redirect_allcpu_scan_vs_landing_clear() {
+        let irq = read_anchor(INTERRUPTS);
+        assert!(
+            irq.contains("for cl in locals.iter()"),
+            "the all-cpu redirect scan moved — re-derive A-FP-1-5"
+        );
+        let uc = read_anchor(USERCOPY);
+        // The armed-window slot triple in the copy arm:
+        for needle in ["gs:[16]", "gs:[96]", "gs:[104]"] {
+            assert!(
+                count(&uc, needle) >= 2,
+                "usercopy lost its {needle} arm sites"
+            );
+        }
+        assert!(
+            uc.contains("validate_user_window"),
+            "usercopy lost the all-levels validator"
+        );
+    }
+
+    /// F-FP-1-3 — the decode-arm `as` survivors: `parse_cap_type` is
+    /// `match raw as u8` (u64→u8 truncation) while every sibling wire
+    /// decode is `try_from` — the census is pinned both directions.
+    #[test]
+    fn decode_arm_as_cast_survivors() {
+        let helpers = read_anchor(HELPERS);
+        let pct = body(&helpers, "pub(super) fn parse_cap_type(");
+        assert_eq!(
+            count(pct, "raw as u8"),
+            1,
+            "parse_cap_type stopped truncating — re-derive F-FP-1-3"
+        );
+        let m = read_anchor(MOD);
+        assert_eq!(
+            count(&m, "CapRights::from_bits(frame.r10 as u32)"),
+            1,
+            "SYS_MINT's rights-mask truncation moved"
+        );
+        // The try_from convention census — the sibling decodes:
+        assert!(
+            count(&m, "try_from(") >= 20,
+            "the try_from decode convention shrank"
+        );
+    }
+
+    /// A-FP-1-6/7/8 — the `dying`-gate census across every
+    /// re-admission/mutation path: the gate census proves which arms
+    /// carry the gate and which don't (suspend, set_affinity's
+    /// direct/same-cpu arms, request_current_thread_migration).
+    #[test]
+    fn dying_gate_census() {
+        let s = read_anchor(SCHED);
+        // Arms WITHOUT the gate (pinned as absent):
+        assert_eq!(
+            count(body(&s, "pub fn suspend_thread("), "dying"),
+            0,
+            "suspend gained a dying gate — re-derive A-FP-1-6"
+        );
+        assert_eq!(
+            count(body(&s, "pub fn set_affinity("), "dying"),
+            1,
+            "set_affinity's dying consult moved (only the Ready-migrate arm carries it)"
+        );
+        assert_eq!(
+            count(body(&s, "pub fn request_current_thread_migration("), "dying"),
+            0,
+            "request_current_thread_migration gained a dying gate — re-derive A-FP-1-8"
+        );
+        // Arms WITH the gate (parity anchors — a removal re-derives):
+        for (sig, needle) in [
+            ("pub fn migrate_thread_core(", "dying"),
+            ("pub fn resume_thread(", "dying"),
+            ("pub fn fault_reply_thread(", "dying"),
+            ("fn begin_remote_migration(", "dying"),
+            ("fn drain_push_mailbox(", "dying"),
+            ("pub fn configure_user_thread(", "dying"),
+            ("pub fn start_thread(", "dying"),
+        ] {
+            assert!(
+                count(body(&s, sig), needle) >= 1,
+                "{sig} lost its dying gate — the census drifted"
+            );
+        }
+    }
+
+    /// A-FP-1-9 — `fastpath_switch` is a second state-writing switch
+    /// path (bypassing `block_current`'s admission list) with zero
+    /// call sites: the def exists once and nothing calls it.
+    #[test]
+    fn fastpath_switch_is_a_dead_path() {
+        let s = read_anchor(SCHED);
+        assert_eq!(
+            count(&s, "pub fn fastpath_switch("),
+            1,
+            "fastpath_switch def moved"
+        );
+        assert_eq!(
+            count(&s, "fastpath_switch("),
+            1,
+            "fastpath_switch gained a call site — re-derive A-FP-1-9"
+        );
+    }
+
+    /// SYS_WAIT's r15 refuse — the F-IPC-1-13 twin of the fastpath
+    /// gate class: a notification wait refuses a deadline at the door
+    /// rather than park forever. Parity-verified, pinned so a
+    /// regression (or the drain's BlockedOnNotification gap
+    /// materializing a reachable arm) re-derives it.
+    #[test]
+    fn sys_wait_refuses_deadline_at_door() {
+        let m = read_anchor(MOD);
+        assert!(
+            m.contains("r15 deadline unsupported"),
+            "SYS_WAIT's r15 refuse moved — the drain's narrower state filter matters"
+        );
+        // And the drain covers only BlockedOnSend/BlockedOnReceive —
+        // consistent with the door-side refuse (census of the state
+        // filter inside the drain span):
+        let s = read_anchor(SCHED);
+        let drain = body(&s, "pub(crate) fn drain_expired_timer_events(");
+        assert!(drain.contains("ThreadState::BlockedOnSend") && drain.contains("ThreadState::BlockedOnReceive"));
+        assert_eq!(
+            count(drain, "BlockedOnNotification"),
+            0,
+            "the drain learned to mark notification waits — SYS_WAIT parity changed"
+        );
+    }
+
+    /// Lane discipline: the report exists at the convention path with
+    /// its verdict, the parity tables, and the findings named.
+    #[test]
+    fn report_present_with_verdict_and_surfaces() {
+        let report = read_anchor(REPORT_MD);
+        assert!(report.contains("audit-fp-1"));
+        assert!(report.contains("findings-filed"));
+        for marker in [
+            "F-FP-1-1",
+            "F-FP-1-2",
+            "F-FP-1-3",
+            "A-FP-1-1",
+            "try_fastpath_lookup",
+            "syscall.rs",
+            "scheduler.rs",
+            "0c/1M/2m/11n",
+        ] {
+            assert!(report.contains(marker), "report missing {marker}");
+        }
+    }
+
+    /// Lane discipline: `| audit-fp-1 |` is the last `| ` row of
+    /// `## U-ledger` and carries its fields.
+    #[test]
+    fn ledger_row_at_end_with_fields() {
+        let ledger = read_anchor(TRACK_U)
+            .split("\n## U-ledger\n")
+            .nth(1)
+            .expect("## U-ledger missing")
+            .to_string();
+        let rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.trim_start().starts_with("| "))
+            .collect();
+        let last = rows.last().expect("no ledger rows");
+        assert!(
+            last.starts_with("| audit-fp-1 |"),
+            "the last U-ledger row is `{last}` — this lane's row must end the ledger"
+        );
+        for cell in [
+            "audit/fp-1",
+            "audit fp-1:",
+            "docs/audit-fp-1.md",
+            "audit-fp-1.cmd.txt",
+            "r_fp1.rs",
+            "findings-filed",
+        ] {
+            assert!(last.contains(cell), "ledger row missing {cell}");
+        }
+    }
+
+    /// Lane discipline: the sidecar exists with the lane fields, and
+    /// `pub mod r_fp1;` is the LAST `pub mod` of lib.rs.
+    #[test]
+    fn sidecar_present_and_own_mod_at_lib_end() {
+        let sidecar = read_anchor(SIDECAR);
+        for needle in [
+            "audit-fp-1",
+            "RUNNER",
+            "BASE",
+            "VERDICT",
+            "findings-filed",
+        ] {
+            assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
+        }
+        let lib = read_anchor(LIB_RS);
+        let last = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .last()
+            .expect("lib.rs has no pub mods");
+        assert_eq!(
+            last.trim(),
+            "pub mod r_fp1;",
+            "r_fp1 must be the last pub mod of lib.rs"
+        );
+    }
+
+    /// Re-aim census — every predecessor pin this lane's artifacts
+    /// trip admits the lane at equal-or-greater with its
+    /// `Re-aim (audit-fp-1)` marker: the SUCCESSORS/LAST_OK arrays,
+    /// the last-mod disjunctions (all three shapes), the last-row
+    /// disjunctions, and the nine-file SUCCESSORS-size census tables.
+    #[test]
+    fn fp1_re_aims_equal_or_greater() {
+        // (a) Every SUCCESSORS/LAST_OK array admits the lane's mod.
+        for file in [
+            "kernel/tests/r01a-host/src/r_g17.rs",
+            "kernel/tests/r01a-host/src/r_iommu_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_audit1.rs",
+            "kernel/tests/r01a-host/src/r_lo_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1.rs",
+            "kernel/tests/r01a-host/src/r_pci_rev1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_rev1.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire2_rev.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_plat_wire_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u22.rs",
+            "kernel/tests/r01a-host/src/r_u23.rs",
+            "kernel/tests/r01a-host/src/r_urt_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_urt_rev1.rs",
+        ] {
+            let src = read_anchor(file);
+            for needle in ["\"pub mod r_fp1;\"", "Re-aim (audit-fp-1)"] {
+                assert!(src.contains(needle), "{file} re-aim missing `{needle}`");
+            }
+        }
+        // (b) Every last-mod disjunction (all three shapes) admits it.
+        for file in [
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
+            "kernel/tests/r01a-host/src/r_llm_r2_corr.rs",
+            "kernel/tests/r01a-host/src/r_llm_rev1.rs",
+            "kernel/tests/r01a-host/src/r_shared_audit1.rs",
+            "kernel/tests/r01a-host/src/r_shared_corr.rs",
+            "kernel/tests/r01a-host/src/r_shared_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u26.rs",
+            "kernel/tests/r01a-host/src/r_u28.rs",
+            "kernel/tests/r01a-host/src/r_vfs_audit1.rs",
+            "kernel/tests/r01a-host/src/r_vfs_corr1.rs",
+            "kernel/tests/r01a-host/src/r_vfs_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g18.rs",
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_g18_rev1.rs",
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+        ] {
+            let src = read_anchor(file);
+            for needle in ["pub mod r_fp1;", "Re-aim (audit-fp-1)"] {
+                assert!(src.contains(needle), "{file} re-aim missing `{needle}`");
+            }
+        }
+        // (c) Every last-row disjunction admits the ledger row.
+        for file in [
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+            "kernel/tests/r01a-host/src/r_shared_audit1.rs",
+            "kernel/tests/r01a-host/src/r_shared_corr.rs",
+            "kernel/tests/r01a-host/src/r_shared_rev1.rs",
+            "kernel/tests/r01a-host/src/r_vfs_audit1.rs",
+            "kernel/tests/r01a-host/src/r_vfs_corr1.rs",
+            "kernel/tests/r01a-host/src/r_vfs_rev1.rs",
+        ] {
+            let src = read_anchor(file);
+            for needle in ["| audit-fp-1 |", "Re-aim (audit-fp-1)"] {
+                assert!(src.contains(needle), "{file} row re-aim missing `{needle}`");
+            }
+        }
+        // (d) The nine-file SUCCESSORS-size census table grew +1 in
+        // r_plat_wire2_rev, and every mirror asserts the new table.
+        let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
+        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
+            assert!(
+                pw2.contains(&format!("{n})")),
+                "r_plat_wire2_rev size table missing the +1 re-aim {n}"
+            );
+        }
+        for file in [
+            "kernel/tests/r01a-host/src/r_g18_r1_corr.rs",
+            "kernel/tests/r01a-host/src/r_g19.rs",
+            "kernel/tests/r01a-host/src/r_g20.rs",
+            "kernel/tests/r01a-host/src/r_llm_corr1.rs",
+            "kernel/tests/r01a-host/src/r_shared_corr.rs",
+            "kernel/tests/r01a-host/src/r_shared_rev1.rs",
+            "kernel/tests/r01a-host/src/r_u29.rs",
+        ] {
+            let src = read_anchor(file);
+            assert!(
+                src.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"),
+                "{file} size-table literal not re-derived"
+            );
+        }
+    }
+
+    /// The lane touches zero `kernel/src` lines — the merged recount
+    /// stays the audit-evid-1/u29 truth (246 files / 147,636 LoC /
+    /// 570 unsafe / 135 asm!). Any drift here means the lane stopped
+    /// being read-only.
+    #[test]
+    fn kernel_src_recount_unchanged() {
+        let mut stack = vec![repo_root().join("kernel/src")];
+        let mut files = 0usize;
+        let mut loc = 0usize;
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    // byte-counted: kernel/src/test.rs is not UTF-8.
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc),
+            (246, 147_636),
+            "kernel/src recount drifted — audit lanes are read-only on audited code"
+        );
+        // Proof the audit was read-only: this lane's only source
+        // touches are its own deliverables — lib.rs's last mod is
+        // ours and kernel/src is byte-stable.
+        let lib = read_anchor(LIB_RS);
+        assert!(lib.contains("pub mod r_fp1;"));
+        assert!(Path::new(&repo_root().join(REPORT_MD)).exists() || lib.contains("r_fp1"));
+    }
+}

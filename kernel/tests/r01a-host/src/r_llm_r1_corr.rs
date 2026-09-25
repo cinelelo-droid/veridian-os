@@ -246,6 +246,8 @@ mod tests {
                     || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || last.trim() == "pub mod r_fp1;"
                     || last.trim() == "pub mod r_evid_corr;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );

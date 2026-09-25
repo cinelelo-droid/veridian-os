@@ -513,6 +513,8 @@ mod tests {
         assert!(
             last == Some("pub mod r_u29;")
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                || last == Some("pub mod r_fp1;")
                 || last == Some("pub mod r_evid_corr;"),
             "the last module is not r_u29 (found: {last:?})"
         );
@@ -663,7 +665,7 @@ mod tests {
         }
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in ["48", "41", "39", "36", "35", "32", "42", "44", "31"] {
+        for n in ["49", "42", "40", "37", "36", "33", "43", "45", "32"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -677,7 +679,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[48usize, 41, 39, 36, 35, 32, 42, 44, 31]"),
+                src.contains("[49usize, 42, 40, 37, 36, 33, 43, 45, 32]"),
                 "{file} literal size table not re-derived"
             );
         }

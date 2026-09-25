@@ -603,6 +603,8 @@ mod tests {
                 || last_row.contains("| U29 |")
                 || last_row.contains("| audit-evid-1 |")
                 // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                // Re-aim (audit-fp-1): the audit lane row lands at END.
+                || last_row.contains("| audit-fp-1 |")
                 || last_row.contains("| a-evid-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );

@@ -296,6 +296,8 @@ mod tests {
                     || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || last.trim() == "pub mod r_fp1;"
                     || last.trim() == "pub mod r_evid_corr;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
@@ -791,7 +793,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [48usize, 41, 39, 36, 35, 32, 42, 44, 31] {
+        for n in [49usize, 42, 40, 37, 36, 33, 43, 45, 32] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

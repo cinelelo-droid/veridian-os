@@ -353,16 +353,24 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-evid-corr |"),
+            last.starts_with("| a-evid-corr |")
+                // Re-aim (audit-fp-1): the fastpath-parity audit lane's row lands at END.
+                || last.starts_with("| audit-fp-1 |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
+        // Re-aim (audit-fp-1): a successor row ends the ledger — check our own row.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| a-evid-corr |"))
+            .expect("own ledger row missing");
         for needle in [
             "corr/evid-1",
             "AUDIT-REPORT-EVID-1.md",
             "a-evid-corr.cmd.txt",
             "F-EVID-1-1",
         ] {
-            assert!(last.contains(needle), "ledger row missing {needle}");
+            assert!(mine.contains(needle), "ledger row missing {needle}");
         }
     }
 
@@ -401,9 +409,10 @@ mod tests {
             .lines()
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_evid_corr;"),
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;")
+                // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;"),
             "r_evid_corr is not the last module"
         );
         assert_eq!(

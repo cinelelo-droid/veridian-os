@@ -597,6 +597,8 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_u29;")
                     || lib[last_pos..].starts_with("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_fp1;")
                     || lib[last_pos..].starts_with("pub mod r_evid_corr;"),
             "the last mod must be r_u26's or a successor's"
         );

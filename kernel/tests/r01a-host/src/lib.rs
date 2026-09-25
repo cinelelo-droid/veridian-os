@@ -1244,7 +1244,6 @@ pub mod r02bi3af0w_pm_timer;
 pub mod r02bi3af0e_enable;
 
 
-
 #[path = "../../../src/arch/x86_64/smp_bootstrap_model.rs"]
 pub mod r02b_model;
 
@@ -7901,7 +7900,6 @@ pub mod u7_demos;
 // rollback), and the three spawned evidence programs' source shape.
 pub mod u_corr2;
 
-
 // ─── Phase 38.1 (p38/1-machinery): the A-38-1 machinery — the
 // chunk-granular claim mint (one IoMem cap per maximal admitted
 // aligned {12,21,30} chunk of a declared window; the e1000/vblk
@@ -8649,7 +8647,6 @@ pub mod r_i2_corr;
 // shapes for the architect.
 pub mod r_i_rev3;
 
-
 // Lane `audit/cap-1` (audit-cap-1): the seventh external audit cycle
 // — the kernel capability heart: CARL rights lattice + mint, CSpace/CNode
 // machinery, CDT/revoke bound, transfer preconditions, generation/epoch,
@@ -8677,7 +8674,6 @@ pub mod r_d3_audit1;
 // stale-gen refusal, free-before-clear, curated claim masks, recorded
 // bounds, funnel parity comments); audit/review pins re-aimed.
 pub mod r_cap_corr;
-
 
 // Lane `contrib-4` (contrib/stack-4): the final contribution-
 // experience polish — docs/GOVERNANCE.md (the audit->corrective->
@@ -9527,7 +9523,6 @@ pub mod r_plat_wire2_rev;
 //   test verb, loop machinery, bounds, R-U-4/pipe-census exclusions, ledger+runner.
 pub mod r_u23;
 
-
 // Lane `audit/llm-1` (audit-llm-1): the twenty-sixth external
 // audit — second pass over the AI engine stack (assist_engine
 // decode/model/tokenizer forward impls + engine + sampler +
@@ -9712,7 +9707,6 @@ pub mod r_s_audit2;
 // chain census wherever read verbs live.
 pub mod r_g19;
 
-
 /// audit-shared-1 (r_shared_audit1): the 27th external cycle —
 /// `shared/` the whole crate (door/error census, the toolcall wire,
 /// contract codecs, bound literals, twin-const parity, generation
@@ -9798,4 +9792,20 @@ pub mod r_evid1;
 // membership + gate mirror, re-aim coverage of every flipped pin.
 pub mod r_u29;
 
+// audit-fp-1 — the thirtieth external audit cycle: FASTPATH↔SLOWPATH
+// semantic parity (the systematic twin-arm evasion class). Censuses
+// every two-path divergence: the fastpath reply leg's register-only
+// write set + dead out-ptr gate (F-FP-1-1), the timer drain's
+// missing q.current consult (F-FP-1-2), decode `as`-cast survivors
+// (F-FP-1-3), and the eleven inert notes (deadline disarm, r15
+// receiver gate, trampoline consume skip, dying-gate holes,
+// usercopy residue, dead fastpath_switch, leaf-only U/S).
+// Pins: reply-leg register-set census, dead-gate text, slowpath
+// parity twin verbatim, consume-chain census, q.current/dying gate
+// censuses, deadline-disarm census, decode census, usercopy census,
+// SYS_WAIT r15 refuse, ledger-END + sidecar + own-mod-END + re-aim
+// coverage of every flipped pin.
+
 pub mod r_evid_corr;
+
+pub mod r_fp1;

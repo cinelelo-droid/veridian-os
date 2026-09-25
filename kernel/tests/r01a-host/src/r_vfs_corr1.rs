@@ -496,6 +496,8 @@ mod tests {
                     || last.starts_with("| U29 |")
                     || last.starts_with("| audit-evid-1 |")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the audit lane row lands at END.
+                    || last.starts_with("| audit-fp-1 |")
                     || last.starts_with("| a-evid-corr |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
@@ -561,6 +563,8 @@ mod tests {
                     || last.trim() == "pub mod r_u29;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+                    // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
+                    || last.trim() == "pub mod r_fp1;"
                     || last.trim() == "pub mod r_evid_corr;",
             "the last lib.rs mod is not r_vfs_corr1"
         );
