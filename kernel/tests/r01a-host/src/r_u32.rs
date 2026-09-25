@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */,  // Re-aim (g22-r2-corr)
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -577,7 +577,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["76", "69", "67", "64", "63", "60", "70", "72", "59"] {
+        for n in ["77", "70", "68", "65", "64", "61", "71", "73", "60"] { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -591,7 +591,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[76usize, 69, 67, 64, 63, 60, 70, 72, 59]"),
+                src.contains("[77usize, 70, 68, 65, 64, 61, 71, 73, 60]"),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }

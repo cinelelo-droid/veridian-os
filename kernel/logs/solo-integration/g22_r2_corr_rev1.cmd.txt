@@ -1,0 +1,73 @@
+TIMESTAMP: 2026-09-25T15:30Z
+RUNNER: devin lane g22-r2-corr-rev-1 (adversarial REVIEW — read-only on source;
+        permitted pin re-aims at equal-or-greater strength only)
+BASE: hoplite/parion-f1e092d0 @ f42e3533 (g22-r2-corr corrective merge)
+BRANCH: rev/g22-r2-corr
+COMMITS: rev g22-r2-corr-1: adversarial review of the g22-r2-corr corrective — ×1
+SCOPE:  tail_dollar_sourced coverage vs u19_expand grammar; two-byte `$(`
+        nbuf-marker consumers; from_utf8(tail) `-c` parity end-to-end;
+        SCRIPT_CAP arming on every path reaching the interactive re-gate;
+        minted-Mutating gate existence; r_g22_r2_corr.rs pin strength.
+METHOD: full grammar sweep of u19_expand vs the sourced alphabet
+        (ascii-alpha|_|{|(); every nbuf marker read audited for 1-byte
+        vs 2-byte $( semantics; dispatch byte-slice parity traced
+        NUL/invalid-UTF8 inclusive; SCRIPT_CAP arm/disarm bracket
+        verified on all dispatch-entry paths incl. nested
+        source/$(/eval/xargs/case/pipe; live tc::script_gate /
+        tc::run_line_ok tuples for every finding.
+PINS:   kernel/tests/r01a-host/src/r_g22_r2_corr_rev1.rs — 9 tests;
+        findings R-G22-R2-REV-1-1 (major, eval mints ungated verbs
+        inside script|), -2 (minor, run-side history arm keeps
+        space-trim), -3 (minor, run-side echo tail admits `>`-mints),
+        -4 (nit, positional forms safe by reachability not splice);
+        closed-holes stay gated; verbatim mechanism needles; own
+        artifacts census; kernel/src zero-drift recount.
+RE-AIMS: lib.rs END mod + END U-ledger row admit
+        | g22-r2-corr-rev-1 | / pub mod r_g22_r2_corr_rev1; —
+        last-mod/last-row disjunctions extended (r_u22, r_shell_rev1,
+        r_g22_r2_corr, r_g22_r1_corr, r_g22_r1_corr_rev1, r_g22_rev1,
+        r_u35), SUCCESSORS/LAST_OK decl counts re-derived in 15 files,
+        (file,n) recount tuples bumped in 8 verifier files —
+        all `// Re-aim (g22-r2-corr-rev-1)` marked, equal-or-greater.
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+     TAIL: running 4914 tests … test result: ok. 4895 passed;
+          0 failed; 19 ignored; 0 measured; 0 filtered out;
+          finished in 5.48s   (baseline 4886 + 9 new r_g22_r2_corr_rev1 pins)
+  2. bash tools/check-abi-freeze.sh
+     TAIL: PASS: frozen surface identical to committed manifest
+  3. cargo check -p veridian-kernel
+     TAIL: warning: `veridian-kernel` (bin "veridian-kernel") generated
+          529 warnings (run `cargo fix --bin "veridian-kernel" -p
+          veridian-kernel` to apply 43 suggestions)
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.56s
+VERDICT: REVISE — 0 critical / 1 major / 2 minor / 1 nit.
+        The adversarial review of the r2 corrective at f42e3533:
+        R-G22-R2-REV-1-1 (M) `eval` mints ungated verbs inside `script|`
+        — script_head_class names no `eval` (ReadOnly), cmd_eval
+        re-enters dispatch_line on the joined args with NO census, and
+        the REV-1-1 SCRIPT_CAP re-gate refuses Interactive mints only;
+        `eval rm`, `eval 'source tmp:f'`, `eval 'rm;ls'`,
+        `xargs eval …`, `eval echo hi $x` (`>`-mint behind the join)
+        all run mutation verbs with zero consent; the corrective's own
+        pin at r_g22_r2_corr.rs:342 asserts the shape ReadOnly under
+        "inner dispatch refuses" — false, enshrining the hole.
+        R-G22-R2-REV-1-2 (m) run_line_gate's depth≠0 `history` arm kept
+        the space-only trim REV-1-2 replaced in script_stage_class —
+        `$(history -c\t)` inside [[tool:run]] admits what dispatch
+        trim() fires as `-c`.
+        R-G22-R2-REV-1-3 (m) the run gate admits `$(echo $x)`-shaped
+        tails inside spans — no `>`-mint arm at either depth;
+        var-carried `>` mints into u14_write_gate inside a consented
+        line (the channel tail_dollar_sourced guards script-side only).
+        R-G22-R2-REV-1-4 (n) positional `$N`/`$@`/`$*`/`$#` ReadOnly is
+        safe by reachability (frames arm only via Mutating source
+        rows), not by the doc's "fixed splice" claim — class right,
+        reason wrong.
+        Sound: two-byte `$(` marker (no consumer reads one-byte
+        semantics; 79-byte line cap < 86-byte nbuf so the pair cannot
+        split), `-c` census/dispatch parity end-to-end incl.
+        NUL/invalid-UTF8, SCRIPT_CAP arming on every row path, the
+        tool-run alphabet's immunity to minted heads (non-membership
+        refuses by construction).

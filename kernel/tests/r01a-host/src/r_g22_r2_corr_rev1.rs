@@ -1,0 +1,593 @@
+//! r_g22_r2_corr_rev1 — g22-r2-corr adversarial-review pins
+//! (rev/g22-r2-corr): merged-truth verification of docs/g22-r2-corr.md
+//! at f42e3533. Verdict REVISE — 0c/1M/2m/1n.
+//!
+//! R-G22-R2-REV-1-1 (M): `eval` heads are ReadOnly at every census
+//! (script_head_class names no `eval`), but `cmd_eval` re-enters
+//! `dispatch_line` on the joined args — `eval rm tmp:v`,
+//! `eval 'source tmp:f'`, `eval 'rm;ls'`, `xargs eval …`,
+//! `if eval rm …; then` all mint verbs with NO union gate. The
+//! REV-1-1 SCRIPT_CAP re-gate refuses only minted Interactive heads
+//! (`eval edit` refuses mid-run); Mutating mints have no gate at any
+//! layer — plus `eval echo hi $x` carries `>` into echo's post-strip
+//! scan behind eval's join (a second expansion the tail rule never
+//! sees). The corrective's own sanction pin asserts `eval rm tmp:v`
+//! → ReadOnly under "inner dispatch refuses" — the claim is FALSE
+//! (inner dispatch RUNS the verb); the pin enshrines the hole.
+//!
+//! R-G22-R2-REV-1-2 (m): `run_line_gate`'s depth≠0 `history` arm
+//! kept the space-only trim REV-1-2 replaced with Unicode `trim()`
+//! in `script_stage_class` — `$(history -c\t)` inside a
+//! `[[tool:run]]` line admits a `-c` dispatch's `trim()` will fire
+//! (arg `-c\t` ≠ `-c` at the census arm; `\t` survives the tag
+//! window). Same parity gap, sibling site, unfixed.
+//!
+//! R-G22-R2-REV-1-3 (m): the run gate admits `$(echo $x)`/`$(echo $1)`
+//! tails inside spans — `run_subst_verb_ok` lets `echo` in with no
+//! `>`-mint tail arm at either depth, so var-carried `>` mints into
+//! `u14_write_gate` inside a consented span while `ls $(echo 'a>b')`
+//! refuses (raw `>` is quote-blind at depth≠0). The channel
+//! `tail_dollar_sourced` guards script-side is absent run-side.
+//!
+//! R-G22-R2-REV-1-4 (n): `$N`/`$@`/`$*`/`$#` ReadOnly is the right
+//! class today but for reachability, not the doc's "fixed splice"
+//! reason — those forms read the live `source` frame
+//! (`u32_pos`/`u32_pos_joined`/`u32_pos_count`), caller-controlled
+//! sourced bytes; safe only because arming a frame needs a Mutating
+//! `source` row inside `script|`.
+//!
+//! Verified SOUND: the two-byte `$(` marker (nbuf 86 > row 79 — both
+//! bytes always land; `(` is inert in head/tail/assign/case reads),
+//! `-c` parity end-to-end incl. NUL/invalid-UTF8 (both sides resolve
+//! non-match; the bad-byte arm covers non-printables), SCRIPT_CAP
+//! armed on every row path incl. nested source/$(/eval/case/pipe,
+//! the tool-run alphabet's immunity to minted heads (union
+//! non-membership refuses by construction), corr pins non-vacuous.
+//!
+//! Pins assert CURRENT truth, never claimed-truth.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
+
+    const TOOLCALL: &str = "shared/src/assist_toolcall.rs";
+    const SHELL: &str = "shell/src/main.rs";
+    const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
+    const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+    const REPORT: &str = "docs/g22-r2-corr-rev-1.md";
+    const SIDECAR: &str = "kernel/logs/solo-integration/g22_r2_corr_rev1.cmd.txt";
+    const CORR_PINS: &str = "kernel/tests/r01a-host/src/r_g22_r2_corr.rs";
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    fn u_ledger() -> String {
+        let tracker = read_anchor(TRACKER);
+        let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
+        tracker[ledger_start..].to_string()
+    }
+
+    // ── The closed holes stay closed at merged truth ─────────────
+
+    /// Every form the corrective gates still answers Mutating —
+    /// the two-byte `$(` marker, the sourced-tail alphabet, the
+    /// trim-parity `-c` arm, and the as-written Interactive table.
+    #[test]
+    fn closed_holes_stay_gated() {
+        use crate::assist_toolcall as tc;
+        for (lines, label) in [
+            ("echo $(cat tmp:f)", "unquoted span marker in echo tail"),
+            ("echo \"$(cat tmp:f)\"", "quoted span marker in echo tail"),
+            ("echo $x", "sourced var tail"),
+            ("echo ${x}", "braced var tail"),
+            ("echo ${z:-a}", "braced-default tail (sourced head)"),
+            ("echo $(echo $x)", "nested subst tail"),
+            ("history $x", "sourced var on history"),
+            ("history -c", "ring clear"),
+            ("history -c\t", "ring clear + tab (trim parity)"),
+            ("history -c\u{b}", "ring clear + VT"),
+            ("history -c\u{a0}", "ring clear + NBSP"),
+            ("history '-c'", "quoted flag"),
+            ("history \"-c\"", "double-quoted flag"),
+            ("x=$(cat tmp:f); echo $x", "echo arg via file bytes"),
+            ("x=rm; $x tmp:v", "var-minted head"),
+            ("$(echo rm) tmp:v", "subst-minted head"),
+            ("x=eval; $x rm tmp:v", "var-minted eval — marker covers"),
+            ("case a in a) rm tmp:v;; esac", "case-arm verb"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "a closed hole silently reopened ({label})"
+            );
+        }
+        for (lines, label) in [
+            ("edit tmp:x", "edit"),
+            ("ed tmp:x", "ed"),
+            ("ask hi", "ask"),
+            ("tool x", "tool"),
+            ("toolrep hi", "toolrep"),
+            ("toolseq hi", "toolseq"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Interactive,
+                "as-written interactive weakened ({label})"
+            );
+        }
+    }
+
+    // ── Sanctions hold — fixed-splice forms stay ReadOnly ────────
+
+    /// The corrective's narrowing kept the real channel Mutating and
+    /// the fixed-literal channel ReadOnly — pinned in both directions.
+    #[test]
+    fn sanctions_still_hold() {
+        use crate::assist_toolcall as tc;
+        for (lines, label) in [
+            ("echo $$", "pid-literal — fixed splice"),
+            ("echo $?", "exit-class — fixed splice"),
+            ("echo $5", "digit arg — live frame, empty today"),
+            ("echo $-", "dash arg — literal"),
+            ("echo a$", "trailing literal $"),
+            ("echo $", "bare literal $"),
+            ("history $$", "pid-literal on history"),
+            ("x=$((1+2))", "arith capture into var — assign word"),
+            ("set X=1", "var-table sanction"),
+            ("x=$(cat tmp:f)", "assign-only stage"),
+            ("x=tmp:; ls $x", "var arg on non-scanning verb"),
+            ("let x=1", "u33 let — var-table class"),
+            ("expr 1 + 2", "u33 expr — produce-only"),
+            ("history -cx", "suffixed flag — dead at dispatch"),
+            ("history -c x", "extra arg — dead at dispatch"),
+            ("history", "bare ring print"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::ReadOnly,
+                "a sanctioned line drifted ({label})"
+            );
+        }
+        // `(` IS in the sourced alphabet — an arith tail `$((`
+        // lands Mutating by the same byte a `$(`-marker does.
+        assert_eq!(
+            tc::script_gate("echo $((1+2))"),
+            tc::ScriptGate::Mutating,
+            "the `(` byte of the sourced alphabet stopped gating arith tails"
+        );
+    }
+
+    // ── R-G22-R2-REV-1-1 (M): eval mints ungated inside script| ──
+
+    /// `eval` falls to ReadOnly in `script_head_class`, so every
+    /// census admits it — and `cmd_eval`'s join re-enters
+    /// `dispatch_line` with no union gate at all. The SCRIPT_CAP
+    /// re-gate covers Interactive mints only: `eval edit` refuses
+    /// mid-run, but `eval rm`/`eval 'source f'`/`eval 'rm;ls'`
+    /// dispatch outright — and `eval echo hi $x` mints `>` into
+    /// echo's post-strip scan behind the join.
+    #[test]
+    fn finding_rev_1_1_eval_mint_ungated() {
+        use crate::assist_toolcall as tc;
+        // The class hole itself: no eval in any head table.
+        assert_eq!(
+            tc::script_head_class(b"eval"),
+            tc::ScriptClass::ReadOnly,
+            "eval's head class drifted — the finding changes shape"
+        );
+        // Every eval-minted mutation shape lands ReadOnly at census
+        // — ungated at exec (dispatch_line has no Mutating re-gate).
+        for (lines, label) in [
+            ("eval rm tmp:v", "bare eval mints rm"),
+            ("eval 'rm tmp:v'", "quoted rm mint"),
+            ("eval 'source tmp:f'", "eval mints source"),
+            ("eval 'rm;ls'", "eval mints a ;-chain"),
+            ("xargs eval rm tmp:v", "xargs-recursed eval mint"),
+            ("eval echo hi $x", "eval+var → > into echo's scan"),
+            ("eval echo $$", "eval+literal — still mints the arg"),
+            ("if eval rm tmp:v; then ls; fi", "eval in if-condition"),
+            ("while ls; do eval rm tmp:v; done", "eval in do-rest"),
+            ("case a in a) eval rm tmp:v;; esac", "eval in case arm"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::ReadOnly,
+                "eval-mint shape drifted ({label})"
+            );
+        }
+        // The asymmetry at dispatch: only Interactive mints re-gate —
+        // there is no ScriptClass::Mutating counterpart anywhere in
+        // the shell.
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "\"eval\"=>{returncmd_eval(con,arg.and_then(|r|core::str::from_utf8(r).ok()));}",
+            "ifunsafe{SCRIPT_CAP}&&tc::script_head_class(name.as_bytes())==tc::ScriptClass::Interactive{",
+            "u26_refuse(con,\"script\",\":interactive\")",
+            "ifunsafe{EVAL_DEPTH}>=EVAL_DEPTH_MAX{u26_refuse(con,\"eval\",\":toodeep\");",
+            "print(\"[SHELL]evalline=\");",
+            "letkeep=dispatch_line(con,&joined[..jlen]);",
+            "unsafe{EVAL_DEPTH+=1;}letkeep=dispatch_line(con,&joined[..jlen]);",
+            "print(\"[SHELL]xargsline=\");",
+            "u26_dispatch_row(self.con,\"script\",false,row)",
+            "unsafe{SCRIPT_CAP=false;}",
+        ] {
+            assert!(s.contains(m), "shell needle missing: {m}");
+        }
+        assert!(
+            !s.contains("ScriptClass::Mutating"),
+            "a Mutating re-gate appeared — the eval hole changed shape"
+        );
+        // The corrective's own pin file enshrines the hole: it
+        // asserts `eval rm tmp:v` → ReadOnly under the label "inner
+        // dispatch refuses" — inner dispatch runs the verb.
+        let corr = read_anchor(CORR_PINS);
+        for m in [
+            "(\"eval rm tmp:v\", \"eval head — inner dispatch refuses\")",
+            "tc::ScriptGate::ReadOnly",
+        ] {
+            assert!(corr.contains(m), "corr pin claim missing: {m}");
+        }
+    }
+
+    // ── R-G22-R2-REV-1-2 (m): run-side `-c` arm kept space-trim ──
+
+    /// `run_line_gate`'s depth≠0 `history` arm strips only `b' '`
+    /// around the arg — `$(history -c\t)` inside a `[[tool:run]]`
+    /// line admits (`-c\t` ≠ `-c` there) while dispatch's Unicode
+    /// `trim()` fires `-c` at exec. The corrective fixed this parity
+    /// in `script_stage_class` only; the sibling site stayed.
+    #[test]
+    fn finding_rev_1_2_run_history_space_trim() {
+        use crate::assist_toolcall as tc;
+        // Live gate verdicts through the pub entry.
+        assert!(
+            !tc::run_line_ok("ls $(history -c)"),
+            "the verbatim -c refusal weakened"
+        );
+        assert!(
+            !tc::run_line_ok("ls $(history  -c)"),
+            "the multi-space -c refusal weakened"
+        );
+        assert!(
+            !tc::run_line_ok("ls $(history -c )"),
+            "the trailing-space -c refusal weakened"
+        );
+        // The parity gap — non-space whitespace admits.
+        for (line, label) in [
+            ("ls $(history -c\t)", "tab suffix"),
+            ("ls $(history -c\u{b})", "VT suffix"),
+            ("ls $(history -c\u{a0})", "NBSP suffix — UTF-8 tail"),
+            ("ls $(history -c\tx)", "tab+arg — also admitted shape"),
+        ] {
+            assert!(
+                tc::run_line_ok(line),
+                "the run-side -c parity gap closed ({label})"
+            );
+        }
+        // The two shapes verbatim: space-only strip run-side;
+        // Unicode trim script-side + dispatch-side.
+        let f = flat(&read_anchor(TOOLCALL));
+        for m in [
+            "if&stage[..head_end]==b\"history\"{",
+            "letat=rest.iter().position(|&b|b!=b'')",
+            "whilearg.last()==Some(&b''){arg=&arg[..arg.len()-1];}",
+            "ifarg==b\"-c\"||arg.contains(&b'>'){returnfalse;}",
+            // The script-side arm the corrective built — parity exists
+            // on one side of the sibling pair only.
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
+        ] {
+            assert!(f.contains(m), "census needle missing: {m}");
+        }
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "letarg=arg.unwrap_or(\"\").trim();",
+            "letarg=arg.unwrap_or(\"\").trim();ifarg==\"-c\"{",
+        ] {
+            assert!(s.contains(m), "dispatch needle missing: {m}");
+        }
+    }
+
+    // ── R-G22-R2-REV-1-3 (m): run-side echo tail admits `>` mints ─
+
+    /// `run_subst_verb_ok` admits `echo` inside `$( )` with no tail
+    /// rule — `ls $(echo $x)` consents an echo whose post-expansion
+    /// arg can carry `>`/`>>` into `u14_write_gate` (var content from
+    /// a prior call or `$(cat f)`), while `ls $(echo 'a>b')` refuses
+    /// — raw `>` is quote-blind at depth≠0. The script-side
+    /// `tail_dollar_sourced` arm has no run-side sibling.
+    #[test]
+    fn finding_rev_1_3_run_echo_tail_admits_mint() {
+        use crate::assist_toolcall as tc;
+        // Var/expansion-carried tails admit — the `>` arrives at
+        // expansion time, invisible to the byte census.
+        for (line, label) in [
+            ("ls $(echo $x)", "var tail inside span"),
+            ("ls $(echo \"$x\")", "double-quoted var tail"),
+            ("ls $(echo $1)", "positional tail inside span"),
+            ("ls $(echo ${x})", "braced var tail"),
+            ("ls $(history $x)", "history var tail inside span"),
+            ("cat tmp:f $(echo $x)", "span mid-line"),
+        ] {
+            assert!(
+                tc::run_line_ok(line),
+                "the run-side echo-tail hole closed ({label})"
+            );
+        }
+        // Raw `>` inside the same span refuses — the census sees the
+        // byte, never the expansion. The asymmetry is the finding.
+        for (line, label) in [
+            ("ls $(echo a>b)", "raw > inside span"),
+            ("ls $(echo 'a>b')", "quoted raw > inside span"),
+            ("ls $(echo a >>b)", "raw >> inside span"),
+        ] {
+            assert!(
+                !tc::run_line_ok(line),
+                "the raw-> refusal weakened ({label})"
+            );
+        }
+        // The admission site verbatim + the absence of a tail arm:
+        // echo is let in by name only.
+        let f = flat(&read_anchor(TOOLCALL));
+        for m in [
+            "fnrun_subst_verb_ok(verb:&[u8])->bool{",
+            "(verb==b\"echo\"||(verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)))",
+            "&&verb!=b\"lookup\"&&verb!=b\"mem\"&&verb!=b\"edit\"&&verb!=b\"script\"",
+            "ifdepth!=0&&b==b'>'{returnfalse;}",
+        ] {
+            assert!(f.contains(m), "run-gate needle missing: {m}");
+        }
+        // tail_dollar_sourced: exactly 2 occurrences — the fn def +
+        // the lone script_stage_class call site (echo||history arm).
+        // A run-side arm appearing would flip the finding's shape.
+        assert_eq!(
+            f.matches("tail_dollar_sourced").count(),
+            2,
+            "tail_dollar_sourced gained a call site"
+        );
+    }
+
+    // ── R-G22-R2-REV-1-4 (n): positional forms — safe by reach ───
+
+    /// `$N`/`$@`/`$*`/`$#` expand through the live `source` frame
+    /// (`u32_pos`/`u32_pos_joined`/`u32_pos_count`), not fixed
+    /// splices — the doc narrative is imprecise; the ReadOnly class
+    /// holds only because a `source` row (Mutating) must arm the
+    /// frame first. Pinned so a future frame-mint change trips here.
+    #[test]
+    fn finding_rev_1_4_positional_safe_by_reachability() {
+        use crate::assist_toolcall as tc;
+        // Today's class: ReadOnly (frame reads land literal/empty
+        // inside script| — no `source` row can ride a census).
+        for (lines, label) in [
+            ("echo $1", "positional"),
+            ("echo $@", "joined args"),
+            ("echo $*", "joined args (star)"),
+            ("echo $#", "count"),
+            ("history $2", "positional on history"),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::ReadOnly,
+                "positional class drifted ({label})"
+            );
+        }
+        // The frame machinery these forms actually read — caller
+        // bytes, not literals — plus the Mutating `source` arm that
+        // is the only frame-armer inside a census.
+        let s = flat(&read_anchor(SHELL));
+        for m in [
+            "fnu32_frame()->Option<usize>{",
+            "0=>None,d=>Some(d-1),",
+            "fnu32_pos(k:usize)->&'static[u8]{",
+            "fnu32_pos_joined()->&'static[u8]{",
+            "fnu32_pos_count()->usize{",
+            "u32_pos_install(unsafe{SOURCE_DEPTH},args);",
+            "\"source\"|\".\"=>{returncmd_source(con,arg.and_then(|r|core::str::from_utf8(r).ok()));}",
+        ] {
+            assert!(s.contains(m), "frame needle missing: {m}");
+        }
+        let f = flat(&read_anchor(TOOLCALL));
+        assert!(
+            f.contains("head==b\"source\"||head==b\".\""),
+            "the source Mutating arm is missing"
+        );
+    }
+
+    // ── The mechanism, verbatim ──────────────────────────────────
+
+    /// The corrected census + dispatch re-gate pinned at merged
+    /// truth: two-byte `$(` marker in BOTH arms, the narrowed tail
+    /// alphabet, the trim-parity `-c` arm, and the SCRIPT_CAP
+    /// guard's site order (utf8 arm < guard < cmd= print).
+    #[test]
+    fn mechanism_needles_verbatim() {
+        let f = flat(&read_anchor(TOOLCALL));
+        // Two-byte marker in both `$(` arms — and nowhere else.
+        assert_eq!(f.matches("nbuf[nlen]=b'('").count(), 2);
+        assert_eq!(f.matches("last_b=b'('").count(), 2);
+        assert_eq!(f.matches("nbuf[nlen]=b'$'").count(), 2);
+        assert_eq!(f.matches("last_b=b'$'").count(), 2);
+        for m in [
+            "fntail_dollar_sourced(tail:&[u8])->bool{",
+            "n.is_ascii_alphabetic()||n==b'_'||n==b'{'||n==b'('{",
+            "(head==b\"echo\"||head==b\"history\")&&tail_dollar_sourced(tail){returnScriptClass::Mutating;}",
+            "ifcore::str::from_utf8(tail).unwrap_or(\"\").trim()==\"-c\"{returnScriptClass::Mutating;}",
+            "ifhead.contains(&b'$'){returnScriptClass::Mutating;}",
+            "fnscript_stage_class(head:&[u8],tail:&[u8])->ScriptClass{",
+            "pubfnscript_head_class(head:&[u8])->ScriptClass{",
+            "TOOL_RUN_VERBS.iter().any(|v|v.as_bytes()==head)",
+            "head==b\"run\"||head==b\"kill\"",
+            "head==b\"source\"||head==b\".\"",
+            "head==b\"edit\"||head==b\"ed\"||head==b\"ask\"||head==b\"tool\"||head==b\"toolrep\"||head==b\"toolseq\"",
+            "b==b'$'&&row.get(i+1)==Some(&b'(')",
+            "fnscript_subst_arm(row:&[u8],open:usize,depth:usize)->ScriptArm{",
+            "ifdepth!=0{returnScriptArm::Bad;}",
+            "matchscript_row_class(&row[open+2..close],depth+1)",
+            "pubfnrun_line_ok(line:&str)->bool{run_line_gate(line.as_bytes(),0)}",
+            "fnrun_subst_verb_ok(verb:&[u8])->bool{",
+            "head==b\"case\"||head==b\"in\"||head.contains(&b')'){",
+            "breakscript_stage_class(head,&rest[head_end..]);",
+            "row[i..].starts_with(b\"[[tool:\"){returnScriptClass::NestedTool;",
+            "pubconstSCRIPT_BYTES_MAX:usize=TOOL_RUN_LINE_MAX-TOOL_SCRIPT_PREFIX.len();",
+            "pubconstTOOL_RUN_LINE_MAX:usize=TOOL_TAG_INNER_MAX-TOOL_CONFIRM_PREFIX.len();",
+        ] {
+            assert!(f.contains(m), "assist_toolcall needle missing: {m}");
+        }
+        let s = flat(&read_anchor(SHELL));
+        // The guard's site order — non-utf8 arm < SCRIPT_CAP guard
+        // < `cmd=` print — pinned by index so a reorder trips here.
+        let utf8 = s
+            .find("refuse_line(con,\"non-utf8inputdropped\")")
+            .expect("non-utf8 arm missing");
+        let guard = s
+            .find("ifunsafe{SCRIPT_CAP}&&tc::script_head_class(name.as_bytes())==tc::ScriptClass::Interactive{")
+            .expect("SCRIPT_CAP re-gate missing");
+        let cmdp = s.find("print(\"[SHELL]cmd=\");").expect("cmd= print missing");
+        assert!(utf8 < guard, "the non-utf8 arm no longer precedes the re-gate");
+        assert!(guard < cmdp, "the re-gate no longer precedes cmd=");
+        for m in [
+            "u26_refuse(con,\"script\",\":interactive\")",
+            "print(\"[SHELL]scriptinteractivehead=\");",
+            "SCRIPT_CAP=true;",
+            "unsafe{SCRIPT_CAP=false;}",
+            "u26_dispatch_row(self.con,\"script\",false,row)",
+            "row.iter().any(|&b|!(0x20..=0x7e).contains(&b))",
+            "u26_refuse(self.con,\"script\",\":badbyte\");",
+            "HISTORY_TOTAL=0;HISTORY_LENS=[0;HISTORY_MAX];",
+            "let_=dispatch_line(con,&seg[i+2..close]);",
+            "SUBST_CAP=true;",
+            "u14_write_gate(con,\"echo\",target)",
+            "u14_write_gate(con,\"history\",target)",
+        ] {
+            assert!(s.contains(m), "shell needle missing: {m}");
+        }
+    }
+
+    // ── This lane's own artifacts ────────────────────────────────
+
+    /// `pub mod r_g22_r2_corr_rev1;` is the LAST mod of lib.rs;
+    /// `| g22-r2-corr-rev-1 |` is the last U-ledger row and carries
+    /// the verdict cells; the report + sidecar exist; the
+    /// corrective's pin file is preserved.
+    #[test]
+    fn own_artifacts() {
+        let lib = read_anchor(LIB_RS);
+        let mods: Vec<&str> = lib
+            .lines()
+            .filter(|l| l.trim_start().starts_with("pub mod "))
+            .collect();
+        let recv = mods.last().map(|l| l.trim());
+        assert_eq!(
+            recv,
+            Some("pub mod r_g22_r2_corr_rev1;"),
+            "own mod is not lib.rs's last: {recv:?}"
+        );
+        let corr = lib
+            .rfind("pub mod r_g22_r2_corr;")
+            .expect("r_g22_r2_corr mod missing");
+        let mine = lib
+            .rfind("pub mod r_g22_r2_corr_rev1;")
+            .expect("r_g22_r2_corr_rev1 mod missing");
+        assert!(
+            corr < mine,
+            "r_g22_r2_corr_rev1 must land AFTER r_g22_r2_corr"
+        );
+
+        let ledger = u_ledger();
+        let mut rows: Vec<&str> = ledger
+            .lines()
+            .filter(|l| l.starts_with("| "))
+            .collect();
+        rows.retain(|l| !l.starts_with("|-"));
+        let last = rows.pop().expect("no U-ledger rows");
+        assert!(
+            last.starts_with("| g22-r2-corr-rev-1 |"),
+            "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
+        );
+        for m in [
+            "rev/g22-r2-corr",
+            "rev g22-r2-corr-1",
+            "docs/g22-r2-corr-rev-1.md",
+            "r_g22_r2_corr_rev1",
+            "g22_r2_corr_rev1.cmd.txt",
+            "REVISE",
+        ] {
+            assert!(last.contains(m), "| g22-r2-corr-rev-1 | row missing {m}");
+        }
+        assert!(
+            rows.iter().any(|r| r.starts_with("| g22-r2-corr |")),
+            "g22-r2-corr ledger row lost"
+        );
+
+        assert!(anchor_path(REPORT).exists(), "docs/g22-r2-corr-rev-1.md missing");
+        let md = read_anchor(REPORT);
+        for m in [
+            "R-G22-R2-REV-1-1",
+            "R-G22-R2-REV-1-2",
+            "R-G22-R2-REV-1-3",
+            "R-G22-R2-REV-1-4",
+            "REVISE",
+            "tail_dollar_sourced",
+            "script_head_class",
+            "eval",
+            "SCRIPT_CAP",
+        ] {
+            assert!(md.contains(m), "report missing {m}");
+        }
+        let sc = read_anchor(SIDECAR);
+        for m in [
+            "TIMESTAMP:",
+            "RUNNER:",
+            "BASE:",
+            "BRANCH: rev/g22-r2-corr",
+            "COMMITS:",
+            "SCOPE:",
+            "METHOD:",
+            "PINS:",
+            "RE-AIMS:",
+            "GATES:",
+            "VERDICT:",
+        ] {
+            assert!(sc.contains(m), "sidecar missing `{m}`");
+        }
+        let corr = read_anchor(CORR_PINS);
+        for m in ["tail_dollar_sourced", "script_head_class", "nbuf[nlen]=b'('"] {
+            assert!(corr.contains(m), "corr pin file missing {m}");
+        }
+    }
+
+    // ── kernel/src zero-drift ────────────────────────────────────
+
+    /// A census-verdict review touches no kernel/src bytes — the
+    /// merged recount holds verbatim.
+    #[test]
+    fn kernel_src_zero_drift() {
+        let root = repo_root().join("kernel/src");
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
+            (0usize, 0usize, 0usize, 0usize);
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
+                let p = e.unwrap().path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    files += 1;
+                    let bytes = std::fs::read(&p).expect("rs unreadable");
+                    loc += bytes.iter().filter(|&&b| b == b'\n').count();
+                    let t = String::from_utf8_lossy(&bytes);
+                    unsafe_n += t.matches("unsafe {").count()
+                        + t.matches("unsafe fn").count()
+                        + t.matches("unsafe impl").count();
+                    asm_n += t.matches("asm!").count();
+                }
+            }
+        }
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (246, 147_854, 570, 135),
+            "kernel/src recount drifted — a review lane touches no kernel/src bytes"
+        );
+    }
+}
