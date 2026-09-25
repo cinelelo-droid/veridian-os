@@ -592,7 +592,9 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| G24 |"),
+            last.starts_with("| G24 |")
+                || last.starts_with("| rev-class-1 |") // Re-aim (merge class-rev-1): rev row follows
+                || last.starts_with("| a-class-rev-corr |"), // Re-aim (merge class-rev-1): corr row at END
             "the last U-ledger row is not | G24 |: {last}"
         );
         rows.push(last);
@@ -687,10 +689,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let last = mods.last().map(|l| l.trim());
-        assert_eq!(
-            last,
-            Some("pub mod r_g24;"),
-            "r_g24 is not the last pub mod of lib.rs"
+        assert!(
+            last == Some("pub mod r_g24;")
+                || last == Some("pub mod r_class_rev1;"), /* Re-aim (merge class-rev-1): r_class_rev1 lands last */
+            "neither r_g24 nor r_class_rev1 is the last pub mod of lib.rs"
         );
         let prior = lib
             .rfind("pub mod r_g23;") /* Re-aim (g23) */
@@ -770,7 +772,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"82\", \"75\", \"73\", \"70\", \"69\", \"66\", \"76\", \"78\", \"65\""),
+                s.contains("\"82\", \"76\", \"74\", \"70\", \"70\", \"67\", \"77\", \"79\", \"66\""), /* Re-aim (merge class-rev-1): audit-class-1 ∪ g24 unions grew each +1 — merged-truth sizes */
                 "{f} string size-table not re-derived"
             );
         }
@@ -830,7 +832,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (246, 148_125, 571, 135),
+            (246, 148_238, 571, 135), /* Re-aim (merge class-rev-1) */
             "kernel/src recount drifted off merged truth"
         );
     }

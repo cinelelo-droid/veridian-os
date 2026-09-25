@@ -914,7 +914,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g21;") || last == Some("pub mod r_g23;") ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+            last == Some("pub mod r_g21;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  last == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
             // Re-aim (g22): the toolscript lane lands at END.
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             /* Re-aim (g22-rev-1) */ || last == Some("pub mod r_g22;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_g22;")  || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g22;") /* Re-aim (g22-r1-corr) */

@@ -742,7 +742,7 @@ mod tests {
         // the AI-pillar gNN lanes' lowercase family (its rows are
         // `| gNN-*`, a case-distinct family from `| G`).
 
-        const FAMILIES: [&str; 51] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 50] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",

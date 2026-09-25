@@ -579,7 +579,7 @@ mod tests {
                             || mods.last().expect("lib.rs has no pub mods").trim()
                         == "pub mod r_init_rev1;"
                         // Re-aim (g22): the script lane lands at END.
-                        || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                        || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                         // Re-aim (u30): the case lane lands at END.
                                                 || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_u30;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g23;" || mods.last().expect("lib.rs has no pub mods").trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                                                 // Re-aim (g22-rev-1): the script review lands at END.

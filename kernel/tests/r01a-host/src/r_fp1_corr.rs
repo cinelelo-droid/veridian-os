@@ -396,7 +396,7 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_fp1_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (a-shell-corr): the shell corrective lands at END.
-                || last.trim() == "pub mod r_shell_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+                || last.trim() == "pub mod r_shell_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_evid_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (fp-rev-1): the fastpath review lane lands at END.
             // Re-aim (a-vfs2-corr): the vfs2 corrective lands after.

@@ -660,7 +660,7 @@ mod tests {
         let last_mod = mods.last().expect("no mods");
         // Re-aim (g18-r1-corr): the corrective's mod may sit at END.
         assert!(
-            *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g18_r1_corr;" || *last_mod == "pub mod r_u27;"
+            *last_mod == "pub mod r_u27;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_g18_r1_corr;" || *last_mod == "pub mod r_u27;"
                 // Re-aim (audit-shell-1 w2): the shell audit lane lands at END.
                 || *last_mod == "pub mod r_s_audit2;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 // Re-aim (llm-r1-rev): the review lane's mod may sit at END.

@@ -564,7 +564,7 @@ mod tests {
         // successor wave mods may sit at END — whitelisted only.
         assert!(
             // Re-aim (g18-rev-1): the review lane lands at END.
-            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;"
+            *last_mod == "pub mod r_u25;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || *last_mod == "pub mod r_u26;" || *last_mod == "pub mod r_u25;"
                 || *last_mod == "pub mod r_llm_corr1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;" || *last_mod == "pub mod r_g18;" || *last_mod == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
                 // Re-aim (llm-rev-1 + g18-rev-1): review lanes land at END.
                 || *last_mod == "pub mod r_llm_rev1;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

@@ -252,7 +252,7 @@ mod tests {
         // Re-aim (g18-r1-corr): the corrective's mod lands at END.
         // Re-aim (llm-r1-rev): the review lane's mod lands at END.
         assert!(
-            last.trim() == "pub mod r_llm_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+            last.trim() == "pub mod r_llm_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_u27;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_g18_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_llm_r1_rev;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

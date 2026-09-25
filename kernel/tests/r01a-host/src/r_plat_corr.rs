@@ -323,7 +323,7 @@ mod tests {
         // Successor whitelist: a later lane may append only these
         // families below the row (the audit pin's own list).
 
-        const FAMILIES: [&str; 53] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
+        const FAMILIES: [&str; 52] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [  // Re-aim (u36): +1 member
             "| audit-",
             "| a-",
             "| tcb-",

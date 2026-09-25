@@ -552,7 +552,7 @@ mod tests {
             assert!(own.contains(m), "| g22-r3-corr | row missing {m}");
         }
         // The prior chain rows are preserved.
-        for r in ["| g22-r2-corr |", "| g22-r2-corr-rev-1 |", "| audit-mm-1 |"] {
+        for r in ["| g22-r2-corr |", "| g22-r2-corr-rev-1 |", "| audit-mm-1 |", "| G24 |", /* Re-aim (g24) */ "| rev-class-1 |" /* Re-aim (merge class-rev-1) */] {
             assert!(
                 rows.iter().any(|x| x.starts_with(r)),
                 "{r} ledger row lost"

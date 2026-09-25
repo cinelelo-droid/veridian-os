@@ -297,7 +297,7 @@ mod tests {
         // Re-aims (u27, g18-r1-corr, llm-r1-rev, u28): successor
         // mods land at END — the gate admits the union.
         assert!(
-            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g18;" || last.trim() == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
+            last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g18;" || last.trim() == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_llm_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_g18_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || last.trim() == "pub mod r_llm_r1_corr;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

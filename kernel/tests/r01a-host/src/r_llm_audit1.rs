@@ -1761,7 +1761,7 @@ mod tests {
         }
         // END position: only successor-family rows may follow.
 
-        const FAMILIES: [&str; 52] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
+        const FAMILIES: [&str; 51] /* Re-aim (merge class-rev-1): +1 member */ /* Re-aim (a-class-rev-corr): +1 member */ = [
             "| audit-",
             "| a-",
             "| tcb-",

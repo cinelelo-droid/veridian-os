@@ -455,7 +455,7 @@ mod tests {
             .filter(|l| l.trim().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
+            mods.last().map(|l| l.trim()) == Some("pub mod r_evid_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;")  // Re-aim (g22-r2-corr)

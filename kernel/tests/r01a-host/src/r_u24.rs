@@ -561,7 +561,7 @@ mod tests {
         // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
         // Re-aim (ai-g18): r_g18 appended after.
         assert!(
-            *last_mod == "pub mod r_u24;" || *last_mod == "pub mod r_g23;"
+            *last_mod == "pub mod r_u24;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ 
                 || *last_mod == "pub mod r_plat_wire2;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_plat_wire2_rev;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
                 || *last_mod == "pub mod r_u23;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)

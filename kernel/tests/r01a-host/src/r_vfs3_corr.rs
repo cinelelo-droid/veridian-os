@@ -452,7 +452,7 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfs3_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (vfs3-rev-1): the review lane lands at END.
-            || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+            || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
             // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
             || last.trim() == "pub mod r_vfs3_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
