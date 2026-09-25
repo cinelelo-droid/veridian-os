@@ -50,7 +50,7 @@ TIMESTAMP: 2026-09-25
 RUNNER: devin (session devin-8ad7e3bdeffe43f194b95ab1903f48c1)
 BASE: hoplite/parion-f1e092d0 @ 8f0ee2a9
 BRANCH: corr/g22-r1
-COMMITS: g22 r1 corr: xN
+COMMITS: g22 r1 corr: ×2 (da236294)
 SCOPE: shared/src/assist_toolcall.rs union census — derived-text
        marker + script_stage_class + case-arm re-entry;
        TCG/docs honesty legs; pins + sidecar + ledger + report;
@@ -98,7 +98,8 @@ HONEST BOUNDS:
 GATES:
   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+    -> ok. 4808 passed; 0 failed; 19 ignored
   tools/check-abi-freeze.sh
-  (results filled post-run)
+    -> PASS: frozen surface identical to committed manifest
 VERDICT: FIXED — both findings closed at the census; sanctions
          and every gated class held at equal-or-greater.
