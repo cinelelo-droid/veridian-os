@@ -503,7 +503,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                 || last.starts_with("| init-rev-1 |")
                 // Re-aim (g22): the script lane lands at END.
-                                || last.starts_with("| g22 |"),
+                                || last.starts_with("| g22 |")
+                                // Re-aim (u30): the case lane lands at END.
+                                                                || last.starts_with("| U30 |"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
@@ -531,7 +533,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || rows[idx - 1].starts_with("| init-rev-1 |")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || rows[idx - 1].starts_with("| g22 |"),
+                                                                || rows[idx - 1].starts_with("| g22 |")
+                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || rows[idx - 1].starts_with("| U30 |"),
             "the row before i1-corr2 is `{}`, expected the i-rev-1 row or a same-family row",
             rows[idx - 1]
         );

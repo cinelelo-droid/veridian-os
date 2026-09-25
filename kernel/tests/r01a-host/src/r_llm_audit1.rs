@@ -1759,7 +1759,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 37] = [
+        const FAMILIES: [&str; 38] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1806,6 +1806,8 @@ mod tests {
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
             "| g22 |",
+            // Re-aim (u30): the case lane lands at END.
+            "| U30 |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1824,7 +1826,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane row lands at END.
                 || next_row.starts_with("| init-rev-1 |")
                 // Re-aim (g22): the script lane lands at END.
-                                || next_row.starts_with("| g22 |"),
+                                || next_row.starts_with("| g22 |")
+                                // Re-aim (u30): the case lane lands at END.
+                                                                || next_row.starts_with("| U30 |"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1892,7 +1896,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 41] = [
+        const LAST_OK: [&str; 42] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1908,6 +1912,8 @@ mod tests {
             "pub mod r_llm_r1_rev;",
             // Re-aim (u29): the dump-verbs lane's mod lands at END.
             "pub mod r_u29;",
+            // Re-aim (u30): the case lane lands at END — its mod is admitted.
+            "pub mod r_u30;",
             "pub mod r_u28;",
             "pub mod r_llm_r2_corr;",
             // Re-aim (audit-shell-1): the audit mod lands at END.
@@ -1922,21 +1928,21 @@ mod tests {
             "pub mod r_shared_corr;",
             // Re-aim (audit-vfs-1): successor admitted at END.
             "pub mod r_vfs_audit1;",
-        // Re-aim (llm-rev-1): successor admitted at END.
-        // Re-aim (g18-rev-1): successor admitted at END.
-        // Re-aim (llm-r1-corr): successor admitted at END.
-        // Re-aim (u27): successor admitted at END.
-        // Re-aim (g18-r1-corr): successor admitted at END.
-        // Re-aim (llm-r1-rev): successor admitted at END.
-        // Re-aim (u28): successor admitted at END.
-        // Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
             "pub mod r_vfs_rev1;",
-                    // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+            // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
             "pub mod r_evid1;",
             // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
             "pub mod r_evid_corr;",

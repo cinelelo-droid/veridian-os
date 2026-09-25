@@ -237,7 +237,9 @@ mod tests {
         let last_row = rows.last().expect("no ledger rows");
         assert!(
             last_row.contains("contrib-4")
-                || last_row.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */,
+                || last_row.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */
+                    // Re-aim (u30): the case lane lands at END.
+                || last_row.starts_with("| U30 |") /* Re-aim (a-init-corr) */,
             "last ledger row is not contrib-4's: {last_row}"
         );
         for marker in [

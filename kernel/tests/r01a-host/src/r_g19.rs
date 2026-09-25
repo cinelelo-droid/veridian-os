@@ -462,6 +462,8 @@ mod tests {
                     // Re-aim (audit-evid-1): the audit lane's row may end the ledger.
                     // Re-aim (u29): the dump-verbs lane row lands at END.
                     || last.starts_with("| U29 |")
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+                    || last.starts_with("| U30 |")
                     || last.starts_with("| audit-evid-1 |")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the audit lane row lands at END.
@@ -496,7 +498,9 @@ mod tests {
                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -614,6 +618,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last == Some("pub mod r_u29;")
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || last == Some("pub mod r_u30;")
                     || last == Some("pub mod r_evid1;")
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -650,7 +659,9 @@ mod tests {
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                 || last == Some("pub mod r_init_rev1;")
                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;"),
+                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_u30;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -734,7 +745,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
+        for n in [65usize, 58, 56, 53, 52, 49, 59, 61, 48] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -744,7 +755,7 @@ mod tests {
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
+        assert!(c1.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

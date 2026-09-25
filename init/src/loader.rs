@@ -2441,7 +2441,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 1340..1410 — the FIFTH move for
+    // requests). Staging window 1340..1415 — the SIXTH move for
     // this spec: the window was 944..999 (demand 50 at U.4), then
     // the U8 kill/status/budget surface moved it to 3700..3760,
     // the a-urt-corr wave moved it to 1065..1128 (the U11-freed
@@ -2469,7 +2469,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // (65 PT_LOAD + 4 stack + DDENV) — the band extended one
     // slot upward to 1340..1410, still inside the same
     // surveyed-free span (the llm idx-1 floor at 1500 keeps 90
-    // slots of headroom). The agent bands' contiguous claim is
+    // slots of headroom). U.30's case/in/esac dispatch carried
+    // the real demand to 75 — the band extended five slots
+    // upward to 1340..1415, still inside the same
+    // surveyed-free span. The agent bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
     // idx-0 still binds at vfs's 600 — and the vacated
     // 3700..3760 returns to the radix-top free span (the
@@ -2483,7 +2486,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 943,
         stage_span: SlotSpan {
             base: 1340,
-            limit: 1410,
+            limit: 1415,
         },
         grant_untyped: true,
         // Claims-free (`requests = &[]`) — no claim territory declared.

@@ -503,7 +503,9 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last_any.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| g22 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_any.starts_with("| U30 |"),
             "the last U-ledger row must be a `| U`/`| a-` wave row (found: {last_any})"
         );
         let own = all
@@ -593,6 +595,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || *last_mod == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || *last_mod == "pub mod r_u30;"
                     || *last_mod == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -627,7 +634,9 @@ mod tests {
                                         // Re-aim (init-rev-1): the init review lane lands at END.
                                         || *last_mod == "pub mod r_init_rev1;"
                                         // Re-aim (g22): the script lane lands at END.
-                                        || *last_mod == "pub mod r_g22;",
+                                        || *last_mod == "pub mod r_g22;"
+                                        // Re-aim (u30): the case lane lands at END.
+                                                                                || *last_mod == "pub mod r_u30;",
             "the last mod must be r_u25's or a successor's (found: {last_mod})"
         );
     }

@@ -163,6 +163,8 @@ mod tests {
                 || last.trim().starts_with("| shared-rev-1") || last.trim().starts_with("| vfs-rev-1")
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last.trim().starts_with("| U29")
+                // Re-aim (u30): the case lane lands at END — its mod is admitted.
+                || last.trim().starts_with("| U30")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.trim().starts_with("| a-fp-corr |")
@@ -186,7 +188,9 @@ mod tests {
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                 || last.trim().starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim().starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim().starts_with("| g22 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.trim().starts_with("| U30 |"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
         let rev_pos = ledger
@@ -255,6 +259,11 @@ mod tests {
                     // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
                     // Re-aim (u29): the dump-verbs lane lands at END.
                     || last.trim() == "pub mod r_u29;"
+
+                    // Re-aim (u30): the case lane lands at END — its mod is admitted.
+
+                    
+                    || last.trim() == "pub mod r_u30;"
                     || last.trim() == "pub mod r_evid1;"
                     // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
                     // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
@@ -291,7 +300,9 @@ mod tests {
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                 || last.trim() == "pub mod r_init_rev1;"
                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                || last.trim() == "pub mod r_g22;",
+                                                                                || last.trim() == "pub mod r_g22;"
+                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                || last.trim() == "pub mod r_u30;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -703,7 +714,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
+        for n in ["65", "58", "56", "53", "52", "49", "59", "61", "48"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

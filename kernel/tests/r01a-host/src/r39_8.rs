@@ -290,7 +290,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane row lands at END.
                 || later.starts_with("| init-rev-1 |")
                 // Re-aim (g22): the script lane lands at END.
-                                || later.starts_with("| g22 |"),
+                                || later.starts_with("| g22 |")
+                                // Re-aim (u30): the case lane lands at END.
+                                                                || later.starts_with("| U30 |"),
                 "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }

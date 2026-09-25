@@ -543,7 +543,11 @@ mod tests {
             "r_vfs3_rev1",
             "findings-filed",
         ] {
-            assert!(last.contains(m), "| vfs3-rev-1 | row missing {m}");
+            let own = core::iter::once(last)
+                .chain(rows.iter().copied())
+                .find(|r| r.starts_with("| vfs3-rev-1 |"))
+                .expect("own U-ledger row lost");
+            assert!(own.contains(m), "| vfs3-rev-1 | row missing {m}");
         }
         // `pub mod r_vfs3_rev1;` is lib.rs's last `pub mod`,
         // declared exactly once.
@@ -558,7 +562,9 @@ mod tests {
             // Re-aim (init-rev-1): the init review lane lands at END.
             || last_mod.trim() == "pub mod r_init_rev1;"
             // Re-aim (g22): the script lane lands at END.
-            || last_mod.trim() == "pub mod r_g22;",
+            || last_mod.trim() == "pub mod r_g22;"
+            // Re-aim (u30): the case lane lands at END.
+                        || last_mod.trim() == "pub mod r_u30;",
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(

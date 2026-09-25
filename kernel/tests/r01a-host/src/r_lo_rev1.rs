@@ -502,7 +502,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 39] = [
+        const FAMILIES: [&str; 40] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -553,6 +553,8 @@ mod tests {
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
             "| g22 |",
+            // Re-aim (u30): the case lane lands at END.
+            "| U30 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -586,7 +588,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 57] = [
+        const SUCCESSORS: [&str; 58] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -605,20 +607,16 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
@@ -681,6 +679,12 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    // Re-aim (u30): the case lane lands at END.
+    "pub mod r_u30;",
+    // Re-aim (a-shell-corr): member restored — union dropped it.
+    "pub mod r_shell_corr;",
+    // Re-aim (u29): member restored — union dropped it.
+    "pub mod r_u29;",
 ];
 let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {

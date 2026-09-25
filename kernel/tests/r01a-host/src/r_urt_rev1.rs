@@ -281,9 +281,9 @@ mod tests {
 
     // ── relocation cells ─────────────────────────────────────────
 
-    /// The shell's declared stage span is exactly `[1340,1410)`
-    /// once (U.29's dump/scan verbs carried the demand 65→70,
-    /// growing the window +5 — Re-aim (u29); U.20's 65-slot editor
+    /// The shell's declared stage span is exactly `[1340,1415)`
+    /// once (U.30's case dispatch carried the demand 70→75,
+    /// growing the window +10 — Re-aim (u30); U.20's 65-slot editor
     /// demand superseded the surveyed
     /// `1065..1128` band — re-aimed at architect merge), the U8-era
     /// `3700..3760` span is gone, and the band's vacancy is real:
@@ -299,9 +299,9 @@ mod tests {
         // mechanism (surveyed-free band at the demand's own edge) is
         // the invariant this pin guards.
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1410,}").count(), // Re-aim (u29): demand 70
+            loader.matches("stage_span:SlotSpan{base:1340,limit:1415,}").count(), // Re-aim (u30): demand 75
             1,
-            "shell stage span must be [1340,1410) exactly once"
+            "shell stage span must be [1340,1415) exactly once"
         );
         assert!(!loader.contains("stage_span:SlotSpan{base:3700,limit:3760,}"));
         // Budget consumes the spec's declared base — the fence
@@ -343,14 +343,14 @@ mod tests {
         // re-aimed the literal to the merged band — resolved at
         // merge, not by a corrective. Pin the fixed cell.
         assert!(
-            u5.contains("SHELL_STAGE_LIMIT: u64 = 1410"), // Re-aim (u29): demand 70
+            u5.contains("SHELL_STAGE_LIMIT: u64 = 1415"), // Re-aim (u30): demand 75
             "u5_spawn's shell-stage literal drifted off the merged band"
         );
         // Merged prose: the limit literal + window text track the
         // band — U20's rewrite carried 1405/1340 (the stale 3700
         // window prose is gone).
         assert!(
-            u5.contains("1410"), // Re-aim (u29): the window grew +5
+            u5.contains("1415"), // Re-aim (u30): the window grew +10
             "u5_spawn's window prose drifted off the merged band"
         );
     }
@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 38] = [
+        const FAMILIES: [&str; 39] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -505,6 +505,8 @@ mod tests {
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
             "| g22 |",
+            // Re-aim (u30): the case lane lands at END.
+            "| U30 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -537,7 +539,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 60] = [
+        const SUCCESSORS: [&str; 61] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -559,20 +561,16 @@ mod tests {
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
-            "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
-            // Re-aim (a-shell-corr): successor admitted at END.
-            "pub mod r_shell_corr;",
             "pub mod r_llm_r1_corr;",
+            "pub mod r_u27;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",
             "pub mod r_u28;",
-            // Re-aim (u29): the dump-verbs lane's mod lands at END.
-            "pub mod r_u29;",
             "pub mod r_llm_r2_corr;",
             "pub mod r_s_audit2;",
             // Re-aim (g19): successor admitted at END.
@@ -635,6 +633,12 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    // Re-aim (u30): the case lane lands at END.
+    "pub mod r_u30;",
+    // Re-aim (a-shell-corr): member restored — union dropped it.
+    "pub mod r_shell_corr;",
+    // Re-aim (u29): member restored — union dropped it.
+    "pub mod r_u29;",
 ];
 let mods: Vec<&str> = lib
             .lines()

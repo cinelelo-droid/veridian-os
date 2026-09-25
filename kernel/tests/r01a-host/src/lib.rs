@@ -9935,6 +9935,12 @@ pub mod r_vfs3_corr;
 /// `nw` buffer, refusal parity with the tmpfs twin and typed
 /// client legs (masked-ERR + drain reads re-derived), refused
 /// set derived from wire constants with the row-class sibling
+
+// Track U.30 (u/30-case): `case`/`in`/`esac` POSIX pattern
+// dispatch — glob arms over an expanded word, first match wins,
+// `;;` terminates, `;;&`/`;&` refuse typed `err parse`; the U23
+// construct bound joined (never a third posture), produce-capable
+// through `$(…)`/`pipe` staging like `if`.
 /// closed, posture delta vs tmpfs documented (listing-wide
 /// abort, stronger reach), escape census empty on
 /// kernel/src+shared/src+tools/, residual-class sweep closed
@@ -9944,3 +9950,4 @@ pub mod r_vfs3_corr;
 pub mod r_vfs3_rev1;
 pub mod r_init_rev1;
 pub mod r_g22;
+pub mod r_u30;

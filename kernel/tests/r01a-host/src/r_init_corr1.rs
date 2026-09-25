@@ -441,7 +441,9 @@ mod tests {
                         || mods.last().map(|l| l.trim())
                             == Some("pub mod r_init_rev1;")
                             // Re-aim (g22): the script lane lands at END.
-                            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;"),
+                            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;")
+                            // Re-aim (u30): the case lane lands at END.
+                                                        || mods.last().map(|l| l.trim()) == Some("pub mod r_u30;"),
             "r_init_corr1 is not the last pub mod of lib.rs"
         );
         assert_eq!(

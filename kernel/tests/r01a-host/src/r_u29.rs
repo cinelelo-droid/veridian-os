@@ -201,7 +201,8 @@ mod tests {
         }
         // HELP_TEXT's census row carries the four after `history`.
         assert!(
-            f.contains("breakcontinuesourcehistoryodhexdumpxxdstrings\""),
+            // Re-aim (u30): the case verb tail.
+            f.contains("breakcontinuesourcehistoryodhexdumpxxdstringscase\""),
             "HELP_TEXT census row missing the dump/scan verbs"
         );
         // The dedicated help row is verbatim.
@@ -545,7 +546,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || last == Some("pub mod r_init_rev1;")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || last == Some("pub mod r_g22;"),
+                                                                || last == Some("pub mod r_g22;")
+                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || last == Some("pub mod r_u30;"),
             "the last module is not r_u29 (found: {last:?})"
         );
         let prior = lib
@@ -619,9 +622,13 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || last.starts_with("| init-rev-1 |")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (g22): the script lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U30 |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
+        // Re-aim (u30): the case lane pushed our row off END — rfind it.
+        let own = rows.iter().rfind(|l| l.starts_with("| U29")).copied().expect("own row missing");
         for cell in [
             "u/29-hexdump",
             "u29.cmd.txt",
@@ -632,7 +639,7 @@ mod tests {
             "xxd",
             "strings",
         ] {
-            assert!(last.contains(cell), "U29 row missing `{cell}`");
+            assert!(own.contains(cell), "U29 row missing `{cell}`");
         }
         // Ledger history preserved — U28's row still there.
         assert!(
@@ -720,7 +727,7 @@ mod tests {
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
+        for n in ["65", "58", "56", "53", "52", "49", "59", "61", "48"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -736,7 +743,7 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                src.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"),
+                src.contains("[65usize, 58, 56, 53, 52, 49, 59, 61, 48]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -744,19 +751,20 @@ mod tests {
         // string, u26's flat + asserted needles, u28's both).
         let u23 = read_anchor("kernel/tests/r01a-host/src/r_u23.rs");
         assert!(
-            u23.contains("break continue source history od hexdump xxd strings"),
+            // Re-aim (u30): the case verb tail.
+            u23.contains("break continue source history od hexdump xxd strings case"),
             "r_u23 HELP needle not re-aimed"
         );
         let u26 = read_anchor("kernel/tests/r01a-host/src/r_u26.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstrings",
-            "break continue source history od hexdump xxd strings",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscase", // Re-aim (u30): the case verb tail.
+            "break continue source history od hexdump xxd strings case", // Re-aim (u30): the case verb tail.
         ] {
             assert!(u26.contains(needle), "r_u26 HELP re-aim missing `{needle}`");
         }
         let u28 = read_anchor("kernel/tests/r01a-host/src/r_u28.rs");
         for needle in [
-            "breakcontinuesourcehistoryodhexdumpxxdstrings",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscase", // Re-aim (u30): the case verb tail.
             "| U29",
             "pub mod r_u29;",
         ] {
@@ -780,7 +788,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2626)", "(SHELL, 11249)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
+        for needle in ["(ASTOOL, 2626)", "(SHELL, 11736)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

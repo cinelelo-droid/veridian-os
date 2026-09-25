@@ -489,7 +489,9 @@ mod tests {
                 // Re-aim (init-rev-1): the init review lane lands at END.
                                 || rows[idx - 1].starts_with("| init-rev-1 |")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || rows[idx - 1].starts_with("| g22 |"),
+                                                                || rows[idx - 1].starts_with("| g22 |")
+                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                || rows[idx - 1].starts_with("| U30 |"),
             "the row before a-s1-corr is `{}`, expected an audit-family row",
             rows[idx - 1]
         );
@@ -513,7 +515,9 @@ mod tests {
                     // Re-aim (init-rev-1): the init review lane lands at END.
                                         || next_row.starts_with("| init-rev-1 |")
                                         // Re-aim (g22): the script lane lands at END.
-                                                                                || next_row.starts_with("| g22 |"),
+                                                                                || next_row.starts_with("| g22 |")
+                                                                                // Re-aim (u30): the case lane lands at END.
+                                                                                                                                                                || next_row.starts_with("| U30 |"),
                 "an unexpected U-ledger row follows a-s1-corr: {next_row:?}"
             );
         }
