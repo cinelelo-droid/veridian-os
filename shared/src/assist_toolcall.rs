@@ -79,6 +79,25 @@
 //!                     gate built. Parsed off a raw emission it
 //!                     refuses `confirm-required` — the wire never
 //!                     authenticates a mutation.
+//!     `edit`          `[[tool:edit|<path>|<op>|<args…>]]` — the
+//!                     G.21 file-edit PROPOSAL: `tmp:`-namespaced
+//!                     only (R-U-4 — tmpfs writes only, never
+//!                     `blk:`); `op` ∈ `TOOL_EDIT_OPS` — `append
+//!                     <text>` adds a trailing line, `insert <n>
+//!                     <text>` puts a line AT position `n` (the
+//!                     old line `n` shifts down; `n+1` is the
+//!                     append position), `replace <n> <text>`
+//!                     rewrites line `n`, `delete <n>` drops it —
+//!                     the bounded one-shot op set U20's `edit`
+//!                     ed-subset owns client-side. It NEVER
+//!                     executes off the emission — the same
+//!                     `confirm:`/`run` gate owns it: propose →
+//!                     `y` → the gate's `confirm:edit|…` re-entry
+//!                     → the caller's apply. The op census, arity,
+//!                     and the line#'s digit shape refuse typed
+//!                     BEFORE the gate (costing no run slot); the
+//!                     line#'s bound against the file's REAL
+//!                     staged length refuses `bad-line` at apply.
 //!     `ls`            `[[tool:ls]]` / `[[tool:ls tmp:]]` /
 //!                     `[[tool:ls blk:]]` — enumerate a provider's
 //!                     root (bare = both providers).
@@ -157,9 +176,11 @@
 //!
 //!   Forbidden by construction — the closed verb alphabet never
 //!   parses: create / delete / spawn and every mutating verb
-//!   TOP-LEVEL (rm / append / mkdir / rmdir / mv / cp / kill —
-//!   they reach dispatch only as `run` proposals behind the
-//!   confirm gate, never as bare `[[tool:<verb>]]` calls) — the
+//!   TOP-LEVEL as a bare `[[tool:<verb>]]` call (rm / append /
+//!   mkdir / rmdir / mv / cp / kill — they reach dispatch only as
+//!   `run` proposals behind the confirm gate; `edit`'s proposal
+//!   carries the `edit|` pipe shape, gated the same way — a
+//!   space-formed `edit <arg>` stays prose) — the
 //!   space-formed `write <arg>` shape, and the recorded wave-2
 //!   drops: `uptime`/`sys` (the spawned callers' pm surface
 //!   carries no tick/uptime counter and BUDGET stays fenced by
@@ -251,15 +272,18 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 /// result byte bound binds first on realistic rows.
 pub const TOOL_ROW_MAX: u32 = 16;
 /// The closed verb alphabet — every permitted verb, in grammar
-/// order. The G.15 wave appends the nine observation verbs, and
-/// G.19's `memsearch` joins them as the sixteenth (the mutating
-/// arm set stays exactly `write` — the G.17 row-verb mutations
-/// ride the `run`/`confirm:` WRAPPERS, not TOOL_VERBS; `memsearch`
-/// is read-only, so the `$(` inner census and the `run` chain
-/// union admit it with the rest of the observation class).
-pub const TOOL_VERBS: [&str; 16] = [
+/// order. The G.15 wave appends the nine observation verbs,
+/// G.19's `memsearch` joins them as the sixteenth, and G.21's
+/// `edit` is the seventeenth — the census's one GATED-mutation
+/// member (the `run`/`confirm:` wrappers still carry the row-verb
+/// mutations; `edit` parses as a `[[tool:edit|…]]` proposal and
+/// rides the SAME confirm gate — never dispatched ungated). Its
+/// TOOL_VERBS membership alone would admit it to the `run` chain
+/// union — `run_line_gate`/`run_subst_verb_ok` exclude it by name
+/// (a REPL arm, never a one-shot — the `lookup`/`mem` class).
+pub const TOOL_VERBS: [&str; 17] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-    "wc", "head", "tail", "stat", "file", "mem", "memsearch"
+    "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -333,6 +357,46 @@ pub const TOOL_RUN_CHAIN_MAX: usize = 8;
 /// `|` stages inside one `;`/`&&`/`||` segment — the U21
 /// `PIPE_SEGS_MAX` bound's value verbatim.
 pub const TOOL_RUN_STAGES_MAX: usize = 8;
+
+// ── The `edit` arm (G.21) ─────────────────────────────────────────
+
+/// `edit`'s inner prefix — `edit|<path>|<op>|<args…>`: the pipe
+/// shape `write|`/`memsearch|` pioneered, so op fields carry the
+/// grammar's own separator semantics (a `|` inside a field makes
+/// the span malformed — the separator is uniform across ops).
+pub const TOOL_EDIT_PREFIX: &str = "edit|";
+/// The edit spec's args bound — the WHOLE spec `edit|<rest>` is
+/// what the gate's `confirm:` re-wrap carries, so `rest` binds at
+/// `TOOL_RUN_LINE_MAX - TOOL_EDIT_PREFIX.len()` (81) and
+/// `confirm:edit|<rest>` re-parses inside the tag window by
+/// construction (the run-line bound's shape verbatim).
+pub const TOOL_EDIT_ARG_MAX: usize =
+    TOOL_RUN_LINE_MAX - TOOL_EDIT_PREFIX.len();
+/// The edit op alphabet — the bounded one-shot line ops U20's
+/// client-side `edit` (ed-subset) already owns: `append <text>`
+/// appends a line at end (`arg` IS the text), `insert <n> <text>`
+/// places a line at position `n` (old `n` shifts down), `replace
+/// <n> <text>` rewrites line `n`, `delete <n>` drops it. Op
+/// membership + per-op arity refuse typed at the pre-gate census;
+/// the line#'s digit shape refuses `bad-line` there; the real
+/// staged-length bound is the apply's own verdict (n-G3-2).
+pub const TOOL_EDIT_OPS: [&str; 4] =
+    ["append", "insert", "replace", "delete"];
+/// The edit arm's named refusal classes — spliced verbatim into
+/// the t-record: `bad-op` covers an op outside `TOOL_EDIT_OPS` and
+/// the per-op field-count mismatch (a spec-level verdict — no run
+/// slot spent, exactly like `tool-unsupported` on `run`); `ns`
+/// names a spec path outside `tmp:` (R-U-4 — tmpfs writes only,
+/// never `blk:`); `bad-line` is the line# verdict — non-digit,
+/// `0`, or past the staged length.
+pub const TOOL_REFUSED_BAD_OP: &[u8] = b"refused bad-op";
+/// `bad-line` — the line# field's own verdict: not ASCII-decimal,
+/// `0`, or past the file's real staged length (the exec arm owns
+/// the real-length bound — the staging's line count).
+pub const TOOL_REFUSED_BAD_LINE: &[u8] = b"refused bad-line";
+/// `ns` — the spec's path outside `tmp:`: the R-U-4 boundary the
+/// confirm gate's own exec enforces before any door resolve.
+pub const TOOL_REFUSED_NS: &[u8] = b"refused ns";
 
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
@@ -507,6 +571,30 @@ pub enum ToolCall<'a> {
     /// `confirm-required` — the parser knows the shape but the wire
     /// never authenticates it.
     Confirm { line: &'a str },
+    /// `[[tool:edit|<path>|<op>|<args…>]]` — the G.21 file-edit
+    /// proposal: a `tmp:`-namespaced one-shot line edit, fields
+    /// parsed into `EditSpec`. It NEVER executes off the emission
+    /// — the same `ConfirmGate` `run` rides owns the apply.
+    Edit(EditSpec<'a>),
+}
+
+/// The `edit` op's parsed spec — every field borrows the emission
+/// verbatim. `path` is the `tmp:`-namespaced name (the exec's `ns`
+/// refusal owns any non-tmpfs reach — R-U-4); `op` ∈
+/// `TOOL_EDIT_OPS`; `arg` is the op's first field (`append`'s
+/// text, the line# for the rest); `text` is the line text only
+/// `insert`/`replace` carry (the spec's 4th field).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EditSpec<'a> {
+    /// The `tmp:`-prefixed tmpfs name the apply stages.
+    pub path: &'a str,
+    /// The op token — `append`/`insert`/`replace`/`delete`.
+    pub op: &'a str,
+    /// Field 3 — `append`'s text, or the 1-based line number.
+    pub arg: &'a str,
+    /// Field 4 — `insert`/`replace`'s line text (`None` for
+    /// `append`/`delete`, which take exactly three fields).
+    pub text: Option<&'a str>,
 }
 
 /// The parse verdict — a call, or plain prose (no tag, malformed,
@@ -614,6 +702,37 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     // the grammar owns only the shape (n-G3-2, same layering).
     if let Some(rest) = inner.strip_prefix(TOOL_MEMSEARCH_PREFIX) {
         return ToolParse::Call(ToolCall::MemSearch { pat: rest });
+    }
+    // The G.21 edit arm parses before the single-token rule like
+    // `write|`/`memsearch|`: `edit|<path>|<op>|<args…>` is exactly
+    // three or four `|`-separated fields — `path`, `op`, `arg`,
+    // and `insert`/`replace`'s `text` (a 5th field or an empty
+    // path/op is malformed — prose, not a call). The whole spec
+    // binds at `TOOL_EDIT_ARG_MAX` so `confirm:edit|…` re-parses
+    // by construction. Op membership, arity, and every line#/ns
+    // verdict refuse typed at the census + exec layers — the
+    // grammar owns only the shape (n-G3-2); the proposal NEVER
+    // executes off the emission.
+    if let Some(rest) = inner.strip_prefix(TOOL_EDIT_PREFIX) {
+        if rest.is_empty() || rest.len() > TOOL_EDIT_ARG_MAX {
+            return ToolParse::Prose;
+        }
+        let mut fields = rest.split('|');
+        let (Some(path), Some(op), Some(arg)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            return ToolParse::Prose;
+        };
+        let text = fields.next();
+        if fields.next().is_some() || path.is_empty() || op.is_empty() {
+            return ToolParse::Prose;
+        }
+        return ToolParse::Call(ToolCall::Edit(EditSpec {
+            path,
+            op,
+            arg,
+            text,
+        }));
     }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
@@ -814,13 +933,15 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// observation verbs verbatim PLUS the `run`/`confirm` arm heads:
 /// a `rum→run` repair mints a REAL `run` call the confirm gate
 /// still owns (`refused confirm-required` / `denied` / `applied`
-/// all ride the existing gate path), and a `confirm` repair mints
+/// all ride the existing gate path), a `confirm` repair mints
 /// only the forge posture — refused `confirm-required`, never an
-/// armed mutation.
-pub const TOOL_REPAIR_SNAP: [&str; 18] = [
+/// armed mutation — and a drifted `edot`/`edir` mints the `edit`
+/// PROPOSAL the same gate owns (repair mints zero authority — a
+/// snapped edit still meets `proposed=`/keystroke).
+pub const TOOL_REPAIR_SNAP: [&str; 19] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "run", "confirm",
+    "edit", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1217,6 +1338,22 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(b"confirm:");
             push(line.as_bytes());
         }
+        // The G.21 arm's canonical echo is the spec verbatim —
+        // `edit|<path>|<op>|<arg>` plus `|<text>` for the
+        // two-field ops; the spliced `t\n` turn and the gate's
+        // `confirm:` re-wrap carry this normalized form.
+        ToolCall::Edit(spec) => {
+            push(b"edit|");
+            push(spec.path.as_bytes());
+            push(b"|");
+            push(spec.op.as_bytes());
+            push(b"|");
+            push(spec.arg.as_bytes());
+            if let Some(t) = spec.text {
+                push(b"|");
+                push(t.as_bytes());
+            }
+        }
     }
     n
 }
@@ -1346,8 +1483,10 @@ fn run_stage_verb<'a>(stage: &'a [u8]) -> &'a [u8] {
     }
 }
 
-/// Membership in the union alphabet — mutate verbs ∪ the sixteen
-/// observation verbs a confirmed line may run.
+/// Membership in the union alphabet — mutate verbs ∪ the
+/// TOOL_VERBS census a confirmed line may run (`edit` is a
+/// member but the dispatchability exclusion below refuses it —
+/// a REPL arm, never a one-shot stage).
 fn run_verb_union(verb: &[u8]) -> bool {
     TOOL_RUN_VERBS
         .iter()
@@ -1439,12 +1578,17 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// dispatchability membership the depth-0 stages take
 /// (F-LLM-R1-REV-3). `echo` is the production verb the outer
 /// union lacks — the alphabet is TOOL_VERBS minus
-/// `write`/`lookup`/`mem`, plus `echo`.
+/// `write`/`lookup`/`mem`, plus `echo`. G.21: `edit` joins the
+/// exclusion class — a REPL inside a substitution capture could
+/// never answer its own prompt (the span's effect is invisible
+/// to the consent display; refuse it like the read-only
+/// non-dispatchables).
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
         && verb != b"lookup"
         && verb != b"mem"
+        && verb != b"edit"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -1666,7 +1810,9 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
             // inside the confirmed exec), so name-membership
             // alone was a loose admit. Same code path at both
             // depths (the inner alphabet already excludes them).
-            if depth == 0 && (verb == b"lookup" || verb == b"mem") {
+            if depth == 0
+                && (verb == b"lookup" || verb == b"mem" || verb == b"edit")
+            {
                 return false;
             }
             stage_verbs[nstages] = verb;
@@ -1720,6 +1866,57 @@ fn run_subst_arm(
         return None;
     }
     Some(close)
+}
+
+// ── The `edit` arm's spec census (G.21) ───────────────────────────
+//
+// The pre-gate checks mirror `run_verb_ok`/`run_line_ok` in shape
+// and layer: a spec that fails them refuses typed BEFORE any
+// `propose` and costs no run slot — the grammar owns the shape,
+// the census owns the spec-level verdicts, and the exec owns the
+// bounds only the staged file can answer (the line#'s real-length
+// check inside the confirmed apply).
+
+/// Op membership — `TOOL_EDIT_OPS` verbatim. An unknown op is
+/// `refused bad-op` (a spec-level verdict, the `tool-unsupported`
+/// analogue for the edit arm).
+pub fn edit_op_ok(op: &str) -> bool {
+    TOOL_EDIT_OPS.contains(&op)
+}
+
+/// Per-op arity — `append`/`delete` take exactly the three-field
+/// spec (`arg` is the text / the line#), `insert`/`replace` carry
+/// the fourth `text` field. A mismatched count is `refused bad-op`
+/// at the same layer as op membership.
+pub fn edit_arity_ok(spec: &EditSpec<'_>) -> bool {
+    match spec.op {
+        "append" | "delete" => spec.text.is_none(),
+        "insert" | "replace" => spec.text.is_some(),
+        _ => false,
+    }
+}
+
+/// The line# field's own shape — a non-empty ASCII-decimal run
+/// that parses to ≥1 (the ed convention: lines are 1-based; `0`
+/// is never a line). `Some(v)` carries the parsed number — the
+/// apply's bound check against the staged length is the exec arm's
+/// own verdict.
+pub fn edit_lineno(arg: &str) -> Option<u64> {
+    let v = parse_u64(arg)?;
+    if v == 0 {
+        return None;
+    }
+    Some(v)
+}
+
+/// The spec-level verdicts composed — op membership, per-op arity,
+/// and the line#'s digit shape (`append`'s `arg` is text, not a
+/// line# — its field skips the number check). Everything the
+/// census can refuse before the gate refuses here at no run cost.
+pub fn edit_spec_ok(spec: &EditSpec<'_>) -> bool {
+    edit_op_ok(spec.op)
+        && edit_arity_ok(spec)
+        && (spec.op == "append" || edit_lineno(spec.arg).is_some())
 }
 
 /// The write arm's name grammar: `assist_mem_<slug>` with

@@ -175,8 +175,10 @@ mod tests {
         }
         // claim 8 — conformance 24->28 + long 96->104.
         let c = flat(&read_anchor(CASES));
+        // Re-aim (g21): 31→38 — the edit grammar rows + the
+        // `edot` snap row extended c_tool_tag_grammar in place.
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
+            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
             "letmutlong=[0u8;104];",
             "tc::multi_turn_within_prompt()",
         ] {
@@ -196,10 +198,13 @@ mod tests {
         let urt = read_anchor(URT);
         let tc = read_anchor(TOOLCALL);
         let cases = read_anchor(CASES);
+        // Re-aim (g21): the edit arm proposes through the SAME
+        // gate site — the count names both gated verbs' arms, no
+        // third dispatch exists.
         assert_eq!(
             urt.matches("gate.propose(").count(),
-            1,
-            "a second propose site appeared — the per-call gate \
+            2,
+            "a third propose site appeared — the per-call gate \
              must stay singular across solo and seq dispatch"
         );
         // Re-aim (g20): the 'seq loop's ONE walk site is now
@@ -309,6 +314,8 @@ mod tests {
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21")
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
@@ -391,7 +398,9 @@ mod tests {
                 || last == Some("pub mod r_shared_rev1;")
                 || last == Some("pub mod r_vfs_audit1;")
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last == Some("pub mod r_vfs_corr1;"),
+                || last == Some("pub mod r_vfs_corr1;")
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last == Some("pub mod r_g21;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

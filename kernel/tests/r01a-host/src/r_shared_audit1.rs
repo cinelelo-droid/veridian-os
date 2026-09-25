@@ -141,7 +141,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last.starts_with("| audit-vfs-1 |")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
-                || last.starts_with("| a-vfs-corr |"),
+                || last.starts_with("| a-vfs-corr |")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21 |"),
             "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
@@ -193,7 +195,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "the last lib.rs mod is not r_shared_audit1 or a successor"
         );
     }
@@ -419,11 +423,13 @@ mod tests {
     #[test]
     fn verb_alphabet_parity() {
         use crate::assist_toolcall as tc;
+        // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert_eq!(
             tc::TOOL_VERBS,
             [
                 "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
-                "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch"
+                "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
+                "edit"
             ]
         );
         assert_eq!(

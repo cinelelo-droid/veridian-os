@@ -123,7 +123,9 @@ mod tests {
         assert!(
             last.starts_with("| audit-vfs-1 |")
                 // Re-aim (a-vfs-corr): the corrective lane's row may end.
-                || last.starts_with("| a-vfs-corr |"),
+                || last.starts_with("| a-vfs-corr |")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21 |"),
             "the last U-ledger row is not | audit-vfs-1 |: {last}"
         );
         // Re-aim (a-vfs-corr): the cells census targets this
@@ -170,7 +172,9 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "the last lib.rs mod is not r_vfs_audit1"
         );
     }

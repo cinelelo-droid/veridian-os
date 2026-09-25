@@ -9764,3 +9764,11 @@ pub mod r_vfs_audit1;
 //   provider gate census + the refused-class mint-attempt pins +
 //   union admissions + ledger/sidecar/recount bookkeeping.
 pub mod r_vfs_corr1;
+
+// ── lane `ai/g21-fileedit` (g21): `[[tool:edit|…]]` — bounded
+//   file editing for the assistant: the gated mutation proposal
+//   riding the same `confirm:` gate `run` owns, `tmp:`-only
+//   (R-U-4), op census append/insert/replace/delete, spec census
+//   + staged-length line# bounds, the shared `ed_stage`/`ed_write`
+//   mechanism. Pins + re-aims at equal-or-greater.
+pub mod r_g21;

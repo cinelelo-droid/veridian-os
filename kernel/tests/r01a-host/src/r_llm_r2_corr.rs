@@ -119,6 +119,8 @@ mod tests {
                 || last.trim().starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.trim().starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.trim().starts_with("| g21")
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.trim().starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
@@ -185,7 +187,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -502,7 +506,9 @@ mod tests {
         assert!(urt.contains("cl==line"), "byte-parity reparse moved");
         assert_eq!(urt.matches("run_verb_ok(verb)").count(), 1);
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
-        assert_eq!(urt.matches("gate.propose(").count(), 1);
+        // Re-aim (g21): the edit arm's own propose rides the
+        // same gate site — two gated verbs, one gate.
+        assert_eq!(urt.matches("gate.propose(").count(), 2);
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let exec = between(&urt, "tc::ToolCall::Run{line}", "}else{out.runs+=1;");
         assert_in_order(
@@ -579,7 +585,8 @@ mod tests {
         // r_urt_audit1 rides the census-cell class — no mod decl
         // there; its touch is the re-derived ASTOOL count.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("(ASTOOL, 1936)") && ua.contains("Re-aim (llm-r2-corr)"),
+        // Re-aim (g21): the fileedit lane re-derived the cell.
+        assert!(ua.contains("(ASTOOL, 2133)") && ua.contains("Re-aim (llm-r2-corr)"),
             "r_urt_audit1's census cell missing the re-aim");
         // The size table grew +1 for each re-aimed union.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
@@ -589,7 +596,9 @@ mod tests {
         // corrective's END admit landed.
         // Re-aim (a-vfs-corr): every union grew +1 again — the
         // table now reads the post-corrective sizes.
-        for n in ["44", "37", "35", "32", "31", "28", "38", "40", "27"] {
+        // Re-aim (g21): every union grew +1 again — the table
+        // reads the post-fileedit sizes.
+        for n in ["45", "38", "36", "33", "32", "29", "39", "41", "28"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"
@@ -631,6 +640,7 @@ mod tests {
         // The touched-file cell at this tree's real count.
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g20): +332 on assist_toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 1_936);
+        // Re-aim (g21): +197 on assist_toolcall.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_133);
     }
 }

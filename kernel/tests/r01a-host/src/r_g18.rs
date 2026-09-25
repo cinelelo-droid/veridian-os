@@ -317,7 +317,9 @@ mod tests {
     fn conformance_census_grew() {
         let f = flat(&read_anchor(CASES));
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);31]=[",
+            // Re-aim (g21): the edit grammar rows joined the
+            // census — checks now 38.
+            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
             "b\"[[tool:mem]][[tool:df]]\"",
             "b\"[[tool:mem]][[tool:zzz]]\"",
             "tc::SeqStep::Call{next:n1,call:c1}=tc::parse_seq_at(multi,0)",
@@ -366,6 +368,8 @@ mod tests {
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 || last.starts_with("| shared-rev-1"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
@@ -477,7 +481,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit mod lands at END.
                 || last == Some("pub mod r_vfs_audit1;")
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last == Some("pub mod r_vfs_corr1;"),
+                || last == Some("pub mod r_vfs_corr1;")
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last == Some("pub mod r_g21;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

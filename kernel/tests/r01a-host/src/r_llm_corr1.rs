@@ -253,7 +253,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -746,7 +748,7 @@ mod tests {
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [44usize, 37, 35, 32, 31, 28, 38, 40, 27] {
+        for n in [45usize, 38, 36, 33, 32, 29, 39, 41, 28] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

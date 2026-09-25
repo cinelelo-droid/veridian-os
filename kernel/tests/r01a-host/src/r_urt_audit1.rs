@@ -172,7 +172,10 @@ mod tests {
             // g18-r1-corr ctx-bound row-prefix arm — truth 2,480.
             // Re-aim (g19): census at the merged truth.
             // Re-aim (llm-r2-corr): +46 on toolcall (seq walk repair arm).
-            (TOOLCALL, 2711usize),
+            // Re-aim (g21): +128 — the `Edit` exec arm, the
+            // `exec_edit` gate trait member, and the tool_loop's
+            // census→propose→reparse→apply arm.
+            (TOOLCALL, 2839usize),
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
             // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
@@ -185,7 +188,10 @@ mod tests {
             // g18-r1-corr bound restatement +26 — merged truth 1,426.
             // Re-aim (llm-r2-corr): the span census grew +100 —
             // merged truth 1,526.
-            (ASTOOL, 1936),
+            // Re-aim (g21): +197 — the `edit|` spec grammar, the
+            // EditSpec/Edit arms, the op census + snap alphabet
+            // admission + the run-census exclusions.
+            (ASTOOL, 2133),
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
             // refusal arm + the VB1 test's new arms (F-SHARED-1-8).
@@ -193,14 +199,18 @@ mod tests {
             // Re-aim (merged): a-llm-corr/ai-g18/U23–U27 waves,
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
-            (SHELL, 9772),
+            // Re-aim (g21): +147 — `ed_stage`'s extraction + the
+            // `exec_edit` gate arm inside the impl span.
+            (SHELL, 9919),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 719),
+            // Re-aim (g21): (ASK, 769) — the t43–t48 edit legs +
+            // SCRIPT_EDIT_* consts (+50 over the g20 719).
+            (ASK, 769),
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).

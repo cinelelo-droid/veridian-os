@@ -110,6 +110,8 @@ mod tests {
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21")
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
@@ -181,7 +183,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -513,7 +517,9 @@ mod tests {
         assert!(urt.contains("cl==line"), "byte-parity reparse moved");
         assert_eq!(urt.matches("run_verb_ok(verb)").count(), 1);
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
-        assert_eq!(urt.matches("gate.propose(").count(), 1);
+        // Re-aim (g21): the edit arm's own propose rides the
+        // same gate site — two gated verbs, one gate.
+        assert_eq!(urt.matches("gate.propose(").count(), 2);
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let shell = flat(&read_anchor(SHELL));
         assert!(shell.contains("fncon_write_escaped(con:u64,line:&[u8])"));
@@ -626,7 +632,8 @@ mod tests {
         // corrective's END admit landed.
         // Re-aim (a-vfs-corr): every union grew +1 again — the
         // table now reads the post-corrective sizes.
-        for n in ["44", "37", "35", "32", "31", "28", "38", "40", "27"] {
+        // Re-aim (g21): the fileedit admit grew every union +1.
+        for n in ["45", "38", "36", "33", "32", "29", "39", "41", "28"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

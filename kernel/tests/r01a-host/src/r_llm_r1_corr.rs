@@ -115,6 +115,8 @@ mod tests {
                 || last.starts_with("| g19")
                 // Re-aim (g20): the repair lane's row may end.
                 || last.starts_with("| g20")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21")
                 // Re-aim (u27): a `| U` wave row may end the family.
                 || last.starts_with("| U")
                 // Re-aim (g18-r1-corr): the corrective's row lands at END.
@@ -203,7 +205,9 @@ mod tests {
                 || last.trim() == "pub mod r_shared_rev1;"
                 || last.trim() == "pub mod r_vfs_audit1;"
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last.trim() == "pub mod r_vfs_corr1;",
+                || last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
             "the last mod is not r_llm_r1_corr's or a successor's: {last}"
         );
         let rev_pos = lib
@@ -393,7 +397,9 @@ mod tests {
         // One gate consultation pair in the tree — unchanged.
         assert_eq!(urt.matches("run_verb_ok(verb)").count(), 1);
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
-        assert_eq!(urt.matches("gate.propose(").count(), 1);
+        // Re-aim (g21): the edit arm's own propose rides the
+        // same gate site — two gated verbs, one gate.
+        assert_eq!(urt.matches("gate.propose(").count(), 2);
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let shell = flat(&read_anchor(SHELL));
         // The inner dispatch arm + the typed refusal classes the

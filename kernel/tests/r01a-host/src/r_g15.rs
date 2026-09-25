@@ -67,9 +67,9 @@ mod tests {
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
             f.contains(
-                "TOOL_VERBS:[&str;16]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\"]"
+                "TOOL_VERBS:[&str;17]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]"
             ),
-            "TOOL_VERBS is not the 16-verb set verbatim (Re-aim g19)"
+            "TOOL_VERBS is not the 17-verb set verbatim (Re-aim g21)"
         );
         for m in [
             "Df(NsSel)",
@@ -295,11 +295,12 @@ mod tests {
     #[test]
     fn conformance_wave2() {
         let f = flat(&read_anchor(CASES));
+        // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert!(
             f.contains(
-                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\"]"
+                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]"
             ),
-            "c_tool_bounds did not re-derive the 16-verb alphabet (Re-aim g19)"
+            "c_tool_bounds did not re-derive the 17-verb alphabet (Re-aim g21)"
         );
         for m in [
             "b\"[[tool:uptime]]\"",

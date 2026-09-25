@@ -108,8 +108,9 @@ mod tests {
 
         assert_eq!(
             tc::TOOL_REPAIR_SNAP.len(),
-            18,
-            "TOOL_REPAIR_SNAP drifted off the 16+2 alphabet"
+            // Re-aim (g21): edit joined the snap alphabet (19).
+            19,
+            "TOOL_REPAIR_SNAP drifted off the 17+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
             assert!(
@@ -124,8 +125,9 @@ mod tests {
             );
         }
         // `run`/`confirm` are repair targets, NEVER observation
-        // verbs — the census the gate reads stays sixteen.
-        assert_eq!(tc::TOOL_VERBS.len(), 16, "TOOL_VERBS drifted");
+        // verbs — the census the gate reads stays seventeen
+        // (Re-aim (g21): the fileedit lane's gated verb joined).
+        assert_eq!(tc::TOOL_VERBS.len(), 17, "TOOL_VERBS drifted");
         assert!(!tc::TOOL_VERBS.contains(&"run"), "run entered TOOL_VERBS");
         assert!(
             !tc::TOOL_VERBS.contains(&"confirm"),
@@ -567,7 +569,8 @@ mod tests {
             "from:usize,",
             "scratch:&'amut[u8],",
             "->SeqRepair<'a>{",
-            "pubconstTOOL_REPAIR_SNAP:[&str;18]=[",
+            // Re-aim (g21): edit joined the snap alphabet (19).
+            "pubconstTOOL_REPAIR_SNAP:[&str;19]=[",
             "\"run\",\"confirm\",",
         ] {
             assert!(f.contains(m), "wire/repair shape moved: {m}");
@@ -712,7 +715,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last.starts_with("| audit-vfs-1 |")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
-                || last.starts_with("| a-vfs-corr |"),
+                || last.starts_with("| a-vfs-corr |")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21 |"),
             "the last U-ledger row is not | g20 |: {last}"
         );
         // Re-aim (a-shared-corr): the content census targets this
@@ -811,7 +816,9 @@ mod tests {
                 || last == Some("pub mod r_shared_rev1;")
                 || last == Some("pub mod r_vfs_audit1;")
                 // Re-aim (a-vfs-corr): the vfs corrective's mod lands at END.
-                || last == Some("pub mod r_vfs_corr1;"),
+                || last == Some("pub mod r_vfs_corr1;")
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last == Some("pub mod r_g21;"),
             "the last module is not r_g20 or a successor (found: {last:?})"
         );
         // And it sits after the g19 lane's module.
@@ -908,7 +915,7 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
         // the table's nine counts each grew +1 again.
-        for n in [44usize, 37, 35, 32, 31, 28, 38, 40, 27] {
+        for n in [45usize, 38, 36, 33, 32, 29, 39, 41, 28] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -917,7 +924,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g20): every union grew +1 vs g19's table.
         // Re-aim (merged): every union grew +2 vs g19's table.
-        assert!(c1.contains("[44usize, 37, 35, 32, 31, 28, 38, 40, 27]"));
+        assert!(c1.contains("[45usize, 38, 36, 33, 32, 29, 39, 41, 28]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

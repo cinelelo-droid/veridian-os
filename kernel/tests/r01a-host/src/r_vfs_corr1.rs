@@ -488,9 +488,17 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-vfs-corr |"),
+            last.starts_with("| a-vfs-corr |")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last.starts_with("| g21 |"),
             "the last U-ledger row is not | a-vfs-corr |: {last}"
         );
+        // Re-aim (g21): the cell census targets this lane's own
+        // row wherever it stands — a successor row may sit at END.
+        let mine = *rows
+            .iter()
+            .find(|r| r.starts_with("| a-vfs-corr |"))
+            .expect("the | a-vfs-corr | row is missing");
         for m in [
             "corr/vfs-1",
             "corr vfs-1:",
@@ -499,7 +507,7 @@ mod tests {
             "r_vfs_corr1",
             "F-VFS-1-1",
         ] {
-            assert!(last.contains(m), "| a-vfs-corr | row missing {m}");
+            assert!(mine.contains(m), "| a-vfs-corr | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -537,8 +545,10 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last.trim() == "pub mod r_vfs_corr1;",
-            "the last lib.rs mod is not r_vfs_corr1"
+            last.trim() == "pub mod r_vfs_corr1;"
+                // Re-aim (g21): the fileedit lane's mod lands at END.
+                || last.trim() == "pub mod r_g21;",
+            "the last lib.rs mod is not r_vfs_corr1 or a successor"
         );
     }
 

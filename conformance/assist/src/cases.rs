@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 31] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 38] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1211,12 +1211,90 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             0,
             tc::ToolParse::Call(tc::ToolCall::Ps),
         ),
+        // ── the G.21 edit arm — `edit|<path>|<op>|<args…>` is
+        // exactly three or four `|`-fields: `append`/`delete` carry
+        // three (`arg` is the text / the line#), `insert`/`replace`
+        // four; op membership, arity, the ns bound, and every
+        // line# verdict refuse typed at the census + exec layers —
+        // the grammar owns only the shape (n-G3-2), and the
+        // proposal NEVER executes off the emission.
+        (
+            b"[[tool:edit|tmp:x|append|hello]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Edit(tc::EditSpec {
+                path: "tmp:x",
+                op: "append",
+                arg: "hello",
+                text: None,
+            })),
+        ),
+        (
+            b"[[tool:edit|tmp:x|insert|2|hi there]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Edit(tc::EditSpec {
+                path: "tmp:x",
+                op: "insert",
+                arg: "2",
+                text: Some("hi there"),
+            })),
+        ),
+        (
+            b"pre [[tool:edit|tmp:x|replace|1|b]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::Edit(tc::EditSpec {
+                path: "tmp:x",
+                op: "replace",
+                arg: "1",
+                text: Some("b"),
+            })),
+        ),
+        // A 4-field `append` still parses — the arity mismatch is
+        // the census's `bad-op` verdict, never a grammar refusal
+        // (the op arms' field counts bind spec-side, n-G3-2).
+        (
+            b"[[tool:edit|tmp:x|append|a|b]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Edit(tc::EditSpec {
+                path: "tmp:x",
+                op: "append",
+                arg: "a",
+                text: Some("b"),
+            })),
+        ),
+        // A non-`tmp:` path parses the same way — `ns` is the
+        // exec's own refusal, never the grammar's (R-U-4).
+        (
+            b"[[tool:edit|blk:x|delete|1]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Edit(tc::EditSpec {
+                path: "blk:x",
+                op: "delete",
+                arg: "1",
+                text: None,
+            })),
+        ),
+        // The malformed shapes stay prose: the space form, a
+        // two-field spec, a five-field spec, and an empty path.
+        (b"[[tool:edit tmp:x]]", 0, tc::ToolParse::Prose),
+        (b"[[tool:edit|tmp:x]]", 0, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
         if got != want || got_plen != plen {
             return Err("permitted tag did not parse to its typed call");
         }
+    }
+    // The malformed edit shapes the grammar refuses stay prose
+    // here — a two-field spec and a five-field spec are
+    // out-of-shape, never spec verdicts.
+    if tc::parse_emission(b"[[tool:edit|tmp:x|append|a|b|c]]").1
+        != tc::ToolParse::Prose
+    {
+        return Err("a five-field edit spec parsed anyway");
+    }
+    if tc::parse_emission(b"[[tool:edit||append|hi]]").1 != tc::ToolParse::Prose
+    {
+        return Err("an empty edit path parsed anyway");
     }
     // The canonical call echo the splice carries is normalized.
     let mut buf = [0u8; 96];
@@ -1266,6 +1344,33 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     );
     if &buf[..n] != b"memsearch|likes pie" {
         return Err("canonical memsearch echo drifted");
+    }
+    // The G.21 arm's canonical echo is the spec verbatim — the
+    // spliced `t\n` turn and the gate's `confirm:edit|…` re-wrap
+    // carry this normalized form.
+    let n = tc::canonical_call(
+        &tc::ToolCall::Edit(tc::EditSpec {
+            path: "tmp:x",
+            op: "insert",
+            arg: "2",
+            text: Some("hi there"),
+        }),
+        &mut buf,
+    );
+    if &buf[..n] != b"edit|tmp:x|insert|2|hi there" {
+        return Err("canonical edit echo is not the spec verbatim");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::Edit(tc::EditSpec {
+            path: "tmp:x",
+            op: "append",
+            arg: "hello",
+            text: None,
+        }),
+        &mut buf,
+    );
+    if &buf[..n] != b"edit|tmp:x|append|hello" {
+        return Err("canonical edit echo minted a trailing pipe");
     }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
@@ -1328,7 +1433,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 6] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 7] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1361,6 +1466,19 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolCall::Df(tc::NsSel::Both),
             Some((b"df", "df", false)),
         ),
+        // `edot` is distance-1 from `edit` — the snap mints the
+        // same gated proposal the verb's own tag carries (the
+        // gate, never the ladder, owns the mutation class).
+        (
+            b"[[tool:edot|tmp:x|append|hi]]",
+            tc::ToolCall::Edit(tc::EditSpec {
+                path: "tmp:x",
+                op: "append",
+                arg: "hi",
+                text: None,
+            }),
+            Some((b"edot", "edit", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1383,6 +1501,8 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:rum]]",
         b"[[tool:rm tmp:x]]",
         b"[[tool:zz",
+        b"[[tool:edit]]",
+        b"[[tool:edot]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1527,10 +1647,11 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if !(2..=4).contains(&tc::TOOL_BUDGET) {
         return Err("TOOL_BUDGET outside the ruled 2..=4");
     }
+    // Re-aim (g21): the fileedit lane's gated verb joined (17).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-            "wc", "head", "tail", "stat", "file", "mem", "memsearch"
+            "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit"
         ]
     {
         return Err("the verb alphabet is not the permitted set");

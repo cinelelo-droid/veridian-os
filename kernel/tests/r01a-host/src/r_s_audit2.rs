@@ -555,7 +555,8 @@ mod tests {
         // The shared gate alphabets hold in the linked crate.
         let gate = flat(&read_anchor(TOOLCALL_GATE));
         for needle in [
-            "pubconstTOOL_VERBS:[&str;16]",
+            // Re-aim (g21): the fileedit lane's gated verb joined.
+            "pubconstTOOL_VERBS:[&str;17]",
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -593,7 +594,9 @@ mod tests {
                 // Re-aim (audit-vfs-1): the vfs-provider audit row may end.
                 || last_row.contains("| audit-vfs-1 |")
 // Re-aim (a-vfs-corr): the vfs corrective's row may end.
-                || last_row.contains("| a-vfs-corr |"),
+                || last_row.contains("| a-vfs-corr |")
+                // Re-aim (g21): the fileedit lane's row may end.
+                || last_row.contains("| g21 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

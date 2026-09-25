@@ -8076,6 +8076,131 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
             toolcall::ExecOut::Ok(n)
         }
     }
+
+    /// `[[tool:edit|…]]`'s approved apply (G.21) — the SAME
+    /// propose→apply shape `exec_line` carries, routed through the
+    /// staging+write machinery the interactive `edit` reads with
+    /// (`ed_stage`/`ed_write` — single mechanism, never a parallel
+    /// impl): the `ns` verdict enforces R-U-4 before any door leg
+    /// (a non-`tmp:` path never resolves), the spec census
+    /// re-verifies on the confirmed shape (a forged `confirm:edit|…`
+    /// re-entry still lands typed), the line# binds against the
+    /// staged length, and the op's row transform + `ed_write` land
+    /// the file.
+    fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> toolcall::ExecOut {
+        unsafe { CMD_FAILED = false; }
+        // R-U-4 — tmpfs writes only: a path outside `tmp:` refuses
+        // before the name gate resolves a door (never `blk:`).
+        if !spec.path.starts_with("tmp:") {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_NS);
+            return toolcall::ExecOut::RefusedReason("ns", n);
+        }
+        if !tc::edit_op_ok(spec.op) || !tc::edit_arity_ok(spec) {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_BAD_OP);
+            return toolcall::ExecOut::RefusedReason("bad-op", n);
+        }
+        let lineno = if spec.op == "append" {
+            None
+        } else {
+            match tc::edit_lineno(spec.arg) {
+                Some(v) => Some(v),
+                None => {
+                    let n = push_str(out, 0, tc::TOOL_REFUSED_BAD_LINE);
+                    return toolcall::ExecOut::RefusedReason("bad-line", n);
+                }
+            }
+        };
+        let Some((svc, path)) = u14_write_gate(self.con, "edit", spec.path) else {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            return toolcall::ExecOut::RefusedReason("dispatch", n);
+        };
+        if u14_parent_check(self.con, "edit", path) {
+            let n = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            return toolcall::ExecOut::RefusedReason("dispatch", n);
+        }
+        let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+        let slens = unsafe { &mut *(&raw mut SORT_LENS) };
+        let (buf, _) = stage.split_at_mut(EDIT_MAX_LINES);
+        let (elens, _) = slens.split_at_mut(EDIT_MAX_LINES);
+        let Some(n) = ed_stage(self.con, svc, path, buf, elens) else {
+            let r = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            return toolcall::ExecOut::RefusedReason("dispatch", r);
+        };
+        // The line#'s REAL bound — the staged length is the only
+        // honest reference; `insert` admits `n+1` (the append slot),
+        // `replace`/`delete` bind at `n`.
+        if let Some(v) = lineno {
+            let ok = if spec.op == "insert" {
+                v <= n as u64 + 1
+            } else {
+                v <= n as u64
+            };
+            if !ok {
+                let r = push_str(out, 0, tc::TOOL_REFUSED_BAD_LINE);
+                return toolcall::ExecOut::RefusedReason("bad-line", r);
+            }
+        }
+        // The op's row transform — every text payload rides the
+        // staged-line bound; the op census already passed, so only
+        // the four members reach this match.
+        let text: &[u8] = match spec.op {
+            "append" => spec.arg.as_bytes(),
+            _ => spec.text.unwrap_or("").as_bytes(),
+        };
+        let mut wrote_n = n;
+        match spec.op {
+            "append" => {
+                if n >= EDIT_MAX_LINES || text.len() > EDIT_MAX_LINE {
+                    let r = push_str(out, 0, tc::TOOL_REFUSED_TOO_LARGE);
+                    return toolcall::ExecOut::RefusedReason("too-large", r);
+                }
+                buf[n][..text.len()].copy_from_slice(text);
+                elens[n] = text.len() as u16;
+                wrote_n = n + 1;
+            }
+            "insert" => {
+                if n >= EDIT_MAX_LINES || text.len() > EDIT_MAX_LINE {
+                    let r = push_str(out, 0, tc::TOOL_REFUSED_TOO_LARGE);
+                    return toolcall::ExecOut::RefusedReason("too-large", r);
+                }
+                let at = (lineno.unwrap_or(1) - 1) as usize;
+                for i in (at..n).rev() {
+                    buf[i + 1] = buf[i];
+                    elens[i + 1] = elens[i];
+                }
+                buf[at][..text.len()].copy_from_slice(text);
+                elens[at] = text.len() as u16;
+                wrote_n = n + 1;
+            }
+            "replace" => {
+                if text.len() > EDIT_MAX_LINE {
+                    let r = push_str(out, 0, tc::TOOL_REFUSED_TOO_LARGE);
+                    return toolcall::ExecOut::RefusedReason("too-large", r);
+                }
+                let at = (lineno.unwrap_or(1) - 1) as usize;
+                buf[at][..text.len()].copy_from_slice(text);
+                elens[at] = text.len() as u16;
+            }
+            "delete" => {
+                let at = (lineno.unwrap_or(1) - 1) as usize;
+                for i in at..n - 1 {
+                    buf[i] = buf[i + 1];
+                    elens[i] = elens[i + 1];
+                }
+                wrote_n = n - 1;
+            }
+            _ => {
+                let r = push_str(out, 0, tc::TOOL_REFUSED_BAD_OP);
+                return toolcall::ExecOut::RefusedReason("bad-op", r);
+            }
+        }
+        if !ed_write(self.con, svc, path, spec.path, buf, elens, wrote_n) {
+            let r = push_str(out, 0, tc::TOOL_REFUSED_DISPATCH);
+            return toolcall::ExecOut::RefusedReason("dispatch", r);
+        }
+        let r = push_str(out, 0, b"applied");
+        toolcall::ExecOut::Ok(r)
+    }
 }
 
 /// `ask <text>` — the shell's conversation session: prompt, pull,
@@ -8410,35 +8535,27 @@ fn ed_write(
     true
 }
 
-/// `edit <tmp:path>` (alias `ed`) — the line editor over the staged
-/// buffer; see the U20 banner for the command set + conventions.
-#[inline(never)]
-fn cmd_edit(con: u64, arg: Option<&str>) {
-    let Some(name) = arg else {
-        refuse_line(con, "usage: edit <tmp:path>");
-        return;
-    };
-    let name = name.trim();
-    if name.is_empty() || name.contains(' ') {
-        refuse_line(con, "usage: edit <tmp:path>");
-        return;
-    }
-    let Some((svc, path)) = u14_write_gate(con, "edit", name) else {
-        return;
-    };
-    if u14_parent_check(con, "edit", path) {
-        return;
-    }
-    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
-    let slens = unsafe { &mut *(&raw mut SORT_LENS) };
-    let (buf, _) = stage.split_at_mut(EDIT_MAX_LINES);
-    let (elens, _) = slens.split_at_mut(EDIT_MAX_LINES);
+/// `edit`'s read leg — stage `<path>`'s rows into `buf`/`elens`
+/// through one epoch; STAT distinguishes `not-found` (the new-file
+/// arm — the write-back `w` CREATEs, the ed convention) from every
+/// other typed refusal. `Some(n)` is the staged line count; every
+/// refusal prints its verdict verbatim and returns `None`. The
+/// gated `[[tool:edit]]` apply stages through this SAME leg —
+/// single mechanism, never a parallel impl — so the tool's
+/// `is-dir`/`too-large`/typed `dispatch` verdicts ride these arms.
+fn ed_stage(
+    con: u64,
+    svc: &str,
+    path: &str,
+    buf: &mut [[u8; SORT_LINE_LEN]],
+    elens: &mut [u16],
+) -> Option<usize> {
     let mut n = 0usize;
     // Read leg — one epoch: STAT distinguishes `not-found` (the
     // new-file arm — `w` CREATEs on write, the ed convention) from
     // every other typed refusal.
     let Some(ep) = u17_epoch(con, "edit", svc, path) else {
-        return;
+        return None;
     };
     match fs_stat_typed(ep, path) {
         Ok((flen, ty)) => {
@@ -8447,7 +8564,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                 fail();
                 con_write(con, b"edit: is-dir\r\n");
                 u17_release(ep, None);
-                return;
+                return None;
             }
             if flen > EDIT_MAX_BYTES {
                 fail();
@@ -8458,7 +8575,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                 let k = push_str(&mut l, k, b"\n");
                 print(core::str::from_utf8(&l[..k]).unwrap_or("?\n"));
                 u17_release(ep, None);
-                return;
+                return None;
             }
             match fs_open_name(ep, path) {
                 Ok(fd) => {
@@ -8492,16 +8609,17 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                             let m = push_dec(&mut b, m, flen);
                             let m = push_str(&mut b, m, b" bytes\r\n");
                             con_write(con, &b[..m]);
+                            Some(n)
                         }
                         LineScan::TooLarge { .. } => {
                             fail();
                             con_write(con, b"edit: too-large\r\n");
-                            return;
+                            None
                         }
                         LineScan::Err { code } => {
                             print(" refused\n");
                             u20_err(con, "edit", code);
-                            return;
+                            None
                         }
                     }
                 }
@@ -8509,7 +8627,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                     print(" refused\n");
                     u20_err(con, "edit", d3_vfs_err_code(w));
                     u17_release(ep, None);
-                    return;
+                    None
                 }
             }
         }
@@ -8524,11 +8642,40 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
                 print(" refused\n");
                 u20_err(con, "edit", d3_vfs_err_code(w));
                 u17_release(ep, None);
-                return;
+                return None;
             }
             u17_release(ep, None);
+            Some(0)
         }
     }
+}
+
+/// `edit <tmp:path>` (alias `ed`) — the line editor over the staged
+/// buffer; see the U20 banner for the command set + conventions.
+#[inline(never)]
+fn cmd_edit(con: u64, arg: Option<&str>) {
+    let Some(name) = arg else {
+        refuse_line(con, "usage: edit <tmp:path>");
+        return;
+    };
+    let name = name.trim();
+    if name.is_empty() || name.contains(' ') {
+        refuse_line(con, "usage: edit <tmp:path>");
+        return;
+    }
+    let Some((svc, path)) = u14_write_gate(con, "edit", name) else {
+        return;
+    };
+    if u14_parent_check(con, "edit", path) {
+        return;
+    }
+    let stage = unsafe { &mut *(&raw mut SORT_LINES) };
+    let slens = unsafe { &mut *(&raw mut SORT_LENS) };
+    let (buf, _) = stage.split_at_mut(EDIT_MAX_LINES);
+    let (elens, _) = slens.split_at_mut(EDIT_MAX_LINES);
+    let Some(mut n) = ed_stage(con, svc, path, buf, elens) else {
+        return;
+    };
     // The sub-REPL — `cur` is 1-based (0 on an empty buffer); `dirty`
     // arms the quit guard; `quit_warned` is the ed two-key warning.
     let mut cur: usize = n;

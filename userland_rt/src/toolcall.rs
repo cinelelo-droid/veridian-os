@@ -2214,12 +2214,14 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
         tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
-        // G.17 — the mutation wrappers never reach the door arms:
-        // `tool_loop` intercepts them at the confirm gate. `exec`
-        // still answers typed for shape completeness — a `run`/
-        // `confirm:` escaping the gate refuses `confirm-required`,
-        // never a silent mutation.
-        tc::ToolCall::Run { .. } | tc::ToolCall::Confirm { .. } => {
+        // G.17/G.21 — the mutation family never reaches the door
+        // arms: `tool_loop` intercepts `run`/`confirm:`/`edit` at
+        // the confirm gate. `exec` still answers typed for shape
+        // completeness — a mutation call escaping the gate refuses
+        // `confirm-required`, never a silent mutation.
+        tc::ToolCall::Run { .. }
+        | tc::ToolCall::Confirm { .. }
+        | tc::ToolCall::Edit(_) => {
             let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
             ExecOut::RefusedReason("confirm-required", n)
         }
@@ -2250,21 +2252,26 @@ pub enum GateVerdict {
 }
 
 /// The client-confirm surface. `propose` presents `line` (the
-/// proposed `verb args` span, emission bytes verbatim) and answers
-/// the verdict — the shell shows it on the console and reads the
-/// user's `y`/`n` keystroke. `exec_line` runs an APPROVED line
-/// through the client's own dispatch machinery and stages the
-/// result text in `out` (ExecOut verbatim) — it is only reached
-/// after an Approve; a `Deny`/`NoPath` never touches it.
+/// proposed `verb args` span — a shell line for `run`, the
+/// `edit|…` spec for `edit` — emission bytes verbatim) and
+/// answers the verdict — the shell shows it on the console and
+/// reads the user's `y`/`n` keystroke. `exec_line` runs an
+/// APPROVED line through the client's own dispatch machinery and
+/// `exec_edit` applies an APPROVED edit spec through the client's
+/// own staging+write machinery (the U20 ed-subset legs — single
+/// mechanism), each staging the result text in `out` (ExecOut
+/// verbatim) — they are only reached after an Approve; a
+/// `Deny`/`NoPath` never touches them.
 pub trait ConfirmGate {
     fn propose(&mut self, line: &[u8]) -> GateVerdict;
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> ExecOut;
+    fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut;
 }
 
 /// The always-closed gate — a client with no user-confirm path
 /// (user/ask's console-less spawn). Every mutation proposal refuses
-/// `confirm-required` typed; the exec arm exists only for the trait
-/// shape and refuses the same way (it is never reached).
+/// `confirm-required` typed; the exec arms exist only for the trait
+/// shape and refuse the same way (they are never reached).
 pub struct NoConfirm;
 impl ConfirmGate for NoConfirm {
     fn propose(&mut self, _line: &[u8]) -> GateVerdict {
@@ -2272,6 +2279,11 @@ impl ConfirmGate for NoConfirm {
     }
 
     fn exec_line(&mut self, _line: &[u8], out: &mut [u8]) -> ExecOut {
+        let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+        ExecOut::RefusedReason("confirm-required", n)
+    }
+
+    fn exec_edit(&mut self, _spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut {
         let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
         ExecOut::RefusedReason("confirm-required", n)
     }
@@ -2551,6 +2563,122 @@ pub fn tool_loop(
                                             &["TOOL_CONFIRM reparse=call"],
                                         );
                                         gate.exec_line(line.as_bytes(), res_buf)
+                                    }
+                                    _ => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM reparse=failed"],
+                                        );
+                                        let n = push_str(
+                                            res_buf,
+                                            0,
+                                            tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                        );
+                                        ExecOut::RefusedReason(
+                                            "confirm-required",
+                                            n,
+                                        )
+                                    }
+                                }
+                            }
+                            GateVerdict::Deny => {
+                                mark(mark_prefix, &["TOOL_CONFIRM verdict=deny"]);
+                                denied = true;
+                                let n = push_str(
+                                    res_buf,
+                                    0,
+                                    tc::TOOL_REFUSED_CONFIRM_DENIED,
+                                );
+                                ExecOut::RefusedReason("confirm-denied", n)
+                            }
+                            GateVerdict::NoPath => {
+                                mark(
+                                    mark_prefix,
+                                    &["TOOL_CONFIRM verdict=no-path"],
+                                );
+                                let n = push_str(
+                                    res_buf,
+                                    0,
+                                    tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                );
+                                ExecOut::RefusedReason("confirm-required", n)
+                            }
+                        }
+                    }
+                }
+                tc::ToolCall::Edit(spec) => {
+                    // G.21 — the file-edit proposal rides the SAME
+                    // gate `run` takes: the spec census refuses
+                    // typed before any `propose` (op membership +
+                    // per-op arity → `bad-op`, the line#'s digit
+                    // shape → `bad-line` — neither spends a run
+                    // slot), the admitted proposal counts against
+                    // the shared TOOL_RUN_MAX mutation bound, and
+                    // only an Approve re-enters the parser with the
+                    // gate's own `confirm:edit|…` tag — the gate's
+                    // `exec_edit` apply runs the staged-length
+                    // bound, the ns write gate, and the file write
+                    // behind the caller's own machinery.
+                    if !tc::edit_op_ok(spec.op) || !tc::edit_arity_ok(&spec) {
+                        let n = push_str(res_buf, 0, tc::TOOL_REFUSED_BAD_OP);
+                        ExecOut::RefusedReason("bad-op", n)
+                    } else if spec.op != "append"
+                        && tc::edit_lineno(spec.arg).is_none()
+                    {
+                        let n = push_str(res_buf, 0, tc::TOOL_REFUSED_BAD_LINE);
+                        ExecOut::RefusedReason("bad-line", n)
+                    } else if out.runs >= tc::TOOL_RUN_MAX {
+                        mark_n(mark_prefix, "TOOL_RUN used=", out.runs as u64);
+                        mark_n(
+                            mark_prefix,
+                            "TOOL_RUN bound=",
+                            tc::TOOL_RUN_MAX as u64,
+                        );
+                        out.run_exhausted = true;
+                        let n = push_str(res_buf, 0, tc::TOOL_REFUSED_RUN_BOUND);
+                        ExecOut::RefusedReason("run-bound", n)
+                    } else {
+                        out.runs += 1;
+                        // The proposed text is the canonical spec
+                        // verbatim — call_buf already carries the
+                        // `edit|<path>|<op>|<arg>[|<text>]` shape
+                        // the `confirm:` re-wrap re-parses by
+                        // construction (TOOL_EDIT_ARG_MAX).
+                        let eline = core::str::from_utf8(&call_buf[..clen])
+                            .unwrap_or("");
+                        mark(
+                            mark_prefix,
+                            &["TOOL_CONFIRM proposed=\"", eline, "\""],
+                        );
+                        match gate.propose(eline.as_bytes()) {
+                            GateVerdict::Approve => {
+                                mark(
+                                    mark_prefix,
+                                    &["TOOL_CONFIRM verdict=approve"],
+                                );
+                                let mut ctag = [0u8; 7
+                                    + tc::TOOL_CONFIRM_PREFIX.len()
+                                    + tc::TOOL_RUN_LINE_MAX
+                                    + 2];
+                                let mut cn = 0usize;
+                                for part in [
+                                    tc::TOOL_TAG_OPEN,
+                                    tc::TOOL_CONFIRM_PREFIX.as_bytes(),
+                                    eline.as_bytes(),
+                                    tc::TOOL_TAG_CLOSE,
+                                ] {
+                                    cn = push_str(&mut ctag, cn, part);
+                                }
+                                let (_, cparsed) = tc::parse_emission(&ctag[..cn]);
+                                match cparsed {
+                                    tc::ToolParse::Call(
+                                        tc::ToolCall::Confirm { line: cl },
+                                    ) if cl == eline => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM reparse=call"],
+                                        );
+                                        gate.exec_edit(&spec, res_buf)
                                     }
                                     _ => {
                                         mark(
