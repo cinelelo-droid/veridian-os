@@ -395,6 +395,8 @@ mod tests {
         // Re-aim (evid-r1-corr): the corrective lane lands at END.
         assert!(
             last.trim() == "pub mod r_fp1_corr;"
+                // Re-aim (a-shell-corr): the shell corrective lands at END.
+                || last.trim() == "pub mod r_shell_corr;"
                 || last.trim() == "pub mod r_evid_r1_corr;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );

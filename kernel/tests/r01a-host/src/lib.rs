@@ -9718,9 +9718,6 @@ pub mod r_shared_audit1;
 // every rewrite; zero authority minted, zero wire-shape change.
 pub mod r_g20;
 
-// a-shared-corr (corr/shared-1): the audit-shared-1 corrective —
-// F-SHARED-1-1..8 (LAPSE_BAND_FLOOR single-source + is_lapse_word
-// at all four pull sites; 72/78/79 typed refusal; true band comment;
 // CSPACE_* literal-equal aliases; BootInfo repr(Rust) residual
 // documented; ddenv clamps + saturating slots; negotiate min==0
 // refused). The pins assert the fixes stay closed.
@@ -9824,3 +9821,26 @@ pub mod r_evid_rev1;
 pub mod r_fp1_corr;
 
 pub mod r_evid_r1_corr;
+
+// a-shared-corr (corr/shared-1): the audit-shared-1 corrective —
+// F-SHARED-1-1..8 (LAPSE_BAND_FLOOR single-source + is_lapse_word
+// at all four pull sites; 72/78/79 typed refusal; true band comment;
+
+// r_shell_corr — lane `corr/shell-1` (a-shell-corr): the
+// audit-shell-1 wave-2 corrective — F-SHELL-1-1..8 closed
+// client-side (shell/ + userland_rt), zero wire changes.
+// F-1+F-7: over-cap lines typed-refuse on every source
+// (console `line too long` + usize::MAX verdict; rc scan
+// `bad byte`/`<verb>: line cap` via u26_refuse). F-2:
+// run-held provider sessions — ep notes at HELLO, holds
+// armed across the scan, both D3_OP_CLOSE sites consult,
+// `session busy` at the row boundary. F-3: provider-boundary
+// sanitize (rc `bad byte`, glob `bad name`). F-4: cut -f
+// checked fold. F-5: pm_budget bounded push_*_lim +
+// `+trunc` + `+N more`. F-6: delete-partial unified on
+// fs_copy's posture (append's exception documented). F-8:
+// non-UTF8 arg refuses once in dispatch. Pins: per-fix
+// code-verbatim anchors + host reproducers + ledger-END +
+// sidecar cells; re-aims equal-or-greater at the files the
+// lane flips.
+pub mod r_shell_corr;

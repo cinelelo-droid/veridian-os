@@ -364,6 +364,8 @@ mod tests {
                     || line.starts_with("| a-fp-corr |")
                     || line.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                    || line.starts_with("| a-shell-corr |")
                     || line.starts_with("| evid-r1-corr |"),
                     "ledger row after | a-tcb-corr | not whitelisted: {line}"
     );

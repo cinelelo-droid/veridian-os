@@ -21,8 +21,10 @@
 //!
 //! Bounds are verbatim constants, each a typed refusal:
 //! `RC_MAX_LINES`=64 (`rc: line cap` — rows past the cap are
-//! skipped, the file still "runs"), `RC_LINE_MAX`=`LINE_CAP` (a
-//! longer row is `rc: line too long`), `SOURCE_DEPTH_MAX`=2
+//! skipped, the file still "runs" — Re-aim (a-shell-corr): now a
+//! console-visible `u26_refuse`, the journal-only arm is dead),
+//! `RC_LINE_MAX`=`LINE_CAP` (a longer row is `rc: line too long`),
+//! `SOURCE_DEPTH_MAX`=2
 //! (nested `source` refuses `source: too deep`). A failing line
 //! never aborts the run — but its `CMD_FAILED` is captured and the
 //! LAST dispatched row's verdict lands `$?` at the next prompt
@@ -280,7 +282,11 @@ mod tests {
         assert_in_order(
             &body,
             &[
-                "ifdispatch_line(con,line){",
+                // Re-aim (a-shell-corr): the verdict now lands in
+                // `ran` so the held-close marker can drain between
+                // dispatch and the quit split — same ordering.
+                "letran=dispatch_line(con,line);",
+                "ifran{",
                 "returntrue;}",
                 "ifstartup{",
                 "print(\"[SHELL]\");",
@@ -341,11 +347,14 @@ mod tests {
         }
     }
 
-    /// The bound refusal arms: the line cap is a journal refusal
+    /// The bound refusal arms: the line cap is a typed refusal
     /// (`<verb>: line cap` — rows past it are skipped, the file
     /// still "runs"), an over-long row is the typed `line too
-    /// long`, a directory operand is `is-dir`, a short read is the
-    /// `io` err.
+    /// long`, a row carrying a non-console byte is `bad byte`, a
+    /// directory operand is `is-dir`, a short read is the `io` err.
+    /// Re-aim (a-shell-corr): F-SHELL-1-7/3 postures — `line cap`
+    /// is console-visible now and the provider-boundary sanitize
+    /// arms sit in the same scan.
     #[test]
     fn u26_bound_refusal_arms() {
         let shell = read_anchor(SHELL_MAIN);
@@ -353,11 +362,11 @@ mod tests {
         for needle in [
             "letmutbuf=[0u8;RC_LINE_MAX];", // stack-bounded window (nested runs re-enter)
             "iflines>=RC_MAX_LINES{",
-            "print(\":linecap\\n\");",
+            "con_line(con,\":linecap\");",
             "ifllen>=RC_LINE_MAX{",
             "over=true;continue;", // comment lines sit between the brace and `over`
 
-            "u26_refuse(con,verb,\":linetoolong\");",
+            "ifbadbyte{\":badbyte\"}else{\":linetoolong\"}",
             "ifty==D3_VFS_TYPE_DIR{",
             "u26_refuse(con,verb,\":is-dir\");",
             "u17_err(con,verb,D3_VFS_ERR_IO);",
@@ -607,6 +616,8 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_fp1_corr;")
                     || lib[last_pos..].starts_with("pub mod r_evid_rev1;")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_shell_corr;")
                     || lib[last_pos..].starts_with("pub mod r_evid_r1_corr;"),
             "the last mod must be r_u26's or a successor's"
         );

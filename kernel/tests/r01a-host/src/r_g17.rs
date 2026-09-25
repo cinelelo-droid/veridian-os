@@ -457,6 +457,8 @@ mod tests {
                 || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                || last.starts_with("| a-shell-corr |")
                 || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
@@ -529,7 +531,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 34] = [
+        const SUCCESSORS: [&str; 35] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -539,6 +541,8 @@ mod tests {
             "pub mod r_u27;",
             "pub mod r_u26;",
             "pub mod r_llm_corr1;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",

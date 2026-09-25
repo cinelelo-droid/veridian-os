@@ -166,6 +166,8 @@ mod tests {
                 || last.trim().starts_with("| a-fp-corr |")
                 || last.trim().starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                || last.trim().starts_with("| a-shell-corr |")
                 || last.trim().starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not llm-r2-corr's or a successor's: {last}"
         );
@@ -247,6 +249,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective lands at END.
+                    || last.trim() == "pub mod r_shell_corr;"
                     || last.trim() == "pub mod r_evid_r1_corr;",
             "the last mod is not r_llm_r2_corr's or a successor's: {last}"
         );
@@ -658,7 +662,7 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["53", "46", "44", "41", "40", "37", "47", "49", "36"] {
+        for n in ["54", "47", "45", "42", "41", "38", "48", "50", "37"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "size table missing {n}"

@@ -794,7 +794,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire_rev1;")
             .expect("r_plat_wire_rev1 mod missing");
-        const SUCCESSORS: [&str; 37] = [
+        const SUCCESSORS: [&str; 38] = [
             "pub mod r_plat_wire_r1_corr;",
             "pub mod r_u22;",
             "pub mod r_g17;",
@@ -810,6 +810,8 @@ mod tests {
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",

@@ -175,13 +175,13 @@ mod tests {
             // Re-aim (g21): +128 — the `Edit` exec arm, the
             // `exec_edit` gate trait member, and the tool_loop's
             // census→propose→reparse→apply arm.
-            (TOOLCALL, 2839usize),
+            (TOOLCALL, 2849usize),
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
             // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
             // + the two classifiers re-flattened to the canonical
             // floor (F-SHARED-1-1).
-            (URT_LIB, 685),
+            (URT_LIB, 863),
             // Re-aim (ai-g17): the G.17 bounds consts + the
             // Re-aim (merged): a-llm-corr run_line_ok +185, ai-g18
             // SeqStep +115, llm-r1-corr `$(` twin +141,
@@ -199,7 +199,7 @@ mod tests {
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
-            (SHELL, 10853),
+            (SHELL, 11100),
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
@@ -640,6 +640,8 @@ mod tests {
                         || t.starts_with("| a-fp-corr |")
                         || t.starts_with("| evid-rev-1 |")
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                        // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                        || t.starts_with("| a-shell-corr |")
                         || t.starts_with("| evid-r1-corr |"),
                     "ledger row after audit-urt-1 not whitelisted: {t}"
                 );

@@ -209,7 +209,10 @@ mod tests {
             "ConRead::None=>{for_in0..RX_POLL_SPINS",
             "ConRead::Err(code)=>{",
             "[SHELL]con_readERR=",
-            "b'\\r'|b'\\n'=>returnlen,",
+            // Re-aim (a-shell-corr): the CR/LF arm gained the
+            // over-cap refusal — `return len` now sits behind the
+            // `if over` guard inside the same arm.
+            "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}returnlen;}",
             "0x08|0x7f=>{",
             "\\x08\\x08",
             "0x20..=0x7e=>{",

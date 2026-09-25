@@ -481,6 +481,8 @@ mod tests {
                 || last_any.starts_with("| a-fp-corr |")
                 || last_any.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                || last_any.starts_with("| a-shell-corr |")
                 || last_any.starts_with("| evid-r1-corr |"),
             "the last U-ledger row must be a wave-family row (found: {last_any})"
         );
@@ -578,6 +580,8 @@ mod tests {
                     || *last_mod == "pub mod r_fp1_corr;"
                     || *last_mod == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective lands at END.
+                    || *last_mod == "pub mod r_shell_corr;"
                     || *last_mod == "pub mod r_evid_r1_corr;",
             "the last mod must be r_u24's or a successor's (found: {last_mod})"
         );

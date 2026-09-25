@@ -523,6 +523,8 @@ mod tests {
                 || last == Some("pub mod r_fp1_corr;")
                 || last == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective lands at END.
+                || last == Some("pub mod r_shell_corr;")
                 || last == Some("pub mod r_evid_r1_corr;"),
             "the last module is not r_u29 (found: {last:?})"
         );
@@ -577,6 +579,8 @@ mod tests {
         assert!(
             last.starts_with("| U29")
                 // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
+                // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                || last.starts_with("| a-shell-corr |")
                 || last.starts_with("| evid-r1-corr |"),
             "last U-ledger row is `{last}` — the dump-verbs lane's row must end the family"
         );
@@ -677,7 +681,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["53", "46", "44", "41", "40", "37", "47", "49", "36"] {
+        for n in ["54", "47", "45", "42", "41", "38", "48", "50", "37"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -692,7 +696,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"),
+                src.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -736,7 +740,7 @@ mod tests {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2136)", "(SHELL, 10853)", "Re-aim (u29)"] {
+        for needle in ["(ASTOOL, 2136)", "(SHELL, 11100)", "Re-aim (u29)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

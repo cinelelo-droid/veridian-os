@@ -422,15 +422,15 @@ let cases: &[(&str, usize)] = &[
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 53),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 46),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 44),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 41),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 40),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 37),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 47),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 49),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 36),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 54),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 47),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 45),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 42),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 41),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 38),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 48),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 50),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 37),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -534,6 +534,12 @@ let cases: &[(&str, usize)] = &[
             assert!(
                 src.contains("\"pub mod r_u29;\""),
                 "{path}: u29 successor not admitted"
+            );
+            // Re-aim (a-shell-corr): the shell corrective's mod is
+            // admitted to every union it lands in (+1 each size).
+            assert!(
+                src.contains("\"pub mod r_shell_corr;\""),
+                "{path}: a-shell-corr successor not admitted"
             );
             let size = format!("const SUCCESSORS: [&str; {n}]");
             assert!(
@@ -825,7 +831,7 @@ let cases: &[(&str, usize)] = &[
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 31] = [
+        const SUCCESSORS: [&str; 32] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -834,6 +840,8 @@ let cases: &[(&str, usize)] = &[
             "pub mod r_llm_corr1;",
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
             "pub mod r_g18_rev1;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",

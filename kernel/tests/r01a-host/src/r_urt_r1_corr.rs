@@ -293,12 +293,13 @@ mod tests {
             assert!(!loader.contains(stale), "stale span cell back: {stale}");
         }
         // The loader comment narrates the real chain — 944 →
-        // 3700..3760 → 1065..1128 → 1340..1405 — not a stale
+        // 3700..3760 → 1065..1128 → 1340..1405 → 1340..1409 — not a stale
         // 1065-present claim.
         let lsrc = read_anchor(INIT_LOADER);
         let chain = lsrc.find("944..999 (demand 50 at U.4)").expect("chain start missing");
         let tail = &lsrc[chain..chain + 2400];
-        for tok in ["3700..3760", "1065..1128", "1340..1405"] {
+                // Re-aim (a-shell-corr): chain doc extended with the 1340..1409 move.
+for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
             assert!(tail.contains(tok), "chain doc missing {tok}");
         }
         // No silent re-occupation of the freed band: no stage_span
@@ -475,7 +476,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 47] = [
+        const SUCCESSORS: [&str; 48] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -501,6 +502,8 @@ mod tests {
             "pub mod r_g18;",
             "pub mod r_llm_rev1;",
             "pub mod r_g18_rev1;",
+            // Re-aim (a-shell-corr): successor admitted at END.
+            "pub mod r_shell_corr;",
             "pub mod r_llm_r1_corr;",
             "pub mod r_g18_r1_corr;",
             "pub mod r_llm_r1_rev;",

@@ -213,6 +213,8 @@ mod tests {
                     || next_row.starts_with("| a-fp-corr |")
                     || next_row.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                    || next_row.starts_with("| a-shell-corr |")
                     || next_row.starts_with("| evid-r1-corr |"),
                     "an unexpected U-ledger row follows sys-r1-corr: {next_row:?}"
     );

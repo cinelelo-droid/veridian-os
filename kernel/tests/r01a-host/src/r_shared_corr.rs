@@ -417,6 +417,8 @@ mod tests {
                     || last.starts_with("| a-fp-corr |")
                     || last.starts_with("| evid-rev-1 |")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                    || last.starts_with("| a-shell-corr |")
                     || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not | a-shared-corr |: {last}"
         );
@@ -495,6 +497,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1_corr;"
                     || last.trim() == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    // Re-aim (a-shell-corr): the shell corrective lands at END.
+                    || last.trim() == "pub mod r_shell_corr;"
                     || last.trim() == "pub mod r_evid_r1_corr;",
             "the last lib.rs mod is not r_shared_corr or a successor"
         );
@@ -595,7 +599,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -603,7 +607,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
+        assert!(c1.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"));
     }
 
     /// (xiii) kernel/src recount cell — this lane's F-SHARED-1-2 arm

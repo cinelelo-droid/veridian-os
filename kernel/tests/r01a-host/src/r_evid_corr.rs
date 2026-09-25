@@ -363,6 +363,8 @@ mod tests {
                 || last.starts_with("| a-fp-corr |")
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                || last.starts_with("| a-shell-corr |")
                 || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not | a-evid-corr |: {last}"
         );
@@ -428,6 +430,8 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_corr;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
             "r_evid_corr is not the last module"
         );

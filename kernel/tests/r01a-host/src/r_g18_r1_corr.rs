@@ -334,6 +334,8 @@ mod tests {
                         || line.starts_with("| a-fp-corr |")
                         || line.starts_with("| evid-rev-1 |")
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                        // Re-aim (a-shell-corr): the shell corrective row lands at END.
+                        || line.starts_with("| a-shell-corr |")
                         || line.starts_with("| evid-r1-corr |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
@@ -420,6 +422,8 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-shell-corr): the shell corrective lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_corr;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
@@ -487,7 +491,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
+        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -496,7 +500,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
+        assert!(c1.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -520,7 +524,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 2839usize)", "(ASTOOL, 2136)"] {
+        for needle in ["(TOOLCALL, 2849usize)", "(ASTOOL, 2136)"] {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -531,7 +535,7 @@ mod tests {
         // Re-aim (g19): the cells re-derived (+78/+185).
         // Re-aim (g20): +332/+46 at the repair lane's head.
         for needle in ["shared/src/assist_toolcall.rs\"), 2_136",
-                       "userland_rt/src/toolcall.rs\"), 2_839"] {
+                       "userland_rt/src/toolcall.rs\"), 2_849"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
     }
@@ -582,8 +586,10 @@ mod tests {
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
         assert_eq!(count("shared/src/assist_toolcall.rs"), 2_136);
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_839);
-        assert_eq!(count("shell/src/main.rs"), 10_853);
+        // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_849);
+        // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
+        assert_eq!(count("shell/src/main.rs"), 11_100);
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
 }

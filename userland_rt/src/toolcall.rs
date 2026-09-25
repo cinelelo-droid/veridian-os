@@ -415,21 +415,31 @@ fn vfs_bind(svc: &str) -> Option<u64> {
     }
     for _ in 0..LOOKUP_RETRIES {
         if call_words(ep, &[d3::D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) == d3::D3_OP_ACK {
+            crate::d3_epoch_note(ep, svc);
             return Some(ep);
         }
         yield_now();
     }
+    crate::d3_epoch_forget(ep);
     let _ = cnode_revoke(ep);
     None
 }
 
 /// fd close (optional) + epoch close + door revoke — the sequential
-/// requester handoff every tool leg ends with.
+/// requester handoff every tool leg ends with. F-SHELL-1-2: the epoch
+/// close is refused (marked) while `ep`'s provider is run-held — a
+/// `$(...)`/tool leg inside a `source` run can't tear down the run's
+/// shared session; the fd close still lands.
 fn vfs_release(ep: u64, fd: Option<u64>) {
     if let Some(fd) = fd {
         let _ = call_words(ep, &[d3::D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
     }
-    let _ = call_words(ep, &[d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    if crate::d3_ep_provider_held(ep) {
+        crate::d3_held_close_mark();
+    } else {
+        let _ = call_words(ep, &[d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    crate::d3_epoch_forget(ep);
     let _ = cnode_revoke(ep);
 }
 

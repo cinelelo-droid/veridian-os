@@ -2441,12 +2441,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // the console staging window (910..934). Pair 935/936; the
     // service staging tail 937..942 (the 892..897 pattern); anchor
     // base 943 declared for shape uniformity but never minted (zero
-    // requests). Staging window 1340..1405 — the FOURTH move for
+    // requests). Staging window 1340..1410 — the FIFTH move for
     // this spec: the window was 944..999 (demand 50 at U.4), then
     // the U8 kill/status/budget surface moved it to 3700..3760,
     // the a-urt-corr wave moved it to 1065..1128 (the U11-freed
     // pool band, 63 slots — the URT-1 corrective's demand 63 fit
-    // exactly), and
+    // exactly),
     // U8 moved the window 944..999 → 3700..3760 when the
     // kill/status/budget surface grew the ELF's real demand past
     // the old band's 55; later merges grew it again —
@@ -2462,9 +2462,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // band at 1340..1405 — between the transient test-echo
     // rodata window (1300..1339) below and the llm idx-1 floor
     // (1500) above, exactly the demand's own edge.
-    // U.29's dump/scan verbs carry the real demand to 70
-    // (65 PT_LOAD + 4 stack + DDENV) — the band extends five
-    // slots upward to 1340..1410, still inside the same
+    // The a-shell-corr refusal surface carried the real demand
+    // to 69 — the band extended to 1340..1409, still inside the
+    // same surveyed-free span.
+    // U.29's dump/scan verbs carried the real demand to 70
+    // (65 PT_LOAD + 4 stack + DDENV) — the band extended one
+    // slot upward to 1340..1410, still inside the same
     // surveyed-free span (the llm idx-1 floor at 1500 keeps 90
     // slots of headroom). The agent bands' contiguous claim is
     // unfenced by it — every agent base ≥1500 sits above it and
