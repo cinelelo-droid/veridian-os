@@ -87,6 +87,7 @@ use veridian_vfs_proto::{
 use userland_rt::{
     call_words, call_words_deadline, print_hex as print_num, recv_out, IPC_REPLY_TIMEOUT_US,
 };
+use userland_rt::d3_len::d3_wire_len_ok;
 /// The NEXT pull loop runs UNARMED (timeout 0 = block on reply): on
 /// TCG each armed call costs ~4.6 ms of timer-queue push + serial
 /// marker — the model-weight leg streams ~23 M words. A wedged stream
@@ -783,6 +784,14 @@ fn serve_op(
                 if wlen + need > buf.len() {
                     break;
                 }
+                // a-vfs2-corr/F-VFS-REV-1-M2: a byte_len the pull
+                // wire would read as a sentinel/lapse word can never
+                // be staged — typed refusal at request level, never a
+                // minted DONE mid-row, never a fabricated length.
+                if !d3_wire_len_ok(size) {
+                    err_marker(op, "wire-ambiguous-len");
+                    return d3_vfs_err(D3_VFS_ERR_IO);
+                }
                 let mut nw = [0u8; 32];
                 let nlen = name.len().min(32);
                 nw[..nlen].copy_from_slice(&name[..nlen]);
@@ -805,6 +814,12 @@ fn serve_op(
             let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(32);
             match client.transport_mut().entry_by_name(&name[..name_len]) {
                 Some((size, _writable)) => {
+                    // a-vfs2-corr/F-VFS-REV-1-M2: see LS — STAT's
+                    // word0 is the same unservable-word class.
+                    if !d3_wire_len_ok(size) {
+                        err_marker(op, "wire-ambiguous-len");
+                        return d3_vfs_err(D3_VFS_ERR_IO);
+                    }
                     let stages = unsafe { &mut *(&raw mut SESS_STAGE) };
                     stages[idx][0..8].copy_from_slice(&size.to_le_bytes());
                     stages[idx][8..16].copy_from_slice(&D3_VFS_TYPE_FILE.to_le_bytes());

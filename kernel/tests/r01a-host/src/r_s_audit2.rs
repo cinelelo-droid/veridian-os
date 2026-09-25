@@ -697,7 +697,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
                 || last_row.contains("| a-shell-corr |")
-                || last_row.contains("| evid-r1-corr |"),
+                || last_row.contains("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane's row lands at END.
+                || last_row.contains("| a-vfs2-corr |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

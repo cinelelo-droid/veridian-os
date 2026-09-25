@@ -174,7 +174,8 @@ mod tests {
             (INVFILL, 150),
             // Re-aim (a-vfs-corr): +39 — the per-arm declared-
             // length gate rows + short_args (F-VFS-1-1).
-            (TMPFS, 699),
+            (TMPFS, 714),
+            // Re-aim (a-vfs2-corr): +15 — the serve-side length-word bound arms + typed refusal (F-VFS-REV-1-M2).
             (VISION, 127),
             (REGISTRY, 285),
         ] {
@@ -747,7 +748,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective row lands at END.
                     || t.starts_with("| a-shell-corr |")
-                    || t.starts_with("| evid-r1-corr |"),
+                    || t.starts_with("| evid-r1-corr |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || t.starts_with("| a-vfs2-corr |"),
                     "ledger row after audit-leftover-1 not whitelisted: {t}"
     );
             }

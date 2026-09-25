@@ -382,7 +382,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
                 || last.starts_with("| a-shell-corr |")
-                || last.starts_with("| evid-r1-corr |"),
+                || last.starts_with("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -514,7 +516,9 @@ mod tests {
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.
                     || last == Some("pub mod r_shell_corr;")
-                    || last == Some("pub mod r_evid_r1_corr;"),
+                    || last == Some("pub mod r_evid_r1_corr;")
+                    // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                    || last == Some("pub mod r_vfs2_corr;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

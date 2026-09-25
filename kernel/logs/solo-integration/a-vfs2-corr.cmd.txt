@@ -1,0 +1,111 @@
+# a-vfs2-corr — the vfs-rev-1 REVIEW's M2 CORRECTIVE lane.
+# Subject: docs/vfs-rev-1.md verdict SOUND (0c/0M/2m/1n) on the
+# a-vfs-corr name bound — the M2 carry: the dirent `byte_len` word
+# (word4 of the D3_VFS_LS row) + STAT's word0 packed the RAW file
+# length on both provider twins, minting D3_OP_DONE/D3_OP_ERR
+# mid-row for a 0x35/0x37-byte file. Closes F-VFS-REV-1-M2.
+# Scope: tmpfs/ + vfs_server/ + userland_rt/ + kernel/tests pins +
+# docs/tracker; kernel/src + tools/ untouched; frozen surface
+# unchanged (manifest byte-identical — the bound lives in
+# userland_rt/src/d3_len.rs, outside §7).
+# lane: corr/vfs-2 off hoplite/parion-f1e092d0
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-bae9c327061d4c3ea4162ba7da2919c7)
+BASE: hoplite/parion-f1e092d0 @ ec1d9eb8
+BRANCH: corr/vfs-2
+COMMITS: corr vfs-2: ×1
+SCOPE: userland_rt/src/d3_len.rs NEW (`pub const fn
+       d3_wire_len_ok(len: u64) -> bool` — the name bound's refused
+       set applied to length words, derived from the frozen
+       D3_OP_DONE/D3_OP_ERR/is_lapse_word constants, never
+       literals; the masked v2 ERR reply `0x37|code<<32` is
+       provably Data — no over-refusal);
+       userland_rt/src/lib.rs (`pub mod d3_len;` + doc);
+       tmpfs/src/main.rs (D3_VFS_ERR_IO import + d3_len import +
+       LS word4 guard `d3_wire_len_ok(file.len)` + STAT word0
+       guard `d3_wire_len_ok(files[f].len)` — typed
+       `wire-ambiguous-len` / `d3_vfs_err(D3_VFS_ERR_IO)` at
+       request level, guards precede the verbatim pack lines);
+       vfs_server/src/main.rs (d3_len import + the identical two
+       guards on `size` — LS word4 + STAT word0);
+       kernel/tests/r01a-host/src/lib.rs (#[path] mount of the
+       real bound + `pub mod r_vfs2_corr;` at END);
+       kernel/tests/r01a-host/src/r_vfs2_corr.rs NEW (11 pins);
+       re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/a-vfs2-corr.md NEW (the report).
+METHOD: the a-vfs-corr name-bound discipline applied verbatim to
+        the length field — no escape/framing exists on the pull
+        wire (F-7 restriction), so the fix is a serve-side bound,
+        never a re-encode: refused words are typed refusal at
+        request level, never a minted sentinel, never a silent
+        censor, never a fabricated length. Uniform on both twins.
+        Client lockstep verified by census — every word4/word0
+        reader already lands typed refusal on the masked ERR at
+        request level; zero client edits.
+
+MINT BATTERY (re-executed on the REAL production bound —
+  `crate::d3_len::d3_wire_len_ok`, the mounted
+  userland_rt/src/d3_len.rs both providers call):
+  refused:   D3_OP_DONE (0x35), D3_OP_ERR (0x37),
+             SYS_ERR_IPC_CANCELLED, LAPSE_BAND_FLOOR,
+             LAPSE_BAND_FLOOR+1, +0x40, u64::MAX, u64::MAX-1
+  admitted:  0, 1, 0x34, 0x36, 0x38, d3_vfs_err(1),
+             d3_vfs_err(12) (masked v2 ERR = Data), 0x1000,
+             u64::MAX >> 8
+  arm projection `len -> if !d3_wire_len_ok(len) { d3_vfs_err(D3_VFS_ERR_IO) } else { len }`:
+             0x35/0x37/LAPSE_BAND_FLOOR -> 0x37|(12<<32) —
+             d3_vfs_err_reply(w), d3_vfs_err_code(w)==12,
+             w != D3_OP_DONE, w != D3_OP_ERR, !d3_vfs_is_err(w).
+             A 0x35-byte file's dirent no longer mints DONE.
+             Honest lengths project to themselves.
+
+HONEST BOUNDS:
+  TCG/qemu not run (host-side guard surfaces only — audit-evid-1
+  precedent); write-side refusal deliberately rejected (file
+  length is honest state — refusing CREATE/WRITE of a 53-byte
+  file over-refuses; the blk leg mints files image-side);
+  request-level LS refusal is whole-request (no partial listing
+  is staged before arm_pull — never a silent censor); the bound
+  lives outside §7 — a d3_contract.rs promotion is the
+  architect's §8-amendment call, not this lane's; the inert
+  cannot-happen client legs (masked ERR arriving mid-row) are
+  now unreachable from our providers but stay typed.
+
+PINS: kernel/tests/r01a-host/src/r_vfs2_corr.rs (+`pub mod
+  r_vfs2_corr;` at lib.rs END): bound presence + derived set +
+  no-literals census, four guard-site verbatim census with
+  guard-precedes-pack positions + raw pack lines preserved,
+  the real-bound mint battery (refused set, lapse band,
+  honest window, refusal-word shape), client lockstep census
+  (shell fs_is_err masked leg / fs_stat len-leg Err / ls drain
+  refusal, toolcall ls_rows row[4] + pull_bounded, assistant
+  fs_stat_len, pull classifier drains), typed-refusal posture
+  (no escape/fabricated-length encodings), freeze-surface
+  honesty (d3_contract unchanged — 6 pub const fn rows, no
+  d3_wire_len_ok inside it; manifest rows verbatim), ledger-END
+  + sidecar fields + own-mod-LAST + union admissions, re-aim
+  census >=135 markers / >=88 files, recount
+  246/147,824/570/135.
+RE-AIMS (equal-or-greater, `Re-aim (a-vfs2-corr)` markers):
+  r_vfs_rev1's `dirent_byte_len_residual_posture` flipped to
+  FIXED-shape (bound guards asserted on both twins, raw pack
+  lines still required verbatim); 78 last-row `| a-vfs2-corr |`
+  admissions; 42 last-mod admissions (14 SUCCESSORS + LAST_OK
+  unions +1, 15 `trim()==` disjunctions, 6 `last==Some`, 4
+  `mods.last().map`, 3 `*last_mod`, r_evid_r1_corr own-mod ->
+  disjunction, r_u28 `m.trim`); nine-file SUCCESSORS-size
+  census +1 (pw2r cases 54/47/45/42/41/38/48/50/37 + all
+  mirrors + string lists re-derived); LoC cells r_lo_audit1 /
+  r_urt_audit1 (tmpfs 699->714, userland_rt lib 685->690).
+GATES: host suite green (cargo test --lib, RUST_MIN_STACK=16777216);
+  tools/check-abi-freeze.sh PASS (manifest byte-identical — no
+  watched-file pub item added);
+  cargo check -p veridian-kernel + -p userland_rt + -p tmpfs +
+  -p vfs_server clean.
+VERDICT: CLOSED — F-VFS-REV-1-M2 fixed on both provider twins;
+  a 0x35-byte file's dirent answers the typed D3_VFS_ERR_IO
+  refusal at request level and no longer mints DONE; zero
+  kernel/src bytes, zero tools/ bytes, manifest byte-identical.
+BLOCKERS: none.

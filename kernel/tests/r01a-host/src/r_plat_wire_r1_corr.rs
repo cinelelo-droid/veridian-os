@@ -402,6 +402,8 @@ mod tests {
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs2_corr;",
         ];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();

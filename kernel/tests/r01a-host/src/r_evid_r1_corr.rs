@@ -494,10 +494,19 @@ mod tests {
             .find(|l| l.starts_with("| evid-r1-corr |"))
             .expect("own ledger row missing");
         let last = mine;
+        // Re-aim (a-vfs2-corr): the corrective lane's row lands at END.
         assert!(
-            last.starts_with("| evid-r1-corr |"),
+            last.starts_with("| evid-r1-corr |")
+                || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
+        // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
+        // row (always present) — a successor row needn't name it.
+        let mine = rows
+            .iter()
+            .copied()
+            .find(|r| r.starts_with("| evid-r1-corr |"))
+            .expect("| evid-r1-corr | row missing");
         for needle in [
             "corr/evid-rev-1",
             "evid r1 corr:",
@@ -505,7 +514,7 @@ mod tests {
             "evid-r1-corr.cmd.txt",
             "F-EVID-REV-1-1",
         ] {
-            assert!(last.contains(needle), "ledger row missing {needle}");
+            assert!(mine.contains(needle), "ledger row missing {needle}");
         }
     }
 

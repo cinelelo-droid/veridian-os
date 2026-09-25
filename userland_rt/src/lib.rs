@@ -25,6 +25,11 @@
 
 pub mod toolcall;
 
+/// a-vfs2-corr/F-VFS-REV-1-M2: the serve-side length-word bound —
+/// `d3_wire_name_ok`'s refused set applied to dirent `byte_len` /
+/// STAT word0 before a metadata word can mint a pull sentinel.
+pub mod d3_len;
+
 use core::ffi::c_void;
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};

@@ -338,7 +338,9 @@ mod tests {
                         // Re-aim (evid-r1-corr): the corrective lane lands at END.
                         // Re-aim (a-shell-corr): the shell corrective row lands at END.
                         || line.starts_with("| a-shell-corr |")
-                        || line.starts_with("| evid-r1-corr |"),
+                        || line.starts_with("| evid-r1-corr |")
+                        // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                        || line.starts_with("| a-vfs2-corr |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -428,7 +430,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_corr;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;")
+                // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");

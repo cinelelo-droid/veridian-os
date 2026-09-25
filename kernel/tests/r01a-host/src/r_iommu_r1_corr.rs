@@ -454,6 +454,8 @@ mod tests {
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs2_corr;",
 ];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -549,7 +551,9 @@ mod tests {
                     || line.starts_with("| evid-r1-corr |")
                     // Re-aim (a-shell-corr): the shell corrective row lands at END.
                     || line.starts_with("| a-shell-corr |")
-                    || line.starts_with("| evid-rev-1 |"),
+                    || line.starts_with("| evid-rev-1 |")
+                    // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                    || line.starts_with("| a-vfs2-corr |"),
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
     );
             }

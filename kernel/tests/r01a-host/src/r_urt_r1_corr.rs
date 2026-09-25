@@ -549,6 +549,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409"] {
                 // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
                 "pub mod r_fp1_corr;",
 
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            "pub mod r_vfs2_corr;",
         
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",

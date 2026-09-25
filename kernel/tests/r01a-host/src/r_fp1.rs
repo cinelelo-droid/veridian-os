@@ -634,7 +634,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
                 || last.starts_with("| a-shell-corr |")
-                || last.starts_with("| evid-r1-corr |"),
+                || last.starts_with("| evid-r1-corr |")
+                // Re-aim (a-vfs2-corr): the corrective lane lands at END.
+                || last.starts_with("| a-vfs2-corr |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -688,7 +690,9 @@ mod tests {
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || last.trim() == "pub mod r_shell_corr;"
-                || last.trim() == "pub mod r_evid_r1_corr;",
+                || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+                || last.trim() == "pub mod r_vfs2_corr;",
             "r_fp1 must be the last pub mod of lib.rs"
         );
     }

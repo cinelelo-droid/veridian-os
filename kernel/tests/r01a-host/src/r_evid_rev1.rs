@@ -540,6 +540,8 @@ mod tests {
             // Re-aim (a-fp-corr): the corrective lane lands at END.
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;")
+            // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs2_corr;")
             // Re-aim (a-shell-corr): the shell corrective lands at END.
             || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_corr;")
             // Re-aim (fp-rev-1): the review lane lands at END.
