@@ -2136,9 +2136,20 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
             } else if b == b'$' && row.get(i + 1) == Some(&b'(') {
                 // A quoted `$(` still substitutes — delimiters
                 // strip before expansion, so the inner text
-                // re-censuses exactly like an unquoted span.
+                // re-censuses exactly like an unquoted span. The
+                // span itself lands in nbuf as a `$` marker:
+                // `u19_expand` expands quoted `$(`s too, so the
+                // dispatched text is derived — `script_stage_class`
+                // over-gates any head or echo/history tail the
+                // marker sits in.
                 match script_subst_arm(row, i, depth) {
                     ScriptArm::Ok(close) => {
+                        if nlen < nbuf.len() {
+                            nbuf[nlen] = b'$';
+                            nlen += 1;
+                            seg_bytes += 1;
+                            last_b = b'$';
+                        }
                         i = close + 1;
                         continue;
                     }
@@ -2180,6 +2191,15 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
         if b == b'$' && row.get(i + 1) == Some(&b'(') {
             match script_subst_arm(row, i, depth) {
                 ScriptArm::Ok(close) => {
+                    // Same derived-text marker as the quoted arm
+                    // — `$(echo rm) tmp:v`'s head is `$`, never
+                    // `tmp:v`.
+                    if nlen < nbuf.len() {
+                        nbuf[nlen] = b'$';
+                        nlen += 1;
+                        seg_bytes += 1;
+                        last_b = b'$';
+                    }
                     i = close + 1;
                     continue;
                 }
@@ -2285,11 +2305,79 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
                         None => break ScriptClass::ReadOnly,
                     }
                 }
-                break script_head_class(head);
+                // `case`/`in` carry pattern metadata whose arms'
+                // `)`-joined lists dispatch as commands — the
+                // list's first word re-enters the head class like
+                // `do`'s rest. A `)` inside the head token (`a)
+                // rm`) ends the pattern word the same way. No `)`
+                // in the rest is bare-word metadata — `case`/`in`
+                // keywords, pattern words, `;;` boundaries — all
+                // class ReadOnly.
+                if head == b"case" || head == b"in" || head.contains(&b')') {
+                    match rest.iter().position(|&b| b == b')') {
+                        Some(p) => {
+                            match rest[p + 1..]
+                                .iter()
+                                .position(|&b| b != b' ')
+                            {
+                                Some(q) => {
+                                    rest = &rest[p + 1 + q..];
+                                    continue;
+                                }
+                                None => break ScriptClass::ReadOnly,
+                            }
+                        }
+                        None => break ScriptClass::ReadOnly,
+                    }
+                }
+                break script_stage_class(head, &rest[head_end..]);
             };
             if class != ScriptClass::ReadOnly {
                 return class;
             }
+        }
+    }
+    ScriptClass::ReadOnly
+}
+
+/// A stage's class on head + arg tail — `script_head_class`'s
+/// table plus the post-expansion channels dispatch reaches
+/// (R-G22-REV-1-1/-2). `u19_expand` runs FIRST inside
+/// `u23_run_segment` and expands `$x`/`${x}`/`$(…)`/`$$`/`$?`
+/// inside delimiters too, so:
+///
+/// * a `$` anywhere in the head means the dispatched verb is
+///   DERIVED text the as-written class never saw — `x=rm; $x
+///   tmp:v` and `$(echo rm) tmp:v` mint `rm` at dispatch;
+/// * `echo`/`history` run their own post-strip `>` arg scans on
+///   the EXPANDED tail — a `$`/`$(` arg can mint `>`/`>>` into
+///   `u14_write_gate` (`echo $(cat tmp:f)`, `echo $(history)`);
+/// * `history -c` clears the session's audit ring — a mutation
+///   class of its own (R-G22-REV-1-2), not the var-table
+///   sanction's session-state writes.
+///
+/// The var-table sanction itself stays ReadOnly — `set`/`export`/
+/// `unset`/`NAME=VAL` heads never reach here (assign-skip) and
+/// `x=$(cat f)` keeps the marker inside the assign word.
+fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
+    if head.contains(&b'$') {
+        return ScriptClass::Mutating;
+    }
+    let class = script_head_class(head);
+    if class != ScriptClass::ReadOnly {
+        return class;
+    }
+    if (head == b"echo" || head == b"history") && tail.contains(&b'$') {
+        return ScriptClass::Mutating;
+    }
+    if head == b"history" {
+        let arg = tail
+            .iter()
+            .position(|&b| b != b' ')
+            .map(|p| &tail[p..])
+            .unwrap_or(b"");
+        if arg == b"-c" {
+            return ScriptClass::Mutating;
         }
     }
     ScriptClass::ReadOnly

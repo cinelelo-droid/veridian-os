@@ -259,15 +259,15 @@ mod tests {
         use crate::assist_toolcall as tc;
 
         // Read-only unions — the observation class plus assigns,
-        // var reads, pipes, `$(` read heads, for/while/if pure
-        // read shapes, `quit`/`exit`.
+        // var reads through non-`>`-scanning verbs, pipes, `$(`
+        // read heads, for/while/if pure read shapes, `quit`/`exit`.
         for (lines, label) in [
             ("ls tmp:", "bare read"),
-            ("x=3; echo $x", "assign + var read"),
+            ("x=3; ls $x", "assign + var read via ls"),
             ("ls tmp: | wc", "read pipe"),
-            ("count=$(ls tmp: | wc); echo $count", "subst capture"),
+            ("count=$(ls tmp: | wc); wc $count", "subst capture"),
             (
-                "for f in $(ls tmp:); do echo $f; done",
+                "for f in $(ls tmp:); do ls $f; done",
                 "for over read subst",
             ),
             ("if [ -e tmp:x ]; then cat tmp:x; fi", "if read arm"),
@@ -279,6 +279,25 @@ mod tests {
                 tc::script_gate(lines),
                 tc::ScriptGate::ReadOnly,
                 "a read-only union drifted ({label})"
+            );
+        }
+        // Re-aim (g22-r1-corr): the `$`-in-echo-args class joined
+        // Mutating — echo/history's own post-strip `>` arg scan
+        // mints redirects from EXPANDED bytes, so a `$`/`$(` arg
+        // on those two heads gates the whole union (the review's
+        // verbatim proofs moved here at the new truth).
+        for (lines, label) in [
+            ("x=3; echo $x", "assign + var read via echo"),
+            ("count=$(ls tmp: | wc); echo $count", "subst capture"),
+            (
+                "for f in $(ls tmp:); do echo $f; done",
+                "for over read subst",
+            ),
+        ] {
+            assert_eq!(
+                tc::script_gate(lines),
+                tc::ScriptGate::Mutating,
+                "an expansion-arg echo union slipped ({label})"
             );
         }
         // Mutating unions — a TOOL_RUN_VERBS head, an unquoted
@@ -843,7 +862,9 @@ mod tests {
             // Re-aim (u30): the case lane lands at END.
             || last == Some("pub mod r_u30;")
             // Re-aim (g22-rev-1): the script review lands at END.
-                        || last == Some("pub mod r_g22_rev1;"),
+                        || last == Some("pub mod r_g22_rev1;")
+            // Re-aim (g22-r1-corr): the script corrective lands at END.
+                        || last == Some("pub mod r_g22_r1_corr;"),
             "the last module is not r_g22 or a successor (found: {last:?})"
         );
         let prior = lib.rfind("pub mod r_g21;").expect("r_g21 mod missing");
@@ -939,7 +960,7 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [66usize, 59, 57, 54, 53, 50, 60, 62, 49] {
+        for n in [67usize, 60, 58, 55, 54, 51, 61, 63, 50] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -947,7 +968,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[66usize, 59, 57, 54, 53, 50, 60, 62, 49]"));
+        assert!(c1.contains("[67usize, 60, 58, 55, 54, 51, 61, 63, 50]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

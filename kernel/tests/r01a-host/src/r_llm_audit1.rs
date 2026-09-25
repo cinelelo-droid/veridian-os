@@ -1449,7 +1449,8 @@ mod tests {
         // Re-aim (g19): +78 on assist_toolcall.
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_626); // Re-aim (g22): script census + verb
+        // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_714); // Re-aim (g22): script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
         assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
@@ -1759,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 39] = [
+        const FAMILIES: [&str; 40] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1810,6 +1811,8 @@ mod tests {
             "| U30 |",
             // Re-aim (g22-rev-1): the script review lands at END.
             "| g22-rev-1 |",
+            // Re-aim (g22-r1-corr): the script corrective lands at END.
+            "| g22-r1-corr |",
 ];
         for next_row in &rows[pos + 1..] {
             assert!(
@@ -1832,7 +1835,9 @@ mod tests {
                                 // Re-aim (u30): the case lane lands at END.
                                                                 || next_row.starts_with("| U30 |")
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                || next_row.starts_with("| g22-rev-1 |"),
+                                                                                                                                || next_row.starts_with("| g22-rev-1 |")
+                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                || next_row.starts_with("| g22-r1-corr |"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1900,7 +1905,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 43] = [
+        const LAST_OK: [&str; 44] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1982,6 +1987,8 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
+    // Re-aim (g22-r1-corr): the script corrective lands at END.
+    "pub mod r_g22_r1_corr;",
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

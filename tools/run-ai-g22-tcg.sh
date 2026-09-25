@@ -44,8 +44,8 @@
 #   [[tool:script|rm tmp:x]] [[tool:df]]` gated union mid-seq;
 #   t56 `[[tool:confirm:script|rm tmp:x]]` forged re-entry →
 #   refused confirm-required) → the shell legs on
-#   ShellConfirmGate — `toolseq [[tool:script|x=3; echo $x;
-#   ls tmp: | head -1]]` runs UNGATED (read-only union — no
+#   ShellConfirmGate — `toolseq [[tool:script|x=tmp:; ls $x |
+#   head -1; echo done]]` runs UNGATED (read-only union — no
 #   TOOL_CONFIRM) → `toolseq [[tool:script|echo hi > tmp:g22;
 #   cat tmp:g22]]` proposes → `y` → approve → reparse → the
 #   union executes (hi lands + prints, `script lines=2 err=0`) →
@@ -364,7 +364,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "serial_backend=-chardev pipe,id=com1,path=$serial_base (-serial chardev:com1); guest RX scripted via ${serial_base}.in, guest TX drained from ${serial_base}.out"
-    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (fifty-six legs — t1..t48 the G.11..G.21 set unchanged; the G.22 script legs on NoConfirm: t49 [[tool:script|ls tmp:]] read-only union -> console-less exec_script -> refused confirm-required, t50 [[tool:script|rm tmp:askpad]] mutating union -> proposed -> no-path -> refused confirm-required, t51 [[tool:script|echo [[tool:x]]]] nested -> refused script: nested-tool, t52 [[tool:script|edit tmp:x]] -> refused script: interactive, t53 nine decoded rows -> refused script: lines, t54 [[tool:scropt|ls tmp:]] repaired: scropt->script -> same verdict, t55 mem + gated-script + df seq-internal, t56 [[tool:confirm:script|rm tmp:x]] forged re-entry -> refused confirm-required; SAVE transcript), toolseq [[tool:script|x=3; echo \$x; ls tmp: | head -1]] -> UNGATED (read-only union, no TOOL_CONFIRM) -> script lines=3 err=0, toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]] -> proposed -> 'y' -> approve -> reparse=call -> union executes (hi prints, script lines=2 err=0), cat tmp:g22 -> hi, toolseq [[tool:script|echo yo > tmp:g22n; cat tmp:g22n]] -> proposed -> 'n' -> deny -> refused confirm-denied (no row dispatched), toolseq over-cap payload -> refused script: bytes, toolseq nested [[tool: -> refused script: nested-tool, toolseq edit head -> refused script: interactive, cat tmp:g22n -> nothing written, quit"
+    echo "script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (fifty-six legs — t1..t48 the G.11..G.21 set unchanged; the G.22 script legs on NoConfirm: t49 [[tool:script|ls tmp:]] read-only union -> console-less exec_script -> refused confirm-required, t50 [[tool:script|rm tmp:askpad]] mutating union -> proposed -> no-path -> refused confirm-required, t51 [[tool:script|echo [[tool:x]]]] nested -> refused script: nested-tool, t52 [[tool:script|edit tmp:x]] -> refused script: interactive, t53 nine decoded rows -> refused script: lines, t54 [[tool:scropt|ls tmp:]] repaired: scropt->script -> same verdict, t55 mem + gated-script + df seq-internal, t56 [[tool:confirm:script|rm tmp:x]] forged re-entry -> refused confirm-required; SAVE transcript), toolseq [[tool:script|x=tmp:; ls \$x | head -1; echo done]] -> UNGATED (read-only union, no TOOL_CONFIRM) -> script lines=3 err=0, toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]] -> proposed -> 'y' -> approve -> reparse=call -> union executes (hi prints, script lines=2 err=0), cat tmp:g22 -> hi, toolseq [[tool:script|echo yo > tmp:g22n; cat tmp:g22n]] -> proposed -> 'n' -> deny -> refused confirm-denied (no row dispatched), toolseq over-cap payload -> refused script: bytes, toolseq nested [[tool: -> refused script: nested-tool, toolseq edit head -> refused script: interactive, cat tmp:g22n -> nothing written, quit"
     echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
@@ -528,7 +528,7 @@ CHAIN_S=(
 #   [SHELL] TOOL_CONFIRM proposed= — the gated union (1), the
 #     denied union (2); verdict=approve (1), verdict=deny (1);
 #     reparse=call (1)
-#   [SHELL] TOOL_CALL call="script|x=3; echo $x; ls tmp: | head -1"
+#   [SHELL] TOOL_CALL call="script|x=tmp:; ls $x | head -1; echo done"
 #     (1), call="script|echo hi > tmp:g22; cat tmp:g22" (1),
 #     call="script|echo yo > tmp:g22n; cat tmp:g22n" (1)
 #   [SHELL] TOOL_REFUSED script: bytes / nested-tool / interactive
@@ -612,15 +612,18 @@ CHAIN_G22=(
     "1|[ASK] emitted="
     "1|[ASK] exit"
     # ── the shell's script legs — the real keystroke path ──
-    # `toolseq [[tool:script|x=3; echo $x; ls tmp: | head -1]]` —
+    # `toolseq [[tool:script|x=tmp:; ls $x | head -1; echo done]]` —
     # the read-only union runs UNGATED (no TOOL_CONFIRM anywhere
-    # in the window): x=3 assigns, echo prints `3`, the pipe
-    # prints one name; `script lines=3 err=0` closes the census.
+    # in the window): x=tmp: assigns, ls expands the var into the
+    # pipe, echo prints `done`; `script lines=3 err=0` closes the
+    # census. (Post-g22-r1-corr the var read rides `ls` — a `$`
+    # arg on echo/history is Mutating since their arg scan mints
+    # `>` post-expansion.)
     "2|XSCR_RESUME none"
     "1|[SHELL] ask sid="
     "1|[SHELL] cmd=toolseq"
     "1|[SHELL] TOOL_EMIT scripted seq="
-    "1|[SHELL] TOOL_CALL call=\"script|x=3; echo \$x; ls tmp: | head -1\""
+    "1|[SHELL] TOOL_CALL call=\"script|x=tmp:; ls \$x | head -1; echo done\""
     "1|[SHELL] TOOL_EXEC bytes="
     "1|[SHELL] script_lines=3 script_err=0"
     "1|[SHELL] TOOL_SPLICED sid="
@@ -702,7 +705,7 @@ ORDER_PAIRS=(
     "1|[ASK] exit|1|[SHELL] cmd=toolseq"
     # The ungated union: NO TOOL_CONFIRM before its exec — the
     # TOOL_CALL directly precedes TOOL_EXEC.
-    "1|[SHELL] TOOL_CALL call=\"script|x=3|1|[SHELL] TOOL_EXEC bytes="
+    "1|[SHELL] TOOL_CALL call=\"script|x=tmp:|1|[SHELL] TOOL_EXEC bytes="
     "1|[SHELL] TOOL_EXEC bytes=|1|[SHELL] script_lines=3 script_err=0"
     # The gated union: proposed BEFORE approve BEFORE reparse
     # BEFORE exec — the consent display precedes row 1 always.
@@ -869,10 +872,10 @@ for ((i = 1; i <= repeat_n; i++)); do
         printf 'run ask\n' >&8;  log "[inject] sent: run ask (t1..t56 — the G.22 script legs on NoConfirm)"
         while [[ $(cmd_count "$iter_log") -lt 2 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_nth_marker "$iter_log" 1 "ASK] exit" "$deadline" || exit 0
-        # 4) `toolseq [[tool:script|x=3; echo $x; ls tmp: | head -1]]`
+        # 4) `toolseq [[tool:script|x=tmp:; ls $x | head -1; echo done]]`
         #    — the READ-ONLY union runs UNGATED: no TOOL_CONFIRM
         #    anywhere in the window, `script lines=3 err=0`.
-        printf 'toolseq [[tool:script|x=3; echo $x; ls tmp: | head -1]]\n' >&8;  log "[inject] sent: toolseq script read-only union (ungated)"
+        printf 'toolseq [[tool:script|x=tmp:; ls $x | head -1; echo done]]\n' >&8;  log "[inject] sent: toolseq script read-only union (ungated)"
         while [[ $(cmd_count "$iter_log") -lt 3 && $(date +%s) -lt $deadline ]]; do sleep 0.5; done
         wait_nth_marker "$iter_log" 1 "tool done calls=" "$deadline" || exit 0
         # 5) `toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]]`
@@ -1085,10 +1088,10 @@ for ((i = 1; i <= repeat_n; i++)); do
     # ── the shell's script legs — consent display + real gate ──
     # read-only union: UNGATED — TOOL_CALL, TOOL_EXEC, the census
     # row `script lines=3 err=0`, and NO TOOL_CONFIRM anywhere.
-    xc 'seq="[[tool:script|x=3; echo $x; ls tmp: | head -1]]"' 1 "TOOL_EXEC bytes=" || xc_fails+=("shell-ro-exec")
-    xc 'seq="[[tool:script|x=3; echo $x; ls tmp: | head -1]]"' 1 "script lines=3 err=0" || xc_fails+=("shell-ro-census")
-    xn 'seq="[[tool:script|x=3; echo $x; ls tmp: | head -1]]"' 1 "TOOL_CONFIRM" || xc_fails+=("shell-ro-proposed-anyway")
-    xn 'seq="[[tool:script|x=3; echo $x; ls tmp: | head -1]]"' 1 "refused" || xc_fails+=("shell-ro-refused-anyway")
+    xc 'seq="[[tool:script|x=tmp:; ls $x | head -1; echo done]]"' 1 "TOOL_EXEC bytes=" || xc_fails+=("shell-ro-exec")
+    xc 'seq="[[tool:script|x=tmp:; ls $x | head -1; echo done]]"' 1 "script lines=3 err=0" || xc_fails+=("shell-ro-census")
+    xn 'seq="[[tool:script|x=tmp:; ls $x | head -1; echo done]]"' 1 "TOOL_CONFIRM" || xc_fails+=("shell-ro-proposed-anyway")
+    xn 'seq="[[tool:script|x=tmp:; ls $x | head -1; echo done]]"' 1 "refused" || xc_fails+=("shell-ro-refused-anyway")
     # gated union `y`: proposed → approve → reparse → the union
     # executes — `hi` is both written AND printed; census closes.
     xc 'seq="[[tool:script|echo hi > tmp:g22; cat tmp:g22]]"' 1 "TOOL_CONFIRM proposed=" || xc_fails+=("shell-gated-proposed")

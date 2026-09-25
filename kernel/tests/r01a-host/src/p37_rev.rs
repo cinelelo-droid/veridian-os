@@ -527,7 +527,9 @@ mod tests {
                                                                                 // Re-aim (u30): the case lane lands at END.
                                                                                                                                                                 || last.starts_with("| U30 |")
                                                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (g22-r1-corr): the script corrective lands at END.
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |"),
             "37-rev is the last ledger row (at END): {last:?}"
         );
         assert!(
