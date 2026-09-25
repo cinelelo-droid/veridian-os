@@ -465,7 +465,8 @@ mod tests {
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
+        // Re-aim (vfs3-rev-1): unions grew +1 — sizes re-derived.
+        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
@@ -506,7 +507,9 @@ mod tests {
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
                                                                 || last.starts_with("| shell-rev-1 |")
                                                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                                                || last.starts_with("| a-vfs3-corr |"),
+                                                                || last.starts_with("| a-vfs3-corr |")
+                                                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                                                || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is not | evid-r1-corr |: {last}"
         );
         // Re-aim (a-vfs2-corr): the field census binds this lane's OWN
@@ -601,7 +604,9 @@ mod tests {
                 || mods.last().map(|l| l.trim())
                 == Some("pub mod r_shell_rev1;")
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_corr;")
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;"),
             "r_evid_r1_corr is not the last module"
         );
         assert_eq!(

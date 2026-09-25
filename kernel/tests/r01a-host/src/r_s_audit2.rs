@@ -709,7 +709,9 @@ mod tests {
                                 // Re-aim (shell-rev-1): the shell review lane lands at END.
                                                                 || last_row.contains("| shell-rev-1 |")
                                                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                                                || last_row.contains("| a-vfs3-corr |"),
+                                                                || last_row.contains("| a-vfs3-corr |")
+                                                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                                                || last_row.contains("| vfs3-rev-1 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

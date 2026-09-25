@@ -602,7 +602,7 @@ mod tests {
         }
         // Successor whitelist (the lane's commissioned set): a later
         // lane may append only these families below the row.
-        const FAMILIES: [&str; 34] = [
+        const FAMILIES: [&str; 35] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -644,6 +644,8 @@ mod tests {
 
             // Re-aim (shell-rev-1): the shell review row-prefix admitted.
             "| shell-rev-1",
+// Re-aim (vfs3-rev-1): the review lane's row lands at END.
+"| vfs3-rev-1",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();

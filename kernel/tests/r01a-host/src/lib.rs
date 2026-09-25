@@ -9902,3 +9902,24 @@ pub mod r_shell_rev1;
 /// pack line at the single name-pack site — request-level typed
 /// refusal, file-exists-row-unservable bound, zero client edits.
 pub mod r_vfs3_corr;
+
+/// vfs3-rev-1 — the ADVERSARIAL REVIEW lane on the merged
+/// a-vfs3-corr corrective (merge `ec36f365` on
+/// `hoplite/parion-f1e092d0`): R-VFS2-REV-1-1 claimed FIXED —
+/// `d3_wire_name_ok(&nw)` consulted ahead of the sole
+/// vfs_server dirent name-pack site (LS dirent arm), verbatim
+/// twin refusal, "file exists, row unservable" posture. Seven
+/// items re-derived at merge HEAD: sole-site census adversarial
+/// (LS row `copy_from_slice(&nw)` is the single dirent name
+/// pack — STAT packs len+type, OPEN replies fd, error paths
+/// carry no echoes), guard-before-pack ordering on the same
+/// `nw` buffer, refusal parity with the tmpfs twin and typed
+/// client legs (masked-ERR + drain reads re-derived), refused
+/// set derived from wire constants with the row-class sibling
+/// closed, posture delta vs tmpfs documented (listing-wide
+/// abort, stronger reach), escape census empty on
+/// kernel/src+shared/src+tools/, residual-class sweep closed
+/// (F-7 payload bytes are honest data — names were the last
+/// structured echo). findings-filed 0c/0M/0m/2n. REVIEW —
+/// never fix.
+pub mod r_vfs3_rev1;

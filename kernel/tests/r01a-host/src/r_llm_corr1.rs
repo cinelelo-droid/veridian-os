@@ -259,7 +259,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 || last.starts_with("| vfs2-rev-1 |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last.starts_with("| audit-init-1 |"),
+                                || last.starts_with("| audit-init-1 |")
+                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                || last.starts_with("| vfs3-rev-1 |"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -320,6 +322,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || last.trim() == "pub mod r_vfs3_corr;"
+                    // Re-aim (vfs3-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_vfs3_rev1;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -832,7 +836,8 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
+        // Re-aim (vfs3-rev-1): unions grew +1 — sizes re-derived.
+        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

@@ -262,7 +262,9 @@ mod tests {
             // Re-aim (shell-rev-1): the shell review lane lands at END.
                         || rows[0].contains("| shell-rev-1 |")
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                        || rows[0].contains("| a-vfs3-corr |"),
+                        || rows[0].contains("| a-vfs3-corr |")
+                        // Re-aim (vfs3-rev-1): the review lane lands at END.
+                        || rows[0].contains("| vfs3-rev-1 |"),
             "dispositions table header missing"
         );
         for (i, row) in rows[1..].iter().enumerate() {

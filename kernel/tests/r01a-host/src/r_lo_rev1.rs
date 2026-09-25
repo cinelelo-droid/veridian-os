@@ -502,7 +502,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| lo`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 35] = [
+        const FAMILIES: [&str; 36] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -545,6 +545,8 @@ mod tests {
 
             // Re-aim (shell-rev-1): the shell review row-prefix admitted.
             "| shell-rev-1",
+// Re-aim (vfs3-rev-1): the review lane's row lands at END.
+"| vfs3-rev-1",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -578,7 +580,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 53] = [
+        const SUCCESSORS: [&str; 54] = [
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
             "pub mod r_plat_rev1;",
@@ -665,6 +667,8 @@ mod tests {
     "pub mod r_shell_rev1;",
     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
     "pub mod r_vfs3_corr;",
+    // Re-aim (vfs3-rev-1): the review lane's mod lands at END.
+    "pub mod r_vfs3_rev1;",
 ];
 let mine = mods.iter().position(|m| m.trim() == "pub mod r_lo_rev1;").expect("r_lo_rev1 registered");
         for m in &mods[mine + 1..] {

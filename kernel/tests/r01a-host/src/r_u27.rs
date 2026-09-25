@@ -586,7 +586,9 @@ mod tests {
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
                 || last_any.starts_with("| vfs2-rev-1 |")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last_any.starts_with("| audit-init-1 |"),
+                                || last_any.starts_with("| audit-init-1 |")
+                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                || last_any.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row must be U27's or a successor's (found: {last_any})"
         );
         let own = all
@@ -677,6 +679,8 @@ mod tests {
                     || *last_mod == "pub mod r_fp_rev1;" || *last_mod == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                     || *last_mod == "pub mod r_vfs3_corr;"
+                    // Re-aim (vfs3-rev-1): the review lane lands at END.
+                    || *last_mod == "pub mod r_vfs3_rev1;"
                     || *last_mod == "pub mod r_evid_rev1;"
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.

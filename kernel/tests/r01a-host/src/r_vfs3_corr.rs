@@ -398,9 +398,18 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| a-vfs3-corr |"),
+            last.starts_with("| a-vfs3-corr |")
+            // Re-aim (vfs3-rev-1): the review lane lands at END.
+            || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is not | a-vfs3-corr | (found: {last})"
         );
+        // Re-aim (vfs3-rev-1): needle checks bind to the corrective's
+        // own row — the END row is now the review lane's.
+        let own = rows
+            .iter()
+            .copied()
+            .find(|r| r.starts_with("| a-vfs3-corr |"))
+            .expect("the | a-vfs3-corr | ledger row is missing");
         for m in [
             "corr/vfs-3",
             "corr vfs-3:",
@@ -409,7 +418,7 @@ mod tests {
             "r_vfs3_corr",
             "FIXED",
         ] {
-            assert!(last.contains(m), "| a-vfs3-corr | row missing {m}");
+            assert!(own.contains(m), "| a-vfs3-corr | row missing {m}");
         }
         let side = read_anchor(SIDECAR);
         for field in [
@@ -448,9 +457,10 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_vfs3_corr;",
+        assert!(
+            last.trim() == "pub mod r_vfs3_corr;"
+            // Re-aim (vfs3-rev-1): the review lane lands at END.
+            || last.trim() == "pub mod r_vfs3_rev1;",
             "the last lib.rs mod is not r_vfs3_corr (found: {last})"
         );
         assert_eq!(

@@ -642,7 +642,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                || last.starts_with("| a-vfs3-corr |"),
+                                || last.starts_with("| a-vfs3-corr |")
+                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is `{last}` — this lane's row must end the ledger"
         );
         // Re-aim (g21): a successor row ends the ledger — check our own row.
@@ -690,6 +692,8 @@ mod tests {
                 || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || last.trim() == "pub mod r_vfs3_corr;"
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs3_rev1;"
                 || last.trim() == "pub mod r_g21;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -786,7 +790,8 @@ mod tests {
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
+        // Re-aim (vfs3-rev-1): unions grew +1 — sizes re-derived.
+        for n in [61usize, 54, 52, 49, 48, 45, 55, 57, 44] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -805,7 +810,8 @@ mod tests {
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
                 // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-                src.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"),
+                // Re-aim (vfs3-rev-1): unions grew +1 — sizes re-derived.
+                src.contains("[61usize, 54, 52, 49, 48, 45, 55, 57, 44]"),
                 "{file} size-table literal not re-derived"
             );
         }

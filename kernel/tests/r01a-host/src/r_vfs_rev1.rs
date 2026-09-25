@@ -682,7 +682,9 @@ mod tests {
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
                                 || last.starts_with("| audit-init-1 |")
                                 // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                                || last.starts_with("| a-vfs3-corr |"),
+                                || last.starts_with("| a-vfs3-corr |")
+                                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                                || last.starts_with("| vfs3-rev-1 |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -753,6 +755,8 @@ mod tests {
                 || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
                 || last.trim() == "pub mod r_vfs3_corr;"
+                // Re-aim (vfs3-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_vfs3_rev1;"
                 || last.trim() == "pub mod r_evid_corr;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.

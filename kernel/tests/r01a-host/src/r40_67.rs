@@ -83,7 +83,9 @@ mod tests {
             // Re-aim (shell-rev-1): the shell review lane lands at END.
                         || roadmap.contains("| shell-rev-1 |")
                         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-                        || roadmap.contains("| a-vfs3-corr |"),
+                        || roadmap.contains("| a-vfs3-corr |")
+                        // Re-aim (vfs3-rev-1): the review lane lands at END.
+                        || roadmap.contains("| vfs3-rev-1 |"),
             "the R0.12 scaffold row drifted"
         );
         // Prior close-out sections survive verbatim.
