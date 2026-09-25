@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 47] = [
+        const SUCCESSORS: [&str; 48] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -272,7 +272,9 @@ mod tests {
             "pub mod r_vfs2_rev1;",
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
-        ];
+                    // Re-aim (g22): the toolscript lane lands at END.
+            "pub mod r_g22;",
+];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(

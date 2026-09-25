@@ -558,6 +558,8 @@ mod tests {
                 || last_any.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last_any.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last_any.starts_with("| g22")
                 // Re-aim (u28): a successor `| U` wave row may end.
                 || last_any.starts_with("| U")
                 // Re-aim (g19): the memsearch lane's row may end.
@@ -566,6 +568,8 @@ mod tests {
                 || last_any.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last_any.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last_any.starts_with("| g22")
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last_any.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
@@ -669,6 +673,8 @@ mod tests {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || *last_mod == "pub mod r_g22;"
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

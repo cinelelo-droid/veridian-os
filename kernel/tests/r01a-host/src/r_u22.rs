@@ -117,7 +117,7 @@ mod tests {
         "shared/src/spawn_contract.rs",
         "shared/src/syscall_abi.rs",
         "shared/src/vbridge_contract.rs",
-    ];
+];
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
@@ -614,7 +614,7 @@ mod tests {
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 41] = [
+        const SUCCESSORS: [&str; 42] = [
             "pub mod r_g17;",
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
@@ -688,7 +688,9 @@ mod tests {
             "pub mod r_fp_rev1;",
                     // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
-        ];
+                    // Re-aim (g22): the toolscript lane lands at END.
+            "pub mod r_g22;",
+];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),
@@ -754,6 +756,8 @@ for m in &mods[mine + 1..] {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || *last_mod == "pub mod r_g22;"
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane's mod lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

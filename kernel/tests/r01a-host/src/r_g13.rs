@@ -135,7 +135,8 @@ mod tests {
             "TOOL_TAG_MAX:usize=96",
             "TOOL_BUDGET:u32=4",
             // Re-aim (g21): the fileedit lane's gated verb joined.
-            "TOOL_VERBS:[&str;17]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]",
+            // Re-aim (g22): script joined the alphabet (18).
+            "TOOL_VERBS:[&str;18]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]",
             "_=>ToolParse::Prose",
         ] {
             assert!(f.contains(m), "assist_toolcall changed at {m}");

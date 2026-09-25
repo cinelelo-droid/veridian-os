@@ -9891,3 +9891,4 @@ pub mod r_vfs2_rev1;
 // counts, census closures, verbatim anchors at cf47d021.
 pub mod r_init_audit1;
 pub mod r_shell_rev1;
+pub mod r_g22;

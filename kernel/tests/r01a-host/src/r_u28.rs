@@ -577,6 +577,8 @@ mod tests {
                     || m.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || m.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || m.trim() == "pub mod r_g22;"
                     || m.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (fp-rev-1): the review lane lands at END.

@@ -98,8 +98,9 @@ mod tests {
     fn verb_census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        // Re-aim (g21): the fileedit lane's gated verb joined.
-        assert_eq!(tc::TOOL_VERBS.len(), 17, "TOOL_VERBS drifted off 17");
+        // Re-aim (g22): the toolscript lane's verb joined (18).
+        assert_eq!(tc::TOOL_VERBS.len(), 18, "TOOL_VERBS drifted off 18");
+        assert!(tc::TOOL_VERBS.contains(&"script"), "script left the alphabet");
         assert!(
             tc::TOOL_VERBS.contains(&"memsearch"),
             "memsearch left the observation census"
@@ -399,7 +400,8 @@ mod tests {
         for m in [
             // Re-aim (g21): the edit grammar rows joined the
             // census — checks now 38.
-            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
+            // Re-aim (g22): the script rows land in place (42).
+            "letchecks:[(&[u8],usize,tc::ToolParse);42]=[",
             "b\"[[tool:memsearch|pie]]\"",
             "b\"[[tool:memsearch|]]\"",
             "b\"pre[[tool:memsearch|likespie]]\"",
@@ -466,6 +468,8 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
+                    // Re-aim (g22): the toolscript row lands at END.
+                    || last.starts_with("| g22 |")
                     || last.starts_with("| a-evid-corr |")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -606,6 +610,8 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last == Some("pub mod r_g22;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                     || last == Some("pub mod r_evid_corr;")
@@ -705,7 +711,8 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
+                // Re-aim (g22): `r_g22` landed in every union — the table's nine counts each grew +1 again.
+        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -714,7 +721,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"));
+        assert!(c1.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]") /* Re-aim (g22) */);
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

@@ -591,6 +591,8 @@ mod tests {
                     || *last_mod == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || *last_mod == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || *last_mod == "pub mod r_g22;"
                     || *last_mod == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

@@ -112,6 +112,8 @@ mod tests {
                 || last.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22")
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
@@ -212,6 +214,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     || last.trim() == "pub mod r_evid_corr;"
@@ -562,7 +566,7 @@ mod tests {
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
         // Re-aim (g21): the edit arm's own propose rides the
         // same gate site — two gated verbs, one gate.
-        assert_eq!(urt.matches("gate.propose(").count(), 2);
+        assert_eq!(urt.matches("gate.propose(").count(), 3); // Re-aim (g22): script arm proposes too
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let shell = flat(&read_anchor(SHELL));
         assert!(shell.contains("fncon_write_escaped(con:u64,line:&[u8])"));
@@ -678,7 +682,8 @@ mod tests {
         // Re-aim (vfs-rev-1): every union grew +1 again — the
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["59", "52", "50", "47", "46", "43", "53", "55", "42"] {
+                // Re-aim (g22): `r_g22` landed in every union — the table's nine counts each grew +1 again.
+        for n in ["60", "53", "51", "48", "47", "44", "54", "56", "43"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

@@ -151,6 +151,8 @@ mod tests {
                 || last.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22")
                 // Re-aim (u27): a `| U` wave row may end the family.
                 || last.starts_with("| U")
                 // Re-aim (g18-r1-corr): the corrective's row lands at END.
@@ -268,6 +270,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     || last.trim() == "pub mod r_evid_corr;"
@@ -476,7 +480,7 @@ mod tests {
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
         // Re-aim (g21): the edit arm's own propose rides the
         // same gate site — two gated verbs, one gate.
-        assert_eq!(urt.matches("gate.propose(").count(), 2);
+        assert_eq!(urt.matches("gate.propose(").count(), 3); // Re-aim (g22): script arm proposes too
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let shell = flat(&read_anchor(SHELL));
         // The inner dispatch arm + the typed refusal classes the

@@ -2224,14 +2224,17 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
         tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
-        // G.17/G.21 — the mutation family never reaches the door
-        // arms: `tool_loop` intercepts `run`/`confirm:`/`edit` at
-        // the confirm gate. `exec` still answers typed for shape
+        // G.17/G.21/G.22 — the mutation family never reaches the door
+        // arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/`script`
+        // at the confirm gate (`script`'s union census decides which
+        // scripts ride it — the door arms still refuse every shape
+        // that escapes). `exec` still answers typed for shape
         // completeness — a mutation call escaping the gate refuses
         // `confirm-required`, never a silent mutation.
         tc::ToolCall::Run { .. }
         | tc::ToolCall::Confirm { .. }
-        | tc::ToolCall::Edit(_) => {
+        | tc::ToolCall::Edit(_)
+        | tc::ToolCall::Script { .. } => {
             let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
             ExecOut::RefusedReason("confirm-required", n)
         }
@@ -2263,7 +2266,8 @@ pub enum GateVerdict {
 
 /// The client-confirm surface. `propose` presents `line` (the
 /// proposed `verb args` span — a shell line for `run`, the
-/// `edit|…` spec for `edit` — emission bytes verbatim) and
+/// `edit|…` spec for `edit`, the `script|<lines>` payload for
+/// `script` — emission bytes verbatim) and
 /// answers the verdict — the shell shows it on the console and
 /// reads the user's `y`/`n` keystroke. `exec_line` runs an
 /// APPROVED line through the client's own dispatch machinery and
@@ -2271,11 +2275,16 @@ pub enum GateVerdict {
 /// own staging+write machinery (the U20 ed-subset legs — single
 /// mechanism), each staging the result text in `out` (ExecOut
 /// verbatim) — they are only reached after an Approve; a
-/// `Deny`/`NoPath` never touches them.
+/// `Deny`/`NoPath` never touches them. G.22: `exec_script` runs
+/// a WHOLE script payload — every newline-separated row through
+/// the SAME dispatch leg `u26_run_file`/`cmd_*` take (never a
+/// second executor) — reached on Approve for a mutating union OR
+/// directly for a read-only union (the read-only verbs' posture).
 pub trait ConfirmGate {
     fn propose(&mut self, line: &[u8]) -> GateVerdict;
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut;
+    fn exec_script(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;
 }
 
 /// The always-closed gate — a client with no user-confirm path
@@ -2294,6 +2303,11 @@ impl ConfirmGate for NoConfirm {
     }
 
     fn exec_edit(&mut self, _spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut {
+        let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+        ExecOut::RefusedReason("confirm-required", n)
+    }
+
+    fn exec_script(&mut self, _lines: &[u8], out: &mut [u8]) -> ExecOut {
         let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
         ExecOut::RefusedReason("confirm-required", n)
     }
@@ -2728,6 +2742,185 @@ pub fn tool_loop(
                                     tc::TOOL_REFUSED_CONFIRM_REQUIRED,
                                 );
                                 ExecOut::RefusedReason("confirm-required", n)
+                            }
+                        }
+                    }
+                }
+                tc::ToolCall::Script { lines } => {
+                    // G.22 — the script proposal's union census
+                    // decides the gate class BEFORE row 1 ever
+                    // dispatches (never a lazy mid-script gate):
+                    // the free verdicts (over-cap payload bytes /
+                    // decoded rows, a nested `[[tool:` statement,
+                    // an interactive head) refuse typed at no run
+                    // cost — the `bad-op`/`bad-line` layering —
+                    // a read-only union runs `exec_script` ungated
+                    // like the observation verbs, and a mutating
+                    // union rides the SAME `propose`/`confirm:`
+                    // path `run`/`edit` take, the admitted
+                    // proposal counting against the shared
+                    // TOOL_RUN_MAX mutation bound. The consent
+                    // display is the canonical `script|<lines>`
+                    // verbatim — the user consents to the actual
+                    // script text, not a summary.
+                    match tc::script_gate(lines) {
+                        tc::ScriptGate::Bytes => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_SCRIPT_BYTES,
+                            );
+                            ExecOut::RefusedReason("script: bytes", n)
+                        }
+                        tc::ScriptGate::Lines => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_SCRIPT_LINES,
+                            );
+                            ExecOut::RefusedReason("script: lines", n)
+                        }
+                        tc::ScriptGate::NestedTool => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_NESTED_TOOL,
+                            );
+                            ExecOut::RefusedReason("nested-tool", n)
+                        }
+                        tc::ScriptGate::Interactive => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_INTERACTIVE,
+                            );
+                            ExecOut::RefusedReason("interactive", n)
+                        }
+                        // The ungated path — a read-only union
+                        // rides no proposal at all (`ls`/`cat`'s
+                        // posture verbatim).
+                        tc::ScriptGate::ReadOnly => {
+                            gate.exec_script(lines.as_bytes(), res_buf)
+                        }
+                        tc::ScriptGate::Mutating => {
+                            if out.runs >= tc::TOOL_RUN_MAX {
+                                mark_n(
+                                    mark_prefix,
+                                    "TOOL_RUN used=",
+                                    out.runs as u64,
+                                );
+                                mark_n(
+                                    mark_prefix,
+                                    "TOOL_RUN bound=",
+                                    tc::TOOL_RUN_MAX as u64,
+                                );
+                                out.run_exhausted = true;
+                                let n = push_str(
+                                    res_buf,
+                                    0,
+                                    tc::TOOL_REFUSED_RUN_BOUND,
+                                );
+                                ExecOut::RefusedReason("run-bound", n)
+                            } else {
+                                out.runs += 1;
+                                // The proposed text is the canonical
+                                // `script|<lines>` verbatim — call_buf
+                                // already carries the shape the
+                                // `confirm:` re-wrap re-parses by
+                                // construction (SCRIPT_BYTES_MAX).
+                                let eline = core::str::from_utf8(
+                                    &call_buf[..clen],
+                                )
+                                .unwrap_or("");
+                                mark(
+                                    mark_prefix,
+                                    &["TOOL_CONFIRM proposed=\"", eline, "\""],
+                                );
+                                match gate.propose(eline.as_bytes()) {
+                                    GateVerdict::Approve => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM verdict=approve"],
+                                        );
+                                        let mut ctag = [0u8; 7
+                                            + tc::TOOL_CONFIRM_PREFIX.len()
+                                            + tc::TOOL_RUN_LINE_MAX
+                                            + 2];
+                                        let mut cn = 0usize;
+                                        for part in [
+                                            tc::TOOL_TAG_OPEN,
+                                            tc::TOOL_CONFIRM_PREFIX.as_bytes(),
+                                            eline.as_bytes(),
+                                            tc::TOOL_TAG_CLOSE,
+                                        ] {
+                                            cn = push_str(&mut ctag, cn, part);
+                                        }
+                                        let (_, cparsed) =
+                                            tc::parse_emission(&ctag[..cn]);
+                                        match cparsed {
+                                            tc::ToolParse::Call(
+                                                tc::ToolCall::Confirm {
+                                                    line: cl,
+                                                },
+                                            ) if cl == eline => {
+                                                mark(
+                                                    mark_prefix,
+                                                    &["TOOL_CONFIRM reparse=call"],
+                                                );
+                                                gate.exec_script(
+                                                    lines.as_bytes(),
+                                                    res_buf,
+                                                )
+                                            }
+                                            _ => {
+                                                mark(
+                                                    mark_prefix,
+                                                    &["TOOL_CONFIRM reparse=failed"],
+                                                );
+                                                let n = push_str(
+                                                    res_buf,
+                                                    0,
+                                                    tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                                );
+                                                ExecOut::RefusedReason(
+                                                    "confirm-required",
+                                                    n,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    GateVerdict::Deny => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM verdict=deny"],
+                                        );
+                                        denied = true;
+                                        let n = push_str(
+                                            res_buf,
+                                            0,
+                                            tc::TOOL_REFUSED_CONFIRM_DENIED,
+                                        );
+                                        ExecOut::RefusedReason(
+                                            "confirm-denied",
+                                            n,
+                                        )
+                                    }
+                                    GateVerdict::NoPath => {
+                                        mark(
+                                            mark_prefix,
+                                            &["TOOL_CONFIRM verdict=no-path"],
+                                        );
+                                        let n = push_str(
+                                            res_buf,
+                                            0,
+                                            tc::TOOL_REFUSED_CONFIRM_REQUIRED,
+                                        );
+                                        ExecOut::RefusedReason(
+                                            "confirm-required",
+                                            n,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -273,17 +273,22 @@ pub const TOOL_TURN_PREFIX: &[u8] = b"t\n";
 pub const TOOL_ROW_MAX: u32 = 16;
 /// The closed verb alphabet — every permitted verb, in grammar
 /// order. The G.15 wave appends the nine observation verbs,
-/// G.19's `memsearch` joins them as the sixteenth, and G.21's
+/// G.19's `memsearch` joins them as the sixteenth, G.21's
 /// `edit` is the seventeenth — the census's one GATED-mutation
 /// member (the `run`/`confirm:` wrappers still carry the row-verb
 /// mutations; `edit` parses as a `[[tool:edit|…]]` proposal and
-/// rides the SAME confirm gate — never dispatched ungated). Its
-/// TOOL_VERBS membership alone would admit it to the `run` chain
-/// union — `run_line_gate`/`run_subst_verb_ok` exclude it by name
-/// (a REPL arm, never a one-shot — the `lookup`/`mem` class).
-pub const TOOL_VERBS: [&str; 17] = [
+/// rides the SAME confirm gate — never dispatched ungated) — and
+/// G.22's `script` is the eighteenth: the bounded multi-line
+/// shell program (`script|<lines>`) whose UNION mutation census
+/// decides whether it rides the same gate (any statement in the
+/// mutate/`>`/pm/`source` classes → gated) or runs ungated like
+/// the read-only verbs. Neither gated member is a one-shot
+/// dispatch arm — `run_line_gate`/`run_subst_verb_ok` exclude
+/// both by name (the `lookup`/`mem` class).
+pub const TOOL_VERBS: [&str; 18] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-    "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit"
+    "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
+    "script"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -397,6 +402,75 @@ pub const TOOL_REFUSED_BAD_LINE: &[u8] = b"refused bad-line";
 /// `ns` — the spec's path outside `tmp:`: the R-U-4 boundary the
 /// confirm gate's own exec enforces before any door resolve.
 pub const TOOL_REFUSED_NS: &[u8] = b"refused ns";
+
+// ── The `script` arm (G.22) ─────────────────────────────────────
+//
+// `script|<lines>` composes the caller's whole shell vocabulary
+// into ONE call: a bounded multi-line shell program — `;`/`&&`/`||`
+// chains, `NAME=VAL` assigns and `$`-reads, `|` stages,
+// `if`/`for`/`while` constructs, `$(cmd)` captures, globs — where
+// `<lines>` is real-newline-separated ROWS (each row a complete
+// dispatch line — `;`-separated statements inside a row are the
+// chain grammar the shared `dispatch_line` leg already owns, so a
+// `for f in x; do y; done` construct works verbatim). Each row
+// dispatches through the SAME leg `u26_run_file`/`cmd_*` take —
+// never a second executor (the G.17 lesson: a parallel dispatch
+// duplicates every bound).
+//
+// The gate discipline is the union rule: the script's mutation
+// surface is the UNION of its statements — the census consult
+// (`script_gate`) runs BEFORE row 1 dispatches (never lazily
+// mid-script). Any statement in the mutate classes — a
+// TOOL_RUN_VERBS head, a `>`/`>>` redirect, a `run`/`kill` pm
+// mutation, or `source`/`.` (a sourced file's statements are
+// beyond the consent display — the whole script gates) — puts
+// the WHOLE call on the `ShellConfirmGate` `y/n` path; the
+// consent shows the FULL script text (the `confirm:` re-wrap
+// shape `run`/`edit` carry, verbatim by construction). Purely
+// read-only scripts run ungated like the read-only verbs.
+
+/// `script`'s inner prefix — `script|<lines>`: the pipe shape
+/// `write|`/`memsearch|`/`edit|` pioneered, so the payload
+/// carries spaces, `;` chains, and real newlines verbatim (a
+/// one-token arg could never say `x=3; echo $x`).
+pub const TOOL_SCRIPT_PREFIX: &str = "script|";
+/// The payload byte bound — `confirm:script|<lines>` must
+/// re-parse inside the tag window by construction, so `rest`
+/// binds at `TOOL_RUN_LINE_MAX - TOOL_SCRIPT_PREFIX.len()` (79):
+/// `8 + 7 + 79 = 94 = TOOL_TAG_INNER_MAX` exactly — the
+/// `TOOL_EDIT_ARG_MAX` derivation verbatim. The census owns the
+/// verdict (`refused script: bytes` typed BEFORE any gate
+/// consult or dispatch — the gate never displays what it can't
+/// re-wrap, and a payload past the bound refuses rather than
+/// silently truncating — the a-shell-corr LINE_CAP class).
+pub const SCRIPT_BYTES_MAX: usize =
+    TOOL_RUN_LINE_MAX - TOOL_SCRIPT_PREFIX.len();
+/// The decoded line bound — non-empty newline-separated rows a
+/// script may carry (the `rc: line cap` class's member for the
+/// wire-sized payload: `a\nb\n…` rows past it refuse
+/// `refused script: lines` typed at the census, never a silent
+/// skip). Per-statement bounds inside a row are the dispatch
+/// legs' own — a `;`-chain's `CHAIN_MAX` and a pipe's
+/// `PIPE_SEGS_MAX` refuse inline at exec.
+pub const SCRIPT_LINES_MAX: usize = 8;
+/// The script arm's named refusal classes — spliced verbatim
+/// into the t-record, each a census verdict BEFORE the gate
+/// (no run slot spent — the `bad-op`/`bad-line` layering):
+/// `script: lines` / `script: bytes` are the decoded-shape
+/// bounds; `script: nested-tool` names a statement carrying an
+/// unquoted `[[tool:` — the wire alphabet is flat (the script
+/// composes verbs, never tool-calls); `script: interactive` is
+/// the U20 ban verbatim — `edit`/`ed`/`ask`/`tool`/`toolrep`/
+/// `toolseq` heads are REPL-mode or nested tool turns that can
+/// never answer their own prompt inside a script.
+pub const TOOL_REFUSED_SCRIPT_LINES: &[u8] = b"refused script: lines";
+pub const TOOL_REFUSED_SCRIPT_BYTES: &[u8] = b"refused script: bytes";
+pub const TOOL_REFUSED_NESTED_TOOL: &[u8] = b"refused script: nested-tool";
+pub const TOOL_REFUSED_INTERACTIVE: &[u8] = b"refused script: interactive";
+/// The captured-output marker — the U25 output-cap shape's
+/// member for the script capture: output over the staged bound
+/// lands this row inline at the reply's tail (never silent).
+pub const TOOL_SCRIPT_OUTPUT_CAP: &[u8] = b"script: output cap";
 
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
@@ -576,6 +650,16 @@ pub enum ToolCall<'a> {
     /// parsed into `EditSpec`. It NEVER executes off the emission
     /// — the same `ConfirmGate` `run` rides owns the apply.
     Edit(EditSpec<'a>),
+    /// `[[tool:script|<lines>]]` — the G.22 script-compose arm:
+    /// `lines` borrows the whole payload verbatim — a bounded
+    /// multi-line shell program (real-newline rows whose `;`/`&&`/
+    /// `||`/`|`/`$(…)`/construct interiors ride the shared
+    /// `dispatch_line` leg's own grammar). It NEVER executes off
+    /// the emission — the union census (`script_gate`) decides
+    /// BEFORE row 1 whether the whole call rides the
+    /// `ConfirmGate` `y/n` path (any mutating statement) or runs
+    /// ungated (a read-only union).
+    Script { lines: &'a str },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -733,6 +817,26 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             arg,
             text,
         }));
+    }
+    // The G.22 script arm parses before the single-token rule like
+    // its siblings: `script|<lines>` carries the WHOLE payload
+    // verbatim — `;`/`&&`/`||` chains, `|` stages, real newlines,
+    // `$(…)` interiors and quoted text the token grammar could
+    // never describe. The grammar owns only the non-empty shape —
+    // `SCRIPT_BYTES_MAX`'s re-wrap bound, `SCRIPT_LINES_MAX`, the
+    // union-mutation census, and the nested-tool/interactive
+    // classes are the census's typed verdicts BELOW the parse
+    // (`refused script: bytes`/`lines`/`nested-tool`/`interactive`
+    // — an over-cap payload parses and refuses typed rather than
+    // vanishing as prose; the grammar's own byte bound is the tag
+    // window by construction: `script|` + a maximal inner can
+    // never leave `]]` inside it). The payload NEVER executes off
+    // the emission — `script_gate` decides the gate class.
+    if let Some(rest) = inner.strip_prefix(TOOL_SCRIPT_PREFIX) {
+        if rest.is_empty() {
+            return ToolParse::Prose;
+        }
+        return ToolParse::Call(ToolCall::Script { lines: rest });
     }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
@@ -938,10 +1042,10 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// armed mutation — and a drifted `edot`/`edir` mints the `edit`
 /// PROPOSAL the same gate owns (repair mints zero authority — a
 /// snapped edit still meets `proposed=`/keystroke).
-pub const TOOL_REPAIR_SNAP: [&str; 19] = [
+pub const TOOL_REPAIR_SNAP: [&str; 20] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "edit", "run", "confirm",
+    "edit", "script", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1354,6 +1458,14 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
                 push(t.as_bytes());
             }
         }
+        // The G.22 arm's canonical echo is the payload verbatim —
+        // `script|<lines>`; the consent display and the
+        // `confirm:script|…` re-wrap carry this normalized form
+        // (the user consents to the actual script, not a summary).
+        ToolCall::Script { lines } => {
+            push(b"script|");
+            push(lines.as_bytes());
+        }
     }
     n
 }
@@ -1592,6 +1704,7 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         && verb != b"lookup"
         && verb != b"mem"
         && verb != b"edit"
+        && verb != b"script"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -1814,7 +1927,10 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
             // alone was a loose admit. Same code path at both
             // depths (the inner alphabet already excludes them).
             if depth == 0
-                && (verb == b"lookup" || verb == b"mem" || verb == b"edit")
+                && (verb == b"lookup"
+                    || verb == b"mem"
+                    || verb == b"edit"
+                    || verb == b"script")
             {
                 return false;
             }
@@ -1869,6 +1985,380 @@ fn run_subst_arm(
         return None;
     }
     Some(close)
+}
+
+// ── The `script` arm's union census (G.22) ────────────────────────
+//
+// `script|<lines>` is a bounded multi-line shell PROGRAM — every
+// newline-separated row dispatches through the shared
+// `u26_dispatch_row` → `dispatch_line` leg, so a row's `;`/`&&`/`||`
+// chains, `|` stages, `$(cmd)` captures and `if`/`for`/`while`
+// constructs mean exactly what the REPL's own line grammar says.
+// The gate question is the UNION: if ANY statement — a chain
+// segment, a `|` stage head, a construct-delimiter trailing
+// command, or a `$(` inner — is in a mutation class, the WHOLE
+// script rides `propose`/`confirm:` before row 1 dispatches (never
+// a lazy mid-script gate). The census below replays
+// `run_line_gate`'s normalized scan verbatim and classifies every
+// statement; the alphabet membership is gone — the script carries
+// the caller's FULL shell vocabulary, and an unlisted head is a
+// read-only class whose dispatch-side `unknown command` lands
+// inline.
+
+/// One statement's gate class — the census's granularity: every
+/// `;`/`&&`/`||` segment and every `|` stage inside it, every
+/// construct-delimiter trailing command, and every `$(` inner
+/// across every row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScriptClass {
+    /// Read-only surface — observation verbs, assigns/`$` reads,
+    /// echo, tests, control-flow shells: the statement mutates
+    /// nothing the dispatch legs could reach.
+    ReadOnly,
+    /// Mutation surface — a TOOL_RUN_VERBS head, a `>`/`>>`
+    /// redirect anywhere in the statement (the echo/history `>`
+    /// arm reads the post-quote text — a QUOTED `>` still
+    /// redirects, so the scan never hides one inside delimiters),
+    /// a `run`/`kill` pm mutation, `source`/`.` (a sourced file's
+    /// statements are beyond the consent display — the whole
+    /// script gates), or a `$(` span the census can't close
+    /// (unclosed or past the grammar's one level — dispatch's own
+    /// the substitution unclosed/too-deep refusal lands inline after the
+    /// consent; the census's rule is over-gate, never under-gate).
+    Mutating,
+    /// An interactive/REPL-mode head — `edit`/`ed` (the U20 ban
+    /// verbatim), `ask`/`tool`/`toolrep`/`toolseq` (a nested tool
+    /// turn can never answer its own prompt inside a script).
+    /// Typed refusal `refused script: interactive`, no run slot.
+    Interactive,
+    /// The statement carries an unquoted `[[tool:` — a nested
+    /// tool call; the wire alphabet is flat (the script composes
+    /// verbs, never tool-calls). Typed refusal
+    /// `refused script: nested-tool`, no run slot.
+    NestedTool,
+}
+
+/// The whole-script verdict — `script_gate`'s answer:
+/// the union of every statement's class, or a script-level bound
+/// refusal (`Lines`/`Bytes` — typed, never silent truncation).
+/// `NestedTool`/`Interactive`/`Lines`/`Bytes` refuse typed BEFORE
+/// any gate consult — free verdicts, no run slot spent (the
+/// `bad-op`/`bad-line` layering). `Mutating` puts the whole call
+/// on the `y/n` path; `ReadOnly` runs ungated like the read-only
+/// verbs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScriptGate {
+    /// Every statement read-only — the whole call dispatches
+    /// ungated (the ls/cat/grep/wc/find/echo/var-read classes).
+    ReadOnly,
+    /// At least one statement mutates — the whole call rides the
+    /// `ShellConfirmGate` `y/n` path BEFORE row 1 dispatches.
+    Mutating,
+    /// A statement carried an unquoted `[[tool:` — nested-tool.
+    NestedTool,
+    /// A statement headed an interactive/REPL-mode verb —
+    /// interactive.
+    Interactive,
+    /// More than `SCRIPT_LINES_MAX` non-empty rows — lines.
+    Lines,
+    /// More than `SCRIPT_BYTES_MAX` payload bytes — bytes.
+    Bytes,
+}
+
+/// The census itself: `lines` is the whole `script|` payload
+/// verbatim. Rows split on `\n`/`\r` (a `\r\n` pair terminates
+/// once — `u26_run_file`'s own row convention); empty rows aren't
+/// statements (a blank line can't dispatch) and don't count toward
+/// `SCRIPT_LINES_MAX`. The first non-read-only class names the
+/// verdict — scan order is statement order, matching how dispatch
+/// stops on its own first refusal.
+pub fn script_gate(lines: &str) -> ScriptGate {
+    if lines.len() > SCRIPT_BYTES_MAX {
+        return ScriptGate::Bytes;
+    }
+    let bytes = lines.as_bytes();
+    let mut rows = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let start = i;
+        while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
+            i += 1;
+        }
+        let row = &bytes[start..i];
+        if i < bytes.len() {
+            // `\r\n` is ONE terminator, `\r` alone and `\n` alone
+            // each terminate — u26_run_file's row scan verbatim.
+            if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                i += 1;
+            }
+            i += 1;
+        }
+        if row.iter().all(|&b| b == b' ' || b == b'\t') {
+            continue;
+        }
+        rows += 1;
+        if rows > SCRIPT_LINES_MAX {
+            return ScriptGate::Lines;
+        }
+        match script_row_class(row, 0) {
+            ScriptClass::ReadOnly => {}
+            ScriptClass::NestedTool => return ScriptGate::NestedTool,
+            ScriptClass::Interactive => return ScriptGate::Interactive,
+            ScriptClass::Mutating => return ScriptGate::Mutating,
+        }
+    }
+    ScriptGate::ReadOnly
+}
+
+/// One row's union class — `run_line_gate`'s normalized scan
+/// verbatim (0x02 ends a chain segment, 0x01 a pipe stage, quote-
+/// aware, `#` comment iff segment-start or space-led, `$(` copies
+/// to its matching `)` verbatim and the INNER text re-censuses at
+/// depth 1), classifying each statement rather than checking
+/// alphabet membership. `>` and unquoted `[[tool:` are scan-level
+/// detections; the stage census classifies verb heads with the
+/// construct-delimiter rest stripped (`if`/`while`'s rest is the
+/// condition command; `then`/`do`/`else`'s rest is the list's
+/// first command; `fi`/`done`/`in` are bare; `for`'s `name in
+/// words` rest is metadata — its `$(`s were censused at scan).
+fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
+    let mut nbuf = [0u8; TOOL_RUN_LINE_MAX];
+    let mut nlen = 0usize;
+    let mut seg_bytes = 0usize;
+    let mut last_b = 0u8;
+    let mut quote = 0u8;
+    let mut i = 0usize;
+    while i < row.len() {
+        let b = row[i];
+        if quote != 0 {
+            if b == quote {
+                quote = 0;
+            } else if b == b'$' && row.get(i + 1) == Some(&b'(') {
+                // A quoted `$(` still substitutes — delimiters
+                // strip before expansion, so the inner text
+                // re-censuses exactly like an unquoted span.
+                match script_subst_arm(row, i, depth) {
+                    ScriptArm::Ok(close) => {
+                        i = close + 1;
+                        continue;
+                    }
+                    ScriptArm::Bad => return ScriptClass::Mutating,
+                    ScriptArm::Hit(class) => return class,
+                }
+            } else if nlen < nbuf.len() {
+                // Quoted `>` still redirects through echo's own
+                // post-strip arg scan — a mutation byte never hides
+                // inside delimiters.
+                if b == b'>' {
+                    return ScriptClass::Mutating;
+                }
+                nbuf[nlen] = b;
+                nlen += 1;
+                seg_bytes += 1;
+                last_b = b;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'\'' || b == b'"' {
+            quote = b;
+            i += 1;
+            continue;
+        }
+        if b == b'#' && (seg_bytes == 0 || last_b == b' ') {
+            break;
+        }
+        // The flat-alphabet rule: an unquoted `[[tool:` inside a
+        // statement is a nested tool call — typed refusal, never
+        // dispatched (the wire alphabet composes verbs, not calls).
+        if b == b'[' && row[i..].starts_with(b"[[tool:") {
+            return ScriptClass::NestedTool;
+        }
+        if b == b'>' {
+            return ScriptClass::Mutating;
+        }
+        if b == b'$' && row.get(i + 1) == Some(&b'(') {
+            match script_subst_arm(row, i, depth) {
+                ScriptArm::Ok(close) => {
+                    i = close + 1;
+                    continue;
+                }
+                ScriptArm::Bad => return ScriptClass::Mutating,
+                ScriptArm::Hit(class) => return class,
+            }
+        }
+        let wide = if b == b'&' && row.get(i + 1) == Some(&b'&') {
+            Some(1u8)
+        } else if b == b'|' && row.get(i + 1) == Some(&b'|') {
+            Some(2u8)
+        } else {
+            None
+        };
+        if b == b';' || wide.is_some() {
+            i += if wide.is_some() { 2 } else { 1 };
+            if nlen < nbuf.len() {
+                nbuf[nlen] = 0x02;
+                nlen += 1;
+            }
+            seg_bytes = 0;
+            last_b = 0x02;
+            continue;
+        }
+        // `|` splits stages — and a raw 0x01 byte mints one too
+        // (dispatch_line's own scan copies it verbatim into the
+        // segment where the stage split finds it — the census sees
+        // the same split or mutation would hide mid-statement).
+        if b == b'|' || b == 0x01 {
+            if nlen < nbuf.len() {
+                nbuf[nlen] = 0x01;
+                nlen += 1;
+                seg_bytes += 1;
+                last_b = 0x01;
+            }
+            i += 1;
+            continue;
+        }
+        if nlen < nbuf.len() {
+            nbuf[nlen] = b;
+            nlen += 1;
+            seg_bytes += 1;
+            last_b = b;
+        }
+        i += 1;
+    }
+    for seg in nbuf[..nlen].split(|&b| b == 0x02) {
+        for stage in seg.split(|&b| b == 0x01) {
+            let mut s = 0usize;
+            let mut e = stage.len();
+            while s < e && stage[s] == b' ' {
+                s += 1;
+            }
+            while e > s && stage[e - 1] == b' ' {
+                e -= 1;
+            }
+            let stage = &stage[s..e];
+            if stage.is_empty() {
+                continue;
+            }
+            // Construct delimiters re-classify their rest: `if`/
+            // `while`'s rest is the condition command, `then`/`do`/
+            // `else`'s rest is the list's first command — a
+            // mutation verb can sit behind the keyword and the
+            // union must see it. `for`'s rest is `name in words`
+            // (metadata — the scan already censused its `$(`s);
+            // `fi`/`done`/`in` carry no rest.
+            let mut rest = stage;
+            let class = loop {
+                // `run_stage_verb`'s own skip: leading `NAME=VAL`
+                // words are assigns, the first non-assign word is
+                // the head.
+                let head_end = rest
+                    .iter()
+                    .position(|&b| b == b' ')
+                    .unwrap_or(rest.len());
+                if run_assign_shape(&rest[..head_end]) {
+                    match rest[head_end..]
+                        .iter()
+                        .position(|&b| b != b' ')
+                    {
+                        Some(p) => {
+                            rest = &rest[head_end + p..];
+                            continue;
+                        }
+                        // An assign-only stage mutates nothing the
+                        // dispatch legs can reach — var-table only.
+                        None => break ScriptClass::ReadOnly,
+                    }
+                }
+                let head = &rest[..head_end];
+                if head == b"if" || head == b"while" || head == b"then"
+                    || head == b"do" || head == b"else"
+                {
+                    match rest[head_end..]
+                        .iter()
+                        .position(|&b| b != b' ')
+                    {
+                        Some(p) => {
+                            rest = &rest[head_end + p..];
+                            continue;
+                        }
+                        None => break ScriptClass::ReadOnly,
+                    }
+                }
+                break script_head_class(head);
+            };
+            if class != ScriptClass::ReadOnly {
+                return class;
+            }
+        }
+    }
+    ScriptClass::ReadOnly
+}
+
+/// A stage head's mutation class — the union alphabet's mutate
+/// side plus the script-specific classes. `run`/`kill` are pm
+/// mutations (spawn/kill are system state — the caller's gated
+/// doors); `source`/`.` run an opaque file — its statements are
+/// beyond the consent display, so the whole script gates on the
+/// honest bound; the `edit`/`ed`/`ask`/`tool`/`toolrep`/`toolseq`
+/// heads are interactive (the U20 REPL ban verbatim — refuse at
+/// parse, never gate or run); `quit`/`exit` stay ReadOnly — the
+/// exec's keep=false verdict owns them (`refused dispatch` mid-
+/// script, never a parked REPL). Everything else — assigns,
+/// observation verbs, unknown heads — is the read-only class
+/// whose dispatch-side verdict lands inline.
+fn script_head_class(head: &[u8]) -> ScriptClass {
+    if TOOL_RUN_VERBS.iter().any(|v| v.as_bytes() == head)
+        || head == b"run"
+        || head == b"kill"
+        || head == b"source"
+        || head == b"."
+    {
+        return ScriptClass::Mutating;
+    }
+    if head == b"edit"
+        || head == b"ed"
+        || head == b"ask"
+        || head == b"tool"
+        || head == b"toolrep"
+        || head == b"toolseq"
+    {
+        return ScriptClass::Interactive;
+    }
+    ScriptClass::ReadOnly
+}
+
+/// One `$(` arm's verdict inside the row scan — the span closed
+/// and its inner re-censused (`Ok(close)`), the span was
+/// unclosable/nested (`Bad` → the caller over-gates Mutating), or
+/// the inner census returned a class the caller propagates
+/// (`Hit`).
+enum ScriptArm {
+    Ok(usize),
+    Bad,
+    Hit(ScriptClass),
+}
+
+/// The shared `$(` arm — `run_subst_arm`'s shape verbatim: the
+/// span copies verbatim (its `;`/`|`/`>` interiors are the INNER
+/// text's bytes, never this scan's) and the inner text re-censuses
+/// at exactly one level of depth. A `$(` past the grammar's one
+/// level or a span that never closes is `Bad` — dispatch's own
+/// the substitution refusal lands inline after the consent, so the census
+/// over-gates the whole script Mutating rather than trusting an
+/// uncensused hole.
+fn script_subst_arm(row: &[u8], open: usize, depth: usize) -> ScriptArm {
+    if depth != 0 {
+        return ScriptArm::Bad;
+    }
+    let close = match run_subst_close(row, open) {
+        RunSubst::Closed(c) => c,
+        _ => return ScriptArm::Bad,
+    };
+    match script_row_class(&row[open + 2..close], depth + 1) {
+        ScriptClass::ReadOnly => ScriptArm::Ok(close),
+        c => ScriptArm::Hit(c),
+    }
 }
 
 // ── The `edit` arm's spec census (G.21) ───────────────────────────

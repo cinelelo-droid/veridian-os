@@ -178,7 +178,8 @@ mod tests {
         // Re-aim (g21): 31→38 — the edit grammar rows + the
         // `edot` snap row extended c_tool_tag_grammar in place.
         for m in [
-            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
+            // Re-aim (g22): the script rows land in place (42).
+            "letchecks:[(&[u8],usize,tc::ToolParse);42]=[",
             "letmutlong=[0u8;104];",
             "tc::multi_turn_within_prompt()",
         ] {
@@ -203,7 +204,7 @@ mod tests {
         // third dispatch exists.
         assert_eq!(
             urt.matches("gate.propose(").count(),
-            2,
+            3, // Re-aim (g22): the script arm proposes through the same site
             "a third propose site appeared — the per-call gate \
              must stay singular across solo and seq dispatch"
         );
@@ -316,6 +317,8 @@ mod tests {
                 || last.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22")
                 // Re-aim (audit-shell-1): the audit row may end.
                 || last.starts_with("| audit-")
                 // Re-aim (g18-r1-corr): the corrective's `| g18-` row may end.
@@ -427,6 +430,8 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last == Some("pub mod r_g22;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                     || last == Some("pub mod r_evid_corr;")

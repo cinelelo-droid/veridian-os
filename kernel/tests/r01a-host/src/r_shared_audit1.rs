@@ -153,6 +153,8 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
+                    // Re-aim (g22): the toolscript row lands at END.
+                    || last.starts_with("| g22 |")
                     || last.starts_with("| a-evid-corr |")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -233,6 +235,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                     || last.trim() == "pub mod r_evid_corr;"
@@ -481,7 +485,7 @@ mod tests {
             [
                 "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
                 "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-                "edit"
+                "edit", "script" // Re-aim (g22): the toolscript verb joined (18)
             ]
         );
         assert_eq!(

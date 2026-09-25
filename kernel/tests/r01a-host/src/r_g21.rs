@@ -120,20 +120,26 @@ mod tests {
     fn census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        assert_eq!(tc::TOOL_VERBS.len(), 17, "TOOL_VERBS drifted");
+        // Re-aim (g22): the toolscript lane's verb joined (18).
+        assert_eq!(tc::TOOL_VERBS.len(), 18, "TOOL_VERBS drifted");
         assert!(
             tc::TOOL_VERBS.contains(&"edit"),
             "edit left the verb census"
+        );
+        assert!(
+            tc::TOOL_VERBS.contains(&"script"),
+            "script left the verb census"
         );
         assert!(!tc::TOOL_VERBS.contains(&"run"), "run entered TOOL_VERBS");
         assert!(
             !tc::TOOL_VERBS.contains(&"confirm"),
             "confirm entered TOOL_VERBS"
         );
+        // Re-aim (g22): the snap alphabet is the 18+2 shape.
         assert_eq!(
             tc::TOOL_REPAIR_SNAP.len(),
-            19,
-            "TOOL_REPAIR_SNAP drifted off the 17+2 alphabet"
+            20,
+            "TOOL_REPAIR_SNAP drifted off the 18+2 alphabet"
         );
         for v in tc::TOOL_VERBS {
             assert!(
@@ -157,6 +163,12 @@ mod tests {
         assert!(
             !tc::TOOL_RUN_VERBS.contains(&"edit"),
             "edit entered the mutate family"
+        );
+        // Re-aim (g22): `script` composes verbs — it never heads
+        // a `run` line itself.
+        assert!(
+            !tc::TOOL_RUN_VERBS.contains(&"script"),
+            "script entered the mutate family"
         );
         // The op alphabet + bounds — the spec's `rest` binds so
         // `confirm:edit|<rest>` re-parses inside the tag window by
@@ -769,6 +781,8 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
             last.starts_with("| g21 |")
+            // Re-aim (g22): the toolscript row lands at END.
+            || last.starts_with("| g22 |")
             // Re-aim (evid-rev-1): the review lane lands at END.
             // Re-aim (a-fp-corr): the corrective lane row lands at END.
             || last.starts_with("| a-fp-corr |")
@@ -790,7 +804,7 @@ mod tests {
         let mine = *rows
             .iter()
             .rev()
-            .find(|l| l.starts_with("| g21 |"))
+            .find(|l| l.starts_with("| g21 |")) // Re-aim (g22): g22 lands after; rev-find still hits g21
             .unwrap_or(&last);
         for m in [
             "ai/g21-fileedit",
@@ -875,6 +889,8 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         assert!(
             last == Some("pub mod r_g21;")
+            // Re-aim (g22): the toolscript lane lands at END.
+            || last == Some("pub mod r_g22;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                 // Re-aim (evid-rev-1): the review lane's mod lands at END.
@@ -970,7 +986,8 @@ mod tests {
         // counted mod list grew by one again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
+        // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
+        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -978,7 +995,8 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"));
+        // Re-aim (g22): SUCCESSORS unions grew +1 again — sizes re-derived.
+        assert!(c1.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

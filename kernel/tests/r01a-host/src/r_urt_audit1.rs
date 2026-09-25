@@ -175,7 +175,8 @@ mod tests {
             // Re-aim (g21): +128 — the `Edit` exec arm, the
             // `exec_edit` gate trait member, and the tool_loop's
             // census→propose→reparse→apply arm.
-            (TOOLCALL, 2849usize),
+            (TOOLCALL, 3042usize),
+            // Re-aim (g22): the script arm + census rows landed (+193).
             // Re-aim (g20): the 'seq walk's repair arm + the
             // `repaired:` disclosure rows (+46).
             // Re-aim (a-shared-corr): +3 — the `is_lapse_word` import
@@ -191,7 +192,8 @@ mod tests {
             // merged truth 1,526.
             // Re-aim (u29): the dump/scan verbs' shared pull +3 —
             // merged truth 1,939.
-            (ASTOOL, 2136),
+            (ASTOOL, 2626),
+            // Re-aim (g22): script verb + gate census + consts (+490).
             // Re-aim (g20): the repair ladder + stepper (+332).
             // Re-aim (a-shared-corr): +11 — the client_min==0
             // refusal arm + the VB1 test's new arms (F-SHARED-1-8).
@@ -200,14 +202,16 @@ mod tests {
             // llm-r1-corr restated comment, g18-r1-corr arm —
             // Re-aim (u28): the history lane +402 → truth 9,772.
             // Re-aim (u29): od/hexdump/xxd/strings +934 → truth 10,706.
-            (SHELL, 11100),
+            (SHELL, 11249),
+            // Re-aim (g22): SCRIPT_CAP tee + exec_script impl (+149).
             // Re-aim (a-vfs-corr): +51 — the wire-name bound's
             // refused-class extension (F-VFS-1-2).
             (D3, 477),
             (SPAWN, 414),
             // Re-aim (ai-g18): SCRIPT_SEQ_* consts + the t23/t24
             // NoConfirm sequence legs (+22 over the g17 554).
-            (ASK, 769),
+            (ASK, 830),
+            // Re-aim (g22): the t49–t56 script legs (+61).
             // Re-aim (g20): the t36–t42 repair legs (+55).
             (BULKREAD, 504),
             // Re-aim (a-lo-corr): types.rs +10 (REGISTRY_PROBE_TCB_SLOT).

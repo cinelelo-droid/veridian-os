@@ -517,6 +517,8 @@ mod tests {
                 || last == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || last == Some("pub mod r_g21;")
+                // Re-aim (g22): the toolscript lane lands at END.
+                || last == Some("pub mod r_g22;")
                 || last == Some("pub mod r_evid_corr;")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -697,7 +699,8 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["59", "52", "50", "47", "46", "43", "53", "55", "42"] {
+        // Re-aim (g22): unions grew +1 again — sizes re-derived.
+        for n in ["60", "53", "51", "48", "47", "44", "54", "56", "43"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -712,7 +715,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"),
+                src.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -750,13 +753,13 @@ mod tests {
         let llm2 = read_anchor("kernel/tests/r01a-host/src/r_llm_r2_corr.rs");
         for needle in [
             "constRUN_PIPE_CONSUME:[&[u8];12]=",
-            "(ASTOOL, 2136)",
+            "(ASTOOL, 2626)",
             "| U29",
         ] {
             assert!(llm2.contains(needle), "r_llm_r2_corr re-aim missing `{needle}`");
         }
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(ASTOOL, 2136)", "(SHELL, 11100)", "Re-aim (u29)"] {
+        for needle in ["(ASTOOL, 2626)", "(SHELL, 11249)", "Re-aim (u29)"] { // Re-aim (g22): cells at merged truth
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // The live counts match the cells (equal-or-greater —

@@ -1449,14 +1449,15 @@ mod tests {
         // Re-aim (g19): +78 on assist_toolcall.
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_136);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_626); // Re-aim (g22): script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_849);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
-            shared.contains("pubconstTOOL_VERBS:[&str;17]="),
+            // Re-aim (g22): script joined the alphabet (18).
+            shared.contains("pubconstTOOL_VERBS:[&str;18]="),
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
@@ -1879,7 +1880,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 36] = [
+        const LAST_OK: [&str; 37] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -1947,6 +1948,8 @@ mod tests {
             "pub mod r_init_audit1;",
             // Re-aim (shell-rev-1): the shell review lands at END.
     "pub mod r_shell_rev1;",
+            // Re-aim (g22): the toolscript lane lands at END.
+            "pub mod r_g22;",
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

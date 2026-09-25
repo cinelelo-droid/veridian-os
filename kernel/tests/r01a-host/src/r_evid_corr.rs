@@ -357,6 +357,8 @@ mod tests {
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane's row lands at END.
                 // Re-aim (g21): the lane row lands at END.
                 || last.starts_with("| g21 |")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22 |")
                 || last.starts_with("| audit-fp-1 |")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -432,6 +434,8 @@ mod tests {
                 // Re-aim (audit-fp-1): the fastpath-parity audit lane lands at END.
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
+                // Re-aim (g22): the toolscript lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;") /* Re-aim (shell-rev-1) */
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")

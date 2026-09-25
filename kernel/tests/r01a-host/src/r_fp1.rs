@@ -625,6 +625,8 @@ mod tests {
             last.starts_with("| audit-fp-1 |")
                 // Re-aim (g21): the fileedit lane's row lands at END.
                 || last.starts_with("| g21 |")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22 |")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
@@ -687,6 +689,8 @@ mod tests {
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" /* Re-aim (shell-rev-1) */
                 || last.trim() == "pub mod r_g21;"
+                // Re-aim (g22): the toolscript lane lands at END.
+                || last.trim() == "pub mod r_g22;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last.trim() == "pub mod r_fp1_corr;"
@@ -781,7 +785,8 @@ mod tests {
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [59usize, 52, 50, 47, 46, 43, 53, 55, 42] {
+                // Re-aim (g22): `r_g22` landed in every union — the table's nine counts each grew +1 again.
+        for n in [60usize, 53, 51, 48, 47, 44, 54, 56, 43] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -799,7 +804,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[59usize, 52, 50, 47, 46, 43, 53, 55, 42]"),
+                src.contains("[60usize, 53, 51, 48, 47, 44, 54, 56, 43]") /* Re-aim (g22) */,
                 "{file} size-table literal not re-derived"
             );
         }

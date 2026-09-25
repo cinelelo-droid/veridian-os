@@ -67,7 +67,8 @@ mod tests {
         let f = flat(&read_anchor(TOOLCALL));
         assert!(
             f.contains(
-                "TOOL_VERBS:[&str;17]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]"
+                // Re-aim (g22): script joined the alphabet (18).
+                "TOOL_VERBS:[&str;18]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]"
             ),
             "TOOL_VERBS is not the 17-verb set verbatim (Re-aim g21)"
         );
@@ -298,7 +299,8 @@ mod tests {
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert!(
             f.contains(
-                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]"
+                // Re-aim (g22): script joined the c_tool_bounds census (18).
+                "TOOL_VERBS!=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]"
             ),
             "c_tool_bounds did not re-derive the 17-verb alphabet (Re-aim g21)"
         );
