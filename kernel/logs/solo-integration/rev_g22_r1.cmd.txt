@@ -1,0 +1,11 @@
+rev/g22-r1 merge into hoplite/parion-f1e092d0
+gate: cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+result: 4833 passed; 0 failed; 19 ignored
+freeze: PASS
+merge repairs: arm-insertion damage swept (~60 sites — orphan `||` arm lines,
+arm-after-comma, `operand, || arm` folds, `|| ==` recv-loss, `last.trim()` dead
+compares fixed to `*last_mod`/`mods.last()` matching local binding); SUCCESSORS
+rev member restored in r_urt_r1_corr/r_urt_rev1/r_plat_wire2; nine-tuple
+re-derived [70,63,61,58,57,54,64,66,53]; LAST_OK decls 46->47 (5 files);
+u30/u33 fp pin re-derived; r_s_audit2 last-row + r_shell_rev1/r_u31/r_vfs3_rev1
+own-mod/own-row disjunctions admit | g22-r1-corr-rev-1 | / r_g22_r1_corr_rev1.

@@ -499,7 +499,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 63] = [
+        const SUCCESSORS: [&str; 64] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -582,6 +582,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1415"
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+            // Re-aim (g22-r1-corr-rev-1): member restored — union dropped it.
+    "pub mod r_g22_r1_corr_rev1;",
             "pub mod r_init_audit1;",
             // Re-aim (shell-rev-1): the shell review lands at END.
     "pub mod r_shell_rev1;",

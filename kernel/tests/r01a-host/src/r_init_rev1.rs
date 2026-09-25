@@ -530,7 +530,7 @@ mod tests {
                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;"),
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr_rev1;"), // Re-aim (g22-r1-corr-rev-1),
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );

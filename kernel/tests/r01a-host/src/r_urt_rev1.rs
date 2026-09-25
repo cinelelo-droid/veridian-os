@@ -546,7 +546,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 65] = [
+        const SUCCESSORS: [&str; 66] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -631,6 +631,8 @@ mod tests {
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+            // Re-aim (g22-r1-corr-rev-1): member restored — union dropped it.
+    "pub mod r_g22_r1_corr_rev1;",
             "pub mod r_init_audit1;",
             // Re-aim (shell-rev-1): the shell review lands at END.
     "pub mod r_shell_rev1;",

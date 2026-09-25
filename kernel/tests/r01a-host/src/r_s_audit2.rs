@@ -663,6 +663,8 @@ mod tests {
             .expect("U-ledger has no rows");
         assert!(
             last_row.contains("audit-shell-1")
+                // Re-aim (g22-r1-corr-rev-1): the review row may end.
+                || last_row.contains("| g22-r1-corr-rev-1 |")
                 // Re-aim (g19): the memsearch lane's row may end.
                 || last_row.contains("| g19 |")
                 // Re-aim (audit-shared-1): the shared-crate audit row may end.

@@ -468,7 +468,7 @@ mod tests {
                                                 // Re-aim (u33): the arithmetic lane lands at END.
                                                                                                 || last.trim() == "pub mod r_u33;"
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || last.trim() == "pub mod r_u31;",
+                                                                                                                                                                                                || last.trim() == "pub mod r_u31;" || last.trim() == "pub mod r_g22_r1_corr_rev1;",
             "the last lib.rs mod is not r_vfs3_corr (found: {last})"
         );
         assert_eq!(

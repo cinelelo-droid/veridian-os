@@ -941,7 +941,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 48] = [
+        const SUCCESSORS: [&str; 49] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -1009,6 +1009,8 @@ mod tests {
             // Re-aim (g22): the toolscript lane lands at END.
     // Re-aim (u31): the eval lane's mod lands at END.
     "pub mod r_u31;",
+            // Re-aim (g22-r1-corr-rev-1): member restored — union dropped it.
+    "pub mod r_g22_r1_corr_rev1;",
             "pub mod r_g22;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",
