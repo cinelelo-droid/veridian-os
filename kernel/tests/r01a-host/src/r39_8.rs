@@ -276,7 +276,7 @@ mod tests {
         }
         // The corrective row is ledgered too.
         assert!(
-            ledger.lines().any(|l| l.starts_with("| 39.6-corr |") || l.starts_with("| G23 |") /* Re-aim (g23) */),
+            ledger.lines().any(|l| l.starts_with("| 39.6-corr |") || l.starts_with("| G23 |") || l.starts_with("| G24 |") /* Re-aim (g23) */),  // Re-aim (g24)
             "the 39.6-corr ledger row is missing"
         );
         // At END: only the 39-rev exit-gate row — and, per the
@@ -286,7 +286,7 @@ mod tests {
         for later in tail_after.lines().filter(|l| l.starts_with("| 39.") ) {
             assert!(
                 // 39.2-corr re-aim: the cycle's corrective row also allowed.
-                later.starts_with("| 39-rev |") || later.starts_with("| G") || later.starts_with("| 39.2-cycle |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-") || later.starts_with("| 39.2-corr |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-")
+                later.starts_with("| 39-rev |") || later.starts_with("| G") || later.starts_with("| 39.2-cycle |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-") || later.starts_with("| 39.2-corr |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-") || later.starts_with("| G24 |")  /* Re-aim (g24) */
                 // Re-aim (init-rev-1): the init review lane row lands at END.
                 || later.starts_with("| init-rev-1 |") || later.starts_with("| G")
                 // Re-aim (g22): the script lane lands at END.

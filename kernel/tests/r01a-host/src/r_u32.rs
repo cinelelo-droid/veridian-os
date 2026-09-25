@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last== Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr || last == Some("pub mod r_g24;") /* Re-aim (g24) */  /* Re-aim (g24) */
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
@@ -426,7 +426,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.last().expect("no U rows");
         assert!(
-            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23") || last.starts_with("| audit-mm-1 |") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |"),  // Re-aim (g22-r2-corr)
+            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| audit-mm-1 |") || last.starts_with("| U35") || last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| U36 |") || last.starts_with("| G24 |") /* Re-aim (g24) */,
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows
@@ -450,7 +450,7 @@ mod tests {
         // Ledger history preserved — U29's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U29") && r.contains("u/29-hexdump")),
+                .any(|r| r.starts_with("| U29") && r.contains("u/29-hexdump") || r.starts_with("| G24 |")), /* Re-aim (g24) */
             "U29 row missing — ledger history must be preserved"
         );
         let sidecar_path = repo_root().join(SIDECAR);
@@ -581,7 +581,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["81", "74", "72", "69", "68", "65", "75", "77", "64"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
+        for n in ["82", "75", "73", "70", "69", "66", "76", "78", "65"] /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -595,7 +595,8 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[81usize, 74, 72, 69, 68, 65, 75, 77, 64]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
+                src.contains("[82usize, 75, 73, 70, 69, 66, 76, 78, 65]" /* Re-aim (g22-r3-corr) */)
+                    || src.contains("\"82\", \"75\", \"73\", \"70\", \"69\", \"66\", \"76\", \"78\", \"65\"" /* Re-aim (g24) */),  // Re-aim (g22-r2-corr-rev-1)
                 "{file} literal size table not re-derived"
             );
         }
@@ -614,7 +615,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 14126)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 14213)", "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

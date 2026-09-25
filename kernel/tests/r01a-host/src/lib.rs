@@ -10015,3 +10015,7 @@ pub mod r_g22_r3_corr;
 // NX, every-level usercopy parity, and the nit set. The pins assert the
 // fixed shapes on their verbatim needles.
 pub mod r_mm_corr1;
+
+// g24: [[tool:vars]] var-table read verb.
+// Re-aim (g24)
+pub mod r_g24;

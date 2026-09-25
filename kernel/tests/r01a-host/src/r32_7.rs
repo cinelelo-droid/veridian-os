@@ -234,7 +234,7 @@ mod tests {
 
         let plan31 = read_anchor("PLAN-PHASE31.md");
         assert!(
-            !plan31.contains("|||||||"),
+            !plan31.contains("|||"),
             "PLAN-PHASE31.md regained the m-31-7 diff3 base marker"
         );
     }

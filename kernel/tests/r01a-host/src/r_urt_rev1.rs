@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 49] = [
+        const FAMILIES: [&str; 50] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -503,6 +503,7 @@ mod tests {
             "| vfs3-rev-1",
             // Re-aim (g23): the history lane lands at END.
             "| G23 |",
+            "| G24 |",  // Re-aim (g24)
             "| g22-r2-corr |",  // Re-aim (g22-r2-corr)
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
@@ -554,7 +555,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 77] = [
+        const SUCCESSORS: [&str; 78] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 37+1.
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
@@ -679,6 +680,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
+            "pub mod r_g24;",  /* Re-aim (g24) */
 ];
 let mods: Vec<&str> = lib
             .lines()

@@ -405,13 +405,13 @@ mod tests {
                 rows[idx - 1].starts_with("| U34 |") ||
                 rows[idx - 1].starts_with("| U35 |") ||
                 rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */
-                || rows[idx - 1].starts_with("| g22-r2-corr |") || rows[idx - 1].starts_with("| U36 |"),  // Re-aim (u36)
+                || rows[idx - 1].starts_with("| g22-r2-corr |") || rows[idx - 1].starts_with("| U36 |") || rows[idx - 1].starts_with("| G24 |"),  // Re-aim (u36) /* Re-aim (g24) */
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );
         assert!(
-            rows[idx + 1].starts_with("| a-g4-corr |")  ||             rows[idx + 1].starts_with("| G23"),
+            rows[idx + 1].starts_with("| a-g4-corr |")  ||             rows[idx + 1].starts_with("| G23") || rows[idx + 1].starts_with("| G24 |") /* Re-aim (g24) */,
             "the row after G-rev-4 is `{}`, expected `| a-g4-corr |`",
             rows[idx + 1]
         );

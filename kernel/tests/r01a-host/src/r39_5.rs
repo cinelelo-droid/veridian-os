@@ -428,7 +428,7 @@ mod tests {
         // order, never last-position, so their appends can't break this).
         let rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| 39"))
+            .filter(|l| l.starts_with("| 39"))  /* Re-aim (g24) */
             .collect();
         let at = rows
             .iter()

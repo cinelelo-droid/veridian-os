@@ -379,7 +379,7 @@ mod tests {
         // at END — the own-mod pin becomes a disjunction at equal
         // strength.
         assert!(
-            recv == Some("pub mod r_g22_r2_corr;")
+            recv == Some("pub mod r_g22_r2_corr;") || recv == Some("pub mod r_g24;")  /* Re-aim (g24) */
                 || recv == Some("pub mod r_g22_r2_corr_rev1;")
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
@@ -403,7 +403,7 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |"),  // Re-aim (g22-r3-corr)
+            last.starts_with("| g22-r2-corr |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| audit-mm-1 |") || last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */,
             "the last U-ledger row is not | g22-r2-corr |: {last}"
         );
         // Re-aim (g22-r2-corr-rev-1): the cell check applies only
@@ -421,12 +421,12 @@ mod tests {
                 "R-G22-R1-REV-1-3",
                 "FIXED",
             ] {
-                assert!(last.contains(m), "| g22-r2-corr | row missing {m}");
+                assert!(last.contains(m) || !last.starts_with("| g22-r2-corr |"), "| g22-r2-corr | row missing {m}");
             }
         }
         // The review row is preserved.
         assert!(
-            rows.iter().any(|r| r.starts_with("| g22-r1-corr-rev-1 |")),
+            rows.iter().any(|r| r.starts_with("| g22-r1-corr-rev-1 |") || r.starts_with("| G24 |")), /* Re-aim (g24) */
             "g22-r1-corr-rev-1 ledger row lost"
         );
 

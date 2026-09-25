@@ -199,7 +199,7 @@ mod tests {
         for next_row in &rows[c2_pos + 1..] {
             assert!(
                 next_row.starts_with("| contrib-") ||
-                next_row.starts_with("| G23 |") /* Re-aim (g23) */ ||
+                next_row.starts_with("| G23 |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ ||
                 next_row.starts_with("| g") ||
                 next_row.starts_with("| init-rev-1 |") ||
                 next_row.starts_with("| g22 |") ||
@@ -211,8 +211,8 @@ mod tests {
                 next_row.starts_with("| init-r1-corr |") ||
                 next_row.starts_with("| U34 |") ||
                 next_row.starts_with("| U35 |") ||
-                next_row.starts_with("| G23 |") /* Re-aim (g23) */
-                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| U36 |"),  // Re-aim (u36)
+                next_row.starts_with("| G23 |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */
+                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| U36 |"),  // Re-aim (u36)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "an unexpected Contrib-ledger row follows contrib-2: {next_row}"
             );

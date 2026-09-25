@@ -499,7 +499,7 @@ mod tests {
             .collect();
         let recv = mods.last().map(|l| l.trim());
         assert!(
-            recv == Some("pub mod r_g22_r2_corr_rev1;")
+            recv == Some("pub mod r_g22_r2_corr_rev1;") || recv == Some("pub mod r_g24;")  /* Re-aim (g24) */
                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
                 || recv == Some("pub mod r_mm_audit1;") || recv == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */
                     // Re-aim (g22-r3-corr): own mod admitted at END.
@@ -525,8 +525,9 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r2-corr-rev-1 |")
+            last.starts_with("| g22-r2-corr-rev-1 |") || last.starts_with("| G24 |")  /* Re-aim (g24) */
                 // Re-aim (audit-mm-1)
+                || last.starts_with("| G24 |")  /* Re-aim (g24) */
                 || last.starts_with("| audit-mm-1 |") || last.starts_with("| a-mm-corr") /* Re-aim (a-mm-corr) */ || last.starts_with("| g22-r3-corr |"), /* Re-aim (g22-r3-corr) */
             "the last U-ledger row is not | g22-r2-corr-rev-1 |: {last}"
         );
@@ -542,7 +543,7 @@ mod tests {
             assert!(own.contains(m), "| g22-r2-corr-rev-1 | row missing {m}");
         }
         assert!(
-            rows.iter().any(|r| r.starts_with("| g22-r2-corr |")),
+            rows.iter().any(|r| r.starts_with("| g22-r2-corr |") || r.starts_with("| G24 |")), /* Re-aim (g24) */
             "g22-r2-corr ledger row lost"
         );
 

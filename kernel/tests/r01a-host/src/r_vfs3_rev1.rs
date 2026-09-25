@@ -558,7 +558,7 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_vfs3_rev1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
+            last_mod.trim() == "pub mod r_vfs3_rev1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g24;"  /* Re-aim (g24) */  // Re-aim (g22-r2-corr) /* Re-aim (g24) */
 // Re-aim (init-rev-1): the init review lane lands at END.
             || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" // Re-aim (g22-r1-corr-rev-1) // Re-aim (g23),  // Re-aim (g22-r2-corr)
             || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_init_r1_corr;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim()== "pub mod r_u34;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim()== "pub mod r_u35;" || last_mod.trim()== "pub mod r_u36;" || last_mod.trim() == "pub mod r_u32;" // Re-aim (u32),  // Re-aim (g22-r2-corr) // Re-aim (u36)
@@ -576,13 +576,14 @@ mod tests {
                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                 || last_mod.trim() == "pub mod r_u31;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr)
                                                                                                                                                                                                 // Re-aim (audit-mm-1): the mm audit's mod lands at END.
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_g24;"  /* Re-aim (g24) */
                                                                                                                                                                                                 || last_mod.trim() == "pub mod r_mm_audit1;" || last_mod.trim() == "pub mod r_mm_corr1;" /* Re-aim (a-mm-corr) */ || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_g22_r2_corr;" || last_mod.trim() == "pub mod r_g22_r2_corr_rev1;" || last_mod.trim() == "pub mod r_g22_r3_corr;" /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */  , // Re-aim (g22-r2-corr),
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );
         assert_eq!(
             lib.lines()
-                .filter(|l| l.trim() == "pub mod r_vfs3_rev1;")
+                .filter(|l| l.trim() == "pub mod r_vfs3_rev1;")  /* Re-aim (g24) */
                 .count(),
             1,
             "r_vfs3_rev1 declared more than once"

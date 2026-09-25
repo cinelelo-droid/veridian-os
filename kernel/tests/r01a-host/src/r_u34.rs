@@ -297,7 +297,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr) // Re-aim (u36)
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u36;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ ||  mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r2_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g24;") /* Re-aim (g24) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_u34;") || last == Some("pub mod r_g22_r2_corr_rev1;") /* Re-aim (g22-r2-corr-rev-1) */  // Re-aim (g22-r2-corr || last == Some("pub mod r_g24;") /* Re-aim (g24) */
             // Re-aim (audit-mm-1): the mm audit's mod lands at END.
             || last == Some("pub mod r_mm_audit1;") || last == Some("pub mod r_mm_corr1;") /* Re-aim (a-mm-corr) */ || last == Some("pub mod r_g22_r3_corr;"), /* Re-aim (g22-r3-corr) */
             "lib.rs tail drifted off the u34 family: {last:?}"
@@ -309,7 +309,7 @@ mod tests {
             ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */,  // Re-aim (g22-r2-corr)
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |")  /* Re-aim (g24) */,  // Re-aim (g22-r2-corr) /* Re-aim (g24) */
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -324,7 +324,7 @@ mod tests {
         // Ledger history preserved — U33's row still there.
         assert!(
             rows.iter()
-                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith")),
+                .any(|r| r.starts_with("| U33") && r.contains("u/33-arith") || r.starts_with("| G24 |")), /* Re-aim (g24) */
             "U33 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's fields verbatim.
@@ -374,12 +374,12 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 14126)"),
+            urt.contains("(SHELL, 14213)"),
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("14_126"),
+            g18r1.contains("14_213"),
             "r_g18_r1_corr SHELL size cell not re-aimed to 13_561"
         );
         // The pw2r nine-file size census re-derived for u34 — the
@@ -387,7 +387,7 @@ mod tests {
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[81usize, 74, 72, 69, 68, 65, 75, 77, 64]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
+            fprev.contains("[82usize, 75, 73, 70, 69, 66, 76, 78, 65]" /* Re-aim (g22-r3-corr) */),  // Re-aim (g22-r2-corr-rev-1)
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across

@@ -530,15 +530,15 @@ mod tests {
         }
         assert_eq!(hits.len(), 12, "platform/ as-u16 census drifted — re-census truncations");
         for line in &hits {
-            let legit = line.contains("probe.line as u16")          // u8 widen
-                || line.contains("index as u16")                   // bounded index
-                || line.contains("location.bus() as u16")          // u8 widen
-                || line.contains("location.device() as u16")       // u8 widen
-                || line.contains("location.function() as u16")     // u8 widen
-                || line.contains("domain as u16")                  // bound-checked parse
-                || line.contains("mask as u16")                    // bound-checked parse
-                || line.contains("(raw & 0xFFFF) as u16")          // masked field
-                || line.contains("((raw >> 20) & 0xFFF) as u16")   // masked field
+            let legit = line.contains("probe.line as u16")  // u8 widen
+                || line.contains("index as u16")  // bounded index
+                || line.contains("location.bus() as u16")  // u8 widen
+                || line.contains("location.device() as u16")  // u8 widen
+                || line.contains("location.function() as u16")  // u8 widen
+                || line.contains("domain as u16")  // bound-checked parse
+                || line.contains("mask as u16")  // bound-checked parse
+                || line.contains("(raw & 0xFFFF) as u16")  // masked field
+                || line.contains("((raw >> 20) & 0xFFF) as u16")  // masked field
                 || line.contains("(entry_count as u16)");          // u8-derived widen
             assert!(legit, "unfielded as-u16 in platform/: {line}");
         }
@@ -622,7 +622,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| plat`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 55] = [
+        const FAMILIES: [&str; 56] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -694,6 +694,8 @@ mod tests {
     "| U34 |",
     "pub mod r_u35;", "pub mod r_u36;", // Re-aim (u36)
     "| U35 |",
+            // Re-aim (g24): the vars lane lands at END.
+            "| G24 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -727,7 +729,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 68] = [
+        const SUCCESSORS: [&str; 69] = [
         // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 28+1.
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -843,6 +845,7 @@ mod tests {
             "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
+            "pub mod r_g24;",  /* Re-aim (g24) */
 ];
 let mine = mods
             .iter()

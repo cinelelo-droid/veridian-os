@@ -889,7 +889,7 @@ mod tests {
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
                     // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                    t.starts_with("| shared-rev-1") || t.starts_with("| vfs-rev-1") ||
+                    t.starts_with("| shared-rev-1") || t.starts_with("| vfs-rev-1") || t.starts_with("| G24 |") || /* Re-aim (g24) */
                     t.starts_with("| llm-") ||
                     t.starts_with("| audit-") ||
                     t.starts_with("| a-") ||
@@ -912,7 +912,7 @@ mod tests {
                     t.starts_with("| vmm-") ||
                     t.starts_with("| cnode-") ||
                     t.starts_with("| tcb-") ||
-                    t.starts_with("| G") || /* Re-aim (g23) */ t.starts_with("| G23 |") || t.starts_with("| g22-r2-corr |") || t.starts_with("| U36 |") ||  // Re-aim (g22-r2-corr)  // Re-aim (u36)
+                    t.starts_with("| G") || /* Re-aim (g23) */ t.starts_with("| G23 |") || t.starts_with("| G24 |") /* Re-aim (g24) */ || t.starts_with("| g22-r2-corr |") || t.starts_with("| G24 |") || /* */ t.starts_with("| U36 |") ||  // Re-aim (g22-r2-corr)  // Re-aim (u36)
                     t.starts_with("| g")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.

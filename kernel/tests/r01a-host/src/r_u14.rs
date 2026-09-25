@@ -432,7 +432,7 @@ mod tests {
         let last = rows.last().expect("ledger has no U rows");
         assert!(
             last.starts_with("| U") ||
-                last.starts_with("| G23 |") /* Re-aim (g23) */ ||
+                last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ ||
                 last.starts_with("| g") ||
                 last.starts_with("| init-rev-1 |") ||
                 last.starts_with("| g22 |") ||
@@ -444,8 +444,8 @@ mod tests {
                 last.starts_with("| init-r1-corr |") ||
                 last.starts_with("| U34 |") ||
                 last.starts_with("| U35 |") ||
-                last.starts_with("| G23 |") /* Re-aim (g23) */
-                || last.starts_with("| g22-r2-corr |") || last.starts_with("| U36 |"),  // Re-aim (u36)
+                last.starts_with("| G23 |") || last.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */
+                || last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */ || last.starts_with("| U36 |"),  // Re-aim (u36)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the last U-ledger U-row must be a `| U` wave row (found: {last})"
         );

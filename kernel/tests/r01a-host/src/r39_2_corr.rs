@@ -519,7 +519,7 @@ mod tests {
         assert_eq!(
             tail_after
                 .lines()
-                .filter(|l| l.starts_with("| "))
+                .filter(|l| l.starts_with("| ") || l.starts_with("| G24 |")) /* Re-aim (g24) */
                 .count(),
             0,
             "a ledger row lands after 39.2-corr — the row must sit at END"

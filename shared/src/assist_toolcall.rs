@@ -289,10 +289,16 @@ pub const TOOL_ROW_MAX: u32 = 16;
 /// READ verb (the U28 ring's `N line` rows staged as tool output
 /// through the client's own `exec_history` arm), never a mutation
 /// (`history -c`-shaped args refuse `history: bad arg` typed).
-pub const TOOL_VERBS: [&str; 19] = [
+/// G.24's `vars` is the twentieth: the session's own SHELL_VAR
+/// table read (the U19 `NAME=VAL` rows staged through the client's
+/// own `exec_vars` arm — whole-table/`|N`-bounded/`|NAME`-filtered
+/// reads), never a mutation (`set`/`export`/`unset`/`NAME=VAL`
+/// writes stay REPL-side; every arg outside the three shapes
+/// refuses `vars: bad arg` typed).
+pub const TOOL_VERBS: [&str; 20] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-    "script", "history"
+    "script", "history", "vars"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -526,6 +532,80 @@ pub fn history_arg(arg: &str) -> Option<u64> {
     }
 }
 
+// ── The `vars` recall arm (G.24) ──────────────────────────────────
+//
+// `vars` reads the session's OWN SHELL_VAR table — the U19
+// machinery's live `NAME=VAL` rows (`export`/`set`/`env`/`unset`,
+// `$NAME`/`${NAME}`/`$?`/`$$` state). A READ arm like `history`'s:
+// the table is CLIENT-side state the shared door layer can't name,
+// so exec rides `ConfirmGate::exec_vars` — a console-less client
+// owns no table the verb could read → `confirm-required`, the same
+// honest no-path verdict. The writers (`set`/`export`/`unset`/
+// `NAME=VAL`, `history -c`'s sibling mutations) never mint through
+// the tool alphabet: every arg outside the bare/`<n>`/`<name>`
+// forms refuses `vars: bad arg` typed at the arg census BEFORE any
+// gate consult or dispatch, never silent and never a proposal.
+
+/// `vars`'s inner prefix — `vars|<sel>`: the pipe shape its
+/// sibling arms carry, so the selection's grammar stays the arg
+/// census's own verdict below the parse (a `vars` space-arg is
+/// malformed like every bare-arg verb's).
+pub const TOOL_VARS_PREFIX: &str = "vars|";
+/// The `|<n>` bound — the shell's `SHELL_VARS_MAX` verbatim (the
+/// table cap the request can never exceed).
+pub const TOOL_VARS_MAX: u64 = 16;
+/// The `|<name>` bound — `SHELL_VAR_NAME_MAX` verbatim (a name the
+/// table could never store is a bad arg, not an empty read).
+pub const TOOL_VARS_NAME_MAX: usize = 24;
+/// The arm's named refusal — an arg outside the bare/`<n>`/`<name>`
+/// forms: empty, `0`, over-cap, non-name, or a name past the
+/// table's own bound; the `-`-flag shapes land here too (the
+/// var-table's writes stay shell-side, never a tool arm).
+pub const TOOL_REFUSED_VARS_ARG: &[u8] = b"refused vars: bad arg";
+
+/// The `vars|…` selection the arg census admits — `|<n>` bounds
+/// the FIRST n live entries (insertion order, the dense prefix
+/// `u19_list` walks) and `|<name>` filters to the single var by
+/// name (a miss stages the typed empty read — zero rows, never a
+/// refusal).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VarsSel<'a> {
+    /// `|<n>` — the first n live `NAME=VAL` rows.
+    Count(u64),
+    /// `|<name>` — the single var by name.
+    Name(&'a str),
+}
+
+/// `vars|<sel>`'s arg census — ASCII-decimal in
+/// `1..=TOOL_VARS_MAX` → `Count(n)`; the u19 name grammar verbatim
+/// (`[A-Za-z_][A-Za-z0-9_]*`, ≤ `TOOL_VARS_NAME_MAX`) → `Name`;
+/// anything else → `None` (the `vars: bad arg` verdict). Digit
+/// forms judge first (a `<name>` can never start a digit — the
+/// grammars are disjoint by construction), then the name alphabet
+/// — the census owns every arg verdict BELOW the parse (n-G3-2
+/// layering: the grammar carries the shape, the census the value).
+pub fn vars_arg(arg: &str) -> Option<VarsSel<'_>> {
+    if let Some(n) = parse_u64(arg) {
+        return if n >= 1 && n <= TOOL_VARS_MAX {
+            Some(VarsSel::Count(n))
+        } else {
+            None
+        };
+    }
+    let b = arg.as_bytes();
+    if !b.is_empty()
+        && arg.len() <= TOOL_VARS_NAME_MAX
+        && (b[0].is_ascii_alphabetic() || b[0] == b'_')
+        && b[1..]
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_')
+    {
+        Some(VarsSel::Name(arg))
+    } else {
+        None
+    }
+}
+
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
 /// Calls a single emission may carry — the bounded RUN of
@@ -726,6 +806,19 @@ pub enum ToolCall<'a> {
     /// runs it ungated like the observation arms (the ring is
     /// client-side state the shared layer can't name).
     History { arg: Option<&'a str> },
+    /// `[[tool:vars[|<sel>]]]` — the G.24 session-state arm: the
+    /// client's own SHELL_VAR table staged as `NAME=VAL` rows
+    /// (`u19_list`'s own output shape — insertion order, the dense
+    /// prefix). `arg` is the `|`-rest verbatim: `None` stages the
+    /// whole live table, `Some(<n>)` the FIRST n entries bounded
+    /// ≤ `TOOL_VARS_MAX`, `Some(<name>)` the single var by name;
+    /// every other arg refuses `vars: bad arg` typed at the census
+    /// below the parse — the table's writers stay REPL-side, the
+    /// tool alphabet never mints them. A READ verb —
+    /// `ConfirmGate::exec_vars` runs it ungated like `exec_history`
+    /// (the var table is client-side state the shared layer can't
+    /// name).
+    Vars { arg: Option<&'a str> },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -916,6 +1009,18 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
     if let Some(rest) = inner.strip_prefix(TOOL_HISTORY_PREFIX) {
         return ToolParse::Call(ToolCall::History { arg: Some(rest) });
     }
+    // The G.24 arm parses before the single-token rule like
+    // `history|`: `vars|<sel>`'s pipe shape carries the selection
+    // verbatim — the `|` is the arm's only arg form (the space
+    // form is malformed, the bare-arg verb's class). Every arg
+    // verdict — non-digit-non-name, `0`, over-cap, the `-`-flag
+    // shapes — refuses `vars: bad arg` typed at the arg census
+    // BELOW the parse (n-G3-2: the grammar owns the shape, the
+    // census the value — an empty rest parses and refuses typed
+    // rather than vanishing as prose).
+    if let Some(rest) = inner.strip_prefix(TOOL_VARS_PREFIX) {
+        return ToolParse::Call(ToolCall::Vars { arg: Some(rest) });
+    }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
     };
@@ -1019,6 +1124,15 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
             None => ToolParse::Call(ToolCall::History { arg: None }),
             _ => ToolParse::Prose,
         },
+        // The G.24 arm's bare form — `vars` with no arg stages
+        // the whole live table; the `|`-rest arm above carries
+        // the bounded/filtered selection, and the space form is
+        // malformed like every bare-arg verb's (a `vars 3` is
+        // prose, never a call).
+        "vars" => match arg {
+            None => ToolParse::Call(ToolCall::Vars { arg: None }),
+            _ => ToolParse::Prose,
+        },
         _ => ToolParse::Prose,
     }
 }
@@ -1119,7 +1233,7 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 // authority (the wire grammar is untouched; `parse_inner` stays
 // the verdict on both the raw inner and the candidate).
 
-/// The verb-snap alphabet a drifted head may land on — the nineteen
+/// The verb-snap alphabet a drifted head may land on — the twenty
 /// verbs verbatim PLUS the `run`/`confirm` arm heads:
 /// a `rum→run` repair mints a REAL `run` call the confirm gate
 /// still owns (`refused confirm-required` / `denied` / `applied`
@@ -1128,10 +1242,10 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// armed mutation — and a drifted `edot`/`edir` mints the `edit`
 /// PROPOSAL the same gate owns (repair mints zero authority — a
 /// snapped edit still meets `proposed=`/keystroke).
-pub const TOOL_REPAIR_SNAP: [&str; 21] = [
+pub const TOOL_REPAIR_SNAP: [&str; 22] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "edit", "script", "history", "run", "confirm",
+    "edit", "script", "history", "vars", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1563,6 +1677,17 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
                 push(a.as_bytes());
             }
         }
+        // The G.24 arm's canonical echo is the verb verbatim plus
+        // the `|`-rest when present — the spliced `t\n` turn
+        // carries `vars` or `vars|<arg>` exactly as emitted
+        // (a bad-arg row records the arg the client saw, verbatim).
+        ToolCall::Vars { arg } => {
+            push(b"vars");
+            if let Some(a) = arg {
+                push(b"|");
+                push(a.as_bytes());
+            }
+        }
     }
     n
 }
@@ -1801,7 +1926,11 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// span's consent display can't answer for). R-G22-R2-REV-1-3:
 /// the depth census's stage arm now also refuses an
 /// `echo`/`history` tail carrying a `$`-sourced form — the
-/// expansion-carried `>`/`>>` a byte census can't see.
+/// expansion-carried `>`/`>>` a byte census can't see. G.24:
+/// `vars` joins the exclusion class — like `lookup`/`mem`/`edit`/
+/// `script` it carries no dispatch arm (`unknown command` inside
+/// a capture — the var-table read is a tool-tag verb, never a
+/// shell builtin).
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
@@ -1809,6 +1938,7 @@ fn run_subst_verb_ok(verb: &[u8]) -> bool {
         && verb != b"mem"
         && verb != b"edit"
         && verb != b"script"
+        && verb != b"vars"
 }
 
 /// Whole-line run-verb gate (F-LLM-1-11): the confirmed `<line>`
@@ -2071,7 +2201,8 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                 && (verb == b"lookup"
                     || verb == b"mem"
                     || verb == b"edit"
-                    || verb == b"script")
+                    || verb == b"script"
+                    || verb == b"vars")
             {
                 return false;
             }
@@ -2533,7 +2664,12 @@ fn script_row_class(row: &[u8], depth: usize) -> ScriptClass {
 ///
 /// The var-table sanction itself stays ReadOnly — `set`/`export`/
 /// `unset`/`NAME=VAL` heads never reach here (assign-skip) and
-/// `x=$(cat f)` keeps the marker inside the assign word.
+/// `x=$(cat f)` keeps the marker inside the assign word. G.24:
+/// `vars` heads read the same table — a session-state READ like
+/// `env`'s list (no `-c` analog exists; the table's only writers
+/// stay REPL-side), so the arm rides the ReadOnly default with
+/// `env`/`mem` (the dispatch-side `unknown command` verdict lands
+/// inline — it is not a shell builtin).
 fn script_stage_class(head: &[u8], tail: &[u8]) -> ScriptClass {
     if head.contains(&b'$') {
         return ScriptClass::Mutating;
