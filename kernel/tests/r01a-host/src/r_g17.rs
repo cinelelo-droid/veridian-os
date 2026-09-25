@@ -484,7 +484,9 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-r1-corr |")
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -556,7 +558,7 @@ mod tests {
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 49] = [
+        const SUCCESSORS: [&str; 50] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -621,6 +623,8 @@ mod tests {
             "pub mod r_init_audit1;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
+            // Re-aim (u31): the eval lane's mod lands at END.
+            "pub mod r_u31;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
             // Re-aim (a-vfs2-corr): the corrective lane's mod lands at END.

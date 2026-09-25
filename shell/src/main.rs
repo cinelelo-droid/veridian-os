@@ -8198,6 +8198,18 @@ fn u19_expand(con: u64, seg: &[u8], out: &mut [u8; LINE_CAP]) -> Result<usize, U
                 }
                 i += 2;
             }
+            // `$\x03` — a `?` quoted in the source arrives as its
+            // glob sentinel; a `?` reaching expansion right after a
+            // stored `$` is the `$?` status form, never a glob meta
+            // (the uniform-$ convention — quotes guard metas and
+            // connectors, never `$`-syntax: `'$v'` expands too).
+            Some(GLOB_QQUEST) => {
+                let st: &[u8] = if unsafe { CMD_FAILED } { b"1" } else { b"0" };
+                if !emit(&mut w, st) {
+                    return Err(U19ExpandErr::TooLong);
+                }
+                i += 2;
+            }
             // `${NAME}` — braces bound the name; no `}` is the
             // unterminated refusal.
             Some(b'{') => {
@@ -10328,7 +10340,7 @@ fn cmd_edit(con: u64, arg: Option<&str>) {
 
 // ── command table ─────────────────────────────────────────────────
 
-const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let";
+const HELP_TEXT: &str = "commands: help echo ls cat stat tail write append rm cp mv grep sort uniq du find df ask tool toolrep toolseq run kill status ps domains mounts hello quit mkdir touch rmdir head wc diff cmp cut tr file true false : basename dirname sed set export env unset edit test [ if for while break continue source history od hexdump xxd strings case expr let eval";
 
 fn cmd_help(con: u64) {
     con_line(con, HELP_TEXT);
@@ -10363,6 +10375,7 @@ fn cmd_help(con: u64) {
     con_line(con, "  break/continue - loop control inside for/while do-lists (else: not in a loop)");
     con_line(con, "  source/. <name> - run a file's lines through the shell (tmp:rc also runs at startup)");
     con_line(con, "  history [-c] [> tmp:f|>> tmp:f] - recorded rows; !n/!!/!prefix re-run (token-0)");
+    con_line(con, "  eval [args...] - join args w/ spaces + re-parse the line (depth <=4; not a pipe stage)");
     con_line(con, "  od [-A x|d|o|n] [-t x1|x2|c|d1|d2] [-N n] [-j n] / hexdump|xxd [-C] / strings [-n N] [-t x|d|o|n] <name> - byte views");
     con_line(con, "  ask <text> - ASSIST generate (stories260k model)");
     con_line(con, "  run <name> - pm door: spawn name.elf as a program domain");
@@ -10569,6 +10582,12 @@ fn dispatch(con: u64, line: &[u8]) -> bool {
         "hexdump" => cmd_hexdump(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "xxd" => cmd_xxd(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "strings" => cmd_strings(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
+        // ─── U31 eval — the joined args re-parse through the SAME
+        // line pipeline; the quit family inside propagates like a
+        // `source`d mid-session row ───
+        "eval" => {
+            return cmd_eval(con, arg.and_then(|r| core::str::from_utf8(r).ok()));
+        }
         "ask" => cmd_ask(con, arg.and_then(|r| core::str::from_utf8(r).ok())),
         "tool" => cmd_tool(
             con,
@@ -12252,6 +12271,106 @@ fn cmd_strings(con: u64, arg: Option<&str>) {
         let _ = cnode_revoke(ep);
         print("[SHELL] vfs epoch released\n");
     }
+}
+
+// ── U31: `eval` — re-parse the joined args through the line pipeline
+//
+// `eval [args...]` is the last POSIX metaprogramming primitive: its
+// args join with single spaces and the joined text re-enters
+// `dispatch_line` — the SAME pipeline a typed line takes (connector
+// scan, u19 expansion, glob, pipe split, the U23 construct census —
+// the gate/census machinery applies identically, so ShellConfirmGate's
+// confirmed-line grammar and `tool run`'s union gate see eval'd
+// content exactly like the typed line that produced it). vars +
+// `$(cmd)` + `source` landed (U19/U25/U26), so `eval "$CMD"`,
+// `eval echo $$X` (`$$` is the shell's only $-escape — the literal
+// `$` re-parses into expansion), and `for v in a b; do eval "$v=1";
+// done` close the dynamic-scripting grammar. All client-side — zero
+// wire changes, no new mints, R-U-4 intact.
+//
+// The bound posture is the rc census sibling: `EVAL_DEPTH_MAX`
+// in-flight eval frames — the (max+1)th refuses `eval: too deep`
+// BEFORE the join, so a refused eval isn't an eval (the enclosing
+// line's own verdict stands via CMD_FAILED, the `source: too deep`
+// shape). The joined text is LINE_CAP-bound by construction — the
+// args are a slice of a LINE_CAP segment and the join only removes
+// bytes, so no new line bound exists; the inner dispatch's own
+// per-class bounds apply verbatim. Nested eval therefore terminates
+// typed, never silently.
+//
+// `eval` alone succeeds (POSIX exit 0 — no join, no dispatch, the
+// segment-cleared flag stands). `eval "exit"` propagates the quit
+// family like a mid-session `source`'s row (cmd_eval returns the
+// inner verdict). `false; eval "echo $?"` prints 1 — the `$?` expands
+// on the OUTER segment before dispatch, reading `false`'s flag, the
+// same left-to-right order sh's word expansion takes.
+//
+// Named divergences, each the honest typed refusal:
+//   * eval never rides a pipe stage — `eval 'a|b' | c` would run the
+//     inner dispatch's pipe-staging reset inside the outer stage's
+//     capture, releasing it silently, so `eval` stays out of
+//     U21_CONSUME/U21_PRODUCE_ONLY and an `|`-stage headed by it is
+//     `pipe: err unsupported` at census. `eval 'a | b'` and
+//     `$(eval 'a | b')` still run inner pipes — SUBST_CAP is a
+//     separate capture door.
+//   * `tool run eval …` refuses at the union gate — the payload's
+//     verbs hide behind the join, so the head census can't prove the
+//     line mutates nothing (the `edit`/`lookup`/`mem`/`source`
+//     exclusion class — a refused head never reaches exec_line).
+
+/// In-flight eval bound — the fifth nested eval refuses `eval: too
+/// deep` typed (rc's `source: too deep` posture: a refused eval isn't
+/// an eval; the enclosing line's verdict stands).
+const EVAL_DEPTH_MAX: usize = 4;
+/// In-flight eval frames — the dec balances every dispatch exit path.
+static mut EVAL_DEPTH: usize = 0;
+
+/// `eval [args...]` — join the args with single spaces and re-dispatch
+/// the result through `dispatch_line`. No-arg is POSIX success; the
+/// joined text only shrinks off a LINE_CAP segment so the bound holds
+/// by construction; `exit`/quit inside propagates the keep verdict
+/// like a `source`d mid-session row.
+fn cmd_eval(con: u64, arg: Option<&str>) -> bool {
+    let Some(arg) = arg else {
+        // eval with no args — POSIX exit 0 (the cleared flag stands).
+        return true;
+    };
+    if unsafe { EVAL_DEPTH } >= EVAL_DEPTH_MAX {
+        u26_refuse(con, "eval", ": too deep");
+        return true;
+    }
+    // The POSIX join — words ride single spaces; consecutive blanks
+    // collapse. The join only removes bytes off the LINE_CAP segment,
+    // so `joined` can never overflow.
+    let mut joined = [0u8; LINE_CAP];
+    let mut jlen = 0usize;
+    for word in arg.split(' ') {
+        if word.is_empty() {
+            continue;
+        }
+        if jlen > 0 {
+            joined[jlen] = b' ';
+            jlen += 1;
+        }
+        joined[jlen..jlen + word.len()].copy_from_slice(word.as_bytes());
+        jlen += word.len();
+    }
+    if jlen == 0 {
+        // All-whitespace args — the same no-op success as no args.
+        return true;
+    }
+    // The journal arm — the joined text is the leg TCG pins, like
+    // `[!]` echoing the bang-expanded line (the rx type-echo never
+    // renders the re-parsed text contiguously on COM1).
+    print("[SHELL] eval line=");
+    print(core::str::from_utf8(&joined[..jlen]).unwrap_or("?"));
+    print("\n");
+    // The frame is in-flight — a nested `eval` sees the raised depth;
+    // the dec balances every dispatch exit path.
+    unsafe { EVAL_DEPTH += 1; }
+    let keep = dispatch_line(con, &joined[..jlen]);
+    unsafe { EVAL_DEPTH -= 1; }
+    keep
 }
 
 // ── domain entry ──────────────────────────────────────────────────

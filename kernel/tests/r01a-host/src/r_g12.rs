@@ -360,7 +360,9 @@ mod tests {
                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                 || next_row.unwrap().starts_with("| g22-r1-corr |")
                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                || next_row.unwrap().starts_with("| U33 |"),
+                                                                                                                                                                                                || next_row.unwrap().starts_with("| U33 |")
+                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| U31 |"),
             "an unexpected G-ledger row follows G12: {next_row:?}"
         );
         let s = read_anchor(SIDECAR);

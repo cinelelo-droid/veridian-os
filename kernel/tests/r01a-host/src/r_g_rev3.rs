@@ -369,7 +369,9 @@ mod tests {
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                 || later.starts_with("| g22-r1-corr |")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || later.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                || later.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| U31 |"),
                 "unexpected ledger row after audit-g1: {later}"
             );
         }

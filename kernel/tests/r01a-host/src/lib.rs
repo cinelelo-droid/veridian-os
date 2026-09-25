@@ -9936,6 +9936,21 @@ pub mod r_vfs3_corr;
 /// client legs (masked-ERR + drain reads re-derived), refused
 /// set derived from wire constants with the row-class sibling
 
+/// U31 (u/31-eval): the `eval` builtin — `eval [args...]` joins
+/// its arguments with single spaces and re-parses/re-dispatches
+/// the joined text through the SAME line pipeline a typed line
+/// takes (connector scan, u19 expansion incl. `$(...)`, glob,
+/// pipe split, U23 construct census — ShellConfirmGate and the
+/// tool:script union gate apply identically). POSIX surface:
+/// `eval` alone is exit-0; `eval "exit"` propagates the quit
+/// family like a `source`d mid-session row; eval'd assigns are
+/// session-visible. Bounds: `EVAL_DEPTH_MAX`=4 in-flight frames
+/// (`eval: too deep` typed, never silent) + LINE_CAP by
+/// construction (the join only removes bytes). Named
+/// divergences: eval never rides a pipe stage (`pipe: err
+/// unsupported`) and stays out of the tool-run union alphabet
+/// (`run: verb not allowed`) — both refusal sides, never admit.
+
 // Track U.30 (u/30-case): `case`/`in`/`esac` POSIX pattern
 // dispatch — glob arms over an expanded word, first match wins,
 // `;;` terminates, `;;&`/`;&` refuse typed `err parse`; the U23
@@ -9954,3 +9969,4 @@ pub mod r_u30;
 pub mod r_g22_rev1;
 pub mod r_g22_r1_corr;
 pub mod r_u33;
+pub mod r_u31;

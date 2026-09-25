@@ -276,7 +276,9 @@ mod tests {
         let recv = mods.last().map(|l| l.trim());
         // Re-aim (u33): the arithmetic lane lands at END.
         assert!(
-            recv == Some("pub mod r_g22_r1_corr;") || recv == Some("pub mod r_u33;"),
+            recv == Some("pub mod r_g22_r1_corr;") || recv == Some("pub mod r_u33;")
+            // Re-aim (u31): the eval lane lands at END.
+            || recv == Some("pub mod r_u31;"),
             "own mod is not near the end: {recv:?}"
         );
         let rev = lib
@@ -297,7 +299,9 @@ mod tests {
         assert!(
             last.starts_with("| g22-r1-corr |")
             // Re-aim (u33): the arithmetic lane lands at END.
-            || last.starts_with("| U33 |"),
+            || last.starts_with("| U33 |")
+            // Re-aim (u31): the eval lane lands at END.
+                        || last.starts_with("| U31 |"),
             "the last U-ledger row is not | g22-r1-corr |: {last}"
         );
         // Re-aim (u33): our row is no longer last — rfind it.
@@ -389,20 +393,20 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_g22_r1_corr;`
         // with the +1 size.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 49),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 68),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 61),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 59),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 56),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 55),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 47),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 46),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 51),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 52),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 50),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 45),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 62),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 64),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 50),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 69),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 62),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 60),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 57),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 56),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 48),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 47),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 52),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 53),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 52),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 46),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 63),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 65),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -441,18 +445,18 @@ mod tests {
         }
         // LAST_OK grew 43 -> 44 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 45]"));
+        assert!(llm.contains("const LAST_OK: [&str; 46]"));
         // The nine-file census re-derived — pw2's cases table
         // and the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [68usize, 61, 59, 56, 55, 52, 62, 64, 51] {
+        for n in [69usize, 62, 60, 57, 56, 53, 63, 65, 52] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the corrective +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[68usize, 61, 59, 56, 55, 52, 62, 64, 51]"));
+        assert!(c1.contains("[69usize, 62, 60, 57, 56, 53, 63, 65, 52]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -461,7 +465,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"68\", \"61\", \"59\", \"56\", \"55\", \"52\", \"62\", \"64\", \"51\""),
+                s.contains("\"69\", \"62\", \"60\", \"57\", \"56\", \"53\", \"63\", \"65\", \"52\""),
                 "{f} string size-table not re-derived"
             );
         }

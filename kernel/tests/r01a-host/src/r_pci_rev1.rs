@@ -616,7 +616,7 @@ mod tests {
         }
         // Successor whitelist: the canonical set + the new `| pci`
         // family. A later lane may append only these families.
-        const FAMILIES: [&str; 44] = [
+        const FAMILIES: [&str; 45] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -675,6 +675,8 @@ mod tests {
             "| g22-rev-1 |",
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             "| g22-r1-corr |",
+            // Re-aim (U31): the eval lane lands at END.
+            "| U31 |",
 ];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
@@ -708,7 +710,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 59] = [
+        const SUCCESSORS: [&str; 60] = [
             "pub mod r_plat_corr;",
             "pub mod r_pci_rev1_corr;",
             "pub mod r_plat_rev1;",
@@ -786,6 +788,8 @@ mod tests {
             "pub mod r_fp_rev1;",
             // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
+    // Re-aim (u31): the eval lane's mod lands at END.
+    "pub mod r_u31;",
             // Re-aim (shell-rev-1): the shell review lands at END.
     "pub mod r_shell_rev1;",
     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.

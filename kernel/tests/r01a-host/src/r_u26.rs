@@ -342,7 +342,7 @@ mod tests {
             // Re-aim (u29): the census row tail carries the
             // dump/scan verbs.
             // Re-aim (u30): the case verb tail.
-            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprlet\"",
+            "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprleteval\"",
         ] {
             assert!(f.contains(needle), "shell missing `{needle}`");
         }
@@ -514,7 +514,9 @@ mod tests {
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
                                                                                                                                                                                                                                                                 || last.starts_with("| g22-r1-corr |")
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (u31): the eval lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -653,7 +655,9 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_init_audit1;")
                 || lib[last_pos..].starts_with("pub mod r_vfs2_rev1;")
                 // Re-aim (init-rev-1): the init review lane's mod lands at END.
-                || lib[last_pos..].starts_with("pub mod r_init_rev1;"),
+                || lib[last_pos..].starts_with("pub mod r_init_rev1;")
+                // Re-aim (u31-merge): the merged successors land at END.
+                || lib[last_pos..].starts_with("pub mod r_g22;") || lib[last_pos..].starts_with("pub mod r_g22_rev1;") || lib[last_pos..].starts_with("pub mod r_g22_r1_corr;") || lib[last_pos..].starts_with("pub mod r_u30;") || lib[last_pos..].starts_with("pub mod r_u33;") || lib[last_pos..].starts_with("pub mod r_u31;"),
             "the last mod must be r_u26's or a successor's"
         );
         // Re-derive the merged truth: this lane touches no kernel/src.
@@ -742,7 +746,7 @@ mod tests {
             "147_824",
             // Re-aim (u29): r_u23's needle carries the
             // dump/scan verbs.
-            "break continue source history od hexdump xxd strings case expr let\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
+            "break continue source history od hexdump xxd strings case expr let eval\\\"", // Re-aim (u33): the expr/let verb tail. // r_u23's HELP needle is a raw string literal
         ] {
             assert!(u23.contains(needle), "r_u23 re-aim missing `{needle}`");
         }

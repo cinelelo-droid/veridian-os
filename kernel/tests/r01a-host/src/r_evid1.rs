@@ -352,9 +352,11 @@ mod tests {
         // Re-aim (u30): the lane's own pin file carries the `| U`
         // admit census.
         // Re-aim (u33): the arith lane's `| U` admit lands — 347.
-        assert_eq!(singles, 347, "single-char ledger admits drifted");
+        // Re-aim (u31): the eval lane's `| U` admit lands — 348.
+        assert_eq!(singles, 348, "single-char ledger admits drifted");
         assert_eq!(broad, 287, "broad ledger admits drifted");
-        assert_eq!(files, 100, "whitelist-carrying pin files drifted");  // Re-aim (u33): r_u33 carries the whitelists
+        assert_eq!(files, 101, "whitelist-carrying pin files drifted");  // Re-aim (u33): r_u33 carries the whitelists
+        // Re-aim (u31): r_u31 carries the whitelists
     }
 
     /// F-EVID-1-10 disposition-pin: fn_body-style slicing terminates
@@ -389,7 +391,8 @@ mod tests {
         // over-slice-prone slicer or repaired terminator re-derives
         // this census. Re-aim (u30): r_u30's fn_body carries it.
         // Re-aim (u33): r_u33's fn_body carries the same terminator — 41.
-        assert_eq!(files, 41, "fn_body terminator-pattern surface drifted");
+        // Re-aim (u31): r_u31's fn_body carries the same terminator — 42.
+        assert_eq!(files, 42, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.
