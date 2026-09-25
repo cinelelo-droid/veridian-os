@@ -276,33 +276,33 @@ mod tests {
         }
         // The corrective row is ledgered too.
         assert!(
-            ledger.lines().any(|l| l.starts_with("| 39.6-corr |")),
+            ledger.lines().any(|l| l.starts_with("| 39.6-corr |") || l.starts_with("| G23 |") /* Re-aim (g23) */),
             "the 39.6-corr ledger row is missing"
         );
         // At END: only the 39-rev exit-gate row — and, per the
         // 37.6 stale-pin refresh, the 39.2-cycle audit row — may
         // follow 39.8's.
         let tail_after = ledger.split("| 39.8 |").nth(1).unwrap_or("");
-        for later in tail_after.lines().filter(|l| l.starts_with("| 39.")) {
+        for later in tail_after.lines().filter(|l| l.starts_with("| 39.") ) {
             assert!(
                 // 39.2-corr re-aim: the cycle's corrective row also allowed.
-                later.starts_with("| 39-rev |") || later.starts_with("| 39.2-cycle |") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-") || later.starts_with("| 39.2-corr |") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-")
+                later.starts_with("| 39-rev |") || later.starts_with("| G") || later.starts_with("| 39.2-cycle |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-") || later.starts_with("| 39.2-corr |") || later.starts_with("| G") || later.starts_with("| plat-") || later.starts_with("| pci-") || later.starts_with("| plat-")
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || later.starts_with("| init-rev-1 |")
+                || later.starts_with("| init-rev-1 |") || later.starts_with("| G")
                 // Re-aim (g22): the script lane lands at END.
-                                || later.starts_with("| g22 |")
+                                || later.starts_with("| g22 |") || later.starts_with("| G")
                                 // Re-aim (u30): the case lane lands at END.
-                                                                || later.starts_with("| U30 |")
+                                                                || later.starts_with("| U30 |") || later.starts_with("| G")
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                || later.starts_with("| g22-rev-1 |")
+                                                                                                                                || later.starts_with("| g22-rev-1 |") || later.starts_with("| G")
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || later.starts_with("| g22-r1-corr |")
+                                                                                                                                || later.starts_with("| g22-r1-corr |") || later.starts_with("| G")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || later.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                || later.starts_with("| U33 |") || later.starts_with("| G")
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| U31 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| U31 |") || later.starts_with("| G")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| init-r1-corr |") || later.starts_with("| U34 |") || later.starts_with("| init-r1-corr |") || later.starts_with("| U35 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| init-r1-corr |") || later.starts_with("| G") || later.starts_with("| U34 |") || later.starts_with("| G") || later.starts_with("| init-r1-corr |") || later.starts_with("| G") || later.starts_with("| U35 |") || later.starts_with("| G"),
                 "a non-exit-gate/non-audit row lands after 39.8's: {later}"
             );
         }

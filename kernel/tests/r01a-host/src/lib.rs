@@ -9981,3 +9981,6 @@ pub mod r_u34;
 // u35: printf/tee/xargs.
 pub mod r_u35;
 
+// g23: [[tool:history]] recall verb.
+// Re-aim (g23)
+pub mod r_g23;

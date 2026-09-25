@@ -598,7 +598,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 42.2 |"))
+            .find(|l| l.starts_with("| 42.2 |") )
             .expect("ledger missing the 42.2 row");
         for s in ["done", "phase42 42.2:", "R0_14_TCB_STATEMENT.md"] {
             assert!(row.contains(s), "the 42.2 ledger row missing: {s}");

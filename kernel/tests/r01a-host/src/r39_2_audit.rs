@@ -177,9 +177,9 @@ mod tests {
         let mut saw = Vec::new();
         let mut cycle_row = "";
         for line in ledger.lines() {
-            if line.starts_with("| 39") {
+            if line.starts_with("| 39") || line.starts_with("| G") {
                 saw.push(line.split('|').nth(1).unwrap().trim().to_string());
-                if line.starts_with("| 39.2-cycle |") {
+                if line.starts_with("| 39.2-cycle |") || line.starts_with("| G") {
                     cycle_row = line;
                 }
             }

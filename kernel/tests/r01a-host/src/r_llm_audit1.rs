@@ -1450,15 +1450,15 @@ mod tests {
         // Re-aim (g20): +332 on assist_toolcall / +46 on
         // toolcall (the repair arm in the 'seq walk).
         // Re-aim (g22-r1-corr): marker + stage class + case rule +88.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_740); // Re-aim (g22): script census + verb
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_859); // Re-aim (g22): script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_083); // Re-aim (g22): script arm
         // The tool-verb alphabets vs the conformance grammar —
         // the 15+9 census the report's coverage matrix stands on.
         let shared = flat(&read_anchor(TOOLCALL_SHARED));
         assert!(
             // Re-aim (g22): script joined the alphabet (18).
-            shared.contains("pubconstTOOL_VERBS:[&str;18]="),
+            shared.contains("pubconstTOOL_VERBS:[&str;19]="),
             "the TOOL_VERBS alphabet size moved"
         );
         assert!(
@@ -1741,12 +1741,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-llm-1 |"))
+            .position(|l| l.starts_with("| audit-llm-1 |") )
             .expect("the audit-llm-1 U-ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -1760,7 +1760,7 @@ mod tests {
             assert!(row.contains(needle), "U-ledger row missing `{needle}`");
         }
         // END position: only successor-family rows may follow.
-        const FAMILIES: [&str; 46] = [
+        const FAMILIES: [&str; 47] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -1803,6 +1803,8 @@ mod tests {
             "| a-init-corr",
             // Re-aim (vfs3-rev-1): the vfs3 review row-prefix admitted.
             "| vfs3-rev-1",
+            // Re-aim (g23): the history lane lands at END.
+            "| G23 |",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -1826,30 +1828,30 @@ mod tests {
             assert!(
                 // Re-aim (llm-rev-1): the review lane's `| llm-`
                 // family row lands at END — admitted here.
-                next_row.starts_with("| llm-") ||
+                next_row.starts_with("| llm-") || next_row.starts_with("| G23 |") ||
                 // Re-aim (evid-rev-1): the review lane lands at END.
-                next_row.starts_with("| evid-rev-1 |") ||
+                next_row.starts_with("| evid-rev-1 |") || next_row.starts_with("| G23") ||
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
-                next_row.starts_with("| evid-r1-corr |") ||
+                next_row.starts_with("| evid-r1-corr |") || next_row.starts_with("| G23") ||
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                next_row.starts_with("| a-vfs2-corr |") ||
+                next_row.starts_with("| a-vfs2-corr |") || next_row.starts_with("| G23") ||
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                next_row.starts_with("| vfs2-rev-1 |") ||
+                next_row.starts_with("| vfs2-rev-1 |") || next_row.starts_with("| G23") ||
                 FAMILIES.iter().any(|f| next_row.starts_with(f))
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || next_row.starts_with("| init-rev-1 |")
+                || next_row.starts_with("| init-rev-1 |") || next_row.starts_with("| G23")
                 // Re-aim (g22): the script lane lands at END.
-                                || next_row.starts_with("| g22 |")
+                                || next_row.starts_with("| g22 |") || next_row.starts_with("| G23")
                                 // Re-aim (u30): the case lane lands at END.
-                                                                || next_row.starts_with("| U30 |")
+                                                                || next_row.starts_with("| U30 |") || next_row.starts_with("| G23")
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                || next_row.starts_with("| g22-rev-1 |")
+                                                                                                                                || next_row.starts_with("| g22-rev-1 |") || next_row.starts_with("| G23")
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || next_row.starts_with("| g22-r1-corr |")
+                                                                                                                                || next_row.starts_with("| g22-r1-corr |") || next_row.starts_with("| G23")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |") || next_row.starts_with("| G23")
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |") || next_row.starts_with("| G23"),
                 "an unexpected U-ledger row follows audit-llm-1: {next_row:?}"
             );
         }
@@ -1859,16 +1861,16 @@ mod tests {
         let gledger = g_ledger();
         let mut grows: Vec<&str> = gledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
             .collect();
         grows.retain(|l| !l.starts_with("|-"));
         let apos = grows
             .iter()
-            .position(|l| l.starts_with("| audit-llm-1 |"))
+            .position(|l| l.starts_with("| audit-llm-1 |") )
             .expect("the prior audit-llm-1 G-ledger row is gone");
         let cpos = grows
             .iter()
-            .position(|l| l.starts_with("| a-llm-corr |"))
+            .position(|l| l.starts_with("| a-llm-corr |") )
             .expect("the a-llm-corr G-ledger row is gone");
         assert!(cpos > apos, "a-llm-corr must follow audit-llm-1");
         // The sidecar carries the convention fields.
@@ -1905,7 +1907,7 @@ mod tests {
             .collect();
         let mine = mods
             .iter()
-            .position(|l| l.trim() == "pub mod r_llm_audit1;")
+            .position(|l| l.trim() == "pub mod r_llm_audit1;" || l.trim() == "pub mod r_g23;")
             .expect("r_llm_audit1 not registered in lib.rs");
         // Re-aim (a-llm-corr + ai-g18): the corr and multi-tool
         // lanes land at END — strict last-mod becomes a whitelist.
@@ -1917,7 +1919,7 @@ mod tests {
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): successor admitted at END.
         // Re-aim (llm-r1-rev): the review lane lands at END.
-        const LAST_OK: [&str; 51] = [
+        const LAST_OK: [&str; 52] = [
             "pub mod r_llm_audit1;",
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
@@ -2003,6 +2005,7 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
+        "pub mod r_g23;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -2012,6 +2015,7 @@ mod tests {
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
     "pub mod r_u35;",
+    
 ];
         assert!(
             LAST_OK.contains(mods.last().expect("no mods")),

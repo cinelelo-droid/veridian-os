@@ -533,7 +533,7 @@ mod tests {
         // census targets this lane's row wherever it sits.
         let last = *rows
             .iter()
-            .rfind(|l| l.starts_with("| vfs3-rev-1 |"))
+            .rfind(|l| l.starts_with("| vfs3-rev-1 |") )
             .expect("own ledger row missing");
         for m in [
             "rev/vfs-3",
@@ -545,7 +545,7 @@ mod tests {
         ] {
             let own = core::iter::once(last)
                 .chain(rows.iter().copied())
-                .find(|r| r.starts_with("| vfs3-rev-1 |"))
+                .find(|r| r.starts_with("| vfs3-rev-1 |") )
                 .expect("own U-ledger row lost");
             assert!(own.contains(m), "| vfs3-rev-1 | row missing {m}");
         }
@@ -558,23 +558,23 @@ mod tests {
             .last()
             .expect("no pub mod lines");
         assert!(
-            last_mod.trim() == "pub mod r_vfs3_rev1;"
-            // Re-aim (init-rev-1): the init review lane lands at END.
-            || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" // Re-aim (g22-r1-corr-rev-1),
-            || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_init_r1_corr;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_init_r1_corr;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim()== "pub mod r_u34;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim()== "pub mod r_u35;" // Re-aim (u32),
-            || last_mod.trim() == "pub mod r_init_rev1;"
+            last_mod.trim() == "pub mod r_vfs3_rev1;" || last_mod.trim() == "pub mod r_g23;"
+// Re-aim (init-rev-1): the init review lane lands at END.
+            || last_mod.trim() == "pub mod r_g22_r1_corr_rev1;" || last_mod.trim() == "pub mod r_g23;" // Re-aim (g22-r1-corr-rev-1) // Re-aim (g23),
+            || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_init_r1_corr;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_init_r1_corr;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim()== "pub mod r_u34;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim() == "pub mod r_u32;" || last_mod.trim() == "pub mod r_g23;" || last_mod.trim()== "pub mod r_u35;" || last_mod.trim() == "pub mod r_g23;" // Re-aim (u32),
+            || last_mod.trim() == "pub mod r_init_rev1;" || last_mod.trim() == "pub mod r_g23;"
             // Re-aim (g22): the script lane lands at END.
-            || last_mod.trim() == "pub mod r_g22;"
+            || last_mod.trim() == "pub mod r_g22;" || last_mod.trim() == "pub mod r_g23;"
             // Re-aim (u30): the case lane lands at END.
-                        || last_mod.trim() == "pub mod r_u30;"
+                        || last_mod.trim() == "pub mod r_u30;" || last_mod.trim() == "pub mod r_g23;"
                         // Re-aim (g22-rev-1): the script review lands at END.
-                                                || last_mod.trim() == "pub mod r_g22_rev1;"
+                                                || last_mod.trim() == "pub mod r_g22_rev1;" || last_mod.trim() == "pub mod r_g23;"
                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                || last_mod.trim() == "pub mod r_g22_r1_corr;"
+                                                || last_mod.trim() == "pub mod r_g22_r1_corr;" || last_mod.trim() == "pub mod r_g23;"
                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                || last_mod.trim() == "pub mod r_u33;"
+                                                                                                || last_mod.trim() == "pub mod r_u33;" || last_mod.trim() == "pub mod r_g23;"
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || last_mod.trim() == "pub mod r_u31;",
+                                                                                                                                                                                                || last_mod.trim() == "pub mod r_u31;" || last_mod.trim() == "pub mod r_g23;",
             // Re-aim (u32): the posparams lane lands at END.
             "the last lib.rs mod is not r_vfs3_rev1 (found: {last_mod})"
         );

@@ -449,16 +449,16 @@ mod tests {
         let ledger = g_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let audit_pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-llm-1 |"))
+            .position(|l| l.starts_with("| audit-llm-1 |") )
             .expect("the audit-llm-1 ledger row is missing");
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-llm-corr |"))
+            .position(|l| l.starts_with("| a-llm-corr |") )
             .expect("the a-llm-corr ledger row is missing");
         assert!(pos > audit_pos, "a-llm-corr must follow audit-llm-1");
         let row = rows[pos];
@@ -472,26 +472,27 @@ mod tests {
         // (r_g15 pins it as the ledger's own last row).
         for next_row in &rows[pos + 1..] {
             assert!(
-                next_row.starts_with("| audit-")
-                    || next_row.starts_with("| a-") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| plat-") ||
-                    next_row.starts_with("| G") || next_row.starts_with("| plat-") || next_row.starts_with("| pci-") || next_row.starts_with("| audit-") || next_row.starts_with("| a-")
-                    || next_row.starts_with("| g")
+                next_row.starts_with("| audit-") || next_row.starts_with("| G23 |")
+                    || next_row.starts_with("| a-") // Re-aim (g23): the history lane lands at END.
+                    || next_row.starts_with("| G23 |") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") ||
+                    next_row.starts_with("| G") || next_row.starts_with("| G23") || next_row.starts_with("| plat-") || next_row.starts_with("| G23") || next_row.starts_with("| pci-") || next_row.starts_with("| G23") || next_row.starts_with("| audit-") || next_row.starts_with("| G23") || next_row.starts_with("| a-") || next_row.starts_with("| G23")
+                    || next_row.starts_with("| g") || next_row.starts_with("| G23")
                     // Re-aim (init-rev-1): the init review lane row lands at END.
-                    || next_row.starts_with("| init-rev-1 |")
+                    || next_row.starts_with("| init-rev-1 |") || next_row.starts_with("| G23")
                     // Re-aim (g22): the script lane lands at END.
-                                        || next_row.starts_with("| g22 |")
+                                        || next_row.starts_with("| g22 |") || next_row.starts_with("| G23")
                                         // Re-aim (u30): the case lane lands at END.
-                                                                                || next_row.starts_with("| U30 |")
+                                                                                || next_row.starts_with("| U30 |") || next_row.starts_with("| G23")
                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |")
+                                                                                                                                                                || next_row.starts_with("| g22-rev-1 |") || next_row.starts_with("| G23")
                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                || next_row.starts_with("| g22-r1-corr |")
+                                                                                                                                                                || next_row.starts_with("| g22-r1-corr |") || next_row.starts_with("| G23")
                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U33 |") || next_row.starts_with("| G23")
                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| U31 |") || next_row.starts_with("| G23")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| U34 |") || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| U35 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U35 |") || next_row.starts_with("| G23"),
                 "an unexpected G-ledger row follows a-llm-corr: {next_row:?}"
             );
         }

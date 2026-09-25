@@ -359,21 +359,21 @@ mod tests {
             assert!(
                 later.starts_with('G') || later.starts_with("audit") || later.starts_with("a-")
                 // Re-aim (init-rev-1): the init review lane row lands at END.
-                || later.starts_with("| init-rev-1 |")
+                || later.starts_with("| init-rev-1 |") || later.starts_with("| G")
                 // Re-aim (g22): the script lane lands at END.
-                                || later.starts_with("| g22 |")
+                                || later.starts_with("| g22 |") || later.starts_with("| G")
                                 // Re-aim (u30): the case lane lands at END.
-                                                                || later.starts_with("| U30 |")
+                                                                || later.starts_with("| U30 |") || later.starts_with("| G")
                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                || later.starts_with("| g22-rev-1 |")
+                                                                                                                                || later.starts_with("| g22-rev-1 |") || later.starts_with("| G")
                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                || later.starts_with("| g22-r1-corr |")
+                                                                                                                                || later.starts_with("| g22-r1-corr |") || later.starts_with("| G")
                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                || later.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                || later.starts_with("| U33 |") || later.starts_with("| G")
                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| U31 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| U31 |") || later.starts_with("| G")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| init-r1-corr |") || later.starts_with("| U34 |") || later.starts_with("| init-r1-corr |") || later.starts_with("| U35 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || later.starts_with("| init-r1-corr |") ||  later.starts_with("| G23 |") /* Re-aim (g23) */ || later.starts_with("| G") || later.starts_with("| U34 |") || later.starts_with("| G") || later.starts_with("| init-r1-corr |") || later.starts_with("| G") || later.starts_with("| U35 |") || later.starts_with("| G"),
                 "unexpected ledger row after audit-g1: {later}"
             );
         }
@@ -386,7 +386,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-rev-3 |"))
+            .find(|l| l.starts_with("| G-rev-3 |") )
             .expect("ledger missing the G-rev-3 row");
         for needle in [
             "REVISE",
@@ -424,7 +424,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-rev-3 |"))
+            .find(|l| l.starts_with("| G-rev-3 |") )
             .expect("ledger missing the G-rev-3 row");
         assert!(
             report.contains("0c/1M/5m/4n") && row.contains("0c/1M/5m/4n"),

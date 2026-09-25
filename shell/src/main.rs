@@ -9911,6 +9911,76 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         w = push_str(out, w, b"\n");
         toolcall::ExecOut::Ok(w)
     }
+
+    /// `[[tool:history[|N]]]`'s read (G.23) — the shell's OWN U28
+    /// ring staged as the `<e> line` rows the U28 history builtin
+    /// prints: a
+    /// bare tag stages the whole live ring (`u28_oldest()..=
+    /// HISTORY_TOTAL` — absolute entry numbers, eviction-surviving);
+    /// `|N` slices the LAST n entries (the upstream arg census
+    /// already bound n ≤ HISTORY_MAX). A READ arm — no mutation
+    /// rides it (the `-c` byte never reaches here: `history: bad
+    /// arg` refuses upstream). Whole rows only — a row past `out`'s
+    /// room counts into the `+N more` can't-know tail (the
+    /// emit_more_rows marker's exact-count member verbatim), never
+    /// a mid-row clip.
+    fn exec_history(&mut self, n: Option<u64>, out: &mut [u8]) -> toolcall::ExecOut {
+        unsafe { CMD_FAILED = false; }
+        let (total, oldest) = unsafe { (HISTORY_TOTAL, u28_oldest()) };
+        let first = match n {
+            Some(n) => total
+                .saturating_sub((n as usize).saturating_sub(1))
+                .max(oldest),
+            None => oldest,
+        };
+        // Rows stage whole — `starts` records each emitted row's
+        // head so the `+N more` marker drops only full rows.
+        let mut w = 0usize;
+        let mut starts = [0usize; HISTORY_MAX];
+        let mut rows = 0usize;
+        let mut e = first;
+        let mut more = 0u64;
+        while e <= total {
+            if let Some(s) = u28_entry(e) {
+                let mut dv = e;
+                let mut dlen = 1usize;
+                while dv >= 10 {
+                    dv /= 10;
+                    dlen += 1;
+                }
+                if w + dlen + 1 + s.len() + 1 > out.len() {
+                    more = (total - e + 1) as u64;
+                    break;
+                }
+                starts[rows] = w;
+                rows += 1;
+                w = push_dec(out, w, e as u64);
+                w = push_str(out, w, b" ");
+                w = push_str(out, w, s);
+                w = push_str(out, w, b"\n");
+            }
+            e += 1;
+        }
+        while more > 0 {
+            let mut m = [0u8; 24];
+            m[0] = b'+';
+            let mut l = push_dec(&mut m, 1, more);
+            l = push_str(&mut m, l, b" more\n");
+            if w + l <= out.len() {
+                w = push_str(out, w, &m[..l]);
+                break;
+            }
+            rows -= 1;
+            w = starts[rows];
+            more += 1;
+        }
+        // The census row — the u26 journal convention's history
+        // member, COM1-side.
+        print("[SHELL] history_rows=");
+        print_dec(rows as u64);
+        print("\n");
+        toolcall::ExecOut::Ok(w)
+    }
 }
 
 /// `ask <text>` — the shell's conversation session: prompt, pull,

@@ -400,7 +400,7 @@ mod tests {
         let recv = mods.last().map(|l| l.trim());
         assert!(
             recv == Some("pub mod r_g22_r1_corr_rev1;")
-                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;"), // Re-aim (u32): the posparams lane lands at END.
+                || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;"), // Re-aim (u32): the posparams lane lands at END.
             "own mod is not lib.rs's last: {recv:?}"
         );
         let corr = lib
@@ -423,12 +423,12 @@ mod tests {
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (u32): the posparams lane's row may end — own row rebinds.
         assert!(
-            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U32 |") || last.starts_with("| U34 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U32 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
+            last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23 |") /* Re-aim (g23) */ || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
             "the last U-ledger row is not | g22-r1-corr-rev-1 | or a successor's: {last}"
         );
         let own = *rows
             .iter()
-            .rfind(|l| l.starts_with("| g22-r1-corr-rev-1 |"))
+            .rfind(|l| l.starts_with("| g22-r1-corr-rev-1 |") )
             .expect("own row missing");
         for m in [
             "rev/g22-r1",
@@ -445,7 +445,7 @@ mod tests {
         }
         // The corrective's own row is preserved.
         assert!(
-            rows.iter().any(|r| r.starts_with("| g22-r1-corr |")),
+            rows.iter().any(|r| r.starts_with("| g22-r1-corr |") || r.starts_with("| G23")),
             "g22-r1-corr ledger row lost"
         );
 

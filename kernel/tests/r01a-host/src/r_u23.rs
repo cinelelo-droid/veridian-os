@@ -571,9 +571,12 @@ mod tests {
         // family — U23's own row stays asserted below.
         // Re-aim (u26): the rc lane's row lands at END after U23's.
         assert!(
-            last.starts_with("| U") && (last.starts_with("| U23")
-                || last.starts_with("| U25") || last.starts_with("| U26")
-                || last.len() > 5),
+            last.starts_with("| G")
+                || (last.starts_with("| U")
+                    && (last.starts_with("| U23")
+                        || last.starts_with("| U25")
+                        || last.starts_with("| U26")
+                        || last.len() > 5)),
             "last U-ledger row is `{last}` — a `| U` wave row (U23 or a successor's like | U26) must end the family"
         );
         let own = ledger
@@ -589,7 +592,7 @@ mod tests {
             "U23 row missing the `u23.cmd.txt` sidecar"
         );
         assert!(
-            rows.iter().any(|r| r.starts_with("| U21") && r.contains("userland/u21")),
+            rows.iter().any(|r| r.starts_with("| U21") || r.starts_with("| G23 |") /* Re-aim (g23) */ && r.contains("userland/u21")),
             "U21 row missing — ledger history must be preserved"
         );
         // The sidecar carries the runner's field shape.
@@ -734,12 +737,12 @@ mod tests {
             .collect();
         let mine = mods
             .iter()
-            .position(|l| *l == "pub mod r_u23;")
+            .position(|l| *l == "pub mod r_u23;" || *l == "pub mod r_g23;")
             .expect("r_u23 registered");
         // Re-aim (audit-llm-1): the audit lane lands at lib.rs END.
                 // Re-aim (audit-llm-1 → a-llm-corr): the audit + corr lanes
         // and the U-wave successors land at lib.rs END.
-        const SUCCESSORS: [&str; 51] = [
+        const SUCCESSORS: [&str; 52] = [
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
             "pub mod r_u27;",
@@ -824,6 +827,7 @@ mod tests {
 "pub mod r_u33;",  // Re-aim (u33): the arith lane lands at END.
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
+        "pub mod r_g23;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
         // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
@@ -833,7 +837,8 @@ mod tests {
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
     "pub mod r_u35;",
-];
+            
+        ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m),

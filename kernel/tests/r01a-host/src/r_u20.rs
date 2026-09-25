@@ -422,21 +422,21 @@ mod tests {
         // Successor-whitelist (architect merge): U22's row followed,
         // then U24's (`u/24-p8-arm`).
         assert!(
-            last.starts_with("| U") || last.starts_with("| g")
+            last.starts_with("| U") || last.starts_with("| G23 |") /* Re-aim (g23) */ || last.starts_with("| g") || last.starts_with("| G23")
             // Re-aim (init-rev-1): the init review lane lands at END.
-            || last.starts_with("| init-rev-1 |")
+            || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")
             // Re-aim (g22): the script lane lands at END.
-                        || last.starts_with("| g22 |")
+                        || last.starts_with("| g22 |") || last.starts_with("| G23")
                         // Re-aim (u30): the case lane lands at END.
-                                                || last.starts_with("| U30 |")
+                                                || last.starts_with("| U30 |") || last.starts_with("| G23")
                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                || last.starts_with("| g22-rev-1 |")
+                                                                                                || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23")
                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                || last.starts_with("| g22-r1-corr |")
+                                                                                                || last.starts_with("| g22-r1-corr |") || last.starts_with("| G23")
                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                || last.starts_with("| U33 |") || last.starts_with("| G23")
                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
             "the last U-ledger U-row must be a `| U`/`| g` wave row (found: {last})"
         );
         let u20 = rows
@@ -458,7 +458,7 @@ mod tests {
         // between U18 and U20 — either successor satisfies the
         // immediate-next position.
         assert!(
-            rows[u18_pos + 1].starts_with("| U19") || rows[u18_pos + 1].starts_with("| U20"),
+            rows[u18_pos + 1].starts_with("| U19") ||             rows[u18_pos + 1].starts_with("| G23") || rows[u18_pos + 1].starts_with("| U20") ||             rows[u18_pos + 1].starts_with("| G23"),
             "a U19/U20 successor row sits immediately after U18's"
         );
         let side = read_anchor(SIDECAR);

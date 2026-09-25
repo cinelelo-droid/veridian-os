@@ -284,11 +284,15 @@ pub const TOOL_ROW_MAX: u32 = 16;
 /// mutate/`>`/pm/`source` classes → gated) or runs ungated like
 /// the read-only verbs. Neither gated member is a one-shot
 /// dispatch arm — `run_line_gate`/`run_subst_verb_ok` exclude
-/// both by name (the `lookup`/`mem` class).
-pub const TOOL_VERBS: [&str; 18] = [
+/// both by name (the `lookup`/`mem` class). G.23's `history` is
+/// the nineteenth: the session's own command-history recall — a
+/// READ verb (the U28 ring's `N line` rows staged as tool output
+/// through the client's own `exec_history` arm), never a mutation
+/// (`history -c`-shaped args refuse `history: bad arg` typed).
+pub const TOOL_VERBS: [&str; 19] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
     "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-    "script"
+    "script", "history"
 ];
 /// Refusal text prefix on a failed call — typed, never fabricated.
 pub const TOOL_REFUSED_PREFIX: &[u8] = b"refused code=";
@@ -474,6 +478,53 @@ pub const TOOL_REFUSED_INTERACTIVE: &[u8] = b"refused script: interactive";
 /// member for the script capture: output over the staged bound
 /// lands this row inline at the reply's tail (never silent).
 pub const TOOL_SCRIPT_OUTPUT_CAP: &[u8] = b"script: output cap";
+
+// ── The `history` recall arm (G.23) ─────────────────────────────
+//
+// `history[|<n>]` reads the client's own command-history ring —
+// the U28 ring `cmd_history` prints `N line` rows for — staged as
+// the tool's result output. A bare tag stages the WHOLE live
+// ring (`u28_oldest()..=HISTORY_TOTAL` — absolute entry numbers,
+// eviction-surviving); `|<n>` stages the LAST n entries bounded
+// ≤ `TOOL_HISTORY_MAX` (the shell's `HISTORY_MAX` verbatim — a
+// request for entries the ring could never hold refuses typed,
+// never silently clamps). The arm is a READ — it rides the same
+// ungated dispatch path the observation verbs take — but the
+// ring is CLIENT-side state the shared layer can't name, so the
+// exec goes through `ConfirmGate::exec_history` like `exec_script`
+// (a console-less client owns no ring → `confirm-required`, the
+// same honest no-path verdict). The `-c`-shaped ring-clear is a
+// mutation the tool alphabet never mints: every arg outside the
+// bare/`<n>` forms — a non-digit, `0`, over-cap count, a `-c` —
+// refuses `history: bad arg` typed at the arg census BEFORE any
+// gate consult or dispatch, never silent and never a proposal.
+
+/// `history`'s inner prefix — `history|<n>`: the pipe shape its
+/// sibling arms carry, so the tail count's digit grammar stays
+/// the arg census's own verdict below the parse (a `history`
+/// space-arg is malformed like every bare-arg verb's).
+pub const TOOL_HISTORY_PREFIX: &str = "history|";
+/// The `|<n>` bound — the shell's `HISTORY_MAX` verbatim (the
+/// ring cap the request can never exceed).
+pub const TOOL_HISTORY_MAX: u64 = 32;
+/// The arm's named refusal — an arg outside the bare/`<n>` forms:
+/// empty, non-digit, `0`, or past the ring cap; the `-c`-shaped
+/// mutation byte lands here too (ring-clearing stays shell-side,
+/// never a tool arm).
+pub const TOOL_REFUSED_HISTORY_ARG: &[u8] = b"refused history: bad arg";
+
+/// `history|<n>`'s arg census — ASCII-decimal in
+/// `1..=TOOL_HISTORY_MAX` → `Some(n)`; anything else → `None`
+/// (the `history: bad arg` verdict). `parse_u64`'s digit grammar
+/// verbatim — the census owns every arg verdict BELOW the parse
+/// (n-G3-2 layering: the grammar carries the shape, the census
+/// the value).
+pub fn history_arg(arg: &str) -> Option<u64> {
+    match parse_u64(arg) {
+        Some(n) if n >= 1 && n <= TOOL_HISTORY_MAX => Some(n),
+        _ => None,
+    }
+}
 
 // ── The multi-call sequence (G.18) ────────────────────────────────
 
@@ -663,6 +714,18 @@ pub enum ToolCall<'a> {
     /// `ConfirmGate` `y/n` path (any mutating statement) or runs
     /// ungated (a read-only union).
     Script { lines: &'a str },
+    /// `[[tool:history[|<n>]]]` — the G.23 recall arm: the
+    /// client's own command-history ring staged as `N line` rows
+    /// (`u28`'s own output shape — absolute entry numbers, the
+    /// oldest evicted). `arg` is the `|`-rest verbatim: `None`
+    /// stages the whole live ring, `Some(<n>)` the LAST n entries
+    /// bounded ≤ `TOOL_HISTORY_MAX`; every other arg refuses
+    /// `history: bad arg` typed at the census below the parse —
+    /// the `-c`-shaped ring-clear is a mutation the tool alphabet
+    /// never mints. A READ verb — `ConfirmGate::exec_history`
+    /// runs it ungated like the observation arms (the ring is
+    /// client-side state the shared layer can't name).
+    History { arg: Option<&'a str> },
 }
 
 /// The `edit` op's parsed spec — every field borrows the emission
@@ -841,6 +904,18 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
         }
         return ToolParse::Call(ToolCall::Script { lines: rest });
     }
+    // The G.23 recall arm parses before the single-token rule like
+    // `memsearch|`: `history|<n>`'s pipe shape carries the tail
+    // count verbatim — the `|` is the arm's only arg form (the
+    // space form is malformed, the bare-arg verb's class). Every
+    // arg verdict — non-digit, `0`, over-cap, the `-c`-shaped
+    // mutation byte — refuses `history: bad arg` typed at the arg
+    // census BELOW the parse (n-G3-2: the grammar owns the shape,
+    // the census the value — an empty rest parses and refuses
+    // typed rather than vanishing as prose).
+    if let Some(rest) = inner.strip_prefix(TOOL_HISTORY_PREFIX) {
+        return ToolParse::Call(ToolCall::History { arg: Some(rest) });
+    }
     let Some((verb, arg)) = split_verb_arg(inner) else {
         return ToolParse::Prose;
     };
@@ -934,6 +1009,14 @@ fn parse_inner(inner: &[u8]) -> ToolParse<'_> {
         },
         "mem" => match arg {
             None => ToolParse::Call(ToolCall::Mem),
+            _ => ToolParse::Prose,
+        },
+        // The G.23 arm's bare form — `history` with no arg stages
+        // the whole live ring; the `|`-rest arm above carries the
+        // bounded tail, and the space form is malformed like every
+        // bare-arg verb's (a `history 3` is prose, never a call).
+        "history" => match arg {
+            None => ToolParse::Call(ToolCall::History { arg: None }),
             _ => ToolParse::Prose,
         },
         _ => ToolParse::Prose,
@@ -1036,8 +1119,8 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 // authority (the wire grammar is untouched; `parse_inner` stays
 // the verdict on both the raw inner and the candidate).
 
-/// The verb-snap alphabet a drifted head may land on — the sixteen
-/// observation verbs verbatim PLUS the `run`/`confirm` arm heads:
+/// The verb-snap alphabet a drifted head may land on — the nineteen
+/// verbs verbatim PLUS the `run`/`confirm` arm heads:
 /// a `rum→run` repair mints a REAL `run` call the confirm gate
 /// still owns (`refused confirm-required` / `denied` / `applied`
 /// all ride the existing gate path), a `confirm` repair mints
@@ -1045,10 +1128,10 @@ pub fn parse_seq_at(text: &[u8], from: usize) -> SeqStep<'_> {
 /// armed mutation — and a drifted `edot`/`edir` mints the `edit`
 /// PROPOSAL the same gate owns (repair mints zero authority — a
 /// snapped edit still meets `proposed=`/keystroke).
-pub const TOOL_REPAIR_SNAP: [&str; 20] = [
+pub const TOOL_REPAIR_SNAP: [&str; 21] = [
     "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
     "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-    "edit", "script", "run", "confirm",
+    "edit", "script", "history", "run", "confirm",
 ];
 
 /// One step of the repair-aware sequence walk — `SeqStep`'s three
@@ -1469,6 +1552,17 @@ pub fn canonical_call(call: &ToolCall, buf: &mut [u8]) -> usize {
             push(b"script|");
             push(lines.as_bytes());
         }
+        // The G.23 arm's canonical echo is the verb verbatim plus
+        // the `|`-rest when present — the spliced `t\n` turn
+        // carries `history` or `history|<arg>` exactly as emitted
+        // (a bad-arg row records the arg the client saw, verbatim).
+        ToolCall::History { arg } => {
+            push(b"history");
+            if let Some(a) = arg {
+                push(b"|");
+                push(a.as_bytes());
+            }
+        }
     }
     n
 }
@@ -1624,10 +1718,11 @@ const RUN_PIPE_CONSUME: [&[u8]; 12] = [
     b"grep", b"sort", b"uniq", b"head", b"tail", b"wc", b"tr", b"cut",
     b"od", b"hexdump", b"xxd", b"strings",
 ];
-const RUN_PIPE_PRODUCE_ONLY: [&[u8]; 22] = [
+const RUN_PIPE_PRODUCE_ONLY: [&[u8]; 23] = [
     b"cat", b"ls", b"echo", b"true", b"false", b":", b"basename",
     b"dirname", b"env", b"mounts", b"ps", b"domains", b"help", b"?",
     b"file", b"stat", b"df", b"du", b"find", b"diff", b"cmp", b"hello",
+    b"history",
 ];
 
 fn run_pipe_produces(verb: &[u8]) -> bool {
@@ -1700,7 +1795,10 @@ fn run_subst_close(line: &[u8], open: usize) -> RunSubst {
 /// exclusion class — a REPL inside a substitution capture could
 /// never answer its own prompt (the span's effect is invisible
 /// to the consent display; refuse it like the read-only
-/// non-dispatchables).
+/// non-dispatchables). G.23: `history` rides the alphabet for
+/// its READ shape — `$(history -c)` is the sole arg-shaped
+/// mutation the depth census still refuses (the ring-clear a
+/// span's consent display can't answer for).
 fn run_subst_verb_ok(verb: &[u8]) -> bool {
     (verb == b"echo"
         || (verb != b"write" && TOOL_VERBS.iter().any(|v| v.as_bytes() == verb)))
@@ -1908,6 +2006,27 @@ fn run_line_gate(line: &[u8], depth: usize) -> bool {
                     stage.iter().position(|&b| b == b' ').unwrap_or(stage.len());
                 if run_assign_shape(&stage[..head_end]) {
                     return false;
+                }
+                // G.23 — `history` sits in the observation alphabet
+                // for its READ shape (the U28 ring is produce-side),
+                // but `-c` clears the ring and `> tmp:x` writes it:
+                // mutations riding inside a span whose effect the
+                // consent display can never show. The
+                // `script_stage_class` rule verbatim — refuse-side
+                // only, the sanctioned direction.
+                if &stage[..head_end] == b"history" {
+                    let rest = &stage[head_end..];
+                    let at = rest
+                        .iter()
+                        .position(|&b| b != b' ')
+                        .unwrap_or(rest.len());
+                    let mut arg = &rest[at..];
+                    while arg.last() == Some(&b' ') {
+                        arg = &arg[..arg.len() - 1];
+                    }
+                    if arg == b"-c" || arg.contains(&b'>') {
+                        return false;
+                    }
                 }
             }
             let verb = run_stage_verb(stage);

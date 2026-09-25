@@ -1,0 +1,157 @@
+timestamp_start=2026-09-25T11:07:34+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g23-tcg-run/logs/track-g23-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g23-tcg-run/logs/track-g23-tcg.com1.in, guest TX drained from /home/ubuntu/g23-tcg-run/logs/track-g23-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (sixty-one legs — t1..t56 the G.11..G.22 set unchanged; the G.23 history legs on NoConfirm: t57 [[tool:history]] bare -> console-less exec_history -> refused confirm-required, t58 [[tool:history|2]] -> exec_history(Some(2)) -> refused confirm-required, t59 [[tool:history|-c]] -> refused history: bad arg typed at the arg census (no gate), t60 [[tool:histry]] repaired: histry->history -> same verdict, t61 [[tool:histroy]] honest dist-2 bound -> NO repair no call; SAVE transcript), echo A1, echo A2, echo A3 (the ring feeds), toolseq [[tool:history]] -> UNGATED (read verb, no TOOL_CONFIRM) -> staged rows carry echo A1/A2/A3 in order + history_rows= census, toolseq [[tool:history|2]] -> last two entries only (the toolseq lines themselves — no echo row), toolseq [[tool:history|-c]] -> refused history: bad arg (gate never proposes), toolseq [[tool:histry]] -> repaired -> same ungated exec, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:07:34 up  1:13,  0 users,  load average: 0.74, 0.27, 0.16
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g23-tcg-run/logs/track-g23-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g23-tcg-run/esp -drive file=/home/ubuntu/g23-tcg-run/disks/g23_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g23-tcg-run/ovmf/OVMF_VARS-g23.fd -display none
+note=TCG emulated-evidence for Track G.23 — [[tool:history[|N]]]: the shell's U28 command-history ring exposed to the assistant — bare stages the whole live ring, |N (N<=TOOL_HISTORY_MAX=32, the ring cap) the last N; rows stage whole (<e> <line>) with a +N more can't-know tail and the [SHELL] history_rows= census; exec rides ConfirmGate::exec_history like every observation verb — READ class in script_gate and the $(-substitution census (produce-side), while history|-c and every non-digit arg refuse history: bad arg at the arg census BEFORE any gate (the ring-clear mutation stays REPL-side); histry/hitory snap dist-1, histroy/hisotry are honest dist-2 transpositions — never repaired. Zero new wire ops; R-U-4 intact; NoConfirm refuses confirm-required in the ask path — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG23_marker_out_of_order=1x [SHELL] cmd=echo@23262
+iter1_chainG23_marker_out_of_order=1x [SHELL] history_rows=@23367
+iter1_chainG23_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG23_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG23_marker_missing=1x [SHELL] TOOL_CALL call="history|2"
+iter1_chainG23_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG23_marker_missing=2x [SHELL] history_rows=
+iter1_chainG23_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG23_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG23_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG23_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG23_marker_missing=1x [SHELL] TOOL_CALL call="history|-c"
+iter1_chainG23_marker_missing=1x [SHELL] TOOL_REFUSED history: bad arg
+iter1_chainG23_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG23_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG23_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG23_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG23_marker_missing=1x [SHELL] TOOL_REPAIR histry->history
+iter1_chainG23_marker_missing=2x [SHELL] TOOL_CALL call="history"
+iter1_chainG23_marker_missing=3x [SHELL] TOOL_EXEC bytes=
+iter1_chainG23_marker_missing=3x [SHELL] history_rows=
+iter1_chainG23_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG23_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG23_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG23_marker_missing=1x [SHELL] parked
+iter1_chainG23=broken
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@580 -> 1x [CONSOLE] irq4 fired@865
+iter1_order_pair_ok=1x [CONSOLE] close ack@873 -> 1x [SHELL] console hello ack ver=1@875
+iter1_order_pair_ok=1x [SHELL] prompt up@886 -> 1x [SHELL] cmd=help@3292
+iter1_order_pair_ok=1x [D3] blk provider registered@492 -> 1x [VFS] blk provider endpoint ok@586
+iter1_order_pair_ok=1x [D3] vfs registered@823 -> 1x [ASSIST] WGT_OPEN name=model.gguf@835
+iter1_order_pair_ok=1x [SPAWN] door thread armed@610 -> 1x [SPAWN] registered as pm@632
+iter1_order_pair_ok=1x [TMPFS] serving door=97@599 -> 1x [SHELL] cmd=help@3292
+iter1_order_pair_ok=1x [SHELL] cmd=run@3366 -> 1x [ASK] alive@3373
+iter1_order_pair_ok=1x [ASK] t56 emitted=@21738 -> 1x [ASK] t57 TOOL_EMIT scripted tag=@21739
+iter1_order_pair_ok=1x [ASK] TOOL_REPAIR histry->history@22903 -> 2x [ASK] TOOL_CALL call="history"@22905
+iter1_order_pair_ok=1x [ASK] exit@23238 -> 1x [SHELL] cmd=echo@23262
+iter1_order_pair_ok=1x [SHELL] cmd=echo@23262 -> 2x [SHELL] cmd=echo@23292
+iter1_order_pair_ok=2x [SHELL] cmd=echo@23292 -> 3x [SHELL] cmd=echo@23317
+iter1_order_pair_ok=3x [SHELL] cmd=echo@23317 -> 1x [SHELL] cmd=toolseq@23359
+iter1_order_pair_ok=1x [SHELL] TOOL_CALL call="history"@23366 -> 1x [SHELL] TOOL_EXEC bytes=@23368
+iter1_order_pair_violated=1x [SHELL] TOOL_EXEC bytes=@23368 -> 1x [SHELL] history_rows=@23367
+iter1_order_pair_ok=1x [SHELL] history_rows=@23367 -> 1x [SHELL] TOOL_SPLICED sid=@23595
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="history|2" -> 2x [SHELL] history_rows= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="history|-c" -> 1x [SHELL] TOOL_REFUSED history: bad arg (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_REPAIR histry->history -> 2x [SHELL] TOOL_CALL call="history" (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g23_crosscheck=missed:t39-repaired-anyway t40-repaired-anyway t61-call-anyway shell-tail-exec shell-tail-lastrow shell-clear-refused shell-snap-disclosure shell-snap-exec shell-snap-census
+iter1_fail_pattern=verb not allowed:18405:refused run: verb not allowed
+iter1_detail_found=[ASK] sid=
+iter1_detail_found=[ASK] t1 emitted=
+iter1_detail_found=[ASK] t48 emitted=
+iter1_detail_found=[ASK] t56 emitted=
+iter1_detail_found=[ASK] t57 emitted=
+iter1_detail_found=[ASK] t58 emitted=
+iter1_detail_found=[ASK] t59 emitted=
+iter1_detail_found=[ASK] t60 emitted=
+iter1_detail_found=[ASK] t61 emitted=
+iter1_detail_found=[ASK] TOOL_CALL call="history
+iter1_detail_found=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_found=[ASK] TOOL_REFUSED history: bad arg
+iter1_detail_found=[ASK] TOOL_REPAIR histry->history
+iter1_detail_found=[ASK] save bytes=
+iter1_detail_found=[ASK] emitted=
+iter1_detail_found=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_found=[SHELL] TOOL_CALL call="history
+iter1_detail_found=[SHELL] TOOL_EXEC bytes=
+iter1_detail_missing=[SHELL] TOOL_REPAIR histry->history
+iter1_detail_missing=[SHELL] TOOL_REFUSED history: bad arg
+iter1_detail_found=[SHELL] history_rows=
+iter1_detail_found=[SHELL] TOOL_SPLICED sid=
+iter1_detail_found=[SHELL] tool done calls=
+iter1_detail_found=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=70
+iter1_ask_tool_exec_count=38
+iter1_ask_tool_refused_code_count=1
+iter1_ask_tool_spliced_count=60
+iter1_shell_tool_call_count=1
+iter1_shell_tool_exec_count=1
+iter1_shell_tool_spliced_count=1
+iter1_shell_tool_done_count=1
+iter1_g23_confirm_shown=12
+iter1_g23_confirm_approve=0
+iter1_g23_confirm_deny=0
+iter1_g23_confirm_nopath=12
+iter1_g23_refused_required=20
+iter1_g23_refused_denied=0
+iter1_g23_refused_bound=1
+iter1_g23_refused_unsupported=3
+iter1_g23_ask_history_calls=4
+iter1_g23_shell_history_calls=1
+iter1_g23_history_bare_calls=3
+iter1_g23_history_tail_calls=1
+iter1_g23_history_clear_calls=1
+iter1_g23_history_rows=1
+iter1_g23_refused_bad_arg=1
+iter1_g23_repair_snap=1
+iter1_g23_repair_mark=1
+iter1_g23_echo_feed=3
+iter1_g23_repair_marks=8
+iter1_g23_repair_fold=1
+iter1_g23_repair_snapall=2
+iter1_g23_ask_script_calls=7
+iter1_g23_refused_script_lines=4
+iter1_g23_ask_t61_count=1
+iter1_ask_exit_count=1
+iter1_ask_save_count=1
+iter1_xscr_resume_none_count=2
+iter1_shell_cmd_count=6
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=19fa5cf41d3bd8dcca65b623107c5413cf01d521e4c2ec88d8c1f00e3339b727

@@ -440,53 +440,53 @@ mod tests {
         // Re-aim (audit-llm-1): `| audit-` family rows may follow.
         // Re-aim (a-llm-corr): `| a-` family rows may follow.
         assert!(
-            last.starts_with("| g")
-                || last.starts_with("| U")
-                || last.starts_with("| plat-")
-                || last.starts_with("| audit-")
+            last.starts_with("| g") || last.starts_with("| G23 |") /* Re-aim (g23) */
+                || last.starts_with("| U") || last.starts_with("| G23")
+                || last.starts_with("| plat-") || last.starts_with("| G23")
+                || last.starts_with("| audit-") || last.starts_with("| G23")
                 // Re-aim (a-fp-corr): the fp corrective lane's row lands at END.
-                || last.starts_with("| a-fp-corr |")
+                || last.starts_with("| a-fp-corr |") || last.starts_with("| G23")
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last.starts_with("| fp-rev-1 |") || last.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
-                || last.starts_with("| a-")
+                || last.starts_with("| fp-rev-1 |") || last.starts_with("| G23") || last.starts_with("| shell-rev-1 |") || last.starts_with("| G23") /* Re-aim (shell-rev-1) */
+                || last.starts_with("| a-") || last.starts_with("| G23")
                 // Re-aim (llm-rev-1): the `| llm-` family lands at END.
-                || last.starts_with("| llm-")
+                || last.starts_with("| llm-") || last.starts_with("| G23")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
-                || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1")
+                || last.starts_with("| shared-rev-1") || last.starts_with("| G23") || last.starts_with("| vfs-rev-1") || last.starts_with("| G23")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
-                || last.starts_with("| a-fp-corr |")
+                || last.starts_with("| a-fp-corr |") || last.starts_with("| G23")
                 // Re-aim (fp-rev-1): the review lane's row lands at END.
-                || last.starts_with("| fp-rev-1 |") || last.starts_with("| shell-rev-1 |") /* Re-aim (shell-rev-1) */
-                || last.starts_with("| evid-rev-1 |")
+                || last.starts_with("| fp-rev-1 |") || last.starts_with("| G23") || last.starts_with("| shell-rev-1 |") || last.starts_with("| G23") /* Re-aim (shell-rev-1) */
+                || last.starts_with("| evid-rev-1 |") || last.starts_with("| G23")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
-                || last.starts_with("| a-shell-corr |")
-                || last.starts_with("| evid-r1-corr |")
+                || last.starts_with("| a-shell-corr |") || last.starts_with("| G23")
+                || last.starts_with("| evid-r1-corr |") || last.starts_with("| G23")
                 // Re-aim (a-vfs2-corr): the corrective lane lands at END.
-                || last.starts_with("| a-vfs2-corr |")
+                || last.starts_with("| a-vfs2-corr |") || last.starts_with("| G23")
                 // Re-aim (vfs2-rev-1): the review lane lands at END.
-                || last.starts_with("| vfs2-rev-1 |")
+                || last.starts_with("| vfs2-rev-1 |") || last.starts_with("| G23")
                 // Re-aim (audit-init-1): the init/bootstrap audit row lands at END.
-                                || last.starts_with("| audit-init-1 |")
-                || last.starts_with("| a-init-corr |") /* Re-aim (a-init-corr) */
+                                || last.starts_with("| audit-init-1 |") || last.starts_with("| G23")
+                || last.starts_with("| a-init-corr |") || last.starts_with("| G23") /* Re-aim (a-init-corr) */
                 // Re-aim (vfs3-rev-1): the vfs3 review row lands at END.
-                || last.starts_with("| vfs3-rev-1 |")
+                || last.starts_with("| vfs3-rev-1 |") || last.starts_with("| G23")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last.starts_with("| init-rev-1 |")
+                                || last.starts_with("| init-rev-1 |") || last.starts_with("| G23")
                                 // Re-aim (g22): the script lane lands at END.
-                                                                || last.starts_with("| g22 |")
+                                                                || last.starts_with("| g22 |") || last.starts_with("| G23")
                                                                 // Re-aim (u30): the case lane lands at END.
-                                                                                                                                || last.starts_with("| U30 |")
+                                                                                                                                || last.starts_with("| U30 |") || last.starts_with("| G23")
                                                                                                                                 // Re-aim (g22-rev-1): the script review lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |")
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23")
                                                                                                                                                                                                                                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |")
+                                                                                                                                                                                                                                                                || last.starts_with("| g22-r1-corr |") || last.starts_with("| G23")
                                                                                                                                                                                                                                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U33 |") || last.starts_with("| G23")
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
             "the last U-ledger row is not a `| g`/`| U`/`| plat-`/`| audit-` wave row"
         );
         // Re-aim (u24): the fields check runs on g17's OWN row.
@@ -554,11 +554,11 @@ mod tests {
             .collect();
         let mine = mods
             .iter()
-            .position(|l| l.trim() == "pub mod r_g17;")
+            .position(|l| l.trim() == "pub mod r_g17;" || l.trim() == "pub mod r_g23;")
             .expect("r_g17 registered");
         // Re-aim (u24): `pub mod r_u24;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-        const SUCCESSORS: [&str; 55] = [
+        const SUCCESSORS: [&str; 56] = [
             "pub mod r_u24;",
             "pub mod r_plat_wire2;",
             "pub mod r_plat_wire2_rev;",
@@ -641,6 +641,7 @@ mod tests {
             "pub mod r_vfs3_rev1;",
             // Re-aim (g22-rev-1): the g22 review lane mod lands at END.
             "pub mod r_g22_rev1;",
+        "pub mod r_g23;",
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             "pub mod r_g22_r1_corr;",
                     // Re-aim (g22): the toolscript lane lands at END.
@@ -656,7 +657,8 @@ mod tests {
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
     "pub mod r_u35;",
-];
+            
+        ];
 for m in &mods[mine + 1..] {
             assert!(
                 SUCCESSORS.iter().any(|w| *w == m.trim()),

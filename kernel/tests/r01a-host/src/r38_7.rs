@@ -271,8 +271,8 @@ mod tests {
             .expect("carries section unterminated");
         let mut rows = 0usize;
         for line in carries.lines() {
-            if !line.starts_with("| ")
-                || line.starts_with("| Deferral") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-")
+            if !line.starts_with("| ") || line.starts_with("| G")
+                || line.starts_with("| Deferral") || line.starts_with("| plat-") || line.starts_with("| pci-") || line.starts_with("| plat-") || line.starts_with("| G")
                 || line.starts_with("|---")
             {
                 continue;

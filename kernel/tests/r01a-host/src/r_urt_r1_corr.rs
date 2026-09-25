@@ -411,7 +411,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1423"
         }
         // Successor whitelist (the canonical commissioned set): a
         // later lane may append only these families below the row.
-        const FAMILIES: [&str; 47] = [
+        const FAMILIES: [&str; 48] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -457,6 +457,8 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1423"
             "| a-init-corr",
             // Re-aim (vfs3-rev-1): the vfs3 review row-prefix admitted.
             "| vfs3-rev-1",
+            // Re-aim (g23): the history lane lands at END.
+            "| G23 |",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -504,7 +506,7 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1423"
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 68] = [
+        const SUCCESSORS: [&str; 69] = [
             "pub mod r_lo_rev1;",
             "pub mod r_pci_audit1;",
             "pub mod r_pci_rev1;",
@@ -612,12 +614,14 @@ for tok in ["3700..3760", "1065..1128", "1340..1405", "1340..1409", "1340..1423"
     "pub mod r_u29;",
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
+        "pub mod r_g23;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
     "pub mod r_u35;",
-];
+            
+        ];
 let mine = mods.iter().position(|l| l.trim() == "pub mod r_urt_r1_corr;").expect("r_urt_r1_corr registered");
         for m in &mods[mine + 1..] {
             assert!(

@@ -55,7 +55,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 39.3 |"))
+            .find(|l| l.starts_with("| 39.3 |") )
             .expect("ledger missing the 39.3 row");
         for needle in ["85 000", "corrected at 39-rev-corr"] {
             assert!(row.contains(needle), "39.3 row missing `{needle}`");
@@ -73,7 +73,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 39.6-corr |"))
+            .find(|l| l.starts_with("| 39.6-corr |") )
             .expect("ledger missing the 39.6-corr row");
         for needle in [
             "ptvblk-ir1` + `ptgpu-ir1` legs",
@@ -101,7 +101,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 39.3 |"))
+            .find(|l| l.starts_with("| 39.3 |") )
             .expect("ledger missing the 39.3 row");
         assert!(
             row.contains("conformance/fuzz/tools/gen_corpus.py"),
@@ -169,7 +169,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 39.4 |"))
+            .find(|l| l.starts_with("| 39.4 |") )
             .expect("ledger missing the 39.4 row");
         for needle in ["152\u{2192}96", "corrected at 39-rev-corr"] {
             assert!(row.contains(needle), "39.4 row missing `{needle}`");
@@ -201,9 +201,9 @@ mod tests {
         let mut saw = Vec::new();
         let mut corr_row = "";
         for line in ledger.lines() {
-            if line.starts_with("| 39") {
+            if line.starts_with("| 39") || line.starts_with("| G") {
                 saw.push(line.split('|').nth(1).unwrap().trim().to_string());
-                if line.starts_with("| 39-rev-corr |") {
+                if line.starts_with("| 39-rev-corr |") || line.starts_with("| G") {
                     corr_row = line;
                 }
             }

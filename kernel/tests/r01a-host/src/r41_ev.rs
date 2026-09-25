@@ -267,7 +267,7 @@ mod tests {
             .expect("sign-off missing");
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41-ev |"))
+            .find(|l| l.starts_with("| 41-ev |") )
             .expect("ledger missing the 41-ev row");
         assert!(
             row.contains("done") && row.contains("phase41 41-ev:"),

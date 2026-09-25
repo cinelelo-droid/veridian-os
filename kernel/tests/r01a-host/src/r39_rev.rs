@@ -163,7 +163,7 @@ mod tests {
             .expect("ledger missing Sign-off tail");
         let mut saw = Vec::new();
         for line in ledger.lines() {
-            if line.starts_with("| 39") {
+            if line.starts_with("| 39") || line.starts_with("| G") {
                 saw.push(line.split('|').nth(1).unwrap().trim().to_string());
             }
         }

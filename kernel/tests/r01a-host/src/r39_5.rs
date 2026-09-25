@@ -432,7 +432,7 @@ mod tests {
             .collect();
         let at = rows
             .iter()
-            .position(|l| l.starts_with("| 39.5 |"))
+            .position(|l| l.starts_with("| 39.5 |") )
             .expect("ledger missing the 39.5 row");
         for (i, l) in rows.iter().enumerate() {
             if i != at {

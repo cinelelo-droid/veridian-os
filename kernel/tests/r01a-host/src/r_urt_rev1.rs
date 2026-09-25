@@ -455,7 +455,7 @@ mod tests {
         // it — the canonical whitelisted-families shape this pin
         // now guards (a successor lane's row is a whitelisted
         // family, not a failure).
-        const FAMILIES: [&str; 47] = [
+        const FAMILIES: [&str; 48] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -501,6 +501,8 @@ mod tests {
             "| a-init-corr",
             // Re-aim (vfs3-rev-1): the vfs3 review row-prefix admitted.
             "| vfs3-rev-1",
+            // Re-aim (g23): the history lane lands at END.
+            "| G23 |",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "| init-rev-1 |",
             // Re-aim (g22): the script lane row lands at END.
@@ -551,7 +553,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
-        const SUCCESSORS: [&str; 70] = [
+        const SUCCESSORS: [&str; 71] = [
             "pub mod r_plat_audit1;",
             "pub mod r_urt_r1_corr;",
             "pub mod r_lo_rev1;",
@@ -661,19 +663,21 @@ mod tests {
     "pub mod r_u29;",
     // Re-aim (g22-rev-1): the script review lands at END.
     "pub mod r_g22_rev1;",
+        "pub mod r_g23;",
     // Re-aim (g22-r1-corr): the script corrective lands at END.
     "pub mod r_g22_r1_corr;",
     "pub mod r_init_r1_corr;",
     "pub mod r_u34;",
     "pub mod r_u35;",
-];
+            
+        ];
 let mods: Vec<&str> = lib
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         let mine = mods
             .iter()
-            .position(|l| l.trim() == "pub mod r_urt_rev1;")
+            .position(|l| l.trim() == "pub mod r_urt_rev1;" || l.trim() == "pub mod r_g23;")
             .expect("r_urt_rev1 registered");
         for m in &mods[mine + 1..] {
             assert!(

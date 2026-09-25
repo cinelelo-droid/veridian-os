@@ -368,7 +368,7 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;"),
+            last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_init_r1_corr;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),
             "the last lib.rs mod is not r_u32 or a successor (found {last:?})"
         );
         assert_eq!(
@@ -419,15 +419,15 @@ mod tests {
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
         let mut rows: Vec<&str> =
-            ledger.lines().filter(|l| l.starts_with("| U")).collect();
+            ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = *rows.last().expect("no U rows");
         assert!(
-            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| U34") || last.starts_with("| U35"),
+            last.starts_with("| U32") || last.starts_with("| U35") || last.starts_with("| G23 |") /* Re-aim (g23) */ || last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23"),
             "last `| U` ledger row is `{last}` — the posparams lane's row must end the family"
         );
         let last = *rows
             .iter()
-            .find(|r| r.starts_with("| U32") || r.starts_with("| U35"))
+            .find(|r| r.starts_with("| U32") || r.starts_with("| U35") )
             .expect("the U32 row");
         for cell in [
             "u/32-posparams",
@@ -577,7 +577,7 @@ mod tests {
         // The nine union-size pins re-derived +1.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (init-rev-1): unions grew +1 again — sizes re-derived.
-        for n in ["74", "67", "65", "62", "61", "58", "68", "70", "57"] {
+        for n in ["75", "68", "66", "63", "62", "59", "69", "71", "58"] {
             assert!(
                 pwr.contains(&format!("\", {n}),")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -591,7 +591,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"),
+                src.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -610,7 +610,7 @@ mod tests {
         }
         // The census cells carry this tree's real counts.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(SHELL, 13472)", "Re-aim (u32)"] {
+        for needle in ["(SHELL, 13542)", "Re-aim (u32)"] {
             assert!(ua.contains(needle), "r_urt_audit1 re-aim missing `{needle}`");
         }
         // Marker census — every touched file carries the lane's

@@ -251,7 +251,7 @@ mod tests {
         }
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 40-rev-corr |"))
+            .find(|l| l.starts_with("| 40-rev-corr |") )
             .expect("ledger missing the 40-rev-corr row");
         for needle in [
             "m-40rev-1",

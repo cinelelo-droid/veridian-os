@@ -297,17 +297,17 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || last == Some("pub mod r_u35;"),
+            last == Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u35;") || last == Some("pub mod r_g23;"),
             "lib.rs tail drifted off the u34 family: {last:?}"
         );
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
         let rows: Vec<&str> =
-            ledger.lines().filter(|l| l.starts_with("| U")).collect();
-        let last = *rows.iter().find(|r| r.starts_with("| U34")).expect("the U34 row");
+            ledger.lines().filter(|l| l.starts_with("| U") ).collect();
+        let last = *rows.iter().find(|r| r.starts_with("| U34") ).expect("the U34 row");
         assert!(
-            last.starts_with("| U34") || last.starts_with("| U35"),
+            last.starts_with("| U34") || last.starts_with("| U35") || last.starts_with("| G23 |") /* Re-aim (g23) */,
             "last U-ledger row is `{last}` — the read lane's row must end the family"
         );
         for cell in [
@@ -372,20 +372,20 @@ mod tests {
         // number (never silently drifted).
         let urt = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
         assert!(
-            urt.contains("(SHELL, 13472)"),
+            urt.contains("(SHELL, 13542)"),
             "r_urt_audit1 SHELL size cell not re-aimed to 13472"
         );
         let g18r1 = read_anchor("kernel/tests/r01a-host/src/r_g18_r1_corr.rs");
         assert!(
-            g18r1.contains("13_472"),
-            "r_g18_r1_corr SHELL size cell not re-aimed to 13_472"
+            g18r1.contains("13_542"),
+            "r_g18_r1_corr SHELL size cell not re-aimed to 13_542"
         );
         // The pw2r nine-file size census re-derived for u34 — the
         // nine literal totals must read [69, 62, 60, 57, 56, 53,
         // 63, 65, 52] wherever pinned.
         let fprev = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fprev.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"),
+            fprev.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
             "r_fp_rev1 pw2r census not re-aimed for u34"
         );
         // Re-aim markers live on the disturbed pins — a sample across

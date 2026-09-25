@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 42] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 48] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1301,6 +1301,42 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         // bare `script`, and the empty `script|` payload.
         (b"[[tool:script ls]]", 18, tc::ToolParse::Prose),
         (b"[[tool:script|]]", 16, tc::ToolParse::Prose),
+        // The G.23 arm — `history[|<n>]` is the session's own
+        // command-history recall: a bare tag stages the whole
+        // live ring, `|<n>` the bounded tail. The grammar owns
+        // the SHAPE only — every arg (`2`, `-c`, even the empty
+        // rest) parses; the value verdicts (`history: bad arg`
+        // on non-digit/0/over-cap/`-c`) are the arg census's
+        // own typed refusal BELOW the parse (n-G3-2, the
+        // memsearch empty-rest shape verbatim).
+        (
+            b"[[tool:history]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::History { arg: None }),
+        ),
+        (
+            b"[[tool:history|2]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::History { arg: Some("2") }),
+        ),
+        (
+            b"[[tool:history|-c]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::History { arg: Some("-c") }),
+        ),
+        (
+            b"[[tool:history|]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::History { arg: Some("") }),
+        ),
+        (
+            b"pre [[tool:history|7]]",
+            4,
+            tc::ToolParse::Call(tc::ToolCall::History { arg: Some("7") }),
+        ),
+        // The space form stays prose — `history 2` is the bare
+        // verb's malformed class, never a call.
+        (b"[[tool:history 2]]", 18, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1407,6 +1443,27 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"script|x=3; echo $x" {
         return Err("canonical script echo is not the lines verbatim");
     }
+    // The G.23 arm's canonical echo is the verb verbatim plus
+    // the `|`-rest when present — the spliced `t\n` turn records
+    // `history` / `history|<arg>` exactly as emitted.
+    let n = tc::canonical_call(&tc::ToolCall::History { arg: None }, &mut buf);
+    if &buf[..n] != b"history" {
+        return Err("canonical history echo minted a trailing pipe");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::History { arg: Some("2") },
+        &mut buf,
+    );
+    if &buf[..n] != b"history|2" {
+        return Err("canonical history echo is not the arg verbatim");
+    }
+    let n = tc::canonical_call(
+        &tc::ToolCall::History { arg: Some("-c") },
+        &mut buf,
+    );
+    if &buf[..n] != b"history|-c" {
+        return Err("canonical history echo dropped the bad arg");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1468,7 +1525,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 8] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 9] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1522,6 +1579,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             tc::ToolCall::Script { lines: "ls tmp:" },
             Some((b"scropt", "script", false)),
         ),
+        // `histry` is distance-1 from `history` — the snap mints
+        // the same recall call the verb's own tag carries (a READ
+        // verb — no gate consult rides the snap).
+        (
+            b"[[tool:histry]]",
+            tc::ToolCall::History { arg: None },
+            Some((b"histry", "history", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1548,6 +1613,12 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:edot]]",
         b"[[tool:script|]]",
         b"[[tool:scropt]]",
+        // G.23 — `histroy`/`hisotry` are adjacent TRANSPOSITIONS:
+        // distance-2 under the ladder's ins/del/sub bound, so NO
+        // repair mints a history call (the snap alphabet's own
+        // honest reach).
+        b"[[tool:histroy]]",
+        b"[[tool:hisotry]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1693,14 +1764,46 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         return Err("TOOL_BUDGET outside the ruled 2..=4");
     }
     // Re-aim (g22): the toolscript lane's verb joined (18).
+    // Re-aim (g23): the history lane's verb joined (19).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
             "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
-            "script"
+            "script", "history"
         ]
     {
         return Err("the verb alphabet is not the permitted set");
+    }
+    // The G.23 recall arm's named bounds: `|N`'s digit grammar is
+    // the arg census's — bare → the whole ring, `|N` ∈ 1..=32 (the
+    // shell's `HISTORY_MAX` verbatim) → the tail slice; a
+    // non-digit, `0`, over-cap, or `-c`-shaped arg refuses
+    // `history: bad arg` typed (the ring-clear stays shell-side).
+    if tc::TOOL_HISTORY_PREFIX != "history|"
+        || tc::TOOL_HISTORY_MAX != 32
+        || tc::TOOL_REFUSED_HISTORY_ARG != b"refused history: bad arg"
+    {
+        return Err("a history arm constant drifted");
+    }
+    for (arg, want) in [
+        ("1", Some(1u64)),
+        ("7", Some(7)),
+        ("32", Some(32)),
+        ("0", None),
+        ("33", None),
+        ("-c", None),
+        ("", None),
+        ("2x", None),
+        ("99999999999999999999999", None),
+    ] {
+        if tc::history_arg(arg) != want {
+            return Err("the history arg census misjudged an arg");
+        }
+    }
+    if !tc::TOOL_VERBS.contains(&"history")
+        || tc::TOOL_RUN_VERBS.contains(&"history")
+    {
+        return Err("history left the read-only class");
     }
     // The G.19 recall arm's named bounds: the pattern window fits
     // the tag inner bound by construction (the pipe prefix + a

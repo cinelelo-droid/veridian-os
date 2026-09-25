@@ -2224,17 +2224,22 @@ pub fn exec(call: &tc::ToolCall, out: &mut [u8]) -> ExecOut {
         tc::ToolCall::File(path) => exec_file(path, out),
         tc::ToolCall::Mem => exec_mem(out),
         tc::ToolCall::MemSearch { pat } => exec_memsearch(pat, out),
-        // G.17/G.21/G.22 — the mutation family never reaches the door
-        // arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/`script`
-        // at the confirm gate (`script`'s union census decides which
-        // scripts ride it — the door arms still refuse every shape
-        // that escapes). `exec` still answers typed for shape
-        // completeness — a mutation call escaping the gate refuses
-        // `confirm-required`, never a silent mutation.
+        // G.17/G.21/G.22/G.23 — the mutation family never reaches the
+        // door arms: `tool_loop` intercepts `run`/`confirm:`/`edit`/
+        // `script` at the confirm gate (`script`'s union census
+        // decides which scripts ride it — the door arms still refuse
+        // every shape that escapes), and `history` rides the gate's
+        // own `exec_history` arm — the ring is client-side state the
+        // door path can't name (`confirm-required` is the same
+        // honest no-path verdict, not a mutation claim). `exec`
+        // still answers typed for shape completeness — a call
+        // escaping the gate refuses `confirm-required`, never a
+        // silent mutation.
         tc::ToolCall::Run { .. }
         | tc::ToolCall::Confirm { .. }
         | tc::ToolCall::Edit(_)
-        | tc::ToolCall::Script { .. } => {
+        | tc::ToolCall::Script { .. }
+        | tc::ToolCall::History { .. } => {
             let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
             ExecOut::RefusedReason("confirm-required", n)
         }
@@ -2280,11 +2285,18 @@ pub enum GateVerdict {
 /// the SAME dispatch leg `u26_run_file`/`cmd_*` take (never a
 /// second executor) — reached on Approve for a mutating union OR
 /// directly for a read-only union (the read-only verbs' posture).
+/// G.23: `exec_history` stages the client's OWN command-history
+/// ring — the U28 `N line` rows — reached directly for a read call
+/// like the observation verbs' path (a ring read mutates nothing).
+/// `n` slices the LAST n entries; `None` the whole live ring. A
+/// console-less client owns no ring the verb could read — the
+/// same `confirm-required` no-path verdict `exec_script` gives.
 pub trait ConfirmGate {
     fn propose(&mut self, line: &[u8]) -> GateVerdict;
     fn exec_line(&mut self, line: &[u8], out: &mut [u8]) -> ExecOut;
     fn exec_edit(&mut self, spec: &tc::EditSpec<'_>, out: &mut [u8]) -> ExecOut;
     fn exec_script(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;
+    fn exec_history(&mut self, n: Option<u64>, out: &mut [u8]) -> ExecOut;
 }
 
 /// The always-closed gate — a client with no user-confirm path
@@ -2308,6 +2320,11 @@ impl ConfirmGate for NoConfirm {
     }
 
     fn exec_script(&mut self, _lines: &[u8], out: &mut [u8]) -> ExecOut {
+        let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
+        ExecOut::RefusedReason("confirm-required", n)
+    }
+
+    fn exec_history(&mut self, _n: Option<u64>, out: &mut [u8]) -> ExecOut {
         let n = push_str(out, 0, tc::TOOL_REFUSED_CONFIRM_REQUIRED);
         ExecOut::RefusedReason("confirm-required", n)
     }
@@ -2925,6 +2942,30 @@ pub fn tool_loop(
                         }
                     }
                 }
+                // G.23 — `history` is a READ verb whose rows live in
+                // the CLIENT's own command-history ring: the gate's
+                // `exec_history` arm stages them (the observation
+                // verbs' posture — ungated, never a proposal). The
+                // `|`-rest arg census runs FIRST: `history_arg`
+                // admits a digit count ≤ the ring cap; every other
+                // arg — `-c`-shaped ring-clear bytes included —
+                // refuses `history: bad arg` typed BEFORE the gate
+                // is ever consulted (no keystroke, no minted
+                // authority — the mutation stays shell-side).
+                tc::ToolCall::History { arg } => match arg {
+                    None => gate.exec_history(None, res_buf),
+                    Some(a) => match tc::history_arg(a) {
+                        Some(n) => gate.exec_history(Some(n), res_buf),
+                        None => {
+                            let n = push_str(
+                                res_buf,
+                                0,
+                                tc::TOOL_REFUSED_HISTORY_ARG,
+                            );
+                            ExecOut::RefusedReason("history: bad arg", n)
+                        }
+                    },
+                },
                 _ => exec(&call, res_buf),
             };
             let rlen = ex.len();

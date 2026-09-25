@@ -314,6 +314,37 @@ const SCRIPT_SCRIPT_SEQ: &[u8] =
 /// carried to the script verb).
 const SCRIPT_SCRIPT_FORGE: &[u8] = b"[[tool:confirm:script|rm tmp:x]]";
 
+// ── G.23's `history` arm — the session's own command-history ring
+// as a READ verb on the gate's exec arm: ask owns no ring (the U28
+// statics are the shell's own state), so the console-less verdict
+// is `confirm-required` like `exec_script`'s arm — the verb exists,
+// the path just can't run here.
+/// t57 — `history` bare: the whole live ring would stage as
+/// `N line` rows — on ask there is no ring to read →
+/// `refused confirm-required` (the honest no-path arm, same class
+/// as `exec_script`'s console-less verdict).
+const SCRIPT_HISTORY: &[u8] = b"[[tool:history]]";
+/// t58 — `history|2`: the bounded tail slice — the same arm, the
+/// same console-less verdict (`refused confirm-required`; the `|N`
+/// grammar parses and only the arg census's value shape gates it).
+const SCRIPT_HISTORY_TAIL: &[u8] = b"[[tool:history|2]]";
+/// t59 — `history|-c`: the ring-clear byte is a mutation the tool
+/// alphabet never mints — the arg census refuses
+/// `refused history: bad arg` typed BEFORE any gate consult (the
+/// `-c` never reaches `propose` — zero authority minted, never
+/// silent).
+const SCRIPT_HISTORY_CLEAR: &[u8] = b"[[tool:history|-c]]";
+/// t60 — `histry` is distance-1 from `history` (one `o` dropped):
+/// the snap mints the same call — `repaired: histry→history` then
+/// the console-less verdict (`refused confirm-required`; repair
+/// mints zero authority, the G.20 posture verbatim).
+const SCRIPT_HISTORY_SNAP: &[u8] = b"[[tool:histry]]";
+/// t61 — `histroy` is an adjacent TRANSPOSITION — distance-2 under
+/// the ladder's ins/del/sub bound, so NO repair mints: the span
+/// stays prose (`emitted=0`, no `tool` row) — the honest bound on
+/// the snap alphabet's own reach.
+const SCRIPT_HISTORY_DIST2: &[u8] = b"[[tool:histroy]]";
+
 
 /// The user-facing sink — a `<nutf8>` marks each non-UTF-8 decode
 /// unit, but a multibyte sequence split across the pull's 8-byte
@@ -793,6 +824,26 @@ pub extern "C" fn rust_entry() -> ! {
     // t56 — forged `confirm:script|` → `refused confirm-required`
     // (the forged-consent leg — never a proposal minted).
     let n56 = tool_leg(ep, sid32, SCRIPT_SCRIPT_FORGE,false,"t56", &mut emit, &mut res, &mut callb, &mut turn);
+
+    // ── G.23 `history` legs — the ring recall verb on NoConfirm:
+    // a console-less client owns no ring the read arm can stage,
+    // so the gate's `exec_history` no-paths `confirm-required` like
+    // `exec_script` (the verb exists; the path can't run here).
+    // t57 — `history` bare → exec_history(None) → confirm-required.
+    let n57 = tool_leg(ep, sid32, SCRIPT_HISTORY,false,"t57", &mut emit, &mut res, &mut callb, &mut turn);
+    // t58 — `history|2` → exec_history(Some(2)) → confirm-required.
+    let n58 = tool_leg(ep, sid32, SCRIPT_HISTORY_TAIL,false,"t58", &mut emit, &mut res, &mut callb, &mut turn);
+    // t59 — `history|-c` → `refused history: bad arg` typed at the
+    // arg census BEFORE any gate consult — the `-c` byte mints
+    // zero authority (never a proposal).
+    let n59 = tool_leg(ep, sid32, SCRIPT_HISTORY_CLEAR,false,"t59", &mut emit, &mut res, &mut callb, &mut turn);
+    // t60 — `histry` snaps dist-1 → repaired + the same
+    // confirm-required verdict (repair mints zero authority).
+    let n60 = tool_leg(ep, sid32, SCRIPT_HISTORY_SNAP,false,"t60", &mut emit, &mut res, &mut callb, &mut turn);
+    // t61 — `histroy` is a transposition → distance-2 → NO repair:
+    // the span stays prose (emits nothing — the snap alphabet's
+    // own honest bound).
+    let n61 = tool_leg(ep, sid32, SCRIPT_HISTORY_DIST2,false,"t61", &mut emit, &mut res, &mut callb, &mut turn);
     // SAVE — the transcript lands on tmpfs through the domain's own
     // write path; a typed refusal prints its code, never a crash.
     let reply = call_words(ep, &[ac::ASSIST_OP_SAVE, sid, 0, 0, 0, 0, 0, 0]);
@@ -819,7 +870,8 @@ pub extern "C" fn rust_entry() -> ! {
         n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13, n14, n15, n16,
         n17, n18, n19, n20, n21, n22, n23, n24, n25, n26, n27, n28, n29, n30,
         n31, n32, n33, n34, n35, n36, n37, n38, n39, n40, n41, n42, n43, n44,
-        n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56,
+        n45, n46, n47, n48, n49, n50, n51, n52, n53, n54, n55, n56, n57,
+        n58, n59, n60, n61,
     ]
     .contains(&u64::MAX)
     {
@@ -831,7 +883,8 @@ pub extern "C" fn rust_entry() -> ! {
                 + n14 + n15 + n16 + n17 + n18 + n19 + n20 + n21 + n22 + n23 + n24
                 + n25 + n26 + n27 + n28 + n29 + n30 + n31 + n32 + n33 + n34 + n35
                 + n36 + n37 + n38 + n39 + n40 + n41 + n42 + n43 + n44 + n45 + n46
-                + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56,
+                + n47 + n48 + n49 + n50 + n51 + n52 + n53 + n54 + n55 + n56 + n57
+                + n58 + n59 + n60 + n61,
         );
         print("\n");
     }

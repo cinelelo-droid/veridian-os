@@ -167,7 +167,7 @@ mod tests {
         let l = ledger();
         let row = l
             .lines()
-            .find(|l| l.starts_with("| 42-rev |"))
+            .find(|l| l.starts_with("| 42-rev |") )
             .expect("42-rev row missing");
         for needle in ["SOUND", "F-42rev", "phase42 42-rev:"] {
             assert!(row.contains(needle), "42-rev row missing `{needle}`");

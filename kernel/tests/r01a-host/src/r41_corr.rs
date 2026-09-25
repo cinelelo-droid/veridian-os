@@ -399,7 +399,7 @@ mod tests {
             .expect("sign-off missing");
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41-corr |"))
+            .find(|l| l.starts_with("| 41-corr |") )
             .expect("ledger missing the 41-corr row");
         assert!(
             row.contains("done") && row.contains("phase41 41-corr:"),

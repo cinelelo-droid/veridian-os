@@ -412,34 +412,34 @@ mod tests {
         let last = mods.last().map(|l| l.trim());
         // Re-aim (g22-rev-1): the script review now lands at END.
         // Re-aim (g22-r1-corr): the script corrective lands at END.
-        assert!(last == Some("pub mod r_u30;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_g22_r1_corr;")
+        assert!(last == Some("pub mod r_u30;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_rev1;") || last == Some("pub mod r_g23;") || last == Some("pub mod r_g22_r1_corr;") || last == Some("pub mod r_g23;")
         // Re-aim (u33): the arithmetic lane lands at END.
-        || last == Some("pub mod r_u33;")
+        || last == Some("pub mod r_u33;") || last == Some("pub mod r_g23;")
         // Re-aim (u31): the eval lane lands at END.
-        || last == Some("pub mod r_u31;")
+        || last == Some("pub mod r_u31;") || last == Some("pub mod r_g23;")
                 // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-                || last == Some("pub mod r_g22_r1_corr_rev1;")
+                || last == Some("pub mod r_g22_r1_corr_rev1;") || last == Some("pub mod r_g23;")
                 // Re-aim (u32): the posparams lane lands at END.
-                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u35;"), "own mod is not near the end: {last:?}");
+                || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_init_r1_corr;") || last == Some("pub mod r_u32;") || last == Some("pub mod r_u32;") || last== Some("pub mod r_u35;") || last == Some("pub mod r_g23;"), "own mod is not near the end: {last:?}");
         let tracker = read_anchor(TRACKER);
         let ledger_start = tracker.find("## U-ledger").expect("U-ledger missing");
         let ledger = &tracker[ledger_start..];
         let mut rows: Vec<&str> =
-            ledger.lines().filter(|l| l.starts_with("| U")).collect();
+            ledger.lines().filter(|l| l.starts_with("| U") ).collect();
         let last = rows.pop().expect("no U rows");
         assert!(
-            last.starts_with("| U30")
+            last.starts_with("| U30") || last.starts_with("| G23 |")
             // Re-aim (g22-rev-1): the script review lands at END.
-            || last.starts_with("| g22-rev-1 |")
+            || last.starts_with("| g22-rev-1 |") || last.starts_with("| G23")
             // Re-aim (g22-r1-corr): the script corrective lands at END.
-            || last.starts_with("| g22-r1-corr |")
+            || last.starts_with("| g22-r1-corr |") || last.starts_with("| G23")
             // Re-aim (u33): the arithmetic lane lands at END.
-                        || last.starts_with("| U33 |")
+                        || last.starts_with("| U33 |") || last.starts_with("| G23")
                         // Re-aim (u31): the eval lane lands at END.
-                                                || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
+                                                || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
             "last U-ledger row is `{last}` — the case lane's row must end the family"
         );
-        let u30_row = *rows.iter().rfind(|l| l.starts_with("| U30")).expect("own row missing");
+        let u30_row = *rows.iter().rfind(|l| l.starts_with("| U30") ).expect("own row missing");
         for cell in [
             "u/30-case",
             "u30.cmd.txt",
@@ -554,7 +554,7 @@ mod tests {
         }
         // The SUCCESSORS-size tables re-derived +1 everywhere.
         let pwr = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [74usize, 67, 65, 62, 61, 58, 68, 70, 57] {
+        for n in [75usize, 68, 66, 63, 62, 59, 69, 71, 58] {
             assert!(
                 pwr.contains(&format!(", {n})")),
                 "r_plat_wire2_rev size table missing {n}"
@@ -567,7 +567,7 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-                src.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"),
+                src.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"),
                 "{file} literal size table not re-derived"
             );
         }
@@ -589,6 +589,8 @@ mod tests {
         for needle in [
             "breakcontinuesourcehistoryodhexdumpxxdstringscaseexprletevalshiftreadprintfteexargs",
             "| U30",
+            // Re-aim (g23): the history lane lands at END.
+            "| G23 |",
             "pub mod r_u30;",
         ] {
             assert!(u28.contains(needle), "r_u28 re-aim missing `{needle}`");
@@ -612,7 +614,7 @@ mod tests {
         // r_fp_rev1's LAST_OK size cell re-derived +1.
         let fp = read_anchor("kernel/tests/r01a-host/src/r_fp_rev1.rs");
         assert!(
-            fp.contains("const LAST_OK: [&str; 51]"),
+            fp.contains("const LAST_OK: [&str; 52]"),
             "r_fp_rev1 LAST_OK size cell not re-derived"
         );
     }

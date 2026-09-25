@@ -486,7 +486,7 @@ mod tests {
         let last = ledger
             .lines()
             .rev()
-            .find(|l| l.starts_with("| init-rev-1 |"))
+            .find(|l| l.starts_with("| init-rev-1 |") )
             .expect("no ledger rows");
         for needle in [
             "rev/init-1",
@@ -525,21 +525,21 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         assert!(
-            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;") || mods.last().map(|l| l.trim()) == Some("/* Re-aim (g23) */ pub mod r_g23;")
             // Re-aim (g22): the script lane lands at END.
-            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;")
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
             // Re-aim (u30): the case lane lands at END.
-                        || mods.last().map(|l| l.trim()) == Some("pub mod r_u30;")
+                        || mods.last().map(|l| l.trim()) == Some("pub mod r_u30;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
                         // Re-aim (g22-rev-1): the script review lands at END.
-                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;")
+                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
                                                 // Re-aim (g22-r1-corr): the script corrective lands at END.
-                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr;")
+                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22_r1_corr;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
                                                 // Re-aim (u33): the arithmetic lane lands at END.
-                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;")
+                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u33;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
                                                                                                 // Re-aim (u31): the eval lane lands at END.
-                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;")
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_u31;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;")
                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim())== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim())== Some("pub mod r_u35;"),
+                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim())== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_r1_corr;") || mods.last().map(|l| l.trim())== Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;"),
             "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
             mods.last()
         );

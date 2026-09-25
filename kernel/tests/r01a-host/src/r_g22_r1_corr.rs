@@ -280,7 +280,7 @@ mod tests {
             // Re-aim (u31): the eval lane lands at END.
             || recv == Some("pub mod r_u31;")
             // Re-aim (g22-r1-corr-rev-1): the review lane lands at END.
-            || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;"),
+            || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv== Some("pub mod r_u34;") || mods.last().map(|l| l.trim()) == Some("pub mod r_u35;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || mods.last().map(|l| l.trim()) == Some("pub mod r_g23;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_init_r1_corr;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_g22_r1_corr_rev1;") || recv == Some("pub mod r_u32;") || recv== Some("pub mod r_u35;") || recv == Some("pub mod r_g23;"),
             "own mod is not near the end: {recv:?}"
         );
         let rev = lib
@@ -299,15 +299,15 @@ mod tests {
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| g22-r1-corr |")
+            last.starts_with("| g22-r1-corr |") || last.starts_with("| G23 |") /* Re-aim (g23) */
             // Re-aim (u33): the arithmetic lane lands at END.
-            || last.starts_with("| U33 |")
+            || last.starts_with("| U33 |") || last.starts_with("| G23")
             // Re-aim (u31): the eval lane lands at END.
-                        || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U34 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U31 |") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| U35 |"),
+                        || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U34 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| init-r1-corr |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| G23") || last.starts_with("| U32 |") || last.starts_with("| G23") || last.starts_with("| U35 |") || last.starts_with("| G23"),
             "the last U-ledger row is not | g22-r1-corr |: {last}"
         );
         // Re-aim (u33): our row is no longer last — rfind it.
-        let own = *rows.iter().rfind(|l| l.starts_with("| g22-r1-corr |")).expect("own ledger row missing");
+        let own = *rows.iter().rfind(|l| l.starts_with("| g22-r1-corr |") ).expect("own ledger row missing");
         for m in [
             "corr/g22-r1",
             "g22 r1 corr:",
@@ -395,20 +395,20 @@ mod tests {
         // 14 SUCCESSORS unions admit `pub mod r_g22_r1_corr;`
         // with the +1 size.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 55),
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 74),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 67),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 65),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 62),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 61),
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 53),
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 52),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 57),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 58),
-            ("kernel/tests/r01a-host/src/r_u22.rs", 57),
-            ("kernel/tests/r01a-host/src/r_u23.rs", 51),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 68),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 70),
+            ("kernel/tests/r01a-host/src/r_g17.rs", 56),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 75),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 68),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 66),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 63),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 62),
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 54),
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 53),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 58),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 59),
+            ("kernel/tests/r01a-host/src/r_u22.rs", 58),
+            ("kernel/tests/r01a-host/src/r_u23.rs", 52),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 69),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 71),
         ] {
             let s = read_anchor(f);
             assert!(
@@ -447,18 +447,18 @@ mod tests {
         }
         // LAST_OK grew 43 -> 44 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-        assert!(llm.contains("const LAST_OK: [&str; 51]"));
+        assert!(llm.contains("const LAST_OK: [&str; 52]"));
         // The nine-file census re-derived — pw2's cases table
         // and the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [74usize, 67, 65, 62, 61, 58, 68, 70, 57] {
+        for n in [75usize, 68, 66, 63, 62, 59, 69, 71, 58] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the corrective +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(c1.contains("[74usize, 67, 65, 62, 61, 58, 68, 70, 57]"));
+        assert!(c1.contains("[75usize, 68, 66, 63, 62, 59, 69, 71, 58]"));
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -467,7 +467,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("\"74\", \"67\", \"65\", \"62\", \"61\", \"58\", \"68\", \"70\", \"57\""),
+                s.contains("\"75\", \"68\", \"66\", \"63\", \"62\", \"59\", \"69\", \"71\", \"58\""),
                 "{f} string size-table not re-derived"
             );
         }

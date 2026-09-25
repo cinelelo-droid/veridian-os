@@ -294,7 +294,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-corr-3 |"))
+            .find(|l| l.starts_with("| G-corr-3 |") )
             .expect("ledger missing the G-corr-3 row");
         for needle in [
             "M-G3-1",
