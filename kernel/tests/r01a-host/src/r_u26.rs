@@ -503,7 +503,9 @@ mod tests {
                 // Re-aim (u28): the `| U28` row may end the family.
                 || last.starts_with("| U28")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last.starts_with("| init-rev-1 |"),
+                                || last.starts_with("| init-rev-1 |")
+                                // Re-aim (g22): the script lane lands at END.
+                                                                || last.starts_with("| g22 |"),
             "last U-ledger row is `{last}` — the rc lane's row or a U successor's must end the family"
         );
         let own = rows
@@ -611,6 +613,8 @@ mod tests {
                     || lib[last_pos..].starts_with("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || lib[last_pos..].starts_with("pub mod r_g21;")
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_g22;")
                     || lib[last_pos..].starts_with("pub mod r_evid_corr;")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.

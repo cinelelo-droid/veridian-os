@@ -265,7 +265,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -322,6 +324,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -348,7 +352,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                || last.trim() == "pub mod r_g22;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -846,7 +852,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

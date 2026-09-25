@@ -1030,7 +1030,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     // Every permitted verb parses into its typed call; the prose
     // prefix before a tag is preserved (the client prints it as the
     // emission's own text).
-    let checks: [(&[u8], usize, tc::ToolParse); 38] = [
+    let checks: [(&[u8], usize, tc::ToolParse); 42] = [
         (
             b"[[tool:ls]]",
             0,
@@ -1274,9 +1274,33 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             })),
         ),
         // The malformed shapes stay prose: the space form, a
-        // two-field spec, a five-field spec, and an empty path.
-        (b"[[tool:edit tmp:x]]", 0, tc::ToolParse::Prose),
-        (b"[[tool:edit|tmp:x]]", 0, tc::ToolParse::Prose),
+        // two-field spec, a five-field spec, and an empty path. A
+        // prose verdict consumes the whole span — `plen` is
+        // `text.len()` by the grammar's own Prose arm (the g21
+        // cells read 0 and never ran; equal-or-greater: the row now
+        // pins the consume-all posture too).
+        (b"[[tool:edit tmp:x]]", 19, tc::ToolParse::Prose),
+        (b"[[tool:edit|tmp:x]]", 19, tc::ToolParse::Prose),
+        // The G.22 arm — `script|<lines>` carries the decoded
+        // line list verbatim: `;`-chains and real newlines both
+        // ride the span whole (the row decode happens at
+        // dispatch, never at the grammar).
+        (
+            b"[[tool:script|x=3; echo $x]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Script {
+                lines: "x=3; echo $x",
+            }),
+        ),
+        (
+            b"[[tool:script|a\nb]]",
+            0,
+            tc::ToolParse::Call(tc::ToolCall::Script { lines: "a\nb" }),
+        ),
+        // The malformed shapes stay prose: the space form, a
+        // bare `script`, and the empty `script|` payload.
+        (b"[[tool:script ls]]", 18, tc::ToolParse::Prose),
+        (b"[[tool:script|]]", 16, tc::ToolParse::Prose),
     ];
     for (text, plen, want) in checks {
         let (got_plen, got) = tc::parse_emission(text);
@@ -1372,6 +1396,17 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if &buf[..n] != b"edit|tmp:x|append|hello" {
         return Err("canonical edit echo minted a trailing pipe");
     }
+    // The G.22 arm's canonical echo is the line list verbatim —
+    // the spliced `t\n` turn and the gate's `confirm:script|…`
+    // re-wrap carry this normalized form (the FULL script text,
+    // never a summary).
+    let n = tc::canonical_call(
+        &tc::ToolCall::Script { lines: "x=3; echo $x" },
+        &mut buf,
+    );
+    if &buf[..n] != b"script|x=3; echo $x" {
+        return Err("canonical script echo is not the lines verbatim");
+    }
     // ── The G.18 sequence walk ────────────────────────────────
     // `parse_seq_at` steps each tag through the same grammar
     // verbatim: `next` carries the walk in order, prose between
@@ -1433,7 +1468,7 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     let mut scratch = [0u8; 96];
     // Case-fold, trim, snap, and the end-rebalance each admit —
     // every landed call carries its `repaired` note.
-    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 7] = [
+    let repairs: [(&[u8], tc::ToolCall, Option<(&[u8], &'static str, bool)>); 8] = [
         (
             b"[[tool:LS tmp:]]",
             tc::ToolCall::Ls(tc::NsSel::Tmpfs),
@@ -1479,6 +1514,14 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
             }),
             Some((b"edot", "edit", false)),
         ),
+        // `scropt` is distance-1 from `script` — the snap mints
+        // the same call the verb's own tag carries (the gate,
+        // never the ladder, owns the union census).
+        (
+            b"[[tool:scropt|ls tmp:]]",
+            tc::ToolCall::Script { lines: "ls tmp:" },
+            Some((b"scropt", "script", false)),
+        ),
     ];
     for (text, want_call, want_rep) in repairs {
         let tc::SeqRepair::Call {
@@ -1503,6 +1546,8 @@ fn c_tool_tag_grammar<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
         b"[[tool:zz",
         b"[[tool:edit]]",
         b"[[tool:edot]]",
+        b"[[tool:script|]]",
+        b"[[tool:scropt]]",
     ] {
         if tc::parse_seq_repair(text, 0, &mut scratch) != tc::SeqRepair::Bad {
             return Err("a non-repairable span left Bad");
@@ -1647,11 +1692,12 @@ fn c_tool_bounds<L: AssistLink>(_l: &mut L) -> Result<(), &'static str> {
     if !(2..=4).contains(&tc::TOOL_BUDGET) {
         return Err("TOOL_BUDGET outside the ruled 2..=4");
     }
-    // Re-aim (g21): the fileedit lane's gated verb joined (17).
+    // Re-aim (g22): the toolscript lane's verb joined (18).
     if tc::TOOL_VERBS
         != [
             "ls", "cat", "lookup", "ps", "status", "write", "df", "find", "grep",
-            "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit"
+            "wc", "head", "tail", "stat", "file", "mem", "memsearch", "edit",
+            "script"
         ]
     {
         return Err("the verb alphabet is not the permitted set");

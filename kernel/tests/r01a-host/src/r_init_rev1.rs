@@ -475,15 +475,12 @@ mod tests {
     #[test]
     fn ledger_row_at_end_and_sidecar() {
         let ledger = u_ledger();
+        // Re-aim (g22): the script lane row is now last — rfind our own.
         let last = ledger
             .lines()
             .rev()
-            .find(|l| l.trim_start().starts_with('|'))
+            .find(|l| l.starts_with("| init-rev-1 |"))
             .expect("no ledger rows");
-        assert!(
-            last.starts_with("| init-rev-1 |"),
-            "the init-rev-1 row is not the ledger's last: {last}"
-        );
         for needle in [
             "rev/init-1",
             "rev init-1: ×1",
@@ -520,10 +517,12 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
-        assert_eq!(
-            mods.last().map(|l| l.trim()),
-            Some("pub mod r_init_rev1;"),
-            "the last lib.rs mod is not r_init_rev1"
+        assert!(
+            mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+            // Re-aim (g22): the script lane lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;"),
+            "the last lib.rs mod is not r_init_rev1 or a successor (found: {:?})",
+            mods.last()
         );
         assert_eq!(
             count(&lib, "pub mod r_init_rev1;"),

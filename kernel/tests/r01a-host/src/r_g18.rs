@@ -319,7 +319,8 @@ mod tests {
         for m in [
             // Re-aim (g21): the edit grammar rows joined the
             // census — checks now 38.
-            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
+            // Re-aim (g22): the script rows land in place (42).
+            "letchecks:[(&[u8],usize,tc::ToolParse);42]=[",
             "b\"[[tool:mem]][[tool:df]]\"",
             "b\"[[tool:mem]][[tool:zzz]]\"",
             "tc::SeqStep::Call{next:n1,call:c1}=tc::parse_seq_at(multi,0)",
@@ -370,6 +371,8 @@ mod tests {
                 || last.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
                 // Re-aim (vfs-rev-1): the review lane's `| vfs-rev-1 |` row lands at END — admitted here.
                 || last.starts_with("| shared-rev-1") || last.starts_with("| vfs-rev-1")
@@ -393,7 +396,9 @@ mod tests {
                 // Re-aim (vfs3-rev-1): the vfs3 review row lands at END.
                 || last.starts_with("| vfs3-rev-1 |")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || last.starts_with("| init-rev-1 |"),
+                                || last.starts_with("| init-rev-1 |")
+                                // Re-aim (g22): the script lane lands at END.
+                                                                || last.starts_with("| g22 |"),
             "the last U-ledger row is not the g18 lane's or a successor's: {last}"
         );
         let mine = rows
@@ -515,6 +520,8 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last == Some("pub mod r_g22;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -541,7 +548,9 @@ mod tests {
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last == Some("pub mod r_vfs3_rev1;")
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                || last == Some("pub mod r_init_rev1;"),
+                                                                                                                                                                || last == Some("pub mod r_init_rev1;")
+                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;"),
             "the last module is not r_g18's or a successor's (found: {last:?})"
         );
         // And it sits after the plat-wire-2 module.

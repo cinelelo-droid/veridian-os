@@ -193,7 +193,7 @@ mod tests {
         // Re-aim (u25): unioned merge fallout collapsed —
         // `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): the rc lane lands at END.
-        const SUCCESSORS: [&str; 51] = [
+        const SUCCESSORS: [&str; 52] = [
             "pub mod r_plat_rev1;",
             "pub mod r_plat_wire1;",
             "pub mod r_u21;",
@@ -280,6 +280,8 @@ mod tests {
     "pub mod r_vfs3_rev1;",
     // Re-aim (init-rev-1): the init review mod lands at END.
     "pub mod r_init_rev1;",
+    // Re-aim (g22): the script lane mod lands at END.
+    "pub mod r_g22;",
 ];
 for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
@@ -378,7 +380,9 @@ for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > min
                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                 || line.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |"),
                     "ledger row after | pci-r1-corr | not whitelisted: {line}"
                 );
             }

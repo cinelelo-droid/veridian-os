@@ -135,7 +135,8 @@ mod tests {
             "TOOL_TAG_MAX:usize=96",
             "TOOL_BUDGET:u32=4",
             // Re-aim (g21): the fileedit lane's gated verb joined.
-            "TOOL_VERBS:[&str;17]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]",
+            // Re-aim (g22): script joined the alphabet (18).
+            "TOOL_VERBS:[&str;18]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]",
             "_=>ToolParse::Prose",
         ] {
             assert!(f.contains(m), "assist_toolcall changed at {m}");
@@ -200,7 +201,9 @@ mod tests {
                 || next_row.unwrap().starts_with("| G")
                 || next_row.unwrap().starts_with("| a-")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || next_row.unwrap().starts_with("| init-rev-1 |"),
+                                || next_row.unwrap().starts_with("| init-rev-1 |")
+                                // Re-aim (g22): the script lane lands at END.
+                                                                || next_row.unwrap().starts_with("| g22 |"),
             "an unexpected G-ledger row follows G13: {next_row:?}"
         );
         for needle in [

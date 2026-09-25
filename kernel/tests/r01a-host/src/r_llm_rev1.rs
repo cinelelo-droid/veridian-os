@@ -289,7 +289,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
@@ -358,6 +360,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -384,7 +388,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                || last.trim() == "pub mod r_g22;",
             "the last mod is not r_llm_rev1's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -858,13 +864,13 @@ mod tests {
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
         // Re-aim (g21): the edit arm's own propose rides the
         // same gate site — two gated verbs, one gate.
-        assert_eq!(urt.matches("gate.propose(").count(), 2);
+        assert_eq!(urt.matches("gate.propose(").count(), 3); // Re-aim (g22): script arm proposes too
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
         // Alphabet sizes pinned — the union census is 23 verbs.
         assert!(tc.contains("pubconstTOOL_RUN_VERBS:[&str;9]"));
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
-        assert!(tc.contains("pubconstTOOL_VERBS:[&str;17]"));
+        assert!(tc.contains("pubconstTOOL_VERBS:[&str;18]") /* Re-aim (g22) */);
         assert_eq!(tc.matches("fnrun_verb_union(").count(), 1);
         // Bounds constants — the staging + grammar bounds.
         assert!(tc.contains("TOOL_RUN_CHAIN_MAX:usize=8"));

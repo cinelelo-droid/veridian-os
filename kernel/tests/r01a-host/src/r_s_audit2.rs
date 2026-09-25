@@ -637,7 +637,8 @@ mod tests {
         let gate = flat(&read_anchor(TOOLCALL_GATE));
         for needle in [
             // Re-aim (g21): the fileedit lane's gated verb joined.
-            "pubconstTOOL_VERBS:[&str;17]",
+            // Re-aim (g22): script joined the alphabet (18).
+            "pubconstTOOL_VERBS:[&str;18]",
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -689,6 +690,8 @@ mod tests {
                 || last_row.contains("| audit-fp-1 |")
                 // Re-aim (g21): the lane row lands at END.
                 || last_row.contains("| g21 |")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last_row.contains("| g22 |")
                 || last_row.contains("| a-evid-corr |")
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -715,7 +718,9 @@ mod tests {
                                                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                                                                                 || last_row.contains("| vfs3-rev-1 |")
                                                                                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_row.contains("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_row.contains("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last_row.contains("| g22 |"),
             "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);

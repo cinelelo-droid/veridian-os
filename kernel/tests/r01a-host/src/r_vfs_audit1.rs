@@ -135,6 +135,8 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
+                    // Re-aim (g22): the toolscript row lands at END.
+                    || last.starts_with("| g22 |")
                     || last.starts_with("| a-evid-corr |")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -159,7 +161,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
             "the last U-ledger row is not | audit-vfs-1 |: {last}"
         );
         // Re-aim (a-vfs-corr): the cells census targets this
@@ -218,6 +222,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -244,7 +250,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                || last.trim() == "pub mod r_g22;",
             "the last lib.rs mod is not r_vfs_audit1"
         );
     }

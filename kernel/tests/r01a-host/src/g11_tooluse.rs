@@ -69,7 +69,8 @@ mod tests {
             "TOOL_TURN_PREFIX:&[u8]=b\"t\\n\"",
             "TOOL_ROW_MAX:u32=16",
             // Re-aim (g21): the fileedit lane's gated verb joined.
-            "TOOL_VERBS:[&str;17]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\"]",
+            // Re-aim (g22): script joined the alphabet (18).
+            "TOOL_VERBS:[&str;18]=[\"ls\",\"cat\",\"lookup\",\"ps\",\"status\",\"write\",\"df\",\"find\",\"grep\",\"wc\",\"head\",\"tail\",\"stat\",\"file\",\"mem\",\"memsearch\",\"edit\",\"script\"]",
             "TOOL_REFUSED_PREFIX:&[u8]=b\"refusedcode=\"",
             "TOOL_REFUSED_ABSENT:&[u8]=b\"refusedabsent\"",
             "enumNsSel{Both,Tmpfs,Vfs,}",

@@ -357,7 +357,9 @@ mod tests {
                 next_row.starts_with("| U")
                     || next_row.starts_with("| g")
                     // Re-aim (init-rev-1): the init review lane row lands at END.
-                    || next_row.starts_with("| init-rev-1 |"),
+                    || next_row.starts_with("| init-rev-1 |")
+                    // Re-aim (g22): the script lane lands at END.
+                                        || next_row.starts_with("| g22 |"),
                 "an unexpected U-ledger row follows U13: {next_row:?}"
             );
         }

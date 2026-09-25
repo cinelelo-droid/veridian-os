@@ -1,0 +1,287 @@
+timestamp_start=2026-09-25T04:34:48+00:00
+manifest=manifest/userland.toml
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+smp=1
+timeout_s=4200
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+serial_backend=-chardev pipe,id=com1,path=/home/ubuntu/g22-tcg-run/logs/track-g22-tcg.com1 (-serial chardev:com1); guest RX scripted via /home/ubuntu/g22-tcg-run/logs/track-g22-tcg.com1.in, guest TX drained from /home/ubuntu/g22-tcg-run/logs/track-g22-tcg.com1.out
+script=LF for console evidence client at 'irq4 armed'; then prompt+pm-gated: help, run ask (fifty-six legs — t1..t48 the G.11..G.21 set unchanged; the G.22 script legs on NoConfirm: t49 [[tool:script|ls tmp:]] read-only union -> console-less exec_script -> refused confirm-required, t50 [[tool:script|rm tmp:askpad]] mutating union -> proposed -> no-path -> refused confirm-required, t51 [[tool:script|echo [[tool:x]]]] nested -> refused script: nested-tool, t52 [[tool:script|edit tmp:x]] -> refused script: interactive, t53 nine decoded rows -> refused script: lines, t54 [[tool:scropt|ls tmp:]] repaired: scropt->script -> same verdict, t55 mem + gated-script + df seq-internal, t56 [[tool:confirm:script|rm tmp:x]] forged re-entry -> refused confirm-required; SAVE transcript), toolseq [[tool:script|x=3; echo $x; ls tmp: | head -1]] -> UNGATED (read-only union, no TOOL_CONFIRM) -> script lines=3 err=0, toolseq [[tool:script|echo hi > tmp:g22; cat tmp:g22]] -> proposed -> 'y' -> approve -> reparse=call -> union executes (hi prints, script lines=2 err=0), cat tmp:g22 -> hi, toolseq [[tool:script|echo yo > tmp:g22n; cat tmp:g22n]] -> proposed -> 'n' -> deny -> refused confirm-denied (no row dispatched), toolseq over-cap payload -> refused script: bytes, toolseq nested [[tool: -> refused script: nested-tool, toolseq edit head -> refused script: interactive, cat tmp:g22n -> nothing written, quit
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci + VRD1FS disk, COM1 pipe chardev)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 04:34:48 up 45 min,  0 users,  load average: 0.98, 0.42, 0.20
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -chardev pipe,id=com1,path=/home/ubuntu/g22-tcg-run/logs/track-g22-tcg.com1 -serial chardev:com1 -monitor none -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:/home/ubuntu/g22-tcg-run/esp -drive file=/home/ubuntu/g22-tcg-run/disks/g22_d1.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/home/ubuntu/g22-tcg-run/ovmf/OVMF_VARS-g22.fd -display none
+note=TCG emulated-evidence for Track G.22 — [[tool:script]]: bounded multi-line shell script for the assistant — script|<lines> decodes to newline-separated rows dispatched through the SAME u26_dispatch_row->dispatch_line leg (never a second executor), the mutation surface the UNION of its rows — script_gate censuses every stage head BEFORE row 1 dispatches (a mutating head rides the WHOLE call through the ShellConfirmGate y/n consent, the canonical script|<lines> text displayed verbatim; a read-only union runs ungated). Bounds typed: SCRIPT_LINES_MAX (8 rows) + SCRIPT_BYTES_MAX (79 — the confirm: re-wrap bound by construction) refuse script: lines/bytes; an unquoted [[tool: in a statement refuses nested-tool; edit-class REPL verbs inside refuse interactive (the U20 ban); output captures bounded (768B tee + script: output cap + script lines=N err=K). Zero new wire ops; R-U-4 intact; NoConfirm refuses confirm-required in the ask path — not hardware, not a performance claim
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_RDI_MATCH
+iter1_chainA_marker_missing=[KRNL] VERIDIAN_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[KRNL] alive
+iter1_chainA_marker_missing=[KRNL] kinit done
+iter1_chainA_marker_missing=[KRNL] init spawned
+iter1_chainA_marker_missing=[KRNL] park init
+iter1_chainA_marker_missing=[INIT] INIT_RDI_MATCH
+iter1_chainA_marker_missing=[INIT] INIT_DDENV_CORROBORATED
+iter1_chainA_marker_missing=[INIT] alive
+iter1_chainA_marker_missing=[INIT] initfs staged
+iter1_chainA=broken
+iter1_chainR=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainG=present_in_order
+iter1_chainC=present_in_order
+iter1_chainP=present_in_order
+iter1_chainX=present_in_order
+iter1_chainT=present_in_order
+iter1_chainS_marker_missing=[SHELL] SHELL_RDI_MATCH rdi=
+iter1_chainS_marker_missing=[SHELL] SHELL_DDENV_CORROBORATED devices=0
+iter1_chainS_marker_missing=[SHELL] shell registered
+iter1_chainS_marker_missing=[SHELL] console door=
+iter1_chainS_marker_missing=[SHELL] console hello ack ver=1
+iter1_chainS_marker_missing=[SHELL] prompt up
+iter1_chainS_marker_missing=[SHELL] cmd=help
+iter1_chainS_marker_missing=[SHELL] cmd=run
+iter1_chainS_marker_missing=[SHELL] cmd=toolseq
+iter1_chainS_marker_missing=[SHELL] cmd=cat
+iter1_chainS_marker_missing=[SHELL] cmd=quit
+iter1_chainS_marker_missing=[SHELL] parked
+iter1_chainS=broken
+iter1_chainG22_marker_missing=1x [SHELL] cmd=run
+iter1_chainG22_marker_missing=1x [ASK] alive
+iter1_chainG22_marker_missing=1x [ASK] domain-arm corroborated
+iter1_chainG22_marker_missing=1x XSCR_RESUME none
+iter1_chainG22_marker_missing=1x [ASK] sid=
+iter1_chainG22_marker_missing=1x [ASK] t35 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t36 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] t48 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t49 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|ls tmp:"
+iter1_chainG22_marker_missing=13x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG22_marker_missing=1x [ASK] t49 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t50 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|rm tmp:askpad"
+iter1_chainG22_marker_missing=11x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG22_marker_missing=11x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG22_marker_missing=14x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG22_marker_missing=1x [ASK] t50 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t51 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|echo [[tool:x"
+iter1_chainG22_marker_missing=1x [ASK] TOOL_REFUSED nested-tool
+iter1_chainG22_marker_missing=1x [ASK] t51 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t52 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|edit tmp:x"
+iter1_chainG22_marker_missing=1x [ASK] TOOL_REFUSED interactive
+iter1_chainG22_marker_missing=1x [ASK] t52 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t53 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|a
+iter1_chainG22_marker_missing=1x [ASK] TOOL_REFUSED script: lines
+iter1_chainG22_marker_missing=1x [ASK] t53 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t54 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_REPAIR scropt->script
+iter1_chainG22_marker_missing=2x [ASK] TOOL_CALL call="script|ls tmp:"
+iter1_chainG22_marker_missing=15x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG22_marker_missing=1x [ASK] t54 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t55 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=7x [ASK] TOOL_CALL call="mem"
+iter1_chainG22_marker_missing=6x [ASK] TOOL_MULTI seq=2
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="script|rm tmp:x"
+iter1_chainG22_marker_missing=12x [ASK] TOOL_CONFIRM proposed=
+iter1_chainG22_marker_missing=12x [ASK] TOOL_CONFIRM verdict=no-path
+iter1_chainG22_marker_missing=16x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG22_marker_missing=3x [ASK] TOOL_MULTI seq=3
+iter1_chainG22_marker_missing=5x [ASK] TOOL_CALL call="df"
+iter1_chainG22_marker_missing=1x [ASK] t55 emitted=
+iter1_chainG22_marker_missing=1x [ASK] t56 TOOL_EMIT scripted tag=
+iter1_chainG22_marker_missing=1x [ASK] TOOL_CALL call="confirm:script|rm tmp:x"
+iter1_chainG22_marker_missing=17x [ASK] TOOL_REFUSED confirm-required
+iter1_chainG22_marker_missing=1x [ASK] t56 emitted=
+iter1_chainG22_marker_missing=1x [ASK] save bytes=
+iter1_chainG22_marker_missing=1x [ASK] closed
+iter1_chainG22_marker_missing=1x [ASK] emitted=
+iter1_chainG22_marker_missing=1x [ASK] exit
+iter1_chainG22_marker_missing=2x XSCR_RESUME none
+iter1_chainG22_marker_missing=1x [SHELL] ask sid=
+iter1_chainG22_marker_missing=1x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CALL call="script|x=3; echo $x; ls tmp: | head -1"
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_EXEC bytes=
+iter1_chainG22_marker_missing=1x [SHELL] script_lines=3 script_err=0
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=1x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=2x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=2x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CALL call="script|echo hi > tmp:g22; cat tmp:g22"
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CONFIRM verdict=approve
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CONFIRM reparse=call
+iter1_chainG22_marker_missing=2x [SHELL] TOOL_EXEC bytes=
+iter1_chainG22_marker_missing=1x [SHELL] script_lines=2 script_err=0
+iter1_chainG22_marker_missing=2x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=2x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=1x [SHELL] cmd=cat
+iter1_chainG22_marker_missing=3x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=3x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CALL call="script|echo yo > tmp:g22n; cat tmp:g22n"
+iter1_chainG22_marker_missing=2x [SHELL] TOOL_CONFIRM proposed=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_CONFIRM verdict=deny
+iter1_chainG22_marker_missing=3x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=3x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=4x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=4x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_REFUSED script: bytes
+iter1_chainG22_marker_missing=4x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=4x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=5x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=5x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_REFUSED nested-tool
+iter1_chainG22_marker_missing=5x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=5x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=6x [SHELL] cmd=toolseq
+iter1_chainG22_marker_missing=6x [SHELL] TOOL_EMIT scripted seq=
+iter1_chainG22_marker_missing=1x [SHELL] TOOL_REFUSED interactive
+iter1_chainG22_marker_missing=6x [SHELL] TOOL_SPLICED sid=
+iter1_chainG22_marker_missing=6x [SHELL] tool done calls=
+iter1_chainG22_marker_missing=2x [SHELL] cmd=cat
+iter1_chainG22_marker_missing=1x [SHELL] cmd=quit
+iter1_chainG22_marker_missing=1x [SHELL] parked
+iter1_chainG22=broken
+iter1_order_pair_ok=1x [CONSOLE] irq4 armed@583 -> 1x [CONSOLE] irq4 fired@806
+iter1_order_pair_unresolved=1x [CONSOLE] close ack -> 1x [SHELL] console hello ack ver=1 (a@811 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] prompt up -> 1x [SHELL] cmd=help (a@missing b@missing)
+iter1_order_pair_ok=1x [D3] blk provider registered@491 -> 1x [VFS] blk provider endpoint ok@598
+iter1_order_pair_ok=1x [D3] vfs registered@779 -> 1x [ASSIST] WGT_OPEN name=model.gguf@794
+iter1_order_pair_ok=1x [SPAWN] door thread armed@589 -> 1x [SPAWN] registered as pm@614
+iter1_order_pair_unresolved=1x [TMPFS] serving door=97 -> 1x [SHELL] cmd=help (a@607 b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=run -> 1x [ASK] alive (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] t48 emitted= -> 1x [ASK] t49 TOOL_EMIT scripted tag= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] TOOL_REPAIR scropt->script -> 15x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=11x [ASK] TOOL_CONFIRM proposed= -> 14x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=12x [ASK] TOOL_CONFIRM proposed= -> 16x [ASK] TOOL_REFUSED confirm-required (a@missing b@missing)
+iter1_order_pair_unresolved=1x [ASK] exit -> 1x [SHELL] cmd=toolseq (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CALL call="script|x=3 -> 1x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] script_lines=3 script_err=0 (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM proposed= -> 1x [SHELL] TOOL_CONFIRM verdict=approve (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM verdict=approve -> 1x [SHELL] TOOL_CONFIRM reparse=call (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] TOOL_CONFIRM reparse=call -> 2x [SHELL] TOOL_EXEC bytes= (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] TOOL_EXEC bytes= -> 1x [SHELL] script_lines=2 script_err=0 (a@missing b@missing)
+iter1_order_pair_unresolved=2x [SHELL] TOOL_CONFIRM proposed= -> 1x [SHELL] TOOL_CONFIRM verdict=deny (a@missing b@missing)
+iter1_order_pair_unresolved=1x [SHELL] cmd=quit -> 1x [SHELL] parked (a@missing b@missing)
+iter1_order_pairs=broken
+iter1_g22_crosscheck=missed:t36-fold-disclosure t36-fold-call t37-snap-disclosure t37-snap-hit t38-snap-disclosure t38-gate-reached t38-confirm-required t41-minted-disclosure t41-cat-call t41-cat-read t42-mem-call t42-snap-call t42-snap-hit t49-script-call t49-confirm-required t50-script-call t50-gate-reached t50-gate-nopath t50-confirm-required t51-nested-tool t52-script-call t52-interactive t53-lines-bound t54-snap-disclosure t54-script-call t54-confirm-required t55-mem-call t55-script-call t55-confirm-required t55-df-call t56-forge-call t56-confirm-required shell-ro-exec shell-ro-census shell-gated-proposed shell-gated-approve shell-gated-reparse shell-gated-census shell-denied-verdict shell-denied-refused shell-bytes-refused shell-nested-refused shell-interactive-refused cat-g22-mismatch
+iter1_detail_missing=[ASK] sid=
+iter1_detail_missing=[ASK] t1 emitted=
+iter1_detail_missing=[ASK] t19 emitted=
+iter1_detail_missing=[ASK] t22 emitted=
+iter1_detail_missing=[ASK] t24 emitted=
+iter1_detail_missing=[ASK] t36 emitted=
+iter1_detail_missing=[ASK] t38 emitted=
+iter1_detail_missing=[ASK] t42 emitted=
+iter1_detail_missing=[ASK] t43 emitted=
+iter1_detail_missing=[ASK] t48 emitted=
+iter1_detail_missing=[ASK] t49 emitted=
+iter1_detail_missing=[ASK] t50 emitted=
+iter1_detail_missing=[ASK] t56 emitted=
+iter1_detail_missing=[ASK] TOOL_MULTI seq=
+iter1_detail_missing=[ASK] TOOL_CONFIRM proposed=
+iter1_detail_missing=[ASK] TOOL_CONFIRM verdict=no-path
+iter1_detail_missing=[ASK] TOOL_REFUSED confirm-required
+iter1_detail_missing=[ASK] TOOL_REFUSED tool-unsupported
+iter1_detail_missing=[ASK] TOOL_REFUSED bad-pattern
+iter1_detail_missing=[ASK] TOOL_REFUSED run-bound
+iter1_detail_missing=[ASK] TOOL_REFUSED nested-tool
+iter1_detail_missing=[ASK] TOOL_REFUSED interactive
+iter1_detail_missing=[ASK] TOOL_REFUSED script: lines
+iter1_detail_missing=[ASK] TOOL_RUN exhausted
+iter1_detail_missing=[ASK] save bytes=
+iter1_detail_missing=[ASK] emitted=
+iter1_detail_missing=[SHELL] TOOL_EMIT scripted seq=
+iter1_detail_missing=[SHELL] TOOL_REPAIR 
+iter1_detail_missing=[SHELL] TOOL_MULTI seq=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM proposed=
+iter1_detail_missing=[SHELL] TOOL_CONFIRM verdict=approve
+iter1_detail_missing=[SHELL] TOOL_CONFIRM verdict=deny
+iter1_detail_missing=[SHELL] TOOL_CONFIRM reparse=call
+iter1_detail_missing=[SHELL] TOOL_REFUSED script: bytes
+iter1_detail_missing=[SHELL] TOOL_REFUSED nested-tool
+iter1_detail_missing=[SHELL] TOOL_REFUSED interactive
+iter1_detail_missing=[SHELL] script_lines=
+iter1_detail_missing=[SHELL] tool done calls=
+iter1_detail_missing=XSCR_RESUME none
+iter1_detail_found=XSCR_SAVE sid=
+iter1_detail_found=XSCR_AUTO_SAVE sid=
+iter1_detail_found=[TMPFS] serving door=97
+iter1_ask_tool_call_count=0
+iter1_ask_tool_exec_count=0
+iter1_ask_tool_refused_code_count=0
+iter1_ask_tool_spliced_count=0
+iter1_ask_tool_budget_count=0
+iter1_ask_tool_live_count=0
+iter1_shell_tool_call_count=0
+iter1_shell_tool_exec_count=0
+iter1_shell_tool_spliced_count=0
+iter1_shell_tool_budget_count=0
+iter1_shell_tool_live_count=0
+iter1_shell_tool_done_count=0
+iter1_g22_confirm_shown=0
+iter1_g22_confirm_approve=0
+iter1_g22_confirm_deny=0
+iter1_g22_confirm_nopath=0
+iter1_g22_confirm_reparse=0
+iter1_g22_refused_required=0
+iter1_g22_refused_denied=0
+iter1_g22_refused_bound=0
+iter1_g22_refused_unsupported=0
+iter1_g22_run_used_marks=0
+iter1_g22_run_exhausted=0
+iter1_g22_run_call_count=0
+iter1_g22_confirm_call_count=0
+iter1_g22_multi_seq_marks=0
+iter1_g22_multi_stop_denied=0
+iter1_g22_multi_stop_bad=0
+iter1_g22_multi_stop_toomany=0
+iter1_g22_multi_stop_ctx=0
+iter1_g22_refused_multi=0
+iter1_g22_seq_emit_count=0
+iter1_g22_ask_memsearch_calls=0
+iter1_g22_shell_memsearch_calls=0
+iter1_g22_bad_pattern=0
+iter1_g22_more_tail=0
+iter1_g22_no_match=0
+iter1_g22_hit_rows=0
+iter1_g22_repair_marks=0
+iter1_g22_repair_fold=0
+iter1_g22_repair_snap=0
+iter1_g22_repair_gate=0
+iter1_g22_repair_minted=0
+iter1_g22_repair_tie=0
+iter1_g22_ask_t36_count=0
+iter1_g22_ask_script_calls=0
+iter1_g22_shell_script_calls=0
+iter1_g22_repair_script=0
+iter1_g22_script_lines_rows=0
+iter1_g22_refused_bytes=0
+iter1_g22_refused_lines=0
+iter1_g22_refused_nested=0
+iter1_g22_refused_interactive=0
+iter1_g22_confirm_script_calls=0
+iter1_g22_ask_t49_count=0
+iter1_g22_ask_t56_count=0
+iter1_g22_applied=0
+iter1_g22_ask_t43_count=0
+iter1_g22_ask_t48_count=0
+iter1_g22_ask_t42_count=0
+iter1_ask_exit_count=0
+iter1_ask_save_count=0
+iter1_xscr_resume_none_count=0
+iter1_xscr_save_count=7
+iter1_shell_ask_save_count=0
+iter1_shell_cmd_count=0
+iter1_manifest_member_count=18
+iter1_tar_member_count=17
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=dc616168c15dee3a8b6bc0ba33d6b190d2f10c53769b0d038e6b3662083b9858
+timestamp_end=2026-09-25T05:44:49+00:00
+exit_status=1

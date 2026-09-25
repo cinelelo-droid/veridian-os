@@ -501,7 +501,9 @@ mod tests {
                 || last.starts_with("| i") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| plat-") ||
                 last.starts_with("| cap-") || last.starts_with("| plat-") || last.starts_with("| pci-") || last.starts_with("| mem-") || last.starts_with("| audit-") || last.starts_with("| a-") || last.starts_with("| i") || last.starts_with("| U") || last.starts_with("| g")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                || last.starts_with("| init-rev-1 |"),
+                || last.starts_with("| init-rev-1 |")
+                // Re-aim (g22): the script lane lands at END.
+                                || last.starts_with("| g22 |"),
             "the last U-ledger row is `{}`, expected `| i1-corr2 |` or a same-family successor",
             last
         );
@@ -527,7 +529,9 @@ mod tests {
                 || rows[idx - 1].starts_with("| a-")
                 || rows[idx - 1].starts_with("| i-")
                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                || rows[idx - 1].starts_with("| init-rev-1 |"),
+                                || rows[idx - 1].starts_with("| init-rev-1 |")
+                                // Re-aim (g22): the script lane lands at END.
+                                                                || rows[idx - 1].starts_with("| g22 |"),
             "the row before i1-corr2 is `{}`, expected the i-rev-1 row or a same-family row",
             rows[idx - 1]
         );

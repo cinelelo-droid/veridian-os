@@ -112,6 +112,8 @@ mod tests {
                 || last.starts_with("| g20")
                 // Re-aim (g21): the fileedit lane's row may end.
                 || last.starts_with("| g21")
+                // Re-aim (g22): the toolscript row lands at END.
+                || last.starts_with("| g22")
                 // Re-aim (a-shared-corr): the corrective's row may end.
                 || last.starts_with("| a-")
                 // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |` row may end.
@@ -138,7 +140,9 @@ mod tests {
                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
             "the last U-ledger row is not llm-r1-rev's or a successor's: {last}"
         );
         let corr_pos = ledger
@@ -218,6 +222,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last.trim() == "pub mod r_g22;"
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last.trim() == "pub mod r_fp_rev1;" || last.trim() == "pub mod r_shell_rev1;" || last.trim() == "pub mod r_init_corr1;" /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -244,7 +250,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last.trim() == "pub mod r_vfs3_rev1;"
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                || last.trim() == "pub mod r_init_rev1;",
+                                                                                || last.trim() == "pub mod r_init_rev1;"
+                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                || last.trim() == "pub mod r_g22;",
             "the last mod is not r_llm_r1_rev's or a successor's: {last}"
         );
         let corr_pos = lib
@@ -578,7 +586,7 @@ mod tests {
         assert_eq!(urt.matches("run_line_ok(line)").count(), 1);
         // Re-aim (g21): the edit arm's own propose rides the
         // same gate site — two gated verbs, one gate.
-        assert_eq!(urt.matches("gate.propose(").count(), 2);
+        assert_eq!(urt.matches("gate.propose(").count(), 3); // Re-aim (g22): script arm proposes too
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let shell = flat(&read_anchor(SHELL));
         assert!(shell.contains("fncon_write_escaped(con:u64,line:&[u8])"));
@@ -695,7 +703,7 @@ mod tests {
         // table now reads the post-review sizes.
         // Re-aim (evid-rev-1): unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in ["63", "56", "54", "51", "50", "47", "57", "59", "46"] {
+        for n in ["64", "57", "55", "52", "51", "48", "58", "60", "47"] {
             assert!(pwr.contains(&format!("\", {n}),")), "size table missing {n}");
         }
     }

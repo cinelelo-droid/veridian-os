@@ -98,8 +98,9 @@ mod tests {
     fn verb_census_and_bounds_verbatim() {
         use crate::assist_toolcall as tc;
 
-        // Re-aim (g21): the fileedit lane's gated verb joined.
-        assert_eq!(tc::TOOL_VERBS.len(), 17, "TOOL_VERBS drifted off 17");
+        // Re-aim (g22): the toolscript lane's verb joined (18).
+        assert_eq!(tc::TOOL_VERBS.len(), 18, "TOOL_VERBS drifted off 18");
+        assert!(tc::TOOL_VERBS.contains(&"script"), "script left the alphabet");
         assert!(
             tc::TOOL_VERBS.contains(&"memsearch"),
             "memsearch left the observation census"
@@ -399,7 +400,8 @@ mod tests {
         for m in [
             // Re-aim (g21): the edit grammar rows joined the
             // census — checks now 38.
-            "letchecks:[(&[u8],usize,tc::ToolParse);38]=[",
+            // Re-aim (g22): the script rows land in place (42).
+            "letchecks:[(&[u8],usize,tc::ToolParse);42]=[",
             "b\"[[tool:memsearch|pie]]\"",
             "b\"[[tool:memsearch|]]\"",
             "b\"pre[[tool:memsearch|likespie]]\"",
@@ -466,6 +468,8 @@ mod tests {
                     || last.starts_with("| audit-fp-1 |")
                     // Re-aim (g21): the lane row lands at END.
                     || last.starts_with("| g21 |")
+                    // Re-aim (g22): the toolscript row lands at END.
+                    || last.starts_with("| g22 |")
                     || last.starts_with("| a-evid-corr |")
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
@@ -490,7 +494,9 @@ mod tests {
                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                 || last.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                || last.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || last.starts_with("| g22 |"),
             "the last U-ledger row is not | g19 |: {last}"
         );
         // Re-aim (audit-shared-1): content cells pin the g19 row
@@ -614,6 +620,8 @@ mod tests {
                     || last == Some("pub mod r_fp1;")
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last == Some("pub mod r_g21;")
+                    // Re-aim (g22): the toolscript lane lands at END.
+                    || last == Some("pub mod r_g22;")
                     // Re-aim (fp-rev-1): the review lane lands at END.
                     || last == Some("pub mod r_fp_rev1;") || last == Some("pub mod r_shell_rev1;") || last == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                     // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -640,7 +648,9 @@ mod tests {
                                         // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                 || last == Some("pub mod r_vfs3_rev1;")
                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                || last == Some("pub mod r_init_rev1;"),
+                                                                                                                                                                || last == Some("pub mod r_init_rev1;")
+                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                || last == Some("pub mod r_g22;"),
             "the last module is not r_g19's or a successor's (found: {last:?})"
         );
         // And it sits after the g18 corrective lane's module.
@@ -724,7 +734,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -734,7 +744,7 @@ mod tests {
         // Re-aim (merged): every union grew +2 vs this lane's cut.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"));
+        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
         // The merged-truth LoC cells for the touched files re-
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.

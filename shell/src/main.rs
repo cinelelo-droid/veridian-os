@@ -151,6 +151,34 @@ fn con_write(con: u64, bytes: &[u8]) -> bool {
         }
         return true;
     }
+    // G.22: while a `[[tool:script|…]]` call dispatches its rows,
+    // con_write is the script's capture door — every output byte
+    // (per-line typed refusals included) TEES into `SCRIPT_OUT`,
+    // bounded, while the wire write still happens below: the
+    // operator watches the script run live exactly like
+    // `exec_line`'s output, and the caller's bounded copy splices
+    // into the tool result. An overflow marks `SCRIPT_OFLOW` and
+    // keeps teeing what fits so the verb finishes in place — the
+    // `script: output cap` row lands at the result's tail after
+    // the run — typed, never a silent truncation. The arm sits
+    // AFTER the pipe/subst doors so a stage's or span's own
+    // capture keeps its own buffer (a `a | b` inside a script
+    // stages through `PIPE_OUT` like always; only the last stage's
+    // bytes reach the wire and this copy).
+    if unsafe { SCRIPT_CAP } {
+        unsafe {
+            let room = SCRIPT_OUT_MAX - SCRIPT_LEN;
+            let n = bytes.len().min(room);
+            (&mut *(&raw mut SCRIPT_OUT))[SCRIPT_LEN..SCRIPT_LEN + n]
+                .copy_from_slice(&bytes[..n]);
+            SCRIPT_LEN += n;
+            if n < bytes.len() {
+                SCRIPT_OFLOW = true;
+            }
+        }
+        // No early return — the tee shape: the byte stream still
+        // reaches the console verbatim.
+    }
     for chunk in bytes.chunks(cc::CONSOLE_CHUNK_BYTES) {
         let mut w = [0u64; 8];
         w[0] = cc::CONSOLE_OP_WRITE;
@@ -4883,6 +4911,29 @@ static mut SUBST_LEN: usize = 0;
 /// Capture-overflow flag — the runner's `output cap` verdict.
 static mut SUBST_OFLOW: bool = false;
 
+// ── G.22: `[[tool:script|…]]` output capture ───────────────────
+//
+// The script result buffer is `TOOL_RESULT_MAX`-sized at every
+// call site, and the run's own census + `script: output cap`
+// marker rows must still fit its tail — the staged capture binds
+// at 768 so the composed result lands inside the splice bound by
+// construction (the verb reply cap's shape — a script's whole
+// output IS its reply, like `SUBST_OUT` binds one `$(` result).
+
+/// Captured-output bound — one `[[tool:script|…]]` call's staged
+/// con_write bytes, sized so output + census rows fit the result
+/// buffer by construction.
+const SCRIPT_OUT_MAX: usize = 768;
+
+/// Capture arm — set while a `[[tool:script|…]]`'s rows dispatch.
+static mut SCRIPT_CAP: bool = false;
+/// The teed output — every row's con_write bytes verbatim.
+static mut SCRIPT_OUT: [u8; SCRIPT_OUT_MAX] = [0; SCRIPT_OUT_MAX];
+/// Live bytes in `SCRIPT_OUT` (≤`SCRIPT_OUT_MAX`; overflow only flags).
+static mut SCRIPT_LEN: usize = 0;
+/// Capture-overflow flag — the result's `script: output cap` row.
+static mut SCRIPT_OFLOW: bool = false;
+
 /// The close-scan for `$(` at `open` — the shared grammar walker the
 /// connector scan (parse-time refusal) and `u19_expand` (splice
 /// point) both run: `$(` inside the span is TooDeep, end-of-line
@@ -8342,6 +8393,104 @@ impl toolcall::ConfirmGate for ShellConfirmGate {
         }
         let r = push_str(out, 0, b"applied");
         toolcall::ExecOut::Ok(r)
+    }
+
+    /// `[[tool:script|…]]`'s run (G.22) — every non-empty row
+    /// dispatches through the SAME leg `u26_run_file`/`source`
+    /// take (`u26_dispatch_row` → `dispatch_line` — never a second
+    /// executor: the G.17 lesson is that a parallel dispatch
+    /// duplicates every bound), so a row's `;`/`&&`/`||` chains,
+    /// `|` stages, `$(…)` captures, `NAME=VAL` assigns and
+    /// `if`/`for`/`while` constructs mean exactly what the REPL's
+    /// own grammar says. The union census already ran upstream —
+    /// this leg only runs rows and counts their verdicts, the
+    /// `rc_lines=N rc_err=K` journal convention carried per call
+    /// (`[SHELL] script_lines=N script_err=K` on COM1, the same
+    /// census inline at the reply's tail). `SCRIPT_CAP`'s tee
+    /// arms before the first row: the operator watches the script
+    /// live while the caller's bounded copy splices into the
+    /// result — per-line typed refusals included (the shell's own
+    /// `err` journal convention carried into the reply). Bounds:
+    /// the row-count/byte caps refuse typed at the census before
+    /// this ever runs; a row byte the console's line discipline
+    /// can't produce is `script: bad byte` inline (u26's own
+    /// arm); `quit`/`exit` can't park the REPL mid-tool — a
+    /// keep=false row stops the run on the run-line convention's
+    /// `refused dispatch` row, err-counted like any line.
+    fn exec_script(&mut self, lines: &[u8], out: &mut [u8]) -> toolcall::ExecOut {
+        unsafe { CMD_FAILED = false; }
+        unsafe {
+            SCRIPT_CAP = true;
+            SCRIPT_LEN = 0;
+            SCRIPT_OFLOW = false;
+        }
+        let mut nlines = 0usize;
+        let mut errs = 0usize;
+        let mut i = 0usize;
+        while i < lines.len() {
+            let start = i;
+            while i < lines.len() && lines[i] != b'\n' && lines[i] != b'\r' {
+                i += 1;
+            }
+            let row = &lines[start..i];
+            if i < lines.len() {
+                // `\r\n` is ONE terminator, `\r` alone and `\n`
+                // alone each terminate — u26's row scan verbatim.
+                if lines[i] == b'\r' && lines.get(i + 1) == Some(&b'\n') {
+                    i += 1;
+                }
+                i += 1;
+            }
+            if row.iter().all(|&b| b == b' ' || b == b'\t') {
+                continue;
+            }
+            // u26's bad-byte arm — a row byte the console's line
+            // discipline can't produce refuses `script: bad byte`
+            // inline; the row never dispatches.
+            if row.iter().any(|&b| !(0x20..=0x7e).contains(&b)) {
+                u26_refuse(self.con, "script", ": bad byte");
+                errs += 1;
+                continue;
+            }
+            nlines += 1;
+            let keep = u26_dispatch_row(self.con, "script", false, row);
+            if unsafe { CMD_FAILED } {
+                errs += 1;
+            }
+            if !keep {
+                u26_refuse(self.con, "script", ": refused dispatch");
+                errs += 1;
+                break;
+            }
+        }
+        unsafe { SCRIPT_CAP = false; }
+        let (cap_len, oflow) = unsafe { (SCRIPT_LEN, SCRIPT_OFLOW) };
+        // The census row — the u26 journal convention's script
+        // member, COM1-side.
+        print("[SHELL] script_lines=");
+        print_dec(nlines as u64);
+        print(" script_err=");
+        print_dec(errs as u64);
+        print("\n");
+        // Compose the result: the staged capture verbatim, the
+        // `script: output cap` marker on overflow, then the census
+        // row — SCRIPT_OUT_MAX reserves the tail rows so the
+        // composition binds inside `out` by construction.
+        let mut w = 0usize;
+        unsafe {
+            let staged = &*(&raw const SCRIPT_OUT);
+            w = push_str(out, w, &staged[..cap_len]);
+        }
+        if oflow {
+            w = push_str(out, w, tc::TOOL_SCRIPT_OUTPUT_CAP);
+            w = push_str(out, w, b"\n");
+        }
+        w = push_str(out, w, b"script lines=");
+        w = push_dec(out, w, nlines as u64);
+        w = push_str(out, w, b" err=");
+        w = push_dec(out, w, errs as u64);
+        w = push_str(out, w, b"\n");
+        toolcall::ExecOut::Ok(w)
     }
 }
 

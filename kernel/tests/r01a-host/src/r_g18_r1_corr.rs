@@ -350,7 +350,9 @@ mod tests {
                                                                                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                                                                                                                                                 || line.starts_with("| vfs3-rev-1 |")
                                                                                                                                                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |"),
+                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| init-rev-1 |")
+                                                                                                                                                                                                                                                                                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || line.starts_with("| g22 |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -430,6 +432,8 @@ mod tests {
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1;")
                 // Re-aim (g21): the fileedit lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_g21;")
+                // Re-aim (g22): the toolscript lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;")
                 // Re-aim (fp-rev-1): the review lane lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_rev1;") || mods.last().map(|l| l.trim()) == Some("pub mod r_init_corr1;") /* Re-aim (a-init-corr) */ /* Re-aim (shell-rev-1) */
                 // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
@@ -456,7 +460,9 @@ mod tests {
                                 // Re-aim (vfs3-rev-1): the vfs3 review lane lands at END.
                                                                 || mods.last().map(|l| l.trim()) == Some("pub mod r_vfs3_rev1;")
                                                                 // Re-aim (init-rev-1): the init review lane lands at END.
-                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;"),
+                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_init_rev1;")
+                                                                                                                                // Re-aim (g22): the script lane lands at END.
+                                                                                                                                                                                                                                                                || mods.last().map(|l| l.trim()) == Some("pub mod r_g22;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -524,7 +530,7 @@ mod tests {
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in [63usize, 56, 54, 51, 50, 47, 57, 59, 46] {
+        for n in [64usize, 57, 55, 52, 51, 48, 58, 60, 47] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -534,7 +540,7 @@ mod tests {
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): unions grew +1 — sizes re-derived.
-        assert!(c1.contains("[63usize, 56, 54, 51, 50, 47, 57, 59, 46]"));
+        assert!(c1.contains("[64usize, 57, 55, 52, 51, 48, 58, 60, 47]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
@@ -558,7 +564,7 @@ mod tests {
         }
         // The re-derived census cells (the files this lane grew).
         let a = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        for needle in ["(TOOLCALL, 2849usize)", "(ASTOOL, 2136)"] {
+        for needle in ["(TOOLCALL, 3042usize)", "(ASTOOL, 2626)"] /* Re-aim (g22): script arm + gate census */ {
             assert!(a.contains(needle), "r_urt_audit1 census missing {needle}");
         }
         let l1 = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
@@ -568,8 +574,9 @@ mod tests {
         // assist_toolcall's cell now reads 1,526.
         // Re-aim (g19): the cells re-derived (+78/+185).
         // Re-aim (g20): +332/+46 at the repair lane's head.
-        for needle in ["shared/src/assist_toolcall.rs\"), 2_136",
-                       "userland_rt/src/toolcall.rs\"), 2_849"] {
+        // Re-aim (g22): script arm + census at merged truth.
+        for needle in ["shared/src/assist_toolcall.rs\"), 2_626",
+                       "userland_rt/src/toolcall.rs\"), 3_042"] {
             assert!(l1.contains(needle), "r_llm_audit1 census missing {needle}");
         }
     }
@@ -619,11 +626,11 @@ mod tests {
         // Re-aim (llm-r2-corr): +100 on assist_toolcall.
         let count = |p: &str| read_anchor(p).lines().count();
         // Re-aim (g19): +78 assist_toolcall, +185 toolcall.
-        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_136);
+        assert_eq!(count("shared/src/assist_toolcall.rs"), 2_626); // Re-aim (g22): script census + verb
         // Re-aim (a-shell-corr): +10 — hold-provider table helpers.
-        assert_eq!(count("userland_rt/src/toolcall.rs"), 2_849);
+        assert_eq!(count("userland_rt/src/toolcall.rs"), 3_042); // Re-aim (g22): script arm
         // Re-aim (a-shell-corr): +247 — LINE_CAP refusal + provider-hold surface.
-        assert_eq!(count("shell/src/main.rs"), 11_100);
+        assert_eq!(count("shell/src/main.rs"), 11_249); // Re-aim (g22): SCRIPT_CAP tee + exec_script
         assert_eq!(count("assistant/src/main.rs"), 3_505);
     }
 }
