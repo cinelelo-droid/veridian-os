@@ -247,6 +247,8 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
+                // Re-aim (fp-rev-1): the review lane's row lands at END.
+                || last.starts_with("| fp-rev-1 |")
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
@@ -308,6 +310,8 @@ mod tests {
                     || last.trim() == "pub mod r_fp1;"
                     // Re-aim (g21): the fileedit lane lands at END.
                     || last.trim() == "pub mod r_g21;"
+                    // Re-aim (fp-rev-1): the review lane lands at END.
+                    || last.trim() == "pub mod r_fp_rev1;"
                     || last.trim() == "pub mod r_evid_corr;"
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -813,7 +817,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
+        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

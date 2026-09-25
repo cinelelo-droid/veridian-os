@@ -1,0 +1,69 @@
+# fp-rev-1 — the a-fp-corr corrective's adversarial REVIEW lane.
+# Subject: corr/fp-1 merged at `47b6e6a6` on hoplite/parion-f1e092d0 —
+# the docs/audit-fp-1.md (0c/1M/2m/11n) dispositions made real inside
+# kernel/src/. Claims source: docs/a-fp-corr.md + docs/audit-fp-1.md.
+# Review method: every claim re-derived at mechanism level at merge
+# HEAD — register-by-register census of BOTH paths' source (never the
+# corrective's own pin text), asm offsets re-computed from
+# SyscallFrame's repr(C) field order, drain/decode/chained mechanics
+# sliced and cross-checked, 4 of 11 leave-inert note proofs
+# spot-checked verbatim. Read-only on source: zero kernel/src bytes,
+# zero tools/ bytes — only kernel/tests pins, docs/fp-rev-1.md,
+# TRACK-U row, this sidecar.
+# lane: rev/fp-1 off hoplite/parion-f1e092d0 (merge 47b6e6a6)
+
+TIMESTAMP: 2026-09-25
+RUNNER: devin (session devin-b71ee0effd65470e9910dc4ec546c8ec)
+BASE: hoplite/parion-f1e092d0 @ 47b6e6a6 (merge; parents b6805629 + 6e2a1782)
+BRANCH: rev/fp-1
+COMMITS: rev fp-1: ×1
+SCOPE: kernel/src/arch/x86_64/syscall.rs + kernel/src/syscall/{mod,helpers}.rs
+       + kernel/src/sched/scheduler.rs + kernel/src/mm/usercopy.rs +
+       kernel/src/syscall/abi.rs + kernel/src/arch/x86_64/context.rs
+       (all read-only); kernel/tests/r01a-host/src/r_fp_rev1.rs NEW +
+       lib.rs END mod + re-aim admissions suite-wide;
+       TRACK-U-NATIVE-USERLAND.md U-ledger END row;
+       docs/fp-rev-1.md NEW (the report).
+METHOD: per-register tx_frame.* write census re-derived at HEAD on
+        both paths; asm "20:" offsets re-computed from the repr(C)
+        field order of SyscallFrame (not from the corrective's table);
+        the drain's consult/defer/re-push ordering sliced verbatim;
+        the decode surface censused 16 regs × 3 widths for `as`
+        truncations; the chained leg's refusal class + zeroed stamps
+        + badge provenance cross-checked against the slowpath leg;
+        4 leave-inert note proofs re-derived.
+
+VERDICT: findings-filed — 0c/0M/0m/5n
+  All seven review items VERIFIED at mechanism level. Five note-class
+  residuals (docs/fp-rev-1.md):
+    R-FP-1-1: fastpath omits slowpath's in-hold `f.rax == SYS_CALL`
+              revalidation — discharged by T4c.3 pairing consult
+              (`client_entry.tcb.reply_thread != Some(current_idx)`
+              refuses) + continuous THREADS[reply_idx] hold;
+              unreachable today.
+    R-FP-1-2: fastpath omits `generation == tx_gen` commit re-check —
+              same discharge (a locked slot cannot be recycled).
+    R-FP-1-3: doc-precision — a-fp-corr's "(the no-next arm before
+              `state → Running`)" inverts the literal position
+              (:828 state → :869 q.current → :882 commit); airtight
+              regardless under held locks + the IF=0 exit window.
+    R-FP-1-4: deferred re-push uses raw `q.timer_queue.push` — skips
+              push_timer_event's stale-evict retry + head_needs_oneshot
+              rearm; bounded ≤ one drain interval (re-fires next tick),
+              never a lost event.
+    R-FP-1-5: `frame.rsi as u8` at mod.rs:195 survives — the
+              documented sole wire-truncation survivor, inside the
+              R01B3 `ipc_test::arm` test-fault door.
+
+GATES:
+  $ cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+      --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    -> GREEN: 4639 passed / 0 failed / 19 ignored
+  $ tools/check-abi-freeze.sh
+    -> PASS: frozen surface identical to committed manifest
+       (no docs/ring0 touch — no §13 row needed)
+  $ cargo check -p veridian-kernel
+    -> clean (Finished dev profile; warnings-only, all pre-existing)
+
+TCG legs not run (host-side review surfaces — audit-evid-1 /
+audit-fp-1 precedent).

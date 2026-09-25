@@ -413,6 +413,7 @@ mod tests {
                 // Re-aim (audit-fp-1): `r_fp1` landed in every union — each size grew +1.
                 // Re-aim (a-fp-corr): `r_fp1_corr` landed in every union — each size grew +1.
 let cases: &[(&str, usize)] = &[
+            // Re-aim (fp-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
             // Re-aim (a-shared-corr): the corrective lane appended
             // `r_shared_corr` to every union — each size grows +1.
             // Re-aim (audit-vfs-1): the vfs-provider audit appended
@@ -422,15 +423,15 @@ let cases: &[(&str, usize)] = &[
             // Re-aim (vfs-rev-1): the review lane appended
             // `r_vfs_rev1` to every union — each size grows +1.
             // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 54),
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 47),
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 45),
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 42),
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 41),
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 38),
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 48),
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 50),
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 37),
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 55),
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 48),
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 46),
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 43),
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 42),
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 39),
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 49),
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 51),
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 38),
         ];
         for (path, n) in cases {
             let src = read_anchor(path);
@@ -755,7 +756,7 @@ let cases: &[(&str, usize)] = &[
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 33] = [
+        const FAMILIES: [&str; 34] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -785,6 +786,8 @@ let cases: &[(&str, usize)] = &[
             "| pci",
             "| g",
             "| llm-",
+            // Re-aim (fp-rev-1): the review lane's row lands at END.
+            "| fp-rev-1",
             // Re-aim (shared-rev-1): the review lane's row lands at END.
             "| shared-rev-1",
             // Re-aim (vfs-rev-1): the review lane's row lands at END.
@@ -831,7 +834,7 @@ let cases: &[(&str, usize)] = &[
         // Re-aim (llm-r1-corr): successor admitted at END.
         // Re-aim (u27): successor admitted at END.
         // Re-aim (g18-r1-corr): the corrective lane's mod lands at END.
-        const SUCCESSORS: [&str; 32] = [
+        const SUCCESSORS: [&str; 33] = [
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
             "pub mod r_u25;",
@@ -883,6 +886,8 @@ let cases: &[(&str, usize)] = &[
                 "pub mod r_evid_corr;",
                 // Re-aim (a-fp-corr): the fp corrective lane's mod lands at END.
                 "pub mod r_fp1_corr;",
+                // Re-aim (fp-rev-1): the review lane lands at END.
+                "pub mod r_fp_rev1;",
                 // Re-aim (audit-fp-1): the parity-audit lane's mod lands at END.
                 "pub mod r_fp1;",
     // Re-aim (evid-rev-1): the review lane lands at END.

@@ -454,10 +454,15 @@ mod tests {
             .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
-        let last = rows.pop().expect("no ledger rows");
+        // Re-aim (fp-rev-1): a successor's row may be last — census own row.
+        let last = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| a-shell-corr |"))
+            .expect("own ledger row missing");
         assert!(
             last.starts_with("| a-shell-corr |"),
-            "last U-ledger row is `{last}` — the lane row must END the ledger"
+            "a-shell-corr row lost its row-family shape"
         );
         for needle in [
             "corr/shell-1",

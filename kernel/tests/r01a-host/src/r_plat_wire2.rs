@@ -850,7 +850,7 @@ mod tests {
         ] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
-        const FAMILIES: [&str; 33] = [
+        const FAMILIES: [&str; 34] = [
             "| audit-",
             "| a-",
             "| tcb-",
@@ -888,7 +888,9 @@ mod tests {
             "| evid-rev-1",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "| evid-r1-corr",
-        ];
+            // Re-aim (fp-rev-1): the review lane's row lands at END.
+            "| fp-rev-1",
+];
         for later in ledger[row_end..].lines() {
             let t = later.trim_start();
             if t.starts_with('|') && t.len() > 2 {
@@ -918,7 +920,7 @@ mod tests {
         let mine = lib
             .rfind("pub mod r_plat_wire2;")
             .expect("r_plat_wire2 mod missing");
-        const SUCCESSORS: [&str; 33] = [
+        const SUCCESSORS: [&str; 34] = [
             "pub mod r_plat_wire2_rev;",
             "pub mod r_u23;",
             "pub mod r_llm_audit1;",
@@ -979,7 +981,9 @@ mod tests {
             "pub mod r_evid_rev1;",
             // Re-aim (evid-r1-corr): the corrective lane lands at END.
             "pub mod r_evid_r1_corr;",
-        ];
+            // Re-aim (fp-rev-1): the review lane lands at END.
+            "pub mod r_fp_rev1;",
+];
 for l in lib[mine..].lines().skip(1) {
             let t = l.trim_start();
             if t.starts_with("pub mod ") {

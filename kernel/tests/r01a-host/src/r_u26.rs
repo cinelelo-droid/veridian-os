@@ -582,7 +582,6 @@ mod tests {
                 || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;")
                 || lib[last_pos..].starts_with("pub mod r_llm_corr1;")
                 || lib[last_pos..].starts_with("pub mod r_u28;")
-                || lib[last_pos..].starts_with("pub mod r_llm_r1_rev;")
                 // Re-aim (llm-r2-corr): the corrective's mod lands at END.
                 || lib[last_pos..].starts_with("pub mod r_llm_r2_corr;")
                 // Re-aim (g19): the memsearch lane's mod lands at END.
@@ -614,6 +613,8 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || lib[last_pos..].starts_with("pub mod r_fp1_corr;")
+                    // Re-aim (fp-rev-1): the review lane lands at END.
+                    || lib[last_pos..].starts_with("pub mod r_fp_rev1;")
                     || lib[last_pos..].starts_with("pub mod r_evid_rev1;")
                     // Re-aim (evid-r1-corr): the corrective lane lands at END.
                     // Re-aim (a-shell-corr): the shell corrective lands at END.

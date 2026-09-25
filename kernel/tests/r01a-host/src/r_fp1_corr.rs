@@ -359,7 +359,7 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
         // Re-aim (evid-r1-corr): census own row — a successor's row may be last.
-        let last = *rows.iter().rev().find(|l| l.starts_with("| a-fp-corr |")).expect("own ledger row missing");
+        let mine = *rows.iter().rev().find(|l| l.starts_with("| a-fp-corr |")).expect("own ledger row missing");
         for cell in [
             "corr/fp-1",
             "corr fp-1:",
@@ -368,7 +368,7 @@ mod tests {
             "r_fp1_corr.rs",
             "corrected",
         ] {
-            assert!(last.contains(cell), "ledger row missing {cell}");
+            assert!(mine.contains(cell), "ledger row missing {cell}");
         }
     }
 
@@ -397,7 +397,9 @@ mod tests {
             last.trim() == "pub mod r_fp1_corr;"
                 // Re-aim (a-shell-corr): the shell corrective lands at END.
                 || last.trim() == "pub mod r_shell_corr;"
-                || last.trim() == "pub mod r_evid_r1_corr;",
+                || last.trim() == "pub mod r_evid_r1_corr;"
+                // Re-aim (fp-rev-1): the fastpath review lane lands at END.
+                || last.trim() == "pub mod r_fp_rev1;",
             "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }

@@ -678,6 +678,8 @@ mod tests {
                 || last_row.contains("| a-vfs-corr |")
                 // Re-aim (vfs-rev-1): the vfs review row may end.
                 || last_row.contains("| vfs-rev-1 |")
+                // Re-aim (fp-rev-1): the fastpath review row lands at END.
+                || last_row.contains("| fp-rev-1 |")
                 // Re-aim (audit-evid-1): the audit lane's row lands at END.
                 // Re-aim (u29): the dump-verbs lane row lands at END.
                 || last_row.contains("| U29 |")

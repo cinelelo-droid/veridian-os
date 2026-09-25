@@ -628,6 +628,8 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
+                // Re-aim (fp-rev-1): the review lane's row lands at END.
+                || last.starts_with("| fp-rev-1 |")
                 || last.starts_with("| evid-rev-1 |")
                 // Re-aim (evid-r1-corr): the corrective lane lands at END.
                 // Re-aim (a-shell-corr): the shell corrective row lands at END.
@@ -676,6 +678,8 @@ mod tests {
         assert!(
             last.trim() == "pub mod r_fp1;"
                 // Re-aim (g21): the fileedit lane lands at END.
+                // Re-aim (fp-rev-1): the review lane lands at END.
+                || last.trim() == "pub mod r_fp_rev1;"
                 || last.trim() == "pub mod r_g21;"
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
@@ -765,7 +769,7 @@ mod tests {
         // r_plat_wire2_rev, and every mirror asserts the new table.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [54usize, 47, 45, 42, 41, 38, 48, 50, 37] {
+        for n in [55usize, 48, 46, 43, 42, 39, 49, 51, 38] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table missing the +1 re-aim {n}"
@@ -783,7 +787,7 @@ mod tests {
             let src = read_anchor(file);
             assert!(
                 // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-                src.contains("[54usize, 47, 45, 42, 41, 38, 48, 50, 37]"),
+                src.contains("[55usize, 48, 46, 43, 42, 39, 49, 51, 38]"),
                 "{file} size-table literal not re-derived"
             );
         }
