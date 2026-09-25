@@ -73,14 +73,18 @@ mod tests {
             .split("continue")
             .next()
             .expect("FN_RE branch unterminated");
+        // Re-aim (evid-r1-corr): the corrective lands — the branch now
+        // sums the whole consumed signature span, the underflow is dead.
         assert!(
             fn_branch.contains("while sig is None and i + 1 < n:")
-                && fn_branch.contains("depth += bd(raw)"),
-            "FN_RE branch no longer sums the stale first line — re-derive F-EVID-REV-1-1"
+                && fn_branch.contains("sig_lo = i")
+                && fn_branch.contains("for k in range(sig_lo, i + 1):")
+                && fn_branch.contains("depth += bd(lines[k])"),
+            "FN_RE branch no longer sums the signature span — re-derive F-EVID-REV-1-1"
         );
         assert!(
-            !fn_branch.contains("bd(lines[k])") && !fn_branch.contains("bd(lines[i])"),
-            "FN_RE branch now counts the accumulated signature span — re-derive"
+            !fn_branch.contains("depth += bd(raw)"),
+            "the stale first-line sum is back — re-derive"
         );
         // The correct accounting exists one branch above — the
         // attribute path walks every consumed line.
@@ -97,12 +101,14 @@ mod tests {
     /// flips the census.
     #[test]
     fn underflow_invisible_items_census() {
+        // Re-aim (evid-r1-corr): the corrective lands — the census
+        // inverts: the eight items the underflow hid are enumerated now.
         let manifest = read_anchor(MANIFEST);
         let abi_structs = manifest_section(&manifest, "structs kernel/src/syscall/abi.rs");
         for invisible in ["SyscallFrame", "RecvOutput"] {
             assert!(
-                !abi_structs.contains(invisible),
-                "{invisible} now enumerated — the underflow was repaired; re-derive"
+                abi_structs.contains(invisible),
+                "{invisible} no longer enumerated — the underflow is back; re-derive"
             );
         }
         let abi_fns = manifest_section(&manifest, "fns kernel/src/syscall/abi.rs");
@@ -112,8 +118,8 @@ mod tests {
             "irq_ack_allowed",
         ] {
             assert!(
-                !abi_fns.contains(invisible),
-                "{invisible} now enumerated — the underflow was repaired; re-derive"
+                abi_fns.contains(invisible),
+                "{invisible} no longer enumerated — the underflow is back; re-derive"
             );
         }
         let mod_fns = manifest_section(&manifest, "fns kernel/src/syscall/mod.rs");
@@ -123,8 +129,8 @@ mod tests {
             "trigger_hardware_interrupt",
         ] {
             assert!(
-                !mod_fns.contains(invisible),
-                "{invisible} now enumerated — the underflow was repaired; re-derive"
+                mod_fns.contains(invisible),
+                "{invisible} no longer enumerated — the underflow is back; re-derive"
             );
         }
         // And the source really carries them — the gap is the
@@ -173,21 +179,31 @@ mod tests {
     #[test]
     fn doc_hash_underbinding_pinned_verbatim() {
         let scope = read_anchor(SCOPE);
+        // Re-aim (evid-r1-corr): the corrective lands — §-carrying refs
+        // bind real §N alternatives, §N-hash rows carry their §N keys,
+        // malformed rows fail closed on an empty corpus.
         assert!(
-            scope.contains("m = re.search(r\"§(\\d+)\", ref)"),
-            "where_alts no longer derives §N from the ref — re-derive F-EVID-REV-1-2"
+            scope.contains("f\"§{m.group(1)}\"")
+                && scope.contains("f\"§ {m.group(1)}\"")
+                && scope.contains("f\"section {m.group(1)}\""),
+            "where_alts no longer binds real §N alternatives — re-derive F-EVID-REV-1-2"
         );
         assert!(
-            scope.contains("return None  # the §N is already in `where`"),
-            "the DOC_HASH_RE None-key path is gone — re-derive F-EVID-REV-1-2"
+            scope.contains("return [f\"§{n}\", f\"§ {n}\", f\"section {n}\"]"),
+            "the §N-sha256 what_keys path is gone — re-derive F-EVID-REV-1-2"
         );
         assert!(
             scope.contains("\"abi-freeze\"") && scope.contains("\"freeze doc\""),
             "the generic doc-name alternatives are gone — re-derive F-EVID-REV-1-2"
         );
         assert!(
-            scope.contains("cells[2] if len(cells) >= 3 else row"),
-            "the <3-cell whole-row fallback is gone — re-derive F-EVID-REV-1-2"
+            scope.contains("cells[2] if len(cells) >= 3 else \"\""),
+            "the <3-cell fail-closed corpus is gone — re-derive F-EVID-REV-1-2"
+        );
+        assert!(
+            !scope.contains("return None  # the §N is already in `where`")
+                && !scope.contains("cells[2] if len(cells) >= 3 else row"),
+            "the under-bound shapes are back — re-derive F-EVID-REV-1-2"
         );
         // The gate still delegates to the scope check.
         let sh = read_anchor(GATE);
@@ -215,7 +231,10 @@ mod tests {
         let py = read_anchor(DERIVER);
         for needle in [
             "hashlib.sha256(p.read_bytes()).hexdigest()[:16]",
-            "{p.name} sha256:{h}",
+            // Re-aim (evid-r1-corr): F-EVID-REV-1-6 — the census is
+            // recursive; rows carry relative paths under the hash.
+            "relative_to",
+            "sha256:{h}",
             "match-sites",
             "body_sha256",
         ] {
@@ -249,11 +268,12 @@ mod tests {
         ] {
             assert!(ilc.contains(needle), "ilc lost {needle}");
         }
-        // F-EVID-REV-1-4: the mask check is right-anchored only —
-        // `premask=0x3` still rides. Pin the asymmetric anchor.
+        // Re-aim (evid-r1-corr): F-EVID-REV-1-4 lands — the mask check
+        // is left-anchored now; `premask=` no longer rides.
         assert!(
-            !ilc.contains("([[:space:]]|^)mask=") && !ilc.contains("(^|[[:space:]])mask="),
-            "ilc mask gained left anchoring — re-derive F-EVID-REV-1-4"
+            ilc.contains("(^|[[:space:]])mask=")
+                && ilc.contains("(^|[[:space:]])target_count="),
+            "ilc mask lost left anchoring — re-derive F-EVID-REV-1-4"
         );
         let u17 = read_anchor("tools/run-u17-tcg.sh");
         for needle in ["_gate=", "overall_status", "tripped"] {
@@ -290,9 +310,11 @@ mod tests {
     #[test]
     fn notes_pinned() {
         let py = read_anchor(DERIVER);
+        // Re-aim (evid-r1-corr): F-EVID-REV-1-6 lands — the census is
+        // recursive; subdirectory files hash under relative paths.
         assert!(
-            py.contains(".iterdir()"),
-            "decisions census is no longer flat-iterdir — re-derive F-EVID-REV-1-6"
+            py.contains("rglob"),
+            "decisions census is no longer recursive — re-derive F-EVID-REV-1-6"
         );
         let scope = read_anchor(SCOPE);
         assert!(
@@ -422,10 +444,13 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
+        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
             assert!(
-                pw2.contains(&format!("{n})")),
-                "r_plat_wire2_rev size table lost the evid-rev-1 +1"
+                pw2.contains(&format!("{n})"))
+                    // Re-aim (evid-r1-corr): unions grew +1 again — sizes
+                    // re-derived (52/45/43/40/39/36/46/48/35).
+                    || pw2.contains(&format!("{})", n + 1)),
+                "r_plat_wire2_rev size table lost the evid-r1-corr +1"
             );
         }
     }
@@ -445,7 +470,8 @@ mod tests {
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         // Re-aim (a-fp-corr): census own row — a successor's row may be last.
-        let last = *rows.iter().rev().find(|l| l.starts_with("| evid-rev-1 |")).expect("own ledger row missing");
+        // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
+        let mine = *rows.iter().rev().find(|l| l.starts_with("| evid-rev-1 |")).expect("own ledger row missing");
         for needle in [
             "rev/evid-1",
             "evid rev-1:",
@@ -453,7 +479,7 @@ mod tests {
             "evid-rev-1.cmd.txt",
             "F-EVID-REV-1-1",
         ] {
-            assert!(last.contains(needle), "ledger row missing {needle}");
+            assert!(mine.contains(needle), "ledger row missing {needle}");
         }
     }
 
@@ -512,6 +538,8 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
             // Re-aim (a-fp-corr): the corrective lane lands at END.
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;")
             || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;"),
             "r_evid_rev1 is not the last module"
         );

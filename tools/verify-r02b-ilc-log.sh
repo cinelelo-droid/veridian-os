@@ -100,13 +100,15 @@ contains '[R02BILC] A.1 selected-target snapshot mask=' \
     || die "missing selected-target snapshot marker"
 # a-evid-corr (F-EVID-1-5): whole-token anchored — `mask=0x1` must not ride
 # on `mask=0x11`; grep the line for the exact token, not a substring.
-grep -Eq "mask=${expected_mask}([[:space:]]|$)" "$log_path" \
+# evid-r1-corr (F-EVID-REV-1-4): left-anchored too — `premask=0x3` must not
+# ride on `mask=0x3` either.
+grep -Eq "(^|[[:space:]])mask=${expected_mask}([[:space:]]|$)" "$log_path" \
     || die "snapshot mask marker missing expected $expected_mask"
 
 # Extract target_count from snapshot line if present
-grep -Eq "target_count=${expected_targets}([[:space:]]|$)" "$log_path" || {
+grep -Eq "(^|[[:space:]])target_count=${expected_targets}([[:space:]]|$)" "$log_path" || {
     # allow hex formatting variants for mask line; require target_count nearby
-    if ! grep -E "selected-target snapshot mask=.*target_count=${expected_targets}([[:space:]]|$)" "$log_path" >/dev/null; then
+    if ! grep -E "selected-target snapshot mask=.*(^|[[:space:]])target_count=${expected_targets}([[:space:]]|$)" "$log_path" >/dev/null; then
         die "expected target_count=$expected_targets in snapshot marker"
     fi
 }

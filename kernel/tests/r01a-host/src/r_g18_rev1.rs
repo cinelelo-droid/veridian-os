@@ -328,7 +328,9 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
-                || last.starts_with("| evid-rev-1 |"),
+                || last.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not this lane's or a successor's: {last}"
         );
         // Re-aim (g18-r1-corr): own-row needles pin on THIS lane's
@@ -419,7 +421,9 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || last == Some("pub mod r_fp1_corr;")
-                    || last == Some("pub mod r_evid_rev1;"),
+                    || last == Some("pub mod r_evid_rev1;")
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || last == Some("pub mod r_evid_r1_corr;"),
             "the last module is not r_g18_rev1's or a successor's (found: {last:?})"
         );
         let prior = lib.find("pub mod r_g18;").expect("r_g18 mod missing");

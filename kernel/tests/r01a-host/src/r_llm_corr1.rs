@@ -247,7 +247,9 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
-                || last.starts_with("| evid-rev-1 |"),
+                || last.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.starts_with("| evid-r1-corr |"),
             "the a-llm-corr row is not the U-ledger's last row (a `| g`/`| llm-`/`| U` successor is admitted): {last}"
         );
     }
@@ -308,7 +310,9 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || last.trim() == "pub mod r_fp1_corr;"
-                    || last.trim() == "pub mod r_evid_rev1;",
+                    || last.trim() == "pub mod r_evid_rev1;"
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || last.trim() == "pub mod r_evid_r1_corr;",
             "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
         );
         // Re-aim (architect merge): the audit mod precedes the corr
@@ -805,7 +809,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
+        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

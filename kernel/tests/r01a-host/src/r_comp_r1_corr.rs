@@ -404,7 +404,9 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
                     || next_row.starts_with("| a-fp-corr |")
-                    || next_row.starts_with("| evid-rev-1 |"),
+                    || next_row.starts_with("| evid-rev-1 |")
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || next_row.starts_with("| evid-r1-corr |"),
                     "an unexpected U-ledger row follows comp-r1-corr: {next_row:?}"
     );
         }

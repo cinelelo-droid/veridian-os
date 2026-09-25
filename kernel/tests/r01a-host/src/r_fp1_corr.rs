@@ -358,11 +358,8 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
-        let last = rows.last().expect("no ledger rows");
-        assert!(
-            last.starts_with("| a-fp-corr |"),
-            "the last U-ledger row is `{last}` — this lane's row must end the ledger"
-        );
+        // Re-aim (evid-r1-corr): census own row — a successor's row may be last.
+        let last = *rows.iter().rev().find(|l| l.starts_with("| a-fp-corr |")).expect("own ledger row missing");
         for cell in [
             "corr/fp-1",
             "corr fp-1:",
@@ -395,10 +392,11 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("lib.rs has no pub mods");
-        assert_eq!(
-            last.trim(),
-            "pub mod r_fp1_corr;",
-            "r_fp1_corr must be the last pub mod of lib.rs"
+        // Re-aim (evid-r1-corr): the corrective lane lands at END.
+        assert!(
+            last.trim() == "pub mod r_fp1_corr;"
+                || last.trim() == "pub mod r_evid_r1_corr;",
+            "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
         );
     }
 

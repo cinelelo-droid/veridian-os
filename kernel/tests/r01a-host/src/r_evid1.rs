@@ -223,9 +223,12 @@ mod tests {
             "the freeze gate no longer runs the marker↔drift scope check"
         );
         let py = read_anchor(FREEZE_PY);
+        // Re-aim (evid-r1-corr): F-EVID-REV-1-6 lands — the census is
+        // recursive; subdirectory files hash under their relative path.
         assert!(
             py.contains("hashlib.sha256(p.read_bytes()).hexdigest()[:16]")
-                && py.contains("{p.name} sha256:{h}"),
+                && py.contains("sha256:{h}")
+                && py.contains("relative_to"),
             "decisions are no longer content-hashed — re-derive"
         );
         // The scope checker itself: parses both manifests, computes

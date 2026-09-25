@@ -324,7 +324,20 @@ stays contract-internal (P40-R1) and is *not* gated here.
   body sha256 and the `match syscall_num` site count; every freeze-doc
   section's prose sha256 outside the row-extracted tables; and every
   decision file's *content* sha256 — an edited or emptied decision file
-  is drift now, not just a new filename.
+  is drift now, not just a new filename. The scope check's `§N` binding
+  is literal (evid-r1-corr): a marker locates a doc row by its real
+  `§N` — a generic `abi-freeze`/doc-name substring names nothing — and
+  a `§N sha256:` row is covered only when the marker names that
+  section; a malformed (<3-cell) §13 row names nothing and fails
+  closed. The deriver's named residual bounds — the classes the
+  manifest cannot see (none live in the watched set today):
+  implementation-private decls (no `pub` marker), macro-generated
+  items, `use` decls, fn-local items, `derive`/`doc` attr content,
+  comment-only body edits, `pub union`s, lowercase `pub const`/
+  `pub static` names, `pub extern` blocks, `impl` heads spanning lines
+  or carrying generics (the impl never registers — members skipped
+  wholesale), and `pub struct`/`pub enum` heads whose `{` lands on a
+  later line (emitted as `NAME ;` unit rows — fields invisible).
 
 ## 9. F-22-1 discharge — verdict: **ratified-as-is**
 
@@ -416,6 +429,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | a-sch-corr (A-SCH-1-1) | corr/sched-1 | `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — `SYS_ERR_IPC_CANCELLED` `u64::MAX - 19` adjoined under the `SYS_ERR_*` tail band | §8 additive core wire: a new typed refusal — an IPC wait cancelled by `SYS_TCB_SUSPEND` now reports the typed code instead of a success-shaped return; contiguous under the error-band convention, no existing op's wire shape changed |
 | a-shared-corr (F-SHARED-1-1/2/4) | corr/shared-1 | `kernel/src/syscall/mod.rs` — `SYS_DEVICE_RESERVED_72/78/79` adjoined to a second typed reserved arm → `SYS_ERR_DMA_UNSUPPORTED`; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR` const + `is_lapse_word` adjoined; `CSPACE_*_SLOT` RHS re-pointed to `crate::slot_layout::BOOTSTRAP_ROOT_*` (literal-equal aliases); §2 census + §4 rows 72/78/79 text | §8 reserved-row re-typing + record-class const surface: reserved doors 72/78/79 return the same typed refusal as 67–69 instead of the `_`-tail `u64::MAX` — an intentional wire-shape change for three never-implemented rows (same claim ⇒ same shape); the lapse floor is a userland-side classification bound, not a wire value; the slot aliases carry identical literals — no implemented row's wire shape changed |
 | a-evid-corr (F-EVID-1-1/1-2) | corr/evid-1 | the guard itself: `tools/check_abi_scope.py` marker↔drift scope check replacing the presence-only `comm` loop in `tools/check-abi-freeze.sh`; `tools/freeze_manifest.py` watch-set extension — every watched `.rs`'s `pub`/`pub(...)` consts/type-aliases/structs(field lists+`#[repr]`)/enums(variants+discriminants+reprs)/fns(impl-qualified sigs)/statics/trait-names, dispatch `body` sha256 rows + `match-sites`, freeze-doc `§N` prose hashes, `docs/ring0/decisions/` file *content* hashes; `conformance/abi-freeze-1.0.manifest.txt` regenerated | record-class: guard-hardening under the F-EVID-1 corrective — zero wire values changed; the same pinned surface, now enumerating far more of it, and a fabricated/unrelated marker no longer legitimizes drift it does not name |
+| evid-r1-corr (F-EVID-REV-1-1/1-2 + notes) | corr/evid-rev-1 | the guard itself: `tools/freeze_manifest.py` FN_RE signature-span depth accounting (multi-line `pub fn` sigs no longer underflow — the recovered surface now enumerated in `kernel/src/syscall/abi.rs`: `SyscallFrame`, `RecvOutput`, `reap_dead_bound_interrupts`, `msi_rearm`, `irq_ack_allowed`; and in `kernel/src/syscall/mod.rs`: `deferred_proofs_self_test`, `cspace_dispatch_self_test`, `trigger_hardware_interrupt`); `tools/check_abi_scope.py` real-`§N` doc refs, `§N sha256:` row keys, fail-closed malformed §13 rows, non-`SYS_*` arm-key fallback; `tools/verify-r02b-ilc-log.sh` left-anchored `mask=`/`target_count=`; recursive `docs/ring0/decisions/` census + comment-exact `match-sites`; `ABI-FREEZE-1.0.md` §8 §N-binding + residual-bounds clause; `conformance/abi-freeze-1.0.manifest.txt` regenerated | record-class: guard-hardening under the evid-rev-1 review — zero wire values changed; the same pinned surface, now correctly enumerated incl. the ABI's own `SyscallFrame`/`RecvOutput` `#[repr(C)]` layouts the underflow hid |
 | a-fp-corr (F-FP-1-3) | corr/fp-1 | `kernel/src/syscall/mod.rs` — the `SYS_CNODE_MINT` dispatch arm body: the rights-bits decode `CapRights::from_bits(frame.r10 as u32)` → `u32::try_from(frame.r10)` then `CapRights::from_bits(bits)`, with a typed `u64::MAX` refusal + serial log on ≥2³² (dispatch `body` sha256 + `match-sites` drift only; `docs/ring0/ABI-FREEZE-1.0.md` doc-hash row for this amendment) | record-class: decoder-convention hardening under the F-FP-1 corrective — the door's wire contract is unchanged (same args, same success/refusal shape); a ≥2³² rights word now refuses instead of truncating before the rights mask — an inert-or-stricter change on a door that never accepted those bits |
 
 ---

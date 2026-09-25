@@ -372,7 +372,7 @@ mod tests {
                 // Re-aim (u26): the rc lane lands at END — its mod is
         // admitted to the whitelist.
         // Re-aim (a-llm-corr): +1 — the corr lane lands at END.
-        const SUCCESSORS: [&str; 52] = [
+        const SUCCESSORS: [&str; 53] = [
             "pub mod r_urt_corr;",
             "pub mod r_lo_corr;",
             "pub mod r_u20;",
@@ -450,7 +450,9 @@ mod tests {
         
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
-        ];
+            // Re-aim (evid-r1-corr): the corrective lane lands at END.
+            "pub mod r_evid_r1_corr;",
+];
         for m in lib.match_indices("\npub mod ").map(|(i, _)| i + 1).filter(|&i| i > mine) {
             let line_end = lib[m..].find('\n').map(|e| m + e).unwrap_or(lib.len());
             assert!(
@@ -539,6 +541,8 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the corrective lane row lands at END.
                     || line.starts_with("| a-fp-corr |")
+                    // Re-aim (evid-r1-corr): the corrective lane row lands at END.
+                    || line.starts_with("| evid-r1-corr |")
                     || line.starts_with("| evid-rev-1 |"),
                     "ledger row after | iommu-r1-corr | not whitelisted: {line}"
     );

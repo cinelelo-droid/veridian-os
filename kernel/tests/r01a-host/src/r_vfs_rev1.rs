@@ -647,7 +647,9 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the corrective lane row lands at END.
                 || last.starts_with("| a-fp-corr |")
-                || last.starts_with("| evid-rev-1 |"),
+                || last.starts_with("| evid-rev-1 |")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.starts_with("| evid-r1-corr |"),
             "the last U-ledger row is not | vfs-rev-1 |: {last}"
         );
         // Re-aim (audit-evid-1): the audit lane's row holds END; the
@@ -718,7 +720,9 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || last.trim() == "pub mod r_fp1_corr;"
-                || last.trim() == "pub mod r_evid_rev1;",
+                || last.trim() == "pub mod r_evid_rev1;"
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || last.trim() == "pub mod r_evid_r1_corr;",
             "the last lib.rs mod is not r_vfs_rev1"
         );
     }

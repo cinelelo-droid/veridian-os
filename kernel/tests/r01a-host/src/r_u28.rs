@@ -487,6 +487,8 @@ mod tests {
             last.starts_with("| U28")
                 // Re-aim (u29): the dump-verbs lane's row may end
                 // the family.
+                // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
+                || last.starts_with("| evid-r1-corr |")
                 || last.starts_with("| U29"),
             "last U-ledger row is `{last}` — the history lane's row must end the family"
         );
@@ -571,7 +573,9 @@ mod tests {
                     // Re-aim (evid-rev-1): the review lane lands at END.
                     // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                     || m.trim() == "pub mod r_fp1_corr;"
-                    || m.trim() == "pub mod r_evid_rev1;",
+                    || m.trim() == "pub mod r_evid_rev1;"
+                    // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                    || m.trim() == "pub mod r_evid_r1_corr;",
                 "a non-whitelisted mod follows r_u28: {m}"
             );
         }

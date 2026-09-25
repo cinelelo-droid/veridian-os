@@ -332,7 +332,9 @@ mod tests {
                         // Re-aim (evid-rev-1): the review lane lands at END.
                         // Re-aim (a-fp-corr): the corrective lane row lands at END.
                         || line.starts_with("| a-fp-corr |")
-                        || line.starts_with("| evid-rev-1 |"),
+                        || line.starts_with("| evid-rev-1 |")
+                        // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                        || line.starts_with("| evid-r1-corr |"),
                     "ledger row after | g18-r1-corr | not whitelisted: {line}"
                 );
             }
@@ -416,7 +418,9 @@ mod tests {
                 // Re-aim (evid-rev-1): the review lane lands at END.
                 // Re-aim (a-fp-corr): the fastpath corrective lands at END.
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_fp1_corr;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;"),
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_rev1;")
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_evid_r1_corr;"),
             "r_g18_r1_corr's mod is not last or a successor's"
         );
         let prior = lib.find("pub mod r_g18_rev1;").expect("r_g18_rev1 mod missing");
@@ -483,7 +487,7 @@ mod tests {
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        for n in [52usize, 45, 43, 40, 39, 36, 46, 48, 35] {
+        for n in [53usize, 46, 44, 41, 40, 37, 47, 49, 36] {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the +1 re-aim"
@@ -492,7 +496,7 @@ mod tests {
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         // Re-aim (g19): every union grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-        assert!(c1.contains("[52usize, 45, 43, 40, 39, 36, 46, 48, 35]"));
+        assert!(c1.contains("[53usize, 46, 44, 41, 40, 37, 47, 49, 36]"));
         // The Re-aim markers are stamped where the whitelists grew.
         for f in [
             "kernel/tests/r01a-host/src/r_g18.rs",
